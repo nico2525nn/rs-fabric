@@ -393,6 +393,9 @@ def perform_m3_player_block_break(
     select_hotbar_slot=None,
     action_sequence_start=1,
     additional_positions=(),
+    expected_inventory_packet_id=None,
+    expected_inventory_item_id=None,
+    expected_inventory_item_count=None,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -421,6 +424,19 @@ def perform_m3_player_block_break(
         for other_position in additional_positions
     ):
         raise ValueError("M3 additional player-action targets must be distinct integer block positions")
+    if len({
+        expected_inventory_packet_id is None,
+        expected_inventory_item_id is None,
+        expected_inventory_item_count is None,
+    }) != 1:
+        raise ValueError("M3 after-action inventory expectations must include packet ID, item ID, and count")
+    if expected_inventory_item_id is not None:
+        if (
+            not 0 <= expected_inventory_packet_id <= 255
+            or expected_inventory_item_id < 0
+            or not 1 <= expected_inventory_item_count <= 127
+        ):
+            raise ValueError("M3 after-action inventory expectation is outside its bounded protocol fields")
     if not initial_block_updates or initial_block_updates[-1]["stateId"] != expected_initial_state_id:
         raise ValueError(
             "M3 client must observe the exact prepared glass state as its last target update before breaking it: "
@@ -473,6 +489,7 @@ def perform_m3_player_block_break(
     stop_sent_at = None
     action_ack_sequences = set()
     post_stop_block_updates = []
+    inventory_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
     packet_count = 0
     total_body_bytes = 0
@@ -624,9 +641,25 @@ def perform_m3_player_block_break(
                 other_update = decode_block_update(body, other_position)
                 if other_update is not None:
                     additional_block_updates[other_position].append(other_update)
-        if stop_sent and {abort_sequence, stop_sequence}.issubset(action_ack_sequences) and post_stop_block_updates:
-            if post_stop_block_updates[-1]["stateId"] == expected_final_state_id:
-                break
+        elif expected_inventory_item_id is not None:
+            inventory_update = decode_inventory_contents(
+                body,
+                expected_inventory_packet_id,
+                expected_inventory_item_id,
+                expected_inventory_item_count,
+            )
+            if inventory_update is not None:
+                inventory_updates.append(inventory_update)
+                if len(inventory_updates) > 1:
+                    raise ValueError("M3 player-action callback sent the exact inventory contents packet more than once")
+        if (
+            stop_sent
+            and {abort_sequence, stop_sequence}.issubset(action_ack_sequences)
+            and post_stop_block_updates
+            and post_stop_block_updates[-1]["stateId"] == expected_final_state_id
+            and (expected_inventory_item_id is None or len(inventory_updates) == 1)
+        ):
+            break
     sock.settimeout(timeout)
     if not stop_sent or not {abort_sequence, stop_sequence}.issubset(action_ack_sequences):
         raise TimeoutError(
@@ -640,6 +673,12 @@ def perform_m3_player_block_break(
         raise TimeoutError(
             f"the Java-owned world did not send the expected final Block Update after STOP for M3 break target "
             f"{position}: expected_state_id={expected_final_state_id} updates={post_stop_block_updates[-8:]}"
+        )
+    if expected_inventory_item_id is not None and len(inventory_updates) != 1:
+        raise TimeoutError(
+            "the M3 callback did not send exactly one expected player inventory packet after STOP: "
+            f"packet_id={expected_inventory_packet_id} item_id={expected_inventory_item_id} "
+            f"count={expected_inventory_item_count} observations={len(inventory_updates)}"
         )
     result = {
         "position": list(position),
@@ -658,6 +697,7 @@ def perform_m3_player_block_break(
         "blockUpdates": post_stop_block_updates,
         "finalStateId": post_stop_block_updates[-1]["stateId"],
         "packetsObserved": packet_count,
+        "inventoryUpdates": inventory_updates,
         "additionalBlockUpdates": [
             {"position": list(other_position), "updates": updates}
             for other_position, updates in additional_block_updates.items()
@@ -838,6 +878,7 @@ def verify_login_and_chunks(
     expect_inventory_packet_id=None,
     expect_inventory_item_id=None,
     expect_inventory_item_count=None,
+    expect_inventory_after_m3_break=False,
     break_block_position=None,
     break_block_state_id=None,
     break_block_final_state_id=0,
@@ -889,6 +930,12 @@ def verify_login_and_chunks(
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
+    if expect_inventory_after_m3_break and (
+        break_block_position is None or expect_inventory_item_id is None
+    ):
+        raise ValueError(
+            "an after-action inventory expectation requires both an exact inventory packet and an M3 block break"
+        )
     username_bytes = username.encode("ascii")
     login_start = packet(
         encode_varint(0) + encode_varint(len(username_bytes)) + username_bytes + b"\x00"
@@ -975,7 +1022,7 @@ def verify_login_and_chunks(
                     second_update = decode_block_update(body, expect_second_block_update)
                     if second_update is not None:
                         second_block_updates.append(second_update)
-                if expect_inventory_item_id is not None:
+                if expect_inventory_item_id is not None and not expect_inventory_after_m3_break:
                     inventory_update = decode_inventory_contents(
                         body,
                         expect_inventory_packet_id,
@@ -1123,7 +1170,11 @@ def verify_login_and_chunks(
                 and settings_sent
                 and (expect_block_update is None or block_updates)
                 and (expect_second_block_update is None or second_block_updates)
-                and (expect_inventory_item_id is None or inventory_updates)
+                and (
+                    expect_inventory_item_id is None
+                    or expect_inventory_after_m3_break
+                    or inventory_updates
+                )
                 and (
                     break_block_position is None
                     or any(update["stateId"] != 0 for update in player_action_block_updates)
@@ -1158,7 +1209,7 @@ def verify_login_and_chunks(
                 f"no live Block Update for second position {expect_second_block_update} reached the Protocol 763 client; "
                 f"packet_counts={dict(packet_counts)}"
             )
-        if expect_inventory_item_id is not None:
+        if expect_inventory_item_id is not None and not expect_inventory_after_m3_break:
             assert inventory_updates, (
                 "no exact persisted ItemStack reached the Protocol 763 client; "
                 f"item_id={expect_inventory_item_id} count={expect_inventory_item_count} "
@@ -1194,7 +1245,17 @@ def verify_login_and_chunks(
                 allow_abrupt_disconnect=allow_abrupt_disconnect,
                 select_hotbar_slot=break_block_select_hotbar_slot,
                 additional_positions=(second_break_block_position,) if break_second_block else (),
+                expected_inventory_packet_id=(
+                    expect_inventory_packet_id if expect_inventory_after_m3_break else None
+                ),
+                expected_inventory_item_id=(
+                    expect_inventory_item_id if expect_inventory_after_m3_break else None
+                ),
+                expected_inventory_item_count=(
+                    expect_inventory_item_count if expect_inventory_after_m3_break else None
+                ),
             )
+            inventory_updates.extend(player_action.get("inventoryUpdates", []))
         player_actions = [player_action] if player_action is not None else []
         if break_second_block:
             first_action = player_action
@@ -1412,6 +1473,11 @@ def main():
         help="expected count for --expect-inventory-item-id",
     )
     parser.add_argument(
+        "--expect-inventory-after-m3-break",
+        action="store_true",
+        help="expect the exact inventory packet after the M3 block-break callback, not during initial login",
+    )
+    parser.add_argument(
         "--m3-break-block",
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
     )
@@ -1599,6 +1665,12 @@ def main():
             or not 1 <= args.expect_inventory_item_count <= 127
         ):
             raise SystemExit("expected inventory packet/item ID/count are outside their valid bounds")
+    if args.expect_inventory_after_m3_break and (
+        args.m3_break_block is None or args.expect_inventory_item_id is None
+    ):
+        raise SystemExit(
+            "--expect-inventory-after-m3-break requires an M3 block break and an exact expected inventory packet"
+        )
 
     status = verify_status(args.host, args.port, args.timeout)
     try:
@@ -1618,6 +1690,7 @@ def main():
             expect_inventory_packet_id=args.expect_inventory_packet_id,
             expect_inventory_item_id=args.expect_inventory_item_id,
             expect_inventory_item_count=args.expect_inventory_item_count,
+            expect_inventory_after_m3_break=args.expect_inventory_after_m3_break,
             break_block_position=break_block_position,
             break_block_state_id=break_block_state_id,
             break_block_final_state_id=(

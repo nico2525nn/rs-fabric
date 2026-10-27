@@ -20,7 +20,29 @@ PLAYER_UUID = "0b3b0760-e994-7486-2655-b73835a0ddb2"
 POSITION = (39, 70, -53)
 
 
-def action_evidence(client_ack_sequences="2,3", before_state_id=519):
+def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_inventory_callback=False):
+    inventory_receipt = (
+        " inventory_callback_receipt=v1:rsfabric_m3_inventory_probe:player_block_break_after:"
+        "player_inventory:0:minecraft:air:0:minecraft:diamond:1"
+        if with_inventory_callback
+        else ""
+    )
+    inventory_lines = (
+        (
+            f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
+            "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            "domain=player_inventory slot=0 item_id=977 inventory_packet_id=19",
+            f"{smoke.INVENTORY_CALLBACK_COMMITTED}world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 "
+            f"idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
+            "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            "domain=player_inventory slot=0 before=minecraft:air:0 after=minecraft:diamond:1 "
+            "inventory_packet_id=19 item_id=977 callback_mod=rsfabric_m3_inventory_probe "
+            "server_thread=true exact_player=true exact_world=true other_slots_unchanged=true",
+            "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false",
+        )
+        if with_inventory_callback
+        else ()
+    )
     runtime_output = "\n".join(
         (
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
@@ -30,7 +52,7 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519):
             f"idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} sequence=374 generation=1 "
             f"player_uuid={PLAYER_UUID} dimension=minecraft:overworld "
             f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} block=minecraft:air state_id=0 "
-            f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:{before_state_id}",
+            f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:{before_state_id}{inventory_receipt}",
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 "
             f"idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
@@ -38,6 +60,7 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519):
             f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
             "expected=minecraft:glass result=minecraft:air state_id=0 "
             "vanilla_handler=true server_thread=true durable=false",
+            *inventory_lines,
         )
     )
     client_output = (
@@ -46,7 +69,13 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519):
         f"glass_update=True initial_state_id=519 unpaired_abort_sent=True "
         f"start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
         f"ack_sequences={client_ack_sequences} air_update=True final_state_id=0 packets=122\n"
-        "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77\n"
+        + (
+            "INVENTORY_SYNC_RECEIVED packet_id=19 window_id=0 revision=3 slot_count=46 "
+            "slot=36 item_id=977 count=1 observations=1\n"
+            if with_inventory_callback
+            else ""
+        )
+        + "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77\n"
     )
     return runtime_output, client_output
 
@@ -71,6 +100,34 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         runtime_output, client_output = action_evidence(client_ack_sequences="2,4")
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
             smoke.verify_player_action_identity(runtime_output, client_output)
+
+    def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
+        runtime_output, client_output = action_evidence(with_inventory_callback=True)
+
+        result = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+        )
+
+        self.assertEqual(
+            "rsfabric_m3_inventory_probe:player_block_break_after",
+            result["inventoryCallback"]["callbackId"],
+        )
+        self.assertEqual(0, result["inventoryCallback"]["slot"])
+        self.assertEqual(19, result["inventoryCallback"]["clientObservedPacketId"])
+        self.assertEqual(977, result["inventoryCallback"]["clientObservedItemId"])
+
+    def test_rejects_a_client_inventory_packet_with_a_different_item_id(self):
+        runtime_output, client_output = action_evidence(with_inventory_callback=True)
+        client_output = client_output.replace("item_id=977 count=1", "item_id=978 count=1")
+
+        with self.assertRaisesRegex(RuntimeError, "differ"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                require_inventory_callback=True,
+            )
 
         runtime_output, client_output = action_evidence(before_state_id=518)
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):

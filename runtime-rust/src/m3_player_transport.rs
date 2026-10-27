@@ -226,6 +226,7 @@ pub enum M3WorldSnapshotExpectation {
 pub struct M3PlayerActionObservation {
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
     require_world_receipt: bool,
+    require_inventory_callback_receipt: bool,
     exact_world_receipt_count: Option<u64>,
 }
 
@@ -242,6 +243,7 @@ impl M3PlayerActionObservation {
         Self {
             expected_world_snapshot: None,
             require_world_receipt: false,
+            require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
         }
     }
@@ -258,6 +260,7 @@ impl M3PlayerActionObservation {
         Ok(Self {
             expected_world_snapshot,
             require_world_receipt,
+            require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
         })
     }
@@ -272,8 +275,21 @@ impl M3PlayerActionObservation {
         Ok(Self {
             expected_world_snapshot: Some(expected_world_snapshot),
             require_world_receipt: true,
+            require_inventory_callback_receipt: false,
             exact_world_receipt_count: Some(exact_world_receipt_count),
         })
+    }
+
+    pub fn with_exact_inventory_callback_receipt_count(
+        expected_world_snapshot: M3WorldSnapshotExpectation,
+        exact_world_receipt_count: u64,
+    ) -> Result<Self, String> {
+        let mut observation = Self::with_exact_world_receipt_count(
+            expected_world_snapshot,
+            exact_world_receipt_count,
+        )?;
+        observation.require_inventory_callback_receipt = true;
+        Ok(observation)
     }
 
     fn expected_world_snapshot(self) -> Option<M3WorldSnapshotExpectation> {
@@ -286,6 +302,10 @@ impl M3PlayerActionObservation {
 
     fn exact_world_receipt_count(self) -> Option<u64> {
         self.exact_world_receipt_count
+    }
+
+    fn requires_inventory_callback_receipt(self) -> bool {
+        self.require_inventory_callback_receipt
     }
 }
 
@@ -445,6 +465,8 @@ fn run_on_app_profile(
     let expected_world_snapshot = action_observation.expected_world_snapshot();
     let require_player_action_world_receipt = action_observation.requires_world_receipt();
     let required_action_receipts = action_observation.exact_world_receipt_count();
+    let require_inventory_callback_receipt =
+        action_observation.requires_inventory_callback_receipt();
     let require_world_snapshot = expected_world_snapshot.is_some();
     let player_action_tracker = expected_world_snapshot
         .map(|expected| {
@@ -454,6 +476,14 @@ fn run_on_app_profile(
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
             };
             if let Some(maximum_operation_count) = required_action_receipts {
+                if require_inventory_callback_receipt {
+                    return M3PlayerActionTracker::new_with_inventory_callback_receipt_limit(
+                        world_id,
+                        epoch,
+                        result,
+                        maximum_operation_count,
+                    );
+                }
                 M3PlayerActionTracker::new_with_world_receipt_limit(
                     world_id,
                     epoch,
@@ -675,7 +705,7 @@ fn run_on_app_profile(
                     }
                     last_observed_world_snapshot_sequence = snapshot.sequence();
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={}",
+                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={} inventory_callback_receipt={}",
                         snapshot.world_id(),
                         snapshot.epoch(),
                         snapshot.idempotency_key(),
@@ -700,6 +730,25 @@ fn run_on_app_profile(
                                 receipt.before_block_state_id(),
                             ),
                         ),
+                        snapshot
+                            .player_action_receipt()
+                            .and_then(|receipt| receipt.inventory_callback_receipt())
+                            .map_or_else(
+                                || "none".to_string(),
+                                |receipt| {
+                                    format!(
+                                        "v{}:{}:{}:{}:{}:{}:{}:{}",
+                                        receipt.version(),
+                                        receipt.callback_id(),
+                                        receipt.domain_id(),
+                                        receipt.slot(),
+                                        receipt.before_item_id(),
+                                        receipt.before_count(),
+                                        receipt.after_item_id(),
+                                        receipt.after_count(),
+                                    )
+                                },
+                            ),
                     );
                 }
             }
@@ -1824,7 +1873,17 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(exact_receipt_count.requires_world_receipt());
+        assert!(!exact_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(exact_receipt_count.exact_world_receipt_count(), Some(1));
+        let inventory_receipt_count =
+            M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
+                M3WorldSnapshotExpectation::Air,
+                1,
+            )
+            .unwrap();
+        assert!(inventory_receipt_count.requires_world_receipt());
+        assert!(inventory_receipt_count.requires_inventory_callback_receipt());
+        assert_eq!(inventory_receipt_count.exact_world_receipt_count(), Some(1));
         assert!(M3PlayerActionObservation::from_snapshot_probe(None, true)
             .unwrap_err()
             .contains("require the live world snapshot"));

@@ -389,6 +389,78 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
 
+    def test_player_block_break_accepts_the_exact_inventory_packet_after_stop(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+                inventory_contents_body(731, 1),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, _data):
+                pass
+
+            def settimeout(self, _timeout):
+                pass
+
+        with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 30
+        ):
+            result = phase1.perform_m3_player_block_break(
+                ScriptedSocket(),
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                expected_inventory_packet_id=19,
+                expected_inventory_item_id=731,
+                expected_inventory_item_count=1,
+            )
+
+        self.assertEqual(
+            [{
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 731,
+                "itemCount": 1,
+            }],
+            result["inventoryUpdates"],
+        )
+
+    def test_after_action_inventory_expectation_requires_a_block_break(self):
+        with self.assertRaisesRegex(ValueError, "requires both an exact inventory packet and an M3 block break"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                expect_inventory_packet_id=19,
+                expect_inventory_item_id=731,
+                expect_inventory_item_count=1,
+                expect_inventory_after_m3_break=True,
+            )
+
     def test_sequential_player_block_break_uses_a_distinct_protocol_sequence_range(self):
         position = (0, 65, 2)
         response_frames = b"".join(

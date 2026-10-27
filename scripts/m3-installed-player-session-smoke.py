@@ -31,6 +31,9 @@ JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
+INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
+INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 FIXTURE_MARKER_NAME = ".rs-fabric-m3-installed-fixture"
 FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.py\n"
 
@@ -78,7 +81,7 @@ def installed_world_identity(output, label):
     return match.group(1), match.group(2)
 
 
-def verify_player_action_identity(output, client_output):
+def verify_player_action_identity(output, client_output, *, require_inventory_callback=False):
     accepted_snapshots = [
         line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
     ]
@@ -127,6 +130,11 @@ def verify_player_action_identity(output, client_output):
 
     action_world_id, action_level = installed_world_identity(output, "action")
     action_uuid = snapshot.group(4)
+    snapshot_generation = re.search(r"generation=(\d+)", accepted_snapshots[0])
+    committed_generation = re.search(r"generation=(\d+)", committed_actions[0])
+    session_generation = re.search(r"generation=(\d+)", completed_sessions[0])
+    if any(value is None for value in (snapshot_generation, committed_generation, session_generation)):
+        raise RuntimeError("player-action evidence is missing its Rust session generation")
     action_position = tuple(map(int, snapshot.groups()[4:7]))
     action_receipt = snapshot.group(8)
     receipt = re.fullmatch(
@@ -144,6 +152,7 @@ def verify_player_action_identity(output, client_output):
         snapshot.group(1) == action_world_id
         and snapshot.group(2) == committed.group(2)
         and session_uuid == action_uuid == committed.group(5)
+        and snapshot_generation.group(1) == committed_generation.group(1) == session_generation.group(1)
         and committed.group(1) == action_world_id
         and tuple(map(int, committed.groups()[5:8])) == action_position
         and receipt is not None
@@ -162,7 +171,78 @@ def verify_player_action_identity(output, client_output):
             "Java commit, Rust receipt, completed session, and actual client action do not share one world/player/action identity"
         )
 
-    return {
+    inventory_callback_evidence = None
+    if require_inventory_callback:
+        inventory_callback_receipts = [
+            line for line in output.splitlines() if line.startswith(INVENTORY_CALLBACK_COMMITTED)
+        ]
+        inventory_summaries = [
+            line
+            for line in output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ")
+        ]
+        inventory_packets = [
+            line for line in client_output.splitlines() if line.startswith(INVENTORY_SYNC_RECEIVED)
+        ]
+        expected_receipt = (
+            "inventory_callback_receipt=v1:rsfabric_m3_inventory_probe:player_block_break_after:"
+            "player_inventory:0:minecraft:air:0:minecraft:diamond:1"
+        )
+        if expected_receipt not in accepted_snapshots[0]:
+            raise RuntimeError("Rust world snapshot did not preserve the exact inventory callback receipt")
+        if len(inventory_callback_receipts) != 1 or inventory_summaries != [
+            "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
+        ]:
+            raise RuntimeError("the separately loaded Fabric inventory callback did not commit exactly once")
+        callback = re.search(
+            r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
+            r"idempotency_key=([^ ]+) generation=(\d+) uuid=([^ ]+) "
+            r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            r"domain=player_inventory slot=0 before=minecraft:air:0 after=minecraft:diamond:1 "
+            r"inventory_packet_id=(\d+) item_id=(\d+) callback_mod=rsfabric_m3_inventory_probe "
+            r"server_thread=true exact_player=true exact_world=true other_slots_unchanged=true",
+            inventory_callback_receipts[0],
+        )
+        inventory_packet = re.fullmatch(
+            r"INVENTORY_SYNC_RECEIVED packet_id=(\d+) window_id=0 revision=\d+ slot_count=46 "
+            r"slot=36 item_id=(\d+) count=1 observations=\d+",
+            inventory_packets[-1] if inventory_packets else "",
+        )
+        mod_loaded = [
+            line for line in output.splitlines() if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)
+        ]
+        mod = re.search(
+            r"enabled=true callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+)",
+            mod_loaded[0] if len(mod_loaded) == 1 else "",
+        )
+        if callback is None or inventory_packet is None or mod is None:
+            raise RuntimeError("inventory callback, Fabric Mod registration, or actual client packet evidence is malformed")
+        callback_matches = (
+            callback.group(1) == action_world_id
+            and callback.group(1) == committed.group(1)
+            and callback.group(2) == committed.group(2)
+            and callback.group(3) == committed.group(3)
+            and callback.group(4) == committed.group(4)
+            and callback.group(5) == snapshot_generation.group(1)
+            and callback.group(6) == action_uuid == committed.group(5)
+            and callback.group(7) == mod.group(2) == inventory_packet.group(1)
+            and callback.group(8) == mod.group(1) == inventory_packet.group(2)
+        )
+        if not callback_matches:
+            raise RuntimeError("Rust permit, independent Mod callback, Rust snapshot, and client inventory packet differ")
+        inventory_callback_evidence = {
+            "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+            "domain": "player_inventory",
+            "slot": 0,
+            "before": {"item": "minecraft:air", "count": 0},
+            "after": {"item": "minecraft:diamond", "count": 1},
+            "sameActionIdentity": True,
+            "clientObservedPacketId": int(inventory_packet.group(1)),
+            "clientObservedItemId": int(inventory_packet.group(2)),
+        }
+
+    evidence = {
         "worldId": action_world_id,
         "worldName": action_level,
         "epoch": snapshot.group(2),
@@ -173,6 +253,9 @@ def verify_player_action_identity(output, client_output):
         "clientSawAirAfterBreak": True,
         "acceptedReceiptCount": 1,
     }
+    if inventory_callback_evidence is not None:
+        evidence["inventoryCallback"] = inventory_callback_evidence
+    return evidence
 
 
 def reserve_port():
@@ -191,7 +274,7 @@ def remove_owned_fixture(fixture):
         shutil.rmtree(fixture)
 
 
-def install_fixture(source, destination, frontend_jar, java_port, run_id):
+def install_fixture(source, destination, frontend_jar, java_port, run_id, inventory_probe_mod=None):
     required = (
         "fabric-server-launch.jar",
         "fabric-server-launcher.properties",
@@ -222,6 +305,8 @@ def install_fixture(source, destination, frontend_jar, java_port, run_id):
     for candidate in mods.glob("rs-fabric-frontend-*.jar"):
         candidate.unlink()
     shutil.copy2(frontend_jar, mods / frontend_jar.name)
+    if inventory_probe_mod is not None:
+        shutil.copy2(inventory_probe_mod, mods / inventory_probe_mod.name)
     (destination / "server.properties").write_text(
         "\n".join(
             (
@@ -278,7 +363,17 @@ def main():
         action="store_true",
         help="break one real glass block through Rust and verify the saved Air state after a same-world restart",
     )
+    parser.add_argument(
+        "--player-inventory-callback-and-reload",
+        action="store_true",
+        help="run an independent Fabric inventory callback through Rust, observe the packet, and verify saved playerdata after same-world restart",
+    )
     args = parser.parse_args()
+
+    if args.player_action_and_reload and args.player_inventory_callback_and_reload:
+        raise SystemExit("player-action and player-inventory-callback profiles are mutually exclusive")
+    action_profile = args.player_action_and_reload or args.player_inventory_callback_and_reload
+    inventory_callback_profile = args.player_inventory_callback_and_reload
 
     if os.name != "posix":
         raise SystemExit("the installed M3 runtime smoke currently requires Linux")
@@ -292,8 +387,8 @@ def main():
     evidence.mkdir(parents=True)
     fixture = cache_root / "fixtures" / run_id
     fixture.parent.mkdir(parents=True, exist_ok=True)
-    runtime_log = evidence / ("action-runtime.log" if args.player_action_and_reload else "runtime.log")
-    client_log = evidence / ("action-client.log" if args.player_action_and_reload else "client.log")
+    runtime_log = evidence / ("action-runtime.log" if action_profile else "runtime.log")
+    client_log = evidence / ("action-client.log" if action_profile else "client.log")
     gradle_log = evidence / "gradle.log"
     cargo_log = evidence / "cargo.log"
 
@@ -327,6 +422,8 @@ def main():
             "compileWorldAuthorityFdNativeAgent",
             "remapJar",
         ]
+        if inventory_callback_profile:
+            gradle_command.append("m3InventoryCallbackProbeModJar")
         run_checked(gradle_command, FRONTEND, environment, gradle_log, timeout=1200)
         cargo_command = [
             "cargo",
@@ -347,6 +444,9 @@ def main():
     for artifact in (Path(runtime), frontend_jar, bridge_jar, observer_jar, native_agent):
         if not artifact.is_file():
             raise RuntimeError(f"required runtime artifact is missing: {artifact}")
+    inventory_probe_mod = FRONTEND / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+    if inventory_callback_profile and not inventory_probe_mod.is_file():
+        raise RuntimeError(f"required independent M3 inventory probe Mod is missing: {inventory_probe_mod}")
 
     rust_port = reserve_port()
     java_port = reserve_port()
@@ -354,7 +454,14 @@ def main():
         java_port = reserve_port()
     process = None
     try:
-        install_fixture(source, fixture, frontend_jar, java_port, run_id)
+        install_fixture(
+            source,
+            fixture,
+            frontend_jar,
+            java_port,
+            run_id,
+            inventory_probe_mod if inventory_callback_profile else None,
+        )
         java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(
             {
@@ -366,7 +473,11 @@ def main():
             process = subprocess.Popen(
                 [
                     runtime,
-                    "--m3-player-action-smoke" if args.player_action_and_reload else "--m3-player-session",
+                    (
+                        "--m3-player-inventory-callback-smoke"
+                        if inventory_callback_profile
+                        else "--m3-player-action-smoke" if args.player_action_and_reload else "--m3-player-session"
+                    ),
                     str(fixture),
                 ],
                 cwd=fixture,
@@ -378,7 +489,13 @@ def main():
         wait_for_markers(
             process,
             runtime_log,
-            [WORLD_READY, SERVER_PROPERTIES_SNAPSHOT_APPLIED, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+            [
+                WORLD_READY,
+                SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+                JAVA_LISTENER_VERIFIED,
+                TRANSPORT_READY,
+                *([INVENTORY_CALLBACK_MOD_LOADED] if inventory_callback_profile else []),
+            ],
             timeout=900,
         )
 
@@ -395,9 +512,27 @@ def main():
             "M3Installed",
             "--allow-variable-spawn",
             "--allow-uncompressed",
+            "--fabric-server-budget",
         ]
-        if args.player_action_and_reload:
+        inventory_packet_ids = None
+        if inventory_callback_profile:
+            mod_loaded = [
+                line for line in read_recent(runtime_log).splitlines()
+                if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)
+            ]
+            mod_match = re.search(r"item_id=(\d+) inventory_packet_id=(\d+)", mod_loaded[0]) if len(mod_loaded) == 1 else None
+            if mod_match is None:
+                raise RuntimeError("independent M3 inventory probe Mod did not report its exact item and packet IDs")
+            inventory_packet_ids = (int(mod_match.group(2)), int(mod_match.group(1)))
+        if action_profile:
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+            if inventory_callback_profile:
+                client_command.extend((
+                    "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
+                    "--expect-inventory-item-id", str(inventory_packet_ids[1]),
+                    "--expect-inventory-item-count", "1",
+                    "--expect-inventory-after-m3-break",
+                ))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
         with client_log.open("wb") as log:
@@ -424,7 +559,7 @@ def main():
                 "Protocol 763 client did not complete login and chunk receipt:\n"
                 f"{client_output[-8000:]}"
             )
-        if args.player_action_and_reload:
+        if action_profile:
             if "M3_PLAYER_BLOCK_BREAK_OK" not in client_output:
                 raise RuntimeError(
                     "Protocol 763 client did not complete the real M3 block break:\n"
@@ -436,6 +571,7 @@ def main():
                 or "action_receipt=v1:" not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " not in output
+                or (inventory_callback_profile and INVENTORY_CALLBACK_COMMITTED not in output)
             ):
                 raise RuntimeError(
                     "the Rust action transaction, exact Java world snapshot, and receipt were not all accepted:\n"
@@ -539,8 +675,12 @@ def main():
 
         action_evidence = None
         reload_evidence = None
-        if args.player_action_and_reload:
-            action_evidence = verify_player_action_identity(output, client_output)
+        if action_profile:
+            action_evidence = verify_player_action_identity(
+                output,
+                client_output,
+                require_inventory_callback=inventory_callback_profile,
+            )
             action_world_id = action_evidence["worldId"]
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
@@ -560,7 +700,11 @@ def main():
                 process = subprocess.Popen(
                     [
                         runtime,
-                        "--m3-player-action-smoke-reload",
+                        (
+                            "--m3-player-inventory-callback-smoke-reload"
+                            if inventory_callback_profile
+                            else "--m3-player-action-smoke-reload"
+                        ),
                         str(fixture),
                         ",".join(map(str, action_position)),
                     ],
@@ -573,7 +717,13 @@ def main():
             wait_for_markers(
                 process,
                 reload_runtime_log,
-                [WORLD_READY, SERVER_PROPERTIES_SNAPSHOT_APPLIED, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+                [
+                    WORLD_READY,
+                    SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+                    JAVA_LISTENER_VERIFIED,
+                    TRANSPORT_READY,
+                    *([INVENTORY_CALLBACK_MOD_LOADED] if inventory_callback_profile else []),
+                ],
                 timeout=900,
             )
             reload_client_command = [
@@ -589,9 +739,16 @@ def main():
                 "M3Installed",
                 "--allow-variable-spawn",
                 "--allow-uncompressed",
+                "--fabric-server-budget",
                 "--expect-block-update",
                 "auto",
             ]
+            if inventory_callback_profile:
+                reload_client_command.extend((
+                    "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
+                    "--expect-inventory-item-id", str(inventory_packet_ids[1]),
+                    "--expect-inventory-item-count", "1",
+                ))
             with reload_client_log.open("wb") as log:
                 subprocess.run(
                     reload_client_command,
@@ -631,6 +788,31 @@ def main():
                 and "state_id=0" in line
                 for line in reload_client_output.splitlines()
             )
+            reload_inventory_readback = (
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
+                in reload_output
+                and "item=minecraft:diamond" in reload_output
+                and "count=1 empty_other_slots=true exact_player=true" in reload_output
+                and any(line.startswith(INVENTORY_SYNC_RECEIVED) for line in reload_client_output.splitlines())
+            )
+            if inventory_callback_profile:
+                reload_mod_loaded = [
+                    line for line in reload_output.splitlines()
+                    if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)
+                ]
+                reload_mod = re.fullmatch(
+                    r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
+                    r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+                    r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+)",
+                    reload_mod_loaded[0] if len(reload_mod_loaded) == 1 else "",
+                )
+                if (
+                    reload_mod is None
+                    or (int(reload_mod.group(2)), int(reload_mod.group(1))) != inventory_packet_ids
+                ):
+                    raise RuntimeError(
+                        "saved-world reload did not load the same enabled inventory callback Mod and Protocol 763 IDs"
+                    )
             if reload_status != 0 or (
                 reload_world_id != action_world_id
                 or reload_level != action_level
@@ -640,6 +822,7 @@ def main():
                 or "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
                 not in reload_output
                 or not reload_air_update
+                or (inventory_callback_profile and not reload_inventory_readback)
                 or "All dimensions are saved" not in reload_output
             ):
                 raise RuntimeError(
@@ -672,7 +855,11 @@ def main():
             reload_observer_source.unlink()
             reload_observer_source.with_name(reload_observer_source.name + ".lock").unlink(missing_ok=True)
             reload_evidence = {
-                "runtimeCommand": "--m3-player-action-smoke-reload",
+                "runtimeCommand": (
+                    "--m3-player-inventory-callback-smoke-reload"
+                    if inventory_callback_profile
+                    else "--m3-player-action-smoke-reload"
+                ),
                 "runtimeExitCode": reload_status,
                 "worldId": reload_world_id,
                 "worldName": reload_level,
@@ -682,6 +869,8 @@ def main():
                 "position": list(action_position),
                 "serverReadAirFromSavedWorld": True,
                 "sameClientIdentitySawAir": True,
+                "serverReadDiamondFromSavedPlayerdata": reload_inventory_readback if inventory_callback_profile else None,
+                "sameClientIdentitySawDiamond": reload_inventory_readback if inventory_callback_profile else None,
                 "logs": {
                     "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
                     "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
@@ -692,7 +881,9 @@ def main():
         report = {
             "schema": 1,
             "runtimeCommand": (
-                "--m3-player-action-smoke"
+                "--m3-player-inventory-callback-smoke"
+                if inventory_callback_profile
+                else "--m3-player-action-smoke"
                 if args.player_action_and_reload
                 else "--m3-player-session"
             ),
@@ -719,6 +910,11 @@ def main():
                         PLAYER_ACTION_PERSISTENCE_RELOADED,
                     ]
                     if args.player_action_and_reload
+                    else []
+                ),
+                *(
+                    [INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED]
+                    if inventory_callback_profile
                     else []
                 ),
             ],
@@ -751,6 +947,9 @@ def main():
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
             "scope": (
+                "one separate Fabric Mod PlayerBlockBreakEvents.AFTER callback adding exactly one diamond to player slot zero under a versioned Rust permit, read-only Rust receipt, immediate Protocol 763 inventory packet, normal playerdata save, and same-world/same-player restart readback; Java remains the inventory writer and this does not claim arbitrary Mod compatibility or M3 Exit"
+                if inventory_callback_profile
+                else
                 "one offline Protocol 763 Glass-to-Air action through Rust sequence and world-receipt validation, Java projection, same-client observation, normal save, same-world restart, and saved-state readback; Java remains the physical world writer and this does not claim general Hybrid or M3 Exit"
                 if args.player_action_and_reload
                 else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"

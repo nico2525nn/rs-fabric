@@ -25,12 +25,13 @@ const MINECRAFT_1_20_1_SERVER_SHA256: &str =
 const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
-// These hashes bind the M3 pre-bind properties override and its Java authorization bridge
-// to the reviewed runtime implementation. Update them only with a reviewed frontend/bridge build.
+// These hashes bind the M3 pre-bind properties override, player-session bridge, and Java
+// authorization bridge to the reviewed runtime implementation. Update them only with a reviewed
+// frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68";
+    "aa5596175e0b1a148dbc9e4f21ab96607f5b0daefd6bb9fcd37cf6be50e7bdc5";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022";
+    "1481fb5785ea749025dfad290f22f800f6cd31b54dcd710eefb205adb72224e6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -957,7 +958,7 @@ mod tests {
             "{error}"
         );
         assert!(error
-            .contains("expected 3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68"));
+            .contains("expected aa5596175e0b1a148dbc9e4f21ab96607f5b0daefd6bb9fcd37cf6be50e7bdc5"));
     }
 
     #[cfg(feature = "jvm-callback")]

@@ -100,7 +100,15 @@ public final class Phase4NativeEventBridge {
             int y,
             int z,
             String blockId,
-            int blockStateId);
+            int blockStateId,
+            int inventoryReceiptVersion,
+            String inventoryCallbackId,
+            String inventoryDomainId,
+            int inventorySlot,
+            String inventoryBeforeItemId,
+            int inventoryBeforeCount,
+            String inventoryAfterItemId,
+            int inventoryAfterCount);
 
     private static native long nativeBeginM3PlayerActionWorldCommit(
             Object server,
@@ -598,7 +606,15 @@ public final class Phase4NativeEventBridge {
             int y,
             int z,
             String blockId,
-            int blockStateId) {
+            int blockStateId,
+            int inventoryReceiptVersion,
+            String inventoryCallbackId,
+            String inventoryDomainId,
+            int inventorySlot,
+            String inventoryBeforeItemId,
+            int inventoryBeforeCount,
+            String inventoryAfterItemId,
+            int inventoryAfterCount) {
         if (!m3TickGateEnabled()
                 || sequence <= 0
                 || generation <= 0
@@ -611,6 +627,15 @@ public final class Phase4NativeEventBridge {
                         actionCompletionPacketSequence,
                         beforeBlockId,
                         beforeBlockStateId)
+                || !validM3PlayerInventoryCallbackReceipt(
+                        inventoryReceiptVersion,
+                        inventoryCallbackId,
+                        inventoryDomainId,
+                        inventorySlot,
+                        inventoryBeforeItemId,
+                        inventoryBeforeCount,
+                        inventoryAfterItemId,
+                        inventoryAfterCount)
                 || !canonicalUuid(playerUuid)
                 || !canonicalResourceIdentifier(dimension)
                 || !canonicalResourceIdentifier(blockId)
@@ -639,7 +664,15 @@ public final class Phase4NativeEventBridge {
                 y,
                 z,
                 blockId,
-                blockStateId);
+                blockStateId,
+                inventoryReceiptVersion,
+                inventoryCallbackId,
+                inventoryDomainId,
+                inventorySlot,
+                inventoryBeforeItemId,
+                inventoryBeforeCount,
+                inventoryAfterItemId,
+                inventoryAfterCount);
     }
 
     /** Binds one exact Rust-issued STOP operation to the active world tick before vanilla mutates it. */
@@ -961,6 +994,34 @@ public final class Phase4NativeEventBridge {
                 && canonicalResourceIdentifier(beforeBlockId)
                 && beforeBlockStateId >= 0
                 && beforeBlockStateId <= 1_048_575;
+    }
+
+    private static boolean validM3PlayerInventoryCallbackReceipt(
+            int version,
+            String callbackId,
+            String domainId,
+            int slot,
+            String beforeItemId,
+            int beforeCount,
+            String afterItemId,
+            int afterCount) {
+        if (version == 0) {
+            return "".equals(callbackId)
+                    && "".equals(domainId)
+                    && slot == 0
+                    && "".equals(beforeItemId)
+                    && beforeCount == 0
+                    && "".equals(afterItemId)
+                    && afterCount == 0;
+        }
+        return version == 1
+                && "rsfabric_m3_inventory_probe:player_block_break_after".equals(callbackId)
+                && "player_inventory".equals(domainId)
+                && slot == 0
+                && "minecraft:air".equals(beforeItemId)
+                && beforeCount == 0
+                && "minecraft:diamond".equals(afterItemId)
+                && afterCount == 1;
     }
 
     /** Records the exact live-world result of one Rust-issued M3 world commit. */

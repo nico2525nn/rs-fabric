@@ -21,7 +21,7 @@ public final class M3PlayerPersistenceProbe {
 
     private M3PlayerPersistenceProbe() {}
 
-    static int inventoryPacketId() {
+    public static int inventoryPacketId() {
         InventoryS2CPacket packet = new InventoryS2CPacket(
                 0,
                 0,
@@ -30,12 +30,16 @@ public final class M3PlayerPersistenceProbe {
         return NetworkState.PLAY.getPacketId(NetworkSide.CLIENTBOUND, packet);
     }
 
+    public static int diamondItemId() {
+        return Registries.ITEM.getRawId(Items.DIAMOND);
+    }
+
     public static void prepareAndSync(MinecraftServer server, ServerPlayerEntity player) {
         String phase = System.getProperty(PROBE_PROPERTY, "");
         if (phase.isEmpty()) {
             return;
         }
-        if (!phase.equals("seed") && !phase.equals("reload")) {
+        if (!phase.equals("seed") && !phase.equals("reload") && !phase.equals("inventory-callback-reload")) {
             throw new IllegalStateException("unknown M3 player-persistence probe phase: " + phase);
         }
         if (server == null
@@ -51,14 +55,30 @@ public final class M3PlayerPersistenceProbe {
             requireInventoryEmpty(inventory);
             inventory.setStack(INVENTORY_SLOT, new ItemStack(Items.DIAMOND, DIAMOND_COUNT));
         }
-        requireExpectedInventory(inventory);
+        int expectedCount = phase.equals("inventory-callback-reload") ? 1 : DIAMOND_COUNT;
+        sendDiamondInventoryContents(server, player, phase, expectedCount);
+
+    }
+
+    public static void sendDiamondInventoryContents(
+            MinecraftServer server, ServerPlayerEntity player, String phase, int expectedCount) {
+        if (server == null
+                || !server.isOnThread()
+                || player == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || player.networkHandler == null
+                || phase == null
+                || !isAllowedInventorySyncRequest(phase, expectedCount)) {
+            throw new IllegalStateException("M3 inventory synchronization requires the exact connected player on the server thread");
+        }
+        requireExpectedInventory(player.getInventory(), expectedCount);
 
         ScreenHandler handler = player.currentScreenHandler;
         if (handler == null
                 || handler.syncId != 0
                 || handler.getStacks().size() != 46
                 || !handler.getStacks().get(PLAYER_SCREEN_SLOT).isOf(Items.DIAMOND)
-                || handler.getStacks().get(PLAYER_SCREEN_SLOT).getCount() != DIAMOND_COUNT
+                || handler.getStacks().get(PLAYER_SCREEN_SLOT).getCount() != expectedCount
                 || !handler.getCursorStack().isEmpty()) {
             throw new IllegalStateException("M3 persisted diamond did not map to the expected player screen slot");
         }
@@ -93,7 +113,7 @@ public final class M3PlayerPersistenceProbe {
                 INVENTORY_SLOT,
                 PLAYER_SCREEN_SLOT,
                 itemId,
-                DIAMOND_COUNT);
+                expectedCount);
     }
 
     private static void requireInventoryEmpty(PlayerInventory inventory) {
@@ -104,11 +124,18 @@ public final class M3PlayerPersistenceProbe {
         }
     }
 
-    private static void requireExpectedInventory(PlayerInventory inventory) {
+    private static boolean isAllowedInventorySyncRequest(String phase, int expectedCount) {
+        return (phase.equals("seed") || phase.equals("reload")) && expectedCount == DIAMOND_COUNT
+                || (phase.equals("fabric-callback") || phase.equals("inventory-callback-reload"))
+                        && expectedCount == 1;
+    }
+
+    private static void requireExpectedInventory(PlayerInventory inventory, int expectedCount) {
         if (inventory.size() <= INVENTORY_SLOT
                 || !inventory.getStack(INVENTORY_SLOT).isOf(Items.DIAMOND)
-                || inventory.getStack(INVENTORY_SLOT).getCount() != DIAMOND_COUNT) {
-            throw new IllegalStateException("M3 playerdata did not load exactly three diamonds in inventory slot zero");
+                || inventory.getStack(INVENTORY_SLOT).getCount() != expectedCount) {
+            throw new IllegalStateException(
+                    "M3 playerdata inventory slot zero does not contain exactly " + expectedCount + " diamonds");
         }
         for (int slot = 0; slot < inventory.size(); slot++) {
             if (slot != INVENTORY_SLOT && !inventory.getStack(slot).isEmpty()) {
