@@ -286,6 +286,21 @@ def verify_player_action_identity(
     return evidence
 
 
+def player_action_position_from_client_output(client_output):
+    actions = [
+        line
+        for line in client_output.splitlines()
+        if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+    ]
+    match = re.match(
+        r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) ",
+        actions[0] if len(actions) == 1 else "",
+    )
+    if match is None:
+        raise RuntimeError("Protocol 763 client did not report exactly one exact M3 block-action position")
+    return tuple(map(int, match.groups()))
+
+
 def verify_same_player_reconnect(output, reconnect_client_output, *, player_uuid, position):
     retired_sessions = [
         line
@@ -377,6 +392,50 @@ def verify_same_player_reconnect(output, reconnect_client_output, *, player_uuid
         "sessionRetirements": 2,
         "rustGrants": int(summary_match.group(1)),
         "javaAcknowledgements": int(summary_match.group(2)),
+    }
+
+
+def target_chunk_block_state(report, position, expected_state_id, label):
+    if not isinstance(report, dict) or not isinstance(report.get("login"), dict):
+        raise RuntimeError(f"{label} Protocol 763 report is missing its login observations")
+    version = report.get("status", {}).get("version") if isinstance(report.get("status"), dict) else None
+    if not isinstance(version, dict) or version.get("protocol") != 763:
+        raise RuntimeError(f"{label} report is not from the expected Protocol 763 server")
+    login = report["login"]
+    chunk_states = login.get("chunkBlockStates")
+    if not isinstance(chunk_states, list):
+        raise RuntimeError(f"{label} Protocol 763 report has no decoded chunk block states")
+    target_position = list(position)
+    target_chunk = [position[0] // 16, position[2] // 16]
+    matching = [
+        observation
+        for observation in chunk_states
+        if isinstance(observation, dict) and observation.get("position") == target_position
+    ]
+    if not matching:
+        raise RuntimeError(
+            f"{label} Protocol 763 client did not decode the target position {target_position} from Chunk Data"
+        )
+    unique_chunks = login.get("uniqueChunkCoordinates")
+    if not isinstance(unique_chunks, list) or target_chunk not in unique_chunks:
+        raise RuntimeError(f"{label} client did not report the target chunk among received chunks")
+    if any(
+        observation.get("chunk") != target_chunk
+        or observation.get("stateId") != expected_state_id
+        or not isinstance(observation.get("packetBodySha256"), str)
+        or re.fullmatch(r"[0-9a-f]{64}", observation["packetBodySha256"]) is None
+        for observation in matching
+    ):
+        raise RuntimeError(
+            f"{label} Chunk Data observations do not all prove state {expected_state_id} "
+            f"at {target_position}: {matching}"
+        )
+    return {
+        "position": target_position,
+        "chunk": target_chunk,
+        "stateId": expected_state_id,
+        "observations": len(matching),
+        "allObservationsMatched": True,
     }
 
 
@@ -1500,7 +1559,12 @@ def main():
 
         reconnect_client_log = None
         reconnect_client_output = None
+        reconnect_client_report = None
+        reconnect_chunk_state = None
         if reconnect_profile:
+            action_position = player_action_position_from_client_output(
+                client_log.read_text(encoding="utf-8", errors="replace")
+            )
             wait_for_markers(
                 process,
                 runtime_log,
@@ -1508,6 +1572,7 @@ def main():
                 timeout=120,
             )
             reconnect_client_log = evidence / "reconnect-client.log"
+            reconnect_client_report = evidence / "reconnect-client-report.json"
             reconnect_command = [
                 sys.executable,
                 str(REPOSITORY / "scripts" / "phase1-smoke.py"),
@@ -1526,6 +1591,10 @@ def main():
                 "auto",
                 "--hold-open-seconds",
                 "2",
+                "--report",
+                str(reconnect_client_report),
+                "--expect-block-in-chunk",
+                f"{action_position[0]},{action_position[1]},{action_position[2]}:0",
             ]
             with reconnect_client_log.open("wb") as log:
                 subprocess.run(
@@ -1538,6 +1607,12 @@ def main():
                     timeout=120,
                 )
             reconnect_client_output = reconnect_client_log.read_text(encoding="utf-8", errors="replace")
+            reconnect_chunk_state = target_chunk_block_state(
+                json.loads(reconnect_client_report.read_text(encoding="utf-8")),
+                action_position,
+                0,
+                "same-server reconnect",
+            )
 
         status = process.wait(timeout=300)
         if not terminate_profile_runtime_group(process):
@@ -1692,6 +1767,9 @@ def main():
                     player_uuid=action_evidence["playerUuid"],
                     position=tuple(action_evidence["position"]),
                 )
+                if reconnect_chunk_state is None or reconnect_chunk_state["position"] != action_evidence["position"]:
+                    raise RuntimeError("same-server reconnect Chunk Data did not prove the committed action position")
+                reconnect_evidence["chunkStateFromChunkData"] = reconnect_chunk_state
             action_world_id = action_evidence["worldId"]
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
@@ -1706,6 +1784,8 @@ def main():
                 reload_rust_port = reserve_port()
             reload_runtime_log = evidence / "reload-runtime.log"
             reload_client_log = evidence / "reload-client.log"
+            reload_client_report = evidence / "reload-client-report.json" if reconnect_profile else None
+            reload_chunk_state = None
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
@@ -1754,6 +1834,12 @@ def main():
                 "--expect-block-update",
                 "auto",
             ]
+            if reload_client_report is not None:
+                reload_client_command.extend((
+                    "--report", str(reload_client_report),
+                    "--expect-block-in-chunk",
+                    f"{action_position[0]},{action_position[1]},{action_position[2]}:0",
+                ))
             if inventory_callback_profile:
                 reload_client_command.extend((
                     "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
@@ -1775,6 +1861,15 @@ def main():
                 raise TimeoutError(f"installed M3 recovery process group PGID={process.pid} did not stop after SIGKILL")
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
+            if reconnect_profile:
+                if reconnect_client_report is None or reload_client_report is None:
+                    raise RuntimeError("reconnect profile did not retain all Protocol 763 chunk reports")
+                reload_chunk_state = target_chunk_block_state(
+                    json.loads(reload_client_report.read_text(encoding="utf-8")),
+                    action_position,
+                    0,
+                    "saved-world reload",
+                )
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
             reload_completed_sessions = [
@@ -1882,6 +1977,7 @@ def main():
                 "position": list(action_position),
                 "serverReadAirFromSavedWorld": True,
                 "sameClientIdentitySawAir": True,
+                "chunkStateFromChunkData": reload_chunk_state,
                 "serverReadDiamondFromSavedPlayerdata": reload_inventory_readback if inventory_callback_profile else None,
                 "sameClientIdentitySawDiamond": reload_inventory_readback if inventory_callback_profile else None,
                 "logs": {
@@ -1966,6 +2062,22 @@ def main():
                         }
                     }
                     if reconnect_client_log is not None
+                    else {}
+                ),
+                **(
+                    {
+                        "reconnectClientChunkReport": {
+                            "path": reconnect_client_report.name,
+                            "bytes": reconnect_client_report.stat().st_size,
+                            "sha256": sha256(reconnect_client_report),
+                        },
+                        "reloadClientChunkReport": {
+                            "path": reload_client_report.name,
+                            "bytes": reload_client_report.stat().st_size,
+                            "sha256": sha256(reload_client_report),
+                        },
+                    }
+                    if reconnect_client_report is not None and reload_client_report is not None
                     else {}
                 ),
             },
