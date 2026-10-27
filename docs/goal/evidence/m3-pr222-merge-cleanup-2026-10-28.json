@@ -1,0 +1,121 @@
+{
+  "format": "rsfabric-pr-merge-cleanup/v1",
+  "captured_at_utc": "2026-10-27T19:50:36Z",
+  "repository": "nico2525nn/rs-fabric",
+  "repository_private": true,
+  "pull_request": {
+    "number": 222,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/222",
+    "state": "MERGED",
+    "merged_at": "2026-10-27T19:45:07Z",
+    "post_merge_description_update": {
+      "updated_at": "2026-10-27T19:58:03Z",
+      "stale_draft_status_wording_removed": true,
+      "final_merge_identity_added": true
+    },
+    "base_ref": "main",
+    "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
+    "reviewed_head": "b7181daf1af378c17ef9416b54dd2510039562dc",
+    "reviewed_tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100"
+  },
+  "merge": {
+    "commit": "7ca3e18dfe56f96cb310a300732d51a2769b80cc",
+    "tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100",
+    "parent": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
+    "tree_matches_reviewed_head": true,
+    "method": "squash",
+    "github_actions_runs": 0,
+    "github_check_contexts": 0,
+    "merge_cli_local_update_note": "The GitHub merge completed. gh pr merge then reported that local main is already checked out in /home/nico/dev/rs-fabric; merge metadata was confirmed via GitHub API, no retry was issued, and the local main worktree was left unchanged."
+  },
+  "reviews": {
+    "independent_strict": {
+      "head": "b7181daf1af378c17ef9416b54dd2510039562dc",
+      "tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "root_strict": {
+      "head": "b7181daf1af378c17ef9416b54dd2510039562dc",
+      "tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    }
+  },
+  "verification": {
+    "scope": "Documentation/evidence/validator only; no product source changed.",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "product_build_tests_integration_runtime": "not rerun because no product source changed; referenced exact-source M3 runs remain scoped to their pinned offline Protocol 763 fixtures.",
+    "tracked_staged_candidate_log": {
+      "path": "docs/goal/evidence/m3-authority-contract-static-2026-10-27.log",
+      "sha256": "1e3bd4c83abba221f3ceda2a5e1e9044f2030310c56962b4c0f25a4e486daafb",
+      "bytes": 663,
+      "captured_at_utc": "2026-10-27T19:37:55Z",
+      "scope": "Captured before the final commit on its staged worktree candidate."
+    },
+    "post_commit_exact_head_recheck": {
+      "captured_at_utc": "2026-10-27T19:41:51Z",
+      "captured_at_local": "2026-10-28T04:41:52.059253760+09:00",
+      "head": "b7181daf1af378c17ef9416b54dd2510039562dc",
+      "tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100",
+      "base": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
+      "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee /dev/null'",
+      "result": "pass",
+      "output_record": "Full stdout, exact head/tree/base and clean-worktree note are in the PR #222 body.",
+      "checks_passed": [
+        "evidence/document hashes",
+        "11 product source hashes",
+        "3 prior evidence hashes",
+        "12 relative links",
+        "6-column table",
+        "Mermaid diagram order",
+        "Mixin HEAD/RETURN annotations",
+        "Java/Rust packet ordering",
+        "forced persistence and exact receipt/checkpoint readback",
+        "local base/branch/worktree and status/recovery pointers",
+        "PLAN byte identity",
+        "working/staged/base-to-head git diff --check"
+      ],
+      "worktree_clean_before_and_after": true
+    },
+    "static_validator_sha256": "c64dd611153c3e8cf893320c0aebbc999ae521083bca3ecdc06cebbd89fda5ab",
+    "actions": "not used; the PR had no check contexts or workflow runs."
+  },
+  "cleanup": {
+    "removed_worktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-coordinator-to-player-action",
+      "bytes_before_removal": 10463049,
+      "was_clean": true
+    },
+    "deleted_local_branch": "goal/m3-coordinator-to-player-action",
+    "deleted_remote_branch": "goal/m3-coordinator-to-player-action",
+    "deleted_temporary_files": [
+      "/home/nico/dev/rs-fabric-cache/tmp/pr-222-body.json",
+      "/home/nico/dev/rs-fabric-cache/tmp/pr-222-merge-body.md"
+    ],
+    "pruned_remote_tracking_refs": [
+      "origin/goal/m3-coordinator-to-player-action",
+      "origin/goal/m3-reconnect-recovery"
+    ],
+    "generated_build_target_gradle_python_dirs_in_registered_worktrees": 0,
+    "worktree_prune_dry_run_candidates": 0,
+    "registered_worktree_count_after_cleanup": 14,
+    "registered_worktrees_under": "/home/nico/dev",
+    "root_local_main": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "origin_main": "7ca3e18dfe56f96cb310a300732d51a2769b80cc",
+    "root_main_directly_modified": false,
+    "user_plan2_and_plan_files_preserved": true,
+    "cache_bytes_retained": 6837253415,
+    "internal_storage_available_bytes": 20632576000,
+    "storage_device": "/dev/nvme0n1p2",
+    "external_disk_used": false,
+    "large_tmp_outputs_created": false
+  },
+  "remaining_scope": [
+    "B-M3 remains open.",
+    "M4-M12 remain open.",
+    "This merge does not prove ordinary Rust Only/Hybrid selection, broad Fabric/Mixin/Create compatibility, M3 Exit, or release acceptance."
+  ]
+}
