@@ -73,6 +73,7 @@ def test_chunk_packet(
     include_java_padding=True,
     extra_padding=0,
     heightmaps=b"\x0a\x00\x00\x00",
+    first_section_non_empty_count=None,
 ):
     target_section = (position[1] + 64) // 16
     target_index = (position[1] & 15) * 256 + (position[2] & 15) * 16 + (position[0] & 15)
@@ -81,7 +82,7 @@ def test_chunk_packet(
     for section_index in range(24):
         if section_index != target_section or palette_mode == "single":
             block_states = b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0)
-            non_air = 0
+            non_empty_count = 0
         elif palette_mode == "indirect":
             block_states = (
                 b"\x04"
@@ -90,15 +91,17 @@ def test_chunk_packet(
                 + phase1.encode_varint(target_state)
                 + packed_container_data(4096, 4, {target_index: 1})
             )
-            non_air = int(target_state != 0)
+            non_empty_count = int(target_state != 0)
         elif palette_mode == "direct":
             block_states = packed_container(4096, 15, {target_index: target_state})
-            non_air = int(target_state != 0)
+            non_empty_count = int(target_state != 0)
         else:
             raise AssertionError(f"unknown test palette mode: {palette_mode}")
+        if section_index == 0 and first_section_non_empty_count is not None:
+            non_empty_count = first_section_non_empty_count
         if block_states[0] == 0:
             single_value_block_state_sections += 1
-        sections.extend(struct.pack(">H", non_air))
+        sections.extend(struct.pack(">H", non_empty_count))
         sections.extend(block_states)
         sections.extend(b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0))
     if include_java_padding:
@@ -199,6 +202,29 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 test_chunk_packet(position, 519, "indirect", heightmaps=heightmaps), position
             ),
         )
+
+    def test_accepts_section_block_and_fluid_count_above_voxel_count(self):
+        position = (-5, 72, 3)
+        packet = test_chunk_packet(
+            position,
+            519,
+            "indirect",
+            first_section_non_empty_count=4119,
+        )
+
+        self.assertEqual(519, phase1.decode_chunk_target_block_state(packet, position))
+
+    def test_rejects_section_block_and_fluid_count_above_protocol_bound(self):
+        position = (-5, 72, 3)
+        packet = test_chunk_packet(
+            position,
+            519,
+            "indirect",
+            first_section_non_empty_count=8193,
+        )
+
+        with self.assertRaisesRegex(ValueError, "invalid Chunk Data section block-and-fluid count"):
+            phase1.decode_chunk_target_block_state(packet, position)
 
     def test_rejects_heightmap_nbt_array_lengths_outside_the_chunk_packet(self):
         position = (-7, 98, 2)

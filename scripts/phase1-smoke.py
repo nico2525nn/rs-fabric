@@ -231,11 +231,15 @@ def decode_chunk_target_block_state(packet_body, target_position):
     for section_index in range(MINECRAFT_1_20_1_OVERWORLD_HEIGHT // 16):
         if section_offset + 2 > len(section_data):
             raise ValueError("short Chunk Data section block count")
-        non_air_blocks = struct.unpack_from(">H", section_data, section_offset)[0]
-        if non_air_blocks > 4096:
+        non_empty_block_and_fluid_count = struct.unpack_from(">H", section_data, section_offset)[0]
+        # Minecraft 1.20.1's ChunkSection counter adds one for each non-Air
+        # block and another for each non-empty fluid, so waterlogged states can
+        # make this count exceed the 4096 voxel positions in a section.
+        if non_empty_block_and_fluid_count > 2 * 4096:
             raise ValueError(
-                "invalid Chunk Data section non-air block count: "
-                f"section={section_index} offset={section_offset} value={non_air_blocks} "
+                "invalid Chunk Data section block-and-fluid count: "
+                f"section={section_index} offset={section_offset} "
+                f"value={non_empty_block_and_fluid_count} "
                 f"preceding={bytes(section_data[max(0, section_offset - 8):section_offset + 8]).hex()}"
             )
         section_offset += 2
