@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 2,
+  "recordType": "m3-startup-checkpoint-rejection-and-ungated-handoff",
+  "recordedAtUtc": "2026-10-27T05:55:12Z",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 210,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/210",
+    "state": "open",
+    "draft": true,
+    "branch": "goal/m3-disabled-authority-startup",
+    "baseBranch": "main",
+    "baseCommit": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+    "productCommit": "af533b0dc980351334fa7a8739821eef6127d02b",
+    "productTree": "f3dc44a337f533e7788637cc8a8c4a75a024d419",
+    "exactHeadReview": "Evidence head 15ea06df572f108526386ea54f05221aa2a24a98 passed two strict reviews (zero findings; 8/10 and 9/10). Docs head cdf915283d53d1c61984cd86bc0c51c8f865e925 received reviewer A approval (zero findings; 9/10) and reviewer B P2 cleanup-attribution finding (6/10), which was corrected. Corrected-accounting head 61bde24b0ea7aa469dde549183fdda674e35cb63 received reviewer B approval (zero findings; 9/10) and reviewer A P3 stale STATUS.md timestamp finding (7/10), corrected in this revision. This updated exact head is pending two independent reviews.",
+    "githubActionsRuns": [],
+    "githubChecks": [],
+    "hostedActionsUsed": false,
+    "reviewedEvidenceHead": {
+      "commit": "15ea06df572f108526386ea54f05221aa2a24a98",
+      "tree": "bd46aa86d051b1d248d1beff7f7c611b3274c444",
+      "base": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+      "independentReviews": [
+        {
+          "reviewer": "A",
+          "actionableFindings": 0,
+          "scoreOutOf10": 9
+        },
+        {
+          "reviewer": "B",
+          "actionableFindings": 0,
+          "scoreOutOf10": 8
+        }
+      ]
+    },
+    "intermediateDocumentationReview": {
+      "commit": "cdf915283d53d1c61984cd86bc0c51c8f865e925",
+      "tree": "2d2be5b8eaefedbfaa3f502676c16a8028c69e34",
+      "reviews": [
+        {
+          "reviewer": "A",
+          "actionableFindings": 0,
+          "scoreOutOf10": 9
+        },
+        {
+          "reviewer": "B",
+          "actionableFindings": 1,
+          "severity": "P2",
+          "scoreOutOf10": 6,
+          "finding": "VERIFICATION.md attributed the combined 5,185,064,512-byte cleanup amount to Cargo output instead of splitting the 5,031,070,882-byte Cargo target from the 153,993,630-byte Minecraft scenarios."
+        }
+      ],
+      "resolution": "STATUS.md and VERIFICATION.md now state 5,031,070,882 bytes for the task Cargo target plus 153,993,630 bytes for 12 superseded Minecraft scenarios, totaling 5,185,064,512 bytes. The exact-head review of this correction is pending."
+    },
+    "latestDocumentationReview": {
+      "commit": "61bde24b0ea7aa469dde549183fdda674e35cb63",
+      "tree": "06169fc4ff0a634ce24a5387d89d4c88fc6cfada",
+      "reviews": [
+        {
+          "reviewer": "A",
+          "actionableFindings": 1,
+          "severity": "P3",
+          "scoreOutOf10": 7,
+          "finding": "STATUS.md Updated timestamp was 05:46:48Z while the evidence record was 05:52:40Z and commit time was 05:53:08Z."
+        },
+        {
+          "reviewer": "B",
+          "actionableFindings": 0,
+          "scoreOutOf10": 9
+        }
+      ],
+      "resolution": "STATUS.md Updated and this evidence record use the current update time; the updated head requires fresh exact-head reviews."
+    }
+  },
+  "source": {
+    "productCommit": "af533b0dc980351334fa7a8739821eef6127d02b",
+    "productTree": "f3dc44a337f533e7788637cc8a8c4a75a024d419",
+    "parent": "018ff04cb59ca3c81edb3cc20f2bb5e8ae1eba83",
+    "baseCommit": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+    "changedFiles": [
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/Phase4EventProbeMod.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/EntityChunkDataAccessSaveFenceMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPlugin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerQuarantinedShutdownMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPluginTest.java",
+      "runtime-rust/src/java_bridge.rs",
+      "runtime-rust/src/main.rs",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ],
+    "commitMessage": "[skip ci] M3: route preflight rejects through shutdown verifier",
+    "implementationCommit": "018ff04cb59ca3c81edb3cc20f2bb5e8ae1eba83",
+    "implementationTree": "559787765a707e38ce2abc23801cff16f555ee20",
+    "changesSinceImplementationCommit": [
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ]
+  },
+  "architecture": {
+    "planSourceHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    },
+    "changed": false,
+    "decision": "Enable only chunk-storage and entity-chunk save-fence mixins when tickGate OR startupAuthority is selected. Tick behavior and unrelated tick-gated mixins remain gated by tickGate. Java remains the physical region writer; ordinary launch and Rust Only/Hybrid selection are unchanged."
+  },
+  "strictReviewFindingAndResolution": {
+    "finding": "The first after-world-load mismatch rejection reached normal shutdown, but the persisted target MCA cell became Stone. The chunk and entity save-fence mixins were not applied because FrontendMixinConfigPlugin gated them only on tickGate=true while this startupAuthority profile deliberately uses tickGate=false.",
+    "resolution": "FrontendMixinConfigPlugin applies ThreadedAnvilChunkStorageSaveGuardMixin and EntityChunkDataAccessSaveFenceMixin for tickGate OR startupAuthority; a JUnit regression asserts this profile keeps tick and unrelated entity-manager fences disabled.",
+    "reviewDisposition": "Evidence head 15ea06df572f108526386ea54f05221aa2a24a98 was cleared by two independent reviewers (zero findings; 8/10 and 9/10). Docs head cdf915283d53d1c61984cd86bc0c51c8f865e925 received one P2 cleanup-total attribution finding, corrected in the subsequent revision. Head 61bde24b0ea7aa469dde549183fdda674e35cb63 received one P3 stale STATUS.md Updated timestamp finding (score 7/10) and one clean approval (9/10); the timestamp is corrected in the current revision, now pending exact-head review."
+  },
+  "verification": {
+    "environment": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "fabricApi": "0.92.12+1.20.1",
+      "runtimeJava": "Temurin 17.0.20.1 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "gradleHostJava": "OpenJDK 25.0.4.1 at /usr/lib/jvm/java-25-openjdk-amd64",
+      "gradle": "Wrapper 9.8.1",
+      "rust": "stable 1.98.1",
+      "testClient": "offline Valence Protocol 763; not the official Mojang client",
+      "cacheTmpAndCargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup"
+    },
+    "gradleCleanTestBuild": {
+      "command": "./gradlew clean test build --no-daemon --console=plain -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "result": "pass",
+      "durationSeconds": 40,
+      "actionableTasks": 55,
+      "executedTasks": 55,
+      "junit": {
+        "reports": 54,
+        "tests": 384,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "junitManifest": "m3-pr210-final-junit-2026-10-27.json",
+      "junitManifestSha256": "0659686bc06873a9f286ea1decd205aacaf500286d52e7059545e964f135f5cd",
+      "junitArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-pr210-final.tar.gz",
+        "bytes": 16199,
+        "sha256": "c4be9fc32c124699dd6cfd696caba2132376ee819d8c9c5e163ae1804068caef"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/gradle-clean-test-build-af533b0d.log",
+        "bytes": 6757,
+        "sha256": "80e126351765a63d1083c3338fafdb1e894f7f58f37daddb90c0dd132baf4677"
+      }
+    },
+    "python": {
+      "commands": [
+        "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
+        "python3 scripts/test_phase4_smoke.py"
+      ],
+      "result": "pass at exact pushed commit af533b0dc980351334fa7a8739821eef6127d02b",
+      "testsPassed": 169,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-tests-af533b0d.log",
+        "bytes": 761,
+        "sha256": "eab8f512da993cea8f53c61cf7cae0c6d5164aa12f9c9209108af000fd6c5058"
+      }
+    },
+    "rustDefault": {
+      "commands": [
+        "cargo test --locked -p rs-fabric-runtime",
+        "cargo build --locked -p rs-fabric-runtime"
+      ],
+      "result": "pass",
+      "testCounts": {
+        "libraryPassed": 362,
+        "libraryIgnoredExisting": 1,
+        "binaryPassed": 21,
+        "m3PrebindIntegrationPassed": 1,
+        "cliFeatureGatePassed": 0,
+        "doctestPassed": 1
+      },
+      "embeddedInSmokeLog": true,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "bytes": 197004,
+        "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
+      }
+    },
+    "rustJvmCallback": {
+      "commands": [
+        "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+        "cargo build --locked --features jvm-callback -p rs-fabric-runtime"
+      ],
+      "result": "pass",
+      "testCounts": {
+        "libraryPassed": 311,
+        "libraryIgnoredExisting": 1,
+        "binaryPassed": 7,
+        "prebindIntegrationPassed": 0,
+        "cliFeatureGatePassed": 1,
+        "doctestPassed": 1
+      },
+      "embeddedInSmokeLog": true,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "bytes": 197004,
+        "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
+      }
+    },
+    "formatAndPatchChecks": {
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git show --check HEAD",
+        "git diff --check"
+      ],
+      "result": "pass on exact pushed commit af533b0dc980351334fa7a8739821eef6127d02b"
+    },
+    "liveCheckpointMismatchRejection": {
+      "command": "python3 scripts/phase4-smoke.py --m3-live-startup-checkpoint-mismatch",
+      "result": "pass",
+      "terminalMarker": "M3_LIVE_CHECKPOINT_MISMATCH_STARTUP_REJECTION_REAL_MINECRAFT_OK",
+      "worldId": "93eb6bad-135c-4d5b-97fb-79bcd8bac468",
+      "runtimeProfile": {
+        "startupAuthority": true,
+        "tickGate": false,
+        "javaWorldAuthority": false,
+        "rustWorldTime": false,
+        "durablePlayerAction": false
+      },
+      "mismatch": {
+        "position": [
+          -1,
+          175,
+          4
+        ],
+        "persistedBefore": "minecraft:air",
+        "injectedLive": "minecraft:stone",
+        "persistedAfter": "minecraft:air"
+      },
+      "saveFenceMarkers": [
+        "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=true flush=true dimension=minecraft:overworld",
+        "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=true flush=true dimension=minecraft:the_end",
+        "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=true flush=true dimension=minecraft:the_nether"
+      ],
+      "assertions": {
+        "beforeFirstTick": true,
+        "zeroRustEventDispatches": true,
+        "normalVanillaShutdownCompleted": true,
+        "sameWorldSessionReacquiredInJvm": true,
+        "fabricStopCallbackCompleted": true,
+        "identityParticipantPlayerdataAndAllRegionEntityPoiFilesUnchanged": true,
+        "targetAirCheckpointRetained": true
+      },
+      "retainedDigests": {
+        "participantSha256": "f0a10f69759b918b1f2658a113dabac68eebee39239b15e25274d74477822161",
+        "targetRegion": "r.-1.0.mca",
+        "targetRegionSha256": "3b92638739e9507a622bd3c2c5c18ae63b12ce989f063f7ccac3d5ca400862b1",
+        "seedPlayerdataSha256": "6530415545a1b6111b258e4823d60d2b4a918314664d723ed8d3877e655e7ff7"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-final.log",
+        "bytes": 212804,
+        "sha256": "76fca54c6fc1910296983cd58b11afb9b1ce420c64f2bddd4a1245548d8a676a"
+      }
+    },
+    "liveUngatedHandoffRegression": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disabled-authority-handoff",
+      "result": "pass",
+      "terminalMarker": "M3_PLAYER_ACTION_UNGATED_STARTUP_AUTHORITY_HANDOFF_REAL_WORLD_OK",
+      "worldId": "7a117974-a1b2-4e1f-b787-d1c3a67379bb",
+      "runtimeProfile": {
+        "startupAuthority": true,
+        "tickGate": false,
+        "javaWorldAuthority": false,
+        "rustWorldTime": false,
+        "durablePlayerAction": false
+      },
+      "handoff": {
+        "revision": 2,
+        "position": [
+          -2,
+          71,
+          3
+        ],
+        "javaOwnedWrite": "minecraft:stone",
+        "durableProperty": false,
+        "playerActionGuardInstalled": false
+      },
+      "restartReadback": {
+        "sameWorld": true,
+        "handoffCell": "minecraft:stone",
+        "baselineCellPosition": [
+          -2,
+          71,
+          2
+        ],
+        "baselineCell": "minecraft:air"
+      },
+      "playerIdentityScope": "The offline seed identity differs from Java offline-login identity; this run does not claim same-player playerdata continuity.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-startup-disabled-handoff-post-fix.log",
+        "bytes": 215226,
+        "sha256": "94abcdbbea5842ba0b56b8dc819a25264cb622e7b96b8fc03b5e12bff25e2f04"
+      }
+    },
+    "supersededHarnessIterations": [
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-root-fix.log",
+        "sha256": "fc4d39bb7c44a169023e7f2d441823e14173446bfa376ad509c191fbbcf55b5c",
+        "result": "failed and excluded from pass counts",
+        "finding": "At tickGate=false the chunk/entity write-fence mixins were absent, and the injected Stone reached the target MCA record during shutdown. The product gate fix above addresses this defect."
+      },
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-plugin-fix.log",
+        "sha256": "30b0071b40034271b7ca3043a4461a8264cd419d5bc62b0854de1f1f4abe8ec0",
+        "result": "failed harness assertion and excluded from pass counts; data was preserved",
+        "finding": "The updated mixins canceled the chunk batch save in all three dimensions and the target remained Air; the runner still required a per-chunk save marker that correctly does not fire after the earlier batch cancellation. The runner now asserts all three batch-cancellation markers and performs the full chunk-storage hash comparison."
+      }
+    ],
+    "scopeLimits": [
+      "This proves only the bounded M3 live checkpoint-mismatch rejection/shutdown and ungated Java handoff profiles.",
+      "Java remains the physical region writer; ordinary startup remains Full Java.",
+      "Same-player UUID continuity for this offline startup profile remains unproven.",
+      "The M3 exit/fault matrix, ordinary Rust Only/Hybrid selector, broad Mod/Create compatibility, M4-M12 benchmarks/soak/release acceptance remain open."
+    ],
+    "sourcePrecision": {
+      "exactPushedTestHarnessCommit": "af533b0dc980351334fa7a8739821eef6127d02b",
+      "exactPushedTree": "f3dc44a337f533e7788637cc8a8c4a75a024d419",
+      "priorJavaImplementationCommit": "018ff04cb59ca3c81edb3cc20f2bb5e8ae1eba83",
+      "onlyFilesChangedAfterJavaImplementation": [
+        "scripts/phase4-smoke.py",
+        "scripts/test_phase4_smoke.py"
+      ],
+      "gradleAndPythonWereRerunAtExactPushedCommit": true,
+      "minecraftCorruptPreflightRunUsedTheExactPushedPythonHarnessTree": true
+    },
+    "liveCorruptCheckpointPreflightRejection": {
+      "command": "RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-corrupt-authority-checkpoint-startup",
+      "result": "pass, exit 0, exact pushed Python harness commit af533b0dc980351334fa7a8739821eef6127d02b",
+      "terminalMarker": "M3_CORRUPT_CHECKPOINT_STARTUP_REJECTION_VERIFIED",
+      "overallTerminalMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "worldId": "dcf3732f-f52b-404d-862c-c412d80999da",
+      "fixture": {
+        "pendingWalPresent": true,
+        "authorityCheckpointChecksumCorrupt": true,
+        "dataVersionPreserved": 3465,
+        "activeWorldIdMatchesSavedWorldId": true
+      },
+      "rejection": {
+        "beforeWorldLoad": true,
+        "beforeWalRecovery": true,
+        "beforeFirstTick": true,
+        "rustEventDispatches": 0,
+        "runtimeMode": "m3-startup-authority-rejection",
+        "startupAuthorityRequired": true,
+        "tickGate": false,
+        "javaWorldAuthority": false,
+        "rustWorldTime": false,
+        "worldLevelProfileMarkerNote": "The rejected server never loads its world; the runtime rejection mode, zero-dispatch completion marker, and explicit runner profile flags establish this setting without a world-level profile marker."
+      },
+      "shutdown": {
+        "normalVanillaCleanupCompleted": true,
+        "worldAndChunkSavesSkipped": true,
+        "fabricStopCallbackCompleted": true,
+        "startupRejectionFinalizedAfterCallbacks": true,
+        "sameJvmSameWorldSessionReacquired": true
+      },
+      "preservedDigests": {
+        "participantBeforeAndAfterSha256": "832baec3badc3f9b16ad5a448dcc433bab44e55c1582aba1ace663fe6e7bf6b9",
+        "regionBeforeAndAfterSha256": "e636f600ef2815c9cc5e2b72c2b1d1d346d2a5f65d255b6c6039b6093441ff79"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "bytes": 197004,
+        "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
+      }
+    },
+    "supersededPreflightHarnessIterations": [
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-post-fix.log",
+        "bytes": 197700,
+        "sha256": "656e0b4d8ad25fb703114365e8f28479f42c81cb6e3dd2a47a3cb9bcd1a500aa",
+        "result": "failed and excluded from pass counts",
+        "cause": "The correct Java preflight and orderly shutdown occurred, but the Rust harness selected the ordinary player-session mode and demanded a session after pre-world rejection. The exact harness commit now selects the finalized startup-rejection mode for this path."
+      },
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-runtime-mode-fix.log",
+        "bytes": 185200,
+        "sha256": "fc0b6adcc329692243ebd0eb6051056dbca819e064ff84d9eebd5b388b7ea13e",
+        "result": "failed before live rejection and excluded from pass counts",
+        "cause": "The new rejection mode inherited Java World Authority, which is only valid under the tick gate. The exact harness commit turns off Java World Authority and Rust World Time for rejected startup."
+      },
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final.log",
+        "bytes": 197979,
+        "sha256": "4ff25d3289708b3de025b4116baa44bad3deb571c9e9155433d6014070ce1d77",
+        "result": "preflight/shutdown/runtime checks passed but Python verifier failed; excluded from pass counts",
+        "cause": "The verifier expected a nonzero runtime exit for a pre-world rejection, but the finalized rejection mode correctly exits zero; it also required after-world-load-only abort/player-save markers. The exact harness commit requires successful runtime completion and applies markers by rejection boundary."
+      }
+    ],
+    "historicalSupersededEvidence": {
+      "ungatedStartupEvidence": "m3-ungated-startup-authority-2026-10-27.json",
+      "junitManifest": "m3-ungated-startup-authority-junit-2026-10-27.json",
+      "sourceCommit": "ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+      "status": "historical intermediate checkpoint; superseded by the 018ff04 implementation and exact-af533b0d verification recorded here"
+    }
+  },
+  "workspaceAudit": {
+    "cleanup": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-post-review-2026-10-27.json",
+      "sha256": "814f3985c2a8a9fab5452ec466639d4b4b0c5521a646d50661b77cedad2a8403",
+      "bytesRemoved": 74387516,
+      "priorCleanupBytesRemoved": 5185064512,
+      "cumulativeBytesRemoved": 5259452028,
+      "taskCacheBytesAfter": 550026163,
+      "taskWorktreeBytesAfter": 9697394,
+      "availableBytesAfter": 23435849728
+    },
+    "worktreeCensus": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-2026-10-27.json",
+      "sha256": "7e5402a37ce2b5e507d73c54ffde25302d3e6d450194e017bb139bf16c41c02e",
+      "registeredWorktrees": 16,
+      "dirtyWorktrees": 12,
+      "statusEntries": 288,
+      "staleRegistrations": 0,
+      "allUnderInternalDev": true,
+      "unrelatedDirtyWorktreesPreserved": true,
+      "rootPlanFilesPreserved": [
+        "PLAN2.md",
+        "plan.md"
+      ]
+    },
+    "externalDiskUsed": false,
+    "largeOutputInTmp": false
+  },
+  "documentationReviewFindingAndResolution": {
+    "reviewedHead": "cdf915283d53d1c61984cd86bc0c51c8f865e925",
+    "finding": "The verification ledger attributed the combined 5,185,064,512-byte cleanup total to Cargo output, while the source cleanup record splits it into a 5,031,070,882-byte Cargo target and 153,993,630 bytes across 12 superseded Minecraft scenario directories.",
+    "severity": "P2",
+    "resolution": "The current ledger states the Cargo target, scenario subtotal, and combined total separately.",
+    "reviewDisposition": "Corrected in this docs-only update; exact-head review is pending."
+  },
+  "statusTimestampReviewFindingAndResolution": {
+    "reviewedHead": "61bde24b0ea7aa469dde549183fdda674e35cb63",
+    "finding": "STATUS.md said Updated 2026-10-27T05:46:48Z while the evidence record was recorded at 05:52:40Z and the commit was made at 05:53:08Z.",
+    "severity": "P3",
+    "resolution": "The current STATUS.md header and structured record use the same update timestamp.",
+    "reviewDisposition": "Corrected in this docs-only update; current exact head pending two independent reviews."
+  }
+}

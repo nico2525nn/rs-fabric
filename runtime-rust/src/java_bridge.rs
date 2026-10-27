@@ -1306,6 +1306,7 @@ struct Phase4CallbackState {
     phase10_handles_released_on_server_stop: AtomicUsize,
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
+    deferred_startup_rejection: Mutex<Option<String>>,
 }
 
 impl Phase4CallbackState {
@@ -1352,6 +1353,7 @@ impl Phase4CallbackState {
             phase10_handles_released_on_server_stop: AtomicUsize::new(0),
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
+            deferred_startup_rejection: Mutex::new(None),
         }
     }
 
@@ -1395,13 +1397,44 @@ impl Phase4CallbackState {
         }
     }
 
+    fn defer_startup_rejection(&self, message: String) -> bool {
+        let Ok(mut deferred) = self.deferred_startup_rejection.lock() else {
+            return false;
+        };
+        if deferred.is_some() {
+            return false;
+        }
+        *deferred = Some(message);
+        true
+    }
+
+    fn finalize_deferred_startup_rejection(&self) -> bool {
+        let Ok(mut deferred) = self.deferred_startup_rejection.lock() else {
+            return false;
+        };
+        let Some(failure) = deferred.as_ref().cloned() else {
+            return false;
+        };
+        self.fail(failure);
+        *deferred = None;
+        true
+    }
+
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
     }
 
     fn server_stop_pending(&self) -> bool {
-        self.server_stopped.load(Ordering::Acquire)
-            && !self.server_stop_callback_complete.load(Ordering::Acquire)
+        if !self.server_stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        if !self.server_stop_callback_complete.load(Ordering::Acquire) {
+            return true;
+        }
+        self.deferred_startup_rejection
+            .lock()
+            .map(|deferred| deferred.is_some())
+            .unwrap_or(true)
     }
 
     fn invalidate_runtime_requirement(&self, kind: &str, subject: &str) -> bool {
@@ -2047,6 +2080,7 @@ pub struct EmbeddedFabricProbes {
     pub phase8_runtime_requirement: bool,
     pub phase8_promotion: bool,
     pub m3_tick_gate: bool,
+    pub m3_startup_authority: bool,
     pub m3_java_world_authority: bool,
     pub m3_rust_world_time: bool,
     pub m3_rust_world_time_state_divergence: bool,
@@ -2165,6 +2199,7 @@ impl JavaCallbackRuntime {
             phase8_runtime_requirement: false,
             phase8_promotion: false,
             m3_tick_gate: true,
+            m3_startup_authority: true,
             m3_java_world_authority: true,
             m3_rust_world_time: false,
             m3_rust_world_time_state_divergence: false,
@@ -2194,6 +2229,7 @@ impl JavaCallbackRuntime {
             phase8_runtime_requirement: phase8_runtime_requirement_probe,
             phase8_promotion: phase8_promotion_probe,
             m3_tick_gate: m3_tick_gate_probe,
+            m3_startup_authority: m3_startup_authority_probe,
             m3_java_world_authority: m3_java_world_authority_probe,
             m3_rust_world_time: m3_rust_world_time_probe,
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
@@ -2268,6 +2304,9 @@ impl JavaCallbackRuntime {
                 "installed M3 player transport requires the isolated Java-world M3 tick profile"
                     .into(),
             );
+        }
+        if (m3_tick_gate_probe || m3_player_session_runtime_probe) && !m3_startup_authority_probe {
+            return Err("M3 runtime profiles require pre-world-load authority validation".into());
         }
         if m3_player_action_transaction_probe && !m3_player_session_runtime_probe {
             return Err(
@@ -2540,6 +2579,9 @@ impl JavaCallbackRuntime {
         {
             jvm_options.push("-Drsfabric.phase8.promotionForceSaveProofFailure=true".into());
         }
+        if m3_startup_authority_probe {
+            jvm_options.push("-Drsfabric.m3.startupAuthority=true".into());
+        }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
             if m3_java_world_authority_probe {
@@ -2675,6 +2717,30 @@ impl JavaCallbackRuntime {
                     "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect=true".into(),
                 );
             }
+        }
+        if m3_startup_authority_probe && !m3_tick_gate_probe {
+            let action_persistence_mode = std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+            let action_persistence_position =
+                std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)
+                    .map(|value| {
+                        value.into_string().map_err(|_| {
+                            format!(
+                                "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be valid UTF-8"
+                            )
+                        })
+                    })
+                    .transpose()?;
+            jvm_options.extend(m3_player_action_persistence_jvm_options(
+                false,
+                action_persistence_mode.as_deref(),
+                action_persistence_position.as_deref(),
+            )?);
         }
         let m3_chunk_serializer_failure = std::env::var_os(M3_CHUNK_SERIALIZER_FAILURE_ENV)
             .map(|value| {
@@ -3364,6 +3430,29 @@ impl JavaCallbackRuntime {
             .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))
     }
 
+    /// Flushes the post-Mixin snapshot after the ungated M3 startup server stopped normally.
+    pub fn flush_m3_startup_authority_observation(&self) -> Result<(), String> {
+        self.require_jni_owner_thread("flush the M3 startup-authority observation")?;
+        if !self.embedded_fabric || !self.phase4_server_stopped() {
+            return Err(
+                "M3 startup observation flush requires an embedded Fabric server after normal stop"
+                    .into(),
+            );
+        }
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                environment.call_static_method(
+                    bridge_class,
+                    jni_str!("flushM3StartupAuthorityObservation"),
+                    jni_sig!("()V"),
+                    &[],
+                )?;
+                Ok(())
+            })
+            .map_err(|error| format!("cannot flush the M3 startup-authority observation: {error}"))
+    }
+
     pub fn phase4_server_class(&self) -> Option<String> {
         self.phase4_callbacks.as_ref().and_then(|callbacks| {
             callbacks
@@ -4015,6 +4104,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeRejectM3StartupWorldIdentity"),
                             jni_str!("(Ljava/lang/Object;)Z"),
                             m3_reject_startup_world_identity as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeFinalizeM3StartupRejection"),
+                            jni_str!("()Z"),
+                            m3_finalize_startup_rejection as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
@@ -5864,13 +5958,13 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return environment.new_string("");
             };
-            if callbacks.m3_tick_gate.is_none()
+            if EMBEDDED_WORLD_AUTHORITY.get().is_none()
                 || server.is_null()
                 || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail(
-                    "M3 world authority checkpoint cells requested outside the captured server lifecycle"
+                    "M3 world authority checkpoint cells requested outside the embedded server lifecycle"
                         .into(),
                 );
                 return environment.new_string("");
@@ -5932,13 +6026,8 @@ extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return Ok(false);
             };
-            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
-                callbacks.fail(
-                    "M3 world authority invalidation arrived with no configured coordinator".into(),
-                );
-                return Ok(false);
-            };
             if server.is_null()
+                || EMBEDDED_WORLD_AUTHORITY.get().is_none()
                 || !callbacks.server_started.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
@@ -5948,6 +6037,15 @@ extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
                 );
                 return Ok(false);
             }
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                // The ungated embedded Java launch never created a Rust M3 cell map.
+                // The caller has already forced and read back Java ownership in the
+                // persistent participant, so there is no in-memory map to invalidate.
+                println!(
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_INVALIDATED owner=java reason=no-rust-map"
+                );
+                return Ok(true);
+            };
             match gate.invalidate_world_authority_before_java_write() {
                 Ok(()) => {
                     println!(
@@ -6000,7 +6098,7 @@ extern "system" fn m3_world_id<'local>(
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return environment.new_string("");
             };
-            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+            let Some(world_authority) = EMBEDDED_WORLD_AUTHORITY.get() else {
                 return environment.new_string("");
             };
             if server.is_null()
@@ -6009,7 +6107,7 @@ extern "system" fn m3_world_id<'local>(
             {
                 return environment.new_string("");
             }
-            environment.new_string(gate.world_id().to_string())
+            environment.new_string(world_authority.world_id().to_string())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -6024,7 +6122,7 @@ extern "system" fn m3_startup_world_id<'local>(
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return environment.new_string("");
             };
-            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+            let Some(world_authority) = EMBEDDED_WORLD_AUTHORITY.get() else {
                 return environment.new_string("");
             };
             if server.is_null()
@@ -6039,7 +6137,7 @@ extern "system" fn m3_startup_world_id<'local>(
                 throw_phase4_callback_error(environment, callbacks, message)?;
                 return environment.new_string("");
             }
-            environment.new_string(gate.world_id().to_string())
+            environment.new_string(world_authority.world_id().to_string())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -6054,7 +6152,7 @@ extern "system" fn m3_reject_startup_world_identity<'local>(
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return Ok(false);
             };
-            if callbacks.m3_tick_gate.is_none()
+            if EMBEDDED_WORLD_AUTHORITY.get().is_none()
                 || server.is_null()
                 || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
@@ -6073,11 +6171,42 @@ extern "system" fn m3_reject_startup_world_identity<'local>(
                 ));
                 return Ok(false);
             }
-            callbacks
-                .fail(
-                    "M3 persisted participant failed pre-world-load identity or authority checkpoint validation"
-                        .into(),
+            let recorded = callbacks.defer_startup_rejection(
+                "M3 persisted startup identity or live-world authority reconciliation failed before the first tick"
+                    .into(),
+            );
+            if recorded {
+                callbacks.server_stop_requested.store(true, Ordering::Release);
+                println!(
+                    "RS_FABRIC_M3_STARTUP_REJECTION_DEFERRED until_shutdown_callbacks_complete=true stop_requested=true"
                 );
+            }
+            Ok(recorded)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_finalize_startup_rejection<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            if !callbacks
+                .server_stop_callback_complete
+                .load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            if !callbacks.finalize_deferred_startup_rejection() {
+                return Ok(false);
+            }
+            println!(
+                "RS_FABRIC_M3_STARTUP_REJECTION_FINALIZED after_shutdown_callbacks_complete=true"
+            );
             Ok(true)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
@@ -8027,6 +8156,32 @@ mod phase4_stop_lifecycle_tests {
             .server_stop_callback_complete
             .store(true, Ordering::Release);
         assert!(!callbacks.server_stop_pending());
+    }
+
+    #[test]
+    fn rejected_startup_remains_pending_until_failure_is_published_after_shutdown() {
+        let callbacks = Phase4CallbackState::new(false, false, false, false, false, None, None);
+
+        callbacks.server_stopped.store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert!(callbacks.defer_startup_rejection(
+            "M3 startup identity or live-world reconciliation failed".into()
+        ));
+        assert!(callbacks.server_stop_pending());
+
+        callbacks
+            .server_stop_callback_complete
+            .store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert_eq!(callbacks.failure(), None);
+
+        assert!(callbacks.finalize_deferred_startup_rejection());
+        assert_eq!(
+            callbacks.failure().as_deref(),
+            Some("M3 startup identity or live-world reconciliation failed")
+        );
+        assert!(!callbacks.server_stop_pending());
+        assert!(!callbacks.finalize_deferred_startup_rejection());
     }
 
     #[test]

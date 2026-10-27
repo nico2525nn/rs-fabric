@@ -12,11 +12,13 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.UUID;
 import java.util.HexFormat;
 
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -206,11 +208,68 @@ final class M3WorldCommitPersistentStateTest {
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(false, true, false));
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, false, false));
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, true));
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(true, true));
         assertDoesNotThrow(
                 () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(true));
         assertThrows(
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(false));
+    }
+
+    @Test
+    void javaStartupCheckpointReconciliationChecksEveryTrackedCellBeforeDiscardingRustOwnership() {
+        int glassStateId = 519;
+        int goldStateId = 2091;
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
+        M3WorldCommitPersistentState.Snapshot receipt = linkedSnapshot(
+                epoch, 2, 2, "minecraft:glass", glassStateId, "minecraft:air", 0);
+        BlockPos receiptPosition = new BlockPos(-16, 72, 32);
+        BlockPos retainedPosition = new BlockPos(-15, 72, 32);
+        String checkpointCells = "minecraft:overworld|-16|72|32|minecraft:air|0\n"
+                + "minecraft:overworld|-15|72|32|minecraft:glass|" + glassStateId;
+        Map<BlockPos, M3WorldCommitPersistentState.LiveBlockState> liveStates = Map.of(
+                receiptPosition,
+                new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
+                retainedPosition,
+                new M3WorldCommitPersistentState.LiveBlockState("minecraft:glass", glassStateId));
+
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                checkpointCells, receipt, false, liveStates));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                checkpointCells,
+                receipt,
+                false,
+                Map.of(
+                        receiptPosition,
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
+                        retainedPosition,
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:stone", 1))));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                checkpointCells,
+                receipt,
+                false,
+                Map.of(receiptPosition, new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0))));
+
+        M3WorldCommitPersistentState.Snapshot oneAheadReceipt = linkedSnapshot(
+                epoch, 3, 3, "minecraft:glass", glassStateId, "minecraft:gold_block", goldStateId);
+        String oneAheadCheckpointCells = "minecraft:overworld|-16|72|32|minecraft:glass|" + glassStateId + "\n"
+                + "minecraft:overworld|-15|72|32|minecraft:glass|" + glassStateId;
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                oneAheadCheckpointCells,
+                oneAheadReceipt,
+                true,
+                Map.of(
+                        retainedPosition,
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:glass", glassStateId))));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                oneAheadCheckpointCells,
+                oneAheadReceipt,
+                true,
+                Map.of(
+                        retainedPosition,
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:stone", 1))));
     }
 
     @Test
@@ -399,6 +458,15 @@ final class M3WorldCommitPersistentStateTest {
         assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
                 worldId.toString(), "rust", committed.encode(), pending.encode(), "", ""),
                 "a Rust-owned pending WAL cannot be recovered without its committed authority checkpoint");
+        assertTrue(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), "", "", ""),
+                "the initial Rust receipt can be checked directly against the live receipt cell");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                "00000000-0000-0000-0000-000000000099", "rust", committed.encode(), "", "", ""),
+                "an empty Rust checkpoint must still match the active world identity");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), "", "", ""),
+                "a later Rust receipt cannot prove that its complete tracked-cell checkpoint is empty");
         assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
                 worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint, ""),
                 "Rust must return decoded complete cells before startup accepts the WAL");

@@ -20,7 +20,7 @@ import java.nio.file.Files;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
-/** Skips persistence for a server rejected before loading its world, then lets vanilla close it normally. */
+/** Skips persistence for a rejected M3 startup, then lets vanilla close it normally. */
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerQuarantinedShutdownMixin {
     private static final String SESSION_REACQUISITION_PROBE_PROPERTY =
@@ -38,7 +38,8 @@ public abstract class MinecraftServerQuarantinedShutdownMixin {
     private void rsfabric$skipRejectedStartupPlayerSave(PlayerManager playerManager) {
         MinecraftServer server = (MinecraftServer) (Object) this;
         if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
-            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_PLAYER_SAVE_SKIPPED unloaded_world=true");
+            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_PLAYER_SAVE_SKIPPED "
+                    + startupWorldLoadState(server));
             return;
         }
         playerManager.saveAllPlayerData();
@@ -54,7 +55,8 @@ public abstract class MinecraftServerQuarantinedShutdownMixin {
     private boolean rsfabric$skipRejectedStartupWorldSave(
             MinecraftServer server, boolean suppressLogs, boolean flush, boolean force) {
         if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
-            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED unloaded_world=true");
+            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED "
+                    + startupWorldLoadState(server));
             return false;
         }
         return server.save(suppressLogs, flush, force);
@@ -71,7 +73,8 @@ public abstract class MinecraftServerQuarantinedShutdownMixin {
             Stream<ServerWorld> worlds, Predicate<? super ServerWorld> shouldDelayShutdown) {
         MinecraftServer server = (MinecraftServer) (Object) this;
         if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
-            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED unloaded_world=true");
+            System.err.println("RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED "
+                    + startupWorldLoadState(server));
             return false;
         }
         return M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(
@@ -123,5 +126,10 @@ public abstract class MinecraftServerQuarantinedShutdownMixin {
             throw new IllegalStateException(
                     "vanilla rejected-startup shutdown did not release the world session lock", error);
         }
+    }
+
+    private static String startupWorldLoadState(MinecraftServer server) {
+        boolean worldLoaded = M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(server);
+        return "unloaded_world=" + !worldLoaded + " world_loaded=" + worldLoaded;
     }
 }

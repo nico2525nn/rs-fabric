@@ -30,6 +30,11 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
+    private static final String M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY =
+            "rsfabric.m3.testStartupLiveCheckpointMismatch";
+    private static final String M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY =
+            "rsfabric.m3.playerActionStartupDisableHandoffProbe";
     private static final String M3_JAVA_WORLD_AUTHORITY_PROPERTY = "rsfabric.m3.javaWorldAuthority";
     private static final String M3_RUST_WORLD_TIME_PROPERTY = "rsfabric.m3.rustWorldTime";
     private static final String M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY =
@@ -77,11 +82,18 @@ public final class Phase4EventProbeMod implements ModInitializer {
             return;
         }
 
-        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)) {
             ServerLifecycleEvents.SERVER_STARTING.register(Phase4EventProbeMod::preflightStartupWorldIdentity);
         }
         ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
+
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
+                && !Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                && Boolean.getBoolean(M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY)) {
+            ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                    M3WorldCommitPersistentState.observeUngatedStartupAuthorityForTest(server, handler.player));
+        }
 
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             ServerTickEvents.START_SERVER_TICK.register(server -> {
@@ -133,12 +145,41 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void captureServer(MinecraftServer server) {
+        try {
+            captureServerBeforeFirstTick(server);
+        } catch (RuntimeException | LinkageError failure) {
+            if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)) {
+                M3WorldCommitPersistentState.rejectStartupAfterWorldLoad(server, failure);
+                try {
+                    server.stop(false);
+                } catch (RuntimeException | LinkageError stopFailure) {
+                    failure.addSuppressed(stopFailure);
+                    throw failure;
+                }
+                System.err.printf(
+                        "RS_FABRIC_M3_STARTUP_ABORT_REQUESTED after_world_load=true before_first_tick=true "
+                                + "normal_shutdown_requested=true failure=%s%n",
+                        failure.getClass().getSimpleName());
+                return;
+            }
+            throw failure;
+        }
+    }
+
+    private static void captureServerBeforeFirstTick(MinecraftServer server) {
         // Capture the live server and its owner thread before the M3 fixture
         // prepares its marker chunk; preparation failures still need to enter
         // the normal Minecraft stop/save path.
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
         M3WorldTimePersistenceProbe.recordLoaded(server);
+        if (Boolean.getBoolean(M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY)) {
+            M3WorldCommitPersistentState.injectLiveAuthorityCheckpointMismatchForTest(server);
+        }
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
+                && !Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            M3WorldCommitPersistentState.reconcileDisabledM3AuthorityStartup(server);
+        }
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
@@ -220,9 +261,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void preflightStartupWorldIdentity(MinecraftServer server) {
-        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
-            M3WorldCommitPersistentState.preflightStartupWorldIdentity(server);
-        }
+        M3WorldCommitPersistentState.preflightStartupWorldIdentity(server);
     }
 
     private static void probeRustWorldTimeCallbackWrite(MinecraftServer server) {
@@ -291,7 +330,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         }
     }
 
-    /** Releases lifecycle references without querying world state that rejected startup never loaded. */
+    /** Releases lifecycle references after rejected startup without recording or persisting world state. */
     private static void releaseRejectedStartupServer(MinecraftServer server) {
         Throwable failure = null;
         failure = captureStopFailure(failure, () -> Phase10ContaminationTracker.clearAtServerStop(server));
@@ -322,12 +361,25 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     public static void finishRejectedStartupLifecycle(MinecraftServer server) {
+        boolean worldLoadedBeforeRejection = M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(server);
         if (!M3WorldCommitPersistentState.finishRejectedStartupShutdown(server)) {
             throw new IllegalStateException(
                     "rejected startup lifecycle cannot clear state before vanilla shutdown and SERVER_STOPPED complete");
         }
         System.out.println(
-                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED unloaded_world=true stop_callback_complete=true");
+                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED rejected_startup_world_loaded="
+                        + worldLoadedBeforeRejection
+                        + " shutdown_completed=true stop_callback_complete=true");
+        boolean failureReportedToRuntime = Boolean.TRUE.equals(invokeBridge(
+                "reportM3StartupRejectionAfterShutdown", new Class<?>[0]));
+        System.err.printf(
+                "RS_FABRIC_M3_STARTUP_FAILURE_REPORTED_AFTER_SHUTDOWN normal_shutdown_completed=true "
+                        + "world_saves_skipped=true stop_callback_complete=true runtime_failure_reported=%s%n",
+                failureReportedToRuntime);
+        if (!failureReportedToRuntime) {
+            throw new IllegalStateException(
+                    "Rust runtime did not accept the rejected M3 startup after normal shutdown completed");
+        }
     }
 
     private static Throwable captureStopFailure(Throwable previousFailure, Runnable cleanup) {
