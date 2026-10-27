@@ -457,6 +457,14 @@ public final class Phase4NativeEventBridge {
         return M3_PLAYER_SESSION.offerOutbound(generation, frame);
     }
 
+    public static boolean beginM3PlayerActionDurabilityGate(long generation, long tickSequence) {
+        return M3_PLAYER_SESSION.beginDurableOutboundGate(generation, tickSequence);
+    }
+
+    public static boolean releaseM3PlayerActionDurabilityGate(long generation, long tickSequence) {
+        return M3_PLAYER_SESSION.releaseDurableOutboundGate(generation, tickSequence);
+    }
+
     /** Takes one Java-to-Rust frame on the Rust/JNI owner thread. */
     public static byte[] pollM3PlayerPacket(long generation) {
         return M3_PLAYER_SESSION.pollOutbound(generation);

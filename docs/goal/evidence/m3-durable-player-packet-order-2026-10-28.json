@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "checkpoint": "M3 opt-in player-action outbound packet ordering behind exact durable world receipts",
+  "recordedAtUtc": "2026-10-27T21:46:46+00:00",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "pullRequest": 224,
+    "pullRequestState": "DRAFT"
+  },
+  "source": {
+    "baseCommit": "ada49a82003a08d9bf7db569e8f91e948b7783fa",
+    "implementationCommit": "62f8e7b8867db2a43644b56df11512cbaf6283de",
+    "implementationTree": "c3d5615b95b5e73de93d9e2511b20b9e08b536b1",
+    "branch": "goal/m3-client-durable-packet-order",
+    "worktree": "/home/nico/dev/rs-fabric-m3-client-durable-packet-order",
+    "changedFileSha256": {
+      "docs/goal/M3_AUTHORITY.md": "93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java": "4491bebf019cf6bfb963c890a0db3d787d8388ea84f4c1db51eeb81fef3f0f4f",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java": "01911cc7d46a6089606710cf01a45602ddca626a614724b5ab8e54282ed47479",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3ChunkSerializerRegionWriteCrashProbe.java": "6cea7eef5490bf7ce3e0469203654288f30dd51760ccfb6d78f8d89cff38ae5a",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "f0575ff97e2cdd12cc26d974d588b4e02ca8a7db24adb1084ea070382c5abd63",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java": "47e36efdc2702a2a33a6207b940498ce0c0fb3ec1cd9d440e8430ae6048c71b9",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java": "aca1dc6572dba9c6c8ac059e51e455bd0a893ef28f6a2e3282d672b6769ec7d8",
+      "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java": "fb652cfac8cce7f80bdd5a7f21690f145b9eedc79c8609672c31cf164fd919a9",
+      "scripts/phase4-smoke.py": "dac2accde302319e64b74bd303bf8236f33438697ec94bbb911c80954c244da5",
+      "scripts/test_phase4_smoke.py": "625ddaabcfdcac711f0b72a7feb7a34d1167dd2ab916097cfc13e1496ca93ce2"
+    },
+    "planMdChanged": false,
+    "masterPlanChanged": false,
+    "userOwnedRootPlan2AndPlanMdModified": false
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "python": "3.14.4",
+    "runtimeJdk": "Java 17.0.20.1",
+    "buildJdk": "OpenJDK 25",
+    "gradle": "9.8.1",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "temporaryAndBuildCacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "externalDiskUsed": false,
+    "largeArtifactsInTmp": false
+  },
+  "localVerification": {
+    "gradle": {
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
+      "result": "PASS; BUILD SUCCESSFUL; 42 actionable Gradle tasks executed",
+      "junit": {
+        "tests": 403,
+        "reports": 57,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "manifest": "docs/goal/evidence/m3-durable-packet-order-junit-2026-10-28.json",
+        "archive": {
+          "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-junit-reports-final.zip",
+          "bytes": 41821,
+          "sha256": "39c3c61561a356d33619c0c26419ecb98a87f5ddb4707f2688c0d53b12068d4d"
+        }
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-test-final.log",
+        "bytes": 6326,
+        "sha256": "b80b6c080ed5ba5e74f34caf9e0fa2807172e0d40859816acdd332dc59d3f9db"
+      }
+    },
+    "rust": {
+      "command": "Included in scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit local exact-source integration run",
+      "defaultFeatures": {
+        "libraryPassed": 365,
+        "preExistingIgnored": 1,
+        "binaryPassed": 24,
+        "integrationPassed": 1,
+        "doctestPassed": 1
+      },
+      "jvmCallbackFeatures": {
+        "libraryPassed": 314,
+        "preExistingIgnored": 1,
+        "binaryPassed": 10,
+        "phase8FeatureGatePassed": 1,
+        "integrationPassed": 1,
+        "doctestPassed": 1
+      },
+      "result": "PASS",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
+        "bytes": 610911,
+        "sha256": "c2c09fc81ce12ad28e4575ca760ab8e8460671d9cd4b554d27b847c10b480578"
+      }
+    },
+    "python": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/pycache python3 -B -u -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "result": "PASS; 171 tests",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/python-tests-final.log",
+        "bytes": 763,
+        "sha256": "a95d57e2e5a9c1011dbbf0fee451cdd8fd7fb90bb27d48c0c000fbbc1e7336da"
+      },
+      "compile": "PASS; scripts/phase4-smoke.py and scripts/test_phase4_smoke.py compiled with py_compile.compile(..., doraise=True)",
+      "diffCheck": "PASS; git diff --check"
+    },
+    "githubActions": "Not used; CI was minimized as requested. Source commit contains [skip ci]."
+  },
+  "liveMinecraft": {
+    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+    "result": "PASS; exit 0; final marker M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+    "runLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
+      "bytes": 610911,
+      "sha256": "c2c09fc81ce12ad28e4575ca760ab8e8460671d9cd4b554d27b847c10b480578"
+    },
+    "normalAction": {
+      "worldId": "2b80db97-4246-4506-bbee-daed9d7f580c",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "operationSequence": 1,
+      "tickSequence": 370,
+      "position": [
+        106,
+        67,
+        -216
+      ],
+      "transition": {
+        "before": "minecraft:glass",
+        "beforeStateId": 519,
+        "after": "minecraft:gold_block",
+        "afterStateId": 2091
+      },
+      "clientObservedUpdate": {
+        "baselineGlassUpdateLogLine": 1813,
+        "packetId": 10,
+        "stateId": 2091,
+        "goldUpdateAfterRestartLogLine": 2440,
+        "airUpdateObserved": false
+      },
+      "gateReceiptOrder": {
+        "armed": [
+          2112
+        ],
+        "rustDurableReceiptAccepted": [
+          2141
+        ],
+        "durableReceipt": [
+          2142
+        ],
+        "gateReleased": [
+          2143
+        ],
+        "clientActionSuccess": [
+          2148
+        ],
+        "observedOrder": "gate arm < forced region/participant receipt < gate release < client-visible Gold update"
+      },
+      "sameWorldRestart": {
+        "block": "minecraft:gold_block",
+        "stateId": 2091,
+        "readOnly": true,
+        "logLines": [
+          2423
+        ]
+      },
+      "tickStall": {
+        "milliseconds": 3989,
+        "ticksBehind": 79
+      }
+    },
+    "failureInjection": [
+      {
+        "phase": "world setter write failure before mutation",
+        "expectedOutcome": "server fails closed; same-world restart reads Glass (519)",
+        "injectionLogLines": [
+          3066
+        ],
+        "recoveryLogLines": [
+          3402
+        ]
+      },
+      {
+        "phase": "Fabric callback write failure",
+        "expectedOutcome": "guard rejects the callback write; same-world restart reads Glass (519)",
+        "guardLogLines": [
+          3985
+        ],
+        "recoveryLogLines": [
+          4320
+        ]
+      },
+      {
+        "phase": "process halt after Fabric callback setter and before region force",
+        "expectedOutcome": "exit 84 before durable receipt; same-world restart reads Glass (519)",
+        "haltLogLines": [
+          4901,
+          4906
+        ],
+        "recoveryLogLines": [
+          5194
+        ]
+      },
+      {
+        "phase": "process halt after region force and before participant receipt",
+        "expectedOutcome": "READY at ACK 2; exit 76 with region force complete and no participant commit; restart promotes exact receipt and reads Gold (2091)",
+        "readyLogLines": [
+          5738
+        ],
+        "haltLogLines": [
+          5793,
+          5798
+        ],
+        "recoveryLogLines": [
+          6093
+        ]
+      }
+    ]
+  },
+  "supersededAttempt": {
+    "runLog": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun3.log",
+    "issue": "The region-write crash injection occurred in the forced post-ACK world save before the old post-finish hook emitted its READY marker. The region write halted correctly, but the harness rejected the missing readiness evidence.",
+    "rootCauseFix": "Move crash-probe readiness to the exact acknowledged tick before post-ACK persistence replay; execute the injected save after the chunk-save fence is released but before the ordinary post-ACK full save. Keep the action-specific crash validator enabled.",
+    "finalRerun": "durable-fabric-mod-commit-rerun4.log passed all checks and returned exit 0."
+  },
+  "scopeLimit": "One opt-in M3 Glass-break/Fabric callback fixture on offline loopback Protocol 763. Java remains the physical Minecraft world/region/playerdata writer. Full save durability has a measured 3.989 s tick stall in this run. The test does not simulate machine power loss, establish general Mod/Create compatibility, enable ordinary Hybrid/Rust Only, close B-M3/M3 Exit, prove performance improvement or soak stability, or satisfy M4–M12.",
+  "goal": {
+    "status": "active",
+    "currentMilestone": "M3",
+    "blockerB_M3": "open",
+    "M4toM12": "unproven"
+  }
+}

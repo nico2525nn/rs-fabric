@@ -444,12 +444,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
-        if (Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe")) {
-            // A later action may only start after Rust has accepted this exact revision as
-            // durable. Request the ordinary post-ACK save replay so the next target cannot
-            // race ahead of the region and participant force/readback proof.
-            M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
-        }
+        // Once Rust accepts the exact world snapshot, immediately replay a full save. Durable
+        // player packets remain gated until that save is forced and its receipt is accepted.
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
         AuthorityOwner pendingOwner = rustAuthorityMutation ? AuthorityOwner.RUST : AuthorityOwner.JAVA;
         Snapshot staged = stageSnapshot(server, snapshot, pendingOwner);
         persistAndVerify(
@@ -1912,11 +1909,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         if (expected == null) {
+            M3PlayerSessionBridge.rejectPendingDurablePlayerActionOutboundWithoutReceipt(
+                    server, "player-action-packet-gate-has-no-committed-snapshot");
             return;
         }
         if (!expected.encode().equals(participant.forcedIntentReceipt)
                 || !expected.encode().equals(participant.forcedRegionReceipt)
                 || !expected.encode().equals(participant.forcedRegionReadbackReceipt)) {
+            M3PlayerSessionBridge.rejectPendingDurablePlayerActionOutboundWithoutReceipt(
+                    server, "player-action-packet-gate-has-no-matching-forced-receipt");
             // A restored baseline has already passed startup WAL/chunk reconciliation and was
             // accepted by Rust as durable. Its force proofs belong to the process that committed
             // it, so there is no new candidate for this process to acknowledge.
@@ -1994,6 +1995,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 expected.afterBlockId(),
                 expected.afterBlockStateId(),
                 expected.digest());
+        M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, expected);
         if (expected.revision() == 2
                 && Boolean.getBoolean(PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_PROBE_PROPERTY)) {
             exerciseRuntimeDisableJavaOwnershipHandoffForTest(server, world, position, expected);

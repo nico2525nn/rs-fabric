@@ -16,13 +16,15 @@ final class M3PlayerSessionMailbox {
     static final int MAX_ACTION_PERMIT_BYTES = 2048;
 
     private final ArrayDeque<InboundPacket> inbound = new ArrayDeque<>();
-    private final ArrayDeque<byte[]> outbound = new ArrayDeque<>();
+    private final ArrayDeque<OutboundPacket> outbound = new ArrayDeque<>();
     private InboundPacket dispatchingInbound;
     private long dispatchingInboundGeneration;
     private boolean dispatchingActionPermitPending;
     private long inboundBytes;
     private long outboundBytes;
     private long lastGeneration;
+    private long pendingDurableOutboundSequence;
+    private long releasedDurableOutboundSequence;
     private Descriptor active;
     private boolean closeRequested;
     private long closedGeneration;
@@ -65,6 +67,8 @@ final class M3PlayerSessionMailbox {
         closedPlayerCount = Integer.MIN_VALUE;
         failureGeneration = 0;
         failure = null;
+        pendingDurableOutboundSequence = 0;
+        releasedDurableOutboundSequence = 0;
         clearQueues();
         return true;
     }
@@ -167,8 +171,49 @@ final class M3PlayerSessionMailbox {
             return false;
         }
         byte[] copy = frame.clone();
-        outbound.addLast(copy);
+        outbound.addLast(new OutboundPacket(copy, pendingDurableOutboundSequence));
         outboundBytes += copy.length;
+        return true;
+    }
+
+    /** Holds packets produced by one durable world transaction behind its exact receipt. */
+    synchronized boolean beginDurableOutboundGate(long generation, long tickSequence) {
+        if (active == null || active.generation != generation || closeRequested || failure != null) {
+            return false;
+        }
+        if (tickSequence <= 0) {
+            fail("invalid durable player-action outbound gate sequence");
+            return false;
+        }
+        if (pendingDurableOutboundSequence == tickSequence) {
+            return true;
+        }
+        if (pendingDurableOutboundSequence != 0 || tickSequence <= releasedDurableOutboundSequence) {
+            fail("overlapping or stale durable player-action outbound gate sequence");
+            return false;
+        }
+        pendingDurableOutboundSequence = tickSequence;
+        return true;
+    }
+
+    /** Releases only frames tagged by the exact durable tick receipt. */
+    synchronized boolean releaseDurableOutboundGate(long generation, long tickSequence) {
+        if (active == null || active.generation != generation || failure != null) {
+            return false;
+        }
+        if (tickSequence <= 0) {
+            fail("invalid durable player-action outbound gate release sequence");
+            return false;
+        }
+        if (pendingDurableOutboundSequence == 0 && releasedDurableOutboundSequence == tickSequence) {
+            return true;
+        }
+        if (pendingDurableOutboundSequence != tickSequence) {
+            fail("durable player-action outbound gate release does not match its pending tick");
+            return false;
+        }
+        releasedDurableOutboundSequence = tickSequence;
+        pendingDurableOutboundSequence = 0;
         return true;
     }
 
@@ -176,11 +221,13 @@ final class M3PlayerSessionMailbox {
         if (active == null || active.generation != generation || failure != null) {
             return null;
         }
-        byte[] frame = outbound.pollFirst();
-        if (frame != null) {
-            outboundBytes -= frame.length;
+        OutboundPacket packet = outbound.peekFirst();
+        if (packet == null || packet.durableTickSequence > releasedDurableOutboundSequence) {
+            return null;
         }
-        return frame;
+        outbound.removeFirst();
+        outboundBytes -= packet.frame.length;
+        return packet.frame;
     }
 
     synchronized boolean requestClose(long generation) {
@@ -329,6 +376,7 @@ final class M3PlayerSessionMailbox {
         outbound.clear();
         inboundBytes = 0;
         outboundBytes = 0;
+        pendingDurableOutboundSequence = 0;
     }
 
     private void clearDispatchingInbound() {
@@ -360,4 +408,6 @@ final class M3PlayerSessionMailbox {
     }
 
     private record InboundPacket(byte[] frame, String actionPermit) {}
+
+    private record OutboundPacket(byte[] frame, long durableTickSequence) {}
 }

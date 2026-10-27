@@ -73,6 +73,10 @@ public final class M3PlayerSessionBridge {
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
     private static final Method TAKE_ACTION_PERMIT = bridgeMethod("takeM3PlayerActionPermit", long.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
+    private static final Method BEGIN_DURABLE_OUTBOUND_GATE = bridgeMethod(
+            "beginM3PlayerActionDurabilityGate", long.class, long.class);
+    private static final Method RELEASE_DURABLE_OUTBOUND_GATE = bridgeMethod(
+            "releaseM3PlayerActionDurabilityGate", long.class, long.class);
     private static final Method CLOSE_REQUESTED = bridgeMethod("m3PlayerSessionCloseRequested", long.class);
     private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
@@ -235,6 +239,8 @@ public final class M3PlayerSessionBridge {
     private static boolean pendingRustPlayerActionMutationActive;
     private static volatile M3PlayerActionTransaction pendingActionWriteIntent;
     private static volatile M3PlayerActionBlockWriteIntent pendingActionBlockWriteIntent;
+    private static volatile M3PlayerActionTransaction pendingDurableOutboundTransaction;
+    private static volatile M3WorldCommitPersistentState.Snapshot pendingDurableOutboundCandidate;
     private static MinecraftServer actionReceiptPendingServer;
     private static long pendingActionDeadlineNanos;
     private static boolean actionTransactionCommitObserved;
@@ -379,6 +385,10 @@ public final class M3PlayerSessionBridge {
     }
 
     public static void resetPlayerActionProbe() {
+        if (pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
+            rejectPlayerActionWriteIntent(
+                    boundServer, "player-action-probe-reset-with-unresolved-packet-durability-gate");
+        }
         MinecraftServer unresolvedServer = actionReceiptPendingServer;
         if (unresolvedServer != null) {
             M3WorldTimeSaveFence.reject(unresolvedServer, "player-action-probe-reset-with-unresolved-receipt");
@@ -408,6 +418,8 @@ public final class M3PlayerSessionBridge {
         pendingRustPlayerActionMutationActive = false;
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
+        pendingDurableOutboundTransaction = null;
+        pendingDurableOutboundCandidate = null;
         pendingActionDeadlineNanos = 0;
         actionTransactionCommitObserved = false;
     }
@@ -802,6 +814,27 @@ public final class M3PlayerSessionBridge {
         return server != null && actionReceiptPendingServer == server;
     }
 
+    /** Requests an immediate full flush while a player-action packet gate awaits its durable receipt. */
+    public static boolean durablePlayerActionOutboundPending(MinecraftServer server) {
+        M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
+        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
+        if (transaction == null && candidate == null) {
+            return false;
+        }
+        if (transaction == null
+                || candidate == null
+                || server == null
+                || server != boundServer
+                || !server.isOnThread()
+                || transaction.sessionGeneration() != boundGeneration
+                || !durablePlayerActionSnapshotMatches(candidate, transaction, candidate.sequence())) {
+            rejectPendingDurablePlayerActionOutboundWithoutReceipt(
+                    server, "durable-player-action-flush-lost-its-exact-packet-gate");
+            return false;
+        }
+        return true;
+    }
+
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
     public static boolean observePlayerAction(
             ServerPlayNetworkHandler handler, PlayerActionC2SPacket packet) {
@@ -1016,15 +1049,40 @@ public final class M3PlayerSessionBridge {
                                 server.getOverworld(), transaction.position(), fabricCallbackResult);
                         pendingActionBlockWriteIntent = writeIntent;
                         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
-                        M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
-                                server,
+                        if (pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
+                            throw new IllegalStateException(
+                                    "a prior M3 durable player-action packet gate has no matching receipt");
+                        }
+                        M3WorldCommitPersistentState.Snapshot durableCandidate =
+                                M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
+                                        server,
+                                        tickSequence,
+                                        transaction,
+                                        targetStateId,
+                                        reservedWorldRevision,
+                                        rustMutation);
+                        if (!durablePlayerActionSnapshotMatches(durableCandidate, transaction, tickSequence)) {
+                            throw new IllegalStateException(
+                                    "forced M3 player-action snapshot does not match its exact transaction");
+                        }
+                        if (!Boolean.TRUE.equals(invoke(
+                                BEGIN_DURABLE_OUTBOUND_GATE, boundGeneration, tickSequence))) {
+                            throw new IllegalStateException(
+                                    "Rust player-session mailbox rejected the durable outbound gate");
+                        }
+                        pendingDurableOutboundTransaction = transaction;
+                        pendingDurableOutboundCandidate = durableCandidate;
+                        System.out.printf(
+                                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=%d "
+                                        + "operation_sequence=%d generation=%d position=%d,%d,%d%n",
                                 tickSequence,
-                                transaction,
-                                targetStateId,
-                                reservedWorldRevision,
-                                rustMutation);
+                                transaction.operationSequence(),
+                                transaction.sessionGeneration(),
+                                transaction.x(),
+                                transaction.y(),
+                                transaction.z());
                         writeIntent.markPrepared();
-                    } catch (RuntimeException error) {
+                    } catch (ReflectiveOperationException | RuntimeException error) {
                         rejectPlayerActionWriteIntent(
                                 server, "durable-intent-force-failed:" + error.getClass().getSimpleName());
                         System.err.printf(
@@ -1687,6 +1745,7 @@ public final class M3PlayerSessionBridge {
         if (writeIntent != null) {
             writeIntent.invalidate();
         }
+        failPendingDurableOutboundGate(reason);
         if (server == null) {
             return;
         }
@@ -1705,6 +1764,128 @@ public final class M3PlayerSessionBridge {
         } else {
             server.execute(reject);
         }
+    }
+
+    private static void failPendingDurableOutboundGate(String reason) {
+        M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
+        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
+        long tickSequence = candidate == null ? 0 : candidate.sequence();
+        pendingDurableOutboundTransaction = null;
+        pendingDurableOutboundCandidate = null;
+        long generation = transaction != null ? transaction.sessionGeneration() : boundGeneration;
+        if (transaction == null && candidate == null) {
+            return;
+        }
+        try {
+            if (generation > 0) {
+                invoke(
+                        FAIL_SESSION,
+                        generation,
+                        "durable player-action outbound gate rejected: " + reason);
+            } else {
+                throw new IllegalStateException("pending durable packet gate has no session generation");
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_FAILURE generation=%d tick_sequence=%d "
+                            + "reason=%s mailbox_failure=%s%n",
+                    generation,
+                    tickSequence,
+                    reason.replace(' ', '_'),
+                    error.getClass().getName());
+        }
+    }
+
+    /** Releases queued packets only after Rust accepts the exact persisted player-action receipt. */
+    static void releaseDurablePlayerActionOutbound(
+            MinecraftServer server, M3WorldCommitPersistentState.Snapshot receipt) {
+        M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
+        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
+        if (transaction == null && candidate == null) {
+            return;
+        }
+        long tickSequence = candidate == null ? 0 : candidate.sequence();
+        if (transaction == null
+                || candidate == null
+                || receipt == null
+                || server == null
+                || !server.isOnThread()
+                || server != boundServer
+                || boundGeneration != transaction.sessionGeneration()
+                || transaction.sessionGeneration() != boundGeneration
+                || !durablePlayerActionSnapshotMatches(candidate, transaction, tickSequence)
+                || !receipt.equals(candidate)) {
+            String reason = "durable-receipt-does-not-match-pending-player-action-gate";
+            failPendingDurableOutboundGate(reason);
+            if (server != null && server.isOnThread()) {
+                if (tickSequence > 0) {
+                    M3WorldTimeSaveFence.reject(server, tickSequence, reason);
+                } else {
+                    M3WorldTimeSaveFence.reject(server, reason);
+                }
+                server.stop(false);
+            }
+            throw new IllegalStateException("M3 durable receipt does not match the pending player-action packet gate");
+        }
+        try {
+            if (!Boolean.TRUE.equals(invoke(
+                    RELEASE_DURABLE_OUTBOUND_GATE, transaction.sessionGeneration(), tickSequence))) {
+                throw new IllegalStateException("Rust player-session mailbox rejected the exact durable receipt");
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            failPendingDurableOutboundGate("durable-receipt-release-failed");
+            M3WorldTimeSaveFence.reject(server, tickSequence, "durable-player-action-packet-release-failed");
+            server.stop(false);
+            throw new IllegalStateException("M3 durable player-action packets could not be released", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=%d "
+                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true%n",
+                tickSequence,
+                transaction.operationSequence(),
+                transaction.sessionGeneration(),
+                transaction.x(),
+                transaction.y(),
+                transaction.z());
+        pendingDurableOutboundTransaction = null;
+        pendingDurableOutboundCandidate = null;
+    }
+
+    static void rejectPendingDurablePlayerActionOutboundWithoutReceipt(MinecraftServer server, String reason) {
+        if (pendingDurableOutboundTransaction == null && pendingDurableOutboundCandidate == null) {
+            return;
+        }
+        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
+        long tickSequence = candidate == null ? 0 : candidate.sequence();
+        failPendingDurableOutboundGate(reason);
+        if (server != null && server.isOnThread()) {
+            if (tickSequence > 0) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, reason);
+            } else {
+                M3WorldTimeSaveFence.reject(server, reason);
+            }
+            server.stop(false);
+        }
+        throw new IllegalStateException("M3 player-action packet gate has no exact durable receipt: " + reason);
+    }
+
+    private static boolean durablePlayerActionSnapshotMatches(
+            M3WorldCommitPersistentState.Snapshot snapshot,
+            M3PlayerActionTransaction transaction,
+            long tickSequence) {
+        return snapshot != null
+                && transaction != null
+                && tickSequence > 0
+                && snapshot.sequence() == tickSequence
+                && snapshot.worldId().equals(transaction.worldId())
+                && snapshot.epoch().equals(transaction.epoch())
+                && snapshot.dimension().equals(transaction.dimension())
+                && snapshot.x() == transaction.x()
+                && snapshot.y() == transaction.y()
+                && snapshot.z() == transaction.z()
+                && snapshot.beforeBlockId().equals(transaction.expectedBlock())
+                && snapshot.afterBlockId().equals(transaction.resultBlock())
+                && snapshot.afterBlockStateId() == rustPlayerActionResultStateId(transaction.resultBlock());
     }
 
     private static void validatePlayerActionTransaction(
@@ -2576,6 +2757,8 @@ public final class M3PlayerSessionBridge {
         queuedPostAckReplayFaultSave = false;
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
+        pendingDurableOutboundTransaction = null;
+        pendingDurableOutboundCandidate = null;
         pendingRustPlayerActionMutationBaseline = false;
         pendingRustPlayerActionMutationActive = false;
         activeCrossTargetActionPosition = null;
