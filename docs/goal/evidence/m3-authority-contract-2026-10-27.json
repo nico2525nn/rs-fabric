@@ -1,6 +1,6 @@
 {
   "format": "rsfabric-m3-authority-contract-evidence/v1",
-  "captured_at_utc": "2026-10-27T19:10:00Z",
+  "captured_at_utc": "2026-10-27T19:19:38Z",
   "branch": "goal/m3-coordinator-to-player-action",
   "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
   "scope": "Documentation-only M3 authority contract, compatibility correction, and explicit client packet ordering limitation.",
@@ -10,7 +10,8 @@
     "PLAN2.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
-  "authority_document_sha256": "b00131cfa49984bc82cbb4ac1268044c3febc281ee4fd8c25a8f150b9e1327a5",
+  "authority_document_sha256": "8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7",
+  "validation_script_sha256": "1e55eb983d51fdcc12b2dc02169d4f2c9a1480493288a167242deea4cdd66617",
   "runtime_source_sha256": {
     "runtime-rust/src/m3_world_owner.rs": "e8fcff2c963b17097b3b0720231cd277b1a05a8397bccc04958200f4eecb7f22",
     "runtime-rust/src/m3_tick_gate.rs": "a0ac9fb629e4a38d11987818c20df92667150fd7a1b7f636c1b5fb0a4948c59f",
@@ -25,7 +26,8 @@
     "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/M3PlayerActionWorldWriteIntentMixin.java": "130a4e1f8e11d537bad2479d800788f5381f7df02f46190071aafbafdf1b7fca"
   },
   "packet_relay_order_audit": {
-    "java_outbound": "M3PlayerSessionBridge.serverTick drains inbound frames, ticks the embedded connection, flushes the channel, and publishes outbound frames to Rust before MinecraftServerTickGateMixin reaches tick RETURN.",
+    "java_outbound": "M3PlayerSessionBridge.serverTick drains inbound frames, ticks the embedded connection, flushes the channel, and publishes outbound frames to Rust before MinecraftServerTickGateMixin reaches tick RETURN and submits the post-tick world snapshot.",
+    "tick_snapshot": "At tick RETURN, MinecraftServerTickGateMixin calls afterServerTick to submit the exact live state snapshot, then acknowledges the admitted tick.",
     "rust_to_client": "run_m3_player_transport transfers Java frames before reading the acknowledged tick count; transfer_java_packets_to_rust writes and flushes them to the Valence client without an ACK or durable-receipt predicate.",
     "conclusion": "A projected action result may reach the client before tick ACK and durable receipt. Packet observation is not commit evidence; client-visible durability ordering remains unproven."
   },
@@ -47,6 +49,12 @@
     }
   ],
   "static_validation": {
+    "command": "RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py | tee docs/goal/evidence/m3-authority-contract-static-2026-10-27.log",
+    "validation_script": "scripts/verify_m3_authority_contract.py",
+    "validation_script_sha256": "1e55eb983d51fdcc12b2dc02169d4f2c9a1480493288a167242deea4cdd66617",
+    "environment": "Python 3.14.4 / Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+    "persistent_log_path": "docs/goal/evidence/m3-authority-contract-static-2026-10-27.log",
+    "persistent_log_sha256": "1bae0f8c7650cf85e3812d572e8c762cda78999f0e319d33c762f8a07b8ce41a",
     "authority_doc_relative_links": "pass",
     "authority_doc_mermaid_fences": "pass",
     "authority_table_columns": 6,
@@ -61,6 +69,10 @@
     "initial_tree": "32d21fe7f815941a27bd71c5dde7cc67a79fc7e7",
     "initial_score_out_of_10": 5,
     "initial_actionable_findings": 4,
+    "intermediate_head": "d2c922a99887987615c64e09925c8951c1c75d6d",
+    "intermediate_tree": "b73878b326aed091ef9ca0bf8aab92bd4a0b38eb",
+    "intermediate_score_out_of_10": 7,
+    "intermediate_actionable_findings": 2,
     "final_head_review": "pending after corrections"
   },
   "remaining_scope": [
