@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 1,
+  "recordType": "pull-request-merge-and-worktree-cleanup",
+  "recordedAtUtc": "2026-10-27T15:17:36Z",
+  "pullRequest": {
+    "number": 217,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/217",
+    "title": "M3: reject post-ACK callback before deferred persistence replay",
+    "visibility": "private",
+    "state": "MERGED",
+    "mergedAtUtc": "2026-10-27T15:14:58Z",
+    "mergeMethod": "squash",
+    "reviewedHead": "c85c40ddbfbeff825df0d5f11816625115be9153",
+    "reviewedTree": "da88a4617250ca3ded9cbe4927224d45f7ec9992",
+    "baseCommit": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
+    "mergeCommit": "ac74fcdb1b888da849064791ae901051b9bee379",
+    "mergeTree": "da88a4617250ca3ded9cbe4927224d45f7ec9992",
+    "mergeParent": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
+    "reviewedTreeEqualsMergeTree": true,
+    "allReviewedChangesIncluded": true,
+    "mergeCommitMessage": "M3: reject post-ACK callback before deferred persistence replay (#217)",
+    "mergeCommitBodyIncludesSkipCiIndividualCommits": true
+  },
+  "reviews": {
+    "finalHeadIndependentReviews": [
+      {
+        "actionableFindings": 0,
+        "scoreOutOf10": 9
+      },
+      {
+        "actionableFindings": 0,
+        "scoreOutOf10": 9
+      }
+    ],
+    "rootReview": {
+      "actionableFindings": 0,
+      "scoreOutOf10": 9
+    },
+    "earlierP3": "Initial pushed head 93c495ad had one duplicated stale latest-merge status line (P3, 8/10 in both independent reviews); corrected in 1218e3ae, then final c85c40dd head received zero-finding 9/10 reviews.",
+    "recordPath": "docs/goal/evidence/m3-pr217-review-2026-10-27.json",
+    "recordSha256": "33345c0110b1b83069075854772be1d03c94bbff286c6b9698c91bae57df1791"
+  },
+  "productSource": {
+    "commit": "4ac5161e881068eb0a6ae6abd7779b93549ea087",
+    "tree": "a32ff168a1a451db2752c98790e814389f335b1b",
+    "base": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf"
+  },
+  "verification": {
+    "gradleJunit": {
+      "result": "PASS",
+      "tests": 398,
+      "reports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logSha256": "ba4634d4020ab0a1ae836ba88451514946159954dd79844fc170a23805e68b5c",
+      "junitArchiveSha256": "9f835aed0f2949346c96d9e6ecdb5548c1a9097fb4de7a4d6481230e15c68c13"
+    },
+    "rustJvmCallback": {
+      "result": "PASS",
+      "libraryPassed": 365,
+      "existingIgnored": 1,
+      "binaryPassed": 24,
+      "integrationPassed": 1,
+      "doctestPassed": 1,
+      "buildPassed": true,
+      "fmtPassed": true,
+      "testLogSha256": "f38e95a512c0376c10d200f86b3c09b8d0fd7c84d7d60a4ee42f15d8c31ae48a"
+    },
+    "python": {
+      "result": "PASS",
+      "tests": 275,
+      "logSha256": "1c916d7384582356b5bcd43ab03a6c507ec7b73cfab02dcac9fd4dcb44e9cc03"
+    },
+    "realMinecraft": {
+      "result": "PASS",
+      "runId": "f1ebb456ef8447d7a47d5be94084111d",
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "fabricApi": "0.92.12+1.20.1",
+      "java": "17",
+      "client": "offline Valence Protocol 763",
+      "baselineGrantAck": "375/375",
+      "postAckFailureSequence": 370,
+      "recoveryGrantAck": "374/374",
+      "sameWorldSamePlayerRecovery": true,
+      "resultJsonSha256": "8ac9878869466d6429240756987e3aac59f25277612a239c5269f638b6558142"
+    },
+    "postMergeRetest": "Not repeated; merge tree equals the final reviewed and locally tested head tree.",
+    "limitations": "This is one M3 callback/persistence fault boundary only. M3 Exit and M4-M12 acceptance remain open; Java remains the physical region/playerdata/inventory writer; official-client and arbitrary Mod behavior are not claimed."
+  },
+  "githubActions": {
+    "checks": 0,
+    "statusContexts": 0,
+    "workflowRunsOnPrBranch": 0,
+    "workflowRunsAfterMergeOnMain": 0,
+    "hostedActionsDispatched": false
+  },
+  "cleanup": {
+    "formerProductWorktree": "/home/nico/dev/rs-fabric-m3-inventory-committed-state",
+    "removed": true,
+    "removedLocalBranch": "goal/m3-inventory-committed-state",
+    "removedRemoteBranch": "goal/m3-inventory-committed-state",
+    "registeredWorktreeCountAfterCleanup": 14,
+    "dirtyWorktreeCount": 12,
+    "entries": [
+      {
+        "path": "/home/nico/dev/rs-fabric",
+        "branch": "main",
+        "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+        "statusEntryCount": 2
+      },
+      {
+        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "branch": "DETACHED",
+        "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
+        "statusEntryCount": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-pr217-merge-ledger",
+        "branch": "goal/m3-pr217-merge-ledger",
+        "head": "ac74fcdb1b888da849064791ae901051b9bee379",
+        "statusEntryCount": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "branch": "phase-8/06-class-origin-containment",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "statusEntryCount": 84
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "branch": "phase8/definition-admission-integration",
+        "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
+        "statusEntryCount": 17
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "branch": "phase8/f-promotion-v1",
+        "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
+        "statusEntryCount": 20
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "branch": "phase8/f-fulljava-promotion-refresh",
+        "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
+        "statusEntryCount": 18
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "branch": "phase8/f-supervisor-v4",
+        "head": "932afa296abc55b366a085c1a281e1f389cd4157",
+        "statusEntryCount": 21
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "branch": "phase8/full-java-readiness",
+        "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
+        "statusEntryCount": 24
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "branch": "phase8/02-runtime-definition-admission",
+        "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
+        "statusEntryCount": 20
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "branch": "phase-8/07-class-origin-snapshot",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "statusEntryCount": 11
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "branch": "phase8/full-java-readiness-bind-failure-proof",
+        "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+        "statusEntryCount": 1
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "branch": "wip/phase8-integrated-split",
+        "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
+        "statusEntryCount": 47
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "branch": "poc/phase8-full-java-selection",
+        "head": "b4653bc540155dd5898a5217689fecf8780f096d",
+        "statusEntryCount": 14
+      }
+    ],
+    "staleWorktreeMetadata": "none reported by git worktree prune --dry-run --verbose",
+    "generatedOutputDirectoriesInRegisteredWorktrees": 0,
+    "largeCargoOrGradleTargetsInTaskCache": 0,
+    "smallDependencySourceGeneratedDirectories": {
+      "count": 4,
+      "combinedBytes": 167936
+    },
+    "taskEvidenceCache": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault",
+      "bytes": 6000640,
+      "evidenceBytes": 5865472,
+      "logsBytes": 131072,
+      "cargoTargetRemoved": true,
+      "frontendBuildAndGradleCacheRemoved": true
+    },
+    "taskCargoTargetRemovedBytes": 2924400640,
+    "freedInternalDiskBytesApprox": 2990395392,
+    "internalDisk": {
+      "device": "/dev/nvme0n1p2",
+      "mount": "/",
+      "availableBytes": 23305543680,
+      "percentUsed": 96
+    },
+    "externalDiskUsed": false,
+    "generatedOutputUnderTmp": false,
+    "activeBuildOrMinecraftProcesses": false,
+    "rootCheckout": {
+      "path": "/home/nico/dev/rs-fabric",
+      "branch": "main",
+      "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "originMain": "ac74fcdb1b888da849064791ae901051b9bee379",
+      "ahead": 0,
+      "behind": 16,
+      "trackedChanges": false,
+      "untrackedUserFiles": [
+        "PLAN2.md",
+        "plan.md"
+      ],
+      "untouched": true
+    },
+    "userPlanHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
+    }
+  },
+  "nextAction": "Continue the open M3 Exit matrix on a new dedicated branch/worktree; do not mark Goal complete."
+}
