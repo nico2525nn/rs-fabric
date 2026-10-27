@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit coverage for the shared Protocol 763 comparison probe."""
 
+import hashlib
 import importlib.util
 import io
 from pathlib import Path
@@ -50,6 +51,82 @@ def inventory_contents_body(item_id=None, item_count=None, slot=36, window_id=0,
     return bytes(body)
 
 
+def packed_container_data(entry_count, bits, values):
+    values_per_long = 64 // bits
+    longs = [0] * ((entry_count + values_per_long - 1) // values_per_long)
+    for index, value in values.items():
+        longs[index // values_per_long] |= value << ((index % values_per_long) * bits)
+    return phase1.encode_varint(len(longs)) + b"".join(
+        struct.pack(">Q", value) for value in longs
+    )
+
+
+def packed_container(entry_count, bits, values):
+    return bytes([bits]) + packed_container_data(entry_count, bits, values)
+
+
+def test_chunk_packet(
+    position,
+    target_state,
+    palette_mode,
+    *,
+    include_java_padding=True,
+    extra_padding=0,
+    heightmaps=b"\x0a\x00\x00\x00",
+):
+    target_section = (position[1] + 64) // 16
+    target_index = (position[1] & 15) * 256 + (position[2] & 15) * 16 + (position[0] & 15)
+    sections = bytearray()
+    single_value_block_state_sections = 0
+    for section_index in range(24):
+        if section_index != target_section or palette_mode == "single":
+            block_states = b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0)
+            non_air = 0
+        elif palette_mode == "indirect":
+            block_states = (
+                b"\x04"
+                + phase1.encode_varint(2)
+                + phase1.encode_varint(0)
+                + phase1.encode_varint(target_state)
+                + packed_container_data(4096, 4, {target_index: 1})
+            )
+            non_air = int(target_state != 0)
+        elif palette_mode == "direct":
+            block_states = packed_container(4096, 15, {target_index: target_state})
+            non_air = int(target_state != 0)
+        else:
+            raise AssertionError(f"unknown test palette mode: {palette_mode}")
+        if block_states[0] == 0:
+            single_value_block_state_sections += 1
+        sections.extend(struct.pack(">H", non_air))
+        sections.extend(block_states)
+        sections.extend(b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0))
+    if include_java_padding:
+        sections.extend(bytes(single_value_block_state_sections))
+    sections.extend(bytes(extra_padding))
+
+    body = (
+        phase1.encode_varint(36)
+        + struct.pack(">ii", position[0] // 16, position[2] // 16)
+        + heightmaps
+        + phase1.encode_varint(len(sections))
+        + sections
+    )
+    return body
+
+
+def chunk_login_frames(target_position, target_state):
+    frames = valid_login_response_frames()
+    for index in range(49):
+        body = (
+            test_chunk_packet(target_position, target_state, "single")
+            if index == 0
+            else phase1.encode_varint(36) + struct.pack(">ii", index, 0)
+        )
+        frames[3 + index] = phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+    return frames
+
+
 class Phase1ProbeHelpersTest(unittest.TestCase):
     def test_expected_chunk_view_is_centered_on_rust_spawn(self):
         chunks = phase1.expected_chunks_around((0.5, 64.0, 0.5))
@@ -65,6 +142,85 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIn((-2, -1), chunks)
         self.assertIn((-6, -1), chunks)
         self.assertNotIn((-7, -1), chunks)
+
+    def test_decodes_single_palette_air_from_negative_coordinate_chunk(self):
+        position = (-7, 98, 2)
+
+        self.assertEqual(0, phase1.decode_chunk_target_block_state(test_chunk_packet(position, 0, "single"), position))
+
+    def test_decodes_indirect_block_state_palette_at_the_exact_section_index(self):
+        position = (-7, 98, 2)
+
+        self.assertEqual(
+            519,
+            phase1.decode_chunk_target_block_state(test_chunk_packet(position, 519, "indirect"), position),
+        )
+
+    def test_decodes_direct_block_state_palette(self):
+        position = (-7, 98, 2)
+
+        self.assertEqual(
+            519,
+            phase1.decode_chunk_target_block_state(test_chunk_packet(position, 519, "direct"), position),
+        )
+
+    def test_rejects_truncated_or_wrong_coordinate_chunk_data(self):
+        position = (-7, 98, 2)
+        body = test_chunk_packet(position, 519, "indirect")
+
+        with self.assertRaisesRegex(ValueError, "enclosing packet"):
+            phase1.decode_chunk_target_block_state(body[:-1], position)
+        wrong_chunk = body[:1] + struct.pack(">ii", 0, 0) + body[9:]
+        with self.assertRaisesRegex(ValueError, "does not contain the target position"):
+            phase1.decode_chunk_target_block_state(wrong_chunk, position)
+
+    def test_decodes_without_java_preallocation_padding(self):
+        position = (-7, 98, 2)
+        packet = test_chunk_packet(position, 519, "indirect", include_java_padding=False)
+
+        self.assertEqual(519, phase1.decode_chunk_target_block_state(packet, position))
+
+    def test_skips_network_nbt_heightmap_long_arrays_before_section_data(self):
+        position = (-7, 98, 2)
+        heightmap_name = b"WORLD_SURFACE"
+        heightmaps = (
+            b"\x0a\x00\x00"  # Unnamed root compound.
+            + b"\x0c"  # TAG_Long_Array.
+            + struct.pack(">H", len(heightmap_name))
+            + heightmap_name
+            + struct.pack(">i", 36)
+            + bytes(36 * 8)
+            + b"\x00"  # End root compound.
+        )
+
+        self.assertEqual(
+            519,
+            phase1.decode_chunk_target_block_state(
+                test_chunk_packet(position, 519, "indirect", heightmaps=heightmaps), position
+            ),
+        )
+
+    def test_rejects_heightmap_nbt_array_lengths_outside_the_chunk_packet(self):
+        position = (-7, 98, 2)
+        heightmap_name = b"WORLD_SURFACE"
+        heightmaps = (
+            b"\x0a\x00\x00"
+            + b"\x0c"
+            + struct.pack(">H", len(heightmap_name))
+            + heightmap_name
+            + struct.pack(">i", 1 << 30)
+        )
+        packet = test_chunk_packet(position, 519, "indirect", heightmaps=heightmaps)
+
+        with self.assertRaisesRegex(ValueError, "NBT field exceeds its enclosing packet"):
+            phase1.decode_chunk_target_block_state(packet, position)
+
+    def test_rejects_padding_that_does_not_match_zero_bit_block_sections(self):
+        position = (-7, 98, 2)
+        packet = test_chunk_packet(position, 519, "indirect", extra_padding=1)
+
+        with self.assertRaisesRegex(ValueError, "invalid trailing padding"):
+            phase1.decode_chunk_target_block_state(packet, position)
 
     def test_block_update_decoder_matches_the_packed_live_position_and_state(self):
         position = (0, 80, 0)
@@ -905,6 +1061,55 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([0, 0], result["spawnChunk"])
         self.assertEqual(1, result["keepAliveResponses"])
         self.assertTrue(any(b"QueueDrop" in sent for sent in fake_socket.sent))
+
+    def test_login_probe_requires_and_reports_the_exact_chunk_palette_state(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        position = (0, 64, 0)
+
+        def run(expected_state):
+            fake_socket = ScriptedSocket(b"".join(chunk_login_frames(position, 0)))
+            with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+                return phase1.verify_login_and_chunks(
+                    "127.0.0.1",
+                    25565,
+                    5,
+                    require_fixed_spawn=False,
+                    expect_block_in_chunk=(*position, expected_state),
+                )
+
+        result = run(0)
+        packet_digest = hashlib.sha256(test_chunk_packet(position, 0, "single")).hexdigest()
+        self.assertEqual(
+            [{
+                "position": list(position),
+                "chunk": [0, 0],
+                "stateId": 0,
+                "packetBodySha256": packet_digest,
+            }],
+            result["chunkBlockStates"],
+        )
+        with self.assertRaisesRegex(ValueError, "did not match"):
+            run(519)
 
     def test_offline_client_username_is_bounded_to_protocol_identity_characters(self):
         for username in ("", "has space", "punctuation!", "é", "A" * 17, None):

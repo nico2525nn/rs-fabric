@@ -30,6 +30,8 @@ PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbo
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
+MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
+MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
 M3_BOOK_UPDATE_MAX_PAGES = 200
 M3_BOOK_UPDATE_MAX_PAGE_CHARS = 8192
 M3_QUEUE_MAX_FRAMES = 128
@@ -74,6 +76,198 @@ def decode_varint(data, offset=0):
                 value -= 1 << 32
             return value, offset
     raise ValueError("VarInt too long")
+
+
+def _skip_nbt_bytes(data, offset, count):
+    if count < 0 or offset < 0 or offset + count > len(data):
+        raise ValueError("NBT field exceeds its enclosing packet")
+    return offset + count
+
+
+def _skip_nbt_string(data, offset):
+    if offset + 2 > len(data):
+        raise ValueError("short NBT string length")
+    length = struct.unpack_from(">H", data, offset)[0]
+    return _skip_nbt_bytes(data, offset + 2, length)
+
+
+def _skip_nbt_payload(data, tag_type, offset, depth=0):
+    if depth > 64:
+        raise ValueError("NBT nesting exceeds the protocol probe limit")
+    fixed_lengths = {1: 1, 2: 2, 3: 4, 4: 8, 5: 4, 6: 8}
+    if tag_type in fixed_lengths:
+        return _skip_nbt_bytes(data, offset, fixed_lengths[tag_type])
+    if tag_type == 7:
+        if offset + 4 > len(data):
+            raise ValueError("short NBT byte-array length")
+        length = struct.unpack_from(">i", data, offset)[0]
+        return _skip_nbt_bytes(data, offset + 4, length)
+    if tag_type == 8:
+        return _skip_nbt_string(data, offset)
+    if tag_type == 9:
+        if offset + 5 > len(data):
+            raise ValueError("short NBT list header")
+        element_type = data[offset]
+        count = struct.unpack_from(">i", data, offset + 1)[0]
+        offset += 5
+        if count < 0 or (count and element_type == 0):
+            raise ValueError("invalid NBT list type or length")
+        if count > len(data) - offset:
+            raise ValueError("NBT list count exceeds its enclosing packet")
+        for _ in range(count):
+            offset = _skip_nbt_payload(data, element_type, offset, depth + 1)
+        return offset
+    if tag_type == 10:
+        while True:
+            if offset >= len(data):
+                raise ValueError("unterminated NBT compound")
+            child_type = data[offset]
+            offset += 1
+            if child_type == 0:
+                return offset
+            if child_type > 12:
+                raise ValueError(f"unknown NBT tag type {child_type}")
+            offset = _skip_nbt_string(data, offset)
+            offset = _skip_nbt_payload(data, child_type, offset, depth + 1)
+    if tag_type in (11, 12):
+        if offset + 4 > len(data):
+            raise ValueError("short NBT numeric-array length")
+        count = struct.unpack_from(">i", data, offset)[0]
+        if count < 0:
+            raise ValueError("negative NBT numeric-array length")
+        element_size = 4 if tag_type == 11 else 8
+        return _skip_nbt_bytes(data, offset + 4, count * element_size)
+    raise ValueError(f"unknown NBT tag type {tag_type}")
+
+
+def _skip_network_nbt_compound(data, offset):
+    if offset >= len(data) or data[offset] != 10:
+        raise ValueError("Chunk Data heightmaps are not an NBT compound")
+    offset = _skip_nbt_string(data, offset + 1)
+    return _skip_nbt_payload(data, 10, offset)
+
+
+def _read_paletted_container(data, offset, entry_count, min_indirect_bits, max_indirect_bits, target_index=None):
+    if offset >= len(data):
+        raise ValueError("short paletted-container bits-per-entry")
+    bits = data[offset]
+    offset += 1
+    if bits == 0:
+        state_id, offset = decode_varint(data, offset)
+        data_length, offset = decode_varint(data, offset)
+        if state_id < 0 or data_length != 0:
+            raise ValueError("invalid single-valued paletted container")
+        return offset, state_id if target_index is not None else None
+
+    indirect = bits <= max_indirect_bits
+    palette = None
+    if indirect:
+        if bits < min_indirect_bits:
+            raise ValueError("indirect palette uses fewer bits than the Protocol 763 minimum")
+        palette_length, offset = decode_varint(data, offset)
+        if palette_length <= 0 or palette_length > (1 << bits):
+            raise ValueError("invalid paletted-container palette length")
+        palette = []
+        for _ in range(palette_length):
+            palette_value, offset = decode_varint(data, offset)
+            if palette_value < 0:
+                raise ValueError("negative value in paletted-container palette")
+            palette.append(palette_value)
+    elif bits > 32:
+        raise ValueError("direct paletted-container width exceeds block-state protocol bounds")
+
+    values_per_long = 64 // bits
+    expected_length = (entry_count + values_per_long - 1) // values_per_long
+    data_length, offset = decode_varint(data, offset)
+    if data_length != expected_length:
+        raise ValueError(
+            f"paletted-container long count mismatch: observed={data_length} expected={expected_length}"
+        )
+    data_end = _skip_nbt_bytes(data, offset, data_length * 8)
+    state_id = None
+    if target_index is not None:
+        if target_index < 0 or target_index >= entry_count:
+            raise ValueError("target index is outside its paletted container")
+        long_index = target_index // values_per_long
+        bit_shift = (target_index % values_per_long) * bits
+        packed_value = struct.unpack_from(">Q", data, offset + long_index * 8)[0]
+        palette_index = (packed_value >> bit_shift) & ((1 << bits) - 1)
+        if palette is None:
+            state_id = palette_index
+        elif palette_index >= len(palette):
+            raise ValueError("paletted-container index is outside its palette")
+        else:
+            state_id = palette[palette_index]
+    return data_end, state_id
+
+
+def decode_chunk_target_block_state(packet_body, target_position):
+    packet_id, offset = decode_varint(packet_body)
+    if packet_id != 36:
+        raise ValueError(f"expected Protocol 763 Chunk Data packet 36, received {packet_id}")
+    if offset + 8 > len(packet_body):
+        raise ValueError("short Protocol 763 Chunk Data coordinates")
+    chunk_x, chunk_z = struct.unpack_from(">ii", packet_body, offset)
+    offset += 8
+    target_x, target_y, target_z = target_position
+    expected_chunk = (target_x // 16, target_z // 16)
+    if (chunk_x, chunk_z) != expected_chunk:
+        raise ValueError("Chunk Data packet does not contain the target position")
+    if not MINECRAFT_1_20_1_OVERWORLD_MIN_Y <= target_y < (
+        MINECRAFT_1_20_1_OVERWORLD_MIN_Y + MINECRAFT_1_20_1_OVERWORLD_HEIGHT
+    ):
+        raise ValueError("target Y is outside the Minecraft 1.20.1 Overworld height")
+    offset = _skip_network_nbt_compound(packet_body, offset)
+    data_length, offset = decode_varint(packet_body, offset)
+    if data_length < 0 or data_length > MAX_DECOMPRESSED_PACKET_BYTES:
+        raise ValueError("Chunk Data section payload exceeds protocol probe bounds")
+    data_end = _skip_nbt_bytes(packet_body, offset, data_length)
+    section_data = memoryview(packet_body)[offset:data_end]
+    target_section = (target_y - MINECRAFT_1_20_1_OVERWORLD_MIN_Y) // 16
+    target_local_index = (target_y & 15) * 256 + (target_z & 15) * 16 + (target_x & 15)
+    section_offset = 0
+    target_state_id = None
+    single_value_block_state_sections = 0
+    for section_index in range(MINECRAFT_1_20_1_OVERWORLD_HEIGHT // 16):
+        if section_offset + 2 > len(section_data):
+            raise ValueError("short Chunk Data section block count")
+        non_air_blocks = struct.unpack_from(">H", section_data, section_offset)[0]
+        if non_air_blocks > 4096:
+            raise ValueError(
+                "invalid Chunk Data section non-air block count: "
+                f"section={section_index} offset={section_offset} value={non_air_blocks} "
+                f"preceding={bytes(section_data[max(0, section_offset - 8):section_offset + 8]).hex()}"
+            )
+        section_offset += 2
+        if section_offset >= len(section_data):
+            raise ValueError("short Chunk Data section block-state container")
+        if section_data[section_offset] == 0:
+            single_value_block_state_sections += 1
+        section_offset, block_state_id = _read_paletted_container(
+            section_data,
+            section_offset,
+            4096,
+            4,
+            8,
+            target_local_index if section_index == target_section else None,
+        )
+        section_offset, _ = _read_paletted_container(section_data, section_offset, 64, 0, 3)
+        if section_index == target_section:
+            target_state_id = block_state_id
+    if target_state_id is None:
+        raise ValueError("Chunk Data is missing the target Overworld section")
+    trailing = section_data[section_offset:]
+    # Minecraft 1.20.1 pre-sizes this byte array with PaletteStorage.getSize()
+    # but writes the actual long array. Each zero-bit block-state storage reports
+    # 4096 entries while serializing an empty long array, leaving one zero byte.
+    expected_java_padding = single_value_block_state_sections
+    if len(trailing) not in (0, expected_java_padding) or any(trailing):
+        raise ValueError(
+            "Chunk Data section payload has invalid trailing padding: "
+            f"observed={len(trailing)} expected_zero_or={expected_java_padding} "
+            f"target_section={target_section}"
+        )
+    return target_state_id
 
 
 def read_exact(sock, count):
@@ -919,6 +1113,7 @@ def verify_login_and_chunks(
     m3_queue_overflow_book_update_packet_id=None,
     m3_queue_overflow_byte_limit=None,
     break_second_block=False,
+    expect_block_in_chunk=None,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -990,6 +1185,7 @@ def verify_login_and_chunks(
         keep_alive_responses = 0
         chunk_coordinates = []
         chunk_hashes = []
+        chunk_block_states = []
         block_updates = []
         second_block_updates = []
         pending_auto_block_updates = []
@@ -1133,6 +1329,31 @@ def verify_login_and_chunks(
                             "sha256": hashlib.sha256(body).hexdigest(),
                         }
                     )
+                    if expect_block_in_chunk is not None:
+                        target_position = expect_block_in_chunk[:3]
+                        target_chunk = (target_position[0] // 16, target_position[2] // 16)
+                        if coordinates == target_chunk:
+                            state_id = decode_chunk_target_block_state(body, target_position)
+                            expected_state_id = expect_block_in_chunk[3]
+                            if state_id != expected_state_id:
+                                raise ValueError(
+                                    "target block state in Protocol 763 Chunk Data did not match: "
+                                    f"position={target_position} observed={state_id} expected={expected_state_id}"
+                                )
+                            chunk_block_states.append(
+                                {
+                                    "position": list(target_position),
+                                    "chunk": list(target_chunk),
+                                    "stateId": state_id,
+                                    "packetBodySha256": hashlib.sha256(body).hexdigest(),
+                                }
+                            )
+                            print(
+                                "BLOCK_STATE_IN_CHUNK_RECEIVED "
+                                f"position={target_position} state_id={state_id} "
+                                f"chunk={target_chunk} observations={len(chunk_block_states)}",
+                                flush=True,
+                            )
                 elif packet_id == 40 and not settings_sent:
                     send_play_packet(
                         sock,
@@ -1206,6 +1427,7 @@ def verify_login_and_chunks(
                 packet_counts[2]
                 and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
+                and (expect_block_in_chunk is None or chunk_block_states)
                 and packet_counts[35]
                 and compression_ready
                 and keep_alive_responses
@@ -1237,6 +1459,11 @@ def verify_login_and_chunks(
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
+        if expect_block_in_chunk is not None:
+            assert chunk_block_states, (
+                "the target block's Chunk Data was not received; "
+                f"position={expect_block_in_chunk[:3]} packet_counts={dict(packet_counts)}"
+            )
         assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
         if allow_uncompressed:
             assert not compression_packets, "uncompressed transport unexpectedly received Set Compression"
@@ -1476,6 +1703,7 @@ def verify_login_and_chunks(
             "chunkDataPackets": len(chunk_coordinates),
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
+            "chunkBlockStates": chunk_block_states,
             "expectedBlockUpdate": (
                 list(expect_block_update) if expect_block_update is not None else None
             ),
@@ -1513,6 +1741,10 @@ def main():
             "require a live Block Update packet for an x,y,z position, or use auto to match the "
             "server-spawned player's view target (M3 fixtures)"
         ),
+    )
+    parser.add_argument(
+        "--expect-block-in-chunk",
+        help="require an exact x,y,z:state-ID value in the received Protocol 763 chunk palette",
     )
     parser.add_argument(
         "--expect-second-block-update",
@@ -1640,6 +1872,13 @@ def main():
             raise SystemExit("--expect-second-block-update requires one exact --expect-block-update position")
         if expected_second_block_update == expected_block_update:
             raise SystemExit("--expect-second-block-update must differ from --expect-block-update")
+
+    expected_block_in_chunk = None
+    if args.expect_block_in_chunk is not None:
+        match = re.fullmatch(r"(-?\d+),(-?\d+),(-?\d+):(\d+)", args.expect_block_in_chunk)
+        if match is None:
+            raise SystemExit("--expect-block-in-chunk must be an x,y,z:state-ID value")
+        expected_block_in_chunk = tuple(int(value) for value in match.groups())
 
     break_block_position = None
     break_block_state_id = args.m3_break_block_state_id
@@ -1783,6 +2022,7 @@ def main():
             m3_queue_overflow_book_update_packet_id=args.m3_queue_overflow_book_update_packet_id,
             m3_queue_overflow_byte_limit=args.m3_queue_overflow_byte_limit,
             break_second_block=args.m3_break_second_block_forward,
+            expect_block_in_chunk=expected_block_in_chunk,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:
