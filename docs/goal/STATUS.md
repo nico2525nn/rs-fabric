@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T11:52:40Z (content capture time; commit time may be later).
+Snapshot recorded: 2026-10-27T11:59:43Z (content capture time; commit time may be later).
 Current product PR #216 branch / worktree: goal/m3-inventory-callback-fault-admission / /home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission.
 Current product PR #216 state: private Draft; product commit 6166bbfa1e25a60debd66a645d826e0cc2d6431a and refreshed local build/test/Minecraft evidence are complete; the exact source/evidence head must receive two fresh independent strict reviews before merge.
 Base main SHA for PR #216: 341db1d24875b3b1e64d7e639fd3b45746a68e80.
@@ -65,7 +65,7 @@ Last verified product merge: private PR #214 @ 034f833bfcfd389f1ef4c48b8b9bc4ab0
 
 ## Next three executable actions
 
-1. Push the refreshed product and evidence commits to private PR #216 and obtain two independent strict reviews of the same exact head. Resolve all actionable findings and rerun the affected gates.
+1. Complete two independent strict reviews of the pushed exact head of private PR #216. Resolve all actionable findings and rerun the affected gates.
 2. Merge PR #216 only when both independent reviews and the root review find zero actionable issues and the exact-head evidence is complete; then record the merge and remove this task's worktree, local/remote feature branch, and generated build output.
 3. Continue the remaining M3 Exit fault/recovery/compatibility matrix, then execute M4-M12 in PLAN2.md dependency order. Keep this Goal active until every M12 acceptance condition is proven on the same release-candidate head.
 
