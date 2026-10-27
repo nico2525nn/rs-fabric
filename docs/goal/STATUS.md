@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T15:40:58Z (UTC; PR #218 review corrections and verification-attempt audit recorded; product tests and the real Minecraft run validate product commit `4ac5161e881068eb0a6ae6abd7779b93549ea087` / tree `a32ff168a1a451db2752c98790e814389f335b1b`; PR #217 merged with the same reviewed tree).
+Snapshot recorded: 2026-10-27T15:43:26Z (UTC; PR #218 review corrections and verification-attempt audit recorded; product tests and the real Minecraft run validate product commit `4ac5161e881068eb0a6ae6abd7779b93549ea087` / tree `a32ff168a1a451db2752c98790e814389f335b1b`; PR #217 merged with the same reviewed tree).
 Current docs branch / worktree: `goal/m3-pr217-merge-ledger` / `/home/nico/dev/rs-fabric-m3-pr217-merge-ledger`.
 Private PR #218 is OPEN Draft on this branch, based on merged main `ac74fcdb1b888da849064791ae901051b9bee379`. Initial head `f56143792f8d5c5ee3cd01674873d890bea4fa01` / tree `df4b326625e2f7d8a98ab0d8794e8d8b8112cec2` received two independent reviews, scored 8/10 and 7/10, that found stale current-state wording and undisclosed preliminary failures. This update records those issues and follow-up checks; product/test source and architecture are unchanged. Keep Draft until two independent reviews and the root review of the corrected exact head find zero actionable issues.
 Last verified product merge: private PR #217 at `2026-10-27T15:14:58Z`, squash merge `ac74fcdb1b888da849064791ae901051b9bee379`. Reviewed head `c85c40ddbfbeff825df0d5f11816625115be9153` / tree `da88a4617250ca3ded9cbe4927224d45f7ec9992` has the same tree as the merge; base was `7f6b76b06618ecf780c7a5d3475cc739f1d35bdf`.
@@ -65,8 +65,8 @@ Previous product checkpoint: private PR #216 merged as `7f6b76b06618ecf780c7a5d3
 
 ## Next three executable actions
 
-1. Commit and push the PR #218 correction, then recheck its exact head, JSON/hash consistency, links, and disclosure of all preliminary failures.
-2. Obtain two independent strict reviews and the root review of that exact head; fix any remaining ledger issue and repeat the exact-head reviews.
+1. Complete the two independent strict reviews and root review of the corrected pushed PR #218 head, including the previously flagged status wording and all retained failed-attempt dispositions.
+2. If any finding remains, correct the ledger, push a new `[skip ci]` docs commit, and repeat all three exact-head reviews.
 3. Merge PR #218 only after all three reviews find zero actionable issues; remove its worktree and branch, then continue the M3 Exit matrix and M4–M12 in plan order. Keep the Goal active through M12.
 
 ## Recovery notes
