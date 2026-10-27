@@ -81,7 +81,13 @@ def installed_world_identity(output, label):
     return match.group(1), match.group(2)
 
 
-def verify_player_action_identity(output, client_output, *, require_inventory_callback=False):
+def verify_player_action_identity(
+    output,
+    client_output,
+    *,
+    require_inventory_callback=False,
+    expected_completed_sessions=1,
+):
     accepted_snapshots = [
         line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
     ]
@@ -96,10 +102,15 @@ def verify_player_action_identity(output, client_output, *, require_inventory_ca
     client_actions = [
         line for line in client_output.splitlines() if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
     ]
-    if any(len(lines) != 1 for lines in (accepted_snapshots, completed_sessions, committed_actions, client_actions)):
+    if (
+        len(accepted_snapshots) != 1
+        or len(completed_sessions) != expected_completed_sessions
+        or len(committed_actions) != 1
+        or len(client_actions) != 1
+    ):
         raise RuntimeError(
-            "player-action evidence must contain exactly one Rust snapshot, completed session, "
-            "Java commit, and real client action"
+            "player-action evidence must contain one Rust snapshot, the expected completed sessions, "
+            "one Java commit, and one real client action"
         )
 
     snapshot = re.search(
@@ -132,8 +143,20 @@ def verify_player_action_identity(output, client_output, *, require_inventory_ca
     action_uuid = snapshot.group(4)
     snapshot_generation = re.search(r"generation=(\d+)", accepted_snapshots[0])
     committed_generation = re.search(r"generation=(\d+)", committed_actions[0])
+    session_rows = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) uuid=([^ ]+) "
+            r"username=([^ ]+) rust_packets_to_java=\d+ java_packets_to_rust=\d+ "
+            r"java_outbound_bytes=\d+ rust_disconnect=true java_close=true",
+            line,
+        )
+        for line in completed_sessions
+    ]
     session_generation = re.search(r"generation=(\d+)", completed_sessions[0])
-    if any(value is None for value in (snapshot_generation, committed_generation, session_generation)):
+    if (
+        any(value is None for value in (snapshot_generation, committed_generation, session_generation))
+        or any(row is None for row in session_rows)
+    ):
         raise RuntimeError("player-action evidence is missing its Rust session generation")
     action_position = tuple(map(int, snapshot.groups()[4:7]))
     action_receipt = snapshot.group(8)
@@ -152,6 +175,9 @@ def verify_player_action_identity(output, client_output, *, require_inventory_ca
         snapshot.group(1) == action_world_id
         and snapshot.group(2) == committed.group(2)
         and session_uuid == action_uuid == committed.group(5)
+        and [int(row.group(1)) for row in session_rows] == list(range(1, expected_completed_sessions + 1))
+        and all(row.group(2) == action_uuid and row.group(3) == "M3Installed" for row in session_rows)
+        and all("rust_disconnect=true java_close=true" in line for line in completed_sessions)
         and snapshot_generation.group(1) == committed_generation.group(1) == session_generation.group(1)
         and committed.group(1) == action_world_id
         and tuple(map(int, committed.groups()[5:8])) == action_position
@@ -248,6 +274,8 @@ def verify_player_action_identity(output, client_output, *, require_inventory_ca
         "epoch": snapshot.group(2),
         "snapshotIdempotencyKey": snapshot_idempotency_key,
         "playerUuid": action_uuid,
+        "sessionGenerations": [int(row.group(1)) for row in session_rows],
+        "completedSessions": expected_completed_sessions,
         "position": list(action_position),
         "worldReceipt": f"v1:{action_receipt}",
         "clientSawAirAfterBreak": True,
@@ -256,6 +284,100 @@ def verify_player_action_identity(output, client_output, *, require_inventory_ca
     if inventory_callback_evidence is not None:
         evidence["inventoryCallback"] = inventory_callback_evidence
     return evidence
+
+
+def verify_same_player_reconnect(output, reconnect_client_output, *, player_uuid, position):
+    retired_sessions = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ")
+    ]
+    if len(retired_sessions) != 2:
+        raise RuntimeError("same-server reconnect must retire exactly two Rust/Java player sessions")
+    retired_rows = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=(\d+) uuid=([^ ]+) "
+            r"username=([^ ]+) rust_packets_to_java=\d+ java_packets_to_rust=\d+ "
+            r"java_outbound_bytes=\d+ rust_disconnect=true java_close=true",
+            line,
+        )
+        for line in retired_sessions
+    ]
+    if (
+        any(row is None for row in retired_rows)
+        or [(row.group(1), row.group(2), row.group(3)) for row in retired_rows]
+        != [("1", player_uuid, "M3Installed"), ("2", player_uuid, "M3Installed")]
+        or output.index(retired_sessions[0]) >= output.index(retired_sessions[1])
+    ):
+        raise RuntimeError("same-player reconnect did not retire the same UUID in ordered generations 1 then 2")
+
+    summary = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE ")
+    ]
+    summary_match = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 "
+        r"generations=1,2 rust_grants=(\d+) java_acks=(\d+) failure=None",
+        summary[0] if len(summary) == 1 else "",
+    )
+    tick_summary = re.search(
+        r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+        r"rust_grants=(\d+) java_acks=(\d+) failure=None",
+        output,
+    )
+    if (
+        summary_match is None
+        or tick_summary is None
+        or summary_match.groups() != tick_summary.groups()
+    ):
+        raise RuntimeError("same-server reconnect summary does not match the completed Rust/Java tick counts")
+
+    retained_target_lines = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED ")
+    ]
+    retained_target = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED position=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} block=minecraft:air state_id=0 "
+        r"loaded=true write=false exact_player=true player_uuid=([^ ]+)",
+        retained_target_lines[0] if len(retained_target_lines) == 1 else "",
+    )
+    if (
+        retained_target is None
+        or tuple(map(int, retained_target.groups()[0:3])) != tuple(position)
+        or retained_target.group(4) != player_uuid
+    ):
+        raise RuntimeError("same-server reconnect did not retain the exact server-side Air target without a write")
+
+    expected_position = f"({position[0]}, {position[1]}, {position[2]})"
+    air_updates = [
+        line
+        for line in reconnect_client_output.splitlines()
+        if line.startswith(f"BLOCK_UPDATE_RECEIVED position={expected_position} ")
+        and "state_id=0" in line
+    ]
+    if (
+        "LOGIN_AND_CHUNKS_OK" not in reconnect_client_output
+        or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in reconnect_client_output
+        or not air_updates
+        or "M3_PLAYER_BLOCK_BREAK_OK" in reconnect_client_output
+    ):
+        raise RuntimeError(
+            "the reconnected same-player client did not observe the prior Air state without another action"
+        )
+    return {
+        "samePlayerUuid": player_uuid,
+        "generations": [1, 2],
+        "sameServerWorld": True,
+        "serverRetainedAirWithoutWrite": True,
+        "secondSessionObservedAirAt": list(position),
+        "secondSessionPerformedNoBlockAction": True,
+        "sessionRetirements": 2,
+        "rustGrants": int(summary_match.group(1)),
+        "javaAcknowledgements": int(summary_match.group(2)),
+    }
 
 
 def reserve_port():
@@ -1138,6 +1260,14 @@ def main():
         help="break one real glass block through Rust and verify the saved Air state after a same-world restart",
     )
     parser.add_argument(
+        "--player-action-reconnect-and-reload",
+        action="store_true",
+        help=(
+            "break one real glass block, reconnect the same player to the same live server and observe Air, "
+            "then verify the saved state after a same-world restart"
+        ),
+    )
+    parser.add_argument(
         "--player-inventory-callback-and-reload",
         action="store_true",
         help="run an independent Fabric inventory callback through Rust, observe the packet, and verify saved playerdata after same-world restart",
@@ -1157,6 +1287,7 @@ def main():
     selected_profiles = sum(
         (
             args.player_action_and_reload,
+            args.player_action_reconnect_and_reload,
             args.player_inventory_callback_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
@@ -1166,11 +1297,13 @@ def main():
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
     action_profile = (
         args.player_action_and_reload
+        or args.player_action_reconnect_and_reload
         or args.player_inventory_callback_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
     )
     inventory_callback_profile = args.player_inventory_callback_and_reload
+    reconnect_profile = args.player_action_reconnect_and_reload
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
     post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
@@ -1293,6 +1426,8 @@ def main():
                     (
                         "--m3-player-inventory-callback-smoke"
                         if inventory_callback_profile
+                        else "--m3-player-action-reconnect-smoke"
+                        if reconnect_profile
                         else "--m3-player-action-smoke" if args.player_action_and_reload else "--m3-player-session"
                     ),
                     str(fixture),
@@ -1362,6 +1497,47 @@ def main():
                 check=True,
                 timeout=120,
             )
+
+        reconnect_client_log = None
+        reconnect_client_output = None
+        if reconnect_profile:
+            wait_for_markers(
+                process,
+                runtime_log,
+                ["RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 "],
+                timeout=120,
+            )
+            reconnect_client_log = evidence / "reconnect-client.log"
+            reconnect_command = [
+                sys.executable,
+                str(REPOSITORY / "scripts" / "phase1-smoke.py"),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(rust_port),
+                "--timeout",
+                "90",
+                "--username",
+                "M3Installed",
+                "--allow-variable-spawn",
+                "--allow-uncompressed",
+                "--fabric-server-budget",
+                "--expect-block-update",
+                "auto",
+                "--hold-open-seconds",
+                "2",
+            ]
+            with reconnect_client_log.open("wb") as log:
+                subprocess.run(
+                    reconnect_command,
+                    cwd=REPOSITORY,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                    timeout=120,
+                )
+            reconnect_client_output = reconnect_client_log.read_text(encoding="utf-8", errors="replace")
 
         status = process.wait(timeout=300)
         if not terminate_profile_runtime_group(process):
@@ -1458,8 +1634,13 @@ def main():
         completed_sessions = [
             line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)
         ]
-        if len(completed_sessions) != 1 or "rust_disconnect=true java_close=true" not in completed_sessions[0]:
-            raise RuntimeError("installed runtime did not close exactly one complete Rust/Java player session")
+        expected_completed_sessions = 2 if reconnect_profile else 1
+        if len(completed_sessions) != expected_completed_sessions or any(
+            "rust_disconnect=true java_close=true" not in line for line in completed_sessions
+        ):
+            raise RuntimeError(
+                f"installed runtime did not close exactly {expected_completed_sessions} complete Rust/Java player sessions"
+            )
         observer_report_lines = [
             line for line in output.splitlines() if line.startswith(OBSERVER_REPORT_RESERVED)
         ]
@@ -1493,13 +1674,24 @@ def main():
             )
 
         action_evidence = None
+        reconnect_evidence = None
         reload_evidence = None
         if action_profile:
             action_evidence = verify_player_action_identity(
                 output,
                 client_output,
                 require_inventory_callback=inventory_callback_profile,
+                expected_completed_sessions=expected_completed_sessions,
             )
+            if reconnect_profile:
+                if reconnect_client_output is None:
+                    raise RuntimeError("same-player reconnect profile did not retain the second client transcript")
+                reconnect_evidence = verify_same_player_reconnect(
+                    output,
+                    reconnect_client_output,
+                    player_uuid=action_evidence["playerUuid"],
+                    position=tuple(action_evidence["position"]),
+                )
             action_world_id = action_evidence["worldId"]
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
@@ -1704,6 +1896,8 @@ def main():
             "runtimeCommand": (
                 "--m3-player-inventory-callback-smoke"
                 if inventory_callback_profile
+                else "--m3-player-action-reconnect-smoke"
+                if reconnect_profile
                 else "--m3-player-action-smoke"
                 if args.player_action_and_reload
                 else "--m3-player-session"
@@ -1730,7 +1924,7 @@ def main():
                         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
                         PLAYER_ACTION_PERSISTENCE_RELOADED,
                     ]
-                    if args.player_action_and_reload
+                    if args.player_action_and_reload or reconnect_profile
                     else []
                 ),
                 *(
@@ -1751,6 +1945,7 @@ def main():
             "javaAcknowledgements": int(tick_summary.group(2)),
             "completedSessions": len(completed_sessions),
             "playerAction": action_evidence,
+            "sameServerReconnect": reconnect_evidence,
             "savedWorldReload": reload_evidence,
             "observer": {
                 "capturedClassCount": observer_data["capturedClassCount"],
@@ -1762,6 +1957,17 @@ def main():
                 "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
                 "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
                 "observerReport": {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)},
+                **(
+                    {
+                        "reconnectClient": {
+                            "path": reconnect_client_log.name,
+                            "bytes": reconnect_client_log.stat().st_size,
+                            "sha256": sha256(reconnect_client_log),
+                        }
+                    }
+                    if reconnect_client_log is not None
+                    else {}
+                ),
             },
             "buildLogs": None if args.skip_build else {
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
@@ -1771,7 +1977,9 @@ def main():
                 "one separate Fabric Mod PlayerBlockBreakEvents.AFTER callback adding exactly one diamond to player slot zero under a versioned Rust permit, read-only Rust receipt, immediate Protocol 763 inventory packet, normal playerdata save, and same-world/same-player restart readback; Java remains the inventory writer and this does not claim arbitrary Mod compatibility or M3 Exit"
                 if inventory_callback_profile
                 else
-                "one offline Protocol 763 Glass-to-Air action through Rust sequence and world-receipt validation, Java projection, same-client observation, normal save, same-world restart, and saved-state readback; Java remains the physical world writer and this does not claim general Hybrid or M3 Exit"
+                "one offline Protocol 763 Glass-to-Air action, same-UUID reconnect to the same live server, immediate Air readback, normal save, and same-world restart readback; Rust session generations advance 1→2, Java remains the physical world writer, and this does not claim general Hybrid or M3 Exit"
+                if reconnect_profile
+                else "one offline Protocol 763 Glass-to-Air action through Rust sequence and world-receipt validation, Java projection, same-client observation, normal save, same-world restart, and saved-state readback; Java remains the physical world writer and this does not claim general Hybrid or M3 Exit"
                 if args.player_action_and_reload
                 else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
             ),

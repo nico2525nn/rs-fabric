@@ -3,6 +3,8 @@ package dev.rsfabric.frontend;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -25,6 +27,16 @@ final class M3PlayerActionPersistenceExpectedStateTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-stale"));
+    }
+
+    @Test
+    void retainsThePreparedWorldTargetAcrossPlayerReconnectsWithoutChangingPersistenceProfiles() {
+        BlockPos target = new BlockPos(4, 70, -2);
+
+        assertTrue(M3TickTransactionApplier.shouldRetainPlayerInteractionTarget(true, "", target));
+        assertFalse(M3TickTransactionApplier.shouldRetainPlayerInteractionTarget(false, "", target));
+        assertFalse(M3TickTransactionApplier.shouldRetainPlayerInteractionTarget(true, "prepare", target));
+        assertFalse(M3TickTransactionApplier.shouldRetainPlayerInteractionTarget(true, "", null));
     }
 
     @Test

@@ -47,7 +47,8 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
         (
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
             "marker_prepared=false marker_registered=false owner=java",
-            f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed",
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+            "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
             f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT} world_id={WORLD_ID} epoch={EPOCH} "
             f"idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} sequence=374 generation=1 "
             f"player_uuid={PLAYER_UUID} dimension=minecraft:overworld "
@@ -100,6 +101,104 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         runtime_output, client_output = action_evidence(client_ack_sequences="2,4")
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
             smoke.verify_player_action_identity(runtime_output, client_output)
+
+    def test_correlates_same_player_reconnect_with_live_air_readback(self):
+        runtime_output, client_output = action_evidence()
+        runtime_output += "\n" + "\n".join(
+            (
+                f"{smoke.SESSION_COMPLETE} generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED "
+                f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+                f"block=minecraft:air state_id=0 loaded=true write=false exact_player=true player_uuid={PLAYER_UUID}",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+            )
+        )
+        reconnect_client_output = (
+            "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=49\n"
+            f"BLOCK_UPDATE_RECEIVED position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            "packet_id=11 state_id=0 observations=1 packet_ids=11 state_ids=0\n"
+            "M3_CLIENT_HOLD_OPEN_COMPLETE seconds=2\n"
+        )
+
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_completed_sessions=2,
+        )
+        reconnect = smoke.verify_same_player_reconnect(
+            runtime_output,
+            reconnect_client_output,
+            player_uuid=PLAYER_UUID,
+            position=POSITION,
+        )
+
+        self.assertEqual([1, 2], action["sessionGenerations"])
+        self.assertEqual(2, action["completedSessions"])
+        self.assertEqual(PLAYER_UUID, reconnect["samePlayerUuid"])
+        self.assertEqual([1, 2], reconnect["generations"])
+        self.assertTrue(reconnect["serverRetainedAirWithoutWrite"])
+        self.assertTrue(reconnect["secondSessionPerformedNoBlockAction"])
+        self.assertEqual(375, reconnect["rustGrants"])
+
+    def test_rejects_reconnect_that_does_not_observe_the_prior_air_state(self):
+        runtime_output, _ = action_evidence()
+        runtime_output += "\n" + "\n".join(
+            (
+                f"{smoke.SESSION_COMPLETE} generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED "
+                f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+                f"block=minecraft:air state_id=0 loaded=true write=false exact_player=true player_uuid={PLAYER_UUID}",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+            )
+        )
+        reconnect_client_output = "LOGIN_AND_CHUNKS_OK\nM3_CLIENT_HOLD_OPEN_COMPLETE seconds=2\n"
+
+        with self.assertRaisesRegex(RuntimeError, "did not observe the prior Air state"):
+            smoke.verify_same_player_reconnect(
+                runtime_output,
+                reconnect_client_output,
+                player_uuid=PLAYER_UUID,
+                position=POSITION,
+            )
+
+    def test_rejects_reconnect_fixture_that_rewrites_the_world_target(self):
+        runtime_output, _ = action_evidence()
+        runtime_output += "\n" + "\n".join(
+            (
+                f"{smoke.SESSION_COMPLETE} generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED "
+                f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+                f"block=minecraft:glass state_id=519 loaded=true write=false exact_player=true player_uuid={PLAYER_UUID}",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+            )
+        )
+        reconnect_client_output = "LOGIN_AND_CHUNKS_OK\nM3_CLIENT_HOLD_OPEN_COMPLETE seconds=2\n"
+
+        with self.assertRaisesRegex(RuntimeError, "did not retain the exact server-side Air target"):
+            smoke.verify_same_player_reconnect(
+                runtime_output,
+                reconnect_client_output,
+                player_uuid=PLAYER_UUID,
+                position=POSITION,
+            )
 
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

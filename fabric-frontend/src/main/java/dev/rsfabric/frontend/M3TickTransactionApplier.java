@@ -833,6 +833,28 @@ public final class M3TickTransactionApplier {
                     "M3 player-interaction target requires the exact live Rust-bound overworld player");
         }
         ServerWorld world = server.getOverworld();
+        if (shouldRetainPlayerInteractionTarget(interactionProbe, persistenceMode, interactionPosition)) {
+            BlockPos retainedTarget = interactionPosition.toImmutable();
+            world.getChunk(retainedTarget.getX() >> 4, retainedTarget.getZ() >> 4);
+            if (!world.isChunkLoaded(retainedTarget)
+                    || !world.isInBuildLimit(retainedTarget)
+                    || !world.getWorldBorder().contains(retainedTarget)) {
+                throw new IllegalStateException("M3 reconnect target is not a loaded in-bounds world cell");
+            }
+            BlockState retainedState = world.getBlockState(retainedTarget);
+            interactionPrimaryPosition = retainedTarget;
+            interactionCrossTargetPosition = null;
+            interactionCrossTargetStep = 0;
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(retainedTarget, retainedState));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_RETAINED position=%s block=%s state_id=%d "
+                            + "loaded=true write=false exact_player=true player_uuid=%s%n",
+                    retainedTarget,
+                    Registries.BLOCK.getId(retainedState.getBlock()),
+                    Block.STATE_IDS.getRawId(retainedState),
+                    player.getUuid());
+            return;
+        }
         interactionPrimaryPosition = null;
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
@@ -1191,6 +1213,11 @@ public final class M3TickTransactionApplier {
             case "reload-java-fallback-final" -> "minecraft:air";
             default -> throw new IllegalStateException("unknown M3 player-action reload phase");
         };
+    }
+
+    static boolean shouldRetainPlayerInteractionTarget(
+            boolean interactionProbe, String persistenceMode, BlockPos existingTarget) {
+        return interactionProbe && persistenceMode.isEmpty() && existingTarget != null;
     }
 
     /** Runs test-only recovery setup after the world tick permit is acknowledged and persistence is safe. */
