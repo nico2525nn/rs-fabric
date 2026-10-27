@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "recordType": "m3-startup-checkpoint-rejection-and-ungated-handoff",
-  "recordedAtUtc": "2026-10-27T06:04:00Z",
+  "recordedAtUtc": "2026-10-27T06:10:10Z",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private"

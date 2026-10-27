@@ -1,8 +1,9 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-27T06:04:00Z.
+Updated: 2026-10-27T06:10:10Z.
 Latest merged PR #210 base main SHA: 5a06a6379696f3a158d56dcfd1820818b4d11b16.
-Current ledger branch / worktree: goal/m3-pr210-merge-ledger / /home/nico/dev/rs-fabric-m3-merge-ledger.
+Current PR #211 branch / worktree: goal/m3-pr210-merge-ledger / /home/nico/dev/rs-fabric-m3-merge-ledger.
+Current PR #211 state: Draft; final exact-head review is pending for this documentation-only merge ledger.
 Current milestone: M3.
 Last verified merge: private PR #210 @ e0aa1792cb14580501a729f1ced3d654488f561d.
 

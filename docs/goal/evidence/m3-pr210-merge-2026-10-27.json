@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordType": "m3-pr210-merge-and-post-merge-audit",
-  "recordedAtUtc": "2026-10-27T06:03:04Z",
+  "recordedAtUtc": "2026-10-27T06:10:10Z",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private"
@@ -41,8 +41,32 @@
     "productCommit": "af533b0dc980351334fa7a8739821eef6127d02b",
     "productTree": "f3dc44a337f533e7788637cc8a8c4a75a024d419",
     "javaImplementationCommit": "018ff04cb59ca3c81edb3cc20f2bb5e8ae1eba83",
-    "productSourcePaths": 12,
-    "productTestsScriptsUnchangedAcrossFinalDocsCommits": true
+    "productTestsScriptsUnchangedAcrossFinalDocsCommits": true,
+    "pathsListedInStartupEvidenceSourceSnapshot": 12,
+    "fullPrDiffCounts": {
+      "totalPaths": 24,
+      "documentationAndEvidencePaths": 7,
+      "nonDocumentationProductTestRuntimeAndScriptPaths": 17
+    },
+    "fullPrDiffNonDocumentationPaths": [
+      "fabric-frontend/src/agent/java/dev/rsfabric/frontend/observer/PostMixinObserverAgent.java",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/Phase4EventProbeMod.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/EntityChunkDataAccessSaveFenceMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPlugin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerQuarantinedShutdownMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerStartupAuthorityMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java",
+      "fabric-frontend/src/main/resources/rs-fabric-frontend.mixins.json",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3WorldCommitPersistentStateTest.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPluginTest.java",
+      "runtime-rust/src/java_bridge.rs",
+      "runtime-rust/src/main.rs",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ]
   },
   "verification": {
     "gradleCleanTestBuild": {
@@ -132,5 +156,25 @@
     },
     "externalDiskUsed": false,
     "largeTmpOutput": false
+  },
+  "ledgerPullRequestReviewHistory": {
+    "number": 211,
+    "reviewedHead": "a288eefd5f3bd582ece6b39bedd4005d90165879",
+    "reviewedTree": "9c296b5fa5c6f438c4852e267bc41a42a88ff8de",
+    "reviews": [
+      {
+        "reviewer": "A",
+        "actionableFindings": 1,
+        "severity": "P3",
+        "scoreOutOf10": 7,
+        "finding": "source.productSourcePaths counted 12 entries from the startup evidence source snapshot but was presented as the full PR product source change count; the full base-to-merge PR diff has 17 non-documentation paths."
+      },
+      {
+        "reviewer": "B",
+        "actionableFindings": 0,
+        "scoreOutOf10": 9
+      }
+    ],
+    "resolution": "The ambiguous field is replaced by pathsListedInStartupEvidenceSourceSnapshot=12 and fullPrDiffCounts (24 total; 7 documentation/evidence; 17 product/test/runtime/scripts), with the complete 17-path list. The corrected PR #211 head is pending two fresh exact-head reviews."
   }
 }
