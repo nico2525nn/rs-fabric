@@ -74,6 +74,22 @@ def main() -> None:
     )
     fences = [line for line in lines if line.startswith("```")]
     require(fences == ["```mermaid", "```"], "Mermaid fence balance")
+    sequence_start = doc.index("sequenceDiagram")
+    sequence_end = doc.index("\n```", sequence_start)
+    sequence = doc[sequence_start:sequence_end]
+    require_ordered(
+        sequence,
+        (
+            "par Client packet relay",
+            "J-->>R: flush Java outbound player frames into the Rust mailbox",
+            "R-->>C: forward queued Java frames without a durable-receipt gate",
+            "and Tick return and persistence",
+            "J->>W: read exact live state at tick RETURN",
+            "J->>G: acknowledge the admitted tick",
+            "J->>D: force region, read it back, and promote durable receipt/checkpoint",
+        ),
+        "authority sequence packet relay / tick RETURN / durable receipt",
+    )
 
     relay_audit = evidence["packet_relay_order_audit"]
     for phrase in (
@@ -161,6 +177,8 @@ def main() -> None:
             "participant.forcedFlushRegionReceipt",
             "M3WorldCommitPersistentState persisted = readPersistedState(server)",
             "hasExactCommittedReceipt(persisted, expected)",
+            "participant.encodedWorldAuthorityCheckpoint.equals(",
+            "persisted.encodedWorldAuthorityCheckpoint",
             '"recordM3WorldDurableReceipt"',
         ),
         "durable receipt after forced flush and exact persisted readback",
@@ -222,6 +240,7 @@ def main() -> None:
     print(f"relative authority links: PASS ({relative_links})")
     print(f"authority table: PASS ({columns} columns)")
     print("Mermaid sequence fence: PASS")
+    print("authority diagram packet-relay / tick-return / durability ordering: PASS")
     print("source-order packet relay / tick-return / durable-receipt checks: PASS")
     print("PLAN.md and PLAN2.md / MASTER_PLAN.md recorded identities: PASS")
     print("local Git base/branch/worktree and status recovery pointers: PASS")
