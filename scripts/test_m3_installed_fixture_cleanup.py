@@ -18,6 +18,53 @@ SPEC.loader.exec_module(SMOKE)
 
 
 class InstalledFixtureCleanupTests(unittest.TestCase):
+    def test_off_thread_profile_removes_marked_partial_fixture_after_copy_failure(self):
+        with TemporaryDirectory(prefix="rs-fabric-m3-partial-fixture-cleanup-") as temporary:
+            root = Path(temporary)
+            source = root / "installed-server"
+            source.mkdir()
+            for filename in (
+                "fabric-server-launch.jar",
+                "fabric-server-launcher.properties",
+                "server.jar",
+                "eula.txt",
+            ):
+                (source / filename).write_text("fixture input\n", encoding="ascii")
+            for directory in ("libraries", "mods"):
+                (source / directory).mkdir()
+
+            fixture = root / "cache" / "fixtures" / "failed-run"
+            fixture.parent.mkdir(parents=True)
+            evidence = root / "evidence"
+            evidence.mkdir()
+
+            def fail_after_partial_library_copy(_source, destination):
+                partial_destination = Path(destination)
+                partial_destination.mkdir()
+                (partial_destination / "partial-library.bin").write_bytes(b"partial fixture copy")
+                raise OSError("injected fixture library copy failure")
+
+            with (
+                patch.object(SMOKE, "reserve_port", return_value=25565),
+                patch.object(SMOKE.shutil, "copytree", side_effect=fail_after_partial_library_copy),
+                self.assertRaisesRegex(OSError, "injected fixture library copy failure"),
+            ):
+                SMOKE.run_off_thread_inventory_fault_profile(
+                    runtime=root / "runtime",
+                    source=source,
+                    fixture=fixture,
+                    evidence=evidence,
+                    environment={},
+                    frontend_jar=root / "frontend.jar",
+                    inventory_probe_mod=root / "inventory-probe.jar",
+                    run_id="failed-run",
+                    gradle_log=root / "gradle.log",
+                    cargo_log=root / "cargo.log",
+                    keep_fixture=False,
+                )
+
+            self.assertFalse(fixture.exists())
+
     def test_hash_failure_after_fixture_copy_removes_owned_fixture_before_launch(self):
         with TemporaryDirectory(prefix="rs-fabric-m3-fixture-cleanup-") as temporary:
             root = Path(temporary)

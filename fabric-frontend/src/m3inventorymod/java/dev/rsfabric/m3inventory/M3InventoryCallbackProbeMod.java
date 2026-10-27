@@ -47,6 +47,11 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             return;
         }
 
+        M3PlayerSessionBridge.afterFabricModPlayerInventoryCallback(world, player, position, previousState, blockEntity);
+        System.out.println(
+                "RS_FABRIC_M3_INVENTORY_CALLBACK_VALID_RECEIPT_PRECEDES_OFF_THREAD_FAULT "
+                        + "server_thread_callback_returned=true");
+
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread callback = new Thread(() -> {
             try {
@@ -72,6 +77,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             throw new IllegalStateException("M3 off-thread callback fixture unexpectedly threw", callbackFailure);
         }
         System.out.println(
-                "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED joined=true callback_returned=true");
+                "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED "
+                        + "prior_server_thread_callback=true joined=true callback_returned=true");
     }
 }

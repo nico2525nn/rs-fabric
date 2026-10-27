@@ -527,13 +527,6 @@ def run_off_thread_inventory_fault_profile(
     run_id, gradle_log, cargo_log, keep_fixture,
 ):
     java_port = reserve_port()
-    install_fixture(source, fixture, frontend_jar, java_port, run_id, inventory_probe_mod)
-    properties_hash = sha256(fixture / "server.properties")
-    level_match = re.search(r"^level-name=(.+)$", (fixture / "server.properties").read_text(encoding="ascii"), re.M)
-    if level_match is None:
-        raise RuntimeError("isolated fixture omitted its exact world level name")
-    level = level_match.group(1)
-    player_data = fixture / level / "playerdata"
     child_processes = []
 
     def run_clean_phase(name, command, rust_port, *, target_position=None):
@@ -589,6 +582,16 @@ def run_off_thread_inventory_fault_profile(
         }
 
     try:
+        install_fixture(source, fixture, frontend_jar, java_port, run_id, inventory_probe_mod)
+        properties_hash = sha256(fixture / "server.properties")
+        level_match = re.search(
+            r"^level-name=(.+)$", (fixture / "server.properties").read_text(encoding="ascii"), re.M
+        )
+        if level_match is None:
+            raise RuntimeError("isolated fixture omitted its exact world level name")
+        level = level_match.group(1)
+        player_data = fixture / level / "playerdata"
+
         baseline_port = reserve_port()
         while baseline_port == java_port:
             baseline_port = reserve_port()
@@ -730,10 +733,61 @@ def run_off_thread_inventory_fault_profile(
             raise RuntimeError(f"off-thread callback was not rejected before live Minecraft state access:\n{fault_output[-16000:]}")
         if len(quarantine) != 1 or "reason=player-inventory-callback-off-thread" not in quarantine[0]:
             raise RuntimeError(f"off-thread callback did not quarantine persistence for its exact reason:\n{fault_output[-16000:]}")
-        if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED joined=true callback_returned=true" not in fault_output:
+        initial_callback_receipts = [
+            line for line in fault_output.splitlines()
+            if line.startswith(INVENTORY_CALLBACK_COMMITTED)
+        ]
+        if len(initial_callback_receipts) != 1 or (
+            "server_thread=true exact_player=true exact_world=true" not in initial_callback_receipts[0]
+        ):
+            raise RuntimeError(
+                "fault profile did not create exactly one valid server-thread Java inventory callback receipt"
+            )
+        receipt_precedes_fault = [
+            line for line in fault_output.splitlines()
+            if "RS_FABRIC_M3_INVENTORY_CALLBACK_VALID_RECEIPT_PRECEDES_OFF_THREAD_FAULT " in line
+        ]
+        if len(receipt_precedes_fault) != 1 or (
+            "server_thread_callback_returned=true" not in receipt_precedes_fault[0]
+        ):
+            raise RuntimeError("fault Mod did not complete the valid server-thread callback before the worker fault")
+        failure_latches = [
+            line for line in fault_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_FAILURE_LATCH_CONSUMED ")
+        ]
+        failure_latch_sequence = re.search(r"sequence=(\d+)", failure_latches[0]) if len(failure_latches) == 1 else None
+        if len(failure_latches) != 1 or (
+            "prior_callback_receipt=true prior_callback_mutations=1 rust_snapshot_submitted=false "
+            "receipt_invalidated=true persistence=quarantined" not in failure_latches[0]
+        ) or failure_latch_sequence is None or failure_latch_sequence.group(1) != expected_failure.group(1):
+            raise RuntimeError(
+                "server thread did not invalidate the existing callback receipt before Rust snapshot admission:\n"
+                f"{fault_output[-16000:]}"
+            )
+        if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " \
+                "prior_server_thread_callback=true joined=true callback_returned=true" not in fault_output:
             raise RuntimeError(f"fault-injection Mod did not finish its bounded worker callback:\n{fault_output[-16000:]}")
-        if INVENTORY_CALLBACK_COMMITTED in fault_output or "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1" in fault_output:
-            raise RuntimeError("off-thread inventory callback produced a committed callback receipt")
+        callback_summaries = [
+            line for line in fault_output.splitlines()
+            if "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY " in line
+        ]
+        if len(callback_summaries) != 1 or "count=0 receipt_pending=false" not in callback_summaries[0]:
+            raise RuntimeError("failed callback receipt remained active when the server stopped")
+        fault_lines = fault_output.splitlines()
+        ordered_fault_markers = (
+            initial_callback_receipts[0],
+            receipt_precedes_fault[0],
+            fault_rejection[0],
+            next(line for line in fault_lines if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " in line),
+            failure_latches[0],
+        )
+        if any(
+            fault_lines.index(previous) >= fault_lines.index(current)
+            for previous, current in zip(ordered_fault_markers, ordered_fault_markers[1:])
+        ):
+            raise RuntimeError(
+                "fault evidence does not prove the valid receipt, worker duplicate, and server-thread invalidation order"
+            )
         if PLAYER_ACTION_WORLD_SNAPSHOT in fault_output or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in fault_output:
             raise RuntimeError("Rust accepted a world/action receipt after the off-thread inventory callback failed")
         if "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " not in fault_client_output or "LOGIN_AND_CHUNKS_OK" not in fault_client_output:
@@ -838,7 +892,7 @@ def run_off_thread_inventory_fault_profile(
 
         report = {
             "schemaVersion": 1,
-            "profile": "off-thread-inventory-callback-fail-closed",
+            "profile": "duplicate-off-thread-inventory-callback-fail-closed",
             "fixtureWorld": level,
             "propertiesSha256": properties_hash,
             "baseline": {
@@ -864,7 +918,9 @@ def run_off_thread_inventory_fault_profile(
                 "workerJoined": True,
                 "callbackRejectedBeforeMinecraftStateRead": True,
                 "persistenceQuarantined": True,
-                "callbackReceiptCommitted": False,
+                "initialJavaCallbackReceiptCreated": True,
+                "javaCallbackReceiptInvalidatedBeforeRustSnapshot": True,
+                "invalidatedPriorCallbackReceiptCount": 1,
                 "rustActionReceiptAccepted": False,
                 "protocolClientSawCrashDisconnect": True,
                 "playerDataUnchanged": True,
@@ -890,7 +946,7 @@ def run_off_thread_inventory_fault_profile(
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
-            "scope": "one opt-in Fabric player inventory callback invoked on a bounded worker thread; Java rejects before reading Minecraft state, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
+            "scope": "one opt-in Fabric player inventory callback first creates a valid Java receipt on the server thread, then repeats the same callback on a bounded worker thread; Java latches the failure, invalidates the prior receipt before Rust snapshot admission without reading Minecraft state on the worker, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
         }
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
