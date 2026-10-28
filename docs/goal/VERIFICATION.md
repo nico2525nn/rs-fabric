@@ -5,6 +5,8 @@ All results must name the exact source SHA, command, environment, timestamp, res
 <a id="m3-direct-java-online-auth-fulljava-2026-10-28"></a>
 ## M3 direct Java online authentication and same-world block restart in Full Java — 2026-10-28
 
+> Historical source checkpoint: this section records the pre-merge PR #247 verification snapshot. Its final review and merge record follows; current playerdata-content evidence is in the separate PR #248 section below.
+
 ### Source and boundary
 
 Private Draft PR [#247](https://github.com/nico2525nn/rs-fabric/pull/247) is isolated at `/home/nico/dev/rs-fabric-m3-direct-java-login-matrix`, branch `goal/m3-direct-java-login-matrix`, based on `c8c71e25e57d78c02b6a90ac3208d0fa0499d3dd`. The directly tested product/test commit is `07addbeec92e62bd482dbcb360ac3986ed2a8748` / tree `e91aafff6f01ebf30550d8be11f7534f77cac79d`. It adds an opt-in `--java-online-auth` mode to the existing marked Prism/Minecraft smoke. The default remains offline mode. Online mode uses the active Prism Microsoft-account profile UUID for the disposable server's operator and playerdata fixture, requires Java's `online-mode=true`, waits for vanilla's successful `UUID of player … is …` login marker to exactly match the Prism profile, and after each shutdown confirms the corresponding UUID-named `playerdata/<uuid>.dat` file exists. The smoke does not read or compare playerdata contents across restarts; it separately verifies the same world's target block after restart cycles 2–3. The runner parses the full existing Prism `accounts.json` document into memory to select the active profile, then uses only profile name/UUID for this test; it does not use token values or include them in generated logs/reports. The Prism launcher performs authentication, and its stdout/stderr are suppressed. Machine-readable reports store only the profile UUID SHA-256 and omit the raw profile name and UUID.
@@ -41,6 +43,52 @@ Initial preflight attempts stopped before a client or server started: one invoca
 This closes only a direct Java online-login and same-world block-restart proof for the pinned Full Java fixture. The matching playerdata filename is present after each shutdown, but its NBT contents are not read or compared across restarts. The run does not test the Rust Valence authentication/session boundary, ordinary Hybrid, a shared Rust/Java player session, all player/world persistence, or M3 Exit. Java remains the physical Minecraft writer. Broad Fabric/Mixin/Create compatibility, soak/performance acceptance, M4–M12, and release remain open.
 
 After the T3 server restart, the exact tested product commit `07addbeec92e62bd482dbcb360ac3986ed2a8748` was rechecked locally with `python3 -B -m unittest scripts.test_m1_official_client_smoke scripts.test_m2_real_client_smoke`: **25 passed**. The persistent log is `/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/python-m1-m2-tests-resume.log`, SHA-256 `95717bb59b8708f4e40b5a54b20e3466441e8c1c43ca3967aa5519db3ec27f7d`. The recursive workspace cleanup audit covered all 14 registered worktrees; after removing the task's 88 KiB `scripts/__pycache__`, no Rust target, frontend build, Gradle cache, Python bytecode/cache, or Node dependency output remained in any worktree. Independent review caught and corrected two evidence overstatements: the smoke parses the full accounts JSON into memory without using or emitting token values, and playerdata content is not verified across restart.
+
+
+### PR #247 final review, merge, and post-merge verification
+
+The final exact-head review covered PR #247 head `af5d929a1399b4a4c0d31a296764d79f2e7ab42d` / tree `04348fd2ae79acfd1011a1bf1ccdf1dbb8e755dd`, based on `c8c71e25e57d78c02b6a90ac3208d0fa0499d3dd`. The independent strict review scored **9/10 with zero actionable findings**. PR #247 squash-merged at `2026-10-28T23:18:02Z` as `06d61b70bb074e6357c7878eb54217bd33cfaebd`; the merge tree exactly matches the reviewed tree and its sole parent is the stated base. The PR and merge had zero checks and zero Actions runs.
+
+On the identical merge tree, local Python M1/M2 regression passed **25 tests**; `cargo fmt --all -- --check` and `git diff --check` passed. The Python log SHA-256 is `041810970aca450fdcbe54da0aae8ae6a6d76afcb8f9c0ba10e1e5309bb87de5`. The exact reviewed code and test source is `07addbeec92e62bd482dbcb360ac3986ed2a8748`; it is unchanged from this merge tree in the relevant M1/runtime paths. The direct Java test remains separate from the Rust-authenticated Hybrid session and does not close M3 Exit.
+
+<a id="m3-playerdata-inventory-reload-fulljava-2026-10-28"></a>
+## M3 same-player playerdata inventory NBT reload after restart in Full Java — Draft PR #248 — 2026-10-28
+
+### Source and boundary
+
+Private Draft PR [#248](https://github.com/nico2525nn/rs-fabric/pull/248) uses dedicated branch `goal/m3-online-playerdata-reload` and worktree `/home/nico/dev/rs-fabric-m3-online-playerdata-reload`, based on merged main `06d61b70bb074e6357c7878eb54217bd33cfaebd`. The tested product/test source is `c78ac6f359db091018f0175b8dcb615456b3f5db` / tree `bac1900ab95d9f4ee196ef39adeed81aee5605d9`. The change only adds an opt-in `--verify-playerdata-reload` mode and focused tests to `scripts/m1-official-client-smoke.py`; the default smoke behavior is unchanged. Rust, Java runtime, ordinary mode selector, `PLAN.md`, and the architecture source are unchanged.
+
+Cycle 1 clears the client's inventory, gives exactly three emeralds, and asks the server to emit a marker only if the player's live Inventory NBT contains `minecraft:emerald` with count `3b`. After normal world save and process stop, cycles 2 and 3 reconnect the same identity to the same world after a fresh server process; the same server-side predicate must emit a restart-specific marker. This verifies Minecraft loaded the bounded item/count into the live entity. The harness separately checks the UUID-named playerdata file exists after shutdown and records its size, but does not parse or hash the playerdata NBT file.
+
+### Local test gates
+
+The exact tested source was verified locally. GitHub Actions were not used; the Python-only harness change does not require a Rust/Gradle/runtime rebuild, and the real client matrix used unchanged artifacts pinned below.
+
+| Gate | Result |
+|---|---|
+| M1 Python tests | `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke` — **17 passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-final-head.log`, 3,336 bytes, SHA-256 `005e5982c859cc7741ff49b928f2dfea92d7ba81010f536d37a4f072bd97cd37`. |
+| Python syntax | `PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py` — passed; private bytecode cache removed afterward. |
+| CLI surface | `python3 -B scripts/m1-official-client-smoke.py --help` — passed. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help.log`, 2,117 bytes, SHA-256 `1f6ff7cfc2c55188dd3ec3d130431b25c006f89397c17f402f83d25cbc2838d9`. |
+| Patch hygiene | `git diff --check` — passed. |
+
+The existing runtime and installed Mod set were built from product/test source `07addbeec92e62bd482dbcb360ac3986ed2a8748` and reused byte-for-byte. Runtime SHA-256 is `2e80be0c7da4f1c45b51feea9575786b75dc2508d5cc5276ee00bd8099c4c985`; Minecraft server bundle SHA-256 `3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0`; Fabric API SHA-256 `4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e`; frontend probe Mod SHA-256 `de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3`. The complete runtime/bridge/agent artifact hash list is in the [structured evidence](evidence/m3-playerdata-inventory-reload-2026-10-28.json).
+
+### Real Minecraft matrix
+
+Both local runs used the licensed Prism GUI client, Xvfb, the ordinary `--select-launch` path, Minecraft 1.20.1 / Protocol 763 / Fabric Loader 0.19.5, and exited 0. Each run retained its world for all three process save/shutdown/restart/reconnect cycles. The online login UUID marker SHA-256 matches the profile UUID hash in the report on all three online cycles. The report stores only hashes; Prism launcher stdout/stderr were suppressed.
+
+| Java authentication | Result | Report / runner log |
+|---|---|---|
+| Offline (`online-mode=false`) | Three `FULL_JAVA` GUI cycles passed. Seeded inventory marker in cycle 1; the exact three-emerald live inventory NBT predicate passed after restarts 2 and 3. Same-world Diamond block readback also passed after restarts 2 and 3. Stable session UUID hash `1dff65f62d3c9b0ad674be39af5620015c0653d8a677ce437811f30d96db8cc7`; playerdata file sizes 782, 788, 788 bytes after shutdown. | Report `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/offline-playerdata-report.json`, SHA-256 `e2101e2368d29f99b9260a2b087b9ac254cb4113520ffc01cb6186ed7f91062d`. Runner log SHA-256 `15245d6c5b99b900dadb7bed62c794c69f0039c63aa3eaab30b5aca65e1c6ac3`. |
+| Direct Java Mojang online (`online-mode=true`) | Three `FULL_JAVA` GUI cycles passed. Vanilla login UUID marker matched the report's active-profile UUID hash on each connection. Seeded inventory predicate passed after restarts 2 and 3; same-world Diamond block readback also passed. Stable UUID hash `0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f`; playerdata file sizes 781, 786, 787 bytes after shutdown. | Report `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/online-playerdata-report.json`, SHA-256 `9e806eb02ec94db1e08d1ca405360cf47a825ffc4427e61f74d8648608d34015`. Runner log SHA-256 `31d087b9d868c90c904ed05d3d03f9f2108b1d22a10a5a6668110ec4ecfd69c3`. |
+
+Each of the six cycle server logs contains its required seeded/restored inventory marker and each cycle's post-Mixin observer report records the expected probe. The retained contact sheet visually confirms the real GUI client in all cycles, the emerald in the hotbar, and the restart marker text; the server-side inventory predicate and server logs are the authority for the item count. The [evidence JSON](evidence/m3-playerdata-inventory-reload-2026-10-28.json) lists all six per-cycle logs, observer reports, XWD screenshots, sizes, and hashes. Raw logs/screenshots are local private evidence and are not committed.
+
+### Limits and cleanup
+
+This is a three-cycle-per-mode normal save/process restart test for one Linux fixture. It does not simulate a crash, power loss, arbitrary player inventory contents, Rust-authenticated Hybrid, Rust physical writing, broad online gameplay, third-party Fabric/Mixin/Create compatibility, M3 Exit, performance improvement, long soak, or M4–M12 acceptance. Java remains the physical writer; ordinary Hybrid/Rust Only remain unproven. M3 stays open.
+
+After evidence capture, the marked task fixture copy (about 209 MiB), Python bytecode cache, and temporary PNG conversion files were removed. The retained task cache contains run reports/logs, 12 XWD GUI captures, six observer reports, pinned runtime artifacts, and a contact sheet. The exact runtime artifacts and evidence remain on internal storage; no external drive or large `/tmp` output was used. The independent strict review of PR #248 is pending; it remains Draft and unmerged.
 
 <a id="m3-online-java-online-mode-binding-and-same-world-action-reload-2026-10-28"></a>
 ## M3 online Java online-mode binding and same-world action reload — 2026-10-28

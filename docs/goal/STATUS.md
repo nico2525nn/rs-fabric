@@ -1,6 +1,28 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-28T22:58:49Z
+## Ledger snapshot — 2026-10-28T23:40:07Z
+
+The M0–M12 completion Goal remains active. Private PR [#247](https://github.com/nico2525nn/rs-fabric/pull/247) is merged: final reviewed head `af5d929a1399b4a4c0d31a296764d79f2e7ab42d` / tree `04348fd2ae79acfd1011a1bf1ccdf1dbb8e755dd`, based on `c8c71e25e57d78c02b6a90ac3208d0fa0499d3dd`; independent exact-head review scored **9/10 with zero actionable findings**. It squash-merged at `2026-10-28T23:18:02Z` as `06d61b70bb074e6357c7878eb54217bd33cfaebd`, whose tree is identical and whose sole parent is the stated base. Post-merge local Python regression passed 25 tests; formatting and diff checks passed. PR #247 and its merge had zero status checks and zero Actions runs.
+
+Private Draft PR [#248](https://github.com/nico2525nn/rs-fabric/pull/248) continues the bounded M3 player persistence matrix on dedicated branch `goal/m3-online-playerdata-reload`, worktree `/home/nico/dev/rs-fabric-m3-online-playerdata-reload`, based on merge `06d61b70bb074e6357c7878eb54217bd33cfaebd`. Tested product/test source is commit `c78ac6f359db091018f0175b8dcb615456b3f5db` / tree `bac1900ab95d9f4ee196ef39adeed81aee5605d9`. It adds opt-in `--verify-playerdata-reload`: seed a known three-emerald inventory state in cycle 1 and require that same live player inventory NBT after process restarts in cycles 2 and 3. The default smoke behavior is unchanged; no Rust, Java runtime, selector, or canonical architecture code changes.
+
+Local verification on the tested source passed the focused M1 suites (**17 tests**), Python compilation, CLI help, and `git diff --check`. No runtime rebuild is needed for this harness-only slice; the unchanged runtime and mod set are pinned to source `07addbeec92e62bd482dbcb360ac3986ed2a8748` and hashes in [the structured evidence](evidence/m3-playerdata-inventory-reload-2026-10-28.json). Two real Prism GUI matrices passed on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763, all selected through ordinary `FULL_JAVA`: three offline Java cycles and three direct Java Mojang online-authenticated cycles. Both modes verified the exact emerald inventory predicate after restarts 2–3 and the same-world block after restarts 2–3. Each online vanilla login UUID marker hashes to the active profile UUID hash recorded by the run. All six cycle logs, post-Mixin observer reports, screenshots, and both report JSON files are hashed in the evidence record. Account tokens and raw profile identity are not committed.
+
+Hosted Actions were not used. PR #248 remains Draft pending exact-head independent review. The check tests live Minecraft inventory state via a server-side entity NBT predicate; the playerdata file itself is checked for presence/size, not parsed. This remains narrow normal save/restart evidence: Java is the physical world/playerdata writer, and M3 Exit, Hybrid/Rust Only, general Fabric/Mixin/Create compatibility, fault/power-loss recovery, performance, soak, M4–M12, and release acceptance remain open.
+
+After saving the run evidence, the marked 209 MiB task server fixture copy, task Python bytecode cache, and temporary image conversions were removed. Logs, structured reports, 12 XWD GUI captures, six observer reports, pinned runtime artifacts, and one small contact sheet remain under internal `/home/nico/dev` and `/home/nico/.cache`. The current task evidence cache is about 61 MiB, separate from the 7.9 MiB private observer cache. No external disk or large `/tmp` output was used. The root `/home/nico/dev/rs-fabric` checkout remains on local `main` at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched. Other dirty Phase 8/POC worktrees were preserved.
+
+`PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+**Next work**
+
+Obtain independent strict reviews of the exact final PR #248 head. Merge only after reviewers verify the GitHub head/tree/base, tested source, report/log/screenshot/observer hashes, and ledger claims, with zero actionable findings. Then verify exact-tree merge and post-merge local tests, clean only this task's worktree/branches and generated output, update persistent evidence, and continue the remaining M3 Exit matrix before moving through M4–M12.
+
+**Review gate**
+
+Keep PR #248 private and Draft while review is pending. Do not merge with any actionable finding or identity mismatch. Keep using local verification instead of GitHub Actions.
+
+## Historical snapshot before PR #247 merge — 2026-10-28T22:58:49Z
 
 The M0–M12 completion Goal remains active. Private PR [#246](https://github.com/nico2525nn/rs-fabric/pull/246) merged at `2026-10-28T22:21:59Z` as `c8c71e25e57d78c02b6a90ac3208d0fa0499d3dd`, with reviewed tree `7ae390c0f811e14ab04103c6d095f8e203df1936` and base `669421eff5b55ccbc94f3a0c93ddaa6e8bf131cd`. Its final independent strict review scored **9/10 with zero actionable findings**. GitHub Actions and checks were not run.
 

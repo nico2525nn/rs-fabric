@@ -1,0 +1,377 @@
+{
+  "schema": "rs-fabric-goal-evidence/v1",
+  "capturedAtUtc": "2026-10-28T23:36:42Z",
+  "goal": "RS-Fabric M0-M12 completion; remains active",
+  "pullRequest": {
+    "number": 248,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/248",
+    "state": "OPEN_DRAFT",
+    "privateRepository": true
+  },
+  "source": {
+    "branch": "goal/m3-online-playerdata-reload",
+    "testedCommit": "c78ac6f359db091018f0175b8dcb615456b3f5db",
+    "testedTree": "bac1900ab95d9f4ee196ef39adeed81aee5605d9",
+    "baseCommit": "06d61b70bb074e6357c7878eb54217bd33cfaebd",
+    "files": [
+      "scripts/m1-official-client-smoke.py",
+      "scripts/test_m1_official_client_smoke.py"
+    ],
+    "scope": "Opt-in verification harness and focused unit tests only; no Rust, Java runtime, architecture, ordinary selector, or PLAN.md change."
+  },
+  "localVerification": {
+    "hostPlatform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+    "githubActionsUsed": false,
+    "pythonTests": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke",
+      "result": "17 tests passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-final-head.log",
+        "bytes": 3336,
+        "sha256": "005e5982c859cc7741ff49b928f2dfea92d7ba81010f536d37a4f072bd97cd37"
+      }
+    },
+    "pythonCompile": {
+      "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py",
+      "result": "passed; private bytecode cache removed after verification"
+    },
+    "cliHelp": {
+      "command": "python3 -B scripts/m1-official-client-smoke.py --help",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help.log",
+        "bytes": 2117,
+        "sha256": "1f6ff7cfc2c55188dd3ec3d130431b25c006f89397c17f402f83d25cbc2838d9"
+      }
+    },
+    "diffCheck": "git diff --check passed",
+    "runtimeBuild": "Not repeated for this Python-only slice. It reuses the hash-pinned runtime and artifacts built from product source 07addbeec92e62bd482dbcb360ac3986ed2a8748; the server client integration exercised those exact artifacts."
+  },
+  "minecraftIntegration": {
+    "execution": "Local Xvfb, Prism Launcher GUI, pinned Java 17.0.15, task-owned marked fixture copy; both runner commands exited 0.",
+    "selection": "Ordinary selector reports FULL_JAVA in all six cycles.",
+    "offlineCommand": "xvfb-run -a env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache RS_FABRIC_JDK17_HOME=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma python3 -B scripts/m1-official-client-smoke.py --report /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/offline-playerdata-report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --screenshot-tool xwd --verify-playerdata-reload",
+    "onlineCommand": "Same as offlineCommand with the online report path and --java-online-auth.",
+    "runs": {
+      "offline": {
+        "report": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/offline-playerdata-report.json",
+          "bytes": 6857,
+          "sha256": "e2101e2368d29f99b9260a2b087b9ac254cb4113520ffc01cb6186ed7f91062d"
+        },
+        "mode": "FULL_JAVA",
+        "javaAuthentication": "offline",
+        "directJavaOnlineLoginVerified": false,
+        "prismProfileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+        "minecraft": "1.20.1",
+        "protocol": 763,
+        "fabricLoader": "0.19.5",
+        "world": "m1-gui-73c4c3a3d1f4",
+        "worldBlock": {
+          "position": "512 90 -768",
+          "id": "minecraft:diamond_block"
+        },
+        "inventoryProbe": {
+          "itemId": "minecraft:emerald",
+          "count": 3
+        },
+        "threeRealGuiClientSaveRestartReconnectCycles": [
+          {
+            "cycle": 1,
+            "directJavaOnlineLoginVerified": false,
+            "playerUuidSha256": "1dff65f62d3c9b0ad674be39af5620015c0653d8a677ce437811f30d96db8cc7",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED",
+            "inventoryProbeCommands": [
+              "/clear @s",
+              "/give @s minecraft:emerald 3",
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 782,
+            "playerDataContentReloadVerified": false,
+            "sameWorldBlockReloadMarker": null,
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-gui-server-run-1.log",
+              "bytes": 10920,
+              "sha256": "82e78ee735c89b62f49fab4d694cd3f2b857bba1c17a47ea220ba08838888f9d"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-fa95ed86-abd2-41ae-9405-33f74fad0af0.json",
+              "bytes": 1421388,
+              "sha256": "a1d39918c3438f44767957af344a4b907cd0308e49f3258c1f67a5ac836a5514"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-1.xwd",
+              "bytes": 5246059,
+              "sha256": "1876fa6e83cacee4ec51dee5f3fe961c5a1676ece4a8d1a62c19fbbcc94fa0a4"
+            }
+          },
+          {
+            "cycle": 2,
+            "directJavaOnlineLoginVerified": false,
+            "playerUuidSha256": "1dff65f62d3c9b0ad674be39af5620015c0653d8a677ce437811f30d96db8cc7",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_2",
+            "inventoryProbeCommands": [
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_2"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 788,
+            "playerDataContentReloadVerified": true,
+            "sameWorldBlockReloadMarker": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_2",
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-gui-server-run-2.log",
+              "bytes": 9446,
+              "sha256": "604fb22e416deb58516cc292ea518710159d9534a1df46cab5f165e5605324a4"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-91c27c7c-bf48-4a1c-aefc-eff8b58c4c42.json",
+              "bytes": 1366702,
+              "sha256": "489b396098ac6cbd434126fbceb4b2bde96005ca8b147be471fa1d4ac052c727"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-2.xwd",
+              "bytes": 5246059,
+              "sha256": "e60007469f2e368b5b755ff73a7cbaf41888f336884290a9db9855156adb9e1e"
+            }
+          },
+          {
+            "cycle": 3,
+            "directJavaOnlineLoginVerified": false,
+            "playerUuidSha256": "1dff65f62d3c9b0ad674be39af5620015c0653d8a677ce437811f30d96db8cc7",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_3",
+            "inventoryProbeCommands": [
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_3"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 788,
+            "playerDataContentReloadVerified": true,
+            "sameWorldBlockReloadMarker": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_3",
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-gui-server-run-3.log",
+              "bytes": 9384,
+              "sha256": "ab77f06bf3315ce89bd157caa634779eafa05257f839f665667d2f2c6dac8a8a"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-0ddbce45-32bb-4c47-9eff-9331fa72fccf.json",
+              "bytes": 1367013,
+              "sha256": "973385236ce2fe638d640bfb426227d76c1521ee6c5dc462dc61f6b22d2d9a63"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-3.xwd",
+              "bytes": 5246059,
+              "sha256": "f21dc296ddb882aae22285866f4753b9d44328ed6f1e187933fc9f54a61852d9"
+            }
+          }
+        ],
+        "runnerLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/minecraft-offline-playerdata-reload.log",
+          "bytes": 2163,
+          "sha256": "15245d6c5b99b900dadb7bed62c794c69f0039c63aa3eaab30b5aca65e1c6ac3"
+        }
+      },
+      "online": {
+        "report": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/online-playerdata-report.json",
+          "bytes": 6853,
+          "sha256": "9e806eb02ec94db1e08d1ca405360cf47a825ffc4427e61f74d8648608d34015"
+        },
+        "mode": "FULL_JAVA",
+        "javaAuthentication": "mojang_online",
+        "directJavaOnlineLoginVerified": true,
+        "prismProfileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+        "minecraft": "1.20.1",
+        "protocol": 763,
+        "fabricLoader": "0.19.5",
+        "world": "m1-gui-34febafbfa21",
+        "worldBlock": {
+          "position": "512 90 -768",
+          "id": "minecraft:diamond_block"
+        },
+        "inventoryProbe": {
+          "itemId": "minecraft:emerald",
+          "count": 3
+        },
+        "threeRealGuiClientSaveRestartReconnectCycles": [
+          {
+            "cycle": 1,
+            "directJavaOnlineLoginVerified": true,
+            "playerUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED",
+            "inventoryProbeCommands": [
+              "/clear @s",
+              "/give @s minecraft:emerald 3",
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 781,
+            "playerDataContentReloadVerified": false,
+            "sameWorldBlockReloadMarker": null,
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-gui-server-run-1.log",
+              "bytes": 10186,
+              "sha256": "c490d722b7a7c45f7c1c1f822f790ee5ea2c11ea9ca4fc44137967dfb7ae5b50"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-1f7ed573-bd3f-43cf-a311-9534921b0334.json",
+              "bytes": 1380457,
+              "sha256": "9f20be809a40436cce08adbe290dbb1318723871af627c3d38374c35e934e1a8"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-1.xwd",
+              "bytes": 5246059,
+              "sha256": "9de0b87ab0b321cc0b2102333fa5d44abd6abd5a1af81d6a09d42e71665fcd36"
+            }
+          },
+          {
+            "cycle": 2,
+            "directJavaOnlineLoginVerified": true,
+            "playerUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_2",
+            "inventoryProbeCommands": [
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_2"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 786,
+            "playerDataContentReloadVerified": true,
+            "sameWorldBlockReloadMarker": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_2",
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-gui-server-run-2.log",
+              "bytes": 9053,
+              "sha256": "d1c571ed0d203e8767462d82ab28358151389e1ee16a0e9ddf7588337cd61c8e"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-8bdeefdc-fb71-4c9b-8974-36ee962b0b46.json",
+              "bytes": 1349400,
+              "sha256": "ed8ec2b9bf65be06ebba8cc8092dd194add5969c9afd86b6764efa826843b2d7"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-2.xwd",
+              "bytes": 5246059,
+              "sha256": "a3740d4a8f795749dca3109e96786413d7e6945b4c9612c6ce3298623648f2eb"
+            }
+          },
+          {
+            "cycle": 3,
+            "directJavaOnlineLoginVerified": true,
+            "playerUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+            "inventoryPredicateMarker": "RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_3",
+            "inventoryProbeCommands": [
+              "/execute if data entity @s Inventory[{id:\"minecraft:emerald\",Count:3b}] run say RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_3"
+            ],
+            "playerDataFilePresentAfterShutdown": true,
+            "playerDataFileBytes": 787,
+            "playerDataContentReloadVerified": true,
+            "sameWorldBlockReloadMarker": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_3",
+            "postMixinProbeObserved": true,
+            "serverLog": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-gui-server-run-3.log",
+              "bytes": 9056,
+              "sha256": "537dc7dbad70d57ca12aceb09c9456c54a5c52485659a4e9de1c169ec17ac779"
+            },
+            "postMixinObserverReport": {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload/rs-fabric-observer-reports/installed-observer-a2e27b81505e392d3131cf3c76f68ae5fe2af8a9e91ee5b6323e3725e17a1e32-3b9de404-de28-4929-9acd-026d517141f7.json",
+              "bytes": 1346564,
+              "sha256": "788d5a5c43f7c618b80defc28465967c9bdca3637991dc11353c6e0e8b446fb2"
+            },
+            "guiScreenshot": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-3.xwd",
+              "bytes": 5246059,
+              "sha256": "2b71f756e76b8ecedef22cf73c432403a75163eb7c5c98fca3924627352e2ac2"
+            }
+          }
+        ],
+        "runnerLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/minecraft-online-playerdata-reload.log",
+          "bytes": 2158,
+          "sha256": "31d087b9d868c90c904ed05d3d03f9f2108b1d22a10a5a6668110ec4ecfd69c3"
+        }
+      }
+    },
+    "visualReview": {
+      "contactSheet": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/gui-cycle-contact-sheet.png",
+        "bytes": 582396,
+        "sha256": "f5cb6f668b8df27d765d9fe05025949611e68c991aa5015329d3d74006a1edc8"
+      },
+      "reviewed": "Six real Prism/Minecraft screenshots show the game client in each cycle, seed/restored marker text, and the emerald in the hotbar. The server-side live inventory predicate and saved-world server markers remain the authoritative assertions."
+    }
+  },
+  "pinnedRuntimeArtifacts": {
+    "productSourceCommit": "07addbeec92e62bd482dbcb360ac3986ed2a8748",
+    "files": {
+      "fabric-api-0.92.12+1.20.1.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/fabric-api-0.92.12+1.20.1.jar",
+        "bytes": 2137232,
+        "sha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+      },
+      "librs-fabric-world-authority.so": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "minecraft-server.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/minecraft-server.jar",
+        "bytes": 47791053,
+        "sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+      },
+      "rs-fabric-bridge.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-bridge.jar",
+        "bytes": 104672,
+        "sha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
+      },
+      "rs-fabric-frontend-0.1.0.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 384967,
+        "sha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3"
+      },
+      "rs-fabric-frontend-agent.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-frontend-agent.jar",
+        "bytes": 314015,
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "rs-fabric-runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-runtime",
+        "bytes": 25447936,
+        "sha256": "2e80be0c7da4f1c45b51feea9575786b75dc2508d5cc5276ee00bd8099c4c985"
+      }
+    },
+    "fabricApiSha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
+    "probeModSha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3",
+    "serverBundleSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+  },
+  "postRunAudit": {
+    "result": "PASS",
+    "checks": [
+      "Three cycles per mode use one stable player UUID hash and one same-world path per run.",
+      "Online vanilla login marker UUID hashes match the report’s active-profile UUID hash on all three cycles; raw profile name/UUID is not recorded here.",
+      "Seed and restored inventory markers occur in every per-cycle server log; cycles 2 and 3 assert the emerald stack predicate after process restart.",
+      "Same-world block marker is observed after restart cycles 2 and 3 in both modes.",
+      "All six post-Mixin observer reports and screenshots exist and are hashed."
+    ]
+  },
+  "privacy": "The structured reports store UUID hashes only. Prism launcher stdout/stderr were suppressed. Raw account files, unredacted logs, and XWD screenshots remain in the local private evidence cache and are not committed.",
+  "limits": [
+    "This is normal save and process restart, not a crash/power-loss durability test.",
+    "The smoke asks Minecraft’s live player entity to satisfy one Inventory NBT predicate; it does not parse playerdata NBT files directly.",
+    "The proof covers only three cycles per mode on Linux, Minecraft 1.20.1, Loader 0.19.5, Protocol 763, and the pinned mods/artifacts.",
+    "It is direct-Java FULL_JAVA behavior, not Rust-authenticated Hybrid session continuity, Rust physical writing, broad online gameplay, arbitrary Mod/Create compatibility, M3 Exit, performance, soak, or M4-M12 acceptance.",
+    "Ordinary Hybrid and Rust Only remain disabled/unproven. Java remains the physical world and playerdata writer."
+  ],
+  "cleanup": {
+    "removed": [
+      "Marked task-owned Minecraft server fixture copy (about 209 MiB on disk)",
+      "Private Python bytecode cache",
+      "Derived screenshot conversion intermediates"
+    ],
+    "retained": "Runner logs, structured reports, six raw XWD captures per run, six Mixin observer JSON reports, pinned runtime artifacts, and one contact sheet under internal /home/nico/dev and /home/nico/.cache."
+  },
+  "planHashes": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  }
+}
