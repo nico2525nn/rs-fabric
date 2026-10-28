@@ -239,7 +239,7 @@
         "secureProfileEnforcement": false
       },
       "worldOperation": "setblock emerald -> diamond; server observed and client queried target block",
-      "persistence": "same per-run world and same session UUID across three Java process start/stop cycles"
+      "persistence": "same per-run world and direct-login UUID across three Java starts; block state is read after restart cycles 2-3; playerdata file contents are not read or compared across restarts"
     },
     "online": {
       "javaAuthentication": "mojang_online",
@@ -340,6 +340,12 @@
       "screenshotVisualReview": {
         "cycle": 3,
         "result": "First-person world render, HUD, and persisted-after-restart chat marker visible; no claim that the target block is visually correlated."
+      },
+      "playerDataVerification": {
+        "uuidNamedFilePresentAfterEachShutdown": true,
+        "filenameMatchesAuthenticatedProfileUuid": true,
+        "fileContentsParsed": false,
+        "fileContentsComparedAcrossRestarts": false
       }
     },
     "offlineRegression": {
@@ -477,7 +483,8 @@
     "It does not exercise Rust Valence authentication or the Rust-connected Hybrid player-session path.",
     "It does not prove M3 Exit, sole physical writer or tick authority across all domains, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12, or release acceptance.",
     "The screenshots show the rendered world and the persisted-after-restart marker; they are not used to visually identify the target block.",
-    "Raw server logs/screenshots remain only in the private local evidence cache; the machine-readable reports hash the profile UUID and omit the raw profile name and UUID."
+    "Raw server logs/screenshots remain only in the private local evidence cache; the machine-readable reports hash the profile UUID and omit the raw profile name and UUID.",
+    "The UUID-named playerdata file is confirmed present after each shutdown, but its contents are not parsed or compared across restarts; only the same-world target block is read after restart cycles 2-3."
   ],
   "supersededAttemptLogs": [
     {
