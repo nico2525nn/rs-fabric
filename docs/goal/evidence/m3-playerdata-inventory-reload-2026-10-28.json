@@ -17,7 +17,7 @@
       "scripts/m1-official-client-smoke.py",
       "scripts/test_m1_official_client_smoke.py"
     ],
-    "scope": "Opt-in verification harness and focused unit tests only; no Rust, Java runtime, architecture, ordinary selector, or PLAN.md change."
+    "scope": "Opt-in verification harness and focused unit tests only; the flag defaults off and no probe commands run by default (the report has empty/false probe fields). No Rust, Java runtime, architecture, ordinary selector, or PLAN.md change."
   },
   "localVerification": {
     "hostPlatform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
@@ -50,8 +50,8 @@
   "minecraftIntegration": {
     "execution": "Local Xvfb, Prism Launcher GUI, pinned Java 17.0.15, task-owned marked fixture copy; both runner commands exited 0.",
     "selection": "Ordinary selector reports FULL_JAVA in all six cycles.",
-    "offlineCommand": "xvfb-run -a env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache RS_FABRIC_JDK17_HOME=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma python3 -B scripts/m1-official-client-smoke.py --report /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/offline-playerdata-report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --screenshot-tool xwd --verify-playerdata-reload",
-    "onlineCommand": "xvfb-run -a env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache RS_FABRIC_JDK17_HOME=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma python3 -B scripts/m1-official-client-smoke.py --report /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/online-playerdata-report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --screenshot-tool xwd --java-online-auth --verify-playerdata-reload",
+    "offlineCommand": "xvfb-run -a env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache RS_FABRIC_JDK17_HOME=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/server-fixture --runtime-artifacts /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748 --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --temp-directory /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp --report /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/offline-playerdata-report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --screenshot-tool xwd --verify-playerdata-reload",
+    "onlineCommand": "xvfb-run -a env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-goal-m3-online-playerdata-reload PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache RS_FABRIC_JDK17_HOME=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/server-fixture --runtime-artifacts /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748 --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --temp-directory /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/tmp --report /home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/online-playerdata-report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --screenshot-tool xwd --java-online-auth --verify-playerdata-reload",
     "runs": {
       "offline": {
         "report": {
@@ -329,7 +329,8 @@
         "sha256": "f5cb6f668b8df27d765d9fe05025949611e68c991aa5015329d3d74006a1edc8"
       },
       "reviewed": "Six real Prism/Minecraft screenshots show the game client in each cycle, seed/restored marker text, and the emerald in the hotbar. The server-side live inventory predicate and saved-world server markers remain the authoritative assertions."
-    }
+    },
+    "workingDirectory": "/home/nico/dev/rs-fabric-m3-online-playerdata-reload"
   },
   "pinnedRuntimeArtifacts": {
     "productSourceCommit": "07addbeec92e62bd482dbcb360ac3986ed2a8748",
@@ -384,7 +385,7 @@
       "All six post-Mixin observer reports, six post-action GUI screenshots, and six join-stage GUI screenshots exist and their sizes/hashes are recorded."
     ]
   },
-  "privacy": "The structured reports store UUID hashes only. Prism launcher stdout/stderr were suppressed. Raw account files, unredacted logs, and XWD screenshots remain in the local private evidence cache and are not committed.",
+  "privacy": "The existing Prism accounts.json stays in Prism’s own private data directory and is read in place; it is not copied into either evidence cache or committed. The runner uses profile name/UUID for the test but does not use or emit token values. Prism launcher stdout/stderr were suppressed. Structured reports store UUID hashes only; raw server logs and XWD captures remain in the local task evidence cache, and observer reports remain in the separate private observer cache; none are committed.",
   "limits": [
     "This is normal save and process restart, not a crash/power-loss durability test.",
     "The smoke asks Minecraft’s live player entity to satisfy one Inventory NBT predicate; it does not parse playerdata NBT files directly.",
