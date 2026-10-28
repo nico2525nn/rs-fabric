@@ -82,12 +82,103 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
     return runtime_output, client_output
 
 
+def durable_action_evidence():
+    runtime_output, client_output = action_evidence()
+    digest = "a" * 64
+    baseline = (
+        f"{smoke.PLAYER_ACTION_BASELINE_PREPARED}position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        f"block=minecraft:glass state_id=519 region_file_force=true region_directory_force=true "
+        f"region_readback=true pre_mutation=true exact_player=true player_uuid={PLAYER_UUID}"
+    )
+    runtime_output = baseline + "\n" + runtime_output
+    intent = (
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=374 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+        "revision_authority=rust participant_readback=true file_force=true directory_force=true "
+        f"chunk_save_held_until_ack=true before_vanilla_write=true digest={digest}"
+    )
+    armed = (
+        f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence=374 operation_sequence=1 "
+        f"generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]}"
+    )
+    committed = next(
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    )
+    runtime_output = runtime_output.replace(
+        committed,
+        "\n".join(
+            (
+                f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+                "java_policy_enabled=true recovery_only=false",
+                intent,
+                armed,
+                committed,
+            )
+        ),
+        1,
+    )
+    runtime_output += "\n" + "\n".join(
+        (
+            f"{smoke.PLAYER_ACTION_WORLD_CHANGE}generation=1 uuid={PLAYER_UUID} "
+            f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+            "from=minecraft:glass from_state_id=519 to=minecraft:air to_state_id=0 "
+            "same_world=true players=1",
+            smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
+            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            "world_change=true action_transaction_committed=true",
+            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED}sequence=374 revision=1 "
+            "operation_sequence=1 "
+            f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+            f"tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:glass "
+            "before_state_id=519 after=minecraft:air after_state_id=0 "
+            f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
+            f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
+            f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
+            f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
+            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
+            "flush_participant_directory_force=true flush_region_file_force=true "
+            f"flush_region_directory_force=true chunk_clean_at_region_save=true digest={digest} durable=true",
+            f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "
+            f"operation_sequence=1 generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "durable_receipt=true",
+        )
+    )
+    client_report = {
+        "playerAction": {
+            "performed": True,
+            "button": "left",
+            "target": "window-center",
+            "holdSeconds": 1.0,
+        },
+    }
+    auth_evidence = {
+        "playerIdentity": {
+            "generation": 1,
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+        }
+    }
+    return runtime_output, client_output, client_report, auth_evidence
+
+
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
         marker = smoke.online_player_action_capture_marker()
 
         self.assertEqual(smoke.PLAYER_ACTION_WORLD_CHANGE, marker)
         self.assertNotEqual(smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED, marker)
+
+    def test_online_durable_action_keeps_client_connected_until_gate_release(self):
+        marker = smoke.online_player_action_capture_marker(durable=True)
+
+        self.assertEqual(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED, marker)
+        self.assertNotEqual(smoke.PLAYER_ACTION_WORLD_CHANGE, marker)
 
     def test_correlates_distinct_snapshot_and_action_keys_on_intermediary_block_pos(self):
         runtime_output, client_output = action_evidence()
@@ -424,6 +515,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual("minecraft:air", action_evidence["afterBlock"])
         self.assertFalse(action_evidence["durableReceipt"])
 
+        durable_profile_output = output.replace(
+            "profile=OnlineGlassBreak", "profile=OnlineDurableGlassBreak"
+        ).replace(
+            "profile=online-authenticated-one-glass-break-with-rust-receipt",
+            "profile=online-authenticated-durable-one-glass-break-with-rust-receipt",
+        )
+        durable_auth = smoke.verify_online_authenticated_player_session(
+            durable_profile_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+        )
+        self.assertTrue(durable_auth["authenticatedRustProfileOpenedAsExactJavaPlayer"])
+
     def test_online_authenticated_prism_break_rejects_java_or_account_identity_divergence(self):
         output = "\n".join(
             (
@@ -465,6 +570,87 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(RuntimeError, "online Prism identity"):
             smoke.verify_online_authenticated_player_action(output, client_report, auth_evidence)
+
+    def test_online_authenticated_durable_prism_break_correlates_forced_receipt_and_gate_release(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+
+        evidence = smoke.verify_online_authenticated_player_action(
+            runtime_output, client_report, auth_evidence, durable=True
+        )
+
+        self.assertTrue(evidence["durableReceipt"])
+        self.assertTrue(evidence["durableCommit"]["initialBaselineForcedAndReadBack"])
+        self.assertEqual(1, evidence["durableCommit"]["durableRevision"])
+        self.assertTrue(evidence["durableCommit"]["regionAndParticipantReadback"])
+        self.assertTrue(evidence["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
+
+    def test_online_authenticated_durable_prism_break_requires_exact_saved_before_state(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        missing_baseline = runtime_output.replace(
+            next(line for line in runtime_output.splitlines()
+                 if line.startswith(smoke.PLAYER_ACTION_BASELINE_PREPARED)),
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "requires one exact-player Glass baseline"):
+            smoke.verify_online_authenticated_player_action(
+                missing_baseline, client_report, auth_evidence, durable=True
+            )
+
+        wrong_before_state = runtime_output.replace(
+            "block=minecraft:glass state_id=519 region_file_force=true",
+            "block=minecraft:glass state_id=518 region_file_force=true",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "identities do not match"):
+            smoke.verify_online_authenticated_player_action(
+                wrong_before_state, client_report, auth_evidence, durable=True
+            )
+
+    def test_online_authenticated_durable_action_rejects_receipt_digest_mismatch_and_duplicate_gate(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        mismatched_digest = runtime_output.replace(
+            f"digest={'a' * 64} durable=true", f"digest={'b' * 64} durable=true", 1
+        )
+        with self.assertRaisesRegex(RuntimeError, "durable receipt/gate identities"):
+            smoke.verify_online_authenticated_player_action(
+                mismatched_digest, client_report, auth_evidence, durable=True
+            )
+
+        duplicate_gate = runtime_output + "\n" + next(
+            line
+            for line in runtime_output.splitlines()
+            if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        )
+        with self.assertRaisesRegex(RuntimeError, "exactly one armed packet gate"):
+            smoke.verify_online_authenticated_player_action(
+                duplicate_gate, client_report, auth_evidence, durable=True
+            )
+
+        missing_capability = runtime_output.replace(
+            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+            "java_policy_enabled=true recovery_only=false\n",
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "explicitly enable the durable"):
+            smoke.verify_online_authenticated_player_action(
+                missing_capability, client_report, auth_evidence, durable=True
+            )
+
+    def test_online_authenticated_durable_action_rejects_receipt_before_region_acceptance(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        accepted = (
+            f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1"
+        )
+        receipt = next(
+            line for line in runtime_output.splitlines() if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+        )
+        reordered = runtime_output.replace(f"{accepted}\n{receipt}", f"{receipt}\n{accepted}", 1)
+
+        with self.assertRaisesRegex(RuntimeError, "out of order"):
+            smoke.verify_online_authenticated_player_action(
+                reordered, client_report, auth_evidence, durable=True
+            )
 
     def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
         client_report = {
