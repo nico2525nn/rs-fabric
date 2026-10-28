@@ -1,0 +1,147 @@
+{
+  "format": "rsfabric-pr-merge-cleanup/v1",
+  "captured_at_utc": "2026-10-28T07:14:14Z",
+  "repository": "nico2525nn/rs-fabric",
+  "repository_private": true,
+  "pull_request": {
+    "number": 224,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/224",
+    "state": "MERGED",
+    "merged_at": "2026-10-27T21:53:50Z",
+    "base_ref": "main",
+    "base_commit": "ada49a82003a08d9bf7db569e8f91e948b7783fa",
+    "product_source_commit": "62f8e7b8867db2a43644b56df11512cbaf6283de",
+    "product_source_tree": "c3d5615b95b5e73de93d9e2511b20b9e08b536b1",
+    "final_reviewed_head": "1167c08c115189e995114840d18bb9bce39eeefa",
+    "reviewed_tree": "194c3f94be58e4063762cf3f705d1dab7682a263"
+  },
+  "merge": {
+    "commit": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+    "tree": "194c3f94be58e4063762cf3f705d1dab7682a263",
+    "parent": "ada49a82003a08d9bf7db569e8f91e948b7783fa",
+    "method": "squash",
+    "tree_matches_reviewed_head": true,
+    "github_actions_runs": 0,
+    "github_check_contexts": 0
+  },
+  "reviews": {
+    "independent_strict_review_1": {
+      "head": "1167c08c115189e995114840d18bb9bce39eeefa",
+      "score_out_of_10": 8,
+      "actionable_findings": 0
+    },
+    "independent_strict_review_2": {
+      "head": "1167c08c115189e995114840d18bb9bce39eeefa",
+      "score_out_of_10": 8,
+      "actionable_findings": 0
+    },
+    "root_strict_review": {
+      "head": "1167c08c115189e995114840d18bb9bce39eeefa",
+      "score_out_of_10": 8,
+      "actionable_findings": 0
+    },
+    "superseded_review_correction": {
+      "head_prefix": "4c047f3e",
+      "finding": "P3 UTC merge-date mismatch in documentation",
+      "resolution": "Corrected the date to 2026-10-27 UTC and re-reviewed the final head."
+    }
+  },
+  "verification": {
+    "pre_merge_exact_source_record": "docs/goal/evidence/m3-durable-player-packet-order-2026-10-28.json",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan_sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+    "product_source_build_test_runtime": "Exact-source Gradle/JUnit, Rust default and jvm-callback, Python, and real Minecraft integration passed before merge; details and log hashes are in the linked verification record.",
+    "post_merge_exact_tree_integration": {
+      "worktree": "/home/nico/dev/rs-fabric-m3-pr224-postmerge",
+      "head": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+      "tree": "194c3f94be58e4063762cf3f705d1dab7682a263",
+      "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "environment": "Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763 offline client; TMPDIR, Gradle cache, Rust target/cache, and fixture data under /home/nico/dev/rs-fabric-cache.",
+      "result": "PASS",
+      "exit_code": 0,
+      "final_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "evidence_log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun3.log",
+      "log_bytes": 610982,
+      "log_sha256": "df375cf71cf395af3ada979742533721f4cdb313b2f4f8e69c9ffc64a212e02c",
+      "observed": [
+        "The exact durable receipt released the FIFO packet gate; the same-world restart read back Gold without a write.",
+        "Pre-receipt failure scenarios recovered Glass.",
+        "The callback region-write crash reached its ready point, halted after region force and before participant commit, and read-only reload promoted the matching Gold state."
+      ],
+      "limitations": [
+        "Java remains the physical world and region writer.",
+        "This is an offline Protocol 763 test client, not official-client or online-auth evidence.",
+        "No host power-loss, broad Fabric/Mixin/Create, ordinary Hybrid/Rust Only, production Rust write, M3 Exit, M4-M12, performance, or soak claim is made."
+      ]
+    },
+    "excluded_post_merge_attempts": [
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit.log",
+        "bytes": 18962,
+        "sha256": "e4af85fff4aa94834e62f6b0b5f64a7d3b2e1443962fe906f23e2468a727a898",
+        "outcome": "Startup failed before scenario execution because api.minecraftservices.com DNS resolution failed; excluded from pass count."
+      },
+      {
+        "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun2.log",
+        "bytes": 602112,
+        "sha256": "36caf321db31d554cb2a21966c72f3d58f408b51299dc81d2a6a04c1ed2463f9",
+        "outcome": "Incomplete and missing the final success marker; excluded from pass count."
+      }
+    ],
+    "historical_snapshot_validator_attempt": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 -B scripts/verify_m3_authority_contract.py",
+      "source_head": "5d69397475cf6d0cc5e502fb179cc896d705592a",
+      "source_tree": "b3ae7a54027fdda6a3e61685e1afa2d76e65c4c4",
+      "base_commit": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+      "attempted_at_utc": "2026-10-28T07:09:30Z",
+      "exit_code": 1,
+      "result": "NOT A PASS; exited at the authority-document hash assertion.",
+      "output": "FAIL: authority document hash",
+      "log_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/historical-authority-validator-head-5d693974.log",
+      "log_bytes": 30,
+      "log_sha256": "e2fdb5bf6f53df3603bb5ed2f9454e63365870acb05cf9df2995038bcdd8fcc6",
+      "cause": "This is the PR #222 one-time snapshot validator. Its evidence pins M3_AUTHORITY.md SHA-256 8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7 and PR #222 branch/worktree/base/status pointers. PR #224 intentionally revised M3_AUTHORITY.md; the current document hash is 93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4.",
+      "disposition": "Excluded from current-head pass counts. The captured PR #222 PASS remains evidence for that exact historical snapshot only; this invocation does not indicate a product or current-ledger validation failure."
+    },
+    "actions": "No GitHub Actions workflows were run; the PR reported zero check contexts and zero workflow runs."
+  },
+  "cleanup": {
+    "removed_merged_product_worktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-client-durable-packet-order",
+      "branch": "goal/m3-client-durable-packet-order",
+      "clean_before_removal": true,
+      "logical_size_before_removal": "95 MB",
+      "local_branch_deleted": true,
+      "remote_tracking_ref_deleted": true,
+      "remote_branch_already_deleted_after_merge": true
+    },
+    "removed_generated_paths": [
+      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/build",
+      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/.gradle",
+      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/scripts/__pycache__",
+      "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/logs/latest.log"
+    ],
+    "cargo_target_previous_size": "approximately 4.5 GB",
+    "post_cleanup_workspace_audit": {
+      "registered_worktrees": 14,
+      "generated_target_build_gradle_or_python_cache_dirs_found_in_registered_worktrees": 0,
+      "unrelated_dirty_phase8_and_poc_worktrees_preserved": true,
+      "pumpkin_reference_preserved": true,
+      "user_root_plan_files_preserved": true
+    },
+    "storage": {
+      "device": "/dev/nvme0n1p2",
+      "available_bytes_after_cleanup": 25339650048,
+      "external_disk_used": false,
+      "large_tmp_artifacts_created": false
+    }
+  },
+  "remaining_scope": [
+    "B-M3 remains open; PR #224 is one bounded opt-in packet-ordering and recovery proof.",
+    "M4-M12 remain open.",
+    "This merge does not prove ordinary Rust Only/Hybrid, broad Fabric/Mixin/Create compatibility, production Rust physical writes, M3 Exit, performance improvement, soak stability, or release acceptance."
+  ]
+}
