@@ -98,7 +98,7 @@
   },
   "remaining_scope": [
     "PR #225 records PR #224; it does not complete the M3 authority contract.",
-    "The current Hybrid compatibility row still requires the PR #226 correction in this branch.",
+    "At this cleanup snapshot, COMPATIBILITY.md still contained the pre-PR #224 statement that client-visible packet ordering was unproven; PR #225 did not change that separate compatibility row.",
     "B-M3 and M4-M12 remain open."
   ]
 }
