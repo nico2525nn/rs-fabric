@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T18:27:24Z",
+  "recordedAtUtc": "2026-10-28T18:36:33Z",
   "verification": "PASS_BOUNDED_M3_CALLBACK_FAULT_MATRIX",
   "scope": "One opt-in Fabric PlayerBlockBreakEvents.AFTER durable transaction profile with four injected callback/durability failure cuts and same-world restart readback; this record does not close B-M3 or M3 Exit.",
   "source": {
@@ -9,13 +9,21 @@
     "head": "3562ee7726df1d94dbec3b7e0d5a129b874a80b9",
     "tree": "6a4e26731beb30e14daf876a3e2ba1ce1ca3e42a",
     "base": "64213c331ec864f15c7fbf30d145972d1969f968",
-    "productSourceCommit": "ea303c5f7ae1928c99a4686b517cb3fd7deb8d7c",
-    "productCodeUnchangedSincePr238Merge": true,
     "canonicalPlanSha256": {
       "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
       "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
     },
-    "plan2UserFilePreservedAtRoot": true
+    "plan2UserFilePreservedAtRoot": true,
+    "productCodeSourceRelationship": {
+      "testedRepositoryHead": "3562ee7726df1d94dbec3b7e0d5a129b874a80b9",
+      "referenceProductCommit": "1afeea22f0931d44a3bf370f4a585283660d35ce",
+      "comparedPaths": [
+        "runtime-rust",
+        "fabric-frontend"
+      ],
+      "identical": true,
+      "comparison": "git diff --quiet 1afeea22f0931d44a3bf370f4a585283660d35ce 3562ee7726df1d94dbec3b7e0d5a129b874a80b9 -- runtime-rust fabric-frontend"
+    }
   },
   "environment": {
     "osRelease": "Ubuntu 26.04.1 LTS",
@@ -236,6 +244,7 @@
     "grossFreeSpaceIncreaseBytes": 4694601728,
     "grossDeltaIsNotPresentedAsPerDirectoryAttribution": true,
     "noExternalDiskUsed": true,
-    "largeTmpOutputUsed": false
+    "largeTmpOutputUsed": false,
+    "sharedM3RunCleanupEvidence": "phase4-unreferenced-m3-prepare-cleanup-2026-10-28.json"
   }
 }
