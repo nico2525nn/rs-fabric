@@ -1,21 +1,20 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T20:23:24Z",
+  "recordedAtUtc": "2026-10-28T20:38:43Z",
   "status": "LOCAL_EXACT_SOURCE_PASS_PRIVATE_DRAFT_PR_243_AWAITING_FINAL_EXACT_HEAD_REVIEW",
   "goal": "RS-Fabric M0-M12 completion remains active; this record closes no phase or full M3 Exit criterion.",
   "git": {
     "branch": "goal/m3-authenticated-callback-fault-recovery",
     "baseCommit": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
-    "testedSourceCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
-    "testedSourceTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
+    "testedSourceCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
+    "testedSourceTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
+    "integrationCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
+    "integrationCheckoutTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
+    "integrationWorkingTreeCleanAtRun": true,
     "verificationHarnessSourceCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
     "verificationHarnessSourceTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
-    "verificationHarnessWorkingTreeCleanAtRun": false,
-    "verificationHarnessDirtyFilesAtRun": [
-      "scripts/m3-installed-player-session-smoke.py",
-      "scripts/test_m3_installed_player_session_smoke.py"
-    ],
-    "verificationHarnessFilesMatchPinnedCommitAfterward": true,
+    "verificationHarnessWorkingTreeCleanAtRun": true,
+    "verificationHarnessFilesMatchPinnedCommit": true,
     "verificationHarnessFileSha256": {
       "scripts/m3-installed-player-session-smoke.py": "8247ff1f812361753045640434431e8cea82d767f30f9b55b83ce3c09d94d026",
       "scripts/test_m3_installed_player_session_smoke.py": "667cdde16583bc977b1b5f89e54a4e10e75ffbf49a6e964573496bc2ef57cdba"
@@ -107,24 +106,29 @@
     "realMinecraftIntegration": {
       "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --online-auth-durable-fabric-callback-after-write-crash-and-reload --skip-build",
       "result": "PASS",
-      "runId": "66e479d424324959be2af6ce87650d6d",
+      "runId": "01b6e7d347e84471ab42a5af1ab3e3a2",
+      "testedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
+      "testedCheckoutTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
+      "workingTreeClean": true,
+      "verificationHarnessSourceCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
+      "runtimeProductSourceCommit": "41e5754e461b53eec6e1a236a0f258d3134abdf5",
       "runnerGeneratedReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/runner-result.json",
-        "bytes": 10681,
-        "sha256": "6a74907fcb49bf73fd30f7a44cdae55be47907ebca542df6386f47a8cbee3ced"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/runner-result.json",
+        "bytes": 10673,
+        "sha256": "656cfd5e1090f4ad0110030cb20de273a4ac81fcee617edb133b67192f5c239a"
       },
       "retainedReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/result.json",
-        "bytes": 10858,
-        "sha256": "23c10b8590898e044d28f0d4b90b9938a0ac7b1bbbf5215265033dc8a0617b0e",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/result.json",
+        "bytes": 10850,
+        "sha256": "be6882af6f8b5171dc33553644e89e13fda5508b66ee6ee0b60f6b14184370df",
         "artifactPathsRepointedToHashVerifiedRetainedCopies": true
       },
-      "worldId": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-      "worldName": "rs-fabric-m3-66e479d424324959be2af6ce87650d6d",
+      "worldId": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+      "worldName": "rs-fabric-m3-01b6e7d347e84471ab42a5af1ab3e3a2",
       "position": [
-        -10,
-        69,
-        137
+        7,
+        78,
+        -41
       ],
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
@@ -134,26 +138,26 @@
       "faultBoundary": "fabric-callback-after-write-before-region-force",
       "actionTransportReadyRustGrants": 40,
       "actionTransportReadyJavaAcknowledgements": 40,
-      "callbackTickSequence": 735,
-      "reloadSessionCompleteRustGrants": 470,
-      "reloadSessionCompleteJavaAcknowledgements": 470,
+      "callbackTickSequence": 738,
+      "reloadSessionCompleteRustGrants": 483,
+      "reloadSessionCompleteJavaAcknowledgements": 483,
       "durableIntentRecovery": {
         "outcome": "discarded",
         "liveMatches": "initial-before",
         "revision": 1,
-        "worldId": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-        "sequence": 735,
+        "worldId": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+        "sequence": 738,
         "dimension": "minecraft:overworld",
         "position": [
-          -10,
-          69,
-          137
+          7,
+          78,
+          -41
         ],
         "beforeBlock": "minecraft:glass",
         "beforeStateId": 519,
         "afterBlock": "minecraft:gold_block",
         "afterStateId": 2091,
-        "digest": "8c128aba587eb4c4ea37d14e0070a38d29ff40465041586c3025b9c8fcf88b0c",
+        "digest": "1cd36bd9ca8ed7e38abbd504c98e6e2f3613f496d92d7bbe590ced1c95011cc8",
         "regionFileForce": true,
         "regionDirectoryForce": true,
         "participantReadback": true,
@@ -169,15 +173,14 @@
       "sameWorld": true,
       "sameLicensedIdentity": true,
       "automatedLoginWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION",
-      "actionScreenshotSha256": "fdb7415327250900f69140ba7e873e942c9068390c59715890f1465294859bec",
-      "reloadScreenshotSha256": "0249d241a82636d89bcfaa30448544c7d1fd00e4f0978a98f0913a48b6d1c728",
+      "actionScreenshotSha256": "f90d2a4f8519ee0cd05a56979a30172258a38ae20c636b5c133918692805dc45",
+      "reloadScreenshotSha256": "f68fba3181e85119588f06ccf88a73a387104eaf0c6ab85d9d027ded094cae3b",
       "actionsHostedWorkflowInvoked": false,
-      "verificationHarnessSourceCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
-      "verificationHarnessSourceTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
-      "runtimeProductSourceCommit": "41e5754e461b53eec6e1a236a0f258d3134abdf5",
-      "runtimeProductSourceTree": "23846bf72c2f3467984adba6fbb93fdae4455125",
-      "verificationHarnessWasDirtyAtRun": true,
-      "verificationHarnessDirtyFilesMatchPinnedCommit": true
+      "supersededVerifierRun": {
+        "runId": "66e479d424324959be2af6ce87650d6d",
+        "runnerReportSha256": "6a74907fcb49bf73fd30f7a44cdae55be47907ebca542df6386f47a8cbee3ced",
+        "reason": "Verifier files were dirty at launch despite matching the committed source; superseded by this clean-checkout run."
+      }
     },
     "actions": {
       "hostedActionsInvoked": false,
@@ -186,27 +189,27 @@
   },
   "artifactSha256": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-runtime",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-runtime",
       "bytes": 287408024,
       "sha256": "254c1322c4023582da2294a1c786d2abbdda297a91a91f8278201f2eb805a497"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-frontend-0.1.0.jar",
       "bytes": 384967,
       "sha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-bridge.jar",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-bridge.jar",
       "bytes": 104517,
       "sha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-frontend-agent.jar",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-frontend-agent.jar",
       "bytes": 314015,
       "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/librs-fabric-world-authority.so",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }
@@ -216,16 +219,16 @@
     "runtimeCommand": "--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke",
     "sameWorldReloadCommand": "--m3-player-action-online-glass-smoke-reload",
     "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-    "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/fixtures/66e479d424324959be2af6ce87650d6d",
+    "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/fixtures/01b6e7d347e84471ab42a5af1ab3e3a2",
     "world": {
-      "id": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-      "level": "rs-fabric-m3-66e479d424324959be2af6ce87650d6d"
+      "id": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+      "level": "rs-fabric-m3-01b6e7d347e84471ab42a5af1ab3e3a2"
     },
     "minecraftVersion": "1.20.1",
     "fabricLoaderVersion": "0.19.5",
-    "rustBind": "127.0.0.1:51367",
-    "javaServerBind": "127.0.0.1:38559",
-    "javaServerPropertiesSha256": "2f448b7e2aa003798db6e661b6f66cc5bfef82662e137cd0743376b7840b2644",
+    "rustBind": "127.0.0.1:38569",
+    "javaServerBind": "127.0.0.1:39895",
+    "javaServerPropertiesSha256": "e924778bda7ae8be1ebe508409c61745087d3899fffde1b97fdbdd9d7fd7ef0f",
     "javaServerOnlineMode": false,
     "rustAuthenticatedPlayerSession": {
       "connectionMode": "Valence Online",
@@ -245,23 +248,23 @@
       "sessionClosedOnBothSides": false,
       "expectedProcessHaltAfterAction": true,
       "licensedClient": {
-        "serverAddress": "127.0.0.1:51367",
-        "connectionMarker": "Connecting to 127.0.0.1, 51367",
+        "serverAddress": "127.0.0.1:38569",
+        "connectionMarker": "Connecting to 127.0.0.1, 38569",
         "visualWorldLoadReview": "REQUIRED",
         "automatedLoginWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION",
-        "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/m2-real-client-99ca1796227e.xwd",
-        "screenshotSha256": "fdb7415327250900f69140ba7e873e942c9068390c59715890f1465294859bec",
-        "clientLogSha256": "29cdba469cb3baca2030de1b582464e5b5b8551ca98228a7d4f7c5061f309d22"
+        "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/m2-real-client-af301b3b48dd.xwd",
+        "screenshotSha256": "f90d2a4f8519ee0cd05a56979a30172258a38ae20c636b5c133918692805dc45",
+        "clientLogSha256": "559b95509ff11f397ec31ba1e178f84d71958ca2805f45613a0d9a8da7873d01"
       }
     },
     "rustAuthorizedWorldAction": {
       "result": "PASS",
-      "worldId": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-      "worldName": "rs-fabric-m3-66e479d424324959be2af6ce87650d6d",
+      "worldId": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+      "worldName": "rs-fabric-m3-01b6e7d347e84471ab42a5af1ab3e3a2",
       "position": [
-        -10,
-        69,
-        137
+        7,
+        78,
+        -41
       ],
       "beforeBlock": "minecraft:glass",
       "beforeStateId": 519,
@@ -283,37 +286,37 @@
       "durableReceipt": false,
       "packetGateReleased": false,
       "orderlySessionCompletion": false,
-      "callbackTickSequence": 735,
+      "callbackTickSequence": 738,
       "durableIntent": {
-        "sequence": 735,
+        "sequence": 738,
         "revision": 1,
         "operationSequence": 1,
-        "actionIdempotencyKey": "f9f5b50c-7096-4b5f-9101-1d02c8c30dde",
-        "tickIdempotencyKey": "aba776eb-b589-46ee-9119-94b95aee1d19",
+        "actionIdempotencyKey": "8ce5ff58-2699-4c6c-ae40-e416da1f37ec",
+        "tickIdempotencyKey": "8278d7aa-e8ce-49b9-b031-357f61841f6a",
         "dimension": "minecraft:overworld",
         "position": [
-          -10,
-          69,
-          137
+          7,
+          78,
+          -41
         ],
         "beforeBlock": "minecraft:glass",
         "beforeStateId": 519,
         "afterBlock": "minecraft:gold_block",
         "afterStateId": 2091,
-        "digest": "8c128aba587eb4c4ea37d14e0070a38d29ff40465041586c3025b9c8fcf88b0c"
+        "digest": "1cd36bd9ca8ed7e38abbd504c98e6e2f3613f496d92d7bbe590ced1c95011cc8"
       }
     },
     "runtimeExitCode": 84,
     "sameWorldReload": {
       "result": "PASS",
-      "worldId": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-      "worldName": "rs-fabric-m3-66e479d424324959be2af6ce87650d6d",
+      "worldId": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+      "worldName": "rs-fabric-m3-01b6e7d347e84471ab42a5af1ab3e3a2",
       "sameWorldAsInterruptedAction": true,
       "sameLicensedPrismIdentity": true,
       "position": [
-        -10,
-        69,
-        137
+        7,
+        78,
+        -41
       ],
       "block": "minecraft:glass",
       "stateId": 519,
@@ -328,19 +331,19 @@
         "outcome": "discarded",
         "liveMatches": "initial-before",
         "revision": 1,
-        "worldId": "fcac014f-1c58-4836-a87c-c46e7026e6e3",
-        "sequence": 735,
+        "worldId": "5f71e477-9ae2-4faf-be85-8e7796f5ebd0",
+        "sequence": 738,
         "dimension": "minecraft:overworld",
         "position": [
-          -10,
-          69,
-          137
+          7,
+          78,
+          -41
         ],
         "beforeBlock": "minecraft:glass",
         "beforeStateId": 519,
         "afterBlock": "minecraft:gold_block",
         "afterStateId": 2091,
-        "digest": "8c128aba587eb4c4ea37d14e0070a38d29ff40465041586c3025b9c8fcf88b0c",
+        "digest": "1cd36bd9ca8ed7e38abbd504c98e6e2f3613f496d92d7bbe590ced1c95011cc8",
         "regionFileForce": true,
         "regionDirectoryForce": true,
         "participantReadback": true,
@@ -351,7 +354,7 @@
       },
       "licensedClientActionPerformed": false,
       "licensedClient": {
-        "screenshotSha256": "0249d241a82636d89bcfaa30448544c7d1fd00e4f0978a98f0913a48b6d1c728",
+        "screenshotSha256": "f68fba3181e85119588f06ccf88a73a387104eaf0c6ab85d9d027ded094cae3b",
         "visualWorldLoadReview": "REQUIRED",
         "targetBlockVisuallyVerified": false
       },
@@ -368,89 +371,89 @@
           "licensedProfileUsernameMatched": true,
           "licensedProfileUuidMatched": true
         },
-        "rustTickGrantsAtSessionComplete": 470,
-        "javaTickAcknowledgementsAtSessionComplete": 470,
+        "rustTickGrantsAtSessionComplete": 483,
+        "javaTickAcknowledgementsAtSessionComplete": 483,
         "sessionClosedOnBothSides": true,
         "expectedProcessHaltAfterAction": false,
         "licensedClient": {
-          "serverAddress": "127.0.0.1:57485",
-          "connectionMarker": "Connecting to 127.0.0.1, 57485",
+          "serverAddress": "127.0.0.1:40633",
+          "connectionMarker": "Connecting to 127.0.0.1, 40633",
           "visualWorldLoadReview": "REQUIRED",
           "automatedLoginWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION",
-          "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/m2-real-client-807a7ae64287.xwd",
-          "screenshotSha256": "0249d241a82636d89bcfaa30448544c7d1fd00e4f0978a98f0913a48b6d1c728",
-          "clientLogSha256": "0c18e8da6bf7887bc920626a3e8f6aaea1ff83330ddd5d57f9869665ab05fb3e"
+          "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/m2-real-client-75424d6654a7.xwd",
+          "screenshotSha256": "f68fba3181e85119588f06ccf88a73a387104eaf0c6ab85d9d027ded094cae3b",
+          "clientLogSha256": "5254cc745c98b15163acf3ba4f6071d879a655d6543ca597c62ba51014eab636"
         }
       },
       "runtimeExitCode": 0,
-      "rustBind": "127.0.0.1:57485"
+      "rustBind": "127.0.0.1:40633"
     },
     "logs": {
       "runtime": {
         "path": "action-runtime.log",
-        "bytes": 32371,
-        "sha256": "c4e35c3c5f9f593bb31adfa1102e439dc65c74477fc8efbf7a676caca8328479"
+        "bytes": 33212,
+        "sha256": "a188da04e6cc1882b5b2c0b24c18f8cfcd9dc54011a354fd95679e5af9f000a4"
       },
       "clientHarness": {
         "path": "action-client.log",
         "bytes": 195,
-        "sha256": "e17e3438dfbb4286b16c5ad33a96018119c1c4d61c10c0726aa0e9d7fc0f19b3"
+        "sha256": "1dd0ccaf69f002bf9ae3a52b40afe0b7cb0de9509c78f6ba1a5f49f588ddaadb"
       },
       "realClientReport": {
         "path": "online-real-client.json",
         "bytes": 1744,
-        "sha256": "b8a1f983ff2af43a52de1535c095ca4575a6e11cd7e7cca42a8d89d83ea2ae56"
+        "sha256": "27114b42fd4803af91b84fbc42f200f24e5e323890cb7569b8d185c2388262ad"
       },
       "realClientLog": {
         "path": "online-real-client-minecraft.log",
         "bytes": 2403,
-        "sha256": "29cdba469cb3baca2030de1b582464e5b5b8551ca98228a7d4f7c5061f309d22"
+        "sha256": "559b95509ff11f397ec31ba1e178f84d71958ca2805f45613a0d9a8da7873d01"
       },
       "reloadRuntime": {
         "path": "online-reload-runtime.log",
-        "bytes": 26398,
-        "sha256": "da42f388016d888836e50a29ebc24ba9d07aedf4a3a09414f0c0f3b240af44e8"
+        "bytes": 26507,
+        "sha256": "bde9d1b9b318248f02e1bb2c8aa33652040bf01fe6225aaa94f787c7b2d7d09c"
       },
       "reloadClientHarness": {
         "path": "online-reload-client.log",
         "bytes": 202,
-        "sha256": "785a7f183e1d24bf385ea1845c29ea145ab15f5c3181a3442d8660a42bf49819"
+        "sha256": "e55b7b4fb76d6f289c59bcab4d75d4921df78711f5e7e0341e21b4ba68ee20de"
       },
       "reloadRealClientReport": {
         "path": "online-reload-real-client.json",
         "bytes": 1655,
-        "sha256": "093d18502118eb33c8b4d1d2eaa8aaadd8ac1e35849ecd067d17a25cc1bfe9d7"
+        "sha256": "8eb1baf165401e68090cf35cc04fbdbd1a750b7bed22a2b2a7c22fe7fcf623c3"
       },
       "reloadRealClientLog": {
         "path": "online-reload-real-client-minecraft.log",
-        "bytes": 2403,
-        "sha256": "0c18e8da6bf7887bc920626a3e8f6aaea1ff83330ddd5d57f9869665ab05fb3e"
+        "bytes": 2402,
+        "sha256": "5254cc745c98b15163acf3ba4f6071d879a655d6543ca597c62ba51014eab636"
       }
     },
     "buildLogs": null,
     "runtimeArtifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-runtime",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-runtime",
         "bytes": 287408024,
         "sha256": "254c1322c4023582da2294a1c786d2abbdda297a91a91f8278201f2eb805a497"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 384967,
         "sha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3"
       },
       "bridgeJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-bridge.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-bridge.jar",
         "bytes": 104517,
         "sha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
       },
       "observerAgentJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-frontend-agent.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-frontend-agent.jar",
         "bytes": 314015,
         "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
       },
       "worldAuthorityNativeAgent": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/librs-fabric-world-authority.so",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       }
@@ -511,16 +514,16 @@
   },
   "visualReview": {
     "automatedLoginWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION",
-    "manualWorldRenderReview": "PASS_FOR_RELOAD_ONLY",
+    "manualWorldRenderReview": "PASS_FOR_ACTION_AND_RELOAD_RENDER_ONLY",
     "actionScreenshot": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/m2-real-client-99ca1796227e.xwd",
-      "sha256": "fdb7415327250900f69140ba7e873e942c9068390c59715890f1465294859bec",
-      "observation": "Expected Connection Lost screen after the supervised runtime halted with exit 84; it does not show an in-world action frame."
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/m2-real-client-af301b3b48dd.xwd",
+      "sha256": "f90d2a4f8519ee0cd05a56979a30172258a38ae20c636b5c133918692805dc45",
+      "observation": "First-person Minecraft foliage/terrain, sky, crosshair, hand, HUD, and hotbar are visible after the licensed-client action. The exact action target is not visually correlated."
     },
     "reloadScreenshot": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/m2-real-client-807a7ae64287.xwd",
-      "sha256": "0249d241a82636d89bcfaa30448544c7d1fd00e4f0978a98f0913a48b6d1c728",
-      "observation": "A first-person Minecraft world renders with terrain, sky, crosshair, hand, HUD, and hotbar after same-world restart."
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/m2-real-client-75424d6654a7.xwd",
+      "sha256": "f68fba3181e85119588f06ccf88a73a387104eaf0c6ab85d9d027ded094cae3b",
+      "observation": "First-person Minecraft terrain, sky, crosshair, hand, HUD, and hotbar render after same-world restart. The exact target is not visually correlated."
     },
     "targetBlockVisuallyVerified": false,
     "reviewOnlyPngPreviewsRetained": false
@@ -528,9 +531,9 @@
   "recoverySemantics": {
     "faultBoundary": "fabric-callback-after-write-before-region-force",
     "baseline": "Exact-player Glass state 519 was region-file and region-directory forced and read back before mutation.",
-    "intent": "Rust forced revision 1 WAL intent for world fcac014f-1c58-4836-a87c-c46e7026e6e3, sequence 735, position (-10, 69, 137), Glass 519 to Gold 2091, digest 8c128aba587eb4c4ea37d14e0070a38d29ff40465041586c3025b9c8fcf88b0c before the vanilla mutation.",
-    "crash": "The supervised runtime exited 84 after the registered Fabric callback Gold setter returned at world tick sequence 735; no region force, durable receipt, packet-gate release, or orderly completion occurred.",
-    "reload": "A fresh runtime reopened the same saved world and authenticated identity. INTENT_RECOVERED and RECOVERY_RESOLVED reported discarded/initial-before for the exact intent; both marker identities matched world, sequence, revision, position, states, and digest. Region file/directory and participant file/directory force/readback flags were true before the exact Glass 519 readback with write=false.",
+    "intent": "Rust forced revision 1 WAL intent for world 5f71e477-9ae2-4faf-be85-8e7796f5ebd0, sequence 738, position (7, 78, -41), Glass 519 to Gold 2091, digest 1cd36bd9ca8ed7e38abbd504c98e6e2f3613f496d92d7bbe590ced1c95011cc8 before the vanilla mutation.",
+    "crash": "The supervised runtime exited 84 after the registered Fabric callback Gold setter returned at world tick sequence 738; no region force, durable receipt, packet-gate release, or orderly completion occurred.",
+    "reload": "The verifier ran on clean checkout 795d0c47. It required exactly one INTENT_RECOVERED and one RECOVERY_RESOLVED marker and correlated both to world 5f71e477-9ae2-4faf-be85-8e7796f5ebd0, revision 1, sequence 738, position (7, 78, -41), states, and digest 1cd36bd9ca8ed7e38abbd504c98e6e2f3613f496d92d7bbe590ced1c95011cc8. Region and participant force/readback flags were true before exact Glass 519 readback with write=false.",
     "playerPosition": "The crash does not persist player position. The dedicated readback-only mode checks the explicit saved coordinate and reports view_match=false.",
     "faultScope": "Software process halt only; no physical power-loss or storage-device failure is claimed."
   },
@@ -569,7 +572,7 @@
     },
     {
       "finding": "The client helper result used a false boolean for an automated login/world-load assertion that the helper cannot establish, and its scope called for screenshot review despite a separate manual reload render review.",
-      "resolution": "The report now says automatedLoginWorldLoadVerdict=UNVERIFIED_BY_AUTOMATION. Scope states that the target block is not visually correlated; manual screenshot review passes only for the reload world render. The action screenshot records the expected connection-lost screen after exit 84."
+      "resolution": "The report now says automatedLoginWorldLoadVerdict=UNVERIFIED_BY_AUTOMATION. Scope states that the exact target is not visually correlated. Manual review of both retained screenshots confirms only first-person in-world rendering; neither proves the target block."
     }
   ],
   "limitations": [
@@ -578,7 +581,7 @@
     "This proves one exact after-callback process-halt recovery boundary, not the full M3 failure/recovery matrix or M3 Exit.",
     "This does not establish arbitrary Fabric/Mixin/Create compatibility, ordinary Hybrid/Rust Only startup, performance improvement, long-duration stability, M4-M12 completion, or release readiness.",
     "The automated login/world-load verdict is UNVERIFIED_BY_AUTOMATION; Rust Valence authentication and Java player binding are separately proven by runtime identity markers, while the Java fixture listener itself is online-mode=false.",
-    "The post-halt action screenshot shows the expected Connection Lost screen; only the reload screenshot confirms an in-world render. Neither screenshot visually correlates the exact target block."
+    "Both latest screenshots show in-world rendering, but neither visually correlates the exact target block."
   ],
   "generatedOutputCleanup": {
     "cargoTarget": {
@@ -623,31 +626,34 @@
     "externalStorageUsed": false,
     "largeTemporaryOutputInTmp": false,
     "latestVerificationRerun": {
-      "runId": "66e479d424324959be2af6ce87650d6d",
+      "runId": "01b6e7d347e84471ab42a5af1ab3e3a2",
+      "completedAtUtc": "2026-10-28T20:28:54Z",
       "cargoTarget": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/cargo-target",
         "filesRemoved": 1,
         "logicalBytesUnlinked": 287408024,
-        "payloadPreservedAt": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts/rs-fabric-runtime",
+        "payloadPreservedAt": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts/rs-fabric-runtime",
         "physicalPayloadFreed": false
       },
       "frontendBuild": {
         "path": "/home/nico/dev/rs-fabric-m3-authenticated-callback-fault-recovery/fabric-frontend/build",
         "filesRemoved": 4,
         "logicalBytesUnlinked": 851827,
-        "payloadPreservedAt": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts",
+        "payloadPreservedAt": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts",
         "physicalPayloadFreed": false
       },
       "pythonBytecodeCache": {
         "path": "/home/nico/dev/rs-fabric-m3-authenticated-callback-fault-recovery/scripts/__pycache__",
-        "filesRemoved": 2,
-        "bytesRemoved": 313697
+        "present": false,
+        "bytesRemoved": 0
       },
       "taskTmp": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/tmp",
+        "emptyDirectoriesRemoved": [
+          "same-world-online-reload"
+        ],
         "filesRemoved": 0,
-        "bytesRemoved": 0,
-        "directoryRemoved": true
+        "bytesRemoved": 0
       },
       "taskFixtures": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/fixtures",
@@ -657,24 +663,23 @@
       },
       "reviewOnlyPngPreviewsRemoved": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/action-review-preview.png",
-          "bytesRemoved": 41988
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/action-review-preview.png",
+          "bytesRemoved": 227959
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/reload-review-preview.png",
-          "bytesRemoved": 306396
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/reload-review-preview.png",
+          "bytesRemoved": 251056
         }
       ],
-      "retainedHashVerifiedArtifacts": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/66e479d424324959be2af6ce87650d6d/artifacts",
+      "retainedHashVerifiedArtifacts": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/evidence/01b6e7d347e84471ab42a5af1ab3e3a2/artifacts",
       "filesystemFreeSpaceAfter": "14G rounded on /dev/nvme0n1p2",
       "externalStorageUsed": false,
       "largeTemporaryOutputInTmp": false,
-      "cleanupStatus": "completed; 14 worktrees rescanned and no generated target/build/.gradle/__pycache__ directories found",
-      "completedAtUtc": "2026-10-28T20:23:24Z"
+      "worktreeGeneratedDirectoryScan": "14 registered worktrees checked; no target, build, .gradle, or __pycache__ directories remained."
     },
     "initialRunCompletedAtUtc": "2026-10-28T19:42:52Z",
-    "completedAtUtc": "2026-10-28T20:23:24Z",
-    "cleanupScope": "Initial d1941 run cleanup and final 66e479 run recensus; latestVerificationRerun carries exact removed-path measurements."
+    "completedAtUtc": "2026-10-28T20:28:54Z",
+    "cleanupScope": "Initial d1941 run cleanup and final clean-checkout 01b6e7 run cleanup/14-worktree recensus."
   },
   "pullRequest": {
     "number": 243,
@@ -693,24 +698,43 @@
       "initialEdit": "gh pr edit returned a GraphQL Projects deprecation error and left the body at initial hashes",
       "detectedBy": "Independent strict reviewer",
       "resolution": "Updated through GitHub REST PATCH; live body verification matched statusFollowupHead, statusFollowupTree and base before this later checkpoint",
-      "reviewGate": "Before final review, verify the live PR body against the latest pushed head/tree/base. Keep the PR Draft and unmerged until the exact-head review is clean."
+      "reviewGate": "The live PR body must be API-verified against the exact pushed head/tree/base immediately before final review. Body updated_at is expected to follow the commit snapshot because the body needs the pushed head hash. Keep the PR Draft and unmerged until exact-head review is clean."
     },
     "matchingWorkflowPaths": [
       ".github/workflows/world-authority-platform.yml: runtime-rust/src/java_bridge.rs"
     ],
     "skipCi": {
-      "observedHeadCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
-      "observedHeadContainsSkipCi": true,
       "testedProductSourceCommit": "41e5754e461b53eec6e1a236a0f258d3134abdf5",
       "testedProductSourceContainsSkipCi": false,
-      "reason": "GitHub documents that [skip ci] in the PR HEAD commit skips pull_request workflows. The current code-fix commit has the marker, the final documentation checkpoint will also have it, and the changed product path remains included by the matching workflow.",
+      "reason": "GitHub documents that [skip ci] in the pull request HEAD commit skips pull_request workflows. The clean integration checkout carried the marker, and the changed product path remains included by the matching workflow; no hosted run was used.",
       "documentation": "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs",
-      "plannedDocumentationCheckpointUsesSkipCi": true
+      "testedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
+      "testedCheckoutContainsSkipCi": true
     },
     "codeFixCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
     "codeFixTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
-    "freshEvidenceRun": "66e479d424324959be2af6ce87650d6d",
+    "freshEvidenceRun": "01b6e7d347e84471ab42a5af1ab3e3a2",
     "latestStateBeforeLedgerPush": "OPEN_DRAFT",
-    "finalExactHeadReview": "PENDING_AFTER_LEDGER_PUSH"
+    "finalExactHeadReview": "PENDING_AFTER_LEDGER_CHECKPOINT_PUSH_BODY_SYNC_AND_EXACT_HEAD_REVIEW",
+    "supersededDirtyHarnessRun": "66e479d424324959be2af6ce87650d6d",
+    "latestTestedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
+    "latestTestedCheckoutTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
+    "supersededVerifierRun": "66e479d424324959be2af6ce87650d6d",
+    "prStateAtTestedCheckout": "OPEN_DRAFT",
+    "lastExactHeadReview": {
+      "head": "795d0c47b37664588a9b1216fa15aac474e3f704",
+      "tree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
+      "base": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
+      "scoreOutOf10": 7,
+      "actionableFindings": [
+        "P2: live PR body identified an older head, tree, and report hash.",
+        "P3: current-state notes described an already-pushed checkpoint as future work.",
+        "P3: STATUS timestamp predated the pushed checkpoint and body update.",
+        "P3: skip-CI evidence described the already-pushed documentation checkpoint as planned."
+      ],
+      "productCodeFindings": 0,
+      "mergeAllowed": false
+    },
+    "bodySyncOrdering": "The ledger/evidence timestamp records this commit snapshot. The PR body is REST-patched after push so it can include the exact commit hash; GitHub updated_at therefore follows the commit timestamp by design. Verify body/head/tree/base equality through the API immediately before exact-head review."
   }
 }
