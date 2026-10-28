@@ -809,7 +809,31 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["sameLicensedPrismIdentity"])
         self.assertEqual(list(POSITION), evidence["position"])
         self.assertTrue(evidence["serverSentExactSavedBlockUpdate"])
+        self.assertTrue(evidence["noTrackedM3PlayerActionOrDurableCommitMarkers"])
+        self.assertFalse(evidence["licensedClientActionPerformed"])
         self.assertFalse(evidence["licensedClient"]["targetBlockVisuallyVerified"])
+
+    def test_online_durable_action_reload_rejects_client_report_that_performed_action(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        client_report["playerAction"] = {"performed": True}
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "client report records a player action"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
 
     def test_online_durable_action_reload_rejects_world_position_uuid_or_state_mismatch(self):
         previous_action = {
@@ -880,7 +904,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_player_identity=previous_identity,
             )
 
-    def test_online_durable_action_reload_rejects_missing_duplicate_or_mutating_readback(self):
+    def test_online_durable_action_reload_rejects_missing_duplicate_or_m3_action_evidence(self):
         runtime_output, client_report = online_saved_air_reload_evidence(include_readback=False)
         previous_action = {
             "durableReceipt": True,
@@ -915,7 +939,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         mutated = online_saved_air_reload_evidence()[0] + "\n" + (
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=1 revision=2"
         )
-        with self.assertRaisesRegex(RuntimeError, "unexpectedly performed a world mutation"):
+        with self.assertRaisesRegex(RuntimeError, "emitted a tracked M3 player-action or durable-commit marker"):
             smoke.verify_online_authenticated_saved_air_reload(
                 mutated,
                 client_report,

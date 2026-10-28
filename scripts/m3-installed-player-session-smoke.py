@@ -514,6 +514,13 @@ def verify_online_authenticated_saved_air_reload(
     """Verify a fresh online session reads the exact Air state saved by a prior durable action."""
     if previous_action.get("durableReceipt") is not True:
         raise RuntimeError("online saved-Air reload requires a previously verified durable action")
+    client_action = client_report.get("playerAction")
+    if client_action is not None and (
+        not isinstance(client_action, dict) or client_action.get("performed") is not False
+    ):
+        raise RuntimeError(
+            "online saved-Air reload client report records a player action"
+        )
 
     auth_evidence = verify_online_authenticated_player_session(
         runtime_output,
@@ -560,7 +567,7 @@ def verify_online_authenticated_saved_air_reload(
             "online saved-Air readback position or exact player UUID differs from the durable action"
         )
 
-    mutation_markers = (
+    m3_action_or_durable_commit_markers = (
         PLAYER_ACTION_BASELINE_PREPARED,
         PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
         PLAYER_ACTION_WORLD_SNAPSHOT,
@@ -574,8 +581,14 @@ def verify_online_authenticated_saved_air_reload(
         WORLD_COMMIT_DURABLE_ACCEPTED,
         WORLD_DURABLE_RECEIPT,
     )
-    if any(marker in line for marker in mutation_markers for line in runtime_output.splitlines()):
-        raise RuntimeError("online saved-Air reload unexpectedly performed a world mutation")
+    if any(
+        marker in line
+        for marker in m3_action_or_durable_commit_markers
+        for line in runtime_output.splitlines()
+    ):
+        raise RuntimeError(
+            "online saved-Air reload emitted a tracked M3 player-action or durable-commit marker"
+        )
 
     return {
         "result": "PASS",
@@ -591,7 +604,8 @@ def verify_online_authenticated_saved_air_reload(
         "viewMatchesSavedState": True,
         "exactAuthenticatedPlayer": True,
         "serverSentExactSavedBlockUpdate": True,
-        "noWorldMutationDuringReload": True,
+        "noTrackedM3PlayerActionOrDurableCommitMarkers": True,
+        "licensedClientActionPerformed": False,
         "licensedClient": {
             "screenshotSha256": client_report["screenshotSha256"],
             "visualWorldLoadReview": client_report["visualWorldLoadReview"],
