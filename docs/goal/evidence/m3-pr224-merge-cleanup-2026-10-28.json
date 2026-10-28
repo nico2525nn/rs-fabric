@@ -1,6 +1,6 @@
 {
   "format": "rsfabric-pr-merge-cleanup/v1",
-  "captured_at_utc": "2026-10-28T06:57:59Z",
+  "captured_at_utc": "2026-10-28T07:09:46Z",
   "repository": "nico2525nn/rs-fabric",
   "repository_private": true,
   "pull_request": {
@@ -92,7 +92,16 @@
     ],
     "historical_snapshot_validator_attempt": {
       "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 -B scripts/verify_m3_authority_contract.py",
+      "source_head": "5d69397475cf6d0cc5e502fb179cc896d705592a",
+      "source_tree": "b3ae7a54027fdda6a3e61685e1afa2d76e65c4c4",
+      "base_commit": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+      "attempted_at_utc": "2026-10-28T07:09:30Z",
+      "exit_code": 1,
       "result": "NOT A PASS; exited at the authority-document hash assertion.",
+      "output": "FAIL: authority document hash",
+      "log_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/historical-authority-validator-head-5d693974.log",
+      "log_bytes": 30,
+      "log_sha256": "e2fdb5bf6f53df3603bb5ed2f9454e63365870acb05cf9df2995038bcdd8fcc6",
       "cause": "This is the PR #222 one-time snapshot validator. Its evidence pins M3_AUTHORITY.md SHA-256 8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7 and PR #222 branch/worktree/base/status pointers. PR #224 intentionally revised M3_AUTHORITY.md; the current document hash is 93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4.",
       "disposition": "Excluded from current-head pass counts. The captured PR #222 PASS remains evidence for that exact historical snapshot only; this invocation does not indicate a product or current-ledger validation failure."
     },

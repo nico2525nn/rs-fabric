@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-28T06:57:59Z (UTC; private product PR #224 is merged, and its dedicated post-merge integration passed. A docs-only merge and cleanup ledger is being prepared on `goal/m3-pr224-merge-ledger`. B-M3 and M4–M12 remain open.)
+Snapshot recorded: 2026-10-28T07:09:46Z (UTC; private product PR #224 is merged and its exact-tree post-merge integration passed. Private Draft PR #225 records that merge and cleanup; independent review of head `5d69397475cf6d0cc5e502fb179cc896d705592a` found evidence-provenance and current-status corrections to make before re-review. B-M3 and M4–M12 remain open.)
 Latest merged main change: private product PR [#224](https://github.com/nico2525nn/rs-fabric/pull/224), “M3: gate player packets on durable receipts,” merged at `2026-10-27T21:53:50Z` as `b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4`.
 PR #224's final reviewed head is `1167c08c115189e995114840d18bb9bce39eeefa` / tree `194c3f94be58e4063762cf3f705d1dab7682a263`, based on `ada49a82003a08d9bf7db569e8f91e948b7783fa`; its squash merge has the same tree and that base as parent. Two independent exact-head reviews and the root strict review found zero actionable findings (8/10 each). Local post-merge Minecraft verification at the exact merge tree passed. See [merge and cleanup evidence](evidence/m3-pr224-merge-cleanup-2026-10-28.json) and [verification details](VERIFICATION.md).
 The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 23 commits behind `origin/main` at `b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4`; it was not used for changes. User-owned root `PLAN2.md` and `plan.md` remain untouched. Build caches and test evidence use internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` artifacts were used.
@@ -54,7 +54,7 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## In progress
 
-- Private PR #224 is merged with its reviewed tree; the docs-only merge and cleanup ledger is being prepared in this dedicated worktree. No hosted Actions are being used; verification is local.
+- Private PR #224 is merged with its reviewed tree. Private Draft PR #225 is open in this dedicated worktree. Its exact-head reviews found missing provenance for a historical-validator attempt and a status snapshot that predates PR creation; both are being corrected, and the resulting head must receive fresh exact-head reviews before merge. No hosted Actions are being used; verification is local.
 - B-M3 remains critical and open. Continue M3 Exit work in PLAN2.md dependency order: prove production Rust physical writes, supported authentication and Mod/Create behavior, the remaining world/player/session ownership and failure-recovery matrix, and ordinary Hybrid behavior. The bounded receipt-gated player-action path does not satisfy those remaining criteria.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
@@ -71,8 +71,8 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Complete the PR #224 merge and cleanup ledger, then obtain two independent exact-head reviews and the root strict review; merge only if the final reviewed head has zero actionable findings.
-2. Continue the next dependency-ordered M3 production-authority and recovery slice, with exact local build/test/integration/runtime evidence and a private reviewable PR.
+1. Record the historical-validator attempt with its exact source/tree, timestamp, exit status and persistent log; refresh the PR #225 status snapshot and rerun local documentation checks.
+2. Obtain two independent exact-head reviews and the root strict review of the corrected PR #225 head; merge only if it has zero actionable findings.
 3. Continue M3 Exit and M4–M12 in PLAN2.md dependency order; keep the Goal active until all same-RC acceptance conditions are proven.
 
 ## Recovery notes
