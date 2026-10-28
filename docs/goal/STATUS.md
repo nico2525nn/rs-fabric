@@ -1,6 +1,19 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T18:41:44Z
+## Current state — 2026-10-28T18:49:49Z
+
+The M0–M12 completion Goal remains active. Private docs-only PR [#241](https://github.com/nico2525nn/rs-fabric/pull/241) merged at `2026-10-28T18:43:37Z` as squash commit `ec1e171cda794c6e65205e76db87941309797925`. Its final exact head `61a1a221ac609e12b484ab80dcfe6e1ba11d1450` / tree `7db77391b52d83008c27b0e3e9e0fa33a1db3991` received an independent strict review scoring **9/10 with zero actionable findings**; the merge tree is identical and its only parent is base `3562ee7726df1d94dbec3b7e0d5a129b874a80b9`. GitHub reported zero checks and zero Actions runs. Exact identities, review history, merge proof, and cleanup are in [the PR #241 merge ledger](VERIFICATION.md#pr-241-final-review-merge-and-cleanup--2026-10-28) and [structured evidence](evidence/m3-pr241-merge-cleanup-2026-10-28.json).
+
+The merged documentation records the exact-source M3 `PlayerBlockBreakEvents.AFTER` fault matrix at `3562ee7726df1d94dbec3b7e0d5a129b874a80b9`: callback setter failure, durable-property revocation, process halt before region force, and process halt after region force but before participant promotion each restarted the same world to the expected Glass/Gold state. The local Minecraft/Fabric, Rust, Gradle/JUnit, Python, and format results remain pinned in [the verification entry](VERIFICATION.md#m3-supported-fabric-callback-fault-and-restart-matrix--local-exact-source-verification--2026-10-28) and [structured evidence](evidence/m3-supported-callback-fault-matrix-2026-10-28.json). This bounded offline fixture matrix does not close B-M3 or M3 Exit; Java remains the physical world/region writer, and M4–M12 remain ahead.
+
+The merged feature worktree plus local/remote `goal/m3-supported-callback-fault-recovery` branches were removed. The root local `main` remains untouched at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 40 commits behind `origin/main` at `ec1e171cda794c6e65205e76db87941309797925`; user-owned untracked `PLAN2.md` and `plan.md` remain unchanged. At cleanup, 13 other worktrees remained, all under `/home/nico/dev`; a read-only scan found no generated `target`, `build`, `.gradle`, or `__pycache__` directories. Internal storage reported 15,342,944,256 bytes available. The task evidence cache retains only the 287,395,440-byte runtime plus small logs, JUnit reports, and artifacts. No external disk or large `/tmp` output was used.
+
+**Next actions**
+
+1. Continue B-M3 by mapping its remaining single-authority, authenticated-client, world/player persistence, and failure/recovery exit rows to exact evidence, then implement and verify the next uncovered critical boundary in an isolated PR.
+2. Continue M0–M12 in dependency order, keeping Hybrid disabled until M3 Exit passes and the Goal active through same-RC M12 acceptance and release proof.
+
+## Historical snapshot — 2026-10-28T18:41:44Z
 
 The M0–M12 completion Goal remains active. Private docs-only PR #240 merged at `2026-10-28T17:57:00Z` as `3562ee7726df1d94dbec3b7e0d5a129b874a80b9`; its exact reviewed tree is `6a4e26731beb30e14daf876a3e2ba1ce1ca3e42a`, based on PR #239 merge `64213c331ec864f15c7fbf30d145972d1969f968`. The current M3 follow-up is isolated on `goal/m3-supported-callback-fault-recovery` from that base.
 
