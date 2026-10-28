@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T18:46:57Z",
+  "pullRequest": {
+    "number": 241,
+    "visibility": "private",
+    "state": "merged",
+    "base": "3562ee7726df1d94dbec3b7e0d5a129b874a80b9",
+    "finalReviewedHead": "61a1a221ac609e12b484ab80dcfe6e1ba11d1450",
+    "finalReviewedTree": "7db77391b52d83008c27b0e3e9e0fa33a1db3991",
+    "independentReview": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeRecommendation": "pass"
+    },
+    "supersededReviews": [
+      {
+        "head": "7f5a34ecacf858b8188586c226bc7b99dd191b3c",
+        "scoreOutOf10": 7,
+        "actionableFindings": 2,
+        "findings": [
+          "productSourceCommit named a last-touch commit instead of the exact source tree relationship",
+          "temporary PR body file remained in the task cache"
+        ],
+        "correction": "Replaced the ambiguous field with an explicit product-code identity relationship, removed the temporary body, and recorded the fixture cleanup."
+      },
+      {
+        "head": "5eaa5aa60cc899cc8bc9d8896025c41bd2b273e6",
+        "scoreOutOf10": 8,
+        "actionableFindings": 1,
+        "finding": "STATUS current-state timestamp preceded the evidence record timestamp by five seconds",
+        "correction": "Refreshed the STATUS timestamp before final review."
+      }
+    ],
+    "merge": {
+      "method": "squash",
+      "mergedAtUtc": "2026-10-28T18:43:37Z",
+      "commit": "ec1e171cda794c6e65205e76db87941309797925",
+      "tree": "7db77391b52d83008c27b0e3e9e0fa33a1db3991",
+      "parents": [
+        "3562ee7726df1d94dbec3b7e0d5a129b874a80b9"
+      ],
+      "treeMatchesReviewedHead": true,
+      "soleParentIsBase": true
+    }
+  },
+  "validation": {
+    "docsOnly": true,
+    "gitDiffCheck": "PASS",
+    "productBuildTestsRuntimeRepeatedForThisDocsMerge": false,
+    "productEvidenceSource": "3562ee7726df1d94dbec3b7e0d5a129b874a80b9",
+    "productEvidenceReference": "m3-supported-callback-fault-matrix-2026-10-28.json",
+    "productEvidence": {
+      "retainedFilesManifestVerifiedByFinalReviewer": 75,
+      "junitReports": 57,
+      "junitTests": 403,
+      "junitFailures": 0,
+      "junitErrors": 0,
+      "junitSkipped": 0,
+      "exactRuntimeBytes": 287395440,
+      "exactRuntimeSha256": "4d62db46af7e8ce8a5892a0f415573ba75b53dbe2e96a3463631675480d4719d",
+      "retainedEvidenceBytes": 289419978
+    },
+    "planMdChanged": false,
+    "masterPlanChanged": false,
+    "planMdSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "checkRunsForReviewedHead": 0,
+    "actionsRunsForReviewedHead": 0
+  },
+  "cleanup": {
+    "mergedFeatureWorktree": "/home/nico/dev/rs-fabric-m3-supported-callback-fault-recovery",
+    "worktreeRemoved": true,
+    "localBranch": "goal/m3-supported-callback-fault-recovery",
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "remainingWorktreesAtCleanup": 13,
+    "remainingWorktreesWithin": "/home/nico/dev",
+    "generatedOutputDirectoriesFound": [],
+    "rootMainWorktreeModified": false,
+    "rootMainHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "rootMainBehindOriginMain": 40,
+    "originMainAtCleanup": "ec1e171cda794c6e65205e76db87941309797925",
+    "userOwnedUntrackedFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "workspaceCleanupEvidence": "phase4-unreferenced-m3-prepare-cleanup-2026-10-28.json",
+    "unreferencedMarkedFixturesRemoved": 45,
+    "fixtureBytesRemoved": 585355264,
+    "internalAvailableBytesAfterCleanup": 15342944256,
+    "retainedEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28",
+    "externalDiskUsed": false,
+    "largeOutputInTmp": false
+  }
+}
