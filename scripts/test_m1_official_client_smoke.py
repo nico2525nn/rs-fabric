@@ -41,6 +41,24 @@ class ActivePrismProfileTest(unittest.TestCase):
             script_module.active_prism_minecraft_profile(self.root), "LicensedPlayer"
         )
 
+    def test_profile_identity_returns_canonical_uuid_without_account_tokens(self):
+        profile_uuid = "ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB"
+        self.write_accounts(
+            [
+                {
+                    "active": True,
+                    "type": "MSA",
+                    "profile": {"name": "LicensedPlayer", "id": profile_uuid},
+                    "utoken": {"access_token": "fixture-token-not-returned"},
+                }
+            ]
+        )
+
+        self.assertEqual(
+            script_module.active_prism_minecraft_profile_identity(self.root),
+            ("LicensedPlayer", profile_uuid.lower()),
+        )
+
     def test_rejects_ambiguous_or_non_microsoft_active_accounts(self):
         valid = {
             "active": True,

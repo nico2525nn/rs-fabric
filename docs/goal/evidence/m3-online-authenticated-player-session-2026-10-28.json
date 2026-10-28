@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "recordedAtUtc": "2026-10-28T11:15:19Z",
+  "milestone": "M3 bounded online-authenticated player-session transport probe",
+  "status": "PR #230 remains Draft; corrected product/test head independently reviewed 9/10 with zero findings; docs-only refresh awaits exact-head check",
+  "repositoryVisibility": "private",
+  "source": {
+    "branch": "goal/m3-online-authenticated-session",
+    "worktree": "/home/nico/dev/rs-fabric-m3-online-authenticated-session",
+    "base": "dd9b7ce266baeb6533089239b406127ea201e981",
+    "productTestCommit": "4907ada8cb7a59ca4a1e05cd572a379cc5177b1a",
+    "productTestTree": "01e849a6c055698f4e333ce5cbbf3d8819a8e688",
+    "transportFixCommit": "efa06933354d5122ad44c7236b38417280883840",
+    "planChanged": false,
+    "architectureDecisionChanged": false,
+    "rootMainModified": false
+  },
+  "rootCause": {
+    "diagnosticLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/b7145f375f0e46bd9bf5b2a3909c1401/runtime.log",
+    "diagnosticLogSha256": "5b7cdd6242c312cab6e8a0d8939ea26811710417a65e92d2ddd1c816a3dc8d92",
+    "batchFrames": 116,
+    "batchBytes": 2676778,
+    "valenceFlushMicroseconds": 3796587,
+    "failure": "PermitDeadlineExpired",
+    "acknowledgedTickAtFailure": 347,
+    "resolution": "Retain Java frames in generation-scoped FIFO order and write at most 256 KiB per transport loop as an ordered TCP byte stream. Keep the tick permit deadline unchanged."
+  },
+  "verification": {
+    "rust": {
+      "command": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1; cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS",
+      "libraryTestsPassed": 366,
+      "libraryTestsIgnored": 1,
+      "binaryTestsPassed": 27,
+      "prebindIntegrationTestsPassed": 1,
+      "docTestsPassed": 1,
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/0cd92d4bf1a543fcb32d3dc7ada74d26/cargo-release-test.log",
+      "testLogSha256": "178ce328c9c348ca06b11227f998848710402ff5cf5cd2c6aa5d07df0dea00fc",
+      "buildLogSha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673",
+      "testsSourceCommit": "8b3ba4cc54c8a5283eb6fa53319c4f97627ce758",
+      "rustSourceUnchangedByUuidFix": true,
+      "postCorrectionBuildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-after-uuid-check.log",
+      "postCorrectionBuildLogSha256": "b5f7e1e1e091766bd9a3b38f089c32cb477f6cd737eb89cf33c0b55f867f1ba4"
+    },
+    "python": {
+      "m2FocusedTests": 10,
+      "m2LogSha256": "c7f99bcf2011fafa4d01fea73bd55f9cdc5519a4e1bdb37cec2d736c96a41a34",
+      "m3FocusedTests": 12,
+      "m3LogSha256": "4e9583fbd8b7dfd17b1b52f963bca5e078ab351e78d6c9726b2c05ff184c10db",
+      "changedScriptsPycompile": "PASS",
+      "m1FocusedTests": 5,
+      "m1LogSha256": "d03ce458f2a6cd2b4f27522f3aacad03ce1872c028853507c3ad02ca621bdcad"
+    },
+    "gradle": {
+      "commandTasks": [
+        "clean",
+        "test",
+        "bridgeJar",
+        "observerAgentJar",
+        "compileWorldAuthorityFdNativeAgent",
+        "remapJar"
+      ],
+      "result": "PASS",
+      "actionableTasks": 54,
+      "junitTests": 403,
+      "junitReports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logSha256": "9b9360222faf90994c297c2fa1da6a3472a50d606e5fc35acfcf091a69ca89c6",
+      "pinnedFrontendSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
+      "pinnedBridgeJarSha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
+    },
+    "licensedClientIntegration": {
+      "result": "PASS",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocolVersion": 763,
+      "authentication": "Valence Online",
+      "rustListenerLoopbackOnly": true,
+      "javaListenerOnlineMode": false,
+      "rustJavaExactSessionIdentityMatched": true,
+      "licensedProfileMatched": true,
+      "rustTickGrants": 510,
+      "javaTickAcknowledgements": 510,
+      "sessionClosedOnBothSides": true,
+      "runtimeExitCode": 0,
+      "runResultSha256": "a2b04cdff7cceda64015b40468786acc22501eba7cb11ad16b3dc09adb94a1ff",
+      "runtimeLogSha256": "e406bfc250b5dc1df3960c492e7d0b7a67d8499453e8ca323293cfe99063c1f7",
+      "clientReportSha256": "9848114a3df7527ec57a6e96077a1e5e7461a07474053a730fd4c6159cc1c4f0",
+      "screenshotXwdSha256": "7245ea9bbddd9cee8674a1bcd4c9b823dabf0a486a336aa8f235dfd966853772",
+      "screenshotPreviewPngSha256": "7702823193a01df1de3dbf81e4502f8ea258c96cd9e49784fc2428ee272abe0c",
+      "automatedVisualVerdict": "REQUIRED; automated realClientLoginAndWorldLoadPassed remains false",
+      "manualVisualObservation": "A single screenshot captured 10 seconds after player binding showed first-person in-world terrain, sky, crosshair, hand, HUD, and hotbar. This is a limited visual observation only.",
+      "licensedProfileUuidMatched": true,
+      "runResultPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/result.json",
+      "runtimeLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/runtime.log",
+      "clientReportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/online-real-client.json",
+      "clientHarnessLogSha256": "0c77e711075ed01a611a0487430a0e3ee4622d6b71bf157ab80577d31060abf2",
+      "initialJavaOutboundFrames": 102,
+      "initialJavaOutboundBytes": 2820501,
+      "loggedFlushCount": 11,
+      "maximumLoggedFlushMicroseconds": 484101
+    }
+  },
+  "resultLimits": [
+    "does not prove world mutation, durable world writes, or M3 exit acceptance",
+    "does not prove online-mode authentication on the Java listener",
+    "does not prove arbitrary Fabric/Mixin/Create compatibility or safe fallback",
+    "does not prove Rust Only/Hybrid mode selection, adaptive execution, or performance improvement",
+    "does not prove long-duration stability, release packaging, or M4-M12 acceptance"
+  ],
+  "actions": {
+    "githubActionsRun": false,
+    "localEquivalentBuildTestIntegrationRun": true,
+    "next": "Obtain a final exact-head independent check of the docs-only review-record commit. Keep PR #230 Draft until that latest head is confirmed and no actionable finding remains.",
+    "prNumber": 230,
+    "prUrl": "https://github.com/nico2525nn/rs-fabric/pull/230",
+    "prDraft": true,
+    "initialStrictReviewFindingResolved": true,
+    "correctedExactHeadReviewPending": false,
+    "correctedProductTestHeadReviewPassed": true,
+    "correctedProductTestHeadScoreOutOfTen": 9,
+    "correctedProductTestHeadActionableFindingCount": 0,
+    "latestDocsInclusiveHeadReviewPending": true
+  },
+  "reviewHistory": {
+    "prNumber": 230,
+    "initialReviewedHead": "750b2ed5d64705a172e60b9d0ee7c9580f776e7b",
+    "initialReviewedTree": "0e8f0d976d8b5f9b69076f68fcdc611e534e944d",
+    "independentStrictScoreOutOfTen": 6,
+    "actionableFindings": [
+      {
+        "severity": "P2",
+        "finding": "Selected licensed Prism MSA profile was correlated to the authenticated Rust identity by username only; UUID mismatch could pass.",
+        "resolutionCommit": "4907ada8cb7a59ca4a1e05cd572a379cc5177b1a",
+        "resolution": "Read and canonicalize profile.id, compare its SHA-256 to the Rust-authenticated UUID, and add UUID mismatch and canonicalization regression tests."
+      }
+    ],
+    "correctedExactHeadReview": {
+      "head": "f5327b58ea0203570df2ae4460fc0ea9d6f0f042",
+      "tree": "cc2e72454180a27b2b938ff92177f832ba62c2e3",
+      "base": "dd9b7ce266baeb6533089239b406127ea201e981",
+      "independentStrictScoreOutOfTen": 9,
+      "actionableFindingCount": 0,
+      "status": "PASS",
+      "notes": "GitHub API and Git identities matched; the UUID-profile correction, run evidence hashes, architecture limits, privacy, and stated scope were independently verified."
+    },
+    "latestDocsInclusiveHeadReview": "pending"
+  }
+}

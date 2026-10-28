@@ -33,6 +33,7 @@ const MAX_SESSION_QUEUE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SESSION_QUEUE_FRAMES: usize = 128;
 const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
+const MAX_OUTBOUND_BYTES_PER_LOOP: usize = 256 * 1024;
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
@@ -360,8 +361,10 @@ struct M3PlayerTransportState {
     active: Option<ActiveSession>,
     completed_sessions: Vec<CompletedSession>,
     inbound_to_java: VecDeque<InboundPacket>,
+    outbound_to_rust: VecDeque<PendingJavaPacket>,
     player_action_tracker: Option<M3PlayerActionTracker>,
     inbound_bytes: usize,
+    outbound_pending_bytes: usize,
     inbound_packet_count: u64,
     outbound_packet_count: u64,
     outbound_bytes: u64,
@@ -372,6 +375,11 @@ struct InboundPacket {
     frame: Vec<u8>,
     action_permit: Option<String>,
     action_world_expectation: Option<M3PlayerActionWorldExpectation>,
+}
+
+struct PendingJavaPacket {
+    frame: Vec<u8>,
+    offset: usize,
 }
 
 impl M3PlayerTransportState {
@@ -390,8 +398,10 @@ impl M3PlayerTransportState {
             active: None,
             completed_sessions: Vec::with_capacity(required_sessions as usize),
             inbound_to_java: VecDeque::new(),
+            outbound_to_rust: VecDeque::new(),
             player_action_tracker,
             inbound_bytes: 0,
+            outbound_pending_bytes: 0,
             inbound_packet_count: 0,
             outbound_packet_count: 0,
             outbound_bytes: 0,
@@ -1500,43 +1510,135 @@ fn transfer_java_packets_to_rust(
         return Ok(());
     }
 
-    let mut staged_bytes = 0usize;
-    let mut frames = Vec::with_capacity(MAX_OUTBOUND_PACKETS_PER_LOOP);
-    loop {
-        if frames.len() >= MAX_OUTBOUND_PACKETS_PER_LOOP || staged_bytes >= MAX_SESSION_QUEUE_BYTES
-        {
-            break;
+    let queue_is_empty = app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .outbound_to_rust
+        .is_empty();
+    let (frames, staged_bytes, poll_elapsed) = if queue_is_empty {
+        let mut staged_bytes = 0usize;
+        let mut frames = Vec::with_capacity(MAX_OUTBOUND_PACKETS_PER_LOOP);
+        let poll_started = Instant::now();
+        // Keep the local FIFO bounded to the queue target plus at most one
+        // validated frame; send it later in byte-budgeted TCP stream chunks.
+        loop {
+            if frames.len() >= MAX_OUTBOUND_PACKETS_PER_LOOP
+                || staged_bytes >= MAX_SESSION_QUEUE_BYTES
+            {
+                break;
+            }
+            let Some(frame) = runtime.m3_poll_player_packet(generation)? else {
+                break;
+            };
+            if !valid_frame(&frame) {
+                return Err(format!(
+                    "Java emitted a malformed or oversized Rust-bound packet for generation {generation}"
+                ));
+            }
+            staged_bytes = staged_bytes.saturating_add(frame.len());
+            frames.push(frame);
         }
-        let Some(frame) = runtime.m3_poll_player_packet(generation)? else {
-            break;
-        };
-        if !valid_frame(&frame) {
-            return Err(format!(
-                "Java emitted a malformed or oversized Rust-bound packet for generation {generation}"
-            ));
+        (frames, staged_bytes, poll_started.elapsed())
+    } else {
+        (Vec::new(), 0, Duration::ZERO)
+    };
+    let polled_frames = frames.len();
+    let polled_bytes = staged_bytes;
+    let (chunk, completed_packets, pending_frames, pending_bytes) = {
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        if !frames.is_empty() {
+            if !state.outbound_to_rust.is_empty() {
+                return Err(
+                    "M3 Java packet staging encountered an occupied Rust output queue".into(),
+                );
+            }
+            state.outbound_pending_bytes = staged_bytes;
+            state.outbound_to_rust.extend(
+                frames
+                    .into_iter()
+                    .map(|frame| PendingJavaPacket { frame, offset: 0 }),
+            );
         }
-        staged_bytes = staged_bytes.saturating_add(frame.len());
-        frames.push(frame);
+        let (chunk, completed_packets) =
+            take_outbound_stream_chunk(&mut state.outbound_to_rust, MAX_OUTBOUND_BYTES_PER_LOOP);
+        state.outbound_pending_bytes = state
+            .outbound_pending_bytes
+            .checked_sub(chunk.len())
+            .ok_or_else(|| "M3 Java packet output queue byte count underflowed".to_string())?;
+        (
+            chunk,
+            completed_packets,
+            state.outbound_to_rust.len(),
+            state.outbound_pending_bytes,
+        )
+    };
+    if chunk.is_empty() {
+        return Ok(());
     }
 
-    if !frames.is_empty() {
-        let mut client = app
-            .world_mut()
-            .get_mut::<Client>(entity)
-            .ok_or_else(|| "Java sent a packet after its Rust transport closed".to_string())?;
-        for frame in &frames {
-            client.write_packet_bytes(frame);
-        }
-        client.flush_packets().map_err(|error| {
-            format!("cannot flush Java player packet through Valence: {error:#}")
-        })?;
-        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-        state.outbound_packet_count = state
-            .outbound_packet_count
-            .saturating_add(frames.len() as u64);
-        state.outbound_bytes = state.outbound_bytes.saturating_add(staged_bytes as u64);
+    let mut client = app
+        .world_mut()
+        .get_mut::<Client>(entity)
+        .ok_or_else(|| "Java sent a packet after its Rust transport closed".to_string())?;
+    let write_started = Instant::now();
+    // The connection carries an ordered TCP byte stream; a frame may span
+    // flushes without changing its encoded Protocol 763 bytes or ordering.
+    client.write_packet_bytes(&chunk);
+    let write_elapsed = write_started.elapsed();
+    let flush_started = Instant::now();
+    client
+        .flush_packets()
+        .map_err(|error| format!("cannot flush Java player packet through Valence: {error:#}"))?;
+    let flush_elapsed = flush_started.elapsed();
+    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    state.outbound_packet_count = state
+        .outbound_packet_count
+        .saturating_add(completed_packets as u64);
+    state.outbound_bytes = state.outbound_bytes.saturating_add(chunk.len() as u64);
+
+    let total_elapsed = poll_elapsed + write_elapsed + flush_elapsed;
+    if total_elapsed >= Duration::from_millis(250) {
+        println!(
+            "RS_FABRIC_M3_JAVA_PACKET_BATCH generation={generation} polled_frames={polled_frames} polled_bytes={polled_bytes} queued_frames={pending_frames} queued_bytes={pending_bytes} chunk_bytes={} completed_frames={completed_packets} poll_micros={} write_micros={} flush_micros={} total_micros={}",
+            chunk.len(),
+            poll_elapsed.as_micros(),
+            write_elapsed.as_micros(),
+            flush_elapsed.as_micros(),
+            total_elapsed.as_micros(),
+        );
     }
     Ok(())
+}
+
+fn take_outbound_stream_chunk(
+    packets: &mut VecDeque<PendingJavaPacket>,
+    max_bytes: usize,
+) -> (Vec<u8>, usize) {
+    if packets.is_empty() || max_bytes == 0 {
+        return (Vec::new(), 0);
+    }
+    let mut chunk = Vec::with_capacity(max_bytes);
+    let mut completed_packets = 0;
+    while chunk.len() < max_bytes {
+        let Some(packet) = packets.front_mut() else {
+            break;
+        };
+        let remaining = packet.frame.len().saturating_sub(packet.offset);
+        if remaining == 0 {
+            packets.pop_front();
+            completed_packets += 1;
+            continue;
+        }
+        let copied = remaining.min(max_bytes - chunk.len());
+        let end = packet.offset + copied;
+        chunk.extend_from_slice(&packet.frame[packet.offset..end]);
+        packet.offset = end;
+        if packet.offset == packet.frame.len() {
+            packets.pop_front();
+            completed_packets += 1;
+        }
+    }
+    (chunk, completed_packets)
 }
 
 fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
@@ -1557,6 +1659,10 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
         ));
     }
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    let dropped_frames = state.outbound_to_rust.len();
+    let dropped_bytes = state.outbound_pending_bytes;
+    state.outbound_to_rust.clear();
+    state.outbound_pending_bytes = 0;
     if let Some(active) = state
         .active
         .as_mut()
@@ -1564,7 +1670,9 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
     {
         active.rust_disconnected = true;
     }
-    println!("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation={generation}");
+    println!(
+        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation={generation} dropped_java_frames={dropped_frames} dropped_java_bytes={dropped_bytes}"
+    );
     Ok(())
 }
 
@@ -1590,6 +1698,13 @@ fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result
     );
 
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    if !state.outbound_to_rust.is_empty() || state.outbound_pending_bytes != 0 {
+        return Err(format!(
+            "M3 Java player-session generation {generation} retained {} outbound frames and {} bytes at retirement",
+            state.outbound_to_rust.len(),
+            state.outbound_pending_bytes,
+        ));
+    }
     let Some(active) = state.active.take() else {
         return Err(format!(
             "M3 active player-session generation {generation} disappeared before retirement"
@@ -1705,9 +1820,10 @@ mod tests {
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, require_player_action_world_receipt,
-        valid_frame, world_snapshot_expectation, M3PlayerActionObservation, M3PlayerTransportState,
-        M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
-        MAX_SESSION_QUEUE_FRAMES,
+        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation,
+        M3PlayerActionObservation, M3PlayerTransportState, M3WorldSnapshotExpectation,
+        PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES,
+        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -1715,6 +1831,7 @@ mod tests {
     use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
     use std::{
         cell::RefCell,
+        collections::VecDeque,
         time::{Duration, Instant},
     };
     use uuid::Uuid;
@@ -1734,6 +1851,37 @@ mod tests {
             direction: Direction::Up,
             sequence: VarInt(sequence),
         }
+    }
+
+    #[test]
+    fn outbound_stream_chunks_preserve_frame_order_and_byte_budget() {
+        let first = encode_frame(0, &vec![0x5a; MAX_OUTBOUND_BYTES_PER_LOOP + 71]).unwrap();
+        let second = encode_frame(1, &[0x33, 0x44]).unwrap();
+        let mut expected = first.clone();
+        expected.extend_from_slice(&second);
+        let mut packets = VecDeque::from([
+            PendingJavaPacket {
+                frame: first,
+                offset: 0,
+            },
+            PendingJavaPacket {
+                frame: second,
+                offset: 0,
+            },
+        ]);
+        let (first_chunk, first_completed) =
+            take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
+        assert_eq!(first_chunk.len(), MAX_OUTBOUND_BYTES_PER_LOOP);
+        assert_eq!(first_completed, 0);
+        let (second_chunk, second_completed) =
+            take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
+        assert!(second_chunk.len() <= MAX_OUTBOUND_BYTES_PER_LOOP);
+        assert_eq!(second_completed, 2);
+        assert!(packets.is_empty());
+
+        let mut actual = first_chunk;
+        actual.extend_from_slice(&second_chunk);
+        assert_eq!(actual, expected);
     }
 
     #[test]
