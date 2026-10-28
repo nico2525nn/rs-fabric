@@ -105,6 +105,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-1.xwd",
               "bytes": 5246059,
               "sha256": "1876fa6e83cacee4ec51dee5f3fe961c5a1676ece4a8d1a62c19fbbcc94fa0a4"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-1-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "b8952430161e94c73544b17df24d58548d603c693797cacc16944e110be1d0e4"
             }
           },
           {
@@ -134,6 +139,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-2.xwd",
               "bytes": 5246059,
               "sha256": "e60007469f2e368b5b755ff73a7cbaf41888f336884290a9db9855156adb9e1e"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-2-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "1be510b4b789790ee7f1a9d5758a1a6ef69548b80900b93afa5d0843af85711f"
             }
           },
           {
@@ -163,6 +173,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-3.xwd",
               "bytes": 5246059,
               "sha256": "f21dc296ddb882aae22285866f4753b9d44328ed6f1e187933fc9f54a61852d9"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/offline/m1-prism-client-cycle-3-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "899cb292442736e95de6500a16ef220f8695770a9f3dd52ea86375c9148074ef"
             }
           }
         ],
@@ -224,6 +239,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-1.xwd",
               "bytes": 5246059,
               "sha256": "9de0b87ab0b321cc0b2102333fa5d44abd6abd5a1af81d6a09d42e71665fcd36"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-1-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "d82df17ae9b9546d4ca6ebb471e734f55a30d9eabd35e49b781cce781b839a65"
             }
           },
           {
@@ -253,6 +273,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-2.xwd",
               "bytes": 5246059,
               "sha256": "a3740d4a8f795749dca3109e96786413d7e6945b4c9612c6ce3298623648f2eb"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-2-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "3c92d3f09d07d289d15c0ebfe526cdd527d18f8b3babb58a6c3196663d370f74"
             }
           },
           {
@@ -282,6 +307,11 @@
               "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-3.xwd",
               "bytes": 5246059,
               "sha256": "2b71f756e76b8ecedef22cf73c432403a75163eb7c5c98fca3924627352e2ac2"
+            },
+            "guiScreenshotAtJoin": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/reports/online/m1-prism-client-cycle-3-joined.xwd",
+              "bytes": 5246059,
+              "sha256": "f2c67dfa1ba4ef5bd8a119a7326c9803e32bb18fe3f11bc75f114d69ece1fdb1"
             }
           }
         ],
@@ -351,7 +381,7 @@
       "Online vanilla login marker UUID hashes match the report’s active-profile UUID hash on all three cycles; raw profile name/UUID is not recorded here.",
       "Seed and restored inventory markers occur in every per-cycle server log; cycles 2 and 3 assert the emerald stack predicate after process restart.",
       "Same-world block marker is observed after restart cycles 2 and 3 in both modes.",
-      "All six post-Mixin observer reports and screenshots exist and are hashed."
+      "All six post-Mixin observer reports, six post-action GUI screenshots, and six join-stage GUI screenshots exist and their sizes/hashes are recorded."
     ]
   },
   "privacy": "The structured reports store UUID hashes only. Prism launcher stdout/stderr were suppressed. Raw account files, unredacted logs, and XWD screenshots remain in the local private evidence cache and are not committed.",
