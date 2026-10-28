@@ -6,14 +6,25 @@
     "number": 228,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/228",
     "visibility": "private repository",
-    "stateAtCapture": "open draft; source/evidence head 347077c2 and prior review-ledger head 0a838819 each passed independent 9/10 zero-finding reviews; this progress-recording documentation commit awaits fresh exact-head review",
+    "stateAtCapture": "merged 2026-10-28T09:43:10Z after final exact-head review; reviewed head cb027a332f5c42fec59158bbcfb60094ae863149 and tree e932a7107f4c9b4dbc2e2017b3f9b245b8cce898 match squash merge tree 10ad192c02cb7706a4d15f6b755e1db44b006a65",
     "branch": "goal/m2-protocol-fragmentation",
     "baseCommit": "6c95ab67e1150467fd2e83b3b09630163a3a5cab",
     "testedProductCommit": "06140233af5f6ae1fd5db6a7936909f9af23f990",
     "testedProductTree": "9c5769098a8ac6c3e117d0653532faa779f07879",
     "sourceTreeCleanDuringIntegration": true,
     "hostedActions": "not used; local verification was requested to minimize Actions usage",
-    "statusChecksAtCapture": []
+    "statusChecksAtCapture": [],
+    "merge": {
+      "mergedAtUtc": "2026-10-28T09:43:10Z",
+      "mergeCommit": "10ad192c02cb7706a4d15f6b755e1db44b006a65",
+      "mergeTree": "e932a7107f4c9b4dbc2e2017b3f9b245b8cce898",
+      "reviewedHead": "cb027a332f5c42fec59158bbcfb60094ae863149",
+      "reviewedTree": "e932a7107f4c9b4dbc2e2017b3f9b245b8cce898",
+      "baseParent": "6c95ab67e1150467fd2e83b3b09630163a3a5cab",
+      "treeMatchesReviewedHead": true,
+      "statusChecks": [],
+      "workflowRuns": []
+    }
   },
   "scope": {
     "matrix": "M2 vanilla protocol comparison, NET-13 application-write fragmentation",
@@ -498,16 +509,43 @@
         "score": "9/10",
         "findings": [],
         "resolution": "Fresh read-only exact-head review verified the current PR body and tree, all 28 evidence hashes, source/evidence identity, and the review-ledger-only scope."
+      },
+      {
+        "head": "cb027a332f5c42fec59158bbcfb60094ae863149",
+        "tree": "e932a7107f4c9b4dbc2e2017b3f9b245b8cce898",
+        "score": "9/10",
+        "findings": [],
+        "rootStrictReviewScore": "9/10",
+        "resolution": "Independent and root strict reviews found zero actionable issues on the final exact head before merge."
       }
     ],
-    "latestOutcome": "The independent exact-head review of prior review-ledger head 0a838819 passed with zero findings at 9/10; this progress-recording documentation commit needs its own exact-head review.",
+    "latestOutcome": "Merged after independent and root strict exact-head reviews each scored 9/10 with zero actionable findings; merge tree matches the reviewed tree and the stated base is its sole parent.",
     "latestReview": {
-      "head": "0a838819d8dd00d680e2cd7bdeb0fd7bcde7cbe9",
-      "tree": "3bc2dfe9982b13b2f6e0e2b4b4b9f5003a0438e8",
+      "head": "cb027a332f5c42fec59158bbcfb60094ae863149",
+      "tree": "e932a7107f4c9b4dbc2e2017b3f9b245b8cce898",
       "score": "9/10",
       "actionableFindings": 0,
+      "rootStrictReviewScore": "9/10",
       "reviewedAt": "2026-10-28",
-      "resolution": "Verified exact PR body and tree, all prior findings resolved, all 28 evidence file hashes, and that this head changes only the review ledger."
+      "resolution": "Independent final review verified the exact body, all evidence hashes, and review ledger; root strict review found no actionable issue."
     }
+  },
+  "cleanup": {
+    "prWorktree": "/home/nico/dev/rs-fabric-m3-callback-transaction",
+    "prWorktreeRemoved": true,
+    "localBranch": "goal/m2-protocol-fragmentation",
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "worktreeSizeBeforeRemoval": "86M reported by du -sh",
+    "taskLocalFixtureRemoved": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture",
+      "marker": ".rs-fabric-goal-m1-fixture = rs-fabric-goal-m1-fixture-v1",
+      "bytes": 246723782,
+      "referencingProcesses": 0
+    },
+    "cargoTarget": "cleaned previously; 855.0 MiB / 2,497 files removed after retaining runtime binary",
+    "pythonBytecodeCache": "removed",
+    "tmpdirContents": "cleared; directory retained",
+    "evidenceArtifacts": "28 hashed files preserved under internal /home/nico/dev/rs-fabric-cache"
   }
 }
