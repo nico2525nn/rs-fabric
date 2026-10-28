@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T17:13:45Z
+## Current state — 2026-10-28T17:14:57Z
 
 The long-term Goal remains active through same-release-candidate M12 acceptance. Documentation PR [#237](https://github.com/nico2525nn/rs-fabric/pull/237) merged at `2026-10-28T15:50:12Z` as `67cf020c746fec51dbd078a501a0ea24399a7e59`; its exact reviewed head `4fb43155debd1e198a028d20abb8fde0a3452bad` received an independent 9/10 review with zero actionable findings. Product/test source `ef5dd48f858fd05b0ecee263ad17abde88841284` is committed on dedicated branch `goal/m3-supported-fabric-callback` in `/home/nico/dev/rs-fabric-m3-supported-fabric-callback`, attached to private PR [#238](https://github.com/nico2525nn/rs-fabric/pull/238). Root `main` was not changed. Rust authorizes the exact action/revision and Java remains the only physical Minecraft writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged.
 
@@ -10,7 +10,7 @@ All four findings are corrected in the candidate and records: the live smoke bui
 
 **Next actions**
 
-1. Push the corrected evidence/ledger to PR #238, request a fresh independent strict review of its exact pushed head, and merge only if no actionable findings remain.
+1. Complete the fresh independent strict review of PR #238's exact pushed head; merge only if no actionable findings remain.
 2. Continue B-M3's full single-authority, online compatibility, and failure/recovery matrices, then proceed through all remaining M0–M12 acceptance conditions and same-RC release proof.
 
 ## Prior snapshot — 2026-10-28T15:46:16Z
