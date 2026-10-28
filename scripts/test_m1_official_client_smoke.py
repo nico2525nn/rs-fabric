@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import json
 import tempfile
 import unittest
@@ -57,6 +58,40 @@ class ActivePrismProfileTest(unittest.TestCase):
         self.assertEqual(
             script_module.active_prism_minecraft_profile_identity(self.root),
             ("LicensedPlayer", profile_uuid.lower()),
+        )
+
+    def test_java_online_session_uses_the_authenticated_profile_uuid(self):
+        profile_uuid = "abcdefab-cdef-abcd-efab-cdefabcdefab"
+
+        self.assertEqual(
+            str(
+                script_module.java_session_player_uuid(
+                    "LicensedPlayer", profile_uuid, online_mode=True
+                )
+            ),
+            profile_uuid,
+        )
+
+    def test_offline_java_session_keeps_the_minecraft_offline_uuid(self):
+        profile_uuid = "abcdefab-cdef-abcd-efab-cdefabcdefab"
+
+        self.assertEqual(
+            script_module.java_session_player_uuid(
+                "LicensedPlayer", profile_uuid, online_mode=False
+            ),
+            script_module.smoke.offline_player_uuid("LicensedPlayer"),
+        )
+
+    def test_online_login_marker_pins_the_profile_and_report_hashes_the_uuid(self):
+        profile_uuid = "ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB"
+
+        self.assertEqual(
+            script_module.java_online_login_marker("LicensedPlayer", profile_uuid),
+            f"UUID of player LicensedPlayer is {profile_uuid.lower()}",
+        )
+        self.assertEqual(
+            script_module.sha256_uuid(profile_uuid.lower()),
+            hashlib.sha256(profile_uuid.lower().encode("ascii")).hexdigest(),
         )
 
     def test_rejects_ambiguous_or_non_microsoft_active_accounts(self):
