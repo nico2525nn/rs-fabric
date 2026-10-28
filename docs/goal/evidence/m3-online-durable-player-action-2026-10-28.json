@@ -179,12 +179,16 @@
   },
   "cleanup": {
     "cargoTargetRemovedGiB": 5.9,
-    "gradleProjectBuildAndStateRemovedBytes": 77400000,
     "taskCachePath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action",
     "taskCacheSizeAfterCleanup": "15 MiB",
     "internalFreeDiskAtCleanup": "15 GiB",
     "externalDiskUsed": false,
-    "actionsOrHostedChecksUsed": false
+    "actionsOrHostedChecksUsed": false,
+    "gradleProjectCleanupApprox": {
+      "frontendBuild": "16 MiB",
+      "projectGradleState": "58 MiB",
+      "measurement": "rounded du -sh display; not byte-exact"
+    }
   },
   "scopeLimits": [
     "This is one opt-in M3 online-authenticated durable player-action case.",
