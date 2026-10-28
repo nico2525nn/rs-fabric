@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 1,
+  "evidenceId": "m3-direct-java-online-auth-fulljava-2026-10-28",
+  "pullRequest": {
+    "number": 247,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/247",
+    "visibility": "PRIVATE",
+    "reviewStateAtCapture": "Draft; exact-head independent review pending"
+  },
+  "source": {
+    "base": "c8c71e25e57d78c02b6a90ac3208d0fa0499d3dd",
+    "testedProductCommit": "07addbeec92e62bd482dbcb360ac3986ed2a8748",
+    "testedProductTree": "e91aafff6f01ebf30550d8be11f7534f77cac79d",
+    "worktree": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix",
+    "branch": "goal/m3-direct-java-login-matrix"
+  },
+  "architecture": {
+    "canonicalPlanSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "changed": false
+  },
+  "environment": {
+    "host": "Linux x86_64",
+    "cargo": "cargo 1.98.1",
+    "rustc": "rustc 1.98.1",
+    "gradle": "Gradle 9.8.1",
+    "gradleJdk": "OpenJDK 25.0.4.1",
+    "prismServerAndClientJdk": "Microsoft OpenJDK 17.0.15",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix",
+    "tempDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp",
+    "taskXdgCache": "/home/nico/.cache/rs-fabric-goal-m3-direct-java-login-matrix",
+    "githubActionsRuns": 0
+  },
+  "buildAndTests": {
+    "pythonTests": {
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts.test_m1_official_client_smoke",
+        "scripts.test_m2_real_client_smoke"
+      ],
+      "environment": {
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/pycache"
+      },
+      "result": {
+        "passed": 25,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/python-m1-m2-tests.log",
+        "bytes": 124,
+        "sha256": "fe46475ad95ad33e770cc09128b0bbbd4e8fa2dace53286576f15a077affb891"
+      }
+    },
+    "rustDefaultTests": {
+      "argv": [
+        "cargo",
+        "test",
+        "--release",
+        "--workspace"
+      ],
+      "environment": {
+        "CARGO_HOME": "/home/nico/dev/rs-fabric-cache/cargo-home",
+        "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/cargo-target",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_BUILD_JOBS": "4",
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp"
+      },
+      "result": {
+        "libraryPassed": 315,
+        "libraryExistingIgnored": 1,
+        "binaryPassed": 21,
+        "integrationPassed": 1,
+        "doctestPassed": 1,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/cargo-default-tests.log",
+        "bytes": 57278,
+        "sha256": "ed0989960be95e87612accbf2c47be9bf66c17df504e0ebbe221b44ad35bc901"
+      }
+    },
+    "rustJvmCallbackTests": {
+      "argv": [
+        "cargo",
+        "test",
+        "--release",
+        "--workspace",
+        "--features",
+        "jvm-callback"
+      ],
+      "environment": {
+        "CARGO_HOME": "/home/nico/dev/rs-fabric-cache/cargo-home",
+        "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/cargo-target",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_BUILD_JOBS": "4",
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp"
+      },
+      "result": {
+        "libraryPassed": 370,
+        "libraryExistingIgnored": 1,
+        "binaryPassed": 42,
+        "integrationPassed": 1,
+        "doctestPassed": 1,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/cargo-jvm-callback-tests.log",
+        "bytes": 45658,
+        "sha256": "e2021cd1d3cd8fef078a02813ea93a6dff0327a0dbe546f7fb1c080312a9a6c3"
+      }
+    },
+    "rustRuntimeBuild": {
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--bin",
+        "rs-fabric-runtime"
+      ],
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/cargo-runtime-build.log",
+        "bytes": 9502,
+        "sha256": "2a7b93b48d088c619f906ad17e9c012d23c8d3b27ae2c8754563c681670ac90b"
+      }
+    },
+    "gradle": {
+      "argv": [
+        "./gradlew",
+        "--no-daemon",
+        "clean",
+        "test",
+        "build"
+      ],
+      "environment": {
+        "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
+        "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+        "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp",
+        "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/tmp"
+      },
+      "result": {
+        "suites": 57,
+        "tests": 405,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/gradle-clean-test-build.log",
+        "bytes": 7839,
+        "sha256": "ebf857834fc4c8a209fe3cb689d0323088a66a96717e1e1fc2457d0f6eb1f33d"
+      },
+      "junitManifest": {
+        "path": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix/docs/goal/evidence/m3-direct-java-online-auth-junit-manifest-2026-10-28.json",
+        "bytes": 11770,
+        "sha256": "a75d81c4313d9e38a9176de6cacae608f0467aa9cec220eb86d2a499b11035b2"
+      },
+      "retainedJUnitXmlDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/junit-xml",
+      "retainedJUnitXmlFiles": 57
+    },
+    "cargoFmt": {
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "result": "passed; no output"
+    }
+  },
+  "runtimeArtifacts": {
+    "runtime": {
+      "usedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/cargo-target/release/rs-fabric-runtime",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-runtime",
+      "bytes": 25447936,
+      "sha256": "2e80be0c7da4f1c45b51feea9575786b75dc2508d5cc5276ee00bd8099c4c985"
+    },
+    "frontendMod": {
+      "usedPath": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 384967,
+      "sha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3"
+    },
+    "frontendAgent": {
+      "usedPath": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-frontend-agent.jar",
+      "bytes": 314015,
+      "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+    },
+    "bridge": {
+      "usedPath": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/rs-fabric-bridge.jar",
+      "bytes": 104672,
+      "sha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
+    },
+    "nativeWorldAuthorityAgent": {
+      "usedPath": "/home/nico/dev/rs-fabric-m3-direct-java-login-matrix/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "minecraftServerBundle": {
+      "usedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/server-fixture/server.jar",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/minecraft-server.jar",
+      "bytes": 47791053,
+      "sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+    },
+    "fabricApi": {
+      "usedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/server-fixture/mods/fabric-api-0.92.12+1.20.1.jar",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/retained-artifacts/07addbeec92e62bd482dbcb360ac3986ed2a8748/fabric-api-0.92.12+1.20.1.jar",
+      "bytes": 2137232,
+      "sha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+    },
+    "onlineServerProperties": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/server.properties",
+      "bytes": 1313,
+      "sha256": "378b4ce07c2e2b1d9092797a4dac24b41d330fc6f5f17624078baccebbac9655"
+    }
+  },
+  "minecraftIntegration": {
+    "mode": "ordinary selector FULL_JAVA; direct loopback Prism-to-Java server connection, no Valence listener in this path",
+    "execution": {
+      "modeSelection": "runner required RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA in all six cycles",
+      "server": {
+        "serverIp": "127.0.0.1",
+        "onlineModeForOnlineCycles": true,
+        "onlineModeForOfflineCycles": false,
+        "secureProfileEnforcement": false
+      },
+      "worldOperation": "setblock emerald -> diamond; server observed and client queried target block",
+      "persistence": "same per-run world and same session UUID across three Java process start/stop cycles"
+    },
+    "online": {
+      "javaAuthentication": "mojang_online",
+      "selectedExecutionMode": "FULL_JAVA",
+      "minecraft": "1.20.1",
+      "protocol": 763,
+      "fabricLoader": "0.19.5",
+      "directJavaOnlineLoginVerified": true,
+      "profileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+      "rawProfileIdentityInReport": false,
+      "retainedReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/online-report-retained.json",
+        "bytes": 5548,
+        "sha256": "6498ade5a10416faba2d3702cd3802db5a7d0fd51bf614b76573251d82627ede"
+      },
+      "originalRunnerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/online-report.json",
+        "bytes": 5548,
+        "sha256": "054c852b16d7e94266ac77cf4cd30d6d4aac19c284d5965f95a23fc676703980"
+      },
+      "cycles": [
+        {
+          "cycle": 1,
+          "directJavaOnlineLoginVerified": true,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": true,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": null,
+          "playerDataBytes": 752,
+          "regionBytes": 1875968,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-gui-server-run-1.log",
+            "bytes": 10147,
+            "sha256": "7ff26c4d2167cb77e61ce2890dfb1070f92ea8c75dbcd1d0e916e4b700fd1c9a"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-prism-client-cycle-1.xwd",
+            "bytes": 3689579,
+            "sha256": "324b0a4dd4566497976655e7373c3b5f867d8911b946a6cade2269c84089f71a"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/online/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-f5271d3d-97b2-4295-a49d-2a9fbb4d4fe1.json",
+            "bytes": 1414502,
+            "sha256": "c7f1bf622909b6ea4994abcef71a9a5aa90e5e0f163b2e58ff2a7d433997f90b"
+          }
+        },
+        {
+          "cycle": 2,
+          "directJavaOnlineLoginVerified": true,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": true,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_2",
+          "playerDataBytes": 756,
+          "regionBytes": 1921024,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-gui-server-run-2.log",
+            "bytes": 8944,
+            "sha256": "3f79e3648c397671e8b891b1bb856d86d0b4e970c1caf6e4a471b960a5dbc00d"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-prism-client-cycle-2.xwd",
+            "bytes": 3689579,
+            "sha256": "11a62a291746629c787c4b5ae0bc121dc75102495a744d67d10326d19d2639f7"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/online/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-4ffe8ed7-3c67-4544-ac0d-5763423f56fd.json",
+            "bytes": 1388435,
+            "sha256": "42cbfa7ad9c304a5fbc79696e982bfaf43f47438b91577ed20cc06c9b571ad75"
+          }
+        },
+        {
+          "cycle": 3,
+          "directJavaOnlineLoginVerified": true,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": true,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_3",
+          "playerDataBytes": 755,
+          "regionBytes": 1921024,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-gui-server-run-3.log",
+            "bytes": 8944,
+            "sha256": "46bbfc81a087072e5cc408dcade3250bf7a67be073a711072da4c54069f7889d"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/online/m1-prism-client-cycle-3.xwd",
+            "bytes": 3689579,
+            "sha256": "4db1992f0dd664a8e4773306748d0f5d49113f7f0097926751b286fada98c160"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/online/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-d0122758-eb36-4dbb-a52b-47bd496040fc.json",
+            "bytes": 1386562,
+            "sha256": "def043e3b0a7aced945f53919c101f737c75f90a90ae430b96e5cce16864f6b6"
+          }
+        }
+      ],
+      "screenshotVisualReview": {
+        "cycle": 3,
+        "result": "First-person world render, HUD, and persisted-after-restart chat marker visible; no claim that the target block is visually correlated."
+      }
+    },
+    "offlineRegression": {
+      "javaAuthentication": "offline",
+      "selectedExecutionMode": "FULL_JAVA",
+      "minecraft": "1.20.1",
+      "protocol": 763,
+      "fabricLoader": "0.19.5",
+      "directJavaOnlineLoginVerified": false,
+      "profileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+      "rawProfileIdentityInReport": false,
+      "retainedReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/offline-report-retained.json",
+        "bytes": 5555,
+        "sha256": "3717f31a3fa261f6423f7a431c55c533d6b4f0d590e785250f839d4c7e039b62"
+      },
+      "originalRunnerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/offline-report.json",
+        "bytes": 5552,
+        "sha256": "ecd9733c2e6b14524f2d99b916ad1a9ea53b9553e94e1405e32ef734b2e89f2f"
+      },
+      "cycles": [
+        {
+          "cycle": 1,
+          "directJavaOnlineLoginVerified": false,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": null,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": null,
+          "playerDataBytes": 749,
+          "regionBytes": 1761280,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-gui-server-run-1.log",
+            "bytes": 10353,
+            "sha256": "f48c6e943bf9fc273acf4856325c521e18aae5e58d26231006bcc068de33747b"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-prism-client-cycle-1.xwd",
+            "bytes": 3689579,
+            "sha256": "071a02f3a6e744750b7497abef1c53b0bbe794ec9885e07b8d3ed26f231fc7a8"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/offline/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-5c15ae5b-3a29-42d9-a915-8a73564e5c0f.json",
+            "bytes": 1373256,
+            "sha256": "6f9ef17be0521c55248a64b581565b286f62346f86658eb6c5c5bacb64659aaa"
+          }
+        },
+        {
+          "cycle": 2,
+          "directJavaOnlineLoginVerified": false,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": null,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_2",
+          "playerDataBytes": 756,
+          "regionBytes": 1785856,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-gui-server-run-2.log",
+            "bytes": 9327,
+            "sha256": "9b941838a45f0cb49a0aecc94774e1a1f78527324a200572a2bca3dda73996d8"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-prism-client-cycle-2.xwd",
+            "bytes": 3689579,
+            "sha256": "bd92c0cebcdcfb79356528221d9fc27571b650a55d6be4d7bc45690a3924ed05"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/offline/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-e828fae7-2e8d-4c62-baae-fdeebb79345d.json",
+            "bytes": 1346895,
+            "sha256": "a85593f4a791c0decdc456792200a717cecea5725f67e41c59e4a9cded76fcbf"
+          }
+        },
+        {
+          "cycle": 3,
+          "directJavaOnlineLoginVerified": false,
+          "serverAuthenticatedProfileUuidMatchesPrismProfile": null,
+          "joinObserved": true,
+          "worldOperationObserved": true,
+          "savedBlockAfterRestart": "RS_FABRIC_M1_BLOCK_PERSISTED_AFTER_RESTART_3",
+          "playerDataBytes": 755,
+          "regionBytes": 1798144,
+          "serverLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-gui-server-run-3.log",
+            "bytes": 9329,
+            "sha256": "28542b5d87462c475db159cbcf3347f254206e255820d08464999c6203503f21"
+          },
+          "guiScreenshot": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/offline/m1-prism-client-cycle-3.xwd",
+            "bytes": 3689579,
+            "sha256": "836949d7704f6996078a475d02bfb775f553a6ebeef281435979bcdc1c07e212"
+          },
+          "postMixinObserverReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/reports/observer/offline/installed-observer-ad49f036ee4f0ca40b233eeaee578bc82ded3ec48ce77395dcee2b2b47c8aa39-7964cac6-f814-452a-af35-d8c8a8dc89e5.json",
+            "bytes": 1342801,
+            "sha256": "016eed17f57eb27acc5c0593b8a77dd8ebc7dc898a05c6aba5e9556968f38c6b"
+          }
+        }
+      ],
+      "screenshotVisualReview": {
+        "cycle": 3,
+        "result": "First-person world render, HUD, and persisted-after-restart chat marker visible; no claim that the target block is visually correlated."
+      }
+    },
+    "profileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "accountTokensExposed": false
+  },
+  "setupCorrections": [
+    {
+      "stage": "preflight",
+      "issue": "The provided JDK root differed from the already configured Prism instance Java 17 root.",
+      "correction": "Use the existing explicit Prism Java 17.0.15 path; no Prism account/configuration changes were made.",
+      "serverOrClientStarted": false
+    },
+    {
+      "stage": "preflight",
+      "issue": "The disposable fixture copy already contained a different previously staged frontend mod.",
+      "correction": "Verified the fixture marker and removed only that stale mod from the task-owned fixture copy before staging the freshly built JAR.",
+      "sharedFixtureChanged": false
+    },
+    {
+      "stage": "preflight",
+      "issue": "The runtime correctly rejected a group-writable XDG cache parent.",
+      "correction": "Use a task-specific XDG cache directory under the private 0700 internal /home/nico/.cache parent.",
+      "serverOrClientStarted": false
+    },
+    {
+      "stage": "evidence",
+      "issue": "Two test modes initially reused the same report filenames.",
+      "correction": "Reran both final 3-cycle profiles into separate reports/online and reports/offline directories; only those isolated runs are included as passing evidence.",
+      "selectedAsPassingEvidence": false
+    }
+  ],
+  "limits": [
+    "This proves the direct Mojang online-mode Java login path in the pinned Full Java fixture only.",
+    "It does not exercise Rust Valence authentication or the Rust-connected Hybrid player-session path.",
+    "It does not prove M3 Exit, sole physical writer or tick authority across all domains, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12, or release acceptance.",
+    "The screenshots show the rendered world and the persisted-after-restart marker; they are not used to visually identify the target block.",
+    "Raw server logs/screenshots remain only in the private local evidence cache; the machine-readable reports hash the profile UUID and omit the raw profile name and UUID."
+  ],
+  "supersededAttemptLogs": [
+    {
+      "label": "offline-preflight-and-overwritten-first-run",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/attempts/offline-preflight-and-overwritten-first-run.log",
+      "bytes": 2834,
+      "sha256": "5e4f1e88098eba116bdae208e82defdeb449a353926c642fabebe33c09ccf92b",
+      "acceptedAsPassingEvidence": false
+    },
+    {
+      "label": "online-cache-permission-and-first-run",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/attempts/online-cache-permission-and-first-run.log",
+      "bytes": 2931,
+      "sha256": "ce33fce42b621022eb95dcde289179b3b9ceea80181c0761a7431313ac94779a",
+      "acceptedAsPassingEvidence": false
+    }
+  ],
+  "resumeVerification": {
+    "capturedAtUtc": "2026-10-28T22:58:49Z",
+    "testedProductCommit": "07addbeec92e62bd482dbcb360ac3986ed2a8748",
+    "pythonRegression": {
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts.test_m1_official_client_smoke",
+        "scripts.test_m2_real_client_smoke"
+      ],
+      "result": {
+        "passed": 25,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-direct-java-login-matrix/test-logs/python-m1-m2-tests-resume.log",
+        "bytes": 124,
+        "sha256": "95717bb59b8708f4e40b5a54b20e3466441e8c1c43ca3967aa5519db3ec27f7d"
+      }
+    },
+    "workspaceCleanupAudit": {
+      "registeredWorktrees": 14,
+      "recursiveGeneratedDirectoriesFoundAfterCleanup": 0,
+      "otherDirtyWorktreesPreserved": 11,
+      "taskEvidenceDirectoryBytes": 129507461,
+      "taskPrivateObserverCacheBytes": 8252451,
+      "cargoTargetRemoved": true,
+      "serverFixtureRemoved": true,
+      "frontendBuildAndGradleStateRemoved": true,
+      "externalDiskUsed": false,
+      "largeTmpOutputUsed": false,
+      "internalAvailableBytesAtCapture": 11898929152
+    }
+  }
+}
