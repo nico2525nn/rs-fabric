@@ -59,6 +59,12 @@ Private PR #238 merged as `1afeea22f0931d44a3bf370f4a585283660d35ce` after its e
 
 This is one opt-in Linux fixture on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763. The Java fixture listener is `online-mode=false`; the separate Rust Valence listener uses online authentication and loopback binding. Manual screenshot review confirms a loaded first-person world and visible Gold after reload, while the generated report deliberately keeps its automated visual verdict `REQUIRED`/false. The proof does not grant the callback general Mod authority, establish Java online-mode behavior, close the full failure/recovery matrix, enable ordinary Hybrid, or complete M3.
 
+## Supported callback fault-injection and restart evidence
+
+The exact-source local run `3562ee7726df1d94dbec3b7e0d5a129b874a80b9` exercised four failure cuts through the registered `PlayerBlockBreakEvents.AFTER` path. A failed Java `World.setBlockState` left the participant pending and uncommitted; restart discarded it and read Glass. Revoking the durable commit property after Rust acceptance caused the installed guard to reject projection before the setter body; restart again discarded the participant and read Glass. A process halt after callback setter return but before region force recovered to Glass. A process halt after region and directory force but before the participant commit record recovered by promoting the participant and reading Gold. Exact positions, exit codes, participant resolutions, local test totals, log hashes, and retained runtime artifacts are in [the fault-matrix verification entry](VERIFICATION.md#m3-supported-fabric-callback-fault-and-restart-matrix-local-exact-source-verification-2026-10-28) and [structured evidence](evidence/m3-supported-callback-fault-matrix-2026-10-28.json).
+
+The fixture is opt-in, runs a deterministic Protocol 763 client against a Java listener with `online-mode=false`, and keeps Java as the physical writer. The abrupt-halt probes exercise process recovery after the indicated file-force boundary; they are not physical power-loss tests. This narrows four callback recovery cases only. It does not establish Java online-mode behavior, arbitrary Mod/Create side-effect handling, Rust physical world writes, normal Hybrid selection, or complete B-M3/M3 acceptance.
+
 ## Failure and ownership transfer
 
 - Before a Rust decision is committed, an unknown transition, stale identity, wrong thread, wrong world, state mismatch, or exhausted bound rejects the permit before the target receives an authorized write.
