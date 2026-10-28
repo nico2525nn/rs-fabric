@@ -33,6 +33,14 @@ JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
+PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
+PLAYER_ACTION_BASELINE_PREPARED = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+PLAYER_ACTION_DURABLE_COMMIT_STAGED = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
+PLAYER_ACTION_DURABILITY_GATE_ARMED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED "
+PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+WORLD_COMMIT_DURABLE_ACCEPTED = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
+WORLD_DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
@@ -60,10 +68,20 @@ def _one_player_identity(output, marker, label):
     return int(match.group(1)), match.group(2).lower(), match.group(3)
 
 
-def verify_online_authenticated_player_session(runtime_output, client_report, *, player_action=False):
-    expected_profile = "OnlineGlassBreak" if player_action else "OnlineTransportOnly"
+def verify_online_authenticated_player_session(
+    runtime_output, client_report, *, player_action=False, durable_player_action=False
+):
+    if durable_player_action and not player_action:
+        raise RuntimeError("durable online-player-action verification requires a client action")
+    expected_profile = (
+        "OnlineDurableGlassBreak"
+        if durable_player_action
+        else "OnlineGlassBreak" if player_action else "OnlineTransportOnly"
+    )
     expected_runtime_profile = (
-        "online-authenticated-one-glass-break-with-rust-receipt"
+        "online-authenticated-durable-one-glass-break-with-rust-receipt"
+        if durable_player_action
+        else "online-authenticated-one-glass-break-with-rust-receipt"
         if player_action
         else "online-authenticated-transport-only"
     )
@@ -177,26 +195,37 @@ def verify_online_authenticated_player_session(runtime_output, client_report, *,
     }
 
 
-def verify_online_authenticated_player_action(runtime_output, client_report, auth_evidence):
-    snapshots = [
-        line for line in runtime_output.splitlines()
-        if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
+def _marker_payloads(runtime_output, marker):
+    return [
+        line.split(marker, 1)[1]
+        for line in runtime_output.splitlines()
+        if marker in line
     ]
-    commits = [
-        line for line in runtime_output.splitlines()
-        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+
+
+def _marker_lines(runtime_output, marker):
+    return [
+        line[line.index(marker):]
+        for line in runtime_output.splitlines()
+        if marker in line
     ]
-    world_changes = [
-        line for line in runtime_output.splitlines()
-        if line.startswith(PLAYER_ACTION_WORLD_CHANGE)
-    ]
+
+
+def verify_online_authenticated_player_action(
+    runtime_output, client_report, auth_evidence, *, durable=False
+):
+    snapshots = _marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)
+    commits = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+    )
+    world_changes = _marker_lines(runtime_output, PLAYER_ACTION_WORLD_CHANGE)
     receipts = [
         line for line in runtime_output.splitlines()
-        if line == PLAYER_ACTION_RECEIPTS_ACCEPTED
+        if PLAYER_ACTION_RECEIPTS_ACCEPTED in line
     ]
     summaries = [
         line for line in runtime_output.splitlines()
-        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
+        if "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY " in line
     ]
     if not (
         len(snapshots) == len(commits) == len(world_changes) == len(receipts) == len(summaries) == 1
@@ -243,7 +272,7 @@ def verify_online_authenticated_player_action(runtime_output, client_report, aut
     summary = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=(\d+) start_packets=1 stop_packets=1 "
         r"world_change=true action_transaction_committed=true",
-        summaries[0],
+        summaries[0][summaries[0].index("RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "):],
     )
     matches = (
         snapshot.group(1) == committed.group(1) == world_id
@@ -273,6 +302,178 @@ def verify_online_authenticated_player_action(runtime_output, client_report, aut
         raise RuntimeError(
             "online Prism identity, Rust snapshot/receipt, exact Java world projection, or real-client action diverged"
         )
+
+    durable_evidence = None
+    if durable:
+        capability = _marker_payloads(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY)
+        baselines = _marker_payloads(runtime_output, PLAYER_ACTION_BASELINE_PREPARED)
+        intents = _marker_payloads(runtime_output, PLAYER_ACTION_DURABLE_INTENT)
+        armed = _marker_payloads(runtime_output, PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        staged = _marker_payloads(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        accepted = _marker_payloads(runtime_output, WORLD_COMMIT_DURABLE_ACCEPTED)
+        durable_receipts = _marker_payloads(runtime_output, WORLD_DURABLE_RECEIPT)
+        releases = _marker_payloads(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        if (
+            len(capability) != 1
+            or capability[0].strip() != "java_policy_enabled=true recovery_only=false"
+        ):
+            raise RuntimeError(
+                "online durable action did not explicitly enable the durable player-action commit policy"
+            )
+        baseline = re.fullmatch(
+            r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:glass state_id=(\d+) "
+            r"region_file_force=true region_directory_force=true region_readback=true "
+            r"pre_mutation=true exact_player=true player_uuid=([0-9a-f-]{36})",
+            baselines[0].strip(),
+        ) if len(baselines) == 1 else None
+        if baseline is None:
+            raise RuntimeError(
+                "online durable action requires one exact-player Glass baseline forced and read back before mutation"
+            )
+        if not (
+            len(intents)
+            == len(armed)
+            == len(staged)
+            == len(accepted)
+            == len(durable_receipts)
+            == len(releases)
+            == 1
+        ):
+            raise RuntimeError(
+                "online durable action must persist one intent, stage one commit, accept one durable receipt, "
+                "and release exactly one armed packet gate"
+            )
+        intent = re.fullmatch(
+            r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
+            r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
+            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+            r"revision_authority=rust participant_readback=true file_force=true directory_force=true "
+            r"chunk_save_held_until_ack=true before_vanilla_write=true digest=([0-9a-f]{64})",
+            intents[0].strip(),
+        )
+        staged_record = re.fullmatch(
+            r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
+            r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
+            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+            r"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
+            r"durable=false digest=([0-9a-f]{64})",
+            staged[0].strip(),
+        )
+        durable_acceptance = re.fullmatch(
+            r"sequence=(\d+) revision=(\d+) durable_revision=(\d+)", accepted[0].strip()
+        )
+        armed_gate = re.fullmatch(
+            r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+            r"position=(-?\d+),(-?\d+),(-?\d+)",
+            armed[0].strip(),
+        )
+        durable_receipt = re.fullmatch(
+            r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) "
+            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"after=minecraft:air after_state_id=0 flush=true "
+            r"participant_readback=true participant_pending_wal=true participant_file_force=true "
+            r"participant_directory_force=true region_file_force=true region_directory_force=true "
+            r"flush_participant_file_force=true flush_participant_directory_force=true "
+            r"flush_region_file_force=true flush_region_directory_force=true chunk_clean_at_region_save=true "
+            r"digest=([0-9a-f]{64}) durable=true",
+            durable_receipts[0].strip(),
+        )
+        gate_release = re.fullmatch(
+            r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+            r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
+            releases[0].strip(),
+        )
+        if any(
+            item is None
+            for item in (
+                intent,
+                staged_record,
+                durable_acceptance,
+                armed_gate,
+                durable_receipt,
+                gate_release,
+            )
+        ):
+            raise RuntimeError("online durable action contains a malformed WAL, receipt, region, or gate record")
+        expected_position = tuple(map(int, position))
+        records_match = (
+            intent.groups()[:8] == staged_record.groups()[:8]
+            and intent.group(9) == staged_record.group(9) == receipt.group(6)
+            and intent.group(10) == staged_record.group(10)
+            and int(intent.group(1)) == int(snapshot.group(4))
+            and int(intent.group(3)) == int(committed.group(3))
+            and intent.group(4) == committed.group(4) == receipt.group(2)
+            and intent.group(5) == snapshot.group(3)
+            and tuple(map(int, intent.groups()[5:8])) == expected_position
+            and tuple(map(int, baseline.groups()[:3])) == expected_position
+            and int(baseline.group(4)) == int(intent.group(9))
+            and hashlib.sha256(baseline.group(5).lower().encode("ascii")).hexdigest()
+            == authenticated_identity["uuidSha256"]
+            and intent.group(1) == armed_gate.group(1)
+            and intent.group(3) == armed_gate.group(2)
+            and int(armed_gate.group(3)) == int(authenticated_identity["generation"])
+            and tuple(map(int, armed_gate.groups()[3:6])) == expected_position
+            and staged_record.group(10) == durable_receipt.group(7)
+            and staged_record.group(10) == intent.group(10)
+            and durable_receipt.group(1) == world_id
+            and int(durable_receipt.group(2)) == int(intent.group(1))
+            and int(durable_receipt.group(3)) == int(intent.group(2))
+            and int(durable_acceptance.group(1)) == int(intent.group(1))
+            and int(durable_acceptance.group(2)) == int(intent.group(2))
+            and int(durable_acceptance.group(3)) == int(intent.group(2))
+            and tuple(map(int, durable_receipt.groups()[3:6])) == expected_position
+            and int(gate_release.group(1)) == int(intent.group(1))
+            and int(gate_release.group(2)) == int(intent.group(3))
+            and int(gate_release.group(3)) == int(authenticated_identity["generation"])
+            and tuple(map(int, gate_release.groups()[3:6])) == expected_position
+        )
+        if not records_match:
+            raise RuntimeError("durable receipt/gate identities do not match the authenticated player action")
+        intent_index = runtime_output.index(PLAYER_ACTION_DURABLE_INTENT)
+        armed_index = runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        action_index = runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        staged_index = runtime_output.index(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        accepted_index = runtime_output.index(WORLD_COMMIT_DURABLE_ACCEPTED)
+        receipt_index = runtime_output.index(WORLD_DURABLE_RECEIPT)
+        release_index = runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        if not (
+            runtime_output.index(PLAYER_ACTION_BASELINE_PREPARED)
+            < runtime_output.index(PLAYER_ACTION_DURABLE_INTENT)
+            and
+            intent_index
+            < armed_index
+            < action_index
+            < staged_index
+            < accepted_index
+            < receipt_index
+            < release_index
+        ):
+            raise RuntimeError(
+                "durable intent, action, staged commit, world readback, receipt, and FIFO packet release are out of order"
+            )
+        durable_evidence = {
+            "initialBaselineForcedAndReadBack": True,
+            "durableReceipt": True,
+            "durableRevision": int(durable_acceptance.group(3)),
+            "regionAndParticipantReadback": True,
+            "clientPacketsReleasedAfterDurableReceipt": True,
+            "intentBeforeVanillaMutation": True,
+        }
+    elif any(
+        marker in runtime_output
+        for marker in (
+            PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+            PLAYER_ACTION_DURABLE_INTENT,
+            PLAYER_ACTION_DURABILITY_GATE_ARMED,
+            PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+            WORLD_COMMIT_DURABLE_ACCEPTED,
+            WORLD_DURABLE_RECEIPT,
+            PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+        )
+    ):
+        raise RuntimeError("non-durable online player-action profile emitted durable-commit evidence")
     return {
         "result": "PASS",
         "worldId": world_id,
@@ -287,7 +488,8 @@ def verify_online_authenticated_player_action(runtime_output, client_report, aut
         "receiptAcceptedCount": 1,
         "javaProjectionOnServerThread": True,
         "licensedClientActionPerformed": True,
-        "durableReceipt": False,
+        "durableReceipt": durable,
+        "durableCommit": durable_evidence,
     }
 
 
@@ -300,8 +502,10 @@ def run_online_real_client_probe(
     temp_directory,
     report_path,
     runtime_log,
+    runtime_process,
     *,
     perform_player_action=False,
+    durable_player_action=False,
 ):
     helper_path = REPOSITORY / "scripts" / "m2-real-client-smoke.py"
     spec = importlib.util.spec_from_file_location("m2_real_client_smoke", helper_path)
@@ -363,13 +567,13 @@ def run_online_real_client_probe(
                 "1.0",
                 "--wait-for-runtime-log-after-action",
                 str(runtime_log),
-                # The final accepted receipt is emitted only after the online client closes.
-                # Capture after Java projects the change, then close the client before validating it.
-                online_player_action_capture_marker(),
+                # Durable mode must keep the authenticated client connected until Rust releases
+                # its packet gate after the exact disk receipt has been forced and accepted.
+                online_player_action_capture_marker(durable=durable_player_action),
             )
         )
     try:
-        helper.main()
+        helper.main(runtime_process=runtime_process)
     finally:
         sys.argv = previous_argv
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -383,9 +587,9 @@ def run_online_real_client_probe(
     return report
 
 
-def online_player_action_capture_marker():
-    """Return the live projection marker; final receipt acceptance needs client teardown."""
-    return PLAYER_ACTION_WORLD_CHANGE
+def online_player_action_capture_marker(*, durable=False):
+    """Keep a durable real client connected until its exact receipt releases queued packets."""
+    return PLAYER_ACTION_DURABILITY_GATE_RELEASED if durable else PLAYER_ACTION_WORLD_CHANGE
 
 
 def sha256(path):
@@ -1677,6 +1881,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--online-auth-durable-player-action",
+        action="store_true",
+        help=(
+            "authenticate the marked Prism client through Valence Online, break one fixture Glass block, "
+            "and require the exact Rust durable receipt before releasing action packets"
+        ),
+    )
+    parser.add_argument(
         "--prism-root",
         type=Path,
         default=Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
@@ -1724,6 +1936,7 @@ def main():
             args.player_inventory_callback_post_ack_replay_fault,
             args.online_auth_real_client,
             args.online_auth_player_action,
+            args.online_auth_durable_player_action,
         )
     )
     if selected_profiles > 1:
@@ -1735,13 +1948,18 @@ def main():
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
         or args.online_auth_player_action
+        or args.online_auth_durable_player_action
     )
     inventory_callback_profile = args.player_inventory_callback_and_reload
     reconnect_profile = args.player_action_reconnect_and_reload
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
     post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
-    online_auth_profile = args.online_auth_real_client or args.online_auth_player_action
+    online_auth_profile = (
+        args.online_auth_real_client
+        or args.online_auth_player_action
+        or args.online_auth_durable_player_action
+    )
 
     if os.name != "posix":
         raise SystemExit("the installed M3 runtime smoke currently requires Linux")
@@ -1862,7 +2080,9 @@ def main():
                 [
                     runtime,
                     (
-                        "--m3-player-action-online-smoke"
+                        "--m3-player-action-online-durable-smoke"
+                        if args.online_auth_durable_player_action
+                        else "--m3-player-action-online-smoke"
                         if args.online_auth_player_action
                         else "--m3-player-session-online"
                         if args.online_auth_real_client
@@ -1905,7 +2125,12 @@ def main():
                     temporary_root,
                     client_report_path,
                     runtime_log,
-                    perform_player_action=args.online_auth_player_action,
+                    process,
+                    perform_player_action=(
+                        args.online_auth_player_action
+                        or args.online_auth_durable_player_action
+                    ),
+                    durable_player_action=args.online_auth_durable_player_action,
                 )
             status = process.wait(timeout=300)
             if not terminate_profile_runtime_group(process):
@@ -1918,18 +2143,60 @@ def main():
                 )
             output = runtime_log.read_text(encoding="utf-8", errors="replace")
             auth_evidence = verify_online_authenticated_player_session(
-                output, client_report, player_action=args.online_auth_player_action
+                output,
+                client_report,
+                player_action=(
+                    args.online_auth_player_action
+                    or args.online_auth_durable_player_action
+                ),
+                durable_player_action=args.online_auth_durable_player_action,
             )
             action_evidence = (
-                verify_online_authenticated_player_action(output, client_report, auth_evidence)
-                if args.online_auth_player_action
+                verify_online_authenticated_player_action(
+                    output,
+                    client_report,
+                    auth_evidence,
+                    durable=args.online_auth_durable_player_action,
+                )
+                if args.online_auth_player_action or args.online_auth_durable_player_action
                 else None
             )
             world_id, level = installed_world_identity(output, "online-authenticated")
+            if args.online_auth_durable_player_action:
+                scope = (
+                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
+                    "then used the real Minecraft window to break the fixture Glass block. The selected "
+                    "licensed UUID matched Rust authentication, the Rust block receipt, and the exact Java "
+                    "player/world projection; Rust persisted the pre-mutation intent, forced and read back "
+                    "the exact participant and region state, then released the packet gate only after a "
+                    "matching durable receipt. The client screenshot verdict remains REQUIRED. This bounded "
+                    "run does not prove same-world restart/reload, arbitrary Mod/Create compatibility, or M3 Exit."
+                )
+            elif args.online_auth_player_action:
+                scope = (
+                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
+                    "then used the real Minecraft window to break the fixture Glass block. The selected "
+                    "licensed UUID matched Rust authentication, the Rust block receipt, and the exact Java "
+                    "player/world projection; the Rust listener was loopback-only and Java remained the "
+                    "sole physical world writer. The automated screenshot verdict remains REQUIRED. This "
+                    "bounded run does not prove same-world restart/reload for the online identity, general "
+                    "Hybrid, arbitrary Mod/Create compatibility, or M3 Exit."
+                )
+            else:
+                scope = (
+                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online on a "
+                    "loopback-only M3 Rust transport; the exact authenticated UUID/username was admitted as "
+                    "the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session "
+                    "sides closed cleanly. The client screenshot was captured, but rendered-world acceptance "
+                    "remains pending manual visual review. This proves one online-authenticated transport/session "
+                    "path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
+                )
             report = {
                 "schema": 1,
                 "runtimeCommand": (
-                    "--m3-player-action-online-smoke"
+                    "--m3-player-action-online-durable-smoke"
+                    if args.online_auth_durable_player_action
+                    else "--m3-player-action-online-smoke"
                     if args.online_auth_player_action
                     else "--m3-player-session-online"
                 ),
@@ -1966,26 +2233,14 @@ def main():
                     "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                     "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 },
-                "scope": (
-                    (
-                        "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
-                        "then used the real Minecraft window to break the fixture Glass block. The selected "
-                        "licensed UUID matched Rust authentication, the Rust block receipt, and the exact Java "
-                        "player/world projection; the Rust listener was loopback-only and Java remained the "
-                        "sole physical world writer. The automated screenshot verdict remains REQUIRED. This "
-                        "bounded run does not prove same-world restart/reload for the online identity, general "
-                        "Hybrid, arbitrary Mod/Create compatibility, or M3 Exit."
-                    )
-                    if args.online_auth_player_action
-                    else (
-                        "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online on a loopback-only M3 Rust transport; the exact authenticated UUID/username was admitted as the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session sides closed cleanly. The client screenshot was captured, but rendered-world acceptance remains pending manual visual review. This proves one online-authenticated transport/session path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
-                    )
-                ),
+                "scope": scope,
             }
             report_path = evidence / "result.json"
             report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             result_marker = (
-                "M3_ONLINE_AUTHENTICATED_PLAYER_ACTION_OK"
+                "M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_OK"
+                if args.online_auth_durable_player_action
+                else "M3_ONLINE_AUTHENTICATED_PLAYER_ACTION_OK"
                 if args.online_auth_player_action
                 else "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK"
             )

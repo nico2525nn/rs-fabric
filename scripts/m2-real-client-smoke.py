@@ -246,7 +246,7 @@ def wait_for_connection_log(log_path, host, port, timeout, checkpoint):
     )
 
 
-def wait_for_runtime_log_marker(log_path, marker, timeout):
+def wait_for_runtime_log_marker(log_path, marker, timeout, runtime_process=None):
     if not marker or "\n" in marker:
         raise ValueError("runtime log marker must be a non-empty single-line prefix")
     deadline = time.monotonic() + timeout
@@ -261,6 +261,12 @@ def wait_for_runtime_log_marker(log_path, marker, timeout):
             lines = []
         if any(line.startswith(marker) for line in lines):
             return marker
+        if runtime_process is not None:
+            exit_code = runtime_process.poll()
+            if exit_code is not None:
+                raise RuntimeError(
+                    f"the M3 runtime exited with {exit_code} before emitting {marker!r}; runtime log={log_path}"
+                )
         time.sleep(0.05)
     raise TimeoutError(
         f"the M3 runtime did not emit {marker!r} within {timeout}s; runtime log={log_path}"
@@ -306,7 +312,7 @@ def break_target_block_with_minecraft_window(display, window, hold_seconds):
     }
 
 
-def main():
+def main(runtime_process=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
@@ -490,7 +496,7 @@ def main():
         if args.wait_for_runtime_log_marker is not None:
             runtime_log_path, runtime_marker = args.wait_for_runtime_log_marker
             wait_for_runtime_log_marker(
-                Path(runtime_log_path), runtime_marker, args.timeout
+                Path(runtime_log_path), runtime_marker, args.timeout, runtime_process
             )
         # Valence does not send the Java server's Advancements packet. Wait for
         # chunk rendering, then retain a screenshot for an explicit visual check.
@@ -501,7 +507,9 @@ def main():
                 display, _window, args.break_hold_seconds
             )
             runtime_log_path, runtime_marker = args.wait_for_runtime_log_after_action
-            wait_for_runtime_log_marker(Path(runtime_log_path), runtime_marker, args.timeout)
+            wait_for_runtime_log_marker(
+                Path(runtime_log_path), runtime_marker, args.timeout, runtime_process
+            )
         client_helpers.capture_gui_screenshot(
             display, args.screenshot_tool, screenshot_path
         )

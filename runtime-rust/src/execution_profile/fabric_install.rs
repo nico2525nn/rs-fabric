@@ -26,10 +26,11 @@ const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
 // These hashes bind the M3 pre-bind properties override, player-session bridge, Java authorization
-// bridge, inventory callback thread boundary, and callback-failure latch to the reviewed runtime
-// implementation. Update them only with a reviewed frontend/bridge build.
+// bridge, inventory callback thread boundary, callback-failure latch, and installed-session world
+// readiness identity to the reviewed runtime implementation. Update them only with a reviewed
+// frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb";
+    "ef6a3f14e24aba44613d74771a2eed1f4e7537f1934146e8ce7767d690d88aea";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;

@@ -75,6 +75,21 @@ class RealClientIsolationTest(unittest.TestCase):
                     log_path, "RS_FABRIC_M3_RUST_PLAYER_CLOSED", 0.01
                 )
 
+    def test_external_runtime_marker_wait_fails_immediately_when_watched_runtime_exits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "runtime.log"
+            runtime_process = mock.Mock()
+            runtime_process.poll.return_value = 1
+
+            with self.assertRaisesRegex(RuntimeError, "runtime exited with 1 before emitting"):
+                client.wait_for_runtime_log_marker(
+                    log_path,
+                    "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE",
+                    10,
+                    runtime_process,
+                )
+            runtime_process.poll.assert_called_once_with()
+
     def test_external_runtime_marker_rejects_ambiguous_prefixes(self):
         with tempfile.TemporaryDirectory() as directory:
             log_path = Path(directory) / "runtime.log"

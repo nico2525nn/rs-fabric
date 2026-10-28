@@ -2202,6 +2202,73 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && !rustWorldAuthorityAvailable(server);
     }
 
+    /** Forces the initial live-player Glass fixture before its first durable Rust-owned action. */
+    static void persistInitialPlayerActionBaselineForTest(
+            MinecraftServer server, ServerWorld world, BlockPos position, ServerPlayerEntity player) {
+        requireServerThread(server, "persist an initial M3 player-action baseline");
+        M3WorldCommitPersistentState participant = state(server);
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
+                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || M3WorldTimeSaveFence.pendingSequence(server) != 0
+                || M3WorldTimeSaveFence.isQuarantined(server)
+                || world == null
+                || world != server.getOverworld()
+                || position == null
+                || player == null
+                || !server.isOnThread()
+                || player.getWorld() != world
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || participant.committedSnapshot() != null
+                || participant.pendingSnapshot() != null
+                || !participant.failedRegionWriteReceipt.isEmpty()
+                || !participant.encodedWorldAuthorityCheckpoint.isEmpty()
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)
+                || !world.getBlockState(position).isOf(Blocks.GLASS)) {
+            throw new IllegalStateException(
+                    "M3 initial player-action baseline is not the exact live Glass target of a fresh durable session");
+        }
+        Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        BlockState glass = Blocks.GLASS.getDefaultState();
+        if (!chunkBlockMatches(chunk, position, "minecraft:glass", Block.STATE_IDS.getRawId(glass))) {
+            throw new IllegalStateException("M3 initial player-action baseline chunk differs from its Glass target");
+        }
+        M3DeferredChunkUnloadStorage storage =
+                (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
+        chunk.setNeedsSaving(true);
+        if (!storage.rsfabric$saveChunkSynchronously(chunk) || chunk.needsSaving()) {
+            throw new IllegalStateException("M3 initial player-action Glass baseline was not saved cleanly");
+        }
+        try {
+            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+            verifyRegionChunkState(
+                    server,
+                    world,
+                    chunk,
+                    position,
+                    "minecraft:glass",
+                    Block.STATE_IDS.getRawId(glass),
+                    "initial-player-action-baseline");
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "M3 initial player-action Glass baseline was not forced and read back", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED position=%d,%d,%d "
+                        + "block=minecraft:glass state_id=%d region_file_force=true "
+                        + "region_directory_force=true region_readback=true pre_mutation=true "
+                        + "exact_player=true player_uuid=%s%n",
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                Block.STATE_IDS.getRawId(glass),
+                player.getUuid());
+    }
+
     /** Saves an exact new Glass before-state for the post-recovery Java-owned player-action probe. */
     static void persistJavaOwnedNextActionBaselineForTest(
             MinecraftServer server, ServerWorld world, BlockPos position) {
