@@ -1,0 +1,104 @@
+{
+  "format": "rsfabric-pr-merge-cleanup/v1",
+  "captured_at_utc": "2026-10-28T07:33:56Z",
+  "repository": "nico2525nn/rs-fabric",
+  "repository_private": true,
+  "pull_request": {
+    "number": 226,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/226",
+    "title": "docs: align compatibility ledger with PR 224",
+    "state": "MERGED",
+    "merged_at": "2026-10-28T07:27:11Z",
+    "base_ref": "main",
+    "base_commit": "4de051b7761d83b89e96540283f1b40dec0cce4d",
+    "head_ref": "goal/m3-compatibility-ledger",
+    "reviewed_head": "02eeef8aac04d1db267a2297082f909804d4a3c8",
+    "reviewed_tree": "af6791a630b90532afc80c4aab15a263e18945d5"
+  },
+  "merge": {
+    "commit": "2b9e3b1c61ce226053813c858a05fb57c4ca60bd",
+    "tree": "af6791a630b90532afc80c4aab15a263e18945d5",
+    "parent": "4de051b7761d83b89e96540283f1b40dec0cce4d",
+    "method": "squash",
+    "tree_matches_reviewed_head": true,
+    "github_actions_runs": 0,
+    "github_check_contexts": 0,
+    "github_submitted_reviews": 0
+  },
+  "reviews": {
+    "independent_strict_review_1": {
+      "reviewer_context": "m3_pr191_strict_review",
+      "head": "02eeef8aac04d1db267a2297082f909804d4a3c8",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "independent_strict_review_2": {
+      "reviewer_context": "pr193_strict_review",
+      "head": "02eeef8aac04d1db267a2297082f909804d4a3c8",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "root_strict_review": {
+      "head": "02eeef8aac04d1db267a2297082f909804d4a3c8",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    }
+  },
+  "verification": {
+    "changed_files": [
+      "docs/goal/COMPATIBILITY.md",
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-pr225-merge-cleanup-2026-10-28.json"
+    ],
+    "scope": "Documentation, compatibility ledger, status, verification, and evidence only; no product source or plan changed.",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan_sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+    "product_build_test_integration_runtime": "Not rerun because the PR changes documentation and evidence only. The referenced PR #224 exact-source verification and exact-merge-tree Minecraft integration remain recorded in docs/goal/evidence/m3-pr224-merge-cleanup-2026-10-28.json.",
+    "documentation_validation": [
+      "PR #226 exact candidate passed git diff --check, evidence JSON parsing, changed local-link validation, and the active stale-claim search.",
+      "Final PR #226 reviewed head, merge tree, and first parent were compared locally and against GitHub metadata.",
+      "Two independent strict review outputs and the root strict review all report zero actionable findings at the exact final head."
+    ],
+    "actions": "No GitHub Actions workflows or check runs were used for PR #226."
+  },
+  "cleanup": {
+    "removed_worktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-compatibility-ledger",
+      "branch": "goal/m3-compatibility-ledger",
+      "local_branch_deleted": true,
+      "remote_branch_deleted": true,
+      "absent_from_current_registered_worktrees": true
+    },
+    "post_merge_workspace_audit": {
+      "captured_at_utc": "2026-10-28T07:32:52Z",
+      "registered_worktree_count": 14,
+      "generated_target_build_gradle_python_node_cache_dirs_in_registered_worktrees": 0,
+      "stale_worktree_metadata_candidates": 0,
+      "separate_docs_closeout_worktree": "/home/nico/dev/rs-fabric-m3-authority-compatibility-ledger",
+      "unrelated_phase8_poc_and_pumpkin_worktrees_preserved": true
+    },
+    "root_workspace": {
+      "local_main": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "origin_main": "2b9e3b1c61ce226053813c858a05fb57c4ca60bd",
+      "root_main_modified": false,
+      "user_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "user_plan_sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+      "user_plan_files_preserved": true
+    },
+    "storage": {
+      "device": "/dev/nvme0n1p2",
+      "available_bytes_at_audit": 25335726080,
+      "external_disk_used": false,
+      "large_tmp_artifacts_created": false,
+      "evidence_and_build_cache_root": "/home/nico/dev/rs-fabric-cache"
+    }
+  },
+  "remaining_scope": [
+    "PR #226 corrects one bounded opt-in Hybrid packet-ordering compatibility claim; it does not complete the M3 authority contract.",
+    "Java remains the physical Minecraft world and player-file writer in the demonstrated profile; ordinary Hybrid remains disabled.",
+    "B-M3 and M4-M12 remain open; proceed in PLAN2.md dependency order."
+  ]
+}

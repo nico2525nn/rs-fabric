@@ -1,9 +1,9 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-28T07:25:15Z (UTC; PR #225 is merged. Private Draft PR #226 on `goal/m3-compatibility-ledger` corrects the stale Hybrid compatibility claim and records #225's merge/cleanup. Independent review of prior head `f4d9e38ebacbb758ba597b6e239853220e93f20b` found a stale next action; this refresh marks the correction complete, and the updated head awaits fresh review. B-M3 and M4–M12 remain open.)
-Latest merged main change: private documentation PR [#225](https://github.com/nico2525nn/rs-fabric/pull/225), “docs: record PR 224 merge and cleanup,” merged at `2026-10-28T07:16:18Z` as `4de051b7761d83b89e96540283f1b40dec0cce4d`.
-PR #225's final reviewed head is `f3015a185b1c4e86a8413cb7a220a0b3e493f004` / tree `3afbf88061e0e1ed854fba9b2e904dac3284a1c7`, based on `b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4`; its squash merge has the same tree and that base as parent. Two independent exact-head reviews and the root strict review found zero actionable findings (9/10 each). It changes goal evidence/status only. No Actions/checks ran. See [merge and cleanup evidence](evidence/m3-pr225-merge-cleanup-2026-10-28.json).
-The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 24 commits behind `origin/main` at `4de051b7761d83b89e96540283f1b40dec0cce4d`; it was not used for changes. User-owned root `PLAN2.md` and `plan.md` remain untouched. Build caches and test evidence use internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` artifacts were used.
+Snapshot recorded: 2026-10-28T07:33:56Z (UTC; private documentation PR #226 merged at 07:27:11Z. The dedicated `goal/m3-pr226-merge-ledger` branch records #226's review, merge, and cleanup. PR #226's exact reviewed head passed two independent reviews and the root strict review with zero actionable findings. This snapshot keeps the merged compatibility evidence and the remaining M3–M12 work distinct.)
+Latest merged main change: private documentation PR [#226](https://github.com/nico2525nn/rs-fabric/pull/226), “docs: align compatibility ledger with PR 224,” merged at `2026-10-28T07:27:11Z` as `2b9e3b1c61ce226053813c858a05fb57c4ca60bd`.
+PR #226's final reviewed head is `02eeef8aac04d1db267a2297082f909804d4a3c8` / tree `af6791a630b90532afc80c4aab15a263e18945d5`, based on `4de051b7761d83b89e96540283f1b40dec0cce4d`; its squash merge has the same tree and that base as parent. Two independent exact-head reviews and the root strict review found zero actionable findings (9/10 each). It changes goal evidence/status only. No Actions/checks ran. See [merge and cleanup evidence](evidence/m3-pr226-merge-cleanup-2026-10-28.json).
+The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 25 commits behind `origin/main` at `2b9e3b1c61ce226053813c858a05fb57c4ca60bd`; it was not used for changes. User-owned root `PLAN2.md` and `plan.md` remain untouched (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70` and `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`). Build caches and test evidence use internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` artifacts were used.
 Current milestone: M3; B-M3 remains open.
 Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791ae901051b9bee379`; PR #216 and PR #214 are earlier M3 checkpoints.
 
@@ -54,8 +54,8 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## In progress
 
-- Private PR #225 and its dedicated branch/worktree are retired after merge. Private Draft PR #226 updates the active `COMPATIBILITY.md` Hybrid row to PR #224's bounded packet-order evidence and records PR #225's merge/cleanup. Reviews of prior head `f4d9e38ebacbb758ba597b6e239853220e93f20b` found a stale status snapshot/next action and a future PR reference in the captured cleanup record; the evidence snapshot wording is now time-accurate, and this refresh marks the status correction complete. The updated head needs fresh exact-head reviews before merge. It does not expand compatibility claims.
-- B-M3 remains critical and open. After this ledger correction, continue M3 Exit work in PLAN2.md dependency order: prove production Rust physical writes, supported authentication and Mod/Create behavior, the remaining world/player/session ownership and failure-recovery matrix, and ordinary Hybrid behavior.
+- Private PR #226 and its original `goal/m3-compatibility-ledger` branch/worktree are retired after merge. It aligns the active `COMPATIBILITY.md` Hybrid row with PR #224's bounded packet-order evidence. The separate Single World Authority row already accurately describes the bounded coordinator and remains unchanged. Dedicated branch `goal/m3-pr226-merge-ledger` records #226's exact review, merge, and cleanup evidence and refreshes this status snapshot; it changes no product or architecture source.
+- B-M3 remains critical and open. After this documentation closeout, continue M3 Exit work in PLAN2.md dependency order: define and prove the production Rust mutation/commit boundary, then complete the remaining world/player/session ownership, compatibility, durability, and failure-recovery matrix. Keep unsupported behavior Java-owned and ordinary Hybrid disabled.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
 ## Blockers / risks
@@ -71,9 +71,9 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Obtain two independent exact-head reviews and the root strict review of the refreshed PR #226 head; fix every actionable finding and repeat review on the resulting head.
-2. Merge PR #226 only after the final reviewed head has zero actionable findings, then record its merge identity and retire the dedicated worktree/branch.
-3. Continue M3 Exit and M4–M12 in PLAN2.md dependency order; keep the Goal active until all same-RC acceptance conditions are proven.
+1. Finish the current ledger follow-up's exact-head review and merge gate, then retire its dedicated worktree and branch.
+2. Define and implement a bounded M3 production Rust mutation/commit path reachable from the callback boundary, with exact identity, stale/duplicate rejection, guarded Java projection, and durable revision receipt.
+3. Complete the M3 Exit proof before proceeding through M4–M12 in PLAN2.md dependency order; keep the Goal active until all same-RC acceptance conditions are proven.
 
 ## Recovery notes
 
@@ -354,7 +354,7 @@ PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
 ## Next executable actions
 
-1. Continue from PR #111's exact-world owner-map, PR #114/#116's opt-in player-action permit/observation foundations, PR #118/#123's exact-chunk guards, and PR #125/#127/#129's Java journal, physical-flush and bounded recovery fixtures. Define and prove a bounded production Rust mutation/commit path plus a callback-reachable authoritative state boundary; admit a Rust-owned domain only when the exact transaction is ready and the pinned Java body can be safely suppressed. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown or unsupported ownership.
+1. After this ledger follow-up merges, continue from PR #111's exact-world owner-map, PR #114/#116's opt-in player-action permit/observation foundations, PR #118/#123's exact-chunk guards, and PR #125/#127/#129's Java journal, physical-flush and bounded recovery fixtures. Define and prove a bounded production Rust mutation/commit path plus a callback-reachable authoritative state boundary; admit a Rust-owned domain only when the exact transaction is ready and the pinned Java body can be safely suppressed. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown or unsupported ownership.
 2. Generalize the bounded Java persistence-participant fixture from PR #129 into the production authority path. Prove a Rust-owned mutation, revision/flush boundary and single-writer behavior, then complete the M3 save/reload and failure-injection matrix, including physical storage failure and unload/replay. The fixture remains Java-written and opt-in; neither worker-join nor force-failure injection proves production Rust ownership or machine power-loss recovery. Do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
 3. Continue every remaining M0–M12 acceptance condition in `PLAN2.md` dependency order. Keep ordinary Hybrid disabled until its conservative selector and sole-authority evidence are complete, and keep this Goal active through same-RC M12 acceptance.
 
