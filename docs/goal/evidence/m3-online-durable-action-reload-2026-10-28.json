@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-28T14:19:58Z",
+  "purpose": "M3 online-authenticated durable player action followed by exact same-world saved-state reload",
+  "source": {
+    "branch": "goal/m3-online-durable-reload",
+    "baseCommit": "eed7ab47bd5d63970d23ae94e863dfbf43a68c54",
+    "productCommit": "fbf8ae132078530c257c4bf755118ac550eeaf93",
+    "productTree": "b7e9e1a08074ebf8f9d2b7223e925b82261130e1",
+    "privatePullRequest": 236,
+    "pullRequestState": "draft",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "independentReview": {
+    "exactHead": "fbf8ae132078530c257c4bf755118ac550eeaf93",
+    "status": "pending",
+    "mergeAuthorized": false
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "gradleHostJava": "OpenJDK 25.0.4.1",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload",
+    "tmpRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp",
+    "hostedActionsUsed": false
+  },
+  "localVerification": {
+    "rustDefault": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target cargo test --locked -p rs-fabric-runtime",
+      "result": "PASS: 314 library tests, 16 binary tests, one CLI feature-gate integration test, and one doctest; one pre-existing ignored library test.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/cargo-default.log",
+        "bytes": 45865,
+        "sha256": "30a9ead0a4e7fb03570a9a85f95e46d274a10b43e43544da42b6ee39a2eb8ddc",
+        "capturedAtUtc": "2026-10-28T14:15:53Z"
+      }
+    },
+    "rustJvmCallback": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS: 367 library tests, 33 binary tests, one M3 prebind integration test, and one doctest; one pre-existing ignored library test.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/cargo-jvm-callback.log",
+        "bytes": 43493,
+        "sha256": "ba61e5d82894466462122d1e1f7d91af0e66477d541459a6e7f13e8d9c2b6fed",
+        "capturedAtUtc": "2026-10-28T14:16:03Z"
+      }
+    },
+    "rustRuntimeBuild": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS; runtime binary SHA-256 d41f49520127914ba76185341d4287ddc09928f57a41c3f17798b391c5749d64.",
+      "integrationBuildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/cargo.log",
+        "bytes": 72,
+        "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887",
+        "capturedAtUtc": "2026-10-28T14:17:31Z"
+      }
+    },
+    "gradleTests": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test",
+      "result": "PASS: 403 tests across 57 JUnit XML reports; zero failures, errors, or skipped tests.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/gradle-test.log",
+        "bytes": 6195,
+        "sha256": "ffa5b8dca63e30c3db2636bc55e3d42fc9c7553596bac6f27aa8aa032315d079",
+        "capturedAtUtc": "2026-10-28T14:15:40Z"
+      },
+      "junitArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/gradle-junit-report.zip",
+        "bytes": 41732,
+        "sha256": "ea2bfe5e2f2802d8aeb67da26709ef5ef3774936d87471520e423fc8a04f84cf",
+        "capturedAtUtc": "2026-10-28T14:21:57Z"
+      },
+      "junitManifest": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/gradle-junit-manifest.json",
+        "bytes": 11401,
+        "sha256": "93d0523e7bc304ab0d7a7147d1ef238eacb8b05f1755a12c2420fb805521c8a4",
+        "capturedAtUtc": "2026-10-28T14:21:57Z"
+      }
+    },
+    "pythonFullSuite": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "result": "PASS: 325 tests.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/python-suite.log",
+        "bytes": 2809,
+        "sha256": "63aee754c2af10c4bda4daf049d6549028f6aebfb121f65715f830ed671f2f58",
+        "capturedAtUtc": "2026-10-28T14:17:15Z"
+      }
+    },
+    "formatAndWhitespace": {
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git diff --cached --check"
+      ],
+      "result": "PASS: cargo formatting and the post-documentation staged whitespace check are clean.",
+      "cargoFormatLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/format-check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "capturedAtUtc": "2026-10-28T14:26:57Z"
+      },
+      "gitDiffCheckLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/test-logs/git-diff-check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "capturedAtUtc": "2026-10-28T14:28:23Z"
+      }
+    },
+    "fabricArtifactBuild": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "PASS: BUILD SUCCESSFUL in 42 seconds.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/gradle.log",
+        "bytes": 1445,
+        "sha256": "b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7",
+        "capturedAtUtc": "2026-10-28T14:17:31Z"
+      },
+      "artifacts": {
+        "frontendJarSha256": "ef6a3f14e24aba44613d74771a2eed1f4e7537f1934146e8ce7767d690d88aea",
+        "bridgeJarSha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950",
+        "observerAgentJarSha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+        "worldAuthorityNativeAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    }
+  },
+  "minecraftIntegration": {
+    "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --online-auth-durable-player-action-and-reload",
+    "result": "PASS: M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_AND_RELOAD_OK; harness exit 0.",
+    "capturedAtUtc": "2026-10-28T14:19:58Z",
+    "runId": "834e581b222148a38ea74e61d7898aa3",
+    "report": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/result.json",
+      "bytes": 7265,
+      "sha256": "c8cc392e986439d518c9328dd20bda34c522df1ffc08802844b15a0e467fc1ed"
+    },
+    "world": {
+      "id": "21f2dbe7-23af-49b6-8ece-3ad53fa26d5e",
+      "level": "rs-fabric-m3-834e581b222148a38ea74e61d7898aa3",
+      "sameWorldAfterRestart": true
+    },
+    "javaServerPropertiesSha256": "69453c8df0163a854d045ae8ca5b410a82685d73e00e6ee7784ee88ecad4ef0a",
+    "javaServerOnlineMode": false,
+    "rustAuthenticationMode": "Valence Online",
+    "rustListenerLoopbackOnly": true,
+    "licensedProfile": {
+      "uuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+      "usernameSha256": "5529ac288f77b517c16624c9e58662b6c0dc9af4f0433d2f33ce9a966d3679bd",
+      "sameIdentityAfterRestart": true,
+      "rawIdentityStored": false
+    },
+    "durableAction": {
+      "position": [-4, 86, 4],
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "afterBlock": "minecraft:air",
+      "afterStateId": 0,
+      "durableRevision": 1,
+      "initialBaselineForcedAndReadBack": true,
+      "intentForcedBeforeVanillaMutation": true,
+      "regionAndParticipantReadBack": true,
+      "packetGateReleasedAfterDurableReceipt": true,
+      "acceptedReceiptCount": 1,
+      "rustTickGrants": 798,
+      "javaTickAcknowledgements": 798,
+      "runtimeExitCode": 0
+    },
+    "sameWorldReload": {
+      "runtimeCommand": "--m3-player-action-online-smoke-reload",
+      "runtimeProfile": "OnlineVerifySavedAir",
+      "position": [-4, 86, 4],
+      "block": "minecraft:air",
+      "stateId": 0,
+      "loaded": true,
+      "write": false,
+      "viewMatchesSavedState": true,
+      "exactAuthenticatedPlayer": true,
+      "serverSentExactSavedBlockUpdate": true,
+      "sameWorld": true,
+      "sameLicensedIdentity": true,
+      "worldMutationDuringReload": false,
+      "rustTickGrants": 458,
+      "javaTickAcknowledgements": 458,
+      "runtimeExitCode": 0,
+      "clientScreenshotVisualReview": "REQUIRED",
+      "targetBlockVisuallyVerified": false
+    },
+    "artifacts": {
+      "integrationStdout": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/integration-final.stdout.log",
+        "bytes": 254,
+        "sha256": "4d9fe785a80eb635a03b45106782d89e76fa5818b500fa2980c3ea4721e4e89f"
+      },
+      "actionRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/action-runtime.log",
+        "bytes": 41514,
+        "sha256": "88e6a67b10e83ee0733e2aa681aa1a6fa21b9a8432f5050a1ecbd439a9f078fa"
+      },
+      "reloadRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/online-reload-runtime.log",
+        "bytes": 24201,
+        "sha256": "e1ab5a0006268a6c85d0f7bd1e2062942160b82cb6a4d91fd446f0623319165a"
+      },
+      "firstRealClientReportSha256": "8811e5ba243f5faa0ae2885ce84206bf09fd4c1ff515a8afea3686c48a460840",
+      "reloadRealClientReportSha256": "974c2f56e2abbc7c508c842b078a76830b58a0a2a57ffb748443c8c6711b8355",
+      "firstScreenshot": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/m2-real-client-0baaeba607bd.xwd",
+        "bytes": 3689579,
+        "sha256": "69ed306d50e548c33a3928af14d7877fb11265a5513711f88ec973df35532ce9"
+      },
+      "reloadScreenshot": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/evidence/834e581b222148a38ea74e61d7898aa3/m2-real-client-053384bebcb3.xwd",
+        "bytes": 3689579,
+        "sha256": "5669034edbcba0577de1c302a11f33971f43350ae12ed9575279a0dfd0f4baf8"
+      }
+    }
+  },
+  "preliminaryAttempt": {
+    "runId": "90fa566a0eae4410bdde438144bc92ce",
+    "status": "rejected-by-harness-and-excluded-from-pass-count",
+    "failure": "The runtime emitted a position-bearing Rust debug enum name for OnlineVerifySavedAir, while the verifier expected a stable profile label; verify_online_authenticated_player_session rejected the auth marker before writing a result report.",
+    "rootCauseCorrection": "Emit the stable auth profile label OnlineVerifySavedAir and require that exact label in the saved-Air reload verifier.",
+    "runtimeObservedSavedAirMarker": "position=(9, 103, 7), block=minecraft:air, state_id=0, loaded=true, write=false, view_match=true, exact_player=true",
+    "failedHarnessOutput": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/integration.stdout.log",
+      "bytes": 1104,
+      "sha256": "9185de1c3dda8953a32a503c61cafdea11d9ebab0ee2d24bc3fa4a14d059849c"
+    },
+    "runtimeLogHashes": {
+      "actionRuntimeSha256": "c4e3b00118b0c5244f74e796d64ce8a3ab8665bc207125e9de439f674d338de1",
+      "reloadRuntimeSha256": "b142b6e11a9fd403540c7b7e6aa7d1fd4906fe30f3689277edd5275d32433604"
+    },
+    "finalCorrectedRunPassed": true
+  },
+  "scopeLimits": [
+    "This proves one bounded online-authenticated durable action and same-world reload path only.",
+    "The local Java fixture has online-mode=false; Valence Online authenticates the licensed profile on the loopback Rust listener.",
+    "Automated client login/world-load verdict remains REQUIRED/false; the screenshot does not visually verify the target block.",
+    "No general Fabric/Mixin/Create compatibility, injected failure matrix, M3 Exit, M4-M12 acceptance, soak stability, benchmark improvement, or public release is claimed.",
+    "PLAN.md and docs/goal/MASTER_PLAN.md were not changed."
+  ]
+}

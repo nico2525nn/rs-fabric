@@ -1,6 +1,20 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T13:52:18Z
+## Current state — 2026-10-28T14:23:53Z
+
+The long-term Goal remains active through same-release-candidate M12 acceptance. Private product PR [#236](https://github.com/nico2525nn/rs-fabric/pull/236) is Draft, based on `eed7ab47bd5d63970d23ae94e863dfbf43a68c54`; product/test commit `fbf8ae132078530c257c4bf755118ac550eeaf93` / tree `b7e9e1a08074ebf8f9d2b7223e925b82261130e1` is under independent exact-head review. It adds an opt-in online saved-Air reload mode and extends the licensed-client durable action smoke through a same-world process restart. The Rust auth marker uses a stable `OnlineVerifySavedAir` profile label; the reload path requires the same world identity, exact saved position, same licensed profile hashes, loaded Air state 0, `write=false`, and no action/durable-write markers. Java remains the physical Minecraft writer.
+
+On Minecraft 1.20.1 / Fabric Loader 0.19.5, the real Prism client broke Glass state 519 to Air state 0 at `(-4,86,4)`, with durable revision 1 and packet release after the receipt. After a fresh server process reopened the same world, the same licensed profile reconnected and the server read the exact saved Air state without writing it. Rust/Java tick counts matched in both processes: **798/798** and **458/458**; both runtimes exited 0. Local verification passed Rust default (314 library, 16 binary, one integration, one doctest; one existing ignored), Rust `jvm-callback` (367 library, 33 binary, one prebind integration, one doctest; one existing ignored), Gradle/JUnit (403 tests / 57 reports, no failures), all 325 Python tests, formatting, artifact builds, and the real Minecraft action/reload. A preliminary harness attempt was rejected because the runtime emitted a position-bearing debug mode name; the stable label and exact-profile check fixed it, and that attempt is excluded from pass totals. No hosted Actions/checks ran.
+
+The machine screenshot/login verdict remains `REQUIRED`/false and does not visually verify the target block. The bounded result does not close M3/B-M3, prove injected failure recovery, arbitrary Fabric/Mixin/Create compatibility, or any M4-M12 condition. Full hashes, commands, timestamps, reports, and the unsuccessful attempt are in [the verification ledger](VERIFICATION.md#m3-online-durable-action-and-same-world-reload-pr-236-candidate-2026-10-28) and [structured evidence](evidence/m3-online-durable-action-reload-2026-10-28.json). `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged.
+
+**Next actions**
+
+1. Finish independent strict review of PR #236's exact head; merge only if it has zero actionable findings and its reviewed tree matches the candidate.
+2. Continue B-M3 with the remaining injected failure/recovery boundaries and online restart cases.
+3. Continue all M0-M12 conditions in dependency order. Keep the Goal active until same-RC M12 acceptance and v1.0 release are proven.
+
+## Historical snapshot — 2026-10-28T13:52:18Z
 
 The long-term Goal remains active through same-release-candidate M12 acceptance. Private product PR [#234](https://github.com/nico2525nn/rs-fabric/pull/234) merged at `2026-10-28T13:51:06Z` as `a2fc6f3e245587531ba9c01ddbaf64a34029a7d5`. Its final independently reviewed head `81ffdc473412d949c128f83d9a328a1a90281001` / tree `c22cfb026295ec3ffd24df484c7886e7f24482b6` was based on `9dc2806a99bba0ab160d7137e124c5f7d098d38b`; the squash merge has the same tree and that base as parent. The exact-head strict review scored **9/10 with zero actionable findings**. The initial P3 on rounded cleanup display was corrected before that review. See [merge and cleanup evidence](evidence/m3-pr234-merge-cleanup-2026-10-28.json).
 
