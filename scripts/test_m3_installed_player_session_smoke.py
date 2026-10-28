@@ -24,6 +24,31 @@ PLAYER_UUID = "0b3b0760-e994-7486-2655-b73835a0ddb2"
 POSITION = (39, 70, -53)
 
 
+def replace_marker_field(output, marker, old_value, new_value):
+    lines = output.splitlines()
+    indices = [index for index, line in enumerate(lines) if line.startswith(marker)]
+    if len(indices) != 1:
+        raise AssertionError(f"expected one marker {marker!r}, got {len(indices)}")
+    index = indices[0]
+    if old_value not in lines[index]:
+        raise AssertionError(f"marker {marker!r} lacks field value {old_value!r}")
+    lines[index] = lines[index].replace(old_value, new_value, 1)
+    return "\n".join(lines) + "\n"
+
+
+def move_marker_after(output, marker, after_marker):
+    lines = output.splitlines()
+    marker_indices = [index for index, line in enumerate(lines) if line.startswith(marker)]
+    if len(marker_indices) != 1:
+        raise AssertionError(f"expected one marker {marker!r}, got {len(marker_indices)}")
+    moved = lines.pop(marker_indices[0])
+    after_indices = [index for index, line in enumerate(lines) if line.startswith(after_marker)]
+    if len(after_indices) != 1:
+        raise AssertionError(f"expected one marker {after_marker!r}, got {len(after_indices)}")
+    lines.insert(after_indices[0] + 1, moved)
+    return "\n".join(lines) + "\n"
+
+
 def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_inventory_callback=False):
     inventory_receipt = (
         " inventory_callback_receipt=v1:rsfabric_m3_inventory_probe:player_block_break_after:"
@@ -325,6 +350,7 @@ def online_saved_air_reload_evidence(
     view_match=True,
     player_uuid=PLAYER_UUID,
     include_readback=True,
+    recovery_action=None,
 ):
     port = 25572
     lines = [
@@ -349,6 +375,26 @@ def online_saved_air_reload_evidence(
         "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
         "rust_grants=12 java_acks=12 failure=None driver=rust-tick-permit-scheduler",
     ]
+    if recovery_action is not None:
+        intent = recovery_action["durableIntent"]
+        recovery_position = tuple(intent["position"])
+        recovery_position_text = ",".join(map(str, recovery_position))
+        lines[3:3] = [
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded "
+            f"revision={intent['revision']} live_matches=initial-before "
+            f"world_id={recovery_action['worldId']} sequence={intent['sequence']} "
+            f"dimension={intent['dimension']} position={recovery_position_text} "
+            f"before={intent['beforeBlock']} before_state_id={intent['beforeStateId']} "
+            f"after={intent['afterBlock']} after_state_id={intent['afterStateId']} digest={intent['digest']}",
+            f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=discarded revision={intent['revision']} "
+            "block=minecraft:glass region_file_force=true region_directory_force=true "
+            "participant_readback=true participant_file_force=true participant_directory_force=true "
+            f"region_file_absent=false digest={intent['digest']} world_id={recovery_action['worldId']} "
+            f"sequence={intent['sequence']} dimension={intent['dimension']} "
+            f"position={recovery_position_text} before={intent['beforeBlock']} "
+            f"before_state_id={intent['beforeStateId']} after={intent['afterBlock']} "
+            f"after_state_id={intent['afterStateId']}",
+        ]
     if include_readback:
         lines.append(
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
@@ -442,7 +488,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertTrue(auth["expectedProcessHaltAfterAction"])
         self.assertFalse(auth["sessionClosedOnBothSides"])
+        self.assertEqual(40, auth["rustTickGrantsAtTransportReady"])
+        self.assertEqual(40, auth["javaTickAcknowledgementsAtTransportReady"])
+        self.assertNotIn("rustTickGrantsAtSessionComplete", auth)
         self.assertEqual(84, action["processExitCode"])
+        self.assertEqual(374, action["callbackTickSequence"])
         self.assertTrue(action["setterReturned"])
         self.assertFalse(action["regionFileForce"])
         self.assertFalse(action["durableReceipt"])
@@ -455,6 +505,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             state_id=519,
             view_match=False,
             profile="OnlineVerifySavedGlass",
+            recovery_action=action,
         )
         recovery = smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
             reload_output,
@@ -462,12 +513,176 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             previous_action=action,
             previous_player_identity=auth["playerIdentity"],
         )
-        self.assertTrue(recovery["sameWorldAsDurableAction"])
+        self.assertTrue(recovery["sameWorldAsInterruptedAction"])
         self.assertTrue(recovery["sameLicensedPrismIdentity"])
         self.assertEqual("minecraft:glass", recovery["block"])
         self.assertEqual(519, recovery["stateId"])
         self.assertFalse(recovery["write"])
         self.assertFalse(recovery["playerViewTargetsSavedBlock"])
+        self.assertEqual("discarded", recovery["durableIntentRecovery"]["outcome"])
+        self.assertTrue(recovery["durableIntentRecovery"]["resolvedBeforeSavedGlassReadback"])
+        self.assertEqual(
+            action["durableIntent"]["digest"],
+            recovery["durableIntentRecovery"]["digest"],
+        )
+        self.assertEqual(
+            "UNVERIFIED_BY_AUTOMATION",
+            recovery["authenticatedSession"]["licensedClient"]["automatedLoginWorldLoadVerdict"],
+        )
+
+        missing_recovery_output, missing_recovery_report = online_saved_air_reload_evidence(
+            block="minecraft:glass",
+            state_id=519,
+            view_match=False,
+            profile="OnlineVerifySavedGlass",
+        )
+        with self.assertRaisesRegex(RuntimeError, "exactly one discarded WAL intent recovery marker"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                missing_recovery_output,
+                missing_recovery_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+        missing_resolution = reload_output.replace(
+            next(
+                line
+                for line in reload_output.splitlines()
+                if line.startswith(smoke.WORLD_COMMIT_RECOVERY_RESOLVED)
+            )
+            + "\n",
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "exactly one durable WAL recovery resolution marker"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                missing_resolution,
+                reload_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+        reordered_recovery = move_marker_after(
+            reload_output,
+            smoke.WORLD_COMMIT_INTENT_RECOVERED,
+            smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+        )
+        with self.assertRaisesRegex(RuntimeError, "before the saved Glass readback"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                reordered_recovery,
+                reload_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+        for old_flag, new_flag in (
+            ("region_file_force=true", "region_file_force=false"),
+            ("participant_readback=true", "participant_readback=false"),
+        ):
+            with self.subTest(recovery_flag=new_flag):
+                unforced_recovery = replace_marker_field(
+                    reload_output,
+                    smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                    old_flag,
+                    new_flag,
+                )
+                with self.assertRaisesRegex(RuntimeError, "lacks durable force/readback"):
+                    smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                        unforced_recovery,
+                        reload_report,
+                        previous_action=action,
+                        previous_player_identity=auth["playerIdentity"],
+                    )
+
+        changed_recovery_sequence = reload_output.replace(
+            f"sequence={action['durableIntent']['sequence']} ",
+            f"sequence={action['durableIntent']['sequence'] + 1} ",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "differs from the durable intent"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                changed_recovery_sequence,
+                reload_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+        changed_recovery_digest = reload_output.replace(
+            f"digest={action['durableIntent']['digest']}",
+            f"digest={'f' * 64}",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "differs from the durable intent"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                changed_recovery_digest,
+                reload_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+        recovery_position = ",".join(map(str, action["durableIntent"]["position"]))
+        altered_recovery_markers = (
+            (
+                "intent world",
+                smoke.WORLD_COMMIT_INTENT_RECOVERED,
+                f"world_id={WORLD_ID}",
+                "world_id=2d1e1bec-198f-42ea-afd9-27554ae28bc0",
+            ),
+            (
+                "intent position",
+                smoke.WORLD_COMMIT_INTENT_RECOVERED,
+                f"position={recovery_position}",
+                "position=1,2,3",
+            ),
+            (
+                "intent revision",
+                smoke.WORLD_COMMIT_INTENT_RECOVERED,
+                f"revision={action['durableIntent']['revision']} ",
+                f"revision={action['durableIntent']['revision'] + 1} ",
+            ),
+            (
+                "intent state",
+                smoke.WORLD_COMMIT_INTENT_RECOVERED,
+                f"after_state_id={action['durableIntent']['afterStateId']}",
+                "after_state_id=2092",
+            ),
+            (
+                "resolution world",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"world_id={WORLD_ID}",
+                "world_id=2d1e1bec-198f-42ea-afd9-27554ae28bc0",
+            ),
+            (
+                "resolution position",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"position={recovery_position}",
+                "position=1,2,3",
+            ),
+            (
+                "resolution sequence",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"sequence={action['durableIntent']['sequence']} ",
+                f"sequence={action['durableIntent']['sequence'] + 1} ",
+            ),
+            (
+                "resolution state",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"after_state_id={action['durableIntent']['afterStateId']}",
+                "after_state_id=2092",
+            ),
+        )
+        for label, marker, old_value, new_value in altered_recovery_markers:
+            with self.subTest(altered_marker=label):
+                altered_output = replace_marker_field(
+                    reload_output, marker, old_value, new_value
+                )
+                with self.assertRaisesRegex(RuntimeError, "differs from the durable intent"):
+                    smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                        altered_output,
+                        reload_report,
+                        previous_action=action,
+                        previous_player_identity=auth["playerIdentity"],
+                    )
 
     def test_callback_after_write_crash_accepts_logger_prefix_on_exact_fabric_registration(self):
         runtime_output, client_report = online_callback_after_write_crash_evidence()
@@ -551,6 +766,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             state_id=519,
             view_match=False,
             profile="OnlineVerifySavedGlass",
+            recovery_action=action,
         )
         with self.assertRaisesRegex(RuntimeError, "previously verified durable action"):
             smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
@@ -559,9 +775,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_action={**action, "expectedFaultBoundary": "unknown"},
                 previous_player_identity=auth["playerIdentity"],
             )
+        changed_saved_state = replace_marker_field(
+            reload_output,
+            smoke.PLAYER_ACTION_PERSISTENCE_RELOADED,
+            "state_id=519",
+            "state_id=520",
+        )
         with self.assertRaisesRegex(RuntimeError, "readback differs"):
             smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
-                reload_output.replace("state_id=519", "state_id=520"),
+                changed_saved_state,
                 reload_report,
                 previous_action=action,
                 previous_player_identity=auth["playerIdentity"],
@@ -845,7 +1067,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["authenticatedRustProfileOpenedAsExactJavaPlayer"])
         self.assertTrue(evidence["playerIdentity"]["rustJavaSessionIdentityMatched"])
         self.assertEqual(1, evidence["playerIdentity"]["generation"])
-        self.assertEqual(12, evidence["rustTickGrants"])
+        self.assertEqual(12, evidence["rustTickGrantsAtSessionComplete"])
         self.assertTrue(evidence["sessionClosedOnBothSides"])
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUsernameMatched"])
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUuidMatched"])
@@ -1245,8 +1467,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             "REQUIRED", evidence["licensedClient"]["visualWorldLoadReview"]
         )
-        self.assertFalse(
-            evidence["licensedClient"]["realClientLoginAndWorldLoadPassed"]
+        self.assertEqual(
+            "UNVERIFIED_BY_AUTOMATION",
+            evidence["licensedClient"]["automatedLoginWorldLoadVerdict"],
+        )
+        self.assertNotIn(
+            "realClientLoginAndWorldLoadPassed", evidence["licensedClient"]
         )
 
     def test_online_durable_action_reload_proves_same_saved_air_and_same_licensed_identity(self):

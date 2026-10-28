@@ -40,6 +40,8 @@ PLAYER_ACTION_DURABILITY_GATE_ARMED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABIL
 PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
 WORLD_COMMIT_DURABLE_ACCEPTED = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
 WORLD_DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
+WORLD_COMMIT_RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
@@ -227,6 +229,11 @@ def verify_online_authenticated_player_session(
         )
 
     generation, player_uuid, username = identities[0]
+    tick_count_fields = (
+        ("rustTickGrantsAtTransportReady", "javaTickAcknowledgementsAtTransportReady")
+        if callback_after_write_crash
+        else ("rustTickGrantsAtSessionComplete", "javaTickAcknowledgementsAtSessionComplete")
+    )
     return {
         "connectionMode": "Valence Online",
         "loopbackOnly": True,
@@ -240,18 +247,16 @@ def verify_online_authenticated_player_session(
             "licensedProfileUsernameMatched": True,
             "licensedProfileUuidMatched": True,
         },
-        "rustTickGrantsBeforeActionOrHalt": int(tick_counts.group(1)),
-        "javaTickAcknowledgementsBeforeActionOrHalt": int(tick_counts.group(2)),
-        "rustTickGrants": int(tick_counts.group(1)),
-        "javaTickAcknowledgements": int(tick_counts.group(2)),
+        tick_count_fields[0]: int(tick_counts.group(1)),
+        tick_count_fields[1]: int(tick_counts.group(2)),
         "sessionClosedOnBothSides": not callback_after_write_crash,
         "expectedProcessHaltAfterAction": callback_after_write_crash,
         "licensedClient": {
             "serverAddress": client_report["serverAddress"],
             "connectionMarker": client_report["connectionLogMarker"],
             "visualWorldLoadReview": client_report["visualWorldLoadReview"],
-            "realClientLoginAndWorldLoadPassed": client_report.get(
-                "realClientLoginAndWorldLoadPassed"
+            "automatedLoginWorldLoadVerdict": client_report.get(
+                "automatedLoginWorldLoadVerdict", "UNVERIFIED_BY_AUTOMATION"
             ),
             "screenshot": client_report["screenshot"],
             "screenshotSha256": client_report["screenshotSha256"],
@@ -946,6 +951,149 @@ def verify_online_authenticated_fabric_callback_after_write_crash(
         "durableReceipt": False,
         "packetGateReleased": False,
         "orderlySessionCompletion": False,
+        "callbackTickSequence": int(halt.group(1)),
+        "durableIntent": {
+            "sequence": sequence,
+            "revision": revision,
+            "operationSequence": operation_sequence,
+            "actionIdempotencyKey": action_key,
+            "tickIdempotencyKey": tick_key,
+            "dimension": "minecraft:overworld",
+            "position": list(position),
+            "beforeBlock": "minecraft:glass",
+            "beforeStateId": int(baseline.group(4)),
+            "afterBlock": "minecraft:gold_block",
+            "afterStateId": int(intent.group(10)),
+            "digest": intent.group(11),
+        },
+    }
+
+
+def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_action):
+    durable_intent = previous_action.get("durableIntent")
+    if not isinstance(durable_intent, dict):
+        raise RuntimeError("callback fault recovery lacks the verified durable intent identity")
+
+    intent_rows = _marker_lines(runtime_output, WORLD_COMMIT_INTENT_RECOVERED)
+    if len(intent_rows) != 1:
+        raise RuntimeError(
+            "callback fault reload requires exactly one discarded WAL intent recovery marker"
+        )
+    resolution_rows = _marker_lines(runtime_output, WORLD_COMMIT_RECOVERY_RESOLVED)
+    if len(resolution_rows) != 1:
+        raise RuntimeError(
+            "callback fault reload requires exactly one durable WAL recovery resolution marker"
+        )
+
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    recovered = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=(\d+) "
+        rf"live_matches=initial-before world_id=({uuid_pattern}) sequence=(\d+) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=([^ ]+) before_state_id=(\d+) after=([^ ]+) after_state_id=(\d+) "
+        r"digest=([0-9a-f]{64})",
+        intent_rows[0],
+    )
+    if recovered is None:
+        raise RuntimeError(
+            "callback fault reload WAL intent recovery marker is malformed or not discarded"
+        )
+
+    resolved = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded revision=(\d+) "
+        r"block=minecraft:glass region_file_force=true region_directory_force=true "
+        r"participant_readback=true participant_file_force=true participant_directory_force=true "
+        r"region_file_absent=false "
+        rf"digest=([0-9a-f]{{64}}) world_id=({uuid_pattern}) sequence=(\d+) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=([^ ]+) before_state_id=(\d+) after=([^ ]+) after_state_id=(\d+)",
+        resolution_rows[0],
+    )
+    if resolved is None:
+        raise RuntimeError(
+            "callback fault reload WAL recovery resolution is malformed or lacks durable force/readback"
+        )
+
+    try:
+        expected_position = tuple(durable_intent["position"])
+        expected = (
+            int(durable_intent["revision"]),
+            previous_action["worldId"].lower(),
+            int(durable_intent["sequence"]),
+            expected_position,
+            durable_intent["beforeBlock"],
+            int(durable_intent["beforeStateId"]),
+            durable_intent["afterBlock"],
+            int(durable_intent["afterStateId"]),
+            durable_intent["digest"],
+        )
+        recovered_identity = (
+            int(recovered.group(1)),
+            recovered.group(2).lower(),
+            int(recovered.group(3)),
+            tuple(map(int, recovered.groups()[3:6])),
+            recovered.group(7),
+            int(recovered.group(8)),
+            recovered.group(9),
+            int(recovered.group(10)),
+            recovered.group(11),
+        )
+        resolved_identity = (
+            int(resolved.group(1)),
+            resolved.group(3).lower(),
+            int(resolved.group(4)),
+            tuple(map(int, resolved.groups()[4:7])),
+            resolved.group(8),
+            int(resolved.group(9)),
+            resolved.group(10),
+            int(resolved.group(11)),
+            resolved.group(2),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("callback fault recovery action has malformed durable intent identity") from exc
+
+    if (
+        durable_intent.get("dimension") != "minecraft:overworld"
+        or expected_position != tuple(previous_action.get("position", ()))
+        or recovered_identity != expected
+        or resolved_identity != expected
+    ):
+        raise RuntimeError(
+            "discarded WAL recovery sequence, revision, world, position, state, or digest differs from the durable intent"
+        )
+
+    readback_rows = _marker_lines(runtime_output, PLAYER_ACTION_PERSISTENCE_RELOADED)
+    intent_offset = runtime_output.find(WORLD_COMMIT_INTENT_RECOVERED)
+    resolution_offset = runtime_output.find(WORLD_COMMIT_RECOVERY_RESOLVED)
+    readback_offset = runtime_output.find(PLAYER_ACTION_PERSISTENCE_RELOADED)
+    if (
+        len(readback_rows) != 1
+        or not 0 <= intent_offset < resolution_offset < readback_offset
+    ):
+        raise RuntimeError(
+            "discarded WAL intent must be forced and participant-read back before the saved Glass readback"
+        )
+
+    return {
+        "outcome": "discarded",
+        "liveMatches": "initial-before",
+        "revision": expected[0],
+        "worldId": expected[1],
+        "sequence": expected[2],
+        "dimension": "minecraft:overworld",
+        "position": list(expected[3]),
+        "beforeBlock": expected[4],
+        "beforeStateId": expected[5],
+        "afterBlock": expected[6],
+        "afterStateId": expected[7],
+        "digest": expected[8],
+        "regionFileForce": True,
+        "regionDirectoryForce": True,
+        "participantReadback": True,
+        "participantFileForce": True,
+        "participantDirectoryForce": True,
+        "regionFileAbsent": False,
+        "resolvedBeforeSavedGlassReadback": True,
     }
 
 
@@ -983,6 +1131,11 @@ def _verify_online_authenticated_saved_block_reload(
     )
     if not durable_success and not exact_fault_recovery:
         raise RuntimeError(f"online saved-{block_name} reload requires a previously verified durable action")
+    wal_recovery = (
+        _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_action)
+        if exact_fault_recovery
+        else None
+    )
     if "playerAction" not in client_report:
         raise RuntimeError(
             f"online saved-{block_name} reload client report lacks playerAction evidence"
@@ -1082,11 +1235,14 @@ def _verify_online_authenticated_saved_block_reload(
             f"online saved-{block_name} reload emitted a tracked M3 player-action or durable-commit marker"
         )
 
+    world_relation_field = (
+        "sameWorldAsInterruptedAction" if exact_fault_recovery else "sameWorldAsDurableAction"
+    )
     return {
         "result": "PASS",
         "worldId": world_id,
         "worldName": world_name,
-        "sameWorldAsDurableAction": True,
+        world_relation_field: True,
         "sameLicensedPrismIdentity": True,
         "position": list(position),
         "block": expected_block,
@@ -1098,6 +1254,7 @@ def _verify_online_authenticated_saved_block_reload(
         "exactAuthenticatedPlayer": True,
         "serverSentExactSavedBlockUpdate": True,
         "noTrackedM3PlayerActionOrDurableCommitMarkers": True,
+        "durableIntentRecovery": wal_recovery,
         "licensedClientActionPerformed": False,
         "licensedClient": {
             "screenshotSha256": client_report["screenshotSha256"],
@@ -1251,6 +1408,8 @@ def run_online_real_client_probe(
     finally:
         sys.argv = previous_argv
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    report.pop("realClientLoginAndWorldLoadPassed", None)
+    report["automatedLoginWorldLoadVerdict"] = "UNVERIFIED_BY_AUTOMATION"
     report["licensedProfileUsernameSha256"] = hashlib.sha256(
         player_name.encode("utf-8")
     ).hexdigest()
@@ -3086,7 +3245,8 @@ def main():
                     "The runtime halted with exit 84 immediately after the Gold setter returned, before region "
                     "force, durable receipt, or packet-gate release. A fresh runtime restarted the same saved world, "
                     "reauthenticated the same licensed identity, and read the exact original Glass with write=false. "
-                    "This proves this named recovery boundary only; screenshot review is still required, and the run "
+                    "This proves this named recovery boundary only; the exact target block is not visually correlated, "
+                    "and the run "
                     "does not prove arbitrary Mod/Create compatibility or M3 Exit."
                 )
             elif online_fabric_callback_profile:
