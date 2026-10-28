@@ -246,6 +246,27 @@ def wait_for_connection_log(log_path, host, port, timeout, checkpoint):
     )
 
 
+def wait_for_runtime_log_marker(log_path, marker, timeout):
+    if not marker or "\n" in marker:
+        raise ValueError("runtime log marker must be a non-empty single-line prefix")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with Path(log_path).open("rb") as source:
+                source.seek(0, os.SEEK_END)
+                size = source.tell()
+                source.seek(max(0, size - 2 * 1024 * 1024))
+                lines = source.read().decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        if any(line.startswith(marker) for line in lines):
+            return marker
+        time.sleep(0.05)
+    raise TimeoutError(
+        f"the M3 runtime did not emit {marker!r} within {timeout}s; runtime log={log_path}"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
@@ -264,6 +285,18 @@ def main():
     parser.add_argument("--screenshot-tool", default="xwd")
     parser.add_argument("--flatpak", default="flatpak")
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument(
+        "--wait-for-runtime-log-marker",
+        nargs=2,
+        metavar=("LOG_PATH", "MARKER_PREFIX"),
+        help="after the client connection log, wait for an exact external server marker before capturing",
+    )
+    parser.add_argument(
+        "--post-connection-wait-seconds",
+        type=float,
+        default=10.0,
+        help="seconds to wait after the connection and optional server marker before capture",
+    )
     args = parser.parse_args()
 
     if args.host != "127.0.0.1" or not 1 <= args.port <= 65535:
@@ -271,6 +304,14 @@ def main():
     if not math.isfinite(args.timeout) or not 0 < args.timeout <= MAX_CLIENT_TIMEOUT_SECONDS:
         raise RuntimeError(
             f"real-client timeout must be positive and at most {MAX_CLIENT_TIMEOUT_SECONDS:g} seconds"
+        )
+    if (
+        not math.isfinite(args.post_connection_wait_seconds)
+        or not 0 <= args.post_connection_wait_seconds <= MAX_CLIENT_TIMEOUT_SECONDS
+    ):
+        raise RuntimeError(
+            "post-connection wait must be finite and between zero and "
+            f"{MAX_CLIENT_TIMEOUT_SECONDS:g} seconds"
         )
     for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
         if shutil.which(executable) is None:
@@ -385,9 +426,15 @@ def main():
         connection_marker = wait_for_connection_log(
             log_path, args.host, args.port, args.timeout, connection_log_checkpoint
         )
+        if args.wait_for_runtime_log_marker is not None:
+            runtime_log_path, runtime_marker = args.wait_for_runtime_log_marker
+            wait_for_runtime_log_marker(
+                Path(runtime_log_path), runtime_marker, args.timeout
+            )
         # Valence does not send the Java server's Advancements packet. Wait for
         # chunk rendering, then retain a screenshot for an explicit visual check.
-        time.sleep(10)
+        if args.post_connection_wait_seconds:
+            time.sleep(args.post_connection_wait_seconds)
         client_helpers.capture_gui_screenshot(
             display, args.screenshot_tool, screenshot_path
         )
