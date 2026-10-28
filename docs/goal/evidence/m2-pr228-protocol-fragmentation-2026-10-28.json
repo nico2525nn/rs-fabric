@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T09:26:48.814717+00:00",
+  "recordedAtUtc": "2026-10-28T09:36:06.722714+00:00",
   "goal": "RS-Fabric M0-M12 completion; milestone M3 remains active",
   "pr": {
     "number": 228,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/228",
     "visibility": "private repository",
-    "stateAtCapture": "open draft; two initial review findings fixed; exact-head independent re-review pending",
+    "stateAtCapture": "open draft; prior review findings corrected; final exact-head review pending",
     "branch": "goal/m2-protocol-fragmentation",
     "baseCommit": "6c95ab67e1150467fd2e83b3b09630163a3a5cab",
     "testedProductCommit": "06140233af5f6ae1fd5db6a7936909f9af23f990",
@@ -99,7 +99,13 @@
         "31 library and one binary compiler warnings on unchanged Rust sources; existing lint debt remains tracked separately"
       ]
     },
-    "gitDiffCheck": "passed on clean source and final evidence changes before commit"
+    "gitDiffCheck": "passed on clean source and final evidence changes before commit",
+    "postVerificationCleanup": {
+      "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target",
+      "cargoClean": "2497 files, 855.0 MiB reported removed after the exact runtime was retained",
+      "pythonBytecodeCache": "removed after the focused tests",
+      "tmpdir": "contents cleared after all test and integration processes exited; configured directory retained"
+    }
   },
   "integration": {
     "report": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json",
@@ -282,12 +288,12 @@
         "sha256": "4710c14d8b078fd969c9b35b76fda77799a2d81460503c2e77bc3bc06d25ecbe"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target/release/rs-fabric-runtime",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
         "bytes": 25429016,
         "sha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-callback-transaction/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 381934,
         "sha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb"
       },
@@ -409,7 +415,14 @@
     },
     "reviewedSourceCommit": "06140233af5f6ae1fd5db6a7936909f9af23f990",
     "reviewedSourceTree": "9c5769098a8ac6c3e117d0653532faa779f07879",
-    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/m2-vanilla-matrix.py --runtime /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target/release/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture --runtime-artifacts fabric-frontend/build/libs --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture/mods/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --cache-root /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache --temp-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp --report /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --screenshot-tool xwd"
+    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/m2-vanilla-matrix.py --runtime /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target/release/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture --runtime-artifacts fabric-frontend/build/libs --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture/mods/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --cache-root /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache --temp-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp --report /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --screenshot-tool xwd",
+    "retainedArtifacts": {
+      "runtime": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
+      "runtimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
+      "frontendJar": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "frontendJarSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
+      "retention": "The exact build outputs were copied into the retained integration run directory and hash-verified before task-local Cargo target cleanup."
+    }
   },
   "setupAttemptsExcludedFromPassCount": [
     {
@@ -438,13 +451,6 @@
       "run": "m2-run-2721db3b609c",
       "cause": "The first rerun passed the shared server JDK 17 as --prism-jdk17-home, but the existing Prism [General] JavaPath selects Prism-managed Java 17; the client harness correctly stopped before launching.",
       "resolution": "Read the existing [General] JavaPath, passed its Prism-managed Java 17 home, and left settings unchanged. The exact-source rerun completed and passed manual visual review."
-    },
-    {
-      "reviewFindings": [
-        "P2 Java version capture previously recorded the JAVA_TOOL_OPTIONS banner; fixed by selecting a recognized java -version line and failing closed if absent.",
-        "P3 evidence said six per-cycle JSON files although three Java cycle JSON files exist; corrected the statement because Rust cycle results are embedded in the matrix report."
-      ],
-      "resolution": "Both findings were fixed in source or evidence documentation and the exact clean source was re-tested and re-integrated."
     }
   ],
   "limitations": [
@@ -452,5 +458,41 @@
     "Java Fabric login-plugin requests are declined by the synthetic protocol probe; this run is not a Fabric-client compatibility test.",
     "The result proves offline Protocol 763 status/login/compression/keepalive/initial-chunk behavior and one licensed-client render only.",
     "It does not establish online authentication, world-generation parity, gameplay, persistence, broad Mod compatibility, or M3-M12 acceptance."
-  ]
+  ],
+  "reviewRemediation": {
+    "resolvedReviews": [
+      {
+        "head": "e70edcc79eae2440c5ad8e195baead86fcd83652",
+        "score": "8/10",
+        "findings": [
+          {
+            "severity": "P2",
+            "summary": "Java version report selected the JAVA_TOOL_OPTIONS banner instead of the actual java -version line.",
+            "resolution": "Select a recognized version line and fail if none is present; exact-source re-integration now records Java 17.0.20.1 and 25.0.4.1."
+          },
+          {
+            "severity": "P3",
+            "summary": "Evidence claimed six per-cycle JSON reports, but only three Java cycle JSONs exist.",
+            "resolution": "State that the three Java cycle results are separate JSON files and Rust cycle results are embedded in the matrix report."
+          }
+        ]
+      },
+      {
+        "head": "9cd02772ee8970c71c2938ce297b61e55dce4b10",
+        "score": "9/10",
+        "findings": [
+          {
+            "severity": "P3",
+            "summary": "Review notes were stored under setupAttemptsExcludedFromPassCount.",
+            "resolution": "Move review findings into this dedicated reviewRemediation object."
+          }
+        ],
+        "bodyCorrections": [
+          "The PR body now records the final source, head/tree/base, report hash, 103 tests, Java versions, screenshot hash, and client-log hash.",
+          "The evidence count now says 28 hashed files total including the matrix report."
+        ]
+      }
+    ],
+    "latestOutcome": "Prior findings are corrected; fresh exact-head independent review is pending."
+  }
 }
