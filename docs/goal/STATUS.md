@@ -1,8 +1,8 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-28T21:36:02Z
+## Ledger snapshot — 2026-10-28T21:46:47Z
 
-The RS-Fabric M0–M12 Goal remains active. Private PR [#244](https://github.com/nico2525nn/rs-fabric/pull/244) merged at `2026-10-28T21:00:47Z` as `adc3bf85d8cce4d42542c6ae87fe2ac0d430b948`. Its exact reviewed head `96891eb5ad341a4abfad5dbdc1aad356c846c876` / tree `3b4768921e9e12991a96f419f8d6ed49804365aa` was based on `d9aeda70db0843619846095aa25ee30eb72020a5`; the squash merge has the same tree and that base as its sole parent. Independent strict review scored **9/10 with zero actionable findings**. The private PR had zero check runs and zero Actions runs. Private Draft PR [#245](https://github.com/nico2525nn/rs-fabric/pull/245) has now been opened for the next isolated M3 slice; at creation it pointed to head `21550a8b62ccc62473b323b60b2c3264907048ac` / tree `270bac3b74ca439f8b52255de598a2ad8991ccfb`, based on `adc3bf85d8cce4d42542c6ae87fe2ac0d430b948`. It is awaiting independent strict review and remains unmerged.
+The RS-Fabric M0–M12 Goal remains active. Private PR [#244](https://github.com/nico2525nn/rs-fabric/pull/244) merged at `2026-10-28T21:00:47Z` as `adc3bf85d8cce4d42542c6ae87fe2ac0d430b948`. Its exact reviewed head `96891eb5ad341a4abfad5dbdc1aad356c846c876` / tree `3b4768921e9e12991a96f419f8d6ed49804365aa` was based on `d9aeda70db0843619846095aa25ee30eb72020a5`; the squash merge has the same tree and that base as its sole parent. Independent strict review scored **9/10 with zero actionable findings**. The private PR had zero check runs and zero Actions runs. Private Draft PR [#245](https://github.com/nico2525nn/rs-fabric/pull/245) was created at head `21550a8b62ccc62473b323b60b2c3264907048ac` / tree `270bac3b74ca439f8b52255de598a2ad8991ccfb`, based on `adc3bf85d8cce4d42542c6ae87fe2ac0d430b948`. Its first independent strict review scored **8/10** and found one actionable P3: the evidence JSON overstated the live Java property comparison as hash-bound. That wording is corrected in this follow-up; the corrected exact head is pending strict re-review. PR #245 remains Draft and unmerged.
 
 The next bounded M3 slice is isolated on `goal/m3-online-java-session-binding` at `/home/nico/dev/rs-fabric-m3-online-java-session`, based on that merge. Product/test source commit is `7b9af1c24a4c78d3f5b4fef07f18b7d581cec9b5` / tree `454279998784ba9687d4223841847b9b09d3b94e`. It binds each opt-in M3 Java listener's `online-mode` setting to the Rust Valence auth profile, hash-pins the resulting bridge JAR, and verifies the exact property snapshot and live listener before transport readiness. It keeps Java as the physical world/playerdata writer and does not enable ordinary Hybrid or Rust Only. PR #245 is the integration/review vehicle; its live description is synchronized to the latest pushed head and tree.
 
@@ -14,7 +14,7 @@ The exact bridge, runtime, frontend JAR, observer agent, native agent, run logs,
 
 **Next work**
 
-Obtain a strict independent review of PR #245's exact current head. Do not merge with any actionable finding. After the review gate, verify the exact merge tree locally, record cleanup, and continue the remaining M3 exit matrix before moving through M4–M12.
+Obtain a strict independent review of PR #245's corrected exact current head. Do not merge with any actionable finding. After the review gate, verify the exact merge tree locally, record cleanup, and continue the remaining M3 exit matrix before moving through M4–M12.
 
 **Review gate**
 

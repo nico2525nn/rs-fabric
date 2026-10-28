@@ -26,7 +26,7 @@
       "verifiedByLiveJavaRuntime": true,
       "sessionAuthenticationOwner": "loopback-offline-test-only"
     },
-    "securityBoundary": "The Java server-properties snapshot and live ServerProperties state are hash-bound to the expected mode, bind, port, and disabled auxiliary listeners. The Java server listener is loopback only. This does not route the Prism client through Java or exercise Java ServerLoginNetworkHandler/Mojang login authentication; Prism authenticates through Valence Online.",
+    "securityBoundary": "Rust verifies the SHA-256 digest of the exact server.properties byte snapshot. Java compares the loaded ServerProperties mode, bind address, port, and disabled RCON/query flags with values authorized by that snapshot, then verifies the live loopback listener against the authorized bind and port. The Java listener is loopback only. This does not route the Prism client through Java or exercise Java ServerLoginNetworkHandler/Mojang login authentication; Prism authenticates through Valence Online.",
     "pinnedBridgeJarSha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
   },
   "verification": {
@@ -247,6 +247,16 @@
     "treeAtCreation": "270bac3b74ca439f8b52255de598a2ad8991ccfb",
     "checkRunCountAtCreation": 0,
     "actionsRunCountAtCreation": 0,
-    "strictIndependentReview": "pending"
+    "strictIndependentReview": "pending",
+    "initialStrictReview": {
+      "reviewedHead": "c20f58f6bc1a4201c95c4308c2f9cb0de24513f8",
+      "reviewedTree": "0a8c6936250134ad0e8e7a45921c14af5eee2f42",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": "P3: evidence phrasing incorrectly said the live ServerProperties state was hash-bound; only the raw snapshot digest is SHA-256-verified, while live Java fields and listener endpoint are compared to authorized values.",
+      "correction": "Updated implementation.securityBoundary to describe digest verification and live-state comparison separately.",
+      "reReview": "pending"
+    },
+    "currentReviewStatus": "Corrected follow-up head pending strict independent re-review; keep Draft and unmerged."
   }
 }
