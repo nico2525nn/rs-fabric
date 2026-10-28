@@ -2113,6 +2113,45 @@ pub struct JavaCallbackRuntime {
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
 }
 
+/// Persisted block state required by an installed-player-session reload profile.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3PlayerActionReloadExpectation {
+    Air,
+    Glass,
+    Gold,
+}
+
+impl M3PlayerActionReloadExpectation {
+    fn persistence_mode(self) -> &'static str {
+        match self {
+            Self::Air => "reload-air",
+            Self::Glass => "reload-glass",
+            Self::Gold => "reload-gold",
+        }
+    }
+}
+
+#[cfg(test)]
+mod m3_player_action_reload_expectation_tests {
+    use super::M3PlayerActionReloadExpectation;
+
+    #[test]
+    fn saved_block_expectations_select_the_exact_persistence_readback_mode() {
+        assert_eq!(
+            "reload-air",
+            M3PlayerActionReloadExpectation::Air.persistence_mode()
+        );
+        assert_eq!(
+            "reload-glass",
+            M3PlayerActionReloadExpectation::Glass.persistence_mode()
+        );
+        assert_eq!(
+            "reload-gold",
+            M3PlayerActionReloadExpectation::Gold.persistence_mode()
+        );
+    }
+}
+
 /// Mutually constrained probes selected for an embedded Fabric fixture launch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EmbeddedFabricProbes {
@@ -2138,10 +2177,11 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_inventory_callback_reload: bool,
     pub m3_player_persistence_verify_empty: bool,
     pub m3_player_action_target_prepare: bool,
-    pub m3_player_action_reload_expect_glass: bool,
+    pub m3_player_action_reload_expectation: M3PlayerActionReloadExpectation,
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
     pub m3_player_action_durable_commit: bool,
     pub m3_rust_player_action_mutation: bool,
+    pub m3_player_fabric_mod_mutation: bool,
 }
 
 #[derive(Debug)]
@@ -2202,9 +2242,10 @@ impl JavaCallbackRuntime {
         player_persistence_verify_empty: bool,
         player_action_target_prepare: bool,
         player_action_reload_position: Option<(i32, i32, i32)>,
-        player_action_reload_expect_glass: bool,
+        player_action_reload_expectation: M3PlayerActionReloadExpectation,
         player_inventory_callback_reload: bool,
         durable_player_action: bool,
+        player_fabric_mod_mutation_probe: bool,
     ) -> Result<Self, String> {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
@@ -2254,12 +2295,23 @@ impl JavaCallbackRuntime {
         {
             return Err("M3 empty player inventory readback cannot run during an action or populated inventory reload".into());
         }
-        if player_action_reload_expect_glass && player_action_reload_position.is_none() {
-            return Err("M3 saved glass readback requires the saved world position".into());
+        if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+            && player_action_reload_position.is_none()
+        {
+            return Err("M3 saved block readback requires the saved world position".into());
         }
-        if player_action_reload_expect_glass && !player_persistence_verify_empty {
+        if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+            && !player_persistence_verify_empty
+        {
             return Err(
-                "M3 saved glass readback requires empty player inventory verification".into(),
+                "M3 saved block readback requires empty player inventory verification".into(),
+            );
+        }
+        if player_fabric_mod_mutation_probe
+            && (!durable_player_action || !player_action_transaction_probe)
+        {
+            return Err(
+                "M3 Fabric Mod block mutation requires a durable player-action transaction".into(),
             );
         }
         if player_action_target_prepare
@@ -2269,7 +2321,7 @@ impl JavaCallbackRuntime {
                 || player_inventory_callback_off_thread_fault
                 || player_action_reload_position.is_some()
                 || player_inventory_callback_reload
-                || player_action_reload_expect_glass)
+                || player_action_reload_expectation != M3PlayerActionReloadExpectation::Air)
         {
             return Err(
                 "M3 Glass baseline preparation requires an isolated empty-inventory player session"
@@ -2340,10 +2392,11 @@ impl JavaCallbackRuntime {
             m3_player_inventory_callback_reload: player_inventory_callback_reload,
             m3_player_persistence_verify_empty: player_persistence_verify_empty,
             m3_player_action_target_prepare: player_action_target_prepare,
-            m3_player_action_reload_expect_glass: player_action_reload_expect_glass,
+            m3_player_action_reload_expectation: player_action_reload_expectation,
             m3_player_action_reload_position: player_action_reload_position,
             m3_player_action_durable_commit: durable_player_action,
             m3_rust_player_action_mutation: durable_player_action,
+            m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
         };
         let mut runtime =
             Self::start_embedded_fabric_config(&config_bytes, Some(&game_directory), probes)?;
@@ -2379,10 +2432,11 @@ impl JavaCallbackRuntime {
             m3_player_inventory_callback_reload,
             m3_player_persistence_verify_empty,
             m3_player_action_target_prepare,
-            m3_player_action_reload_expect_glass,
+            m3_player_action_reload_expectation,
             m3_player_action_reload_position,
             m3_player_action_durable_commit: m3_player_action_durable_commit_requested,
             m3_rust_player_action_mutation: m3_rust_player_action_mutation_requested,
+            m3_player_fabric_mod_mutation,
         } = probes;
         let m3_player_action_durable_commit_probe = m3_player_action_durable_commit_requested
             || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
@@ -2393,6 +2447,8 @@ impl JavaCallbackRuntime {
             );
         let m3_rust_player_action_mutation_probe = m3_rust_player_action_mutation_requested
             || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
+        let m3_player_fabric_mod_mutation_probe = m3_player_fabric_mod_mutation
+            || std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
         if m3_player_action_durable_commit_capability {
             println!(
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY java_policy_enabled={} recovery_only={}",
@@ -2507,13 +2563,13 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
-        if m3_player_action_reload_expect_glass
+        if m3_player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
             && (!m3_player_session_runtime_probe
                 || m3_player_action_transaction_probe
                 || m3_player_action_reload_position.is_none()
                 || !m3_player_persistence_verify_empty)
         {
-            return Err("M3 saved glass readback requires its isolated reload profile and empty player verification".into());
+            return Err("M3 saved block readback requires its isolated reload profile and empty player verification".into());
         }
         if m3_player_action_reload_position.is_some() && !m3_player_session_runtime_probe {
             return Err(
@@ -2528,7 +2584,7 @@ impl JavaCallbackRuntime {
                 || m3_player_inventory_callback_probe
                 || m3_player_inventory_callback_off_thread_fault
                 || m3_player_inventory_callback_reload
-                || m3_player_action_reload_expect_glass)
+                || m3_player_action_reload_expectation != M3PlayerActionReloadExpectation::Air)
         {
             return Err(
                 "M3 Glass baseline preparation requires an isolated empty-inventory player session"
@@ -2861,7 +2917,7 @@ impl JavaCallbackRuntime {
                     jvm_options.push("-Drsfabric.m3.playerInteractionPreexistingGlass=true".into());
                 }
             }
-            if std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1") {
+            if m3_player_fabric_mod_mutation_probe {
                 jvm_options.push("-Drsfabric.m3.playerFabricModMutationProbe=true".into());
             }
             if m3_player_action_transaction_probe {
@@ -2894,11 +2950,7 @@ impl JavaCallbackRuntime {
             if let Some((x, y, z)) = m3_player_action_reload_position {
                 jvm_options.push(format!(
                     "-Drsfabric.m3.playerActionPersistenceProbe={}",
-                    if m3_player_action_reload_expect_glass {
-                        "reload-glass"
-                    } else {
-                        "reload-air"
-                    }
+                    m3_player_action_reload_expectation.persistence_mode()
                 ));
                 jvm_options.push(format!(
                     "-Drsfabric.m3.playerActionPersistencePosition={x},{y},{z}"

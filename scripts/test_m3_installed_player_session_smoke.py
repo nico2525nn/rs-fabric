@@ -3,7 +3,10 @@
 
 import importlib.util
 import hashlib
+import json
 from pathlib import Path
+import tempfile
+from types import SimpleNamespace
 import unittest
 
 
@@ -167,6 +170,46 @@ def durable_action_evidence():
     return runtime_output, client_output, client_report, auth_evidence
 
 
+def durable_fabric_callback_action_evidence():
+    runtime_output, client_output, client_report, auth_evidence = durable_action_evidence()
+    runtime_output = runtime_output.replace("username=M3Installed", "username=M3Online")
+    runtime_output = runtime_output.replace(
+        "block=minecraft:air state_id=0", "block=minecraft:gold_block state_id=2091"
+    ).replace(
+        "result=minecraft:air state_id=0", "result=minecraft:gold_block state_id=2091"
+    ).replace(
+        "to=minecraft:air to_state_id=0", "to=minecraft:gold_block to_state_id=2091"
+    ).replace(
+        "after=minecraft:air after_state_id=0", "after=minecraft:gold_block after_state_id=2091"
+    )
+    callback_grant = (
+        "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=374 "
+        f"world_id={WORLD_ID} epoch={EPOCH} dimension=minecraft:overworld "
+        f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+        "after=minecraft:gold_block state_id=2091 one_shot=true"
+    )
+    callback_mutation = (
+        "RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents.AFTER "
+        f"generation=1 uuid={PLAYER_UUID} dimension=minecraft:overworld "
+        f"position=class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+        "from=minecraft:glass from_state_id=519 to=minecraft:gold_block to_state_id=2091 "
+        "exact_player=true exact_world=true server_thread=true callback_block_entity=none"
+    )
+    action_commit_marker = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+    runtime_output = runtime_output.replace(
+        action_commit_marker,
+        f"{callback_grant}\n{callback_mutation}\n{action_commit_marker}",
+        1,
+    )
+    runtime_output = (
+        "RS_FABRIC_M3_FABRIC_MOD_EVENT_REGISTERED event=PlayerBlockBreakEvents.AFTER\n"
+        + runtime_output
+        + "\nRS_FABRIC_M3_FABRIC_MOD_MUTATION_SUMMARY count=1 world_change=true"
+    )
+    return runtime_output, client_output, client_report, auth_evidence
+
+
 def online_saved_air_reload_evidence(
     *,
     world_id=WORLD_ID,
@@ -174,13 +217,14 @@ def online_saved_air_reload_evidence(
     position=POSITION,
     block="minecraft:air",
     state_id=0,
+    profile="OnlineVerifySavedAir",
     write="false",
     player_uuid=PLAYER_UUID,
     include_readback=True,
 ):
     port = 25572
     lines = [
-        f"{smoke.ONLINE_AUTH_MODE}profile=OnlineVerifySavedAir mode=ONLINE "
+        f"{smoke.ONLINE_AUTH_MODE}profile={profile} mode=ONLINE "
         f"bind=127.0.0.1:{port} proxy_ip_validation=false",
         "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
         "authority=one-leased-world owner=java transport=Rust "
@@ -225,6 +269,57 @@ def online_saved_air_reload_evidence(
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_runtime_artifact_fingerprint_records_exact_regular_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            artifact = Path(temporary_directory) / "runtime.bin"
+            artifact.write_bytes(b"pinned runtime artifact")
+
+            fingerprint = smoke.artifact_fingerprint(artifact)
+
+            self.assertEqual(str(artifact.resolve()), fingerprint["path"])
+            self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
+            self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
+
+    def test_online_client_log_is_retained_before_mutable_prism_log_rotates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_log = root / "latest.log"
+            report_path = root / "client-report.json"
+            evidence = root / "evidence"
+            evidence.mkdir()
+            original_log = b"action client log before Prism rotates latest.log\n"
+            source_log.write_bytes(original_log)
+            report = {
+                "clientLogPath": str(source_log),
+                "clientLogSha256": hashlib.sha256(original_log).hexdigest(),
+            }
+
+            retained = smoke.retain_online_client_log(
+                report, report_path, evidence, "action-client.log"
+            )
+            source_log.write_bytes(b"reload client replaced latest.log\n")
+
+            retained_path = evidence / "action-client.log"
+            self.assertEqual(hashlib.sha256(original_log).hexdigest(), retained["sha256"])
+            self.assertEqual(original_log, retained_path.read_bytes())
+            self.assertEqual(str(retained_path), report["clientLogPath"])
+            self.assertEqual(str(source_log), report["clientLogSourcePath"])
+            persisted_report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(str(retained_path), persisted_report["clientLogPath"])
+
+    def test_online_fabric_callback_reload_selects_online_durable_action_profile(self):
+        args = SimpleNamespace(
+            online_auth_real_client=False,
+            online_auth_player_action=False,
+            online_auth_durable_player_action=False,
+            online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_fabric_callback_and_reload=True,
+        )
+
+        self.assertEqual(
+            (True, True), smoke.online_player_action_profile_modes(args)
+        )
+
     def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
         marker = smoke.online_player_action_capture_marker()
 
@@ -641,6 +736,116 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["durableCommit"]["regionAndParticipantReadback"])
         self.assertTrue(evidence["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
 
+    def test_online_authenticated_durable_fabric_callback_correlates_exact_gold_route(self):
+        runtime_output, _, client_report, auth_evidence = durable_fabric_callback_action_evidence()
+        port = 25565
+        auth_lines = (
+            f"{smoke.ONLINE_AUTH_MODE}profile=OnlineDurableFabricCallbackGlassBreak "
+            f"mode=ONLINE bind=127.0.0.1:{port} proxy_ip_validation=false",
+            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+            "authority=one-leased-world owner=java transport=Rust "
+            "profile=online-authenticated-durable-fabric-callback-glass-break-with-rust-receipt",
+            f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} "
+            "username=M3Online remote=127.0.0.1:50123",
+            f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID} username=M3Online",
+            f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={PLAYER_UUID} username=M3Online "
+            "players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244",
+            f"{smoke.RUST_PLAYER_RETIRED}generation=1 uuid={PLAYER_UUID} username=M3Online "
+            "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 "
+            "rust_disconnect=true java_close=true",
+            "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+            "rust_grants=12 java_acks=12 failure=None driver=rust-tick-permit-scheduler",
+        )
+        runtime_output = "\n".join(auth_lines) + "\n" + runtime_output
+        client_report.update(
+            {
+                "serverAddress": f"127.0.0.1:{port}",
+                "realClientLoginAndWorldLoadPassed": False,
+                "clientConnectionObserved": True,
+                "connectionLogMarker": f"Connecting to 127.0.0.1, {port}",
+                "visualWorldLoadReview": "REQUIRED",
+                "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+                "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+                "screenshot": "/persistent/real-client.xwd",
+                "screenshotSha256": "a" * 64,
+                "clientLogSha256": "b" * 64,
+            }
+        )
+
+        auth = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            fabric_callback_player_action=True,
+        )
+        evidence = smoke.verify_online_authenticated_player_action(
+            runtime_output,
+            client_report,
+            auth,
+            durable=True,
+            fabric_callback=True,
+        )
+
+        self.assertTrue(auth["authenticatedRustProfileOpenedAsExactJavaPlayer"])
+        self.assertEqual("minecraft:gold_block", evidence["afterBlock"])
+        self.assertGreater(evidence["afterStateId"], 0)
+        self.assertTrue(evidence["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
+        self.assertEqual("PlayerBlockBreakEvents.AFTER", evidence["fabricCallback"]["registeredEvent"])
+        self.assertEqual(1, evidence["fabricCallback"]["callbackMutationCount"])
+        self.assertTrue(evidence["fabricCallback"]["rustOneShotGoldWriteAuthorized"])
+
+    def test_online_durable_fabric_callback_requires_exact_registered_rust_authority_and_order(self):
+        runtime_output, _, client_report, auth_evidence = durable_fabric_callback_action_evidence()
+        missing_grant = runtime_output.replace(
+            next(line for line in runtime_output.splitlines()
+                 if line.startswith("RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ")),
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "exact registered Fabric AFTER callback"):
+            smoke.verify_online_authenticated_player_action(
+                missing_grant, client_report, auth_evidence, durable=True, fabric_callback=True
+            )
+
+        wrong_event = runtime_output.replace(
+            "event=PlayerBlockBreakEvents.AFTER",
+            "event=PlayerBlockBreakEvents.BEFORE",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "exact registered Fabric AFTER callback"):
+            smoke.verify_online_authenticated_player_action(
+                wrong_event, client_report, auth_evidence, durable=True, fabric_callback=True
+            )
+
+        mutation = next(line for line in runtime_output.splitlines()
+                        if line.startswith("RS_FABRIC_M3_FABRIC_MOD_MUTATION event="))
+        reordered = runtime_output.replace(f"{mutation}\n", "", 1)
+        commit_end = reordered.index("\n", reordered.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "))
+        reordered = reordered[:commit_end] + f"\n{mutation}" + reordered[commit_end:]
+        with self.assertRaisesRegex(RuntimeError, "out of order"):
+            smoke.verify_online_authenticated_player_action(
+                reordered, client_report, auth_evidence, durable=True, fabric_callback=True
+            )
+
+    def test_online_durable_fabric_callback_auth_profile_is_not_confused_with_air_action(self):
+        runtime_output, _, client_report, _ = durable_fabric_callback_action_evidence()
+        runtime_output += "\n" + "\n".join(
+            (
+                f"{smoke.ONLINE_AUTH_MODE}profile=OnlineDurableFabricCallbackGlassBreak "
+                "mode=ONLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+                "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED profile="
+                "online-authenticated-durable-one-glass-break-with-rust-receipt",
+            )
+        )
+        with self.assertRaisesRegex(RuntimeError, "requested online-authenticated profile"):
+            smoke.verify_online_authenticated_player_session(
+                runtime_output,
+                client_report,
+                player_action=True,
+                durable_player_action=True,
+                fabric_callback_player_action=True,
+            )
+
     def test_online_authenticated_durable_prism_break_requires_exact_saved_before_state(self):
         runtime_output, _, client_report, auth_evidence = durable_action_evidence()
         missing_baseline = runtime_output.replace(
@@ -822,6 +1027,75 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             previous_player_identity=previous_identity,
         )
         self.assertFalse(explicit_no_action["licensedClientActionPerformed"])
+
+    def test_online_durable_fabric_callback_reload_proves_same_saved_gold_and_same_identity(self):
+        runtime_output, client_report = online_saved_air_reload_evidence(
+            block="minecraft:gold_block",
+            state_id=2091,
+            profile="OnlineVerifySavedGold",
+        )
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+            "afterBlock": "minecraft:gold_block",
+            "afterStateId": 2091,
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        evidence = smoke.verify_online_authenticated_saved_gold_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+
+        self.assertEqual("PASS", evidence["result"])
+        self.assertEqual("minecraft:gold_block", evidence["block"])
+        self.assertEqual(2091, evidence["stateId"])
+        self.assertTrue(evidence["sameWorldAsDurableAction"])
+        self.assertTrue(evidence["sameLicensedPrismIdentity"])
+        self.assertFalse(evidence["write"])
+
+    def test_online_durable_fabric_callback_reload_rejects_state_or_profile_mismatch(self):
+        runtime_output, client_report = online_saved_air_reload_evidence(
+            block="minecraft:gold_block",
+            state_id=2091,
+            profile="OnlineVerifySavedGold",
+        )
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+            "afterBlock": "minecraft:gold_block",
+            "afterStateId": 2091,
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+        with self.assertRaisesRegex(RuntimeError, "prove loaded Gold"):
+            smoke.verify_online_authenticated_saved_gold_reload(
+                runtime_output.replace("state_id=2091", "state_id=0"),
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+        with self.assertRaisesRegex(RuntimeError, "requested online-authenticated profile"):
+            smoke.verify_online_authenticated_saved_gold_reload(
+                runtime_output.replace(
+                    "profile=online-authenticated-transport-only",
+                    "profile=online-authenticated-one-glass-break-with-rust-receipt",
+                ),
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
 
     def test_online_durable_action_reload_rejects_missing_player_action_evidence(self):
         runtime_output, client_report = online_saved_air_reload_evidence()
