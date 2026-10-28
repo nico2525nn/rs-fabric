@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T09:03:46.734239+00:00",
+  "goal": "RS-Fabric M0-M12 completion; milestone M3 remains active",
+  "pr": {
+    "number": 228,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/228",
+    "visibility": "private repository",
+    "stateAtCapture": "open draft; exact-head independent review pending",
+    "branch": "goal/m2-protocol-fragmentation",
+    "baseCommit": "6c95ab67e1150467fd2e83b3b09630163a3a5cab",
+    "testedProductCommit": "784361519eb9b55557f08914db221b781780db76",
+    "testedProductTree": "578c1319a51b24d6f807a95168431d4d4d104e99",
+    "sourceTreeCleanDuringIntegration": true,
+    "hostedActions": "not used; local verification was requested to minimize Actions usage",
+    "statusChecksAtCapture": []
+  },
+  "scope": {
+    "matrix": "M2 vanilla protocol comparison, NET-13 application-write fragmentation",
+    "implementedProfiles": [
+      "one-byte",
+      "uneven"
+    ],
+    "socketPolicy": "fresh TCP connection per profile and server cycle",
+    "profileParameters": {
+      "TCP_NODELAY": true,
+      "requestedInterWriteDelayMs": 1,
+      "frameOrder": [
+        "handshake",
+        "Login Start"
+      ],
+      "oneByte": "each protocol frame is sent with one-byte sendall calls",
+      "unevenSizes": [
+        1,
+        2,
+        5,
+        3,
+        8,
+        1,
+        13
+      ],
+      "observedWriteShapes": {
+        "one-byte": {
+          "frameBytes": [
+            17,
+            12
+          ],
+          "writeCount": 29,
+          "eachWriteBytes": 1
+        },
+        "uneven": {
+          "writeSizesByFrame": [
+            [
+              1,
+              2,
+              5,
+              3,
+              6
+            ],
+            [
+              1,
+              2,
+              5,
+              3,
+              1
+            ]
+          ],
+          "writeCount": 10
+        }
+      }
+    }
+  },
+  "localGates": {
+    "focusedPythonTests": {
+      "command": "TMPDIR=<task-local persistent path> python3 -m unittest scripts.test_phase1_smoke scripts.test_m2_vanilla_matrix scripts.test_m2_real_client_smoke scripts.test_m2_visual_review",
+      "result": "101 tests passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/python-pr228-focused-tests.log",
+      "logSha256": "817aec2291d19c8310f984c16d6c2bb6bbed81ec861e65c922eac79997a44d7f"
+    },
+    "pythonCompile": "passed for all changed Python implementation and test scripts on product source commit 7843615",
+    "gradle": {
+      "command": "./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 build --no-daemon",
+      "result": "BUILD SUCCESSFUL; 55 tasks; 36 executed and 19 up-to-date",
+      "hostRuntime": "Java 25; the user Gradle properties file selects Java 21, so the command-line override was scoped to this build",
+      "frontendJarSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-build-java25.log",
+      "logSha256": "3f58088fd9ef9af95341dbe28f6415931359697cf93115a5fc1db5beddccc2e7",
+      "diagnostics": [
+        "pre-existing Gradle 10 deprecation notice; Java sources were unchanged"
+      ]
+    },
+    "rustReleaseBuild": {
+      "command": "cargo build --locked --release -p rs-fabric-runtime",
+      "result": "passed on product source commit 7843615",
+      "runtimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-release-build.log",
+      "logSha256": "42964aedb5f4121d6cd446adaec2910eeccf2fb47e53706d9fbea99248028556",
+      "diagnostics": [
+        "31 library and one binary compiler warnings on unchanged Rust sources; existing lint debt remains tracked separately"
+      ]
+    },
+    "gitDiffCheck": "passed on implementation/docs changes before commit"
+  },
+  "integration": {
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-final-clean-integration.json",
+    "reportSha256": "49ae35271e15808d935bbdbfde1cb65a0fcd883cc69120375eb22b72d2598c6d",
+    "capturedAtUtc": "2026-10-28T09:02:35.813827+00:00",
+    "m2MatrixRunCompleted": true,
+    "m2ProtocolProbePassed": true,
+    "comparison": {
+      "javaProbeStatus": "PASS_JAVA",
+      "rustProbeStatus": "PASS_NATIVE",
+      "fragmentationProfiles": [
+        "one-byte",
+        "uneven"
+      ],
+      "javaFragmentationProbeStatus": "PASS_JAVA",
+      "rustFragmentationProbeStatus": "PASS_NATIVE",
+      "sharedOperations": [
+        "status request",
+        "coalesced handshake plus login start",
+        "one-byte and uneven application writes for separate handshake/login frames on fresh connections",
+        "Protocol 763 Login Success and Game Join",
+        "Client Information with view distance 2",
+        "server-authoritative position acknowledgement",
+        "compressed Chunk Data receive",
+        "Keep Alive response",
+        "disconnect and reconnect across three server cycles"
+      ],
+      "fragmentationEvidenceBoundary": "Records client sendall call sizes with TCP_NODELAY and a requested 1 ms inter-write delay; TCP stream segmentation and server recv boundaries are not directly observed.",
+      "sameProtocolVersion": true,
+      "seed": 0,
+      "seedParity": "same configured seed; Rust source is fixed to Seed(0)",
+      "chunkDataPacketsByCycle": {
+        "java": [
+          77,
+          77,
+          77
+        ],
+        "rust": [
+          49,
+          49,
+          49
+        ],
+        "parityRequired": false
+      },
+      "javaLoginPluginChannelsByCycle": [
+        [
+          "fabric-networking-api-v1:early_registration",
+          "fabric:custom_ingredient_sync"
+        ],
+        [
+          "fabric-networking-api-v1:early_registration",
+          "fabric:custom_ingredient_sync"
+        ],
+        [
+          "fabric-networking-api-v1:early_registration",
+          "fabric:custom_ingredient_sync"
+        ]
+      ],
+      "rustLoginPluginChannelsByCycle": [
+        [],
+        [],
+        []
+      ],
+      "terrainParity": "UNPROVEN; raw packet hashes are diagnostic and do not prove block-state parity"
+    },
+    "javaCycles": [
+      {
+        "cycle": 1,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      },
+      {
+        "cycle": 2,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      },
+      {
+        "cycle": 3,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      }
+    ],
+    "rustCycles": [
+      {
+        "cycle": 1,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      },
+      {
+        "cycle": 2,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      },
+      {
+        "cycle": 3,
+        "baseProtocolProbe": "PASS",
+        "fragmentationProfiles": {
+          "one-byte": "PASS",
+          "uneven": "PASS"
+        },
+        "loginSuccessGameJoinCompressionChunkKeepalive": "PASS for base and both profiles"
+      }
+    ],
+    "realMinecraftClient": {
+      "passedAfterVisualReview": true,
+      "version": "1.20.1",
+      "protocol": 763,
+      "connectionObserved": true,
+      "visualReview": {
+        "status": "PASS",
+        "method": "manual visual inspection of the exact reported XWD screenshot",
+        "observation": "Minecraft 1.20.1 rendered the Rust candidate's in-world terrain with survival HUD and hotbar.",
+        "screenshotSha256": "afc62bbbb72843a38945ae0bca70e30ca0042a81c26f5c38c1b9b5a0cc04df90",
+        "reviewedAtUtc": "2026-10-28T09:03:09.820416+00:00"
+      },
+      "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m2-real-client-1cbbdd0bafb0.xwd",
+      "screenshotSha256": "afc62bbbb72843a38945ae0bca70e30ca0042a81c26f5c38c1b9b5a0cc04df90",
+      "visualReviewPng": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m2-real-client-visual-review.png",
+      "visualReviewPngSha256": "e6aec17fdffcaa18e8795e0b598b665b4dc227a0f5456272f1109905aecf05bd",
+      "clientLogSha256": "bbaf48faf827422c161567b1779907118c55a209c92e0dd2505575805dcc842f"
+    },
+    "javaFixture": {
+      "mods": [
+        {
+          "id": "fabric-api",
+          "version": "0.92.12+1.20.1",
+          "sha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+        },
+        {
+          "id": "rs_fabric_frontend_probe",
+          "version": "0.1.0",
+          "sha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb"
+        }
+      ],
+      "worldSeed": 0,
+      "savedWorldGenSeed": 0,
+      "serverBundleSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+    },
+    "rustRuntimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
+    "fabricApiSha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp",
+    "evidenceFiles": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-final-clean-integration.json",
+        "bytes": 339946,
+        "sha256": "49ae35271e15808d935bbdbfde1cb65a0fcd883cc69120375eb22b72d2598c6d"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-final-clean-integration.log",
+        "bytes": 215,
+        "sha256": "cd3b1408c82b446d6e7462e65264499e6d36d5b3999a38f31cc1273c91008742"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/python-pr228-focused-tests.log",
+        "bytes": 2093,
+        "sha256": "817aec2291d19c8310f984c16d6c2bb6bbed81ec861e65c922eac79997a44d7f"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-release-build.log",
+        "bytes": 18960,
+        "sha256": "42964aedb5f4121d6cd446adaec2910eeccf2fb47e53706d9fbea99248028556"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-build-java25.log",
+        "bytes": 7812,
+        "sha256": "3f58088fd9ef9af95341dbe28f6415931359697cf93115a5fc1db5beddccc2e7"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-build.log",
+        "bytes": 1368,
+        "sha256": "f2c2c6a040db9558afb89de0cb7dbce6b29153917225db1bd200e2526408185c"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/java-baseline-report.json",
+        "bytes": 187323,
+        "sha256": "81104ccd91346bf124fa10874992a076844d6a4349fa6242cd40c83713536cd1"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/java-baseline-wrapper.log",
+        "bytes": 6325,
+        "sha256": "7163bfb969b0b6ace290405d128eaf9a4ddf4b47595336478685c9b2e4e992fb"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m1-server-run-1.log",
+        "bytes": 11539,
+        "sha256": "3ddd42170c5de5a3fd98b93d58c8b7c6075a3055721412df2dceff65c4599db9"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m1-server-run-2.log",
+        "bytes": 10107,
+        "sha256": "6239386f4a2b43fabdc878f518f18a3ef46d89bed88a19e663a836f0bd3e0974"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m1-server-run-3.log",
+        "bytes": 10101,
+        "sha256": "9d2ccb99c706057c993e2323017eb77c4c254dde93346752891d9d0ff11c194e"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/java-protocol-probes/java-cycle-1.json",
+        "bytes": 52032,
+        "sha256": "564f9771ca0a0396f9de5fb85e3c8346bc6a99503465af52a06b370a1fe2a7e3"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/java-protocol-probes/java-cycle-2.json",
+        "bytes": 52068,
+        "sha256": "73f29b60cfd43f59505ea61e18ddafe2fb95f6c35a297d8a713b6606e746b025"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/java-protocol-probes/java-cycle-3.json",
+        "bytes": 52049,
+        "sha256": "02519ee52f5ff93b1c25c5480d6cb7dfbe0c048a3b0ae335178cebdde7cfbeb8"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-1.log",
+        "bytes": 9264,
+        "sha256": "afd96621877f4bf98745d2e88fd6405887963daa0557d17d69fad53816f0b99a"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-1-probe.log",
+        "bytes": 470,
+        "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-2.log",
+        "bytes": 2996,
+        "sha256": "8e3ef137cb9f049ff597a71f825510deebbf24bb54323317ceae0c3cb25e0777"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-2-probe.log",
+        "bytes": 470,
+        "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-3.log",
+        "bytes": 2996,
+        "sha256": "bc2ca8cbb25c554a5cec3fceb54eea49cbad04059013044b7dca4f24a8bf67ed"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-cycle-3-probe.log",
+        "bytes": 470,
+        "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-real-client-report.json",
+        "bytes": 1093,
+        "sha256": "5f043a58409daa678bdc2d764df911f4370fcde2f7f4894e28ef701e473a4a19"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/rust-real-client-wrapper.log",
+        "bytes": 171,
+        "sha256": "d2cecc5920fedb216e3f90ac98bc4cfa1a261f093ceae15ca3a0346291387fbe"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m2-real-client-1cbbdd0bafb0.xwd",
+        "bytes": 3689579,
+        "sha256": "afc62bbbb72843a38945ae0bca70e30ca0042a81c26f5c38c1b9b5a0cc04df90"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m2-real-client-visual-review.png",
+        "bytes": 196594,
+        "sha256": "e6aec17fdffcaa18e8795e0b598b665b4dc227a0f5456272f1109905aecf05bd"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-17a50406769b/m2-real-client-xvfb-1cbbdd0bafb0.log",
+        "bytes": 1026,
+        "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850"
+      }
+    ],
+    "rawEvidenceDetails": "Complete status, login packet counts, exact write sizes, environment, and artifact identities are retained in the hashed matrix report and six hashed per-cycle JSON reports in evidenceFiles."
+  },
+  "setupAttemptsExcludedFromPassCount": [
+    {
+      "run": "m2-run-9b669fa2c387",
+      "cause": "Prism parser consumed a stale [UI] JavaPath while checking [General] JavaPath",
+      "resolution": "parse sections and read only [General]; no Prism settings were changed"
+    },
+    {
+      "run": "m2-run-0d57a4bf5088",
+      "cause": "an earlier disposable fixture had an old frontend JAR whose bytes differed from the rebuilt artifact",
+      "resolution": "use a fresh local fixture clone and remove the stale JAR from that clone only; original fixture remained untouched"
+    },
+    {
+      "testEnvironment": "first 101-test invocation omitted TMPDIR and visual-review tests correctly rejected /tmp fixtures",
+      "resolution": "rerun all 101 tests with TMPDIR under /home/nico/dev; all passed"
+    },
+    {
+      "buildEnvironment": "first Gradle retries inherited org.gradle.java.home=Java 21 from shared user properties; Fabric Loom requires Java 25",
+      "resolution": "pass -Dorg.gradle.java.home=Java 25 to this build only; shared configuration was not edited"
+    },
+    {
+      "artifactRevalidation": "an earlier passing integration used a different Rust binary SHA than the fresh release build",
+      "resolution": "rerun all six protocol cycles plus the licensed-client visual check on the final Rust release binary and rebuilt frontend JAR from a clean source tree"
+    }
+  ],
+  "limitations": [
+    "The probe records client sendall sizes, TCP_NODELAY, and requested delay. TCP stream segmentation and server recv boundaries are not directly observed.",
+    "Java Fabric login-plugin requests are declined by the synthetic protocol probe; this run is not a Fabric-client compatibility test.",
+    "The result proves offline Protocol 763 status/login/compression/keepalive/initial-chunk behavior and one licensed-client render only.",
+    "It does not establish online authentication, world-generation parity, gameplay, persistence, broad Mod compatibility, or M3-M12 acceptance."
+  ]
+}
