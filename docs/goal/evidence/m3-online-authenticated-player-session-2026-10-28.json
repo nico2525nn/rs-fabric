@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "recordedAtUtc": "2026-10-28T11:15:19Z",
+  "recordedAtUtc": "2026-10-28T11:28:55Z",
   "milestone": "M3 bounded online-authenticated player-session transport probe",
-  "status": "PR #230 remains Draft; corrected product/test head independently reviewed 9/10 with zero findings; docs-only refresh awaits exact-head check",
+  "status": "PR #230 merged after independent exact-head reviews; post-merge exact-tree integration passed; Goal remains active",
   "repositoryVisibility": "private",
   "source": {
     "branch": "goal/m3-online-authenticated-session",
@@ -113,16 +113,18 @@
   "actions": {
     "githubActionsRun": false,
     "localEquivalentBuildTestIntegrationRun": true,
-    "next": "Obtain a final exact-head independent check of the docs-only review-record commit. Keep PR #230 Draft until that latest head is confirmed and no actionable finding remains.",
+    "next": "Continue B-M3 exit acceptance and then M4-M12 in canonical dependency order. Keep the Goal active until all same-RC acceptance criteria pass.",
     "prNumber": 230,
     "prUrl": "https://github.com/nico2525nn/rs-fabric/pull/230",
-    "prDraft": true,
+    "prDraft": false,
     "initialStrictReviewFindingResolved": true,
     "correctedExactHeadReviewPending": false,
     "correctedProductTestHeadReviewPassed": true,
     "correctedProductTestHeadScoreOutOfTen": 9,
     "correctedProductTestHeadActionableFindingCount": 0,
-    "latestDocsInclusiveHeadReviewPending": true
+    "latestDocsInclusiveHeadReviewPending": false,
+    "prMerged": true,
+    "prMergeCommit": "ea303c5f7ae1928c99a4686b517cb3fd7deb8d7c"
   },
   "reviewHistory": {
     "prNumber": 230,
@@ -146,6 +148,90 @@
       "status": "PASS",
       "notes": "GitHub API and Git identities matched; the UUID-profile correction, run evidence hashes, architecture limits, privacy, and stated scope were independently verified."
     },
-    "latestDocsInclusiveHeadReview": "pending"
+    "latestDocsInclusiveHeadReview": {
+      "head": "4762d29f81194f8f291af1737d545f9da8bafc95",
+      "tree": "0f0c329e3d10b66ea19e586c080ca0c824cb1679",
+      "base": "dd9b7ce266baeb6533089239b406127ea201e981",
+      "independentStrictScoreOutOfTen": 9,
+      "actionableFindingCount": 0,
+      "status": "PASS"
+    },
+    "rootStrictReview": {
+      "scoreOutOfTen": 9,
+      "actionableFindingCount": 0,
+      "status": "PASS"
+    }
+  },
+  "merge": {
+    "prNumber": 230,
+    "mergedAtUtc": "2026-10-28T11:17:41Z",
+    "commit": "ea303c5f7ae1928c99a4686b517cb3fd7deb8d7c",
+    "reviewedHead": "4762d29f81194f8f291af1737d545f9da8bafc95",
+    "reviewedTree": "0f0c329e3d10b66ea19e586c080ca0c824cb1679",
+    "base": "dd9b7ce266baeb6533089239b406127ea201e981",
+    "mergeTree": "0f0c329e3d10b66ea19e586c080ca0c824cb1679",
+    "mergeParents": [
+      "dd9b7ce266baeb6533089239b406127ea201e981"
+    ],
+    "mergeMethod": "squash",
+    "repositoryVisibility": "private",
+    "githubActionsRun": false,
+    "checkRuns": 0
+  },
+  "postMergeVerification": {
+    "tree": "0f0c329e3d10b66ea19e586c080ca0c824cb1679",
+    "rustBuild": {
+      "command": "cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-postmerge.log",
+      "logSha256": "4ff50964a3e690da164278e9913ab1a3bebae858bba7bd24298775ed92027946"
+    },
+    "licensedClientIntegration": {
+      "result": "PASS",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocolVersion": 763,
+      "authentication": "Valence Online",
+      "rustListenerLoopbackOnly": true,
+      "javaListenerOnlineMode": false,
+      "licensedProfileUuidMatched": true,
+      "rustJavaIdentityMatched": true,
+      "rustTickGrants": 499,
+      "javaTickAcknowledgements": 499,
+      "sessionClosedOnBothSides": true,
+      "runtimeExitCode": 0,
+      "runDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/399643a9a2934e388ea269746077b63b",
+      "outerLogSha256": "bc75ed6977b51228b22e8405bd93dc5fde84dde1b4f03c0e27e0cdabf0ffbb00",
+      "runtimeLogSha256": "b1be046aa38e8ee168f1be76827b94c2ede8cf22bb76a120de9a0aa7720349ba",
+      "clientReportSha256": "b7819d9fad6553f1a6313b4953f81968a96424e81d6afe4b52cfdc21a244f948",
+      "resultSha256": "b18e11837ce049fabc20339a2a95593fe9ecf18e3118372b004d8dc4ce6627d1",
+      "initialJavaOutboundBytes": 2771179,
+      "loggedPacketFlushes": 10,
+      "maximumLoggedFlushMicroseconds": 501940,
+      "minimumTickGrantIntervalMicroseconds": 50079,
+      "targetTickIntervalMicroseconds": 50000,
+      "screenshotXwdSha256": "1d240072d4dda4ac16d59dc06b55f143ba7cc5b97c3003f1793bba1c7cb01933",
+      "screenshotPreviewPngSha256": "b30c8449db5a2ebb58a651e8af7ceabfa3c94c8733151368275fab82c88cdec6",
+      "automatedVisualVerdict": "REQUIRED; automated realClientLoginAndWorldLoadPassed remains false",
+      "manualVisualObservation": "Captured scene showed the player in the rendered world with terrain, sky, crosshair, hand, HUD, and hotbar.",
+      "initialJavaOutboundFrames": 99
+    }
+  },
+  "cleanup": {
+    "productWorktree": "/home/nico/dev/rs-fabric-m3-online-authenticated-session (removed)",
+    "localFeatureBranch": "goal/m3-online-authenticated-session (removed)",
+    "remoteFeatureBranch": "goal/m3-online-authenticated-session (removed)",
+    "cargoTarget": "2.6 GiB generated target cleaned after post-merge verification",
+    "pythonBytecodeCache": "cleaned",
+    "temporaryDirectory": "cleaned",
+    "retainedEvidenceSize": "37 MiB",
+    "internalDiskFreeAfterCleanup": "14 GiB",
+    "externalDiskUsed": false,
+    "rootMainModified": false,
+    "rootMainHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "userOwnedPlanFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ]
   }
 }
