@@ -530,5 +530,22 @@
       "largeTmpOutputUsed": false,
       "internalAvailableBytesAtCapture": 11898929152
     }
+  },
+  "privacy": {
+    "accountsJson": {
+      "parsedByRunner": true,
+      "parseScope": "the complete existing accounts.json document is parsed into memory",
+      "profileFieldsUsed": [
+        "active account type",
+        "profile name",
+        "profile id"
+      ],
+      "accountTokenValuesUsedBySmoke": false,
+      "accountTokenValuesWrittenToGeneratedLogsOrReports": false,
+      "fileModified": false
+    },
+    "prismLauncherStdoutStderrCaptured": false,
+    "structuredMinecraftReportsContainRawProfileNameOrUuid": false,
+    "profileUuidRepresentation": "SHA-256 only"
   }
 }
