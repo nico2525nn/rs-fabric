@@ -273,7 +273,7 @@ def main():
     parser.add_argument(
         "--verify-playerdata-reload",
         action="store_true",
-        help="seed a known player inventory and require it after same-world server restarts",
+        help="seed an emerald stack and require a matching Count:3b stack after same-world server restarts",
     )
     parser.add_argument("--flatpak", default="flatpak", help="Flatpak command used to launch Prism")
     parser.add_argument("--screenshot-tool", default="", help="optional xwd executable used to save GUI evidence")
