@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-28T07:18:55Z (UTC; private product PR #224 and its docs-only merge/cleanup ledger PR #225 are merged. A current-facing compatibility-ledger correction is being prepared on `goal/m3-compatibility-ledger`: the active `COMPATIBILITY.md` Hybrid row still says packet ordering is unproven, contrary to PR #224's exact bounded evidence. B-M3 and M4–M12 remain open.)
+Snapshot recorded: 2026-10-28T07:25:15Z (UTC; PR #225 is merged. Private Draft PR #226 on `goal/m3-compatibility-ledger` corrects the stale Hybrid compatibility claim and records #225's merge/cleanup. Independent review of prior head `f4d9e38ebacbb758ba597b6e239853220e93f20b` found a stale next action; this refresh marks the correction complete, and the updated head awaits fresh review. B-M3 and M4–M12 remain open.)
 Latest merged main change: private documentation PR [#225](https://github.com/nico2525nn/rs-fabric/pull/225), “docs: record PR 224 merge and cleanup,” merged at `2026-10-28T07:16:18Z` as `4de051b7761d83b89e96540283f1b40dec0cce4d`.
 PR #225's final reviewed head is `f3015a185b1c4e86a8413cb7a220a0b3e493f004` / tree `3afbf88061e0e1ed854fba9b2e904dac3284a1c7`, based on `b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4`; its squash merge has the same tree and that base as parent. Two independent exact-head reviews and the root strict review found zero actionable findings (9/10 each). It changes goal evidence/status only. No Actions/checks ran. See [merge and cleanup evidence](evidence/m3-pr225-merge-cleanup-2026-10-28.json).
 The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 24 commits behind `origin/main` at `4de051b7761d83b89e96540283f1b40dec0cce4d`; it was not used for changes. User-owned root `PLAN2.md` and `plan.md` remain untouched. Build caches and test evidence use internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` artifacts were used.
@@ -54,7 +54,7 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## In progress
 
-- Private PR #225 and its dedicated branch/worktree are retired after merge. A read-only review found one stale claim in the active `COMPATIBILITY.md` Hybrid row: it still says client-visible packet ordering is unproven. This dedicated docs branch updates that row to the exact PR #224 evidence and records PR #225's merge/cleanup; it leaves all broader compatibility limits open.
+- Private PR #225 and its dedicated branch/worktree are retired after merge. Private Draft PR #226 updates the active `COMPATIBILITY.md` Hybrid row to PR #224's bounded packet-order evidence and records PR #225's merge/cleanup. Reviews of prior head `f4d9e38ebacbb758ba597b6e239853220e93f20b` found a stale status snapshot/next action and a future PR reference in the captured cleanup record; the evidence snapshot wording is now time-accurate, and this refresh marks the status correction complete. The updated head needs fresh exact-head reviews before merge. It does not expand compatibility claims.
 - B-M3 remains critical and open. After this ledger correction, continue M3 Exit work in PLAN2.md dependency order: prove production Rust physical writes, supported authentication and Mod/Create behavior, the remaining world/player/session ownership and failure-recovery matrix, and ordinary Hybrid behavior.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
@@ -71,8 +71,8 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Correct the current Hybrid compatibility row to match PR #224's exact bounded packet-ordering evidence, and add PR #225's merge/cleanup evidence.
-2. Obtain two independent exact-head reviews and the root strict review of this dedicated docs PR; fix every actionable finding and merge only when the final reviewed head is clean.
+1. Obtain two independent exact-head reviews and the root strict review of the refreshed PR #226 head; fix every actionable finding and repeat review on the resulting head.
+2. Merge PR #226 only after the final reviewed head has zero actionable findings, then record its merge identity and retire the dedicated worktree/branch.
 3. Continue M3 Exit and M4–M12 in PLAN2.md dependency order; keep the Goal active until all same-RC acceptance conditions are proven.
 
 ## Recovery notes
