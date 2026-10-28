@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T17:37:44Z
+## Current state — 2026-10-28T17:39:50Z
 
 The long-term Goal remains active through same-release-candidate M12 acceptance. Private PR [#238](https://github.com/nico2525nn/rs-fabric/pull/238) merged at `2026-10-28T17:21:28Z` as squash commit `1afeea22f0931d44a3bf370f4a585283660d35ce`. Independently reviewed head `224ab5e5b92ad0648ade32a65e6547546befb4ed` and merge commit have the exact same tree `9d6aa8f30861b03c2feb2c3549352a460de4f908`; the merge's only parent is `67cf020c746fec51dbd078a501a0ea24399a7e59`. Strict review scored **9/10 with zero actionable findings**. `PLAN.md` and `docs/goal/MASTER_PLAN.md` were unchanged; Rust still authorizes the exact action/revision and Java remains the only physical Minecraft writer.
 
@@ -8,11 +8,11 @@ On the exact merged tree, post-merge local verification passed Rust default (314
 
 Both PR #238 and post-merge builds/tests/integration ran locally; GitHub Actions were not used. Cleanup removed the merged feature worktree and local/remote branch, the Cargo target (two clean passes each reported 4.2 GiB / 4,715 files; the post-merge run rebuilt the same target between them), generated frontend `build` and `.gradle` state, task temp/cache directories, and review-only screenshot previews. Only the exact 287,395,096-byte Rust runtime binary plus small Fabric/native artifacts are retained beside the test evidence; no external disk was used. The available internal space after cleanup measured 15,065,509,888 bytes. The root `main` worktree remains untouched at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched. Other Phase 8/POC worktrees contain uncommitted source edits, each only about 1.6–4.1 MB, so they were preserved. This bounded profile does not prove Java online-mode behavior, the remaining M3 failure/recovery matrix, arbitrary Fabric/Mixin/Create compatibility, ordinary Hybrid selection, performance improvement, soak stability, M4–M12 acceptance, or release readiness.
 
-The merge/cleanup ledger is being prepared on dedicated branch `goal/m3-pr238-merge-ledger` in `/home/nico/dev/rs-fabric-m3-pr238-merge-ledger`; its build caches have already been removed. It will be independently reviewed as a private docs-only PR before merge.
+The merge/cleanup ledger is open as private docs-only PR [#239](https://github.com/nico2525nn/rs-fabric/pull/239), on dedicated branch `goal/m3-pr238-merge-ledger` in `/home/nico/dev/rs-fabric-m3-pr238-merge-ledger`. Its current head is `dde020b47df1bd816a0d696b969bfa30edf64e43`; independent exact-head review is pending. Its build caches have already been removed.
 
 **Next actions**
 
-1. Finish, push, and independently review the PR #238 merge/cleanup ledger; merge only if its exact head has zero actionable findings.
+1. Complete independent strict review of PR #239's exact pushed head; merge only if it has zero actionable findings.
 2. Continue B-M3 by mapping the remaining single-authority, authenticated compatibility, and failure/recovery acceptance rows to existing exact evidence, then select and implement the first uncovered critical boundary in a separate reviewed PR.
 3. Continue every remaining M0–M12 condition in dependency order; keep the Goal active through same-RC M12 acceptance and release proof.
 
