@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T18:36:28Z
+## Current state — 2026-10-28T18:41:44Z
 
 The M0–M12 completion Goal remains active. Private docs-only PR #240 merged at `2026-10-28T17:57:00Z` as `3562ee7726df1d94dbec3b7e0d5a129b874a80b9`; its exact reviewed tree is `6a4e26731beb30e14daf876a3e2ba1ce1ca3e42a`, based on PR #239 merge `64213c331ec864f15c7fbf30d145972d1969f968`. The current M3 follow-up is isolated on `goal/m3-supported-callback-fault-recovery` from that base.
 
