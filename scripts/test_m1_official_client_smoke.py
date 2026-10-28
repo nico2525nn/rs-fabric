@@ -129,5 +129,41 @@ class SharedProbePositionTest(unittest.TestCase):
         )
 
 
+class PlayerDataInventoryProbeTest(unittest.TestCase):
+    def test_first_cycle_seeds_and_confirms_known_inventory_state(self):
+        commands, marker = script_module.playerdata_inventory_probe_commands(1)
+
+        self.assertEqual(
+            commands,
+            [
+                "/clear @s",
+                "/give @s minecraft:emerald 3",
+                '/execute if data entity @s Inventory[{id:"minecraft:emerald",Count:3b}] run say '
+                "RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED",
+            ],
+        )
+        self.assertEqual(marker, "RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED")
+
+    def test_later_cycles_require_inventory_to_be_loaded_after_restart(self):
+        for cycle in (2, 3):
+            with self.subTest(cycle=cycle):
+                commands, marker = script_module.playerdata_inventory_probe_commands(cycle)
+                expected_marker = f"RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_{cycle}"
+
+                self.assertEqual(
+                    commands,
+                    [
+                        '/execute if data entity @s Inventory[{id:"minecraft:emerald",Count:3b}] run say '
+                        f"{expected_marker}"
+                    ],
+                )
+                self.assertEqual(marker, expected_marker)
+
+    def test_inventory_probe_rejects_cycles_outside_the_marked_run(self):
+        for cycle in (0, 4):
+            with self.subTest(cycle=cycle), self.assertRaisesRegex(ValueError, "exactly three"):
+                script_module.playerdata_inventory_probe_commands(cycle)
+
+
 if __name__ == "__main__":
     unittest.main()
