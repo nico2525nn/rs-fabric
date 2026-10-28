@@ -267,6 +267,45 @@ def wait_for_runtime_log_marker(log_path, marker, timeout):
     )
 
 
+def break_target_block_with_minecraft_window(display, window, hold_seconds):
+    if not math.isfinite(hold_seconds) or not 0.1 <= hold_seconds <= 5.0:
+        raise ValueError("Minecraft target-block attack hold must be between 0.1 and 5 seconds")
+    env = {**os.environ, "DISPLAY": display}
+    geometry = subprocess.run(
+        ["xdotool", "getwindowgeometry", "--shell", window],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    dimensions = {}
+    for line in geometry.splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name in {"WIDTH", "HEIGHT"}:
+            dimensions[name] = int(value)
+    width = dimensions.get("WIDTH", 0)
+    height = dimensions.get("HEIGHT", 0)
+    if not 64 <= width <= 16384 or not 64 <= height <= 16384:
+        raise RuntimeError(f"Minecraft window has invalid dimensions: {width}x{height}")
+    subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=True)
+    subprocess.run(
+        ["xdotool", "mousemove", "--sync", "--window", window, str(width // 2), str(height // 2)],
+        env=env,
+        check=True,
+    )
+    subprocess.run(["xdotool", "mousedown", "--clearmodifiers", "1"], env=env, check=True)
+    try:
+        time.sleep(hold_seconds)
+    finally:
+        subprocess.run(["xdotool", "mouseup", "1"], env=env, check=True)
+    return {
+        "performed": True,
+        "button": "left",
+        "target": "window-center",
+        "holdSeconds": hold_seconds,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
@@ -292,6 +331,18 @@ def main():
         help="after the client connection log, wait for an exact external server marker before capturing",
     )
     parser.add_argument(
+        "--break-target-block",
+        action="store_true",
+        help="hold left mouse at the Minecraft crosshair after the selected player binds",
+    )
+    parser.add_argument(
+        "--wait-for-runtime-log-after-action",
+        nargs=2,
+        metavar=("LOG_PATH", "MARKER_PREFIX"),
+        help="after the configured target-block attack, wait for its exact server-side completion marker",
+    )
+    parser.add_argument("--break-hold-seconds", type=float, default=1.0)
+    parser.add_argument(
         "--post-connection-wait-seconds",
         type=float,
         default=10.0,
@@ -313,6 +364,15 @@ def main():
             "post-connection wait must be finite and between zero and "
             f"{MAX_CLIENT_TIMEOUT_SECONDS:g} seconds"
         )
+    if args.break_target_block:
+        if args.wait_for_runtime_log_marker is None or args.wait_for_runtime_log_after_action is None:
+            raise RuntimeError(
+                "target-block attack requires both the bound-player and post-action runtime markers"
+            )
+        if not math.isfinite(args.break_hold_seconds) or not 0.1 <= args.break_hold_seconds <= 5.0:
+            raise RuntimeError("target-block attack hold must be between 0.1 and 5 seconds")
+    elif args.wait_for_runtime_log_after_action is not None:
+        raise RuntimeError("post-action runtime marker requires --break-target-block")
     for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
@@ -394,6 +454,7 @@ def main():
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
+    player_action = None
     connection_marker = None
     failure = None
     try:
@@ -435,6 +496,12 @@ def main():
         # chunk rendering, then retain a screenshot for an explicit visual check.
         if args.post_connection_wait_seconds:
             time.sleep(args.post_connection_wait_seconds)
+        if args.break_target_block:
+            player_action = break_target_block_with_minecraft_window(
+                display, _window, args.break_hold_seconds
+            )
+            runtime_log_path, runtime_marker = args.wait_for_runtime_log_after_action
+            wait_for_runtime_log_marker(Path(runtime_log_path), runtime_marker, args.timeout)
         client_helpers.capture_gui_screenshot(
             display, args.screenshot_tool, screenshot_path
         )
@@ -485,6 +552,7 @@ def main():
         "protocol": 763,
         "serverAddress": f"{args.host}:{args.port}",
         "clientWindowTitle": window_title,
+        "playerAction": player_action,
         "connectionAttemptObserved": bool(window_title),
         "connectionLogMarker": connection_marker,
         "clientConnectionObserved": connection_marker is not None,

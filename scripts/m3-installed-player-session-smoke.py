@@ -32,6 +32,7 @@ SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_AP
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
+PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
@@ -59,10 +60,16 @@ def _one_player_identity(output, marker, label):
     return int(match.group(1)), match.group(2).lower(), match.group(3)
 
 
-def verify_online_authenticated_player_session(runtime_output, client_report):
+def verify_online_authenticated_player_session(runtime_output, client_report, *, player_action=False):
+    expected_profile = "OnlineGlassBreak" if player_action else "OnlineTransportOnly"
+    expected_runtime_profile = (
+        "online-authenticated-one-glass-break-with-rust-receipt"
+        if player_action
+        else "online-authenticated-transport-only"
+    )
     auth_modes = [line for line in runtime_output.splitlines() if line.startswith(ONLINE_AUTH_MODE)]
     expected_auth_mode = re.compile(
-        r"^RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OnlineTransportOnly "
+        rf"^RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile={expected_profile} "
         r"mode=ONLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false$"
     )
     auth_match = expected_auth_mode.fullmatch(auth_modes[0]) if len(auth_modes) == 1 else None
@@ -74,8 +81,8 @@ def verify_online_authenticated_player_session(runtime_output, client_report):
         line for line in runtime_output.splitlines()
         if line.startswith("RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ")
     ]
-    if len(profile_markers) != 1 or "profile=online-authenticated-transport-only" not in profile_markers[0]:
-        raise RuntimeError("M3 runtime did not start the online-authenticated transport-only profile")
+    if len(profile_markers) != 1 or f"profile={expected_runtime_profile}" not in profile_markers[0]:
+        raise RuntimeError("M3 runtime did not start the requested online-authenticated profile")
 
     identities = [
         _one_player_identity(runtime_output, marker, label)
@@ -129,6 +136,11 @@ def verify_online_authenticated_player_session(runtime_output, client_report):
         or not isinstance(client_report.get("clientLogSha256"), str)
         or re.fullmatch(r"[0-9a-f]{64}", client_report["clientLogSha256"]) is None
         or client_report.get("visualWorldLoadReview") != "REQUIRED"
+        or (player_action and not isinstance(client_report.get("playerAction"), dict))
+        or (
+            player_action
+            and client_report.get("playerAction", {}).get("performed") is not True
+        )
     ):
         raise RuntimeError(
             "licensed client report lacks the expected loopback target, captured screenshot, client-log digest, or required visual review marker"
@@ -165,6 +177,120 @@ def verify_online_authenticated_player_session(runtime_output, client_report):
     }
 
 
+def verify_online_authenticated_player_action(runtime_output, client_report, auth_evidence):
+    snapshots = [
+        line for line in runtime_output.splitlines()
+        if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
+    ]
+    commits = [
+        line for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    ]
+    world_changes = [
+        line for line in runtime_output.splitlines()
+        if line.startswith(PLAYER_ACTION_WORLD_CHANGE)
+    ]
+    receipts = [
+        line for line in runtime_output.splitlines()
+        if line == PLAYER_ACTION_RECEIPTS_ACCEPTED
+    ]
+    summaries = [
+        line for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
+    ]
+    if not (
+        len(snapshots) == len(commits) == len(world_changes) == len(receipts) == len(summaries) == 1
+    ):
+        raise RuntimeError(
+            "online-authenticated block action must have exactly one Rust snapshot, Java commit, "
+            "world change, accepted receipt, and completion summary"
+        )
+    snapshot = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=([^ ]+) epoch=([^ ]+) "
+        r"idempotency_key=([^ ]+) sequence=(\d+) generation=(\d+) player_uuid=([^ ]+) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+)",
+        snapshots[0].split(" inventory_callback_receipt=", 1)[0],
+    )
+    committed = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=([^ ]+) epoch=([^ ]+) "
+        r"operation_sequence=(\d+) idempotency_key=([^ ]+) generation=(\d+) uuid=([^ ]+) "
+        r"dimension=minecraft:overworld position=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} expected=minecraft:glass "
+        r"result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
+        commits[0],
+    )
+    world_change = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=(\d+) uuid=([^ ]+) "
+        r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"from=minecraft:glass from_state_id=(\d+) to=minecraft:air to_state_id=0 "
+        r"same_world=true players=1",
+        world_changes[0],
+    )
+    if snapshot is None or committed is None or world_change is None:
+        raise RuntimeError("online-authenticated block action contains a malformed transaction record")
+    world_id, world_name = installed_world_identity(runtime_output, "online-authenticated player action")
+    receipt = re.fullmatch(
+        r"(\d+):([^:]+):(\d+):(\d+):(minecraft:[^:]+):(\d+)", snapshot.group(10)
+    )
+    position = tuple(map(int, snapshot.groups()[6:9]))
+    committed_position = tuple(map(int, committed.groups()[6:9]))
+    changed_position = tuple(map(int, world_change.groups()[2:5]))
+    authenticated_identity = auth_evidence["playerIdentity"]
+    rust_uuid_sha256 = hashlib.sha256(snapshot.group(6).lower().encode("ascii")).hexdigest()
+    commit_uuid_sha256 = hashlib.sha256(committed.group(6).lower().encode("ascii")).hexdigest()
+    change_uuid_sha256 = hashlib.sha256(world_change.group(2).lower().encode("ascii")).hexdigest()
+    summary = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=(\d+) start_packets=1 stop_packets=1 "
+        r"world_change=true action_transaction_committed=true",
+        summaries[0],
+    )
+    matches = (
+        snapshot.group(1) == committed.group(1) == world_id
+        and snapshot.group(2) == committed.group(2)
+        and snapshot.group(5) == committed.group(5) == world_change.group(1)
+        and int(snapshot.group(5)) == authenticated_identity["generation"]
+        and rust_uuid_sha256 == commit_uuid_sha256 == change_uuid_sha256
+        == authenticated_identity["uuidSha256"]
+        and position == committed_position == changed_position
+        and receipt is not None
+        and receipt.group(1) == committed.group(3)
+        and receipt.group(2) == committed.group(4)
+        and int(receipt.group(3)) > 0
+        and int(receipt.group(4)) > int(receipt.group(3))
+        and receipt.group(5) == "minecraft:glass"
+        and int(receipt.group(6)) == int(world_change.group(6))
+        and summary is not None
+        and summary.group(1) == snapshot.group(5)
+        and client_report.get("playerAction") == {
+            "performed": True,
+            "button": "left",
+            "target": "window-center",
+            "holdSeconds": 1.0,
+        }
+    )
+    if not matches:
+        raise RuntimeError(
+            "online Prism identity, Rust snapshot/receipt, exact Java world projection, or real-client action diverged"
+        )
+    return {
+        "result": "PASS",
+        "worldId": world_id,
+        "worldName": world_name,
+        "position": list(position),
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": int(receipt.group(6)),
+        "afterBlock": "minecraft:air",
+        "afterStateId": 0,
+        "generation": int(snapshot.group(5)),
+        "playerUuidSha256": rust_uuid_sha256,
+        "receiptAcceptedCount": 1,
+        "javaProjectionOnServerThread": True,
+        "licensedClientActionPerformed": True,
+        "durableReceipt": False,
+    }
+
+
 def run_online_real_client_probe(
     prism_root,
     prism_instance,
@@ -174,6 +300,8 @@ def run_online_real_client_probe(
     temp_directory,
     report_path,
     runtime_log,
+    *,
+    perform_player_action=False,
 ):
     helper_path = REPOSITORY / "scripts" / "m2-real-client-smoke.py"
     spec = importlib.util.spec_from_file_location("m2_real_client_smoke", helper_path)
@@ -227,6 +355,19 @@ def run_online_real_client_probe(
         # Let the bounded packet stream drain before capturing client state.
         "10",
     ]
+    if perform_player_action:
+        sys.argv.extend(
+            (
+                "--break-target-block",
+                "--break-hold-seconds",
+                "1.0",
+                "--wait-for-runtime-log-after-action",
+                str(runtime_log),
+                # The final accepted receipt is emitted only after the online client closes.
+                # Capture after Java projects the change, then close the client before validating it.
+                PLAYER_ACTION_WORLD_CHANGE,
+            )
+        )
     try:
         helper.main()
     finally:
@@ -1523,6 +1664,14 @@ def main():
         help="authenticate the marked Prism client against the Rust Online-mode M3 transport and verify the exact Java player session",
     )
     parser.add_argument(
+        "--online-auth-player-action",
+        action="store_true",
+        help=(
+            "authenticate the marked Prism client through Valence Online, break the fixture Glass block "
+            "with the real Minecraft window, and verify the exact Rust receipt and Java projection"
+        ),
+    )
+    parser.add_argument(
         "--prism-root",
         type=Path,
         default=Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
@@ -1569,6 +1718,7 @@ def main():
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
             args.online_auth_real_client,
+            args.online_auth_player_action,
         )
     )
     if selected_profiles > 1:
@@ -1579,13 +1729,14 @@ def main():
         or args.player_inventory_callback_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
+        or args.online_auth_player_action
     )
     inventory_callback_profile = args.player_inventory_callback_and_reload
     reconnect_profile = args.player_action_reconnect_and_reload
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
     post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
-    online_auth_profile = args.online_auth_real_client
+    online_auth_profile = args.online_auth_real_client or args.online_auth_player_action
 
     if os.name != "posix":
         raise SystemExit("the installed M3 runtime smoke currently requires Linux")
@@ -1706,8 +1857,10 @@ def main():
                 [
                     runtime,
                     (
-                        "--m3-player-session-online"
-                        if online_auth_profile
+                        "--m3-player-action-online-smoke"
+                        if args.online_auth_player_action
+                        else "--m3-player-session-online"
+                        if args.online_auth_real_client
                         else "--m3-player-inventory-callback-smoke"
                         if inventory_callback_profile
                         else "--m3-player-action-reconnect-smoke"
@@ -1747,6 +1900,7 @@ def main():
                     temporary_root,
                     client_report_path,
                     runtime_log,
+                    perform_player_action=args.online_auth_player_action,
                 )
             status = process.wait(timeout=300)
             if not terminate_profile_runtime_group(process):
@@ -1758,11 +1912,22 @@ def main():
                     f"online-authenticated M3 runtime exited with {status}:\n{read_recent(runtime_log)}"
                 )
             output = runtime_log.read_text(encoding="utf-8", errors="replace")
-            auth_evidence = verify_online_authenticated_player_session(output, client_report)
+            auth_evidence = verify_online_authenticated_player_session(
+                output, client_report, player_action=args.online_auth_player_action
+            )
+            action_evidence = (
+                verify_online_authenticated_player_action(output, client_report, auth_evidence)
+                if args.online_auth_player_action
+                else None
+            )
             world_id, level = installed_world_identity(output, "online-authenticated")
             report = {
                 "schema": 1,
-                "runtimeCommand": "--m3-player-session-online",
+                "runtimeCommand": (
+                    "--m3-player-action-online-smoke"
+                    if args.online_auth_player_action
+                    else "--m3-player-session-online"
+                ),
                 "serverSource": str(source),
                 "fixture": str(fixture),
                 "world": {"id": world_id, "level": level},
@@ -1773,6 +1938,7 @@ def main():
                 "javaServerPropertiesSha256": java_server_properties_sha256,
                 "javaServerOnlineMode": False,
                 "rustAuthenticatedPlayerSession": auth_evidence,
+                "rustAuthorizedWorldAction": action_evidence,
                 "runtimeExitCode": status,
                 "logs": {
                     "runtime": {
@@ -1796,12 +1962,29 @@ def main():
                     "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 },
                 "scope": (
-                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online on a loopback-only M3 Rust transport; the exact authenticated UUID/username was admitted as the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session sides closed cleanly. The client screenshot was captured, but rendered-world acceptance remains pending manual visual review. This proves one online-authenticated transport/session path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
+                    (
+                        "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
+                        "then used the real Minecraft window to break the fixture Glass block. The selected "
+                        "licensed UUID matched Rust authentication, the Rust block receipt, and the exact Java "
+                        "player/world projection; the Rust listener was loopback-only and Java remained the "
+                        "sole physical world writer. The automated screenshot verdict remains REQUIRED. This "
+                        "bounded run does not prove same-world restart/reload for the online identity, general "
+                        "Hybrid, arbitrary Mod/Create compatibility, or M3 Exit."
+                    )
+                    if args.online_auth_player_action
+                    else (
+                        "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online on a loopback-only M3 Rust transport; the exact authenticated UUID/username was admitted as the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session sides closed cleanly. The client screenshot was captured, but rendered-world acceptance remains pending manual visual review. This proves one online-authenticated transport/session path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
+                    )
                 ),
             }
             report_path = evidence / "result.json"
             report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-            print(f"M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK report={report_path} sha256={sha256(report_path)}")
+            result_marker = (
+                "M3_ONLINE_AUTHENTICATED_PLAYER_ACTION_OK"
+                if args.online_auth_player_action
+                else "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK"
+            )
+            print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
             return
 
         client_command = [
