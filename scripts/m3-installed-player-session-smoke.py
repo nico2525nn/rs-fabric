@@ -69,14 +69,25 @@ def _one_player_identity(output, marker, label):
 
 
 def verify_online_authenticated_player_session(
-    runtime_output, client_report, *, player_action=False, durable_player_action=False
+    runtime_output,
+    client_report,
+    *,
+    player_action=False,
+    durable_player_action=False,
+    saved_air_reload=False,
 ):
     if durable_player_action and not player_action:
         raise RuntimeError("durable online-player-action verification requires a client action")
+    if saved_air_reload and (player_action or durable_player_action):
+        raise RuntimeError("online saved-Air reload verification cannot include a player action")
     expected_profile = (
-        "OnlineDurableGlassBreak"
+        "OnlineVerifySavedAir"
+        if saved_air_reload
+        else "OnlineDurableGlassBreak"
         if durable_player_action
-        else "OnlineGlassBreak" if player_action else "OnlineTransportOnly"
+        else "OnlineGlassBreak"
+        if player_action
+        else "OnlineTransportOnly"
     )
     expected_runtime_profile = (
         "online-authenticated-durable-one-glass-break-with-rust-receipt"
@@ -490,6 +501,121 @@ def verify_online_authenticated_player_action(
         "licensedClientActionPerformed": True,
         "durableReceipt": durable,
         "durableCommit": durable_evidence,
+    }
+
+
+def verify_online_authenticated_saved_air_reload(
+    runtime_output,
+    client_report,
+    *,
+    previous_action,
+    previous_player_identity,
+):
+    """Verify a fresh online session reads the exact Air state saved by a prior durable action."""
+    if previous_action.get("durableReceipt") is not True:
+        raise RuntimeError("online saved-Air reload requires a previously verified durable action")
+    if "playerAction" not in client_report:
+        raise RuntimeError(
+            "online saved-Air reload client report lacks playerAction evidence"
+        )
+    client_action = client_report.get("playerAction")
+    if client_action is not None and (
+        not isinstance(client_action, dict) or client_action.get("performed") is not False
+    ):
+        raise RuntimeError(
+            "online saved-Air reload client report records a player action"
+        )
+
+    auth_evidence = verify_online_authenticated_player_session(
+        runtime_output,
+        client_report,
+        saved_air_reload=True,
+    )
+    player_identity = auth_evidence["playerIdentity"]
+    if (
+        player_identity["uuidSha256"] != previous_player_identity.get("uuidSha256")
+        or player_identity["usernameSha256"] != previous_player_identity.get("usernameSha256")
+    ):
+        raise RuntimeError("same-world reload did not reconnect the same licensed Prism identity")
+
+    world_id, world_name = installed_world_identity(runtime_output, "online durable-action reload")
+    expected_world = (previous_action.get("worldId"), previous_action.get("worldName"))
+    if (world_id, world_name) != expected_world:
+        raise RuntimeError(
+            f"online durable-action reload opened a different saved world: {(world_id, world_name)!r}"
+        )
+    expected_position = tuple(previous_action.get("position", ()))
+    if len(expected_position) != 3 or any(type(value) is not int for value in expected_position):
+        raise RuntimeError("previous durable action does not identify one exact block position")
+
+    reload_markers = _marker_lines(runtime_output, PLAYER_ACTION_PERSISTENCE_RELOADED)
+    if len(reload_markers) != 1:
+        raise RuntimeError(
+            "online durable-action reload must report exactly one saved block readback"
+        )
+    readback = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+        r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+        r"exact_player=true player_uuid=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})",
+        reload_markers[0],
+    )
+    if readback is None:
+        raise RuntimeError(
+            "online durable-action reload readback must prove loaded Air with no write and an exact player"
+        )
+    position = tuple(map(int, readback.groups()[:3]))
+    player_uuid_sha256 = hashlib.sha256(readback.group(4).lower().encode("ascii")).hexdigest()
+    if position != expected_position or player_uuid_sha256 != player_identity["uuidSha256"]:
+        raise RuntimeError(
+            "online saved-Air readback position or exact player UUID differs from the durable action"
+        )
+
+    m3_action_or_durable_commit_markers = (
+        PLAYER_ACTION_BASELINE_PREPARED,
+        PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+        PLAYER_ACTION_WORLD_SNAPSHOT,
+        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+        PLAYER_ACTION_WORLD_CHANGE,
+        PLAYER_ACTION_RECEIPTS_ACCEPTED,
+        PLAYER_ACTION_DURABLE_INTENT,
+        PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+        PLAYER_ACTION_DURABILITY_GATE_ARMED,
+        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+        WORLD_COMMIT_DURABLE_ACCEPTED,
+        WORLD_DURABLE_RECEIPT,
+    )
+    if any(
+        marker in line
+        for marker in m3_action_or_durable_commit_markers
+        for line in runtime_output.splitlines()
+    ):
+        raise RuntimeError(
+            "online saved-Air reload emitted a tracked M3 player-action or durable-commit marker"
+        )
+
+    return {
+        "result": "PASS",
+        "worldId": world_id,
+        "worldName": world_name,
+        "sameWorldAsDurableAction": True,
+        "sameLicensedPrismIdentity": True,
+        "position": list(position),
+        "block": "minecraft:air",
+        "stateId": 0,
+        "loaded": True,
+        "write": False,
+        "viewMatchesSavedState": True,
+        "exactAuthenticatedPlayer": True,
+        "serverSentExactSavedBlockUpdate": True,
+        "noTrackedM3PlayerActionOrDurableCommitMarkers": True,
+        "licensedClientActionPerformed": False,
+        "licensedClient": {
+            "screenshotSha256": client_report["screenshotSha256"],
+            "visualWorldLoadReview": client_report["visualWorldLoadReview"],
+            "targetBlockVisuallyVerified": False,
+        },
+        "authenticatedSession": auth_evidence,
     }
 
 
@@ -1889,6 +2015,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--online-auth-durable-player-action-and-reload",
+        action="store_true",
+        help=(
+            "perform one online-authenticated durable Glass break, restart the same saved fixture world, "
+            "and verify exact Air readback after the same licensed Prism identity reconnects"
+        ),
+    )
+    parser.add_argument(
         "--prism-root",
         type=Path,
         default=Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
@@ -1937,6 +2071,7 @@ def main():
             args.online_auth_real_client,
             args.online_auth_player_action,
             args.online_auth_durable_player_action,
+            args.online_auth_durable_player_action_and_reload,
         )
     )
     if selected_profiles > 1:
@@ -1949,16 +2084,22 @@ def main():
         or args.player_inventory_callback_post_ack_replay_fault
         or args.online_auth_player_action
         or args.online_auth_durable_player_action
+        or args.online_auth_durable_player_action_and_reload
     )
     inventory_callback_profile = args.player_inventory_callback_and_reload
     reconnect_profile = args.player_action_reconnect_and_reload
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
     post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
+    durable_online_action_profile = (
+        args.online_auth_durable_player_action
+        or args.online_auth_durable_player_action_and_reload
+    )
+    online_durable_action_reload = args.online_auth_durable_player_action_and_reload
     online_auth_profile = (
         args.online_auth_real_client
         or args.online_auth_player_action
-        or args.online_auth_durable_player_action
+        or durable_online_action_profile
     )
 
     if os.name != "posix":
@@ -2081,7 +2222,7 @@ def main():
                     runtime,
                     (
                         "--m3-player-action-online-durable-smoke"
-                        if args.online_auth_durable_player_action
+                        if durable_online_action_profile
                         else "--m3-player-action-online-smoke"
                         if args.online_auth_player_action
                         else "--m3-player-session-online"
@@ -2128,9 +2269,9 @@ def main():
                     process,
                     perform_player_action=(
                         args.online_auth_player_action
-                        or args.online_auth_durable_player_action
+                        or durable_online_action_profile
                     ),
-                    durable_player_action=args.online_auth_durable_player_action,
+                    durable_player_action=durable_online_action_profile,
                 )
             status = process.wait(timeout=300)
             if not terminate_profile_runtime_group(process):
@@ -2147,30 +2288,126 @@ def main():
                 client_report,
                 player_action=(
                     args.online_auth_player_action
-                    or args.online_auth_durable_player_action
+                    or durable_online_action_profile
                 ),
-                durable_player_action=args.online_auth_durable_player_action,
+                durable_player_action=durable_online_action_profile,
             )
             action_evidence = (
                 verify_online_authenticated_player_action(
                     output,
                     client_report,
                     auth_evidence,
-                    durable=args.online_auth_durable_player_action,
+                    durable=durable_online_action_profile,
                 )
-                if args.online_auth_player_action or args.online_auth_durable_player_action
+                if args.online_auth_player_action or durable_online_action_profile
                 else None
             )
             world_id, level = installed_world_identity(output, "online-authenticated")
-            if args.online_auth_durable_player_action:
+            same_world_reload_evidence = None
+            same_world_reload_logs = {}
+            if online_durable_action_reload:
+                reload_rust_port = reserve_port()
+                while reload_rust_port in (rust_port, java_port):
+                    reload_rust_port = reserve_port()
+                reload_runtime_log = evidence / "online-reload-runtime.log"
+                reload_client_log = evidence / "online-reload-client.log"
+                reload_client_report_path = evidence / "online-reload-real-client.json"
+                reload_temp_directory = temporary_root / "same-world-online-reload"
+                reload_temp_directory.mkdir(parents=True, exist_ok=True)
+                environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
+                with reload_runtime_log.open("wb") as log:
+                    process = subprocess.Popen(
+                        [
+                            runtime,
+                            "--m3-player-action-online-smoke-reload",
+                            str(fixture),
+                            ",".join(map(str, action_evidence["position"])),
+                        ],
+                        cwd=fixture,
+                        env=environment,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                wait_for_markers(
+                    process,
+                    reload_runtime_log,
+                    [
+                        WORLD_READY,
+                        SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+                        JAVA_LISTENER_VERIFIED,
+                        TRANSPORT_READY,
+                    ],
+                    timeout=900,
+                )
+                with reload_client_log.open("w", encoding="utf-8") as log, redirect_stdout(log):
+                    reload_client_report = run_online_real_client_probe(
+                        args.prism_root,
+                        args.prism_instance,
+                        args.prism_app_id,
+                        args.flatpak,
+                        reload_rust_port,
+                        reload_temp_directory,
+                        reload_client_report_path,
+                        reload_runtime_log,
+                        process,
+                        perform_player_action=False,
+                    )
+                reload_status = process.wait(timeout=300)
+                if not terminate_profile_runtime_group(process):
+                    raise TimeoutError(
+                        f"online saved-world reload process group PGID={process.pid} remained alive after SIGKILL"
+                    )
+                reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
+                if reload_status != 0:
+                    raise RuntimeError(
+                        f"online saved-world reload runtime exited with {reload_status}:\n{reload_output}"
+                    )
+                same_world_reload_evidence = verify_online_authenticated_saved_air_reload(
+                    reload_output,
+                    reload_client_report,
+                    previous_action=action_evidence,
+                    previous_player_identity=auth_evidence["playerIdentity"],
+                )
+                same_world_reload_evidence["runtimeExitCode"] = reload_status
+                same_world_reload_evidence["rustBind"] = f"127.0.0.1:{reload_rust_port}"
+                same_world_reload_logs = {
+                    "reloadRuntime": {
+                        "path": reload_runtime_log.name,
+                        "bytes": reload_runtime_log.stat().st_size,
+                        "sha256": sha256(reload_runtime_log),
+                    },
+                    "reloadClientHarness": {
+                        "path": reload_client_log.name,
+                        "bytes": reload_client_log.stat().st_size,
+                        "sha256": sha256(reload_client_log),
+                    },
+                    "reloadRealClientReport": {
+                        "path": reload_client_report_path.name,
+                        "bytes": reload_client_report_path.stat().st_size,
+                        "sha256": sha256(reload_client_report_path),
+                    },
+                }
+                process = None
+
+            if durable_online_action_profile:
                 scope = (
                     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
                     "then used the real Minecraft window to break the fixture Glass block. The selected "
                     "licensed UUID matched Rust authentication, the Rust block receipt, and the exact Java "
                     "player/world projection; Rust persisted the pre-mutation intent, forced and read back "
                     "the exact participant and region state, then released the packet gate only after a "
-                    "matching durable receipt. The client screenshot verdict remains REQUIRED. This bounded "
-                    "run does not prove same-world restart/reload, arbitrary Mod/Create compatibility, or M3 Exit."
+                    "matching durable receipt. "
+                    + (
+                        "A second runtime restarted the same saved world, reauthenticated the same licensed "
+                        "Prism identity, and proved loaded Air at the exact action position with write=false; "
+                        "the server sent that saved state to the player. The screenshot verdict remains REQUIRED "
+                        "and does not visually verify the target block. This bounded run does not prove arbitrary "
+                        "Mod/Create compatibility or M3 Exit."
+                        if online_durable_action_reload
+                        else "The client screenshot verdict remains REQUIRED. This bounded run does not prove "
+                        "same-world restart/reload, arbitrary Mod/Create compatibility, or M3 Exit."
+                    )
                 )
             elif args.online_auth_player_action:
                 scope = (
@@ -2195,10 +2432,15 @@ def main():
                 "schema": 1,
                 "runtimeCommand": (
                     "--m3-player-action-online-durable-smoke"
-                    if args.online_auth_durable_player_action
+                    if durable_online_action_profile
                     else "--m3-player-action-online-smoke"
                     if args.online_auth_player_action
                     else "--m3-player-session-online"
+                ),
+                "sameWorldReloadCommand": (
+                    "--m3-player-action-online-smoke-reload"
+                    if online_durable_action_reload
+                    else None
                 ),
                 "serverSource": str(source),
                 "fixture": str(fixture),
@@ -2212,6 +2454,7 @@ def main():
                 "rustAuthenticatedPlayerSession": auth_evidence,
                 "rustAuthorizedWorldAction": action_evidence,
                 "runtimeExitCode": status,
+                "sameWorldReload": same_world_reload_evidence,
                 "logs": {
                     "runtime": {
                         "path": runtime_log.name,
@@ -2228,6 +2471,7 @@ def main():
                         "bytes": client_report_path.stat().st_size,
                         "sha256": sha256(client_report_path),
                     },
+                    **same_world_reload_logs,
                 },
                 "buildLogs": None if args.skip_build else {
                     "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
@@ -2238,8 +2482,11 @@ def main():
             report_path = evidence / "result.json"
             report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             result_marker = (
+                "M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_AND_RELOAD_OK"
+                if online_durable_action_reload
+                else
                 "M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_OK"
-                if args.online_auth_durable_player_action
+                if durable_online_action_profile
                 else "M3_ONLINE_AUTHENTICATED_PLAYER_ACTION_OK"
                 if args.online_auth_player_action
                 else "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK"

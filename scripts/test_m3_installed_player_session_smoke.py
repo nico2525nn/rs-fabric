@@ -167,6 +167,63 @@ def durable_action_evidence():
     return runtime_output, client_output, client_report, auth_evidence
 
 
+def online_saved_air_reload_evidence(
+    *,
+    world_id=WORLD_ID,
+    world_name="online-action-world",
+    position=POSITION,
+    block="minecraft:air",
+    state_id=0,
+    write="false",
+    player_uuid=PLAYER_UUID,
+    include_readback=True,
+):
+    port = 25572
+    lines = [
+        f"{smoke.ONLINE_AUTH_MODE}profile=OnlineVerifySavedAir mode=ONLINE "
+        f"bind=127.0.0.1:{port} proxy_ip_validation=false",
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+        "authority=one-leased-world owner=java transport=Rust "
+        "profile=online-authenticated-transport-only",
+        f"{smoke.WORLD_READY} world_id={world_id} level={world_name} "
+        "marker_prepared=false marker_registered=false owner=java",
+        f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={player_uuid} "
+        "username=M3Online remote=127.0.0.1:50123",
+        f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={player_uuid} username=M3Online",
+        f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={player_uuid} username=M3Online "
+        "players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244",
+        f"{smoke.RUST_PLAYER_COMPLETE}generation=1 uuid={player_uuid} username=M3Online "
+        "rust_packets_to_java=31 java_packets_to_rust=10 java_outbound_bytes=4096 "
+        "rust_disconnect=true java_close=true",
+        f"{smoke.RUST_PLAYER_RETIRED}generation=1 uuid={player_uuid} username=M3Online "
+        "rust_packets_to_java=31 java_packets_to_rust=10 java_outbound_bytes=4096 "
+        "rust_disconnect=true java_close=true",
+        "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+        "rust_grants=12 java_acks=12 failure=None driver=rust-tick-permit-scheduler",
+    ]
+    if include_readback:
+        lines.append(
+            f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
+            f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}} "
+            f"block={block} state_id={state_id} loaded=true write={write} "
+            f"view_match=true exact_player=true player_uuid={player_uuid}"
+        )
+    client_report = {
+        "serverAddress": f"127.0.0.1:{port}",
+        "realClientLoginAndWorldLoadPassed": False,
+        "clientConnectionObserved": True,
+        "connectionLogMarker": f"Connecting to 127.0.0.1, {port}",
+        "visualWorldLoadReview": "REQUIRED",
+        "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+        "screenshot": "/persistent/real-client.xwd",
+        "screenshotSha256": "a" * 64,
+        "clientLogSha256": "b" * 64,
+        "playerAction": None,
+    }
+    return "\n".join(lines), client_report
+
+
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
         marker = smoke.online_player_action_capture_marker()
@@ -727,6 +784,200 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertFalse(
             evidence["licensedClient"]["realClientLoginAndWorldLoadPassed"]
         )
+
+    def test_online_durable_action_reload_proves_same_saved_air_and_same_licensed_identity(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        evidence = smoke.verify_online_authenticated_saved_air_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+
+        self.assertEqual("PASS", evidence["result"])
+        self.assertTrue(evidence["sameWorldAsDurableAction"])
+        self.assertTrue(evidence["sameLicensedPrismIdentity"])
+        self.assertEqual(list(POSITION), evidence["position"])
+        self.assertTrue(evidence["serverSentExactSavedBlockUpdate"])
+        self.assertTrue(evidence["noTrackedM3PlayerActionOrDurableCommitMarkers"])
+        self.assertFalse(evidence["licensedClientActionPerformed"])
+        self.assertFalse(evidence["licensedClient"]["targetBlockVisuallyVerified"])
+
+        client_report["playerAction"] = {"performed": False}
+        explicit_no_action = smoke.verify_online_authenticated_saved_air_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+        self.assertFalse(explicit_no_action["licensedClientActionPerformed"])
+
+    def test_online_durable_action_reload_rejects_missing_player_action_evidence(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        del client_report["playerAction"]
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "lacks playerAction evidence"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+    def test_online_durable_action_reload_rejects_client_report_that_performed_action(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        client_report["playerAction"] = {"performed": True}
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "client report records a player action"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+    def test_online_durable_action_reload_rejects_world_position_uuid_or_state_mismatch(self):
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+        cases = (
+            (online_saved_air_reload_evidence(world_id="different-world"), "different saved world"),
+            (online_saved_air_reload_evidence(position=(POSITION[0] + 1, *POSITION[1:])), "position or exact player UUID"),
+            (online_saved_air_reload_evidence(state_id=1), "prove loaded Air"),
+            (online_saved_air_reload_evidence(block="minecraft:stone"), "prove loaded Air"),
+            (online_saved_air_reload_evidence(write="true"), "prove loaded Air"),
+        )
+        for (runtime_output, client_report), message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
+                smoke.verify_online_authenticated_saved_air_reload(
+                    runtime_output,
+                    client_report,
+                    previous_action=previous_action,
+                    previous_player_identity=previous_identity,
+                )
+
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        lines = runtime_output.splitlines()
+        lines[-1] = lines[-1].replace(
+            PLAYER_UUID,
+            "11111111-2222-3333-4444-555555555555",
+        )
+        with self.assertRaisesRegex(RuntimeError, "readback position or exact player UUID"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                "\n".join(lines),
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+    def test_online_durable_action_reload_requires_the_distinct_reload_profile_and_durable_receipt(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "explicit authenticated loopback binding"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output.replace("profile=OnlineVerifySavedAir", "profile=OnlineTransportOnly"),
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+        with self.assertRaisesRegex(RuntimeError, "previously verified durable action"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action={**previous_action, "durableReceipt": False},
+                previous_player_identity=previous_identity,
+            )
+
+    def test_online_durable_action_reload_rejects_missing_duplicate_or_m3_action_evidence(self):
+        runtime_output, client_report = online_saved_air_reload_evidence(include_readback=False)
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "exactly one saved block readback"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+        valid_output, client_report = online_saved_air_reload_evidence()
+        readback = valid_output.splitlines()[-1]
+        duplicate = valid_output + "\n" + readback
+        with self.assertRaisesRegex(RuntimeError, "exactly one saved block readback"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                duplicate,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+        mutated = online_saved_air_reload_evidence()[0] + "\n" + (
+            f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=1 revision=2"
+        )
+        with self.assertRaisesRegex(RuntimeError, "emitted a tracked M3 player-action or durable-commit marker"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                mutated,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
 
 
 if __name__ == "__main__":
