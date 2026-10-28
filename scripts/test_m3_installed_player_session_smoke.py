@@ -83,6 +83,12 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
+        marker = smoke.online_player_action_capture_marker()
+
+        self.assertEqual(smoke.PLAYER_ACTION_WORLD_CHANGE, marker)
+        self.assertNotEqual(smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED, marker)
+
     def test_correlates_distinct_snapshot_and_action_keys_on_intermediary_block_pos(self):
         runtime_output, client_output = action_evidence()
 

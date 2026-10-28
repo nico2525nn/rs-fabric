@@ -365,7 +365,7 @@ def run_online_real_client_probe(
                 str(runtime_log),
                 # The final accepted receipt is emitted only after the online client closes.
                 # Capture after Java projects the change, then close the client before validating it.
-                PLAYER_ACTION_WORLD_CHANGE,
+                online_player_action_capture_marker(),
             )
         )
     try:
@@ -381,6 +381,11 @@ def run_online_real_client_probe(
     ).hexdigest()
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
+
+
+def online_player_action_capture_marker():
+    """Return the live projection marker; final receipt acceptance needs client teardown."""
+    return PLAYER_ACTION_WORLD_CHANGE
 
 
 def sha256(path):
