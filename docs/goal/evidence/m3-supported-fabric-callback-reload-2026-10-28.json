@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T16:42:12Z",
+  "sourceCommit": "28e296367c1a8dd6776ced8a20d88ed7b1ead9ed",
+  "baseCommit": "67cf020c746fec51dbd078a501a0ea24399a7e59",
+  "result": "PASS",
+  "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/pycache python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback --jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build --online-auth-durable-fabric-callback-and-reload",
+  "environment": {
+    "os": "Linux",
+    "minecraftVersion": "1.20.1",
+    "protocol": 763,
+    "fabricLoaderVersion": "0.19.5",
+    "rustAuthentication": "Valence Online",
+    "rustBindLoopbackOnly": true,
+    "javaFixtureOnlineMode": false,
+    "client": "licensed Prism instance rs-fabric-m1-client",
+    "javaServerPropertiesSha256": "905a9f4e6be9afe33914ffc6821a57ba1955eb49c49242bc777557442e2adc62"
+  },
+  "action": {
+    "worldId": "b3b9aa31-37b6-4c4b-b264-6acf00e488b7",
+    "worldName": "rs-fabric-m3-d1d33765ad2844849e9a5fd9cd3e988a",
+    "position": [-182, 65, -110],
+    "before": {"block": "minecraft:glass", "stateId": 519},
+    "after": {"block": "minecraft:gold_block", "stateId": 2091},
+    "licensedProfileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "licensedProfileUsernameSha256": "5529ac288f77b517c16624c9e58662b6c0dc9af4f0433d2f33ce9a966d3679bd",
+    "authenticatedRustJavaIdentityMatched": true,
+    "rustTickGrants": 797,
+    "javaTickAcknowledgements": 797,
+    "runtimeExitCode": 0,
+    "durableReceiptCount": 1,
+    "durability": {
+      "initialBaselineForcedAndReadBack": true,
+      "intentForcedBeforeMutation": true,
+      "regionAndParticipantReadback": true,
+      "packetGateReleasedAfterDurableReceipt": true
+    },
+    "fabricCallback": {
+      "registeredEvent": "PlayerBlockBreakEvents.AFTER",
+      "exactAuthenticatedPlayerAndWorld": true,
+      "rustOneShotGoldWriteAuthorized": true,
+      "mutationCount": 1,
+      "mutationServerThread": true
+    }
+  },
+  "reload": {
+    "freshRuntime": true,
+    "sameWorldId": "b3b9aa31-37b6-4c4b-b264-6acf00e488b7",
+    "sameLicensedProfileUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "position": [-182, 65, -110],
+    "block": "minecraft:gold_block",
+    "stateId": 2091,
+    "loaded": true,
+    "write": false,
+    "viewMatchesSavedState": true,
+    "serverSentExactSavedBlockUpdate": true,
+    "trackedM3ActionMarkersAbsent": true,
+    "rustTickGrants": 466,
+    "javaTickAcknowledgements": 466,
+    "runtimeExitCode": 0
+  },
+  "visualReview": {
+    "machineReportVerdict": "REQUIRED",
+    "machineReportedLoginAndWorldLoad": false,
+    "manualScreenshotReview": "PASS",
+    "actionScreenshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/d1d33765ad2844849e9a5fd9cd3e988a/m2-real-client-e939b214d691.xwd",
+      "sha256": "326b220a97f93c7fde84f9a2dc8e0262fa7b065dfa62c372201ca6634f359e77",
+      "observation": "A first-person Minecraft world rendered in the real client."
+    },
+    "reloadScreenshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/d1d33765ad2844849e9a5fd9cd3e988a/m2-real-client-4f9e6b7fa163.xwd",
+      "sha256": "06ed3c80db971ee383252c09d4f45b50c30530e66f5b0196479ae10c73dcf527",
+      "observation": "A Gold block is visible at the crosshair in the loaded first-person world. The exact saved position is tied to this visual evidence by the independent runtime readback and client block-update checks."
+    }
+  },
+  "artifacts": {
+    "evidenceRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/d1d33765ad2844849e9a5fd9cd3e988a",
+    "resultJson": {"path": "result.json", "sha256": "110a7525635bc1160078058c143953d1e4d9454a523b5bdd9ce122e856bb27f9"},
+    "actionRuntimeLog": {"path": "action-runtime.log", "sha256": "6c621df613f59333de5ed68f1d4d894cc5d6d1bdbd21883d830b9b00845996fd"},
+    "actionClientReport": {"path": "online-real-client.json", "sha256": "adfd0a5aebd79a9c15c7338164af74ec1ec8328ce5160590a652228689925b2a"},
+    "reloadRuntimeLog": {"path": "online-reload-runtime.log", "sha256": "754a55f3ecc6024ba0f16ca2fd1c7c0d91f81e1a7313d4b4bc074265c7186680"},
+    "reloadClientReport": {"path": "online-reload-real-client.json", "sha256": "bc33a1508b92e349362f270a826a0922982ecf08b73b1be1505234cba4c42ded"},
+    "rustDefaultTests": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/test-logs/rust-default.log", "sha256": "788a7e75be14005550d1e8ef6394b1d616b9cbd6287fb8f08e921074a984aea0"},
+    "rustJvmCallbackTests": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/test-logs/rust-jvm-callback.log", "sha256": "11bc6ddcb13039c7c27724edfc0e3e65d95a4de5c70fbf7a47390d2a2550db31"},
+    "pythonTests": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/test-logs/python-m3-callback.log", "sha256": "5cec19b7013d05ccc26d8f013f847e557f6a0c744ff59b53897e9aadcbed44ad"},
+    "gradleTests": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/test-logs/gradle-test.log", "sha256": "0632bac03d8da08459d022803195ceca4ecc984538777a6f0467a181c7bb1fb5"}
+  },
+  "scopeLimitations": [
+    "The Java fixture listener remained online-mode=false; this does not prove Java online-mode behavior.",
+    "This proves one opt-in profile, one player action, one supported Fabric callback, and one same-world reload; it does not close the M3 failure/recovery matrix or M3 exit conditions.",
+    "It does not establish arbitrary Fabric, Mixin, Create, or third-party Mod compatibility, ordinary Hybrid selection, performance improvement, a long soak, M4-M12 acceptance, or release readiness."
+  ],
+  "rootCauseCorrection": "Two preliminary runs failed before client startup because the Python harness omitted the new callback/reload profile from online and durable profile classification, then set RS_FABRIC_OFFLINE_AUTH itself. The profile-mode calculation now includes this case and has a regression test. An environment-level `env -u RS_FABRIC_OFFLINE_AUTH` did not mask the harness defect; it was not an inherited shell setting.",
+  "plan": "PLAN.md unchanged; Rust retains semantic tick/revision authority and Java remains the sole physical Minecraft writer."
+}
