@@ -65,7 +65,7 @@ The exact-source local run `3562ee7726df1d94dbec3b7e0d5a129b874a80b9` exercised 
 
 The fixture is opt-in, runs a deterministic Protocol 763 client against a Java listener with `online-mode=false`, and keeps Java as the physical writer. The abrupt-halt probes exercise process recovery after the indicated file-force boundary; they are not physical power-loss tests. This narrows four callback recovery cases only. It does not establish Java online-mode behavior, arbitrary Mod/Create side-effect handling, Rust physical world writes, normal Hybrid selection, or complete B-M3/M3 acceptance.
 
-## Rust-authenticated online profile and Java listener mode binding — 2026-10-28
+## Rust-authenticated online profile and Java listener mode binding — 2026-10-28 (private Draft PR #245)
 
 The isolated online M3 profile now derives the expected Java `online-mode` value from the same Rust profile that configures Valence Online. Rust hashes and snapshots the exact `server.properties` bytes; the Java pre-bind bridge checks that immutable snapshot, the live `ServerProperties` value, loopback endpoint, and disabled RCON/query listeners before the Rust transport becomes ready. The resulting bridge JAR is pinned by SHA-256 `02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a` in the M3 pre-bind gate.
 

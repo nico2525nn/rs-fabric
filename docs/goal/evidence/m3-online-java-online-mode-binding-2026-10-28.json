@@ -234,5 +234,19 @@
     "Java remains the physical Minecraft world and playerdata writer.",
     "It does not close B-M3/M3 Exit, prove general Fabric/Mixin/Create compatibility, or satisfy M4-M12."
   ],
-  "cleanup": "Pending final independent review and merge: remove the exact feature worktree and task Cargo target, frontend build, task TMPDIR/Python cache, and superseded run directories after retaining the logs, JUnit manifest, exact artifacts, result reports, and screenshots under internal /home/nico/dev/rs-fabric-cache. No external disk or large /tmp output was used."
+  "cleanup": "Pending final independent review and merge: remove the exact feature worktree and task Cargo target, frontend build, task TMPDIR/Python cache, and superseded run directories after retaining the logs, JUnit manifest, exact artifacts, result reports, and screenshots under internal /home/nico/dev/rs-fabric-cache. No external disk or large /tmp output was used.",
+  "pullRequest": {
+    "number": 245,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/245",
+    "visibility": "private",
+    "stateAtDraftCreation": "OPEN",
+    "draftAtCreation": true,
+    "capturedAtUtc": "2026-10-28T21:36:02Z",
+    "baseCommit": "adc3bf85d8cce4d42542c6ae87fe2ac0d430b948",
+    "headAtCreation": "21550a8b62ccc62473b323b60b2c3264907048ac",
+    "treeAtCreation": "270bac3b74ca439f8b52255de598a2ad8991ccfb",
+    "checkRunCountAtCreation": 0,
+    "actionsRunCountAtCreation": 0,
+    "strictIndependentReview": "pending"
+  }
 }
