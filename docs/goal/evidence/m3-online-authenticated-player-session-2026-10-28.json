@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "recordedAtUtc": "2026-10-28T10:55:19Z",
+  "milestone": "M3 bounded online-authenticated player-session transport probe",
+  "status": "candidate source verified locally; private Draft PR and exact-head review pending",
+  "repositoryVisibility": "private",
+  "source": {
+    "branch": "goal/m3-online-authenticated-session",
+    "worktree": "/home/nico/dev/rs-fabric-m3-online-authenticated-session",
+    "base": "dd9b7ce266baeb6533089239b406127ea201e981",
+    "productTestCommit": "8b3ba4cc54c8a5283eb6fa53319c4f97627ce758",
+    "productTestTree": "5db90b1295642b05f773348e6a767febaa8c7e8c",
+    "transportFixCommit": "efa06933354d5122ad44c7236b38417280883840",
+    "planChanged": false,
+    "architectureDecisionChanged": false,
+    "rootMainModified": false
+  },
+  "rootCause": {
+    "diagnosticLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/b7145f375f0e46bd9bf5b2a3909c1401/runtime.log",
+    "diagnosticLogSha256": "5b7cdd6242c312cab6e8a0d8939ea26811710417a65e92d2ddd1c816a3dc8d92",
+    "batchFrames": 116,
+    "batchBytes": 2676778,
+    "valenceFlushMicroseconds": 3796587,
+    "failure": "PermitDeadlineExpired",
+    "acknowledgedTickAtFailure": 347,
+    "resolution": "Retain Java frames in generation-scoped FIFO order and write at most 256 KiB per transport loop as an ordered TCP byte stream. Keep the tick permit deadline unchanged."
+  },
+  "verification": {
+    "rust": {
+      "command": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1; cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS",
+      "libraryTestsPassed": 366,
+      "libraryTestsIgnored": 1,
+      "binaryTestsPassed": 27,
+      "prebindIntegrationTestsPassed": 1,
+      "docTestsPassed": 1,
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/0cd92d4bf1a543fcb32d3dc7ada74d26/cargo-release-test.log",
+      "testLogSha256": "178ce328c9c348ca06b11227f998848710402ff5cf5cd2c6aa5d07df0dea00fc",
+      "buildLogSha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
+    },
+    "python": {
+      "m2FocusedTests": 10,
+      "m2LogSha256": "d9e3ecaf171c017139caead265da2c8f85b749461ea72766e52839540c1fb8f1",
+      "m3FocusedTests": 12,
+      "m3LogSha256": "a4c3352ba626bfd7c056ab4b7d7f35b98bd9ac851dad48df2cebe4c81fcab442",
+      "changedScriptsPycompile": "PASS"
+    },
+    "gradle": {
+      "commandTasks": [
+        "clean",
+        "test",
+        "bridgeJar",
+        "observerAgentJar",
+        "compileWorldAuthorityFdNativeAgent",
+        "remapJar"
+      ],
+      "result": "PASS",
+      "actionableTasks": 54,
+      "junitTests": 403,
+      "junitReports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logSha256": "9b9360222faf90994c297c2fa1da6a3472a50d606e5fc35acfcf091a69ca89c6",
+      "pinnedFrontendSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
+      "pinnedBridgeJarSha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
+    },
+    "licensedClientIntegration": {
+      "result": "PASS",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocolVersion": 763,
+      "authentication": "Valence Online",
+      "rustListenerLoopbackOnly": true,
+      "javaListenerOnlineMode": false,
+      "rustJavaExactSessionIdentityMatched": true,
+      "licensedProfileMatched": true,
+      "rustTickGrants": 590,
+      "javaTickAcknowledgements": 590,
+      "sessionClosedOnBothSides": true,
+      "runtimeExitCode": 0,
+      "runResultSha256": "58131a4e3c908e618163642ed80dee9a2160c2327edb3e0223deb2e1561e964e",
+      "runtimeLogSha256": "9022d6f5329ba4709006d6e352513af9ca648b094561c681dbe414371cca1f11",
+      "clientReportSha256": "6057a54a97b2e391594633b11e0202947dadf6cba886836166223d8f65c9279a",
+      "screenshotXwdSha256": "7d78a4add7a3fc11867eadb0106614a0dff69bc49242a025980dfad41d329232",
+      "screenshotPreviewPngSha256": "c8937c3fe591c365c526fb18326992140a0cd9d459fc8b0542273207b577d3b6",
+      "automatedVisualVerdict": "REQUIRED; automated realClientLoginAndWorldLoadPassed remains false",
+      "manualVisualObservation": "A single screenshot captured 10 seconds after player binding showed first-person in-world terrain, sky, crosshair, hand, HUD, and hotbar. This is a limited visual observation only."
+    }
+  },
+  "resultLimits": [
+    "does not prove world mutation, durable world writes, or M3 exit acceptance",
+    "does not prove online-mode authentication on the Java listener",
+    "does not prove arbitrary Fabric/Mixin/Create compatibility or safe fallback",
+    "does not prove Rust Only/Hybrid mode selection, adaptive execution, or performance improvement",
+    "does not prove long-duration stability, release packaging, or M4-M12 acceptance"
+  ],
+  "actions": {
+    "githubActionsRun": false,
+    "localEquivalentBuildTestIntegrationRun": true,
+    "next": "Push the exact source and evidence candidate to a private Draft PR, obtain an independent exact-head strict review, resolve every actionable finding, then merge only if no known defects or unresolved findings remain."
+  }
+}
