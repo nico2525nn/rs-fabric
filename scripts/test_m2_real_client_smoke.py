@@ -53,6 +53,33 @@ class RealClientIsolationTest(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, "did not log its target loopback connection"):
                 client.wait_for_connection_log(log_path, "127.0.0.1", 25565, 0.01, checkpoint)
 
+    def test_external_runtime_marker_wait_requires_the_exact_line_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "runtime.log"
+            log_path.write_text(
+                "prefix RS_FABRIC_M3_RUST_PLAYER_BOUND\n"
+                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 players=1\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                "RS_FABRIC_M3_RUST_PLAYER_BOUND",
+                client.wait_for_runtime_log_marker(
+                    log_path, "RS_FABRIC_M3_RUST_PLAYER_BOUND", 0.1
+                ),
+            )
+
+            with self.assertRaisesRegex(TimeoutError, "did not emit"):
+                client.wait_for_runtime_log_marker(
+                    log_path, "RS_FABRIC_M3_RUST_PLAYER_CLOSED", 0.01
+                )
+
+    def test_external_runtime_marker_rejects_ambiguous_prefixes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "runtime.log"
+            with self.assertRaisesRegex(ValueError, "single-line prefix"):
+                client.wait_for_runtime_log_marker(log_path, "\n", 0.01)
+
     def test_launcher_cleanup_reaps_descendants_after_launcher_exit(self):
         sleeper = "import time; time.sleep(30)"
         parent = (

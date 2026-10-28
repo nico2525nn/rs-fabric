@@ -2,6 +2,7 @@
 """Unit tests for exact installed M3 player-action evidence correlation."""
 
 import importlib.util
+import hashlib
 from pathlib import Path
 import unittest
 
@@ -294,6 +295,120 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         runtime_output, client_output = action_evidence(before_state_id=518)
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
             smoke.verify_player_action_identity(runtime_output, client_output)
+
+    def test_online_auth_requires_exact_rust_and_java_identity_and_clean_session_close(self):
+        output = "\n".join(
+            (
+                "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OnlineTransportOnly "
+                "mode=ONLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+                "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+                "authority=one-leased-world owner=java transport=Rust "
+                "profile=online-authenticated-transport-only",
+                f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} "
+                "username=M3Online remote=127.0.0.1:50123",
+                f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID} username=M3Online",
+                f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={PLAYER_UUID} username=M3Online "
+                "players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244",
+                f"{smoke.RUST_PLAYER_COMPLETE}generation=1 uuid={PLAYER_UUID} username=M3Online "
+                "rust_packets_to_java=31 java_packets_to_rust=10 java_outbound_bytes=4096 "
+                "rust_disconnect=true java_close=true",
+                f"{smoke.RUST_PLAYER_RETIRED}generation=1 uuid={PLAYER_UUID} username=M3Online "
+                "rust_packets_to_java=31 java_packets_to_rust=10 java_outbound_bytes=4096 "
+                "rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                "rust_grants=12 java_acks=12 failure=None driver=rust-tick-permit-scheduler",
+            )
+        )
+        client_report = {
+            "serverAddress": "127.0.0.1:25565",
+            "realClientLoginAndWorldLoadPassed": False,
+            "clientConnectionObserved": True,
+            "connectionLogMarker": "Connecting to 127.0.0.1, 25565",
+            "visualWorldLoadReview": "REQUIRED",
+            "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+            "screenshot": "/persistent/real-client.xwd",
+            "screenshotSha256": "a" * 64,
+            "clientLogSha256": "b" * 64,
+        }
+
+        evidence = smoke.verify_online_authenticated_player_session(output, client_report)
+
+        self.assertTrue(evidence["authenticatedRustProfileOpenedAsExactJavaPlayer"])
+        self.assertTrue(evidence["playerIdentity"]["rustJavaSessionIdentityMatched"])
+        self.assertEqual(1, evidence["playerIdentity"]["generation"])
+        self.assertEqual(12, evidence["rustTickGrants"])
+        self.assertTrue(evidence["sessionClosedOnBothSides"])
+        self.assertTrue(evidence["playerIdentity"]["licensedProfileUsernameMatched"])
+
+    def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
+        client_report = {
+            "serverAddress": "127.0.0.1:25565",
+            "realClientLoginAndWorldLoadPassed": True,
+            "clientConnectionObserved": True,
+            "connectionLogMarker": "Connecting to 127.0.0.1, 25565",
+            "visualWorldLoadReview": "REQUIRED",
+            "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+            "screenshot": "/persistent/real-client.xwd",
+            "screenshotSha256": "a" * 64,
+            "clientLogSha256": "b" * 64,
+        }
+        output = "\n".join(
+            (
+                "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OnlineTransportOnly "
+                "mode=ONLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+                "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED profile=online-authenticated-transport-only",
+                f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} username=M3Online remote=127.0.0.1:50123",
+                f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID} username=M3Online",
+                f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={PLAYER_UUID} username=M3Online players=1",
+                f"{smoke.RUST_PLAYER_COMPLETE}generation=1 uuid={PLAYER_UUID} username=M3Online rust_disconnect=true java_close=true",
+                f"{smoke.RUST_PLAYER_RETIRED}generation=1 uuid={PLAYER_UUID} username=M3Online rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=12 java_acks=11",
+            )
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "Rust and Java session identities diverged"):
+            smoke.verify_online_authenticated_player_session(
+                output.replace(f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID}",
+                               f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid=11111111-2222-3333-4444-555555555555"),
+                client_report,
+            )
+        with self.assertRaisesRegex(RuntimeError, "authenticated loopback binding"):
+            smoke.verify_online_authenticated_player_session(output.replace("mode=ONLINE", "mode=OFFLINE"), client_report)
+        with self.assertRaisesRegex(RuntimeError, "one-to-one Rust tick grants"):
+            smoke.verify_online_authenticated_player_session(output, client_report)
+
+        balanced_output = output.replace("java_acks=11", "java_acks=12")
+        with self.assertRaisesRegex(RuntimeError, "captured screenshot, client-log digest"):
+            smoke.verify_online_authenticated_player_session(
+                balanced_output, {**client_report, "screenshotSha256": "short"}
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "expected loopback target"):
+            smoke.verify_online_authenticated_player_session(
+                balanced_output, {**client_report, "serverAddress": "127.0.0.1:25566"}
+            )
+        with self.assertRaisesRegex(RuntimeError, "selected licensed Prism profile"):
+            smoke.verify_online_authenticated_player_session(
+                balanced_output,
+                {**client_report, "licensedProfileUsernameSha256": "0" * 64},
+            )
+
+        # This helper can capture an attempted connection and screenshot, but it
+        # cannot decide whether a human-reviewed screenshot shows a loaded world.
+        # Keep that visual acceptance explicitly pending instead of fabricating it.
+        pending_visual_review = {
+            **client_report,
+            "realClientLoginAndWorldLoadPassed": False,
+        }
+        evidence = smoke.verify_online_authenticated_player_session(
+            balanced_output, pending_visual_review
+        )
+        self.assertEqual(
+            "REQUIRED", evidence["licensedClient"]["visualWorldLoadReview"]
+        )
+        self.assertFalse(
+            evidence["licensedClient"]["realClientLoginAndWorldLoadPassed"]
+        )
 
 
 if __name__ == "__main__":

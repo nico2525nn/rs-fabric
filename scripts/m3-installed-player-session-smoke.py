@@ -2,7 +2,9 @@
 """Run the opt-in M3 transport command against an isolated installed Fabric server."""
 
 import argparse
+from contextlib import redirect_stdout
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -36,6 +38,195 @@ INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED
 INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 FIXTURE_MARKER_NAME = ".rs-fabric-m3-installed-fixture"
 FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.py\n"
+RUST_AUTHENTICATED = "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED "
+RUST_PLAYER_OPENED = "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED "
+RUST_PLAYER_BOUND = "RS_FABRIC_M3_RUST_PLAYER_BOUND "
+RUST_PLAYER_COMPLETE = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE "
+RUST_PLAYER_RETIRED = "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED "
+ONLINE_AUTH_MODE = "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE "
+
+
+def _one_player_identity(output, marker, label):
+    rows = [line for line in output.splitlines() if line.startswith(marker)]
+    if len(rows) != 1:
+        raise RuntimeError(f"{label} expected exactly one {marker.strip()} marker, got {len(rows)}")
+    match = re.search(
+        r"generation=(\d+) uuid=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}) username=([^ ]+)",
+        rows[0],
+    )
+    if match is None:
+        raise RuntimeError(f"{label} player identity marker is malformed: {rows[0]}")
+    return int(match.group(1)), match.group(2).lower(), match.group(3)
+
+
+def verify_online_authenticated_player_session(runtime_output, client_report):
+    auth_modes = [line for line in runtime_output.splitlines() if line.startswith(ONLINE_AUTH_MODE)]
+    expected_auth_mode = re.compile(
+        r"^RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OnlineTransportOnly "
+        r"mode=ONLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false$"
+    )
+    auth_match = expected_auth_mode.fullmatch(auth_modes[0]) if len(auth_modes) == 1 else None
+    if auth_match is None:
+        raise RuntimeError("M3 online profile did not prove explicit authenticated loopback binding")
+    expected_server_address = auth_match.group(1)
+    expected_connection_marker = f"Connecting to 127.0.0.1, {expected_server_address.rsplit(':', 1)[1]}"
+    profile_markers = [
+        line for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ")
+    ]
+    if len(profile_markers) != 1 or "profile=online-authenticated-transport-only" not in profile_markers[0]:
+        raise RuntimeError("M3 runtime did not start the online-authenticated transport-only profile")
+
+    identities = [
+        _one_player_identity(runtime_output, marker, label)
+        for marker, label in (
+            (RUST_AUTHENTICATED, "Rust authenticated transport"),
+            (RUST_PLAYER_OPENED, "Java player admission"),
+            (RUST_PLAYER_BOUND, "Java ServerPlayerEntity bind"),
+            (RUST_PLAYER_COMPLETE, "completed player session"),
+            (RUST_PLAYER_RETIRED, "retired player session"),
+        )
+    ]
+    if any(identity != identities[0] for identity in identities[1:]):
+        raise RuntimeError(f"online Rust and Java session identities diverged: {identities!r}")
+    bound_rows = [line for line in runtime_output.splitlines() if line.startswith(RUST_PLAYER_BOUND)]
+    if len(bound_rows) != 1 or re.search(r"\bplayers=1\b", bound_rows[0]) is None:
+        raise RuntimeError("online session did not bind exactly one Java ServerPlayerEntity")
+    authenticated_username_hash = hashlib.sha256(
+        identities[0][2].encode("utf-8")
+    ).hexdigest()
+    if client_report.get("licensedProfileUsernameSha256") != authenticated_username_hash:
+        raise RuntimeError(
+            "online authenticated username does not match the selected licensed Prism profile"
+        )
+    for marker, label in ((RUST_PLAYER_COMPLETE, "completed"), (RUST_PLAYER_RETIRED, "retired")):
+        rows = [line for line in runtime_output.splitlines() if line.startswith(marker)]
+        if "rust_disconnect=true java_close=true" not in rows[0]:
+            raise RuntimeError(f"online player session {label} did not close both Rust and Java sides")
+
+    completions = [
+        line for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session ")
+    ]
+    if len(completions) != 1:
+        raise RuntimeError("online player session did not complete exactly one M3 transport profile")
+    tick_counts = re.search(r"rust_grants=(\d+) java_acks=(\d+)", completions[0])
+    if tick_counts is None or tick_counts.group(1) != tick_counts.group(2) or int(tick_counts.group(1)) == 0:
+        raise RuntimeError("online player session did not preserve one-to-one Rust tick grants and Java ACKs")
+    if (
+        client_report.get("serverAddress") != expected_server_address
+        or client_report.get("clientConnectionObserved") is not True
+        or client_report.get("connectionLogMarker") != expected_connection_marker
+        or not isinstance(client_report.get("screenshotSha256"), str)
+        or re.fullmatch(r"[0-9a-f]{64}", client_report["screenshotSha256"]) is None
+        or not isinstance(client_report.get("clientLogSha256"), str)
+        or re.fullmatch(r"[0-9a-f]{64}", client_report["clientLogSha256"]) is None
+        or client_report.get("visualWorldLoadReview") != "REQUIRED"
+    ):
+        raise RuntimeError(
+            "licensed client report lacks the expected loopback target, captured screenshot, client-log digest, or required visual review marker"
+        )
+
+    generation, player_uuid, username = identities[0]
+    return {
+        "connectionMode": "Valence Online",
+        "loopbackOnly": True,
+        "authenticatedRustProfileOpenedAsExactJavaPlayer": True,
+        "javaServerPlayerBound": True,
+        "playerIdentity": {
+            "generation": generation,
+            "uuidSha256": hashlib.sha256(player_uuid.encode("ascii")).hexdigest(),
+            "usernameSha256": authenticated_username_hash,
+            "rustJavaSessionIdentityMatched": True,
+            "licensedProfileUsernameMatched": True,
+        },
+        "rustTickGrants": int(tick_counts.group(1)),
+        "javaTickAcknowledgements": int(tick_counts.group(2)),
+        "sessionClosedOnBothSides": True,
+        "licensedClient": {
+            "serverAddress": client_report["serverAddress"],
+            "connectionMarker": client_report["connectionLogMarker"],
+            "visualWorldLoadReview": client_report["visualWorldLoadReview"],
+            "realClientLoginAndWorldLoadPassed": client_report.get(
+                "realClientLoginAndWorldLoadPassed"
+            ),
+            "screenshot": client_report["screenshot"],
+            "screenshotSha256": client_report["screenshotSha256"],
+            "clientLogSha256": client_report["clientLogSha256"],
+        },
+    }
+
+
+def run_online_real_client_probe(
+    prism_root,
+    prism_instance,
+    prism_app_id,
+    flatpak,
+    port,
+    temp_directory,
+    report_path,
+    runtime_log,
+):
+    helper_path = REPOSITORY / "scripts" / "m2-real-client-smoke.py"
+    spec = importlib.util.spec_from_file_location("m2_real_client_smoke", helper_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load the real Minecraft client harness from {helper_path}")
+    helper = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = helper
+    spec.loader.exec_module(helper)
+
+    prism_root = prism_root.resolve(strict=True)
+    instance_directory = prism_root / "instances" / prism_instance
+    client_helpers = helper.load_client_helpers()
+    player_name = client_helpers.active_prism_minecraft_profile(prism_root)
+    instance_settings = client_helpers.parse_instance_general_settings(
+        (instance_directory / "instance.cfg").read_text(encoding="utf-8")
+    )
+    if instance_settings.get("OverrideJavaLocation", "").lower() != "true":
+        raise RuntimeError("Prism instance must explicitly select its verified Java 17 runtime")
+    java_binary = Path(instance_settings.get("JavaPath", "")).resolve(strict=True)
+    if java_binary.name != "java" or java_binary.parent.name != "bin":
+        raise RuntimeError(f"Prism [General] JavaPath is not a Java executable: {java_binary}")
+    java_home = java_binary.parent.parent
+
+    previous_argv = sys.argv
+    sys.argv = [
+        str(helper_path),
+        "--port",
+        str(port),
+        "--prism-root",
+        str(prism_root),
+        "--prism-instance",
+        prism_instance,
+        "--prism-app-id",
+        prism_app_id,
+        "--jdk17-home",
+        str(java_home),
+        "--temp-directory",
+        str(temp_directory),
+        "--report",
+        str(report_path),
+        "--flatpak",
+        flatpak,
+        "--timeout",
+        "180",
+        "--wait-for-runtime-log-marker",
+        str(runtime_log),
+        RUST_PLAYER_BOUND.strip(),
+        "--post-connection-wait-seconds",
+        # Let the bounded packet stream drain before capturing client state.
+        "10",
+    ]
+    try:
+        helper.main()
+    finally:
+        sys.argv = previous_argv
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["licensedProfileUsernameSha256"] = hashlib.sha256(
+        player_name.encode("utf-8")
+    ).hexdigest()
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
 
 
 def sha256(path):
@@ -1314,6 +1505,20 @@ def main():
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--keep-fixture", action="store_true")
     parser.add_argument(
+        "--online-auth-real-client",
+        action="store_true",
+        help="authenticate the marked Prism client against the Rust Online-mode M3 transport and verify the exact Java player session",
+    )
+    parser.add_argument(
+        "--prism-root",
+        type=Path,
+        default=Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
+        help="existing Prism data root containing the marked licensed Minecraft 1.20.1 instance",
+    )
+    parser.add_argument("--prism-instance", default="rs-fabric-m1-client")
+    parser.add_argument("--prism-app-id", default="org.prismlauncher.PrismLauncher")
+    parser.add_argument("--flatpak", default="flatpak")
+    parser.add_argument(
         "--player-action-and-reload",
         action="store_true",
         help="break one real glass block through Rust and verify the saved Air state after a same-world restart",
@@ -1350,6 +1555,7 @@ def main():
             args.player_inventory_callback_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
+            args.online_auth_real_client,
         )
     )
     if selected_profiles > 1:
@@ -1366,6 +1572,7 @@ def main():
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
     post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
+    online_auth_profile = args.online_auth_real_client
 
     if os.name != "posix":
         raise SystemExit("the installed M3 runtime smoke currently requires Linux")
@@ -1475,15 +1682,20 @@ def main():
         environment.update(
             {
                 "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
-                "RS_FABRIC_OFFLINE_AUTH": "1",
             }
         )
+        if online_auth_profile:
+            environment.pop("RS_FABRIC_OFFLINE_AUTH", None)
+        else:
+            environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
                 [
                     runtime,
                     (
-                        "--m3-player-inventory-callback-smoke"
+                        "--m3-player-session-online"
+                        if online_auth_profile
+                        else "--m3-player-inventory-callback-smoke"
                         if inventory_callback_profile
                         else "--m3-player-action-reconnect-smoke"
                         if reconnect_profile
@@ -1509,6 +1721,75 @@ def main():
             ],
             timeout=900,
         )
+
+        if online_auth_profile:
+            client_report_path = evidence / "online-real-client.json"
+            with client_log.open("w", encoding="utf-8") as log, redirect_stdout(log):
+                client_report = run_online_real_client_probe(
+                    args.prism_root,
+                    args.prism_instance,
+                    args.prism_app_id,
+                    args.flatpak,
+                    rust_port,
+                    temporary_root,
+                    client_report_path,
+                    runtime_log,
+                )
+            status = process.wait(timeout=300)
+            if not terminate_profile_runtime_group(process):
+                raise TimeoutError(
+                    f"online-authenticated M3 runtime process group PGID={process.pid} remained alive after SIGKILL"
+                )
+            if status != 0:
+                raise RuntimeError(
+                    f"online-authenticated M3 runtime exited with {status}:\n{read_recent(runtime_log)}"
+                )
+            output = runtime_log.read_text(encoding="utf-8", errors="replace")
+            auth_evidence = verify_online_authenticated_player_session(output, client_report)
+            world_id, level = installed_world_identity(output, "online-authenticated")
+            report = {
+                "schema": 1,
+                "runtimeCommand": "--m3-player-session-online",
+                "serverSource": str(source),
+                "fixture": str(fixture),
+                "world": {"id": world_id, "level": level},
+                "minecraftVersion": "1.20.1",
+                "fabricLoaderVersion": "0.19.5",
+                "rustBind": f"127.0.0.1:{rust_port}",
+                "javaServerBind": f"127.0.0.1:{java_port}",
+                "javaServerPropertiesSha256": java_server_properties_sha256,
+                "javaServerOnlineMode": False,
+                "rustAuthenticatedPlayerSession": auth_evidence,
+                "runtimeExitCode": status,
+                "logs": {
+                    "runtime": {
+                        "path": runtime_log.name,
+                        "bytes": runtime_log.stat().st_size,
+                        "sha256": sha256(runtime_log),
+                    },
+                    "clientHarness": {
+                        "path": client_log.name,
+                        "bytes": client_log.stat().st_size,
+                        "sha256": sha256(client_log),
+                    },
+                    "realClientReport": {
+                        "path": client_report_path.name,
+                        "bytes": client_report_path.stat().st_size,
+                        "sha256": sha256(client_report_path),
+                    },
+                },
+                "buildLogs": None if args.skip_build else {
+                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
+                },
+                "scope": (
+                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online on a loopback-only M3 Rust transport; the exact authenticated UUID/username was admitted as the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session sides closed cleanly. The client screenshot was captured, but rendered-world acceptance remains pending manual visual review. This proves one online-authenticated transport/session path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
+                ),
+            }
+            report_path = evidence / "result.json"
+            report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK report={report_path} sha256={sha256(report_path)}")
+            return
 
         client_command = [
             sys.executable,
