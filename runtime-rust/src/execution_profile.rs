@@ -450,6 +450,7 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) game_directory: PathBuf,
     pub(crate) expected_server_bind_address: String,
     pub(crate) expected_server_port: u16,
+    pub(crate) java_online_mode: bool,
     pub(crate) expected_server_properties_sha256: String,
     pub(crate) authorized_server_properties_input: Vec<u8>,
     pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
@@ -771,22 +772,25 @@ fn resolve_installed_fabric_server(
 #[cfg(feature = "jvm-callback")]
 pub(crate) fn inspect_m3_embedded_fabric_installation(
     server_directory: &Path,
+    java_online_mode: bool,
 ) -> Result<M3EmbeddedFabricLaunch, String> {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = server_directory;
+        let _ = java_online_mode;
         return Err(
             "installed M3 player transport currently requires Linux launch snapshots".into(),
         );
     }
 
     #[cfg(target_os = "linux")]
-    inspect_m3_embedded_fabric_installation_linux(server_directory)
+    inspect_m3_embedded_fabric_installation_linux(server_directory, java_online_mode)
 }
 
 #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
 fn inspect_m3_embedded_fabric_installation_linux(
     server_directory: &Path,
+    java_online_mode: bool,
 ) -> Result<M3EmbeddedFabricLaunch, String> {
     let metadata = fs::symlink_metadata(server_directory).map_err(|error| {
         format!(
@@ -815,7 +819,10 @@ fn inspect_m3_embedded_fabric_installation_linux(
     }
     fabric_install::require_m3_bridge_artifact(&resolved.config.classpath)?;
     let (expected_server_bind_address, expected_server_port) =
-        validate_m3_player_session_server_properties(&resolved.authorized_server_properties_input)?;
+        validate_m3_player_session_server_properties(
+            &resolved.authorized_server_properties_input,
+            java_online_mode,
+        )?;
     let expected_server_properties_sha256 = encode_hex(&resolved.authorized_raw_properties_digest);
     let fingerprint = resolved.fingerprint.as_ref().ok_or_else(|| {
         format!(
@@ -863,6 +870,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
         game_directory: resolved.game_directory,
         expected_server_bind_address,
         expected_server_port,
+        java_online_mode,
         expected_server_properties_sha256,
         authorized_server_properties_input: resolved.authorized_server_properties_input,
         lifetime: M3EmbeddedFabricLaunchLifetime {
@@ -883,6 +891,7 @@ fn validate_m3_frontend_launch_snapshot(snapshot: &LaunchArtifactSnapshot) -> Re
 
 pub(crate) fn validate_m3_player_session_server_properties(
     properties_bytes: &[u8],
+    expected_online_mode: bool,
 ) -> Result<(String, u16), String> {
     let properties = parse_properties(properties_bytes)?;
     let server_ip = properties
@@ -904,8 +913,15 @@ pub(crate) fn validate_m3_player_session_server_properties(
     let online_mode = properties
         .get("online-mode")?
         .unwrap_or_else(|| "true".to_string());
-    if !online_mode.eq_ignore_ascii_case("false") {
-        return Err("--m3-player-session requires server.properties online-mode=false".to_string());
+    let expected_online_mode = if expected_online_mode {
+        "true"
+    } else {
+        "false"
+    };
+    if !online_mode.eq_ignore_ascii_case(expected_online_mode) {
+        return Err(format!(
+            "--m3-player-session requires server.properties online-mode={expected_online_mode}"
+        ));
     }
     for key in ["enable-rcon", "enable-query"] {
         if properties
@@ -6854,15 +6870,46 @@ mod tests {
     fn m3_installed_profile_requires_loopback_offline_server_properties() {
         let properties = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-rcon=false\nenable-query=false\n";
         assert_eq!(
-            super::validate_m3_player_session_server_properties(properties).unwrap(),
+            super::validate_m3_player_session_server_properties(properties, false).unwrap(),
             ("127.0.0.1".to_string(), 25566)
         );
 
         let ipv6 = b"server-ip=::1\nonline-mode=false\n";
         assert_eq!(
-            super::validate_m3_player_session_server_properties(ipv6).unwrap(),
+            super::validate_m3_player_session_server_properties(ipv6, false).unwrap(),
             ("::1".to_string(), 25565)
         );
+    }
+
+    #[test]
+    fn m3_installed_profile_accepts_online_java_listener_only_when_expected() {
+        let online = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=true\nenable-rcon=false\nenable-query=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(online, true).unwrap(),
+            ("127.0.0.1".to_string(), 25566)
+        );
+        assert!(
+            super::validate_m3_player_session_server_properties(online, false)
+                .unwrap_err()
+                .contains("online-mode=false")
+        );
+
+        let offline = b"server-ip=127.0.0.1\nonline-mode=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(offline, false).unwrap(),
+            ("127.0.0.1".to_string(), 25565)
+        );
+        assert!(
+            super::validate_m3_player_session_server_properties(offline, true)
+                .unwrap_err()
+                .contains("online-mode=true")
+        );
+
+        assert!(super::validate_m3_player_session_server_properties(
+            b"server-ip=127.0.0.1\n",
+            true
+        )
+        .is_ok());
     }
 
     #[test]
@@ -6910,7 +6957,7 @@ mod tests {
 
         for (properties, expected_error) in cases {
             let error =
-                super::validate_m3_player_session_server_properties(properties).unwrap_err();
+                super::validate_m3_player_session_server_properties(properties, false).unwrap_err();
             assert!(
                 error.contains(expected_error),
                 "expected {expected_error:?} in {error:?}"

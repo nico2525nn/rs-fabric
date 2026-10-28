@@ -32,7 +32,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
     "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950";
+    "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -950,10 +950,11 @@ mod tests {
             include_bytes!("testdata/M3ServerPropertiesSnapshotMixin.class"),
         );
 
-        let error = match super::super::inspect_m3_embedded_fabric_installation_linux(&server) {
-            Ok(_) => panic!("the unpinned no-op Mixin unexpectedly produced a launch plan"),
-            Err(error) => error,
-        };
+        let error =
+            match super::super::inspect_m3_embedded_fabric_installation_linux(&server, false) {
+                Ok(_) => panic!("the unpinned no-op Mixin unexpectedly produced a launch plan"),
+                Err(error) => error,
+            };
         assert!(
             error.contains("not the pinned M3 pre-bind artifact"),
             "{error}"

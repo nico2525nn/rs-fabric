@@ -55,7 +55,7 @@ final class Phase4NativeEventBridgeTest {
                 java.nio.charset.StandardCharsets.ISO_8859_1);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(authorized));
         M3PlayerSessionAuthorization authorization = new M3PlayerSessionAuthorization(
-                "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized);
+                "127.0.0.1", 25566, false, digest, propertiesPath.toString(), authorized);
 
         Properties loaded = authorization.loadProperties(propertiesPath);
 
@@ -78,6 +78,7 @@ final class Phase4NativeEventBridgeTest {
         M3PlayerSessionAuthorization utf8Authorization = new M3PlayerSessionAuthorization(
                 "::1",
                 25566,
+                false,
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(utf8)),
                 directory.resolve("utf8/server.properties").toString(),
                 utf8);
@@ -95,6 +96,7 @@ final class Phase4NativeEventBridgeTest {
         M3PlayerSessionAuthorization legacyAuthorization = new M3PlayerSessionAuthorization(
                 "127.0.0.1",
                 25566,
+                false,
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(legacy)),
                 directory.resolve("legacy/server.properties").toString(),
                 legacy);
@@ -102,6 +104,25 @@ final class Phase4NativeEventBridgeTest {
                 "\u00ff",
                 legacyAuthorization.loadProperties(directory.resolve("legacy/server.properties"))
                         .getProperty("level-name"));
+    }
+
+    @Test
+    void installedM3AuthorizationPinsOnlineModeForRustAuthenticatedPlayerSessions(@TempDir Path directory)
+            throws Exception {
+        Path propertiesPath = directory.resolve("online-server.properties");
+        byte[] online =
+                "server-ip=127.0.0.1\nserver-port=25566\nonline-mode=true\nenable-rcon=false\nenable-query=false\n"
+                        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(online));
+        M3PlayerSessionAuthorization authorization = new M3PlayerSessionAuthorization(
+                "127.0.0.1", 25566, true, digest, propertiesPath.toString(), online);
+
+        assertTrue(authorization.expectedOnlineMode());
+        assertEquals("true", authorization.loadProperties(propertiesPath).getProperty("online-mode"));
+        assertThrows(
+                SecurityException.class,
+                () -> new M3PlayerSessionAuthorization(
+                        "127.0.0.1", 25566, false, digest, propertiesPath.toString(), online));
     }
 
     @Test
@@ -121,14 +142,14 @@ final class Phase4NativeEventBridgeTest {
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(authorized));
         try {
             Phase4NativeEventBridge.authorizeM3PlayerSessionRuntime(
-                    "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized);
+                    "127.0.0.1", 25566, false, digest, propertiesPath.toString(), authorized);
             System.setProperty("rsfabric.m3.playerSessionRuntime", "false");
 
             assertTrue(Phase4NativeEventBridge.isInstalledM3PlayerSessionRuntime());
             assertThrows(
                     SecurityException.class,
                     () -> Phase4NativeEventBridge.authorizeM3PlayerSessionRuntime(
-                            "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized));
+                            "127.0.0.1", 25566, false, digest, propertiesPath.toString(), authorized));
         } finally {
             state.set(previous);
             if (previousProperty == null) {

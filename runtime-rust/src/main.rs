@@ -328,33 +328,44 @@ fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -
     }
 }
 
+fn m3_installed_profile_uses_online_auth(mode: M3InstalledPlayerSessionMode) -> bool {
+    matches!(
+        mode,
+        M3InstalledPlayerSessionMode::OnlineTransportOnly
+            | M3InstalledPlayerSessionMode::OnlineGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+            | M3InstalledPlayerSessionMode::OnlineVerifySavedAir { .. }
+            | M3InstalledPlayerSessionMode::OnlineVerifySavedGlass { .. }
+            | M3InstalledPlayerSessionMode::OnlineVerifySavedGold { .. }
+    )
+}
+
+fn m3_installed_profile_java_online_mode(mode: M3InstalledPlayerSessionMode) -> bool {
+    m3_installed_profile_uses_online_auth(mode)
+}
+
 fn m3_installed_profile_offline_auth(
     mode: M3InstalledPlayerSessionMode,
     configured_offline_auth: Option<&str>,
 ) -> Result<bool, String> {
-    match mode {
-        M3InstalledPlayerSessionMode::OnlineTransportOnly
-        | M3InstalledPlayerSessionMode::OnlineGlassBreak
-        | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
-        | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
-        | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
-        | M3InstalledPlayerSessionMode::OnlineVerifySavedAir { .. }
-        | M3InstalledPlayerSessionMode::OnlineVerifySavedGlass { .. }
-        | M3InstalledPlayerSessionMode::OnlineVerifySavedGold { .. } => {
-            if configured_offline_auth.is_some() {
-                return Err(
-                    "online M3 player-session profiles reject any RS_FABRIC_OFFLINE_AUTH override"
-                        .into(),
-                );
-            }
-            Ok(false)
+    if m3_installed_profile_uses_online_auth(mode) {
+        if configured_offline_auth.is_some() {
+            return Err(
+                "online M3 player-session profiles reject any RS_FABRIC_OFFLINE_AUTH override"
+                    .into(),
+            );
         }
-        _ if configured_offline_auth == Some("1") => Ok(true),
-        _ => Err(
-            "installed M3 player-session profiles require RS_FABRIC_OFFLINE_AUTH=1 for the loopback-only bounded profile"
-                .into(),
-        ),
+        return Ok(false);
     }
+    if configured_offline_auth == Some("1") {
+        return Ok(true);
+    }
+    Err(
+        "installed M3 player-session profiles require RS_FABRIC_OFFLINE_AUTH=1 for the loopback-only bounded profile"
+            .into(),
+    )
 }
 
 fn m3_installed_profile_network_settings(
@@ -762,6 +773,7 @@ fn start_optional_java_runtime(
             *mode,
             M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
         );
+        let java_online_mode = m3_installed_profile_java_online_mode(*mode);
         let reload_position = match *mode {
             M3InstalledPlayerSessionMode::VerifySavedAir { position }
             | M3InstalledPlayerSessionMode::VerifySavedGlass { position }
@@ -823,6 +835,7 @@ fn start_optional_java_runtime(
         let runtime = rs_fabric_runtime::java_bridge::JavaCallbackRuntime::
             start_m3_player_session_installed_fabric(
                 server_directory,
+                java_online_mode,
                 player_action_transaction_probe,
                 player_inventory_callback_probe,
                 player_inventory_callback_off_thread_fault,
@@ -2704,8 +2717,9 @@ mod tests {
     use valence::network::{ConnectionMode, NetworkSettings};
 
     use super::{
-        m3_installed_profile_network_settings, make_network_settings, parse_runtime_command,
-        M3InstalledPlayerSessionMode, RuntimeCommand,
+        m3_installed_profile_java_online_mode, m3_installed_profile_network_settings,
+        m3_installed_profile_offline_auth, m3_installed_profile_uses_online_auth,
+        make_network_settings, parse_runtime_command, M3InstalledPlayerSessionMode, RuntimeCommand,
     };
 
     #[cfg(feature = "jvm-callback")]
@@ -2776,6 +2790,49 @@ mod tests {
         .err()
         .expect("online profile must reject a non-loopback bind");
         assert!(error.contains("require a loopback"));
+    }
+
+    #[test]
+    fn installed_m3_java_listener_mode_matches_rust_session_auth_mode() {
+        for mode in [
+            M3InstalledPlayerSessionMode::OnlineTransportOnly,
+            M3InstalledPlayerSessionMode::OnlineGlassBreak,
+            M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
+            M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak,
+            M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash,
+            M3InstalledPlayerSessionMode::OnlineVerifySavedAir {
+                position: (1, 2, 3),
+            },
+            M3InstalledPlayerSessionMode::OnlineVerifySavedGlass {
+                position: (1, 2, 3),
+            },
+            M3InstalledPlayerSessionMode::OnlineVerifySavedGold {
+                position: (1, 2, 3),
+            },
+        ] {
+            assert!(m3_installed_profile_uses_online_auth(mode), "{mode:?}");
+            assert!(m3_installed_profile_java_online_mode(mode), "{mode:?}");
+            assert!(
+                !m3_installed_profile_offline_auth(mode, None).unwrap(),
+                "{mode:?}"
+            );
+        }
+
+        for mode in [
+            M3InstalledPlayerSessionMode::TransportOnly,
+            M3InstalledPlayerSessionMode::GlassBreak,
+            M3InstalledPlayerSessionMode::PrepareSavedGlass,
+            M3InstalledPlayerSessionMode::VerifySavedGlass {
+                position: (1, 2, 3),
+            },
+        ] {
+            assert!(!m3_installed_profile_uses_online_auth(mode), "{mode:?}");
+            assert!(!m3_installed_profile_java_online_mode(mode), "{mode:?}");
+            assert!(
+                m3_installed_profile_offline_auth(mode, Some("1")).unwrap(),
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]
