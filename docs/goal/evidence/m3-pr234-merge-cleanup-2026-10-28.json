@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T13:52:18Z",
+  "pullRequest": {
+    "number": 234,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/234",
+    "visibility": "PRIVATE",
+    "mergedAtUtc": "2026-10-28T13:51:06Z",
+    "status": "MERGED",
+    "statusChecks": []
+  },
+  "reviewedHead": {
+    "commit": "81ffdc473412d949c128f83d9a328a1a90281001",
+    "tree": "c22cfb026295ec3ffd24df484c7886e7f24482b6",
+    "base": "9dc2806a99bba0ab160d7137e124c5f7d098d38b"
+  },
+  "review": {
+    "independent": true,
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "recommendation": "merge",
+    "p3PrecisionIssue": "corrected before the final exact-head review; cleanup sizes are explicitly approximate rounded du -sh values"
+  },
+  "merge": {
+    "commit": "a2fc6f3e245587531ba9c01ddbaf64a34029a7d5",
+    "tree": "c22cfb026295ec3ffd24df484c7886e7f24482b6",
+    "parents": [
+      "9dc2806a99bba0ab160d7137e124c5f7d098d38b"
+    ],
+    "reviewedTreeMatchesMergeTree": true,
+    "parentIsReviewedBase": true
+  },
+  "productSource": {
+    "commit": "4617885981b0984f38ed75356c55e61ac38e4de9",
+    "tree": "e1a20e923c8276aef1ce19518a75d3d7196ccdcc",
+    "verificationEvidence": "evidence/m3-online-durable-player-action-2026-10-28.json"
+  },
+  "verification": {
+    "rustDefault": "PASS",
+    "rustJvmCallback": "PASS",
+    "rustFeatureBuild": "PASS",
+    "gradle": "403 tests / 57 reports, 0 failures/errors/skips",
+    "python": "321 tests PASS",
+    "liveMinecraft": "PASS, 934 grants = 934 acknowledgements, durable revision 1, exit 0",
+    "testsWereRunAgainst": "product source commit 4617885981b0984f38ed75356c55e61ac38e4de9; merged tree is identical to reviewed tree and source behavior"
+  },
+  "actions": {
+    "hostedRunsRequested": false,
+    "statusChecks": [],
+    "commitMessagesUseSkipCi": true
+  },
+  "cleanup": {
+    "productWorktree": "/home/nico/dev/rs-fabric-m3-online-durable-action",
+    "productWorktreeRemoved": true,
+    "localBranchDeleted": true,
+    "remoteBranchDeleted": true,
+    "cargoTargetRemovedGiB": 5.9,
+    "frontendBuildRemovedApprox": "16 MiB",
+    "frontendGradleStateRemovedApprox": "58 MiB",
+    "retainedTaskCache": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action",
+    "retainedTaskCacheSizeApprox": "15 MiB",
+    "internalFreeDiskApprox": "15 GiB",
+    "externalDiskUsed": false,
+    "emptyGeneratedLogRemoved": true
+  },
+  "workspace": {
+    "rootWorktree": "/home/nico/dev/rs-fabric",
+    "rootBranch": "main",
+    "rootHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "rootBehindOriginMain": 33,
+    "userUntracked": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "userFilesModified": false,
+    "registeredWorktreeCountAfterCleanup": 14,
+    "otherDirtyPhase8PocWorktreesPreserved": 11
+  }
+}
