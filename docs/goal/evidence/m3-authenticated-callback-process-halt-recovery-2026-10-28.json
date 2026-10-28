@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T20:54:32Z",
+  "recordedAtUtc": "2026-10-28T20:57:38Z",
   "status": "MERGED_PR243_EXACT_HEAD_REVIEWED_POST_MERGE_SAME_TREE_M3_TESTS_PASS",
   "goal": "RS-Fabric M0-M12 completion remains active; PR #243 closes one callback process-halt recovery boundary only and does not close M3 Exit or any later milestone.",
   "git": {
@@ -721,7 +721,6 @@
     "number": 243,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/243",
     "repositoryVisibility": "PRIVATE",
-    "stateAtCheckpoint": "OPEN_DRAFT",
     "baseCommit": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
     "initialHead": "4dff0cae0a51ca90302de76ff55e2d3388e00626",
     "initialTree": "e80354356f243c76c81b0a85f610b387b688b2ec",
@@ -750,7 +749,6 @@
     "codeFixCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
     "codeFixTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
     "freshEvidenceRun": "01b6e7d347e84471ab42a5af1ab3e3a2",
-    "latestStateBeforeLedgerPush": "OPEN_DRAFT",
     "finalExactHeadReview": "PASS_9_OF_10_ZERO_ACTIONABLE_FINDINGS",
     "supersededDirtyHarnessRun": "66e479d424324959be2af6ce87650d6d",
     "latestTestedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
@@ -818,6 +816,9 @@
       "statusChecks": 0,
       "hostedActionsRuns": 0
     },
-    "finalState": "CLOSED_MERGED"
+    "finalState": "CLOSED_MERGED",
+    "initialEvidenceCheckpointState": "OPEN_DRAFT",
+    "stateBeforeInitialLedgerPush": "OPEN_DRAFT",
+    "evidenceStateSemantics": "initialEvidenceCheckpointState and stateBeforeInitialLedgerPush are historical pre-review snapshots from the original evidence ledger; finalState and merge record the final CLOSED_MERGED disposition."
   }
 }
