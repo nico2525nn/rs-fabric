@@ -2196,6 +2196,7 @@ pub struct EmbeddedFabricProbes {
 struct M3PlayerSessionAuthorizationConfig {
     expected_bind_address: String,
     expected_port: u16,
+    expected_online_mode: bool,
     server_properties_sha256: String,
     server_properties_snapshot: Vec<u8>,
 }
@@ -2243,6 +2244,7 @@ impl JavaCallbackRuntime {
     #[cfg(feature = "jvm-callback")]
     pub fn start_m3_player_session_installed_fabric(
         server_directory: &Path,
+        java_online_mode: bool,
         player_action_transaction_probe: bool,
         player_inventory_callback_probe: bool,
         player_inventory_callback_off_thread_fault: bool,
@@ -2347,8 +2349,10 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
-        let mut launch =
-            crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
+        let mut launch = crate::execution_profile::inspect_m3_embedded_fabric_installation(
+            server_directory,
+            java_online_mode,
+        )?;
         if player_fabric_callback_after_write_crash {
             launch
                 .jvm_args
@@ -2387,6 +2391,7 @@ impl JavaCallbackRuntime {
             "workingDirectory": game_directory.clone(),
             "m3ServerBindAddress": expected_server_bind_address,
             "m3ServerPort": expected_server_port,
+            "m3JavaOnlineMode": launch.java_online_mode,
             "m3ServerPropertiesSha256": expected_server_properties_sha256,
             "m3ServerPropertiesSnapshotHex": authorized_server_properties_snapshot_hex,
         }))
@@ -2663,6 +2668,7 @@ impl JavaCallbackRuntime {
                 || [
                     "m3ServerBindAddress",
                     "m3ServerPort",
+                    "m3JavaOnlineMode",
                     "m3ServerPropertiesSha256",
                     "m3ServerPropertiesSnapshotHex",
                 ]
@@ -3125,6 +3131,7 @@ impl JavaCallbackRuntime {
                 &bridge_class,
                 &authorization.expected_bind_address,
                 authorization.expected_port,
+                authorization.expected_online_mode,
                 &authorization.server_properties_sha256,
                 &properties_path,
                 &authorization.server_properties_snapshot,
@@ -4042,6 +4049,7 @@ fn parse_m3_player_session_authorization(
     let keys = [
         "m3ServerBindAddress",
         "m3ServerPort",
+        "m3JavaOnlineMode",
         "m3ServerPropertiesSha256",
         "m3ServerPropertiesSnapshotHex",
     ];
@@ -4062,6 +4070,12 @@ fn parse_m3_player_session_authorization(
         .and_then(serde_json::Value::as_u64)
         .and_then(|port| u16::try_from(port).ok())
         .ok_or_else(|| "installed M3 launch has no valid authorized server port".to_string())?;
+    let expected_online_mode = config
+        .get("m3JavaOnlineMode")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| {
+            "installed M3 launch has no authorized Java online-mode setting".to_string()
+        })?;
     let server_properties_sha256 = config
         .get("m3ServerPropertiesSha256")
         .and_then(serde_json::Value::as_str)
@@ -4081,6 +4095,7 @@ fn parse_m3_player_session_authorization(
     let (parsed_bind_address, parsed_port) =
         crate::execution_profile::validate_m3_player_session_server_properties(
             &server_properties_snapshot,
+            expected_online_mode,
         )?;
     if parsed_bind_address != expected_bind_address || parsed_port != expected_port {
         return Err(
@@ -4090,6 +4105,7 @@ fn parse_m3_player_session_authorization(
     Ok(Some(M3PlayerSessionAuthorizationConfig {
         expected_bind_address,
         expected_port,
+        expected_online_mode,
         server_properties_sha256,
         server_properties_snapshot,
     }))
@@ -4102,9 +4118,14 @@ mod m3_player_session_authorization_tests {
     use super::{encode_lowercase_hex_bytes, parse_m3_player_session_authorization};
 
     fn config(snapshot: &[u8]) -> serde_json::Value {
+        let online_mode = std::str::from_utf8(snapshot)
+            .expect("test snapshot is UTF-8")
+            .lines()
+            .any(|line| line.eq_ignore_ascii_case("online-mode=true"));
         serde_json::json!({
             "m3ServerBindAddress": "127.0.0.1",
             "m3ServerPort": 25566,
+            "m3JavaOnlineMode": online_mode,
             "m3ServerPropertiesSha256": encode_lowercase_hex_bytes(&Sha256::digest(snapshot)),
             "m3ServerPropertiesSnapshotHex": encode_lowercase_hex_bytes(snapshot),
         })
@@ -4118,6 +4139,7 @@ mod m3_player_session_authorization_tests {
             .expect("required authorization should be present");
         assert_eq!(parsed.expected_bind_address, "127.0.0.1");
         assert_eq!(parsed.expected_port, 25566);
+        assert!(!parsed.expected_online_mode);
         assert_eq!(parsed.server_properties_snapshot, safe);
 
         let mut mismatched_digest = config(safe);
@@ -4142,6 +4164,27 @@ mod m3_player_session_authorization_tests {
                 .expect_err("endpoint mismatch must fail")
                 .contains("disagrees")
         );
+    }
+
+    #[test]
+    fn m3_authorization_binds_online_mode_to_the_immutable_server_properties_snapshot() {
+        let online = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=true\nenable-rcon=false\nenable-query=false\n";
+        let parsed = parse_m3_player_session_authorization(&config(online), true)
+            .expect("online Java listener authorization should parse")
+            .expect("required authorization should be present");
+        assert!(parsed.expected_online_mode);
+
+        let mut inconsistent = config(online);
+        inconsistent["m3JavaOnlineMode"] = serde_json::json!(false);
+        assert!(parse_m3_player_session_authorization(&inconsistent, true)
+            .expect_err("authorization must reject a mode that disagrees with its snapshot")
+            .contains("online-mode=false"));
+
+        let mut missing = config(online);
+        missing.as_object_mut().unwrap().remove("m3JavaOnlineMode");
+        assert!(parse_m3_player_session_authorization(&missing, true)
+            .expect_err("authorization must carry the expected Java online mode")
+            .contains("authorized Java online-mode"));
     }
 
     #[test]
@@ -4592,6 +4635,7 @@ fn authorize_m3_player_session_runtime(
     bridge_class: &Global<JClass<'static>>,
     expected_bind_address: &str,
     expected_port: u16,
+    expected_online_mode: bool,
     server_properties_sha256: &str,
     server_properties_path: &Path,
     server_properties_snapshot: &[u8],
@@ -4622,10 +4666,11 @@ fn authorize_m3_player_session_runtime(
             environment.call_static_method(
                 bridge_class,
                 jni_str!("authorizeM3PlayerSessionRuntime"),
-                jni_sig!("(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;[B)V"),
+                jni_sig!("(Ljava/lang/String;IZLjava/lang/String;Ljava/lang/String;[B)V"),
                 &[
                     JValue::Object(&address),
                     JValue::Int(jint::from(expected_port)),
+                    JValue::Bool(expected_online_mode),
                     JValue::Object(&digest),
                     JValue::Object(&path),
                     JValue::Object(&snapshot),

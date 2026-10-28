@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class M3PlayerSessionAuthorization {
     private final InetAddress expectedBindInetAddress;
     private final int expectedPort;
+    private final boolean expectedOnlineMode;
     private final String serverPropertiesSha256;
     private final Path serverPropertiesPath;
     private final byte[] serverPropertiesSnapshot;
@@ -28,6 +29,7 @@ final class M3PlayerSessionAuthorization {
     M3PlayerSessionAuthorization(
             String expectedBindAddress,
             int expectedPort,
+            boolean expectedOnlineMode,
             String serverPropertiesSha256,
             String serverPropertiesPath,
             byte[] serverPropertiesSnapshot) {
@@ -47,6 +49,7 @@ final class M3PlayerSessionAuthorization {
 
         this.expectedBindInetAddress = expectedAddress;
         this.expectedPort = expectedPort;
+        this.expectedOnlineMode = expectedOnlineMode;
         this.serverPropertiesSha256 = serverPropertiesSha256;
         this.serverPropertiesPath = Path.of(serverPropertiesPath).toAbsolutePath().normalize();
         this.serverPropertiesSnapshot = serverPropertiesSnapshot.clone();
@@ -67,8 +70,10 @@ final class M3PlayerSessionAuthorization {
         } catch (NumberFormatException error) {
             throw new SecurityException("installed M3 authorization snapshot has an invalid server port", error);
         }
-        if (!"false".equalsIgnoreCase(properties.getProperty("online-mode", "true"))) {
-            throw new SecurityException("installed M3 authorization snapshot must set online-mode=false");
+        if (!Boolean.toString(expectedOnlineMode)
+                .equalsIgnoreCase(properties.getProperty("online-mode", "true"))) {
+            throw new SecurityException(
+                    "installed M3 authorization snapshot does not match its required online-mode setting");
         }
         requireDisabled(properties, "enable-rcon");
         requireDisabled(properties, "enable-query");
@@ -76,6 +81,10 @@ final class M3PlayerSessionAuthorization {
 
     int expectedPort() {
         return expectedPort;
+    }
+
+    boolean expectedOnlineMode() {
+        return expectedOnlineMode;
     }
 
     InetAddress expectedBindInetAddress() {

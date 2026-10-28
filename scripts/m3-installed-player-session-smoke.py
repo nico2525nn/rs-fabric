@@ -1900,7 +1900,16 @@ def remove_owned_fixture(fixture):
         shutil.rmtree(fixture)
 
 
-def install_fixture(source, destination, frontend_jar, java_port, run_id, inventory_probe_mod=None):
+def install_fixture(
+    source,
+    destination,
+    frontend_jar,
+    java_port,
+    run_id,
+    inventory_probe_mod=None,
+    *,
+    java_online_mode=False,
+):
     required = (
         "fabric-server-launch.jar",
         "fabric-server-launcher.properties",
@@ -1939,7 +1948,7 @@ def install_fixture(source, destination, frontend_jar, java_port, run_id, invent
                 f"level-name=rs-fabric-m3-{run_id}",
                 "server-ip=127.0.0.1",
                 f"server-port={java_port}",
-                "online-mode=false",
+                f"online-mode={str(java_online_mode).lower()}",
                 "motd=RS-Fabric isolated M3 installed profile",
                 "enable-rcon=false",
                 "enable-query=false",
@@ -2015,6 +2024,39 @@ def inventory_probe_ids(output, *, expected_off_thread_fault):
     return {"itemId": int(match.group(2)), "packetId": int(match.group(3))}
 
 
+def verify_m3_java_listener(output, *, properties_sha256, java_port, online_mode):
+    lines = [line for line in output.splitlines() if line.startswith(JAVA_LISTENER_VERIFIED)]
+    match = re.fullmatch(
+        re.escape(JAVA_LISTENER_VERIFIED)
+        + r" bind=127\.0\.0\.1:(\d+) properties_sha256=([0-9a-f]{64}) "
+        + r"online_mode=(true|false) rcon_listener=disabled query_listener=disabled",
+        lines[0] if len(lines) == 1 else "",
+    )
+    if (
+        match is None
+        or int(match.group(1)) != java_port
+        or match.group(2) != properties_sha256
+        or (match.group(3) == "true") != online_mode
+    ):
+        raise RuntimeError("M3 runtime did not verify the exact authorized loopback Java listener mode")
+    return lines[0]
+
+
+def m3_java_server_listener_evidence(*, bind, properties_sha256, online_mode):
+    return {
+        "javaServerOnlineMode": online_mode,
+        "javaServerListener": {
+            "bind": bind,
+            "serverPropertiesSha256": properties_sha256,
+            "verifiedByJavaRuntime": True,
+            "onlineMode": online_mode,
+            "sessionAuthenticationOwner": "valence-online" if online_mode else "loopback-offline-test-only",
+            "rconListener": "disabled",
+            "queryListener": "disabled",
+        },
+    }
+
+
 def verify_clean_m3_session(output, client_output, *, label, properties_sha256, java_port):
     world_id, level = installed_world_identity(output, label)
     for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
@@ -2041,15 +2083,12 @@ def verify_clean_m3_session(output, client_output, *, label, properties_sha256, 
     session_uuid_match = re.search(r"uuid=([^ ]+)", sessions[0])
     if session_uuid_match is None:
         raise RuntimeError(f"{label} completed session is missing its player UUID")
-    listener = [line for line in output.splitlines() if line.startswith(JAVA_LISTENER_VERIFIED)]
-    if len(listener) != 1 or (
-        f"bind=127.0.0.1:{java_port}" not in listener[0]
-        or f"properties_sha256={properties_sha256}" not in listener[0]
-        or "online_mode=false" not in listener[0]
-        or "rcon_listener=disabled" not in listener[0]
-        or "query_listener=disabled" not in listener[0]
-    ):
-        raise RuntimeError(f"{label} runtime did not verify its exact loopback Java listener")
+    verify_m3_java_listener(
+        output,
+        properties_sha256=properties_sha256,
+        java_port=java_port,
+        online_mode=False,
+    )
     snapshot = [line for line in output.splitlines() if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)]
     if len(snapshot) != 1 or f"sha256={properties_sha256}" not in snapshot[0]:
         raise RuntimeError(f"{label} runtime did not apply the expected immutable server.properties snapshot")
@@ -2350,14 +2389,12 @@ def run_off_thread_inventory_fault_profile(
         ]
         if len(fault_snapshots) != 1 or f"sha256={fault_properties_hash}" not in fault_snapshots[0]:
             raise RuntimeError("fault server did not apply its exact pre-bind server.properties snapshot")
-        if len(fault_listeners) != 1 or (
-            f"bind=127.0.0.1:{java_port}" not in fault_listeners[0]
-            or f"properties_sha256={fault_properties_hash}" not in fault_listeners[0]
-            or "online_mode=false" not in fault_listeners[0]
-            or "rcon_listener=disabled" not in fault_listeners[0]
-            or "query_listener=disabled" not in fault_listeners[0]
-        ):
-            raise RuntimeError("fault server did not verify its exact loopback listener and property snapshot")
+        verify_m3_java_listener(
+            fault_output,
+            properties_sha256=fault_properties_hash,
+            java_port=java_port,
+            online_mode=False,
+        )
         fault_rejection = [
             line for line in fault_output.splitlines()
             if "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_OFF_THREAD_REJECTED " in line
@@ -2997,6 +3034,7 @@ def main():
             java_port,
             run_id,
             inventory_probe_mod if inventory_probe_profile else None,
+            java_online_mode=online_auth_profile,
         )
         java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(
@@ -3246,8 +3284,7 @@ def main():
                     "force, durable receipt, or packet-gate release. A fresh runtime restarted the same saved world, "
                     "reauthenticated the same licensed identity, and read the exact original Glass with write=false. "
                     "This proves this named recovery boundary only; the exact target block is not visually correlated, "
-                    "and the run "
-                    "does not prove arbitrary Mod/Create compatibility or M3 Exit."
+                    "and the run does not prove arbitrary Mod/Create compatibility or M3 Exit."
                 )
             elif online_fabric_callback_profile:
                 scope = (
@@ -3298,8 +3335,14 @@ def main():
                     "the Java ServerPlayerEntity, Rust and Java tick grants/ACKs matched, and both session "
                     "sides closed cleanly. The client screenshot was captured, but rendered-world acceptance "
                     "remains pending manual visual review. This proves one online-authenticated transport/session "
-                    "path only, not world mutation, online-mode Java listeners, arbitrary Mod compatibility, or M3 Exit."
+                    "path only, not world mutation, direct Java login authentication, arbitrary Mod compatibility, or M3 Exit."
                 )
+            scope += (
+                " The isolated Java server's immutable properties and live listener were verified with "
+                "online-mode=true and auxiliary listeners disabled. The Prism client authenticated through "
+                "Valence Online; this run does not exercise a direct Java ServerLoginNetworkHandler/Mojang "
+                "login handshake."
+            )
             report = {
                 "schema": 1,
                 "runtimeCommand": (
@@ -3330,7 +3373,11 @@ def main():
                 "rustBind": f"127.0.0.1:{rust_port}",
                 "javaServerBind": f"127.0.0.1:{java_port}",
                 "javaServerPropertiesSha256": java_server_properties_sha256,
-                "javaServerOnlineMode": False,
+                **m3_java_server_listener_evidence(
+                    bind=f"127.0.0.1:{java_port}",
+                    properties_sha256=java_server_properties_sha256,
+                    online_mode=online_auth_profile,
+                ),
                 "rustAuthenticatedPlayerSession": auth_evidence,
                 "rustAuthorizedWorldAction": action_evidence,
                 "runtimeExitCode": status,
@@ -3555,16 +3602,12 @@ def main():
             java_listener_lines[0]
         ):
             raise RuntimeError("Minecraft listener bind verification was not emitted after startup")
-        if len(java_listener_lines) != 1 or (
-            f"bind={expected_java_bind}" not in java_listener_lines[0]
-            or f"properties_sha256={expected_properties_sha256}" not in java_listener_lines[0]
-            or "online_mode=false" not in java_listener_lines[0]
-            or "rcon_listener=disabled" not in java_listener_lines[0]
-            or "query_listener=disabled" not in java_listener_lines[0]
-        ):
-            raise RuntimeError(
-                "installed profile did not verify the exact loopback Java listener, snapshot, and disabled auxiliary listeners"
-            )
+        verify_m3_java_listener(
+            output,
+            properties_sha256=expected_properties_sha256,
+            java_port=java_port,
+            online_mode=online_auth_profile,
+        )
         if "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=" not in output or (
             "rust_owned_domain_mask=0 java_owned_domain_mask=2047" not in output
         ):
@@ -3901,14 +3944,11 @@ def main():
                     else []
                 ),
             ],
-            "javaServerListener": {
-                "bind": expected_java_bind,
-                "serverPropertiesSha256": expected_properties_sha256,
-                "verifiedByJavaRuntime": True,
-                "onlineMode": False,
-                "rconListener": "disabled",
-                "queryListener": "disabled",
-            },
+            **m3_java_server_listener_evidence(
+                bind=expected_java_bind,
+                properties_sha256=expected_properties_sha256,
+                online_mode=online_auth_profile,
+            ),
             "rustGrants": int(tick_summary.group(1)),
             "javaAcknowledgements": int(tick_summary.group(2)),
             "completedSessions": len(completed_sessions),
