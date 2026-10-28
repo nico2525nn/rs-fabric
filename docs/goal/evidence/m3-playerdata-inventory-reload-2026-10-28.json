@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric-goal-evidence/v1",
-  "capturedAtUtc": "2026-10-28T23:36:42Z",
+  "capturedAtUtc": "2026-10-28T23:55:30Z",
   "goal": "RS-Fabric M0-M12 completion; remains active",
   "pullRequest": {
     "number": 248,
@@ -10,14 +10,20 @@
   },
   "source": {
     "branch": "goal/m3-online-playerdata-reload",
-    "testedCommit": "c78ac6f359db091018f0175b8dcb615456b3f5db",
-    "testedTree": "bac1900ab95d9f4ee196ef39adeed81aee5605d9",
+    "testedCommit": "4c71d24e8f11c9c26f4556be89a2ce1c600737e0",
+    "testedTree": "dad768357a209697d30c77b774f1210d983eeb7e",
     "baseCommit": "06d61b70bb074e6357c7878eb54217bd33cfaebd",
     "files": [
       "scripts/m1-official-client-smoke.py",
       "scripts/test_m1_official_client_smoke.py"
     ],
-    "scope": "Opt-in verification harness and focused unit tests only; the flag defaults off and no probe commands run by default (the report has empty/false probe fields). No Rust, Java runtime, architecture, ordinary selector, or PLAN.md change."
+    "scope": "Opt-in verification harness and focused unit tests only; final harness source includes a help-text clarification, while the real Minecraft integration ran on the behavior-identical source immediately before that CLI-only change. The flag defaults off and no probe commands run by default (the report has empty/false probe fields). No Rust, Java runtime, architecture, ordinary selector, or PLAN.md change.",
+    "liveMinecraftIntegrationCommit": "c78ac6f359db091018f0175b8dcb615456b3f5db",
+    "liveMinecraftIntegrationTree": "bac1900ab95d9f4ee196ef39adeed81aee5605d9",
+    "finalHarnessSourceDifferenceFromIntegration": {
+      "file": "scripts/m1-official-client-smoke.py",
+      "change": "CLI help for --verify-playerdata-reload now names the emerald stack predicate Count:3b; implementation and tests are unchanged."
+    }
   },
   "localVerification": {
     "hostPlatform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
@@ -26,9 +32,9 @@
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke",
       "result": "17 tests passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-final-head.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-help-fix.log",
         "bytes": 3336,
-        "sha256": "005e5982c859cc7741ff49b928f2dfea92d7ba81010f536d37a4f072bd97cd37"
+        "sha256": "80503063b41bbad4ebe9f17fda6d7cefc2e223c16327738aff2d200e3089f281"
       }
     },
     "pythonCompile": {
@@ -37,11 +43,11 @@
     },
     "cliHelp": {
       "command": "python3 -B scripts/m1-official-client-smoke.py --help",
-      "result": "passed",
+      "result": "passed; output explicitly states an emerald stack matching Count:3b",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help.log",
-        "bytes": 2117,
-        "sha256": "1f6ff7cfc2c55188dd3ec3d130431b25c006f89397c17f402f83d25cbc2838d9"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-final.log",
+        "bytes": 2132,
+        "sha256": "6cb1a4c8b98a28a53dc869effa457e90bdb41f1a8ae3af2233e854b308ce685d"
       }
     },
     "diffCheck": "git diff --check passed",
