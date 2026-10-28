@@ -420,6 +420,110 @@ def online_saved_air_reload_evidence(
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_online_m3_result_evidence_reports_the_authorized_java_listener_mode(self):
+        digest = "b" * 64
+
+        online = smoke.m3_java_server_listener_evidence(
+            bind="127.0.0.1:25566",
+            properties_sha256=digest,
+            online_mode=True,
+        )
+        self.assertTrue(online["javaServerOnlineMode"])
+        self.assertEqual(
+            {
+                "bind": "127.0.0.1:25566",
+                "serverPropertiesSha256": digest,
+                "verifiedByJavaRuntime": True,
+                "onlineMode": True,
+                "sessionAuthenticationOwner": "valence-online",
+                "rconListener": "disabled",
+                "queryListener": "disabled",
+            },
+            online["javaServerListener"],
+        )
+
+        offline = smoke.m3_java_server_listener_evidence(
+            bind="127.0.0.1:25567",
+            properties_sha256=digest,
+            online_mode=False,
+        )
+        self.assertFalse(offline["javaServerOnlineMode"])
+        self.assertFalse(offline["javaServerListener"]["onlineMode"])
+        self.assertEqual(
+            "loopback-offline-test-only",
+            offline["javaServerListener"]["sessionAuthenticationOwner"],
+        )
+
+    def test_java_listener_verification_binds_the_exact_online_mode_and_snapshot(self):
+        digest = "a" * 64
+        marker = (
+            f"{smoke.JAVA_LISTENER_VERIFIED} bind=127.0.0.1:25566 properties_sha256={digest} "
+            "online_mode=true rcon_listener=disabled query_listener=disabled"
+        )
+
+        self.assertEqual(
+            marker,
+            smoke.verify_m3_java_listener(
+                marker,
+                properties_sha256=digest,
+                java_port=25566,
+                online_mode=True,
+            ),
+        )
+        with self.assertRaisesRegex(RuntimeError, "authorized loopback Java listener mode"):
+            smoke.verify_m3_java_listener(
+                marker,
+                properties_sha256=digest,
+                java_port=25566,
+                online_mode=False,
+            )
+        with self.assertRaisesRegex(RuntimeError, "authorized loopback Java listener mode"):
+            smoke.verify_m3_java_listener(
+                marker + " online_mode=false",
+                properties_sha256=digest,
+                java_port=25566,
+                online_mode=True,
+            )
+
+    def test_fixture_sets_java_online_mode_from_the_authenticated_transport_profile(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            (source / "libraries").mkdir(parents=True)
+            (source / "mods").mkdir()
+            for name in (
+                "fabric-server-launch.jar",
+                "fabric-server-launcher.properties",
+                "server.jar",
+                "eula.txt",
+            ):
+                (source / name).write_text("fixture\n", encoding="ascii")
+            frontend = root / "rs-fabric-frontend.jar"
+            frontend.write_text("frontend\n", encoding="ascii")
+
+            online_fixture = root / "online-fixture"
+            smoke.install_fixture(
+                source,
+                online_fixture,
+                frontend,
+                25566,
+                "online-test",
+                java_online_mode=True,
+            )
+            offline_fixture = root / "offline-fixture"
+            smoke.install_fixture(
+                source,
+                offline_fixture,
+                frontend,
+                25567,
+                "offline-test",
+            )
+
+            online_properties = (online_fixture / "server.properties").read_text(encoding="ascii")
+            offline_properties = (offline_fixture / "server.properties").read_text(encoding="ascii")
+            self.assertIn("online-mode=true\n", online_properties)
+            self.assertIn("online-mode=false\n", offline_properties)
+
     def test_runtime_artifact_fingerprint_records_exact_regular_file(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             artifact = Path(temporary_directory) / "runtime.bin"

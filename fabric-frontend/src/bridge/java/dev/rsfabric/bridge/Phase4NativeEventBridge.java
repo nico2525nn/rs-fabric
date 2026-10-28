@@ -289,12 +289,14 @@ public final class Phase4NativeEventBridge {
     static void authorizeM3PlayerSessionRuntime(
             String expectedBindAddress,
             int expectedPort,
+            boolean expectedOnlineMode,
             String serverPropertiesSha256,
             String serverPropertiesPath,
             byte[] serverPropertiesSnapshot) {
         M3PlayerSessionAuthorization authorization = new M3PlayerSessionAuthorization(
                 expectedBindAddress,
                 expectedPort,
+                expectedOnlineMode,
                 serverPropertiesSha256,
                 serverPropertiesPath,
                 serverPropertiesSnapshot);
@@ -1641,9 +1643,10 @@ public final class Phase4NativeEventBridge {
         if (authorization != null) {
             String bind = requireM3PlayerSessionJavaListener(server, authorization);
             System.out.printf(
-                    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED bind=%s properties_sha256=%s online_mode=false rcon_listener=disabled query_listener=disabled%n",
+                    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED bind=%s properties_sha256=%s online_mode=%s rcon_listener=disabled query_listener=disabled%n",
                     bind,
-                    authorization.serverPropertiesSha256());
+                    authorization.serverPropertiesSha256(),
+                    authorization.expectedOnlineMode());
         }
         Object capturedServer = SERVER.get();
         Thread capturedThread = SERVER_THREAD.get();
@@ -1783,7 +1786,7 @@ public final class Phase4NativeEventBridge {
                 "field_16819");
         if (!authorization.matchesExpectedBindAddress(serverIp)
                 || serverPort != authorization.expectedPort()
-                || onlineMode
+                || onlineMode != authorization.expectedOnlineMode()
                 || enableRcon
                 || enableQuery) {
             throw new SecurityException(
