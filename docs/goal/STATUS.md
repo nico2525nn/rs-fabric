@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T19:51:03Z
+## Current state — 2026-10-28T19:53:48Z
 
 The RS-Fabric M0–M12 completion Goal remains active. A new bounded M3 online-authenticated Fabric callback crash-recovery case is implemented on dedicated worktree `/home/nico/dev/rs-fabric-m3-authenticated-callback-fault-recovery`, branch `goal/m3-authenticated-callback-fault-recovery`, from private `origin/main` `0093ff9b349c49ce49ba80bdb16b73e8aa45b82e`. Product source commit `41e5754e461b53eec6e1a236a0f258d3134abdf5` has tree `23846bf72c2f3467984adba6fbb93fdae4455125`; its exact-source build, tests, and real Minecraft run passed locally. The source change adds a dedicated online Glass readback-only mode and the supervised after-callback process-halt profile. Existing default `reload-glass` behavior remains unchanged; Java remains the physical Minecraft world, region, and playerdata writer.
 
