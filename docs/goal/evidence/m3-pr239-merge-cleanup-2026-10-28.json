@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T17:49:25Z",
+  "pullRequest": {
+    "number": 239,
+    "visibility": "private",
+    "state": "merged",
+    "base": "1afeea22f0931d44a3bf370f4a585283660d35ce",
+    "finalReviewedHead": "10f913354fbc642d905c84ad7609cfc482d59ef3",
+    "finalReviewedTree": "025ae26a666b2016d312a49679609384bc3194c1",
+    "independentReview": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeRecommendation": "pass"
+    },
+    "supersededReview": {
+      "head": "c37cb15d59c12baa52ab7a63ae4e293ba0cb5c44",
+      "tree": "b5e526035a3ec07bcbc6d5d1ccbc2da33fdfc58f",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": "STATUS.md pointed at stale current head dde020b47df1bd816a0d696b969bfa30edf64e43; corrected before final review."
+    },
+    "merge": {
+      "method": "squash",
+      "mergedAtUtc": "2026-10-28T17:48:24Z",
+      "commit": "64213c331ec864f15c7fbf30d145972d1969f968",
+      "tree": "025ae26a666b2016d312a49679609384bc3194c1",
+      "parents": [
+        "1afeea22f0931d44a3bf370f4a585283660d35ce"
+      ],
+      "treeMatchesReviewedHead": true,
+      "soleParentIsBase": true
+    }
+  },
+  "validation": {
+    "docsOnly": true,
+    "gitDiffCheck": "PASS",
+    "productBuildTestsRuntimeRepeatedForThisDocsMerge": false,
+    "productEvidenceReference": "PR #238 exact-tree post-merge run 54602d34af42450b80f2d359d2dc6d8e",
+    "planMdChanged": false,
+    "masterPlanChanged": false,
+    "planMdSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "checkRuns": 0,
+    "actionsRuns": 0
+  },
+  "cleanup": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger",
+    "worktreeRemoved": true,
+    "localBranch": "goal/m3-pr238-merge-ledger",
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "temporaryPullRequestBodyAndPatchRemoved": true,
+    "rootMainWorktreeModified": false,
+    "rootMainHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "rootMainBehindOriginMain": 38,
+    "userOwnedUntrackedFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "otherDirtyPhase8PocWorktreesPreserved": true,
+    "internalAvailableBytesSnapshot": 14978527232,
+    "externalDiskUsed": false,
+    "largeOutputInTmp": false
+  }
+}
