@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T12:31:12.083362+00:00",
+  "recordedAtUtc": "2026-10-28T12:40:35Z",
   "repository": "nico2525nn/rs-fabric",
   "repositoryPrivate": true,
   "pullRequest": {
@@ -56,7 +56,11 @@
     "gitDiffCheck": "PASS",
     "jsonAndLocalEvidenceLinkValidation": "PASS",
     "productBuildTestsAndRealMinecraftRunRemainOnExactProductSource": "93e62500fee6083aded7269bc4aa74293d796393",
-    "productCodeChangedAfterTestedSource": false
+    "productCodeChangedAfterTestedSource": false,
+    "pr232DescriptionCorrectedAfterMerge": true,
+    "pr232DescriptionCorrectionUpdatedAtUtc": "2026-10-28T12:40:35Z",
+    "pr232DescriptionReportsMergedCommit": "0be998f5ed50bbfd90ce460f79322188d8a3dcdf",
+    "obsoleteDraftSentenceAbsentOnFreshGitHubRead": true
   },
   "cleanup": {
     "dedicatedWorktree": "/home/nico/dev/rs-fabric-m3-rust-world-transaction",
