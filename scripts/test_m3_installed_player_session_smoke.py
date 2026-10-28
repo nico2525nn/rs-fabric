@@ -210,6 +210,109 @@ def durable_fabric_callback_action_evidence():
     return runtime_output, client_output, client_report, auth_evidence
 
 
+def online_callback_after_write_crash_evidence():
+    digest = "b" * 64
+    gold_state_id = 2091
+    port = 25576
+    lines = [
+        f"{smoke.ONLINE_AUTH_MODE}profile=OnlineDurableFabricCallbackAfterWriteCrash "
+        f"mode=ONLINE bind=127.0.0.1:{port} proxy_ip_validation=false",
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+        "authority=one-leased-world owner=java transport=Rust "
+        "profile=online-authenticated-durable-fabric-callback-after-write-crash",
+        f"{smoke.WORLD_READY} world_id={WORLD_ID} level=online-action-world "
+        "marker_prepared=false marker_registered=false owner=java",
+        f"{smoke.TRANSPORT_READY} rust_clock_opportunities=40 clock_matched_grants=40 "
+        "rust_grants=40 java_acks=40 address=127.0.0.1:25576",
+        f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} username=M3Online remote=127.0.0.1",
+        f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID} username=M3Online",
+        f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={PLAYER_UUID} username=M3Online "
+        "players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244",
+        f"{smoke.PLAYER_ACTION_BASELINE_PREPARED}position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        f"block=minecraft:glass state_id=519 region_file_force=true region_directory_force=true "
+        f"region_readback=true pre_mutation=true exact_player=true player_uuid={PLAYER_UUID}",
+        f"RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED dimension=minecraft:overworld "
+        f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} block=minecraft:glass state_id=519 "
+        "chunk_worker_joined=true region_file_force=true region_directory_force=true exact_chunk_entry=true",
+        smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY + "java_policy_enabled=true recovery_only=false",
+        "RS_FABRIC_M3_FABRIC_MOD_EVENT_REGISTERED event=PlayerBlockBreakEvents.AFTER",
+        f"RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=374 revision=1 "
+        f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
+        f"player_uuid={PLAYER_UUID} dimension=minecraft:overworld "
+        f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:glass "
+        f"intermediate_after=minecraft:air intermediate_state_id=0 after=minecraft:gold_block "
+        f"after_state_id={gold_state_id} writer=vanilla-setter-plus-fabric-callback",
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=374 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        f"before=minecraft:glass before_state_id=519 after=minecraft:gold_block after_state_id={gold_state_id} "
+        "revision_authority=rust participant_readback=true file_force=true directory_force=true "
+        f"chunk_save_held_until_ack=true before_vanilla_write=true digest={digest}",
+        f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence=374 operation_sequence=1 "
+        f"generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]}",
+        f"RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=374 operation_sequence=1 "
+        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} world_id={WORLD_ID} epoch={EPOCH} "
+        f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        f"before=minecraft:glass before_state_id=519 vanilla_write_after=minecraft:air "
+        f"vanilla_write_state_id=0 rust_committed_after=minecraft:gold_block rust_committed_state_id={gold_state_id} "
+        "revision=1 projection_pending=true authority=rust",
+        f"RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=374 world_id={WORLD_ID} epoch={EPOCH} "
+        f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        "before=minecraft:glass state_id=519 after=minecraft:air state_id=0 one_shot=true",
+        f"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} phase=vanilla_break "
+        "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+        "single_use=true physical_writer=vanilla-server-world wal_forced_before_write=true",
+        f"RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED world_id={WORLD_ID} epoch={EPOCH} sequence=374 "
+        f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+        "phase=vanilla_break after=minecraft:air after_state_id=0 "
+        "projection_adapter=true setter_body_count=1 physical_writer=java",
+        f"RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=374 world_id={WORLD_ID} epoch={EPOCH} "
+        f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+        f"after=minecraft:gold_block state_id={gold_state_id} one_shot=true",
+        f"RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=374 world_id={WORLD_ID} epoch={EPOCH} "
+        f"dimension=minecraft:overworld position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+        "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+        f"after=minecraft:gold_block state_id={gold_state_id} one_shot=true",
+        f"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} phase=fabric_callback "
+        f"before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id={gold_state_id} "
+        "single_use=true callback=PlayerBlockBreakEvents.AFTER "
+        "physical_writer=vanilla-server-world wal_forced_before_write=true",
+        f"RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT exit=84 tick_sequence=374 "
+        f"operation_sequence=1 world_id={WORLD_ID} epoch={EPOCH} dimension=minecraft:overworld "
+        f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} callback=rsfabric:player-block-break-after "
+        f"before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id={gold_state_id} "
+        "setter_return=true region_file_force=false durable_receipt=false",
+    ]
+    licensed_uuid_hash = hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest()
+    licensed_username_hash = hashlib.sha256(b"M3Online").hexdigest()
+    client_report = {
+        "serverAddress": f"127.0.0.1:{port}",
+        "clientConnectionObserved": True,
+        "connectionLogMarker": f"Connecting to 127.0.0.1, {port}",
+        "screenshot": "client.xwd",
+        "screenshotSha256": "c" * 64,
+        "clientLogSha256": "d" * 64,
+        "visualWorldLoadReview": "REQUIRED",
+        "expectedRuntimeExitCode": 84,
+        "runtimeExitCodeAfterAction": 84,
+        "playerAction": {
+            "performed": True,
+            "button": "left",
+            "target": "window-center",
+            "holdSeconds": 1.0,
+        },
+        "licensedProfileUsernameSha256": licensed_username_hash,
+        "licensedProfileUuidSha256": licensed_uuid_hash,
+    }
+    return "\n".join(lines), client_report
+
+
 def online_saved_air_reload_evidence(
     *,
     world_id=WORLD_ID,
@@ -219,6 +322,7 @@ def online_saved_air_reload_evidence(
     state_id=0,
     profile="OnlineVerifySavedAir",
     write="false",
+    view_match=True,
     player_uuid=PLAYER_UUID,
     include_readback=True,
 ):
@@ -250,7 +354,8 @@ def online_saved_air_reload_evidence(
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}} "
             f"block={block} state_id={state_id} loaded=true write={write} "
-            f"view_match=true exact_player=true player_uuid={player_uuid}"
+            f"view_match={str(view_match).lower()} "
+            f"exact_player=true player_uuid={player_uuid}"
         )
     client_report = {
         "serverAddress": f"127.0.0.1:{port}",
@@ -314,11 +419,165 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_durable_player_action=False,
             online_auth_durable_player_action_and_reload=False,
             online_auth_durable_fabric_callback_and_reload=True,
+            online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
         )
 
         self.assertEqual(
             (True, True), smoke.online_player_action_profile_modes(args)
         )
+
+    def test_online_callback_after_write_crash_correlates_authority_halt_and_glass_recovery(self):
+        runtime_output, client_report = online_callback_after_write_crash_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            fabric_callback_player_action=True,
+            callback_after_write_crash=True,
+        )
+        action = smoke.verify_online_authenticated_fabric_callback_after_write_crash(
+            runtime_output, client_report, auth
+        )
+
+        self.assertTrue(auth["expectedProcessHaltAfterAction"])
+        self.assertFalse(auth["sessionClosedOnBothSides"])
+        self.assertEqual(84, action["processExitCode"])
+        self.assertTrue(action["setterReturned"])
+        self.assertFalse(action["regionFileForce"])
+        self.assertFalse(action["durableReceipt"])
+        self.assertFalse(action["packetGateReleased"])
+        self.assertEqual("minecraft:glass", action["recoveryBlock"])
+        self.assertEqual(519, action["recoveryStateId"])
+
+        reload_output, reload_report = online_saved_air_reload_evidence(
+            block="minecraft:glass",
+            state_id=519,
+            view_match=False,
+            profile="OnlineVerifySavedGlass",
+        )
+        recovery = smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+            reload_output,
+            reload_report,
+            previous_action=action,
+            previous_player_identity=auth["playerIdentity"],
+        )
+        self.assertTrue(recovery["sameWorldAsDurableAction"])
+        self.assertTrue(recovery["sameLicensedPrismIdentity"])
+        self.assertEqual("minecraft:glass", recovery["block"])
+        self.assertEqual(519, recovery["stateId"])
+        self.assertFalse(recovery["write"])
+        self.assertFalse(recovery["playerViewTargetsSavedBlock"])
+
+    def test_callback_after_write_crash_accepts_logger_prefix_on_exact_fabric_registration(self):
+        runtime_output, client_report = online_callback_after_write_crash_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            fabric_callback_player_action=True,
+            callback_after_write_crash=True,
+        )
+        registration = "RS_FABRIC_M3_FABRIC_MOD_EVENT_REGISTERED event=PlayerBlockBreakEvents.AFTER"
+        logged_runtime_output = runtime_output.replace(
+            registration,
+            "[04:17:31] [rs-fabric-embedded-server/INFO]: [STDOUT]: " + registration,
+            1,
+        )
+
+        action = smoke.verify_online_authenticated_fabric_callback_after_write_crash(
+            logged_runtime_output,
+            client_report,
+            auth,
+        )
+
+        self.assertTrue(action["registeredFabricAfterCallback"])
+        self.assertTrue(action["setterReturned"])
+
+    def test_online_callback_after_write_crash_rejects_wrong_exit_receipt_and_identity(self):
+        runtime_output, client_report = online_callback_after_write_crash_evidence()
+        bad_exit = {**client_report, "runtimeExitCodeAfterAction": 0}
+        with self.assertRaisesRegex(RuntimeError, "exact expected runtime halt"):
+            smoke.verify_online_authenticated_player_session(
+                runtime_output,
+                bad_exit,
+                player_action=True,
+                durable_player_action=True,
+                fabric_callback_player_action=True,
+                callback_after_write_crash=True,
+            )
+
+        auth = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            fabric_callback_player_action=True,
+            callback_after_write_crash=True,
+        )
+        with self.assertRaisesRegex(RuntimeError, "durable receipt"):
+            smoke.verify_online_authenticated_fabric_callback_after_write_crash(
+                runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT}invalid durable=true",
+                client_report,
+                auth,
+            )
+
+        changed_position = runtime_output.replace(
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} callback=rsfabric:player-block-break-after",
+            "position=0,0,0 callback=rsfabric:player-block-break-after",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "diverged"):
+            smoke.verify_online_authenticated_fabric_callback_after_write_crash(
+                changed_position, client_report, auth
+            )
+
+    def test_callback_fault_recovery_rejects_unproven_fault_or_changed_saved_state(self):
+        runtime_output, client_report = online_callback_after_write_crash_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            fabric_callback_player_action=True,
+            callback_after_write_crash=True,
+        )
+        action = smoke.verify_online_authenticated_fabric_callback_after_write_crash(
+            runtime_output, client_report, auth
+        )
+        reload_output, reload_report = online_saved_air_reload_evidence(
+            block="minecraft:glass",
+            state_id=519,
+            view_match=False,
+            profile="OnlineVerifySavedGlass",
+        )
+        with self.assertRaisesRegex(RuntimeError, "previously verified durable action"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                reload_output,
+                reload_report,
+                previous_action={**action, "expectedFaultBoundary": "unknown"},
+                previous_player_identity=auth["playerIdentity"],
+            )
+        with self.assertRaisesRegex(RuntimeError, "readback differs"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                reload_output.replace("state_id=519", "state_id=520"),
+                reload_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+
+    def test_online_callback_after_write_crash_selects_authenticated_durable_profile(self):
+        args = SimpleNamespace(
+            online_auth_real_client=False,
+            online_auth_player_action=False,
+            online_auth_durable_player_action=False,
+            online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_fabric_callback_and_reload=False,
+            online_auth_durable_fabric_callback_after_write_crash_and_reload=True,
+        )
+
+        self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
 
     def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
         marker = smoke.online_player_action_capture_marker()

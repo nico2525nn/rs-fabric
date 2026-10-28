@@ -273,6 +273,28 @@ def wait_for_runtime_log_marker(log_path, marker, timeout, runtime_process=None)
     )
 
 
+def wait_for_runtime_exit(runtime_process, expected_exit_code, timeout):
+    if runtime_process is None:
+        raise ValueError("expected runtime exit requires the supervised M3 runtime process")
+    if type(expected_exit_code) is not int or not 0 <= expected_exit_code <= 255:
+        raise ValueError("expected runtime exit code must be between 0 and 255")
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("runtime exit timeout must be finite and positive")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        exit_code = runtime_process.poll()
+        if exit_code is not None:
+            if exit_code != expected_exit_code:
+                raise RuntimeError(
+                    f"the M3 runtime exited with {exit_code}, expected {expected_exit_code}"
+                )
+            return exit_code
+        time.sleep(0.05)
+    raise TimeoutError(
+        f"the M3 runtime did not exit with {expected_exit_code} within {timeout}s"
+    )
+
+
 def break_target_block_with_minecraft_window(display, window, hold_seconds):
     if not math.isfinite(hold_seconds) or not 0.1 <= hold_seconds <= 5.0:
         raise ValueError("Minecraft target-block attack hold must be between 0.1 and 5 seconds")
@@ -347,6 +369,12 @@ def main(runtime_process=None):
         metavar=("LOG_PATH", "MARKER_PREFIX"),
         help="after the configured target-block attack, wait for its exact server-side completion marker",
     )
+    parser.add_argument(
+        "--expect-runtime-exit-after-action",
+        type=int,
+        metavar="EXIT_CODE",
+        help="after the configured target-block attack, require the supervised runtime to exit with this code",
+    )
     parser.add_argument("--break-hold-seconds", type=float, default=1.0)
     parser.add_argument(
         "--post-connection-wait-seconds",
@@ -371,14 +399,26 @@ def main(runtime_process=None):
             f"{MAX_CLIENT_TIMEOUT_SECONDS:g} seconds"
         )
     if args.break_target_block:
-        if args.wait_for_runtime_log_marker is None or args.wait_for_runtime_log_after_action is None:
+        if args.wait_for_runtime_log_marker is None:
+            raise RuntimeError("target-block attack requires the bound-player runtime marker")
+        if (args.wait_for_runtime_log_after_action is None) == (
+            args.expect_runtime_exit_after_action is None
+        ):
             raise RuntimeError(
-                "target-block attack requires both the bound-player and post-action runtime markers"
+                "target-block attack requires exactly one post-action runtime marker or expected runtime exit"
             )
+        if args.expect_runtime_exit_after_action is not None:
+            if not 0 <= args.expect_runtime_exit_after_action <= 255:
+                raise RuntimeError("expected runtime exit code must be between 0 and 255")
+            if runtime_process is None:
+                raise RuntimeError("expected runtime exit requires the supervised M3 runtime process")
         if not math.isfinite(args.break_hold_seconds) or not 0.1 <= args.break_hold_seconds <= 5.0:
             raise RuntimeError("target-block attack hold must be between 0.1 and 5 seconds")
-    elif args.wait_for_runtime_log_after_action is not None:
-        raise RuntimeError("post-action runtime marker requires --break-target-block")
+    elif (
+        args.wait_for_runtime_log_after_action is not None
+        or args.expect_runtime_exit_after_action is not None
+    ):
+        raise RuntimeError("post-action runtime condition requires --break-target-block")
     for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
@@ -461,6 +501,7 @@ def main(runtime_process=None):
     original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
     player_action = None
+    runtime_exit_code = None
     connection_marker = None
     failure = None
     try:
@@ -506,10 +547,17 @@ def main(runtime_process=None):
             player_action = break_target_block_with_minecraft_window(
                 display, _window, args.break_hold_seconds
             )
-            runtime_log_path, runtime_marker = args.wait_for_runtime_log_after_action
-            wait_for_runtime_log_marker(
-                Path(runtime_log_path), runtime_marker, args.timeout, runtime_process
-            )
+            if args.expect_runtime_exit_after_action is not None:
+                runtime_exit_code = wait_for_runtime_exit(
+                    runtime_process,
+                    args.expect_runtime_exit_after_action,
+                    args.timeout,
+                )
+            else:
+                runtime_log_path, runtime_marker = args.wait_for_runtime_log_after_action
+                wait_for_runtime_log_marker(
+                    Path(runtime_log_path), runtime_marker, args.timeout, runtime_process
+                )
         client_helpers.capture_gui_screenshot(
             display, args.screenshot_tool, screenshot_path
         )
@@ -561,6 +609,8 @@ def main(runtime_process=None):
         "serverAddress": f"{args.host}:{args.port}",
         "clientWindowTitle": window_title,
         "playerAction": player_action,
+        "expectedRuntimeExitCode": args.expect_runtime_exit_after_action,
+        "runtimeExitCodeAfterAction": runtime_exit_code,
         "connectionAttemptObserved": bool(window_title),
         "connectionLogMarker": connection_marker,
         "clientConnectionObserved": connection_marker is not None,
