@@ -90,6 +90,12 @@
         "outcome": "Incomplete and missing the final success marker; excluded from pass count."
       }
     ],
+    "historical_snapshot_validator_attempt": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 -B scripts/verify_m3_authority_contract.py",
+      "result": "NOT A PASS; exited at the authority-document hash assertion.",
+      "cause": "This is the PR #222 one-time snapshot validator. Its evidence pins M3_AUTHORITY.md SHA-256 8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7 and PR #222 branch/worktree/base/status pointers. PR #224 intentionally revised M3_AUTHORITY.md; the current document hash is 93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4.",
+      "disposition": "Excluded from current-head pass counts. The captured PR #222 PASS remains evidence for that exact historical snapshot only; this invocation does not indicate a product or current-ledger validation failure."
+    },
     "actions": "No GitHub Actions workflows were run; the PR reported zero check contexts and zero workflow runs."
   },
   "cleanup": {
