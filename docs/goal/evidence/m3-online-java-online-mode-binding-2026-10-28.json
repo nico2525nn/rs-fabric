@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "capturedAtUtc": "2026-10-28T21:31:36Z",
+  "goal": "RS-Fabric M0-M12; M3 authenticated session and listener-mode boundary only",
+  "repository": "https://github.com/nico2525nn/rs-fabric",
+  "visibility": "private",
+  "branch": "goal/m3-online-java-session-binding",
+  "baseCommit": "adc3bf85d8cce4d42542c6ae87fe2ac0d430b948",
+  "productSourceCommit": "7b9af1c24a4c78d3f5b4fef07f18b7d581cec9b5",
+  "productSourceTree": "454279998784ba9687d4223841847b9b09d3b94e",
+  "planHashes": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "implementation": {
+    "summary": "Bind each opt-in M3 profile\u2019s Java online-mode setting to the Rust Valence authentication mode, pin the resulting bridge JAR by its exact reviewed build hash, and verify/report the exact listener snapshot before transport readiness.",
+    "onlineMode": {
+      "rustProfile": "Valence Online",
+      "javaServerProperties": true,
+      "verifiedByLiveJavaRuntime": true,
+      "sessionAuthenticationOwner": "valence-online"
+    },
+    "offlineMode": {
+      "rustProfile": "loopback test-only offline auth",
+      "javaServerProperties": false,
+      "verifiedByLiveJavaRuntime": true,
+      "sessionAuthenticationOwner": "loopback-offline-test-only"
+    },
+    "securityBoundary": "The Java server-properties snapshot and live ServerProperties state are hash-bound to the expected mode, bind, port, and disabled auxiliary listeners. The Java server listener is loopback only. This does not route the Prism client through Java or exercise Java ServerLoginNetworkHandler/Mojang login authentication; Prism authenticates through Valence Online.",
+    "pinnedBridgeJarSha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
+  },
+  "verification": {
+    "rustDefault": {
+      "libraryPassed": 315,
+      "libraryIgnored": 1,
+      "binaryPassed": 21,
+      "integrationPassed": 1,
+      "doctestPassed": 1
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 370,
+      "libraryIgnored": 1,
+      "binaryPassed": 42,
+      "integrationPassed": 1,
+      "doctestPassed": 1
+    },
+    "rustBuildDefault": "PASS; baseline feature-disabled dead-code warnings remain visible",
+    "gradle": {
+      "result": "BUILD SUCCESSFUL",
+      "tasksExecuted": 42,
+      "junitReports": 57,
+      "tests": 405,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "manifest": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/verification/junit-manifest.json",
+        "bytes": 11788,
+        "sha256": "7395f771fec29e36b7f425bb4f91a04a97a8c905650d967fd271ad82f760422a"
+      }
+    },
+    "python": {
+      "tests": 42,
+      "result": "PASS"
+    },
+    "format": "cargo fmt --all -- --check PASS",
+    "diffCheck": "git diff --check PASS",
+    "testsUsedActions": false,
+    "logs": {
+      "cargo-default-exact-source-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-default-exact-source-final.log",
+        "bytes": 46900,
+        "sha256": "e955a6519eeea8fe4b32823a142882afe3977869813d705747efd656ccc27120"
+      },
+      "cargo-jvm-callback-exact-source-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-jvm-callback-exact-source-final.log",
+        "bytes": 44769,
+        "sha256": "90a45887a380c31a20656dcc9c3f254e185d2cc019215d19e32355d5ca7f178c"
+      },
+      "cargo-default-build-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-default-build-final.log",
+        "bytes": 9512,
+        "sha256": "99de21533cafd3e6e0b7612312dae1a52faf64314b82fcd80b2ade2768930b7f"
+      },
+      "gradle-test-exact-source-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/gradle-test-exact-source-final.log",
+        "bytes": 7368,
+        "sha256": "577c7cbc6a79d154cb36461918b172e2e1681b0f056a4d9782868b7282243a99"
+      },
+      "python-exact-source-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/python-exact-source-final.log",
+        "bytes": 141,
+        "sha256": "5a610ee585089f136e4e9afa0b28c53e6d31fe4303a8b4367718e9d6ee4274a5"
+      },
+      "online-durable-fabric-callback-reload-final.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/online-durable-fabric-callback-reload-final.log",
+        "bytes": 262,
+        "sha256": "655a985fbe230456e12b28a68b83ef49dce9fa7732ed749aaa0f46dd47db914e"
+      },
+      "offline-action-reload-regression.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/offline-action-reload-regression.log",
+        "bytes": 231,
+        "sha256": "53d38735a856164ef52f5e3b8982fdaf5cdb8b35ad8f05d5a44343c29d9f8bc5"
+      }
+    }
+  },
+  "onlineMinecraftRun": {
+    "runId": "397436b39d904876969bf9fda49dd3d3",
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/result.json",
+      "bytes": 10163,
+      "sha256": "733136a51695348c0aeb332c4a829231fa3417a8ac27b799982de607ad05e843"
+    },
+    "visualReview": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/visual-review.json",
+      "bytes": 1248,
+      "sha256": "3a8055eb885ae6b3a96215b22ad214be36ad383e79aa9851a10ca9e1761a9ea3"
+    },
+    "resultMarker": "M3_ONLINE_AUTHENTICATED_DURABLE_FABRIC_CALLBACK_AND_RELOAD_OK",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "javaListener": {
+      "bind": "127.0.0.1:59899",
+      "onlineMode": true,
+      "propertiesSha256": "daa350d859fab42d8ac1e27a13e1ecb85b1afa9757219b3661469b9025f69072",
+      "rcon": "disabled",
+      "query": "disabled"
+    },
+    "rustListener": "127.0.0.1:46315",
+    "rustAuthentication": "Valence Online; licensed Prism profile",
+    "playerSession": {
+      "exactJavaPlayerBound": true,
+      "licensedUuidAndUsernameMatchedByHash": true,
+      "actionRustGrants": 811,
+      "actionJavaAcks": 811,
+      "bothSidesClosed": true
+    },
+    "action": {
+      "result": "PASS",
+      "position": [
+        126,
+        88,
+        -88
+      ],
+      "before": "minecraft:glass",
+      "after": "minecraft:gold_block",
+      "fabricCallback": "PlayerBlockBreakEvents.AFTER",
+      "callbackMutations": 1,
+      "durableReceipt": true,
+      "packetGateReleasedAfterReceipt": true
+    },
+    "sameWorldReload": {
+      "result": "PASS",
+      "sameWorld": true,
+      "sameLicensedIdentity": true,
+      "block": "minecraft:gold_block",
+      "stateId": 2091,
+      "loaded": true,
+      "write": false,
+      "rustGrants": 485,
+      "javaAcks": 485
+    },
+    "manualScreenshotReview": "PASS: action and reload screenshots show a rendered first-person world with the crosshair centered on the resulting/saved Gold block. The generated automation verdict remains UNVERIFIED_BY_AUTOMATION; see hash-pinned visual review record.",
+    "retainedArtifacts": {
+      "librs-fabric-world-authority.so": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/retained-artifacts/7b9af1c2/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "rs-fabric-bridge.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/retained-artifacts/7b9af1c2/rs-fabric-bridge.jar",
+        "bytes": 104672,
+        "sha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
+      },
+      "rs-fabric-frontend-0.1.0.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/retained-artifacts/7b9af1c2/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 384967,
+        "sha256": "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3"
+      },
+      "rs-fabric-frontend-agent.jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/retained-artifacts/7b9af1c2/rs-fabric-frontend-agent.jar",
+        "bytes": 314015,
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "rs-fabric-runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/retained-artifacts/7b9af1c2/rs-fabric-runtime",
+        "bytes": 287461672,
+        "sha256": "43a145620e6f689de090ef747257b0e527faeefa74f3d6e4c8212873472c58b1"
+      }
+    }
+  },
+  "offlineRegressionRun": {
+    "runId": "45cbc5ecd7c646309248fe7bcc66db4f",
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/45cbc5ecd7c646309248fe7bcc66db4f/result.json",
+      "bytes": 4346,
+      "sha256": "5b9fe702475d39cd014b5acadb5af34b060f0aada0d37c63d161e6dd80bf80ea"
+    },
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-action-and-reload --skip-build",
+    "javaListener": {
+      "bind": "127.0.0.1:47365",
+      "serverPropertiesSha256": "b6d3170d72e29a668140e80f9c79a000eebec76460a6d1c21c8af2b491891bf9",
+      "verifiedByJavaRuntime": true,
+      "onlineMode": false,
+      "sessionAuthenticationOwner": "loopback-offline-test-only",
+      "rconListener": "disabled",
+      "queryListener": "disabled"
+    },
+    "action": {
+      "position": [
+        -1,
+        73,
+        -2
+      ],
+      "receiptAccepted": true,
+      "clientSawAirAfterBreak": true
+    },
+    "reload": {
+      "sameWorld": true,
+      "sameClientIdentity": true,
+      "savedAir": true
+    },
+    "rustGrants": 377,
+    "javaAcks": 377
+  },
+  "retainedRunDirectories": {
+    "online": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3",
+    "offline": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/45cbc5ecd7c646309248fe7bcc66db4f"
+  },
+  "limitations": [
+    "This is a bounded opt-in M3 fixture, not ordinary Hybrid or Rust Only.",
+    "It does not test a direct Java ServerLoginNetworkHandler/Mojang authentication handshake.",
+    "Java remains the physical Minecraft world and playerdata writer.",
+    "It does not close B-M3/M3 Exit, prove general Fabric/Mixin/Create compatibility, or satisfy M4-M12."
+  ],
+  "cleanup": "Pending final independent review and merge: remove the exact feature worktree and task Cargo target, frontend build, task TMPDIR/Python cache, and superseded run directories after retaining the logs, JUnit manifest, exact artifacts, result reports, and screenshots under internal /home/nico/dev/rs-fabric-cache. No external disk or large /tmp output was used."
+}
