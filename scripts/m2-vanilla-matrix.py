@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import socket
@@ -47,6 +48,7 @@ M2_RUN_DIRECTORY_PREFIX = "m2-run-"
 M2_RUN_ACTIVE_LOCK = ".active.lock"
 M2_RUN_RETENTION_LOCK = ".m2-run-retention.lock"
 MAX_M2_RUN_DIRECTORIES = 8
+JAVA_VERSION_LINE = re.compile(r'^(?:openjdk|java)\s+version\s+"[^"]+"', re.IGNORECASE)
 
 
 def load_probe():
@@ -67,6 +69,23 @@ def sha256_file(path):
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def java_runtime_version(java_binary):
+    result = subprocess.run(
+        [str(java_binary), "-version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    output = "\n".join(part for part in (result.stderr, result.stdout) if part)
+    for line in output.splitlines():
+        line = line.strip()
+        if JAVA_VERSION_LINE.match(line):
+            return line
+    raise RuntimeError(
+        f"java -version did not report a recognizable runtime version for {java_binary}: {output.strip()!r}"
+    )
 
 
 def read_java_world_seed(level_dat_path):
@@ -1039,18 +1058,8 @@ def run_m2_matrix(
                 for path in sorted(artifacts.iterdir())
                 if path.is_file()
             ],
-            "java17Version": subprocess.run(
-                [str(jdk17_home / "bin" / "java"), "-version"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stderr.strip().splitlines()[0],
-            "gradleHostJavaVersion": subprocess.run(
-                [str(gradle_jdk_home / "bin" / "java"), "-version"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stderr.strip().splitlines()[0],
+            "java17Version": java_runtime_version(jdk17_home / "bin" / "java"),
+            "gradleHostJavaVersion": java_runtime_version(gradle_jdk_home / "bin" / "java"),
         },
         "environment": {
             "TMPDIR": str(temp_directory),

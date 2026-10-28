@@ -194,6 +194,39 @@ def passing_cycle():
 
 
 class VanillaMatrixEvidenceTest(unittest.TestCase):
+    def test_java_runtime_version_skips_java_tool_options_banner(self):
+        result = subprocess.CompletedProcess(
+            args=["/jdk/bin/java", "-version"],
+            returncode=0,
+            stdout="",
+            stderr=(
+                "Picked up JAVA_TOOL_OPTIONS: -XX:+UseG1GC\n"
+                'openjdk version "17.0.15" 2025-04-15\n'
+                "OpenJDK Runtime Environment (build 17.0.15+6)\n"
+            ),
+        )
+        with mock.patch.object(m2.subprocess, "run", return_value=result) as run:
+            version = m2.java_runtime_version("/jdk/bin/java")
+
+        self.assertEqual('openjdk version "17.0.15" 2025-04-15', version)
+        run.assert_called_once_with(
+            ["/jdk/bin/java", "-version"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_java_runtime_version_fails_if_output_has_no_version_line(self):
+        result = subprocess.CompletedProcess(
+            args=["/jdk/bin/java", "-version"],
+            returncode=0,
+            stdout="",
+            stderr="Picked up JAVA_TOOL_OPTIONS: -XX:+UseG1GC\n",
+        )
+        with mock.patch.object(m2.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "did not report a recognizable runtime version"):
+                m2.java_runtime_version("/jdk/bin/java")
+
     def test_java_wrapper_has_cleanup_margin_after_inner_server_timeout(self):
         self.assertGreater(m2.JAVA_RUNNER_TIMEOUT_SECONDS, m2.JAVA_SERVER_TIMEOUT_SECONDS)
         self.assertGreaterEqual(
