@@ -302,6 +302,7 @@ enum M3InstalledPlayerSessionMode {
     TransportOnly,
     OnlineTransportOnly,
     OnlineGlassBreak,
+    OnlineDurableGlassBreak,
     GlassBreak,
     GlassBreakThenReconnect,
     InventoryCallback,
@@ -328,7 +329,8 @@ fn m3_installed_profile_offline_auth(
 ) -> Result<bool, String> {
     match mode {
         M3InstalledPlayerSessionMode::OnlineTransportOnly
-        | M3InstalledPlayerSessionMode::OnlineGlassBreak => {
+        | M3InstalledPlayerSessionMode::OnlineGlassBreak
+        | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak => {
             if configured_offline_auth.is_some() {
                 return Err(
                     "online M3 player-session profiles reject any RS_FABRIC_OFFLINE_AUTH override"
@@ -417,6 +419,7 @@ fn parse_runtime_command(
         Some("--m3-player-session")
         | Some("--m3-player-session-online")
         | Some("--m3-player-action-online-smoke")
+        | Some("--m3-player-action-online-durable-smoke")
         | Some("--m3-player-action-smoke")
         | Some("--m3-player-action-reconnect-smoke")
         | Some("--m3-player-action-smoke-reload")
@@ -434,6 +437,9 @@ fn parse_runtime_command(
                 }
                 Some("--m3-player-action-online-smoke") => {
                     M3InstalledPlayerSessionMode::OnlineGlassBreak
+                }
+                Some("--m3-player-action-online-durable-smoke") => {
+                    M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
                 }
                 Some("--m3-player-action-smoke") => M3InstalledPlayerSessionMode::GlassBreak,
                 Some("--m3-player-action-reconnect-smoke") => {
@@ -536,7 +542,7 @@ fn parse_runtime_command(
             })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -617,6 +623,7 @@ fn start_optional_java_runtime(
             *mode,
             M3InstalledPlayerSessionMode::GlassBreak
                 | M3InstalledPlayerSessionMode::OnlineGlassBreak
+                | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
                 | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
                 | M3InstalledPlayerSessionMode::InventoryCallback
                 | M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
@@ -664,6 +671,9 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::OnlineGlassBreak => {
                 "online-authenticated-one-glass-break-with-rust-receipt"
             }
+            M3InstalledPlayerSessionMode::OnlineDurableGlassBreak => {
+                "online-authenticated-durable-one-glass-break-with-rust-receipt"
+            }
             M3InstalledPlayerSessionMode::PrepareSavedGlass => {
                 "prepare-saved-glass-and-empty-inventory"
             }
@@ -699,6 +709,7 @@ fn start_optional_java_runtime(
                 reload_position,
                 player_action_reload_expect_glass,
                 player_inventory_callback_reload,
+                *mode == M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
             )?;
         println!(
             "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller authority=one-leased-world owner=java transport=Rust profile={profile_name}"
@@ -797,6 +808,8 @@ fn start_optional_java_runtime(
                     m3_player_action_target_prepare: false,
                     m3_player_action_reload_expect_glass: false,
                     m3_player_action_reload_position: None,
+                    m3_player_action_durable_commit: false,
+                    m3_rust_player_action_mutation: false,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -2391,6 +2404,7 @@ fn preflight_m3_player_session(
             }
             M3InstalledPlayerSessionMode::GlassBreak
             | M3InstalledPlayerSessionMode::OnlineGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
             | M3InstalledPlayerSessionMode::GlassBreakThenReconnect => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_world_receipt_count(
                     rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
@@ -2715,6 +2729,34 @@ mod tests {
     }
 
     #[test]
+    fn installed_m3_online_durable_glass_break_requires_authenticated_loopback_profile() {
+        let settings = m3_installed_profile_network_settings(
+            M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
+            "127.0.0.1:25570",
+            None,
+        )
+        .unwrap();
+        assert!(matches!(
+            settings.connection_mode,
+            ConnectionMode::Online {
+                prevent_proxy_connections: false
+            }
+        ));
+        assert!(m3_installed_profile_network_settings(
+            M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
+            "127.0.0.1:25570",
+            Some("1"),
+        )
+        .is_err());
+        assert!(m3_installed_profile_network_settings(
+            M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
+            "0.0.0.0:25570",
+            None,
+        )
+        .is_err());
+    }
+
+    #[test]
     fn installed_m3_online_player_session_command_selects_authenticated_transport_profile() {
         let command = parse_runtime_command(
             ["--m3-player-session-online".into(), "/srv/fabric".into()].into_iter(),
@@ -2745,6 +2787,26 @@ mod tests {
             RuntimeCommand::M3InstalledPlayerSession {
                 server_directory,
                 mode: super::M3InstalledPlayerSessionMode::OnlineGlassBreak,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_m3_online_durable_player_action_command_selects_the_combined_profile() {
+        let command = parse_runtime_command(
+            [
+                "--m3-player-action-online-durable-smoke".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::OnlineDurableGlassBreak,
             } if server_directory == Path::new("/srv/fabric")
         ));
     }

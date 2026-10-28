@@ -1084,12 +1084,13 @@ public final class M3PlayerSessionBridge {
                         writeIntent.markPrepared();
                     } catch (ReflectiveOperationException | RuntimeException error) {
                         rejectPlayerActionWriteIntent(
-                                server, "durable-intent-force-failed:" + error.getClass().getSimpleName());
+                                server, "durable-intent-rejected:" + error.getClass().getSimpleName());
                         System.err.printf(
                                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_REJECTED "
-                                        + "operation_sequence=%d reason=%s%n",
+                                        + "operation_sequence=%d reason=%s detail=%s%n",
                                 transaction.operationSequence(),
-                                error.getClass().getName());
+                                error.getClass().getName(),
+                                boundedFailureDetail(error));
                         return false;
                     }
                 }
@@ -1764,6 +1765,19 @@ public final class M3PlayerSessionBridge {
         } else {
             server.execute(reject);
         }
+    }
+
+    private static String boundedFailureDetail(Throwable error) {
+        String message = error.getMessage();
+        if (message == null || message.isEmpty()) {
+            return "unavailable";
+        }
+        StringBuilder detail = new StringBuilder(Math.min(message.length(), 240));
+        for (int index = 0; index < message.length() && detail.length() < 240; index++) {
+            char character = message.charAt(index);
+            detail.append(Character.isISOControl(character) ? ' ' : character);
+        }
+        return detail.toString();
     }
 
     private static void failPendingDurableOutboundGate(String reason) {

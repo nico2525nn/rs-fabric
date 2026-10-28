@@ -99,6 +99,7 @@ public final class M3TickTransactionApplier {
     private static final Map<String, M3WorldOwnership.Assignment> FIRST_WORLD_OWNER_ASSIGNMENTS = new TreeMap<>();
     private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
+    private record InitialPlayerActionBaselineFixture(ServerPlayerEntity player, BlockPos target) {}
     private record InitialCrashRecoveryFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
     private record InitialCrashJavaFallbackFixture(ServerPlayerEntity player, BlockPos target) {}
     private record JavaOwnedNextActionFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
@@ -106,6 +107,8 @@ public final class M3TickTransactionApplier {
     private static final Map<MinecraftServer, InitialCrashRecoveryFixture> INITIAL_CRASH_RECOVERY_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, InitialCrashJavaFallbackFixture> INITIAL_CRASH_JAVA_FALLBACK_FIXTURES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, InitialPlayerActionBaselineFixture> INITIAL_PLAYER_ACTION_BASELINES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, JavaOwnedNextActionFixture> JAVA_OWNED_NEXT_ACTION_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -1183,6 +1186,12 @@ public final class M3TickTransactionApplier {
                 player.getZ(),
                 player.getYaw(),
                 player.getPitch());
+        if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
+                && Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                && Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")) {
+            queueInitialPlayerActionBaselineForTest(server, world, target, player);
+        }
         if (persistenceMode.equals("prepare")) {
             M3EntitySaveQuarantineProbe.prepareBaseline(world, target);
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, installedState));
@@ -1220,6 +1229,39 @@ public final class M3TickTransactionApplier {
         return interactionProbe && persistenceMode.isEmpty() && existingTarget != null;
     }
 
+    private static void queueInitialPlayerActionBaselineForTest(
+            MinecraftServer server, ServerWorld world, BlockPos target, ServerPlayerEntity player) {
+        if (server == null
+                || !server.isOnThread()
+                || world == null
+                || world != server.getOverworld()
+                || target == null
+                || player == null
+                || player.getWorld() != world
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || !world.isChunkLoaded(target)
+                || !world.isInBuildLimit(target)
+                || !world.getWorldBorder().contains(target)
+                || !world.getBlockState(target).isOf(Blocks.GLASS)) {
+            throw new IllegalStateException(
+                    "M3 initial player-action baseline is not the exact live Glass target of a durable session");
+        }
+        InitialPlayerActionBaselineFixture previous = INITIAL_PLAYER_ACTION_BASELINES.putIfAbsent(
+                server, new InitialPlayerActionBaselineFixture(player, target.toImmutable()));
+        if (previous != null) {
+            throw new IllegalStateException("M3 initial player-action baseline is already queued for this server");
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_QUEUED position=%d,%d,%d "
+                        + "block=minecraft:glass after_tick_ack=true before_action=true exact_player=true "
+                        + "player_uuid=%s%n",
+                target.getX(),
+                target.getY(),
+                target.getZ(),
+                player.getUuid());
+    }
+
     /** Runs test-only recovery setup after the world tick permit is acknowledged and persistence is safe. */
     public static void afterAcknowledgedServerTick(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {
@@ -1227,6 +1269,27 @@ public final class M3TickTransactionApplier {
         }
         if (M3WorldTimeSaveFence.pendingSequence(server) != 0 || M3WorldTimeSaveFence.isQuarantined(server)) {
             return;
+        }
+        InitialPlayerActionBaselineFixture initialPlayerActionBaseline =
+                INITIAL_PLAYER_ACTION_BASELINES.remove(server);
+        if (initialPlayerActionBaseline != null) {
+            ServerWorld world = server.getOverworld();
+            ServerPlayerEntity player = initialPlayerActionBaseline.player();
+            BlockPos target = initialPlayerActionBaseline.target();
+            if (world == null
+                    || player == null
+                    || world != player.getWorld()
+                    || player.networkHandler == null
+                    || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                    || !world.isChunkLoaded(target)
+                    || !world.isInBuildLimit(target)
+                    || !world.getWorldBorder().contains(target)
+                    || !world.getBlockState(target).isOf(Blocks.GLASS)) {
+                throw new IllegalStateException(
+                        "M3 initial player-action baseline lost its exact live Glass target before post-ACK save");
+            }
+            M3WorldCommitPersistentState.persistInitialPlayerActionBaselineForTest(
+                    server, world, target, player);
         }
         InitialCrashJavaFallbackFixture javaFallbackFixture =
                 INITIAL_CRASH_JAVA_FALLBACK_FIXTURES.remove(server);
