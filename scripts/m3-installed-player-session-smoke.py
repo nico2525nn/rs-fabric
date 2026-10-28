@@ -514,6 +514,10 @@ def verify_online_authenticated_saved_air_reload(
     """Verify a fresh online session reads the exact Air state saved by a prior durable action."""
     if previous_action.get("durableReceipt") is not True:
         raise RuntimeError("online saved-Air reload requires a previously verified durable action")
+    if "playerAction" not in client_report:
+        raise RuntimeError(
+            "online saved-Air reload client report lacks playerAction evidence"
+        )
     client_action = client_report.get("playerAction")
     if client_action is not None and (
         not isinstance(client_action, dict) or client_action.get("performed") is not False

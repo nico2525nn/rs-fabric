@@ -219,6 +219,7 @@ def online_saved_air_reload_evidence(
         "screenshot": "/persistent/real-client.xwd",
         "screenshotSha256": "a" * 64,
         "clientLogSha256": "b" * 64,
+        "playerAction": None,
     }
     return "\n".join(lines), client_report
 
@@ -812,6 +813,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["noTrackedM3PlayerActionOrDurableCommitMarkers"])
         self.assertFalse(evidence["licensedClientActionPerformed"])
         self.assertFalse(evidence["licensedClient"]["targetBlockVisuallyVerified"])
+
+        client_report["playerAction"] = {"performed": False}
+        explicit_no_action = smoke.verify_online_authenticated_saved_air_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+        self.assertFalse(explicit_no_action["licensedClientActionPerformed"])
+
+    def test_online_durable_action_reload_rejects_missing_player_action_evidence(self):
+        runtime_output, client_report = online_saved_air_reload_evidence()
+        del client_report["playerAction"]
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+        }
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "lacks playerAction evidence"):
+            smoke.verify_online_authenticated_saved_air_reload(
+                runtime_output,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
 
     def test_online_durable_action_reload_rejects_client_report_that_performed_action(self):
         runtime_output, client_report = online_saved_air_reload_evidence()
