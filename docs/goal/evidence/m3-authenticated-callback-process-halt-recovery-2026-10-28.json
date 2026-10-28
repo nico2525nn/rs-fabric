@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T20:45:08Z",
-  "status": "LOCAL_EXACT_SOURCE_PASS_PRIVATE_DRAFT_PR_243_AWAITING_FINAL_EXACT_HEAD_REVIEW",
-  "goal": "RS-Fabric M0-M12 completion remains active; this record closes no phase or full M3 Exit criterion.",
+  "recordedAtUtc": "2026-10-28T20:57:38Z",
+  "status": "MERGED_PR243_EXACT_HEAD_REVIEWED_POST_MERGE_SAME_TREE_M3_TESTS_PASS",
+  "goal": "RS-Fabric M0-M12 completion remains active; PR #243 closes one callback process-halt recovery boundary only and does not close M3 Exit or any later milestone.",
   "git": {
     "branch": "goal/m3-authenticated-callback-fault-recovery",
     "baseCommit": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
@@ -185,6 +185,16 @@
     "actions": {
       "hostedActionsInvoked": false,
       "reason": "The PR HEAD carries [skip ci], so GitHub skipped pull_request workflows per its documented behavior. The changed runtime-rust/src/java_bridge.rs is included by world-authority-platform.yml pull_request.paths; path filtering is not the reason. Equivalent product tests, Python verifier regressions, and live Minecraft integration ran locally."
+    },
+    "postMergeSameTree": {
+      "tree": "7a96f1e3b9da1d1c7b23cd50b97f38f786611293",
+      "command": "PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest test_m3_installed_player_session_smoke",
+      "result": "PASS",
+      "tests": 39,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/test-logs/postmerge-python-m3-exact-tree.log",
+      "logBytes": 138,
+      "logSha256": "8256df590af7af79014a6d9b89b5d02772efa299551fa773bc7699e42284b0ee",
+      "treeMatchesMergeCommit": true
     }
   },
   "artifactSha256": {
@@ -515,6 +525,11 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/test-logs/python-m3-resolver-marker-mismatch-tests.log",
       "bytes": 138,
       "sha256": "72338b26456d7bed53ec73fd3b35f1f3e92a742bf9ad29a571ea5bbf7111ce04"
+    },
+    "python-m3-post-merge-exact-tree.log": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/test-logs/postmerge-python-m3-exact-tree.log",
+      "bytes": 138,
+      "sha256": "8256df590af7af79014a6d9b89b5d02772efa299551fa773bc7699e42284b0ee"
     }
   },
   "visualReview": {
@@ -688,13 +703,24 @@
     },
     "initialRunCompletedAtUtc": "2026-10-28T19:42:52Z",
     "completedAtUtc": "2026-10-28T20:28:54Z",
-    "cleanupScope": "Initial d1941 run cleanup and final clean-checkout 01b6e7 run cleanup/14-worktree recensus."
+    "cleanupScope": "Initial d1941 run cleanup and final clean-checkout 01b6e7 run cleanup/14-worktree recensus.",
+    "postMerge": {
+      "mergedFeatureWorktree": "/home/nico/dev/rs-fabric-m3-authenticated-callback-fault-recovery",
+      "featureWorktreeRemoved": true,
+      "localFeatureBranchDeleted": true,
+      "remoteFeatureBranchDeleted": true,
+      "registeredWorktreesScanned": 14,
+      "generatedTargetBuildGradleAndPythonCacheDirectoriesFound": 0,
+      "filesystemFreeBytes": 14851526656,
+      "filesystem": "/dev/nvme0n1p2",
+      "externalStorageUsed": false,
+      "largeTemporaryOutputInTmp": false
+    }
   },
   "pullRequest": {
     "number": 243,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/243",
     "repositoryVisibility": "PRIVATE",
-    "stateAtCheckpoint": "OPEN_DRAFT",
     "baseCommit": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
     "initialHead": "4dff0cae0a51ca90302de76ff55e2d3388e00626",
     "initialTree": "e80354356f243c76c81b0a85f610b387b688b2ec",
@@ -723,8 +749,7 @@
     "codeFixCommit": "6710223505f2078963f4a21fbb3a07516aaa72bd",
     "codeFixTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
     "freshEvidenceRun": "01b6e7d347e84471ab42a5af1ab3e3a2",
-    "latestStateBeforeLedgerPush": "OPEN_DRAFT",
-    "finalExactHeadReview": "PENDING_AFTER_RESOLVER_MISMATCH_TEST_COVERAGE_FIX_AND_LIVE_BODY_SYNC",
+    "finalExactHeadReview": "PASS_9_OF_10_ZERO_ACTIONABLE_FINDINGS",
     "supersededDirtyHarnessRun": "66e479d424324959be2af6ce87650d6d",
     "latestTestedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
     "latestTestedCheckoutTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
@@ -752,6 +777,48 @@
       "finding": "The negative test matrix did not mutate recovery-resolution revision and digest independently, though verifier code compared both fields.",
       "resolution": "Added both recovery-resolution-only mismatch cases and reran all 39 M3 Python tests successfully.",
       "productCodeFindings": 0
-    }
+    },
+    "finalReview": {
+      "reviewer": "/root/pr228_strict_review",
+      "head": "bad038ec40118d53b0ed95c64df643b29768d274",
+      "tree": "7a96f1e3b9da1d1c7b23cd50b97f38f786611293",
+      "base": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeRecommendation": "APPROVE_THIS_EXACT_HEAD",
+      "verifiedEvidence": [
+        "GitHub/local/origin identity",
+        "final PR body exact hashes",
+        "resolver-only revision/digest negative tests and log hash",
+        "five runtime artifacts and screenshots",
+        "57 JUnit XML report hashes/counts",
+        "PLAN.md and MASTER_PLAN hashes",
+        "cleanup/worktree evidence"
+      ]
+    },
+    "bodyFinalization": {
+      "bodyContainsFinalReviewOutcome": true,
+      "bodyPatchedAtUtc": "2026-10-28T20:49:55Z",
+      "readyForReviewAtUtc": "2026-10-28T20:50:04Z",
+      "bodyHead": "bad038ec40118d53b0ed95c64df643b29768d274",
+      "bodyTree": "7a96f1e3b9da1d1c7b23cd50b97f38f786611293",
+      "bodyBase": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e"
+    },
+    "merge": {
+      "state": "MERGED",
+      "method": "squash",
+      "mergedAtUtc": "2026-10-28T20:50:19Z",
+      "mergeCommit": "d9aeda70db0843619846095aa25ee30eb72020a5",
+      "mergeTree": "7a96f1e3b9da1d1c7b23cd50b97f38f786611293",
+      "reviewedHead": "bad038ec40118d53b0ed95c64df643b29768d274",
+      "reviewedTree": "7a96f1e3b9da1d1c7b23cd50b97f38f786611293",
+      "soleParent": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
+      "statusChecks": 0,
+      "hostedActionsRuns": 0
+    },
+    "finalState": "CLOSED_MERGED",
+    "initialEvidenceCheckpointState": "OPEN_DRAFT",
+    "stateBeforeInitialLedgerPush": "OPEN_DRAFT",
+    "evidenceStateSemantics": "initialEvidenceCheckpointState and stateBeforeInitialLedgerPush are historical pre-review snapshots from the original evidence ledger; finalState and merge record the final CLOSED_MERGED disposition."
   }
 }
