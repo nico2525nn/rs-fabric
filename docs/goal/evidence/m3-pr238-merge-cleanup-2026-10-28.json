@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T17:37:44Z",
+  "pr": {
+    "number": 238,
+    "mergeCommit": "1afeea22f0931d44a3bf370f4a585283660d35ce",
+    "reviewedHead": "224ab5e5b92ad0648ade32a65e6547546befb4ed",
+    "tree": "9d6aa8f30861b03c2feb2c3549352a460de4f908",
+    "base": "67cf020c746fec51dbd078a501a0ea24399a7e59"
+  },
+  "cleanupLocation": "/home/nico/dev (internal filesystem only)",
+  "diskSnapshots": {
+    "beforeFirstTaskCleanup": {
+      "command": "df -h /home/nico/dev",
+      "available": "11G (human-readable rounded value)",
+      "filesystem": "/dev/nvme0n1p2"
+    },
+    "afterFinalPostMergeCleanup": {
+      "command": "df -B1 --output=size,used,avail,pcent /home/nico/dev",
+      "filesystemBytes": 501809635328,
+      "usedBytes": 461178322944,
+      "availableBytes": 15065509888,
+      "usePercent": 97
+    },
+    "interpretation": "The first value is rounded and the interval includes a fresh post-merge build/test/smoke, retained artifacts, and two clean cycles. Do not treat the difference as itemized savings."
+  },
+  "removed": [
+    {
+      "kind": "merged feature worktree",
+      "path": "/home/nico/dev/rs-fabric-m3-supported-fabric-callback",
+      "preRemovalDuDisplay": "85M",
+      "head": "224ab5e5b92ad0648ade32a65e6547546befb4ed",
+      "tree": "9d6aa8f30861b03c2feb2c3549352a460de4f908",
+      "status": "clean; tree equal to squash merge tree"
+    },
+    {
+      "kind": "local feature branch",
+      "name": "goal/m3-supported-fabric-callback",
+      "deletedAfterTreeAndPRMergeVerification": true
+    },
+    {
+      "kind": "remote feature branch",
+      "name": "origin/goal/m3-supported-fabric-callback",
+      "deletedAfterPRMerge": true
+    },
+    {
+      "kind": "Cargo target pass 1",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target",
+      "cargoReportedFilesRemoved": 4715,
+      "cargoReportedSize": "4.2 GiB",
+      "note": "Cleaned before the mandatory post-merge exact-tree verification; the target was then rebuilt for that verification."
+    },
+    {
+      "kind": "Cargo target pass 2",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target",
+      "cargoReportedFilesRemoved": 4715,
+      "cargoReportedSize": "4.2 GiB",
+      "note": "The same target was removed again after the post-merge Rust tests and Minecraft smoke completed."
+    },
+    {
+      "kind": "frontend build output",
+      "path": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build",
+      "bytesRemoved": 12996771
+    },
+    {
+      "kind": "frontend local Gradle state",
+      "path": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/.gradle",
+      "bytesRemoved": 59234946
+    },
+    {
+      "kind": "task temporary files",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp",
+      "bytesRemoved": 1100
+    },
+    {
+      "kind": "review-only PNG previews",
+      "paths": [
+        "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/action-review.png",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/reload-review.png"
+      ],
+      "bytesRemoved": [
+        325653,
+        127328
+      ]
+    }
+  ],
+  "retainedEvidence": {
+    "run": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e",
+    "postMergeTestLogs": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs",
+    "junitXmlAndManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-gradle-test-results",
+    "exactRuntimeAndFabricArtifacts": {
+      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts",
+      "totalBytes": 288246724,
+      "rustRuntimeBytes": 287395096,
+      "rustRuntimeSha256": "239e4a6e0480094c245f213a56c2fea128a72e6af7a864f3e23e101a6f3f67a1",
+      "fabricJarAndNativeHashes": "See m3-pr238-post-merge-verification-2026-10-28.json; all retained copies matched the smoke-recorded fingerprints before the Cargo target/frontend build caches were deleted."
+    }
+  },
+  "worktreeAudit": [
+    {
+      "path": "/home/nico/dev/rs-fabric",
+      "branch": "main",
+      "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "dirtyEntries": [
+        "?? PLAN2.md",
+        "?? plan.md"
+      ],
+      "action": "untouched; both user-owned untracked files preserved"
+    },
+    {
+      "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+      "branch": "detached",
+      "head": "f15db29d29",
+      "dirtyEntries": 0,
+      "bytes": 9101312,
+      "action": "preserved clean reference checkout"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger",
+      "branch": "goal/m3-pr238-merge-ledger",
+      "head": "1afeea22f0931d44a3bf370f4a585283660d35ce",
+      "action": "active dedicated docs-ledger worktree; no build or Gradle cache retained"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+      "branch": "phase-8/06-class-origin-containment",
+      "head": "aa3691c9d6",
+      "dirtyEntries": 84,
+      "bytes": 3534848,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+      "branch": "phase8/definition-admission-integration",
+      "head": "28f4959cec",
+      "dirtyEntries": 17,
+      "bytes": 2056192,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+      "branch": "phase8/f-promotion-v1",
+      "head": "e1f5d32d4a",
+      "dirtyEntries": 20,
+      "bytes": 4042752,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+      "branch": "phase8/f-fulljava-promotion-refresh",
+      "head": "df96510a29",
+      "dirtyEntries": 18,
+      "bytes": 3743744,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+      "branch": "phase8/f-supervisor-v4",
+      "head": "932afa296a",
+      "dirtyEntries": 21,
+      "bytes": 4022272,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+      "branch": "phase8/full-java-readiness",
+      "head": "0b8a19ffbc",
+      "dirtyEntries": 24,
+      "bytes": 3645440,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+      "branch": "phase8/02-runtime-definition-admission",
+      "head": "6c510fefe4",
+      "dirtyEntries": 20,
+      "bytes": 3551232,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+      "branch": "phase-8/07-class-origin-snapshot",
+      "head": "aa3691c9d6",
+      "dirtyEntries": 11,
+      "bytes": 1642496,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+      "branch": "phase8/full-java-readiness-bind-failure-proof",
+      "head": "c3d0bdf1ca",
+      "dirtyEntries": 1,
+      "bytes": 3624960,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+      "branch": "wip/phase8-integrated-split",
+      "head": "ea84380022",
+      "dirtyEntries": 47,
+      "bytes": 3776512,
+      "action": "preserved because uncommitted source changes exist"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-poc-full-java",
+      "branch": "poc/phase8-full-java-selection",
+      "head": "b4653bc540",
+      "dirtyEntries": 14,
+      "bytes": 1732608,
+      "action": "preserved because uncommitted source changes exist"
+    }
+  ],
+  "externalOrTempStorage": {
+    "externalDiskUsed": false,
+    "largePersistentOutputInTmp": false,
+    "allRetainedRunEvidenceOn": "/home/nico/dev"
+  },
+  "plan": "The exact PR worktree and Rust target cache were cleaned after verification. Other dirty Phase 8 worktrees were preserved to avoid discarding uncommitted user/Goal work; their per-worktree sizes are listed above."
+}
