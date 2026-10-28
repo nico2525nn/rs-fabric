@@ -487,14 +487,14 @@
     "initialTree": "e80354356f243c76c81b0a85f610b387b688b2ec",
     "initialStatusChecks": [],
     "hostedActionsRuns": [],
-    "note": "The exact head/tree/base of the final pushed documentation checkpoint are recorded in the current PR body; this evidence update itself is an additional PR commit.",
+    "note": "The live PR body is the source of truth for the exact head/tree/base; verify it against GitHub immediately before review.",
     "statusFollowupHead": "8e82f74a269da04ffabadb1f2d47778f0132f83c",
     "statusFollowupTree": "aa33acfffed39991dc0b3b65c5a58d1979a2dbfe",
     "bodyIdentityCorrection": {
       "initialEdit": "gh pr edit returned a GraphQL Projects deprecation error and left the body at initial hashes",
       "detectedBy": "Independent strict reviewer",
       "resolution": "Updated through GitHub REST PATCH; live body verification matched statusFollowupHead, statusFollowupTree and base before this later checkpoint",
-      "reviewGate": "Repin the live PR body to the final head/tree/base created by this docs checkpoint before final review"
+      "reviewGate": "Before final review, verify the live PR body against the latest pushed head/tree/base. Keep the PR Draft and unmerged until the exact-head review is clean."
     }
   }
 }
