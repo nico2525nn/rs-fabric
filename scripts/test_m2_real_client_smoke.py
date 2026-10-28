@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m2-real-client-smoke.py")
@@ -79,6 +80,72 @@ class RealClientIsolationTest(unittest.TestCase):
             log_path = Path(directory) / "runtime.log"
             with self.assertRaisesRegex(ValueError, "single-line prefix"):
                 client.wait_for_runtime_log_marker(log_path, "\n", 0.01)
+
+    def test_minecraft_target_attack_clicks_center_and_releases_left_button(self):
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            if command[1] == "getwindowgeometry":
+                return subprocess.CompletedProcess(
+                    command, 0, stdout="WINDOW=42\nX=10\nY=20\nWIDTH=801\nHEIGHT=601\n"
+                )
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        with mock.patch.object(client.subprocess, "run", side_effect=run), mock.patch.object(
+            client.time, "sleep"
+        ) as sleep:
+            action = client.break_target_block_with_minecraft_window(":99", "42", 1.0)
+
+        self.assertEqual(
+            {
+                "performed": True,
+                "button": "left",
+                "target": "window-center",
+                "holdSeconds": 1.0,
+            },
+            action,
+        )
+        self.assertIn(
+            ["xdotool", "mousemove", "--sync", "--window", "42", "400", "300"],
+            commands,
+        )
+        self.assertEqual("mousedown", commands[-2][1])
+        self.assertEqual("mouseup", commands[-1][1])
+        sleep.assert_called_once_with(1.0)
+
+    def test_minecraft_target_attack_releases_button_if_hold_wait_fails(self):
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            if command[1] == "getwindowgeometry":
+                return subprocess.CompletedProcess(
+                    command, 0, stdout="WIDTH=800\nHEIGHT=600\n"
+                )
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        with mock.patch.object(client.subprocess, "run", side_effect=run), mock.patch.object(
+            client.time, "sleep", side_effect=RuntimeError("interrupted")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                client.break_target_block_with_minecraft_window(":99", "42", 1.0)
+
+        self.assertEqual("mouseup", commands[-1][1])
+
+    def test_minecraft_target_attack_rejects_invalid_window_dimensions_or_duration(self):
+        with self.assertRaisesRegex(ValueError, "between 0.1 and 5 seconds"):
+            client.break_target_block_with_minecraft_window(":99", "42", 0.01)
+
+        with mock.patch.object(
+            client.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(
+                ["xdotool"], 0, stdout="WIDTH=20\nHEIGHT=600\n"
+            ),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "invalid dimensions"):
+                client.break_target_block_with_minecraft_window(":99", "42", 1.0)
 
     def test_launcher_cleanup_reaps_descendants_after_launcher_exit(self):
         sleeper = "import time; time.sleep(30)"
