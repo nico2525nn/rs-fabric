@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-28T13:42:01Z",
+  "purpose": "M3 bounded online-authenticated durable player-action integration evidence",
+  "source": {
+    "branch": "goal/m3-online-durable-action",
+    "baseCommit": "9dc2806a99bba0ab160d7137e124c5f7d098d38b",
+    "productCommit": "4617885981b0984f38ed75356c55e61ac38e4de9",
+    "productTree": "e1a20e923c8276aef1ce19518a75d3d7196ccdcc",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "independentReview": {
+    "scope": "11-file working diff against origin/main before documentation commit",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "exactPullRequestHeadReview": "pending"
+  },
+  "localVerification": {
+    "rustDefault": {
+      "command": "cargo test --locked --workspace",
+      "result": "PASS: 314 library tests; 15 binary tests; 1 CLI gate integration test; 1 doctest; 1 pre-existing ignored library test.",
+      "toolchain": "rustc/cargo 1.98.1",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/rust-default-final.log",
+        "bytes": 45769,
+        "sha256": "fd9be63e2d543e9d3dcd5772001e2e0587a96dd2b7ea7f2ddaf96a9f2b663b08"
+      }
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --locked --workspace --features jvm-callback",
+      "result": "PASS: 367 library tests; 31 binary tests; 1 M3 prebind integration test; 1 doctest; 1 pre-existing ignored library test.",
+      "toolchain": "rustc/cargo 1.98.1",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/rust-jvm-final.log",
+        "bytes": 43415,
+        "sha256": "d2245e850c09f2b9c66516657f5dd6bcc89c7e052e7654fe88872191b2de1b1e"
+      }
+    },
+    "rustBuild": {
+      "command": "cargo build --locked --features jvm-callback --bin rs-fabric-runtime",
+      "result": "PASS",
+      "toolchain": "rustc/cargo 1.98.1",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/rust-build-final.log",
+        "bytes": 72,
+        "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+      }
+    },
+    "gradle": {
+      "command": "./gradlew test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "environment": {
+        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
+        "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/tmp"
+      },
+      "result": "PASS: 53 actionable tasks (23 executed, 30 up-to-date); 403 tests / 57 XML reports, 0 failures, 0 errors, 0 skipped.",
+      "toolchain": "OpenJDK 25.0.4.1",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/gradle-final.log",
+        "bytes": 6747,
+        "sha256": "91048cd34aa45ea72bf8953dbaf61c0278d20cbc6da3fb829b95d77d83859548"
+      },
+      "junitArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/gradle-junit-reports.zip",
+        "bytes": 41734,
+        "sha256": "170530678af2cfc4f1b45da0d841f341c28d382dc9d6b1e3f52ef42846c6c922"
+      },
+      "junitManifest": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/gradle-junit-manifest.json",
+        "sha256": "5a94bc911ed078058e76577ea340f426be94f7bbaa80a6887acbdfc13cb7c33e"
+      }
+    },
+    "pythonAll": {
+      "command": "python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "environment": {
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/pycache",
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/tmp"
+      },
+      "result": "PASS: 321 tests",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/python-full-final.log",
+        "bytes": 2805,
+        "sha256": "2499403b135c24d38b51fd2fe2a9d8f07a076b66e3bf8265b439e2b779db2f43"
+      }
+    },
+    "formatAndWhitespace": {
+      "commands": [
+        "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check",
+        "git diff --check"
+      ],
+      "result": "PASS",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/logs/docs-format-final.log",
+        "bytes": 58,
+        "sha256": "e3d57381fa318cbfc95a545e956c17727a2c1e17fe6cd999c979a033ade36e64"
+      }
+    },
+    "runtimeBuildPin": {
+      "runtimeBinarySha256": "6a1181627548f0e0313bec10d937bfcba986a6ebba40528eaa2b9cd273273905",
+      "frontendModJarSha256": "ef6a3f14e24aba44613d74771a2eed1f4e7537f1934146e8ce7767d690d88aea",
+      "bridgeJarSha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
+    }
+  },
+  "minecraftIntegration": {
+    "runId": "9d085cca069e4c0293f6e7af13ab9374",
+    "capturedAtUtc": "2026-10-28T13:32:13Z",
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --online-auth-durable-player-action --skip-build",
+    "versions": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763
+    },
+    "result": {
+      "runtimeExitCode": 0,
+      "rustTickGrants": 934,
+      "javaTickAcknowledgements": 934,
+      "sessionClosedOnBothSides": true,
+      "rustConnectionMode": "Valence Online, loopback only",
+      "javaFixtureOnlineMode": false,
+      "playerIdentityUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+      "worldId": "22071cac-21ba-46f4-9937-dfe7d32a72cb",
+      "position": [
+        -7,
+        100,
+        -9
+      ],
+      "before": {
+        "block": "minecraft:glass",
+        "stateId": 519
+      },
+      "after": {
+        "block": "minecraft:air",
+        "stateId": 0
+      },
+      "durableReceiptAcceptedCount": 1,
+      "durableRevision": 1,
+      "baselineForcedAndReadBackBeforeIntent": true,
+      "regionAndParticipantReadBack": true,
+      "clientPacketGateReleasedAfterReceipt": true
+    },
+    "resultJson": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/result.json",
+      "bytes": 4010,
+      "sha256": "db1597246272903cd7d3fe44e14307ebd50b8e001ddd8ac273c8149fb9fa6ae8"
+    },
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/action-runtime.log",
+      "bytes": 42571,
+      "sha256": "4e9df5d289c5afea3b7343f7ac1ca93e2860dc8e9e7c769e014cb47d8f4bda1d"
+    },
+    "clientHarnessLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/action-client.log",
+      "bytes": 179,
+      "sha256": "12e4c4964d11646caf750a9508fbcaf8f26d97b3b95af28f1d64a0dafda0150f"
+    },
+    "licensedClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/online-real-client.json",
+      "bytes": 1445,
+      "sha256": "12a2d18e15b891031f618428530f0f9ad2e7c65cf6b711b65f681ca788192997",
+      "automatedRealClientLoginAndWorldLoadPassed": false,
+      "automatedVisualWorldLoadReview": "REQUIRED"
+    },
+    "screenshot": {
+      "xwd": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/m2-real-client-fcf6530cabe1.xwd",
+        "bytes": 3689579,
+        "sha256": "ec5762c6d4b6e6d61495950c0cc0a8b04c2133daf1a0e6908bce717a14eaa8c4"
+      },
+      "pngPreview": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/real-client-visual-review.png",
+        "bytes": 215027,
+        "sha256": "2ed0846852d58529e0ae0db575f48d42e43d82097eb132356a286a4bbf8684e7"
+      },
+      "manualReviewFile": "docs/goal/evidence/m3-online-durable-player-action-visual-review-2026-10-28.json"
+    },
+    "supersededRun": "a91c* had a receipt/gate-release completion failure on the prior client teardown wait path; it is not counted as a pass. The harness now keeps the client open through gate release; run 9d085 completed the same condition and exited 0."
+  },
+  "cleanup": {
+    "cargoTargetRemovedGiB": 5.9,
+    "gradleProjectBuildAndStateRemovedBytes": 77400000,
+    "taskCachePath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action",
+    "taskCacheSizeAfterCleanup": "15 MiB",
+    "internalFreeDiskAtCleanup": "15 GiB",
+    "externalDiskUsed": false,
+    "actionsOrHostedChecksUsed": false
+  },
+  "scopeLimits": [
+    "This is one opt-in M3 online-authenticated durable player-action case.",
+    "Java remains the physical Minecraft world/chunk writer; Rust approves tick and mutation revision and validates the durable receipt.",
+    "The screenshot proves rendered first-person Minecraft content only; it does not visually establish the clicked block or prove login. The automated client report remains REQUIRED/false for login and world load.",
+    "This run does not prove same-world restart/reload, injected recovery for the online profile, general Fabric/Mixin/Create compatibility, M3 Exit, performance improvement, soak stability, M4-M12 acceptance, or v1.0 release."
+  ]
+}
