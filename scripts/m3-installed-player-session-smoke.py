@@ -99,6 +99,13 @@ def verify_online_authenticated_player_session(runtime_output, client_report):
         raise RuntimeError(
             "online authenticated username does not match the selected licensed Prism profile"
         )
+    authenticated_profile_uuid_hash = hashlib.sha256(
+        identities[0][1].encode("ascii")
+    ).hexdigest()
+    if client_report.get("licensedProfileUuidSha256") != authenticated_profile_uuid_hash:
+        raise RuntimeError(
+            "online authenticated UUID does not match the selected licensed Prism profile"
+        )
     for marker, label in ((RUST_PLAYER_COMPLETE, "completed"), (RUST_PLAYER_RETIRED, "retired")):
         rows = [line for line in runtime_output.splitlines() if line.startswith(marker)]
         if "rust_disconnect=true java_close=true" not in rows[0]:
@@ -139,6 +146,7 @@ def verify_online_authenticated_player_session(runtime_output, client_report):
             "usernameSha256": authenticated_username_hash,
             "rustJavaSessionIdentityMatched": True,
             "licensedProfileUsernameMatched": True,
+            "licensedProfileUuidMatched": True,
         },
         "rustTickGrants": int(tick_counts.group(1)),
         "javaTickAcknowledgements": int(tick_counts.group(2)),
@@ -178,7 +186,9 @@ def run_online_real_client_probe(
     prism_root = prism_root.resolve(strict=True)
     instance_directory = prism_root / "instances" / prism_instance
     client_helpers = helper.load_client_helpers()
-    player_name = client_helpers.active_prism_minecraft_profile(prism_root)
+    player_name, player_uuid = client_helpers.active_prism_minecraft_profile_identity(
+        prism_root
+    )
     instance_settings = client_helpers.parse_instance_general_settings(
         (instance_directory / "instance.cfg").read_text(encoding="utf-8")
     )
@@ -224,6 +234,9 @@ def run_online_real_client_probe(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["licensedProfileUsernameSha256"] = hashlib.sha256(
         player_name.encode("utf-8")
+    ).hexdigest()
+    report["licensedProfileUuidSha256"] = hashlib.sha256(
+        player_uuid.encode("ascii")
     ).hexdigest()
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report

@@ -326,6 +326,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "connectionLogMarker": "Connecting to 127.0.0.1, 25565",
             "visualWorldLoadReview": "REQUIRED",
             "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+            "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
             "screenshot": "/persistent/real-client.xwd",
             "screenshotSha256": "a" * 64,
             "clientLogSha256": "b" * 64,
@@ -339,6 +340,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(12, evidence["rustTickGrants"])
         self.assertTrue(evidence["sessionClosedOnBothSides"])
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUsernameMatched"])
+        self.assertTrue(evidence["playerIdentity"]["licensedProfileUuidMatched"])
 
     def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
         client_report = {
@@ -348,6 +350,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "connectionLogMarker": "Connecting to 127.0.0.1, 25565",
             "visualWorldLoadReview": "REQUIRED",
             "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+            "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
             "screenshot": "/persistent/real-client.xwd",
             "screenshotSha256": "a" * 64,
             "clientLogSha256": "b" * 64,
@@ -391,6 +394,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.verify_online_authenticated_player_session(
                 balanced_output,
                 {**client_report, "licensedProfileUsernameSha256": "0" * 64},
+            )
+        with self.assertRaisesRegex(RuntimeError, "authenticated UUID does not match"):
+            smoke.verify_online_authenticated_player_session(
+                balanced_output,
+                {**client_report, "licensedProfileUuidSha256": "0" * 64},
             )
 
         # This helper can capture an attempted connection and screenshot, but it

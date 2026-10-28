@@ -171,7 +171,7 @@ def close_minecraft_window(display, timeout=30):
     raise TimeoutError("Minecraft GUI client did not close after the server stopped")
 
 
-def active_prism_minecraft_profile(prism_root):
+def active_prism_minecraft_profile_identity(prism_root):
     accounts_path = prism_root / "accounts.json"
     try:
         accounts = json.loads(accounts_path.read_text(encoding="utf-8"))
@@ -188,10 +188,14 @@ def active_prism_minecraft_profile(prism_root):
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
         raise RuntimeError("the active Prism Minecraft profile has an invalid player name")
     try:
-        uuid.UUID(profile_id)
+        profile_uuid = str(uuid.UUID(profile_id))
     except (TypeError, ValueError, AttributeError) as error:
         raise RuntimeError("the active Prism Minecraft profile has an invalid profile ID") from error
-    return name
+    return name, profile_uuid
+
+
+def active_prism_minecraft_profile(prism_root):
+    return active_prism_minecraft_profile_identity(prism_root)[0]
 
 
 def stop_launcher_processes(processes):
