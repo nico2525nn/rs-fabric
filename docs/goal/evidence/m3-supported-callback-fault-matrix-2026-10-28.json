@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T18:27:24Z",
+  "verification": "PASS_BOUNDED_M3_CALLBACK_FAULT_MATRIX",
+  "scope": "One opt-in Fabric PlayerBlockBreakEvents.AFTER durable transaction profile with four injected callback/durability failure cuts and same-world restart readback; this record does not close B-M3 or M3 Exit.",
+  "source": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-supported-callback-fault-recovery",
+    "branch": "goal/m3-supported-callback-fault-recovery",
+    "head": "3562ee7726df1d94dbec3b7e0d5a129b874a80b9",
+    "tree": "6a4e26731beb30e14daf876a3e2ba1ce1ca3e42a",
+    "base": "64213c331ec864f15c7fbf30d145972d1969f968",
+    "productSourceCommit": "ea303c5f7ae1928c99a4686b517cb3fd7deb8d7c",
+    "productCodeUnchangedSincePr238Merge": true,
+    "canonicalPlanSha256": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    },
+    "plan2UserFilePreservedAtRoot": true
+  },
+  "environment": {
+    "osRelease": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-38-generic",
+    "architecture": "x86_64",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "runtimeJdk": "OpenJDK 17.0.20.1",
+    "gradleJdk": "OpenJDK 25.0.4.1",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "javaFixtureOnlineMode": false,
+    "client": "Phase1Smoke protocol fixture; not a licensed Prism client",
+    "storage": "All task outputs and caches on internal /home/nico/dev storage; no external disk; no large output in /tmp."
+  },
+  "integration": {
+    "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+    "environment": {
+      "RS_FABRIC_CACHE_ROOT": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery",
+      "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/tmp",
+      "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/pycache",
+      "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64"
+    },
+    "exitCode": 0,
+    "finalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+    "supportedCallback": "net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+    "faultScenarios": [
+      {
+        "id": "callback-world-write-failure",
+        "cut": "Injected Java World.setBlockState failure before live mutation in the supported Fabric AFTER callback.",
+        "observed": "Pending WAL remained uncommitted; the harness reported the expected failed tick acknowledgement; same-world restart resolved the participant as discarded and read Glass state 519 at (-70,64,458)."
+      },
+      {
+        "id": "commit-property-toggle",
+        "cut": "Disabled the durable commit property after Rust accepted the callback mutation.",
+        "observed": "The installed guard rejected projection with setter_body_count=0 and durable-guard-unavailable; same-world restart resolved the participant as discarded and read Glass state 519 at (11,67,-5)."
+      },
+      {
+        "id": "callback-after-write-process-halt",
+        "cut": "Abrupt process halt after the Fabric AFTER setter returned and before region force or durable receipt.",
+        "observed": "Expected halt exit 84; setter_return=true, region_file_force=false, durable_receipt=false; same-world restart discarded the participant and read Glass state 519 at (6,125,-3)."
+      },
+      {
+        "id": "region-force-before-receipt-process-halt",
+        "cut": "Abrupt process halt after the target region and directory force completed but before participant commit record promotion.",
+        "observed": "Expected halt exit 76; region_write_complete=true, region_file_force=true, region_directory_force=true, participant_commit_recorded=false; same-world recovery promoted the participant and read Gold state 2091 at (43,66,1)."
+      }
+    ],
+    "durablePositiveControl": "The same profile staged a forced intent, exact Rust-authorized Glass-to-Air then Air-to-Gold callback mutation, and durable participant/region receipt. The failure legs above were expected injected failures, and every reload leg matched the declared Glass or Gold recovery outcome.",
+    "tickProbe": "Successful Protocol 763 prepare/reload legs report 40 Rust grants matched by 40 Java acknowledgements; crash legs terminate at the declared injected process boundary.",
+    "log": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/logs/m3-supported-callback-fault-matrix.log",
+      "bytes": 625655,
+      "sha256": "10f61a989cc5f6712ba1a2e2d8a73583e939063d07d2b5b6bf00c3d3ec66ac83"
+    }
+  },
+  "localVerification": {
+    "gradle": {
+      "result": "PASS",
+      "buildSuccessMarkers": 2,
+      "junitReportCount": 57,
+      "junitTotals": {
+        "tests": 403,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "junitManifest": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/manifest.json",
+        "sha256": "d4233d150645669f6c1cfb6d2caa0ac1163cf7e1e51408f4eac54d8334aef1e4",
+        "retainedReportsDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/junit-xml"
+      }
+    },
+    "rustDefault": {
+      "result": "PASS",
+      "libraryPassed": 314,
+      "libraryIgnored": 1,
+      "binaryPassed": 18,
+      "cliIntegrationPassed": 1,
+      "doctestsPassed": 1,
+      "integratedLog": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/logs/m3-supported-callback-fault-matrix.log"
+    },
+    "rustJvmCallback": {
+      "result": "PASS",
+      "libraryPassed": 368,
+      "libraryIgnored": 1,
+      "binaryPassed": 37,
+      "integrationPassed": 1,
+      "doctestsPassed": 1,
+      "integratedLog": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/logs/m3-supported-callback-fault-matrix.log"
+    },
+    "pythonRunnerUnitTests": {
+      "command": "PYTHONPATH=scripts python3 -B -m unittest test_phase4_smoke",
+      "result": "PASS",
+      "passed": 171,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/logs/phase4-smoke-unit-tests.log",
+        "bytes": 763,
+        "sha256": "a63f3c72e196df0141683a67c749cc55dda30ca890397481b309a55a71e947d8"
+      }
+    },
+    "rustfmt": {
+      "command": "cargo fmt --all -- --check",
+      "result": "PASS"
+    },
+    "gitDiffCheckBeforeLedgerEdits": {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  },
+  "runtimeArtifacts": {
+    "librs-fabric-definition-admission-agent.so": {
+      "bytes": 124592,
+      "sha256": "f9bc9516ef51f2678edff1590ad2eaccbc0d75ec6c59b33d1c1603b154328805",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-definition-admission-agent.so"
+    },
+    "librs-fabric-definition-admission-fault-injection-agent.so": {
+      "bytes": 125568,
+      "sha256": "2015333426c63b42268067c8bc42cbd24f3056ae089bbc2ea97301face5e6275",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-definition-admission-fault-injection-agent.so"
+    },
+    "librs-fabric-definition-admission-gate-jni-test.so": {
+      "bytes": 15416,
+      "sha256": "363758d40ab101c99fc127e48b622dccdf5a7e6c0eb92c5e2587f16b59faff72",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-definition-admission-gate-jni-test.so"
+    },
+    "librs-fabric-definition-admission-jvmti-test.so": {
+      "bytes": 63776,
+      "sha256": "b2d4343d7838608deaa767a380824f8550dcbf30431f80c42b04ea23140f33bc",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-definition-admission-jvmti-test.so"
+    },
+    "librs-fabric-definition-admission-mutating-jvmti-agent.so": {
+      "bytes": 16296,
+      "sha256": "6b8150d0e9b793af30cb2b8e5cb2a2e1880a91c5f2c1d7c8c6c1197cb4b36a78",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-definition-admission-mutating-jvmti-agent.so"
+    },
+    "librs-fabric-world-authority-exec-probe.so": {
+      "bytes": 15976,
+      "sha256": "f9f176fec3ced90889135bcabae74a8ffa84c0c28ac8c81ae6e2d0a9455f6bca",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-world-authority-exec-probe.so"
+    },
+    "librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/librs-fabric-world-authority.so"
+    },
+    "rs-fabric-bridge.jar": {
+      "bytes": 104517,
+      "sha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-bridge.jar"
+    },
+    "rs-fabric-definition-admission-fabric-smoke-agent.jar": {
+      "bytes": 12473,
+      "sha256": "0e281c4404d2a79576069b78cbc07ed7e826211fce81cc4822582d87552be19c",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-definition-admission-fabric-smoke-agent.jar"
+    },
+    "rs-fabric-definition-admission-test-agent.jar": {
+      "bytes": 2809,
+      "sha256": "b81ad84ab2f468a5502264ce32ccb8cd3b07db4def490ed7fef0aadf0f75f6be",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-definition-admission-test-agent.jar"
+    },
+    "rs-fabric-definition-admission-transforming-test-agent.jar": {
+      "bytes": 11234,
+      "sha256": "6cd5b72b8c3968a79e50f11e31e0517ab2dff03626cf22250b049dc46d1245ba",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-definition-admission-transforming-test-agent.jar"
+    },
+    "rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 384768,
+      "sha256": "ef6a3f14e24aba44613d74771a2eed1f4e7537f1934146e8ce7767d690d88aea",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-frontend-0.1.0.jar"
+    },
+    "rs-fabric-frontend-agent.jar": {
+      "bytes": 314015,
+      "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-frontend-agent.jar"
+    },
+    "rs-fabric-nested-probe.jar": {
+      "bytes": 5045,
+      "sha256": "28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-nested-probe.jar"
+    },
+    "rs-fabric-noop-mod.jar": {
+      "bytes": 38203,
+      "sha256": "51dd27adef776dff46c4f599d395c8fea3e4223c8922d5ad1f5fdc4682c417c1",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-noop-mod.jar"
+    },
+    "rs-fabric-runtime": {
+      "bytes": 287395440,
+      "sha256": "4d62db46af7e8ce8a5892a0f415573ba75b53dbe2e96a3463631675480d4719d",
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/runtime-artifacts/rs-fabric-runtime"
+    }
+  },
+  "hostedActions": "NOT_USED; test/build/integration equivalents ran locally.",
+  "limits": [
+    "The Java fixture listener is offline-mode and the protocol fixture client is not a licensed Prism client; the separate PR #238 real licensed-client action/reload proof remains the evidence for that scope.",
+    "This is one pinned Minecraft 1.20.1/Fabric 0.19.5 callback profile. It does not prove Java online-mode behavior, unknown or third-party Mod callbacks, Create compatibility, or ordinary Rust Only/Hybrid selection.",
+    "Process-halting fault probes are not physical power-loss tests and do not cover the complete M3 ownership, persistence, inventory, player-data, and world-recovery matrix.",
+    "Java remains the physical world and region writer. B-M3, M3 Exit, all later M4-M12 conditions, performance proof, soak, and release acceptance remain open."
+  ],
+  "cleanup": {
+    "taskCargoTarget": {
+      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/phase4-cargo-target cargo clean --manifest-path runtime-rust/Cargo.toml",
+      "cargoReported": "4715 files; 4.2 GiB removed",
+      "targetAllocatedBytesBefore": 3993423872,
+      "targetRemoved": true
+    },
+    "taskGradleHomeBytesBefore": 541626368,
+    "taskTmpPythonCacheAndGeneratedFrontendOutputsRemoved": true,
+    "taskGeneratedFrontendBuildBytesBefore": 17592320,
+    "taskGeneratedFrontendGradleBytesBefore": 60948480,
+    "retainedEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28",
+    "retainedEvidenceBytes": 289419978,
+    "internalFilesystemAvailableBytesBefore": 10071113728,
+    "internalFilesystemAvailableBytesAfter": 14765715456,
+    "grossFreeSpaceIncreaseBytes": 4694601728,
+    "grossDeltaIsNotPresentedAsPerDirectoryAttribution": true,
+    "noExternalDiskUsed": true,
+    "largeTmpOutputUsed": false
+  }
+}

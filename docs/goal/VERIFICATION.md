@@ -2,6 +2,33 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+## M3 supported Fabric callback fault and restart matrix — local exact-source verification — 2026-10-28
+
+From dedicated worktree `/home/nico/dev/rs-fabric-m3-supported-callback-fault-recovery`, branch `goal/m3-supported-callback-fault-recovery`, the exact base source `3562ee7726df1d94dbec3b7e0d5a129b874a80b9` / tree `6a4e26731beb30e14daf876a3e2ba1ce1ca3e42a` passed the opt-in local command `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit`. The run exercised Minecraft 1.20.1, Fabric Loader 0.19.5, Protocol 763, Java 17 for the server, and a Gradle Java 25 host. All Cargo, Gradle, Python-cache, and `TMPDIR` paths were on internal `/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery`; no GitHub Actions, external disk, or large `/tmp` output was used.
+
+The process exited 0 at `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. The test used the registered `PlayerBlockBreakEvents.AFTER` path with the deterministic `Phase1Smoke` Protocol 763 fixture identity. Each injected fault generated the expected failure/termination marker; the harness then restarted the same seeded world and checked participant recovery and the block state:
+
+| Injected boundary | Fault evidence | Same-world restart result |
+|---|---|---|
+| Java `World.setBlockState` failure before callback mutation | Pending participant WAL, no committed WAL, and the injected tick acknowledgement failure were observed. | Participant resolution `discarded`; Glass state 519 at `(-70,64,458)`. |
+| Durable commit property disabled after Rust accepted the callback mutation | The installed guard rejected the projection with `setter_body_count=0` and `durable-guard-unavailable`. | Participant resolution `discarded`; Glass state 519 at `(11,67,-5)`. |
+| Process halt after callback setter return and before region force | Expected exit 84; `setter_return=true`, `region_file_force=false`, and `durable_receipt=false`. | Participant resolution `discarded`; Glass state 519 at `(6,125,-3)`. |
+| Process halt after region and directory force but before participant receipt promotion | Expected exit 76; region write/force completed and `participant_commit_recorded=false`. | Participant resolution `promoted`; Gold state 2091 at `(43,66,1)`. |
+
+The successful Protocol 763 prepare/reload legs report 40 Rust grants matched by 40 Java acknowledgements. The two injected callback failures intentionally produce harness failure diagnostics; the crash probes intentionally terminate the server with their asserted exit codes. These are expected fault outcomes, not unexplained test failures: every restart readback matched its declared recovery state, and the overall runner reached the final success marker.
+
+| Local gate | Exact result |
+|---|---|
+| Gradle/JUnit | Two `BUILD SUCCESSFUL` gates in the integration run. The 57 retained JUnit XML reports contain 403 tests, zero failures, zero errors, and zero skips. |
+| Rust default | 314 library passed, 1 existing ignored, 18 runtime binary, 1 CLI integration, 1 doctest. |
+| Rust `jvm-callback` | 368 library passed, 1 existing ignored, 37 runtime binary, 1 M3 prebind integration, 1 doctest. |
+| Python harness tests | `PYTHONPATH=scripts python3 -B -m unittest test_phase4_smoke`: 171 passed. |
+| Rust format | `cargo fmt --all -- --check` passed. |
+
+The integrated runtime log is `/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28/logs/m3-supported-callback-fault-matrix.log`; the focused Python log, JUnit XML, and exact runtime/JAR/native artifact copies are in the adjacent evidence directory. Its `manifest.json` records every retained file's size and SHA-256. `du -B1` measured 3,993,423,872 allocated bytes for the generated Rust target before cleanup; `cargo clean` removed 4,715 files / 4.2 GiB. The task Gradle home (541,626,368 allocated bytes), frontend `build` (17,592,320 allocated bytes), frontend `.gradle` (60,948,480 allocated bytes), Python cache, temp directory, and generated logs were also removed. Internal filesystem free space measured 10,071,113,728 bytes before cleanup and 14,765,715,456 afterward; this is a gross filesystem delta, not per-directory attribution. The exact runtime copy is 287,395,440 bytes (SHA-256 `4d62db46af7e8ce8a5892a0f415573ba75b53dbe2e96a3463631675480d4719d`). Structured results, environment, artifact hashes, and the complete scope limits are in [the evidence record](evidence/m3-supported-callback-fault-matrix-2026-10-28.json).
+
+This is one offline Java fixture profile and four process/callback fault cuts. The process-halt cases do not simulate physical power loss. The matrix does not prove Java online-mode behavior, arbitrary Fabric/Mixin/Create behavior, ordinary Hybrid/Rust Only selection, or all M3 acceptance conditions. Java remains the physical world/region writer; B-M3, M3 Exit, and M4–M12 remain open.
+
 ## PR #239 final review, merge, and cleanup — 2026-10-28
 
 Private docs-only PR [#239](https://github.com/nico2525nn/rs-fabric/pull/239) was based on `1afeea22f0931d44a3bf370f4a585283660d35ce`. Its final pushed head `10f913354fbc642d905c84ad7609cfc482d59ef3` / tree `025ae26a666b2016d312a49679609384bc3194c1` received an independent exact-head strict review scoring **9/10 with zero actionable findings**. The prior stale-head pointer finding on superseded head `c37cb15d59c12baa52ab7a63ae4e293ba0cb5c44` was corrected before this review.
