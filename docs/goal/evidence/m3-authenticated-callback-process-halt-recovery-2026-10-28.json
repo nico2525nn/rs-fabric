@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAtUtc": "2026-10-28T19:40:26.909266+00:00",
-  "status": "LOCAL_EXACT_SOURCE_PASS_AWAITING_PRIVATE_PR_AND_STRICT_REVIEW",
+  "status": "LOCAL_EXACT_SOURCE_PASS_PRIVATE_DRAFT_PR_243_AWAITING_EXACT_HEAD_STRICT_REVIEW",
   "goal": "RS-Fabric M0-M12 completion remains active; this record closes no phase or full M3 Exit criterion.",
   "git": {
     "branch": "goal/m3-authenticated-callback-fault-recovery",
@@ -476,5 +476,17 @@
     },
     "externalStorageUsed": false,
     "largeTemporaryOutputInTmp": false
+  },
+  "pullRequest": {
+    "number": 243,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/243",
+    "repositoryVisibility": "PRIVATE",
+    "stateAtCheckpoint": "OPEN_DRAFT",
+    "baseCommit": "0093ff9b349c49ce49ba80bdb16b73e8aa45b82e",
+    "initialHead": "4dff0cae0a51ca90302de76ff55e2d3388e00626",
+    "initialTree": "e80354356f243c76c81b0a85f610b387b688b2ec",
+    "initialStatusChecks": [],
+    "hostedActionsRuns": [],
+    "note": "The exact head/tree/base of the final pushed documentation checkpoint are recorded in the current PR body; this evidence update itself is an additional PR commit."
   }
 }

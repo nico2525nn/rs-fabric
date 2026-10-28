@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T19:42:52Z
+## Current state — 2026-10-28T19:47:15Z
 
 The RS-Fabric M0–M12 completion Goal remains active. A new bounded M3 online-authenticated Fabric callback crash-recovery case is implemented on dedicated worktree `/home/nico/dev/rs-fabric-m3-authenticated-callback-fault-recovery`, branch `goal/m3-authenticated-callback-fault-recovery`, from private `origin/main` `0093ff9b349c49ce49ba80bdb16b73e8aa45b82e`. Product source commit `41e5754e461b53eec6e1a236a0f258d3134abdf5` has tree `23846bf72c2f3467984adba6fbb93fdae4455125`; its exact-source build, tests, and real Minecraft run passed locally. The source change adds a dedicated online Glass readback-only mode and the supervised after-callback process-halt profile. Existing default `reload-glass` behavior remains unchanged; Java remains the physical Minecraft world, region, and playerdata writer.
 
@@ -10,14 +10,14 @@ Local exact-source verification passed Rust default and `jvm-callback` test suit
 
 This bounded case does not close B-M3 or M3 Exit. The full single-authority and failure/recovery matrices, Java online-mode behavior, player/world/inventory parity, arbitrary Fabric/Mixin/Create compatibility, ordinary Hybrid or Rust Only selection, M4–M12 acceptance, long soak, and release readiness remain open. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither plan changed.
 
-The private Draft PR has not yet been opened at this checkpoint; exact-source implementation, evidence and ledger updates are being packaged for independent review. After evidence artifacts were hash-verified, cleanup removed the task Cargo target (5,156,044,248 regular file bytes), frontend build and project cache (59,318,046 bytes), Python bytecode (214,045 bytes), task temporary files, and review-only PNG previews. Rounded `df` output moved from 9.8G to 14G available on internal `/home/nico/dev`; the retained cache contains the real-run artifacts/reports and small diagnostics. No external disk or large `/tmp` output was used.
+Private Draft PR [#243](https://github.com/nico2525nn/rs-fabric/pull/243) is open in the private repository. Its initial head was `4dff0cae0a51ca90302de76ff55e2d3388e00626` / tree `e80354356f243c76c81b0a85f610b387b688b2ec`; the evidence/status follow-up is being pushed to the same PR, and the updated PR body will pin that final head/tree/base for independent review. The PR is Draft and has zero status checks and zero Actions runs at this checkpoint. After evidence artifacts were hash-verified, cleanup removed the task Cargo target (5,156,044,248 regular file bytes), frontend build and project cache (59,318,046 bytes), Python bytecode (214,045 bytes), task temporary files, and review-only PNG previews. Rounded `df` output moved from 9.8G to 14G available on internal `/home/nico/dev`; the retained cache contains the real-run artifacts/reports and small diagnostics. No external disk or large `/tmp` output was used.
 
 The worktree audit found 14 registered worktrees, all paths present. The active feature worktree has no generated target, build, Gradle project cache or Python bytecode after cleanup. Other dirty Phase 8/POC worktrees were preserved and had no such generated directories. Root local `main` remains untouched at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 41 commits behind fetched `origin/main` `0093ff9b349c49ce49ba80bdb16b73e8aa45b82e`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 
 **Next actions**
 
-1. Commit and push the structured evidence and M3 blocker/compatibility/status ledger updates on this dedicated branch, then open a private Draft PR.
-2. Obtain an independent strict review of the exact pushed PR head. Fix all actionable findings and repeat relevant local checks before merging; keep the Goal active.
+1. Push the final evidence/status checkpoint to PR #243 and pin its exact head/tree/base in the PR body.
+2. Obtain an independent strict review of that exact PR head. Fix all actionable findings and repeat relevant local checks before merging; keep the Goal active.
 3. After merge, verify the merged tree against the reviewed head, remove this exact worktree and feature branch, and continue the next uncovered M3 acceptance boundary in a separate reviewable PR.
 
 ## Historical snapshot — 2026-10-28T18:49:49Z
