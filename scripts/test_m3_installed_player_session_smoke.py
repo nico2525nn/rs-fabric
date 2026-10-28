@@ -665,6 +665,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"sequence={action['durableIntent']['sequence'] + 1} ",
             ),
             (
+                "resolution revision",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"revision={action['durableIntent']['revision']} ",
+                f"revision={action['durableIntent']['revision'] + 1} ",
+            ),
+            (
+                "resolution digest",
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+                f"digest={action['durableIntent']['digest']}",
+                f"digest={'f' * 64}",
+            ),
+            (
                 "resolution state",
                 smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
                 f"after_state_id={action['durableIntent']['afterStateId']}",

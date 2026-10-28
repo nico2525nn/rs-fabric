@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-28T20:38:43Z",
+  "recordedAtUtc": "2026-10-28T20:45:08Z",
   "status": "LOCAL_EXACT_SOURCE_PASS_PRIVATE_DRAFT_PR_243_AWAITING_FINAL_EXACT_HEAD_REVIEW",
   "goal": "RS-Fabric M0-M12 completion remains active; this record closes no phase or full M3 Exit criterion.",
   "git": {
@@ -86,9 +86,9 @@
         "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
         "result": "PASS",
         "tests": 39,
-        "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/verification-logs/python-m3-review-fixes.log",
+        "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/test-logs/python-m3-resolver-marker-mismatch-tests.log",
         "logBytes": 138,
-        "logSha256": "4baeed1088dcadccb22bd89aefa7facd5376a206574fd29ea57b9399da78f233"
+        "logSha256": "72338b26456d7bed53ec73fd3b35f1f3e92a742bf9ad29a571ea5bbf7111ce04"
       },
       {
         "command": "python3 -B scripts/test_phase4_smoke.py",
@@ -510,6 +510,11 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/verification-logs/python-phase4-current.log",
       "bytes": 763,
       "sha256": "c147aa2cc431ec0c6e5e927a0f3db3141d3ac34ddc6feb28069613a089486e80"
+    },
+    "python-m3-resolver-marker-mismatch-tests.log": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-authenticated-callback-fault-recovery/test-logs/python-m3-resolver-marker-mismatch-tests.log",
+      "bytes": 138,
+      "sha256": "72338b26456d7bed53ec73fd3b35f1f3e92a742bf9ad29a571ea5bbf7111ce04"
     }
   },
   "visualReview": {
@@ -573,6 +578,10 @@
     {
       "finding": "The client helper result used a false boolean for an automated login/world-load assertion that the helper cannot establish, and its scope called for screenshot review despite a separate manual reload render review.",
       "resolution": "The report now says automatedLoginWorldLoadVerdict=UNVERIFIED_BY_AUTOMATION. Scope states that the exact target is not visually correlated. Manual review of both retained screenshots confirms only first-person in-world rendering; neither proves the target block."
+    },
+    {
+      "finding": "Independent review found that the verifier compares recovery-resolution revision and digest to the forced intent, but the negative-test matrix only corrupted those fields on the intent marker.",
+      "resolution": "Added resolver-only revision and digest corruption cases that require rejection. The complete 39-test M3 Python suite passes; runtime and verifier implementation are unchanged."
     }
   ],
   "limitations": [
@@ -715,7 +724,7 @@
     "codeFixTree": "441b834b966a8e5c7be69ff3de11735295bdd87c",
     "freshEvidenceRun": "01b6e7d347e84471ab42a5af1ab3e3a2",
     "latestStateBeforeLedgerPush": "OPEN_DRAFT",
-    "finalExactHeadReview": "PENDING_AFTER_LEDGER_CHECKPOINT_PUSH_BODY_SYNC_AND_EXACT_HEAD_REVIEW",
+    "finalExactHeadReview": "PENDING_AFTER_RESOLVER_MISMATCH_TEST_COVERAGE_FIX_AND_LIVE_BODY_SYNC",
     "supersededDirtyHarnessRun": "66e479d424324959be2af6ce87650d6d",
     "latestTestedCheckoutCommit": "795d0c47b37664588a9b1216fa15aac474e3f704",
     "latestTestedCheckoutTree": "7b9ec66f8a20fc67475d35e52bcdf0f378045a1d",
@@ -735,6 +744,14 @@
       "productCodeFindings": 0,
       "mergeAllowed": false
     },
-    "bodySyncOrdering": "The ledger/evidence timestamp records this commit snapshot. The PR body is REST-patched after push so it can include the exact commit hash; GitHub updated_at therefore follows the commit timestamp by design. Verify body/head/tree/base equality through the API immediately before exact-head review."
+    "bodySyncOrdering": "The ledger/evidence timestamp records this commit snapshot. The PR body is REST-patched after push so it can include the exact commit hash; GitHub updated_at therefore follows the commit timestamp by design. Verify body/head/tree/base equality through the API immediately before exact-head review.",
+    "interruptedReviewProgress": {
+      "head": "7d6a998700d8fe8149558841afb5ca33b3540a44",
+      "tree": "06f639ac9bf5ae0de7af81e65d5c2892097964f9",
+      "status": "AUDIT_INTERRUPTED_AFTER_ONE_ACTIONABLE_P3_FINDING_BEFORE_FINAL_REVIEW_RESULT",
+      "finding": "The negative test matrix did not mutate recovery-resolution revision and digest independently, though verifier code compared both fields.",
+      "resolution": "Added both recovery-resolution-only mismatch cases and reran all 39 M3 Python tests successfully.",
+      "productCodeFindings": 0
+    }
   }
 }
