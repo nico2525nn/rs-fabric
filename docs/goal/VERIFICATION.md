@@ -3,7 +3,7 @@
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
 <a id="m3-direct-java-online-auth-fulljava-2026-10-28"></a>
-## M3 direct Java online authentication and same-world restart in Full Java — 2026-10-28
+## M3 direct Java online authentication and same-world block restart in Full Java — 2026-10-28
 
 ### Source and boundary
 
