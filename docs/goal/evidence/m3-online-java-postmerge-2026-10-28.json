@@ -106,8 +106,9 @@
       "junitManifestMetadataCorrection": {
         "field": "sourceTree",
         "incorrectValueInOriginalManifest": "57912207842bfa96da271d80c3b8c14af5eee2f42",
+        "originalValueLength": 41,
         "correctValue": "57912207842bfa96da271d80c3b8c14b2d380594",
-        "reason": "The original value was not the Git tree object ID and exceeded the required 40 hexadecimal characters.",
+        "reason": "The original value had 41 hexadecimal characters, one more than a valid Git SHA-1 tree ID, and did not match the tree object.",
         "junitXmlFilesChanged": false,
         "originalManifest": {
           "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-manifest-original-recorded-tree.json",
