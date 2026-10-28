@@ -784,6 +784,7 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("seed")
                 && !persistenceMode.equals("reload")
                 && !persistenceMode.equals("reload-glass")
+                && !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air")
                 && !persistenceMode.equals("reload-gold")
                 && !persistenceMode.equals("reload-next-rust")
@@ -792,7 +793,7 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
-                            + "reload-glass, reload-air, reload-gold, reload-next-rust, "
+                            + "reload-glass, reload-glass-readback, reload-air, reload-gold, reload-next-rust, "
                             + "reload-java-fallback-write, reload-java-fallback, "
                             + "reload-java-fallback-final): " + persistenceMode);
         }
@@ -886,7 +887,11 @@ public final class M3TickTransactionApplier {
         boolean javaFallbackFixture = persistenceMode.equals("reload-java-fallback-write")
                 || persistenceMode.equals("reload-java-fallback")
                 || persistenceMode.equals("reload-java-fallback-final");
-        if (restartingSavedWorld && !target.equals(viewTarget) && !javaFallbackFixture) {
+        boolean worldReadbackWithoutPlayerView = !playerActionPersistenceRequiresViewMatch(persistenceMode);
+        if (restartingSavedWorld
+                && !target.equals(viewTarget)
+                && !javaFallbackFixture
+                && !worldReadbackWithoutPlayerView) {
             throw new IllegalStateException(
                     "M3 player-action persistence target no longer matches the persisted player view: saved="
                             + target + " view=" + viewTarget);
@@ -1048,10 +1053,11 @@ public final class M3TickTransactionApplier {
             if (!persistenceMode.equals("reload-java-fallback-write")) {
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=%s block=%s state_id=%d "
-                                + "loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
+                                + "loaded=true write=false view_match=%s exact_player=true player_uuid=%s%n",
                         target,
                         Registries.BLOCK.getId(loaded.getBlock()),
                         Block.STATE_IDS.getRawId(loaded),
+                        worldReadbackWithoutPlayerView ? "false" : "true",
                         player.getUuid());
             }
             if (persistenceMode.equals("reload-next-rust")) {
@@ -1213,6 +1219,7 @@ public final class M3TickTransactionApplier {
     static String playerActionPersistenceExpectedBlockId(String persistenceMode) {
         return switch (persistenceMode) {
             case "reload-glass" -> "minecraft:glass";
+            case "reload-glass-readback" -> "minecraft:glass";
             case "reload-air" -> "minecraft:air";
             case "reload-gold" -> "minecraft:gold_block";
             case "reload" -> "minecraft:air";
@@ -1222,6 +1229,10 @@ public final class M3TickTransactionApplier {
             case "reload-java-fallback-final" -> "minecraft:air";
             default -> throw new IllegalStateException("unknown M3 player-action reload phase");
         };
+    }
+
+    static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
+        return !persistenceMode.equals("reload-glass-readback");
     }
 
     static boolean shouldRetainPlayerInteractionTarget(

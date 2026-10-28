@@ -96,6 +96,33 @@ class RealClientIsolationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "single-line prefix"):
                 client.wait_for_runtime_log_marker(log_path, "\n", 0.01)
 
+    def test_supervised_runtime_exit_wait_requires_exact_expected_status(self):
+        runtime_process = mock.Mock()
+        runtime_process.poll.return_value = 84
+
+        self.assertEqual(84, client.wait_for_runtime_exit(runtime_process, 84, 1.0))
+        runtime_process.poll.assert_called_once_with()
+
+        wrong_status = mock.Mock()
+        wrong_status.poll.return_value = 0
+        with self.assertRaisesRegex(RuntimeError, "exited with 0, expected 84"):
+            client.wait_for_runtime_exit(wrong_status, 84, 1.0)
+
+    def test_supervised_runtime_exit_wait_rejects_invalid_or_missing_supervisor(self):
+        with self.assertRaisesRegex(ValueError, "supervised M3 runtime process"):
+            client.wait_for_runtime_exit(None, 84, 1.0)
+        with self.assertRaisesRegex(ValueError, "between 0 and 255"):
+            client.wait_for_runtime_exit(mock.Mock(), 256, 1.0)
+
+    def test_supervised_runtime_exit_wait_times_out_without_stopping_runtime(self):
+        runtime_process = mock.Mock()
+        runtime_process.poll.return_value = None
+        with mock.patch.object(client.time, "monotonic", side_effect=(0.0, 2.0)), mock.patch.object(
+            client.time, "sleep"
+        ):
+            with self.assertRaisesRegex(TimeoutError, "did not exit with 84"):
+                client.wait_for_runtime_exit(runtime_process, 84, 1.0)
+
     def test_minecraft_target_attack_clicks_center_and_releases_left_button(self):
         commands = []
 
