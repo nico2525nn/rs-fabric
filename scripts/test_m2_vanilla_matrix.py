@@ -143,6 +143,39 @@ def start_interrupt_fixture(root, mode):
 
 
 def passing_cycle():
+    def fragmented(profile):
+        frame_bytes = [5, 4]
+        if profile == "one-byte":
+            sizes_by_frame = [[1] * size for size in frame_bytes]
+        else:
+            sizes_by_frame = [[1, 1, 3], [1, 3]]
+        return {
+            "profile": profile,
+            "login": {
+                "loginSuccessPackets": 1,
+                "gameJoinPackets": 1,
+                "setCompressionPackets": 1,
+                "compressedPackets": 49,
+                "keepAliveResponses": 1,
+                "chunkDataPackets": 49,
+                "clientInformationSent": True,
+                "spawnChunk": [0, 0],
+                "uniqueChunkCoordinates": [[0, 0]],
+                "clientWriteFragmentation": {
+                    "strategy": "application_write_fragmentation",
+                    "profile": profile,
+                    "tcpNoDelay": True,
+                    "requestedInterWriteDelayMs": 1,
+                    "frameCount": 2,
+                    "frameBytes": frame_bytes,
+                    "writeSizesByFrame": sizes_by_frame,
+                    "writeCount": sum(map(len, sizes_by_frame)),
+                    "bytesSent": sum(frame_bytes),
+                    "wireSegmentBoundariesObserved": False,
+                },
+            },
+        }
+
     return {
         "status": {"version": {"name": "1.20.1", "protocol": 763}},
         "login": {
@@ -156,10 +189,44 @@ def passing_cycle():
             "spawnChunk": [0, 0],
             "uniqueChunkCoordinates": [[0, 0]],
         },
+        "fragmentationProbes": [fragmented("one-byte"), fragmented("uneven")],
     }
 
 
 class VanillaMatrixEvidenceTest(unittest.TestCase):
+    def test_java_runtime_version_skips_java_tool_options_banner(self):
+        result = subprocess.CompletedProcess(
+            args=["/jdk/bin/java", "-version"],
+            returncode=0,
+            stdout="",
+            stderr=(
+                "Picked up JAVA_TOOL_OPTIONS: -XX:+UseG1GC\n"
+                'openjdk version "17.0.15" 2025-04-15\n'
+                "OpenJDK Runtime Environment (build 17.0.15+6)\n"
+            ),
+        )
+        with mock.patch.object(m2.subprocess, "run", return_value=result) as run:
+            version = m2.java_runtime_version("/jdk/bin/java")
+
+        self.assertEqual('openjdk version "17.0.15" 2025-04-15', version)
+        run.assert_called_once_with(
+            ["/jdk/bin/java", "-version"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_java_runtime_version_fails_if_output_has_no_version_line(self):
+        result = subprocess.CompletedProcess(
+            args=["/jdk/bin/java", "-version"],
+            returncode=0,
+            stdout="",
+            stderr="Picked up JAVA_TOOL_OPTIONS: -XX:+UseG1GC\n",
+        )
+        with mock.patch.object(m2.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "did not report a recognizable runtime version"):
+                m2.java_runtime_version("/jdk/bin/java")
+
     def test_java_wrapper_has_cleanup_margin_after_inner_server_timeout(self):
         self.assertGreater(m2.JAVA_RUNNER_TIMEOUT_SECONDS, m2.JAVA_SERVER_TIMEOUT_SECONDS)
         self.assertGreaterEqual(
@@ -917,6 +984,21 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
         cycle["login"]["compressedPackets"] = 0
         self.assertFalse(m2.probe_passed(cycle))
 
+    def test_protocol_probe_requires_each_fragmentation_profile_and_valid_write_evidence(self):
+        cycle = passing_cycle()
+        self.assertTrue(m2.probe_passed(cycle))
+
+        cycle["fragmentationProbes"] = cycle["fragmentationProbes"][:1]
+        self.assertFalse(m2.probe_passed(cycle))
+
+        cycle = passing_cycle()
+        cycle["fragmentationProbes"][0]["login"]["clientWriteFragmentation"]["tcpNoDelay"] = False
+        self.assertFalse(m2.probe_passed(cycle))
+
+        cycle = passing_cycle()
+        cycle["fragmentationProbes"][0]["login"]["clientWriteFragmentation"]["writeSizesByFrame"][0] = [5]
+        self.assertFalse(m2.probe_passed(cycle))
+
     def test_three_successful_cycles_get_native_and_java_statuses(self):
         result = m2.compare_protocol_probes(
             [passing_cycle() for _ in range(3)],
@@ -925,6 +1007,8 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
         self.assertEqual("PASS_JAVA", result["javaProbeStatus"])
         self.assertEqual("PASS_NATIVE", result["rustProbeStatus"])
+        self.assertEqual("PASS_JAVA", result["javaFragmentationProbeStatus"])
+        self.assertEqual("PASS_NATIVE", result["rustFragmentationProbeStatus"])
         self.assertTrue(result["sameProtocolVersion"])
         self.assertEqual("UNPROVEN; raw packet hashes are diagnostic and do not prove block-state parity", result["terrainParity"])
 
@@ -936,6 +1020,8 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
         self.assertEqual("PASS_JAVA", result["javaProbeStatus"])
         self.assertEqual("UNPROVEN", result["rustProbeStatus"])
+        self.assertEqual("PASS_JAVA", result["javaFragmentationProbeStatus"])
+        self.assertEqual("UNPROVEN", result["rustFragmentationProbeStatus"])
 
     def test_requested_sigint_is_recorded_as_an_intentional_server_stop(self):
         process = mock.Mock()

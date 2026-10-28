@@ -134,6 +134,92 @@ def chunk_login_frames(target_position, target_state):
 
 
 class Phase1ProbeHelpersTest(unittest.TestCase):
+    def test_fragmentation_profiles_split_each_protocol_frame_and_record_socket_writes(self):
+        frames = (b"handshake-frame", b"login-start-frame")
+
+        one_byte = phase1.protocol_fragment_chunks(frames[0], "one-byte")
+        uneven = phase1.protocol_fragment_chunks(frames[1], "uneven")
+
+        self.assertEqual([bytes([byte]) for byte in frames[0]], one_byte)
+        self.assertEqual(frames[1], b"".join(uneven))
+        self.assertGreater(len(uneven), 1)
+        self.assertGreater(len(set(map(len, uneven))), 1)
+
+        fake_socket = mock.Mock()
+        with mock.patch.object(phase1.time, "sleep"):
+            evidence = phase1.send_fragmented_protocol_frames(
+                fake_socket,
+                frames,
+                "uneven",
+            )
+
+        self.assertEqual(
+            (phase1.socket.IPPROTO_TCP, phase1.socket.TCP_NODELAY, 1),
+            fake_socket.setsockopt.call_args.args,
+        )
+        self.assertEqual(evidence["writeCount"], fake_socket.sendall.call_count)
+        self.assertEqual(2, evidence["frameCount"])
+        self.assertEqual([len(frame) for frame in frames], evidence["frameBytes"])
+        self.assertEqual(False, evidence["wireSegmentBoundariesObserved"])
+
+    def test_fragmentation_helper_rejects_unknown_profiles(self):
+        with self.assertRaisesRegex(ValueError, "unknown Protocol 763 fragmentation profile"):
+            phase1.protocol_fragment_chunks(b"frame", "unknown")
+
+    def test_login_probe_runs_fragmented_handshake_and_login_on_its_fresh_socket(self):
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(b"".join(valid_login_response_frames()))
+                self.sent = []
+                self.socket_options = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def setsockopt(self, *option):
+                self.socket_options.append(option)
+
+            def sendall(self, data):
+                self.sent.append(bytes(data))
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        fake_socket = ScriptedSocket()
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket) as connect,
+            mock.patch.object(phase1.time, "sleep"),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                username="Fragmented",
+                require_fixed_spawn=False,
+                fragmentation_profile="one-byte",
+            )
+
+        evidence = result["clientWriteFragmentation"]
+        self.assertEqual(1, connect.call_count)
+        self.assertEqual([(phase1.socket.IPPROTO_TCP, phase1.socket.TCP_NODELAY, 1)], fake_socket.socket_options)
+        self.assertEqual(2, evidence["frameCount"])
+        self.assertEqual(evidence["writeCount"], sum(map(len, evidence["writeSizesByFrame"])))
+        self.assertEqual(
+            evidence["writeCount"],
+            len(fake_socket.sent[: evidence["writeCount"]]),
+        )
+        self.assertTrue(all(len(write) == 1 for write in fake_socket.sent[: evidence["writeCount"]]))
+        self.assertGreater(result["loginSuccessPackets"], 0)
+        self.assertGreater(result["gameJoinPackets"], 0)
+
     def test_expected_chunk_view_is_centered_on_rust_spawn(self):
         chunks = phase1.expected_chunks_around((0.5, 64.0, 0.5))
 
