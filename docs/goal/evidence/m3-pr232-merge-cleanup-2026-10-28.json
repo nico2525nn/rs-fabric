@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-28T12:31:12.083362+00:00",
+  "repository": "nico2525nn/rs-fabric",
+  "repositoryPrivate": true,
+  "pullRequest": {
+    "number": 232,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/232",
+    "title": "M3: exercise Rust-authorized world action with online Prism player",
+    "state": "MERGED",
+    "draftAtMerge": false,
+    "mergedAtUtc": "2026-10-28T12:28:01Z",
+    "base": "main"
+  },
+  "identities": {
+    "baseCommit": "ea2bd8861ebaf473bc347bc5e67bade95ddaa419",
+    "testedProductSourceCommit": "93e62500fee6083aded7269bc4aa74293d796393",
+    "testedProductSourceTree": "40f89a42e4ffe98968a0ef64e59283095bdf3ca0",
+    "finalReviewedPrHead": "63a9557dba1875fe3b475d52ab34a5184c72e730",
+    "finalReviewedPrTree": "1531ad7e71bf442aa9b93850a96a6a3c0d64f89a",
+    "mergeCommit": "0be998f5ed50bbfd90ce460f79322188d8a3dcdf",
+    "mergeTree": "1531ad7e71bf442aa9b93850a96a6a3c0d64f89a",
+    "mergeParent": "ea2bd8861ebaf473bc347bc5e67bade95ddaa419",
+    "mergeTreeEqualsReviewedTree": true,
+    "sourceChain": [
+      "e2204ca3c553ff2cb94fbcf7026057c9a0582344",
+      "bb9a7a31af33bc8ebb51d8af27f29620c16d5123",
+      "93e62500fee6083aded7269bc4aa74293d796393",
+      "63a9557dba1875fe3b475d52ab34a5184c72e730"
+    ],
+    "documentationOnlyChangesAfterProductSource": true
+  },
+  "reviews": {
+    "independentStrict": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "recommendation": "merge"
+    },
+    "rootStrict": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "recommendation": "merge"
+    }
+  },
+  "github": {
+    "checkRuns": 0,
+    "actionsRuns": 0
+  },
+  "postMergeValidation": {
+    "remoteMainCommit": "0be998f5ed50bbfd90ce460f79322188d8a3dcdf",
+    "mergeTreeAndParentCheckedLocally": true,
+    "fullSourceChainChecked": true,
+    "candidateEvidenceJson": "docs/goal/evidence/m3-online-authenticated-player-action-2026-10-28.json",
+    "candidateArtifactRecordsRechecked": 17,
+    "candidateArtifactHashesAndSizesMatched": true,
+    "gitDiffCheck": "PASS",
+    "jsonAndLocalEvidenceLinkValidation": "PASS",
+    "productBuildTestsAndRealMinecraftRunRemainOnExactProductSource": "93e62500fee6083aded7269bc4aa74293d796393",
+    "productCodeChangedAfterTestedSource": false
+  },
+  "cleanup": {
+    "dedicatedWorktree": "/home/nico/dev/rs-fabric-m3-rust-world-transaction",
+    "dedicatedWorktreeRemoved": true,
+    "localFeatureBranch": "goal/m3-rust-world-transaction",
+    "localFeatureBranchRemoved": true,
+    "remoteFeatureBranchRemoved": true,
+    "cargoTargetFilesRemovedBytes": 4790553604,
+    "frontendGradleCacheFilesRemovedBytes": 59374785,
+    "frontendBuildFilesRemovedBytes": 13357766,
+    "supersededEmptyServerLogRemoved": true,
+    "taskEvidenceCache": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action",
+    "taskEvidenceCacheBytes": 7957244,
+    "taskEvidenceCacheInternalStorageOnly": true,
+    "availableBytesAtSnapshot": 15648923648,
+    "noLargeTaskTmpdirOnSlashTmp": true,
+    "externalDiskUsed": false
+  },
+  "workspaceAudit": {
+    "primaryWorkspace": "/home/nico/dev/rs-fabric",
+    "primaryMainCommit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "primaryMainModified": false,
+    "primaryMainBehindRemoteByCommits": 31,
+    "rootPLAN2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "rootPlanSha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "registeredWorktreesAfterCleanup": 14,
+    "dirtyPhase8AndPocWorktreesPreserved": 11,
+    "pumpkinReferenceCleanAndPreserved": true,
+    "rootUserOwnedPlansPreserved": true
+  },
+  "scope": [
+    "PR #232 proves one licensed Prism Online-authenticated Rust-loopback player action against Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763.",
+    "The fixture Java listener is offline-mode; the one accepted action receipt is durable=false and Java is the physical world writer.",
+    "The PR does not close B-M3/M3 Exit, online same-world reload, general Fabric/Mixin/Create compatibility, ordinary Hybrid, M4-M12, or the long-term Goal."
+  ],
+  "goalStatus": "active; continue B-M3 and every remaining M0-M12 acceptance condition"
+}
