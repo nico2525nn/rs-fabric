@@ -1,6 +1,22 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T13:42:01Z
+## Current state — 2026-10-28T13:52:18Z
+
+The long-term Goal remains active through same-release-candidate M12 acceptance. Private product PR [#234](https://github.com/nico2525nn/rs-fabric/pull/234) merged at `2026-10-28T13:51:06Z` as `a2fc6f3e245587531ba9c01ddbaf64a34029a7d5`. Its final independently reviewed head `81ffdc473412d949c128f83d9a328a1a90281001` / tree `c22cfb026295ec3ffd24df484c7886e7f24482b6` was based on `9dc2806a99bba0ab160d7137e124c5f7d098d38b`; the squash merge has the same tree and that base as parent. The exact-head strict review scored **9/10 with zero actionable findings**. The initial P3 on rounded cleanup display was corrected before that review. See [merge and cleanup evidence](evidence/m3-pr234-merge-cleanup-2026-10-28.json).
+
+PR #234 adds one explicit opt-in M3 online-authenticated durable player action. Rust approves tick and mutation revision while Java remains the physical world/chunk writer. On the exact source, a licensed Prism profile authenticated via loopback Valence Online, Rust/Java player identity hashes matched, one real Glass `519` → Air `0` action at `(-7,100,-9)` produced one durable revision-1 receipt, and the client packet gate released after durable acceptance. **934 Rust grants matched 934 Java ACKs**; both sides closed and runtime exit was 0. This is not M3 Exit. Local verification ran on product source `4617885981b0984f38ed75356c55e61ac38e4de9` / tree `e1a20e923c8276aef1ce19518a75d3d7196ccdcc`, which is unchanged in the reviewed/merged product tree. Rust default, Rust `jvm-callback`, Gradle/JUnit (403/57, no failures), all 321 Python tests, formatting, and real Minecraft integration passed. The machine-generated visual/login verdict remains `REQUIRED`/false; manual review only confirms rendered first-person Minecraft content, not target-block or login proof. Full evidence is in [the verification ledger](VERIFICATION.md) and [structured run record](evidence/m3-online-durable-player-action-2026-10-28.json).
+
+The feature branch was deleted locally and remotely after verifying the merge tree. Its product worktree, 5.9 GiB Cargo target, generated frontend `build` and `.gradle` state, and empty generated log were removed; about 15 MiB of evidence/cache remains on internal `/home/nico/dev`, with about 15 GiB free. The root checkout remains at local `main` commit `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 33 commits behind `origin/main`; it was not used for changes. User-owned untracked `PLAN2.md` and `plan.md` remain untouched. The other 11 dirty Phase 8/POC worktrees were preserved. The merge-ledger update is isolated on `goal/m3-pr234-merge-ledger` in `/home/nico/dev/rs-fabric-m3-pr234-merge-ledger`. Hosted Actions/checks were not used. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged.
+
+M3/B-M3 remain open. This PR does not prove online same-world restart/reload or this profile's injected recovery matrix, arbitrary Fabric/Mixin/Create behavior, performance improvement, or all M3 exit criteria. M4-M12, long soak and release readiness also remain open.
+
+**Next actions**
+
+1. Complete the small private merge-ledger PR for #234 review/merge/cleanup evidence, then remove its worktree and branch.
+2. Continue B-M3 with same-world reload and injected failure/recovery cases while retaining the single Java physical writer and fail-closed behavior.
+3. Continue every remaining M0-M12 acceptance condition in dependency order and keep the Goal active until same-RC M12 acceptance and v1.0 release are proven.
+
+## Historical snapshot — 2026-10-28T13:42:01Z
 
 The long-term Goal remains active through same-release-candidate M12 acceptance. Latest branch base is private `origin/main` commit `9dc2806a99bba0ab160d7137e124c5f7d098d38b` (PR #233 documentation follow-up). The M3 online durable-action product/test change is committed on dedicated branch `goal/m3-online-durable-action` in worktree `/home/nico/dev/rs-fabric-m3-online-durable-action`: source commit `4617885981b0984f38ed75356c55e61ac38e4de9`, tree `e1a20e923c8276aef1ce19518a75d3d7196ccdcc`. Its 11-file source diff received an independent strict review of **9/10 with zero actionable findings**. This candidate is being packaged as a private draft PR; an exact PR-head review is still required before merge.
 
