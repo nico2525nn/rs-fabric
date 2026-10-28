@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-## Current state — 2026-10-28T14:54:25Z
+## Current state — 2026-10-28T14:58:47.829744Z
 
 The long-term Goal remains active through same-release-candidate M12 acceptance. Private product PR [#236](https://github.com/nico2525nn/rs-fabric/pull/236) remains Draft on base `eed7ab47bd5d63970d23ae94e863dfbf43a68c54`. Product/test commit `cdba716ece905fbcbb3cd17c3c9f406648d60e9b` / tree `74f9286679ccde81dca15e3ae29dd13363470fee` contains the review correction and has been pushed. Independent review of the full docs-inclusive PR head is pending. Rust authorizes the tick/revision; Java remains the sole physical Minecraft world writer.
 
