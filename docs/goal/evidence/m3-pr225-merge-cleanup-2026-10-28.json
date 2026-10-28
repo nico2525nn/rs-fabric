@@ -1,0 +1,104 @@
+{
+  "format": "rsfabric-pr-merge-cleanup/v1",
+  "captured_at_utc": "2026-10-28T07:17:34Z",
+  "repository": "nico2525nn/rs-fabric",
+  "repository_private": true,
+  "pull_request": {
+    "number": 225,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/225",
+    "state": "MERGED",
+    "merged_at": "2026-10-28T07:16:18Z",
+    "base_ref": "main",
+    "base_commit": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+    "reviewed_head": "f3015a185b1c4e86a8413cb7a220a0b3e493f004",
+    "reviewed_tree": "3afbf88061e0e1ed854fba9b2e904dac3284a1c7"
+  },
+  "merge": {
+    "commit": "4de051b7761d83b89e96540283f1b40dec0cce4d",
+    "tree": "3afbf88061e0e1ed854fba9b2e904dac3284a1c7",
+    "parent": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
+    "method": "squash",
+    "tree_matches_reviewed_head": true,
+    "github_actions_runs": 0,
+    "github_check_contexts": 0
+  },
+  "reviews": {
+    "independent_strict_review_1": {
+      "head": "f3015a185b1c4e86a8413cb7a220a0b3e493f004",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "independent_strict_review_2": {
+      "head": "f3015a185b1c4e86a8413cb7a220a0b3e493f004",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "root_strict_review": {
+      "head": "f3015a185b1c4e86a8413cb7a220a0b3e493f004",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "review_corrections": [
+      {
+        "superseded_head": "23f935420f5780b3ff3bd129d0873fe26b679525",
+        "finding": "Actionable finding: the then-reported historical-validator failure lacked exact source/time/log provenance (reported as P3 by one reviewer and P2 by the other).",
+        "resolution": "Repeated on exact head 5d69397475cf6d0cc5e502fb179cc896d705592a; persisted exact source/tree/base, time, exit code, output, log path, bytes, and SHA-256."
+      },
+      {
+        "superseded_head": "0d013e933e07770e57d54ed84a3b8f0e89291331",
+        "finding": "P3: STATUS.md next action still asked to record completed validator provenance and refresh status.",
+        "resolution": "Updated STATUS.md snapshot, in-progress state, and next actions before final exact-head reviews."
+      }
+    ]
+  },
+  "verification": {
+    "scope": "Documentation, ledger, and evidence only; no product source or PLAN file changed.",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_root_plan_sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+    "documentation_validation": [
+      "Evidence JSON parses.",
+      "Changed local evidence links resolve.",
+      "Exact-head git diff --check passes.",
+      "PR #224 merge/post-merge logs, excluded attempts, validator log, plan hashes, and JUnit archive identities were checked against their recorded digests."
+    ],
+    "product_build_test_integration_runtime": "Not rerun because this PR changes no product or test code. Exact PR #224 source verification and exact-merge-tree Minecraft integration remain in docs/goal/evidence/m3-pr224-merge-cleanup-2026-10-28.json.",
+    "actions": "No GitHub Actions workflows or check runs were used for this PR."
+  },
+  "cleanup": {
+    "removed_worktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-pr224-postmerge",
+      "branch": "goal/m3-pr224-merge-ledger",
+      "was_clean": true,
+      "local_branch_deleted": true,
+      "remote_branch_deleted": true
+    },
+    "post_cleanup_workspace_audit": {
+      "captured_at_utc": "2026-10-28T07:17:34Z",
+      "registered_worktree_count": 13,
+      "generated_target_build_gradle_python_cache_dirs": 0,
+      "stale_worktree_metadata_candidates": 0,
+      "previous_product_worktree_and_branch_retired": true,
+      "unrelated_dirty_phase8_poc_and_pumpkin_worktrees_preserved": true
+    },
+    "root_workspace": {
+      "local_main": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "origin_main": "4de051b7761d83b89e96540283f1b40dec0cce4d",
+      "root_main_modified": false,
+      "user_plan2_and_plan_files_preserved": true
+    },
+    "storage": {
+      "device": "/dev/nvme0n1p2",
+      "available_bytes_after_cleanup": 25375981568,
+      "external_disk_used": false,
+      "large_tmp_artifacts_created": false,
+      "verification_evidence_retained_under": "/home/nico/dev/rs-fabric-cache/evidence"
+    }
+  },
+  "remaining_scope": [
+    "PR #225 records PR #224; it does not complete the M3 authority contract.",
+    "The current Hybrid compatibility row still requires the PR #226 correction in this branch.",
+    "B-M3 and M4-M12 remain open."
+  ]
+}
