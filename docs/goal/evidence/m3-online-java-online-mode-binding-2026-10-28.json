@@ -257,7 +257,7 @@
       "correction": "Updated implementation.securityBoundary to describe digest verification and live-state comparison separately.",
       "reReview": "pending"
     },
-    "currentReviewStatus": "Head 62b20531 passed at 9/10 with zero findings; a ledger-only follow-up is being recorded and its new exact head must be reviewed before merge.",
+    "currentReviewStatus": "Head 62b20531 passed at 9/10 with zero findings. As of the 2026-10-28T21:55:08Z ledger snapshot, the Draft PR is at ledger-only head 0b144f7174b5b872dbc0c97880ec3d342f9e4aec and awaits exact-head review before merge.",
     "secondStrictReview": {
       "reviewedHead": "25ef5bbb0da13a06305382c7e88b499bd50f138e",
       "reviewedTree": "b8083658b7043323a494e23610a646080e7c8d2a",
@@ -284,6 +284,14 @@
       "actionableFindings": 0,
       "mergeGate": "passed for this exact head",
       "followUp": "A documentation-only commit records this review result; the resulting new PR head requires its own exact-head review before ready/merge."
+    },
+    "reviewCheckpointAtSnapshot": {
+      "snapshotAtUtc": "2026-10-28T21:55:08Z",
+      "head": "0b144f7174b5b872dbc0c97880ec3d342f9e4aec",
+      "tree": "fcdea5bd38cc3b0e063ee8a8ae3c11c08cc16eac",
+      "prBodyUpdatedAt": "2026-10-28T21:54:43Z",
+      "state": "OPEN_DRAFT",
+      "review": "pending exact-head review"
     }
   }
 }
