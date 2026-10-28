@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAtUtc": "2026-10-28T11:25:58Z",
+  "recordedAtUtc": "2026-10-28T11:28:55Z",
   "milestone": "M3 bounded online-authenticated player-session transport probe",
   "status": "PR #230 merged after independent exact-head reviews; post-merge exact-tree integration passed; Goal remains active",
   "repositoryVisibility": "private",

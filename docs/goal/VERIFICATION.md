@@ -14,7 +14,7 @@ The corrected product/test head `f5327b58ea0203570df2ae4460fc0ea9d6f0f042` / tre
 
 ### Local verification
 
-The exact product/test source passed Rust `jvm-callback` tests (366 library passed, one pre-existing ignored; 27 binary; one prebind integration; one doctest), focused Python M1/M2/M3 suites (5/10/12 passed), Gradle/JUnit with 403 tests across 57 reports and zero failures/errors/skips, format/compile/patch checks, and the licensed Prism client integration. The details and full test log hashes remain in [the candidate run entry](VERIFICATION.md#m3-online-authenticated-player-session-probe-2026-10-28) and [structured evidence](evidence/m3-online-authenticated-player-session-2026-10-28.json). The merge tree is identical to that exact reviewed/tested source tree.
+The exact product/test source passed Rust `jvm-callback` tests (366 library passed, one pre-existing ignored; 27 binary; one prebind integration; one doctest), focused Python M1/M2/M3 suites (5/10/12 passed), Gradle/JUnit with 403 tests across 57 reports and zero failures/errors/skips, format/compile/patch checks, and the licensed Prism client integration. The details and full test log hashes remain in [the candidate run entry](VERIFICATION.md#m3-online-authenticated-player-session-probe-2026-10-28) and [structured evidence](evidence/m3-online-authenticated-player-session-2026-10-28.json). The final docs-inclusive PR head was reviewed and its tree matches the squash merge. The product/test files in that head are unchanged from the separately tested product/test head; the intervening documentation commits account for the different Git tree.
 
 After the GitHub merge, the exact merge tree was rebuilt and run through the real online-authenticated Minecraft integration again:
 
