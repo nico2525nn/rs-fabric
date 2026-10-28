@@ -10,7 +10,7 @@
     "pullRequestState": "merged",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
-    "pullRequestStateObservedAtUtc": "2026-10-28T15:23:53Z",
+    "pullRequestStateObservedAtUtc": "2026-10-28T15:21:30Z",
     "pullRequestHead": "5138596230a32973b7e71f6b904d363d316495a8",
     "pullRequestTree": "68aa9cb301cbd3722df8e0be34151c4ac3429264",
     "mergeCommit": "0326869865d15809923898f61df5c442792c30dd",
@@ -325,5 +325,5 @@
     "The reload client report must explicitly contain playerAction; null and performed=false are accepted, while a missing key, malformed value, or performed=true is rejected.",
     "The Prism screenshot verdict remains REQUIRED/false and does not visually verify login, world load, or the target block."
   ],
-  "recordUpdatedAtUtc": "2026-10-28T15:23:53Z"
+  "recordUpdatedAtUtc": "2026-10-28T15:26:02Z"
 }
