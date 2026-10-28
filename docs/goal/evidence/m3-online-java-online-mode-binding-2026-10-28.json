@@ -257,7 +257,7 @@
       "correction": "Updated implementation.securityBoundary to describe digest verification and live-state comparison separately.",
       "reReview": "pending"
     },
-    "currentReviewStatus": "Both factual wording findings are corrected in the follow-up ledger; latest exact head awaits independent strict re-review.",
+    "currentReviewStatus": "Both factual wording corrections and the chronology correction are recorded in the latest ledger; latest exact head awaits independent strict re-review.",
     "secondStrictReview": {
       "reviewedHead": "25ef5bbb0da13a06305382c7e88b499bd50f138e",
       "reviewedTree": "b8083658b7043323a494e23610a646080e7c8d2a",
@@ -265,6 +265,15 @@
       "actionableFindings": 1,
       "finding": "P3: implementation.summary incorrectly implied the bridge JAR digest had been independently reviewed before review was complete.",
       "correction": "Changed the term to exact build artifact SHA-256.",
+      "reReview": "pending"
+    },
+    "thirdStrictReview": {
+      "reviewedHead": "798868d8c497c19e4257ed31c135ec265faa8b36",
+      "reviewedTree": "6a3c3a1d405d5b714a0013e21011fcf06fbf543d",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": "P3: STATUS snapshot timestamp preceded creation/push of the exact head and the PR body update, while the snapshot described that head as current.",
+      "correction": "Advance the STATUS snapshot timestamp to a time after that head and PR body update, and preserve the reviewed checkpoint as history.",
       "reReview": "pending"
     }
   }
