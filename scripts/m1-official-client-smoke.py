@@ -26,6 +26,35 @@ PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 
 
+def parse_instance_general_settings(contents):
+    settings = {}
+    section = None
+    general_section_seen = False
+    for line_number, line in enumerate(contents.splitlines(), start=1):
+        entry = line.strip()
+        if not entry or entry.startswith("#") or entry.startswith(";"):
+            continue
+        if entry.startswith("["):
+            if not entry.endswith("]"):
+                raise ValueError(f"malformed Prism instance section at line {line_number}")
+            section = entry[1:-1]
+            if section == "General":
+                if general_section_seen:
+                    raise ValueError("Prism instance contains multiple [General] sections")
+                general_section_seen = True
+            continue
+        if section != "General":
+            continue
+        key, separator, value = entry.partition("=")
+        if not separator:
+            continue
+        key = key.strip()
+        if key in settings:
+            raise ValueError(f"Prism instance [General] repeats {key!r}")
+        settings[key] = value.strip()
+    return settings
+
+
 def load_full_java_smoke():
     script = ROOT / "scripts" / "m1-full-java-smoke.py"
     spec = importlib.util.spec_from_file_location("m1_full_java_smoke", script)
@@ -237,11 +266,9 @@ def main():
     marker_path = prism_instance / PRISM_INSTANCE_MARKER
     if not marker_path.is_file() or marker_path.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to launch a Prism instance without the disposable-test marker: {prism_instance}")
-    instance_settings = {}
-    for line in (prism_instance / "instance.cfg").read_text(encoding="utf-8").splitlines():
-        key, separator, value = line.partition("=")
-        if separator and not key.startswith("["):
-            instance_settings[key] = value
+    instance_settings = parse_instance_general_settings(
+        (prism_instance / "instance.cfg").read_text(encoding="utf-8")
+    )
     expected_java = jdk17_home / "bin" / "java"
     if (
         instance_settings.get("OverrideJavaLocation", "").lower() != "true"

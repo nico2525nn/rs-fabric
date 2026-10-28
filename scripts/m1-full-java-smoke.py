@@ -504,6 +504,11 @@ def main():
         type=Path,
         help="also run the shared Phase 1 protocol probe each cycle and save per-cycle JSON reports",
     )
+    parser.add_argument(
+        "--phase1-fragmentation-probes",
+        action="store_true",
+        help="also run each shared Protocol 763 fragmentation profile on a fresh connection each cycle",
+    )
     args = parser.parse_args()
 
     if os.name != "posix" or not Path("/proc").is_dir():
@@ -531,6 +536,8 @@ def main():
             raise RuntimeError("Protocol 763 reports must stay on persistent storage, not /tmp")
         phase1_report_directory.mkdir(parents=True, exist_ok=True)
         phase1_smoke = load_phase1_smoke()
+    elif args.phase1_fragmentation_probes:
+        raise ValueError("--phase1-fragmentation-probes requires --phase1-probe-report-directory")
     marker = game_directory / FIXTURE_MARKER
     if marker.read_text(encoding="utf-8") != FIXTURE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to edit an unmarked disposable fixture: {game_directory}")
@@ -631,6 +638,23 @@ def main():
                     args.phase1_probe_timeout,
                     require_fixed_spawn=False,
                 )
+                phase1_fragmentation_probes = []
+                if args.phase1_fragmentation_probes:
+                    for profile in phase1_smoke.FRAGMENTATION_PROFILES:
+                        fragmented_login = phase1_smoke.verify_login_and_chunks(
+                            "127.0.0.1",
+                            port,
+                            args.phase1_probe_timeout,
+                            username=f"M2Frag{cycle}{len(phase1_fragmentation_probes)}",
+                            require_fixed_spawn=False,
+                            fragmentation_profile=profile,
+                        )
+                        phase1_fragmentation_probes.append(
+                            {"profile": profile, "login": fragmented_login}
+                        )
+                        print(
+                            f"M2_JAVA_FRAGMENTATION_PROBE_OK cycle={cycle} profile={profile}"
+                        )
                 phase1_report = {
                     "cycle": cycle,
                     "mode": "FULL_JAVA",
@@ -638,6 +662,7 @@ def main():
                     "worldSeed": args.world_seed,
                     "status": phase1_status,
                     "login": phase1_login,
+                    "fragmentationProbes": phase1_fragmentation_probes,
                 }
                 phase1_report_path = phase1_report_directory / f"java-cycle-{cycle}.json"
                 phase1_report["report"] = str(phase1_report_path)

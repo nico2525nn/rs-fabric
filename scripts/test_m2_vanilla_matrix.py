@@ -143,6 +143,39 @@ def start_interrupt_fixture(root, mode):
 
 
 def passing_cycle():
+    def fragmented(profile):
+        frame_bytes = [5, 4]
+        if profile == "one-byte":
+            sizes_by_frame = [[1] * size for size in frame_bytes]
+        else:
+            sizes_by_frame = [[1, 1, 3], [1, 3]]
+        return {
+            "profile": profile,
+            "login": {
+                "loginSuccessPackets": 1,
+                "gameJoinPackets": 1,
+                "setCompressionPackets": 1,
+                "compressedPackets": 49,
+                "keepAliveResponses": 1,
+                "chunkDataPackets": 49,
+                "clientInformationSent": True,
+                "spawnChunk": [0, 0],
+                "uniqueChunkCoordinates": [[0, 0]],
+                "clientWriteFragmentation": {
+                    "strategy": "application_write_fragmentation",
+                    "profile": profile,
+                    "tcpNoDelay": True,
+                    "requestedInterWriteDelayMs": 1,
+                    "frameCount": 2,
+                    "frameBytes": frame_bytes,
+                    "writeSizesByFrame": sizes_by_frame,
+                    "writeCount": sum(map(len, sizes_by_frame)),
+                    "bytesSent": sum(frame_bytes),
+                    "wireSegmentBoundariesObserved": False,
+                },
+            },
+        }
+
     return {
         "status": {"version": {"name": "1.20.1", "protocol": 763}},
         "login": {
@@ -156,6 +189,7 @@ def passing_cycle():
             "spawnChunk": [0, 0],
             "uniqueChunkCoordinates": [[0, 0]],
         },
+        "fragmentationProbes": [fragmented("one-byte"), fragmented("uneven")],
     }
 
 
@@ -917,6 +951,21 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
         cycle["login"]["compressedPackets"] = 0
         self.assertFalse(m2.probe_passed(cycle))
 
+    def test_protocol_probe_requires_each_fragmentation_profile_and_valid_write_evidence(self):
+        cycle = passing_cycle()
+        self.assertTrue(m2.probe_passed(cycle))
+
+        cycle["fragmentationProbes"] = cycle["fragmentationProbes"][:1]
+        self.assertFalse(m2.probe_passed(cycle))
+
+        cycle = passing_cycle()
+        cycle["fragmentationProbes"][0]["login"]["clientWriteFragmentation"]["tcpNoDelay"] = False
+        self.assertFalse(m2.probe_passed(cycle))
+
+        cycle = passing_cycle()
+        cycle["fragmentationProbes"][0]["login"]["clientWriteFragmentation"]["writeSizesByFrame"][0] = [5]
+        self.assertFalse(m2.probe_passed(cycle))
+
     def test_three_successful_cycles_get_native_and_java_statuses(self):
         result = m2.compare_protocol_probes(
             [passing_cycle() for _ in range(3)],
@@ -925,6 +974,8 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
         self.assertEqual("PASS_JAVA", result["javaProbeStatus"])
         self.assertEqual("PASS_NATIVE", result["rustProbeStatus"])
+        self.assertEqual("PASS_JAVA", result["javaFragmentationProbeStatus"])
+        self.assertEqual("PASS_NATIVE", result["rustFragmentationProbeStatus"])
         self.assertTrue(result["sameProtocolVersion"])
         self.assertEqual("UNPROVEN; raw packet hashes are diagnostic and do not prove block-state parity", result["terrainParity"])
 
@@ -936,6 +987,8 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
         self.assertEqual("PASS_JAVA", result["javaProbeStatus"])
         self.assertEqual("UNPROVEN", result["rustProbeStatus"])
+        self.assertEqual("PASS_JAVA", result["javaFragmentationProbeStatus"])
+        self.assertEqual("UNPROVEN", result["rustFragmentationProbeStatus"])
 
     def test_requested_sigint_is_recorded_as_an_intentional_server_stop(self):
         process = mock.Mock()

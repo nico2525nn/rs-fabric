@@ -21,6 +21,9 @@ FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 MAX_PENDING_AUTO_BLOCK_UPDATES = 1024
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
+FRAGMENTATION_PROFILES = ("one-byte", "uneven")
+FRAGMENTATION_WRITE_DELAY_SECONDS = 0.001
+FRAGMENTATION_UNEVEN_WRITE_SIZES = (1, 2, 5, 3, 8, 1, 13)
 PLAYER_INVENTORY_WINDOW_ID = 0
 PLAYER_INVENTORY_SCREEN_SLOT_ZERO = 36
 PLAYER_INVENTORY_SCREEN_SLOT_COUNT = 46
@@ -317,6 +320,47 @@ def handshake(host, port, next_state):
         + encode_varint(next_state)
     )
     return packet(body)
+
+
+def protocol_fragment_chunks(frame, profile):
+    if profile == "one-byte":
+        return [frame[index : index + 1] for index in range(len(frame))]
+    if profile == "uneven":
+        chunks = []
+        offset = 0
+        index = 0
+        while offset < len(frame):
+            size = FRAGMENTATION_UNEVEN_WRITE_SIZES[index % len(FRAGMENTATION_UNEVEN_WRITE_SIZES)]
+            chunks.append(frame[offset : offset + size])
+            offset += size
+            index += 1
+        return chunks
+    raise ValueError(f"unknown Protocol 763 fragmentation profile: {profile}")
+
+
+def send_fragmented_protocol_frames(sock, frames, profile):
+    if profile not in FRAGMENTATION_PROFILES:
+        raise ValueError(f"unknown Protocol 763 fragmentation profile: {profile}")
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    write_sizes_by_frame = []
+    for frame in frames:
+        chunks = protocol_fragment_chunks(frame, profile)
+        write_sizes_by_frame.append([len(chunk) for chunk in chunks])
+        for chunk in chunks:
+            sock.sendall(chunk)
+            time.sleep(FRAGMENTATION_WRITE_DELAY_SECONDS)
+    return {
+        "strategy": "application_write_fragmentation",
+        "profile": profile,
+        "tcpNoDelay": True,
+        "requestedInterWriteDelayMs": int(FRAGMENTATION_WRITE_DELAY_SECONDS * 1000),
+        "frameCount": len(frames),
+        "frameBytes": [len(frame) for frame in frames],
+        "writeSizesByFrame": write_sizes_by_frame,
+        "writeCount": sum(len(sizes) for sizes in write_sizes_by_frame),
+        "bytesSent": sum(map(len, frames)),
+        "wireSegmentBoundariesObserved": False,
+    }
 
 
 def verify_status(host, port, timeout):
@@ -1113,6 +1157,7 @@ def verify_login_and_chunks(
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
+    fragmentation_profile=None,
     m3_queue_overflow_packet_count=None,
     m3_queue_overflow_book_update_packet_id=None,
     m3_queue_overflow_byte_limit=None,
@@ -1174,10 +1219,32 @@ def verify_login_and_chunks(
     login_start = packet(
         encode_varint(0) + encode_varint(len(username_bytes)) + username_bytes + b"\x00"
     )
+    client_write_fragmentation = None
+    handshake_frame = handshake(host, port, 2)
+    if fragmentation_profile is not None and fragmentation_profile not in FRAGMENTATION_PROFILES:
+        raise ValueError(f"unknown Protocol 763 fragmentation profile: {fragmentation_profile}")
     with socket.create_connection((host, port), timeout=timeout) as sock:
         sock.settimeout(timeout)
-        # Deliberately coalesce handshake and login start into one TCP write.
-        sock.sendall(handshake(host, port, 2) + login_start)
+        if fragmentation_profile is None:
+            # Deliberately coalesce handshake and login start into one TCP write.
+            coalesced_bytes = handshake_frame + login_start
+            sock.sendall(coalesced_bytes)
+            client_write_fragmentation = {
+                "strategy": "coalesced_application_write",
+                "profile": None,
+                "tcpNoDelay": False,
+                "frameBytes": [len(handshake_frame), len(login_start)],
+                "writeSizes": [len(coalesced_bytes)],
+                "writeCount": 1,
+                "bytesSent": len(coalesced_bytes),
+                "wireSegmentBoundariesObserved": False,
+            }
+        else:
+            client_write_fragmentation = send_fragmented_protocol_frames(
+                sock,
+                (handshake_frame, login_start),
+                fragmentation_profile,
+            )
 
         compression_enabled = False
         compression_threshold = None
@@ -1695,6 +1762,7 @@ def verify_login_and_chunks(
             print("M3_CLIENT_HOLD_OPEN_COMPLETE", flush=True)
         return {
             "loginSuccessPackets": counts[2],
+            "clientWriteFragmentation": client_write_fragmentation,
             "gameJoinPackets": counts[40],
             "spawnPosition": list(spawn_position),
             "spawnChunk": [math.floor(spawn_position[0]) // 16, math.floor(spawn_position[2]) // 16],
