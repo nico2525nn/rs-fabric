@@ -43,7 +43,10 @@
     "disk": "/dev/nvme0n1p2 mounted at /home/nico/dev; internal disk only",
     "freeBytesBefore": 11115188224,
     "freeBytesAfter": 15448870912,
-    "freeBytesRecovered": 4333682688,
+    "observedGrossFilesystemFreeSpaceDeltaBytes": 4333682688,
+    "itemizedMeasuredRemovalBytes": 4129651313,
+    "observedDeltaMinusItemizedBytes": 204031375,
+    "freeSpaceAccountingNote": "The free-space delta is a gross filesystem-wide observation between df snapshots, not a sum attributed to the listed cleanup items. The PR worktree and 21 pruned test logs were removed without individual byte measurements; the 204,031,375-byte difference is left unattributed and cannot be reconciled retrospectively.",
     "cargoTarget": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target",
       "bytesBefore": 4027553504,
