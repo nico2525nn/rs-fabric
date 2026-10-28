@@ -106,7 +106,7 @@
     },
     "actions": {
       "hostedActionsInvoked": false,
-      "reason": "Local exact-source equivalents were used per the Goal instruction to minimize Actions-side time and operations."
+      "reason": "The current PR HEAD documentation commit includes [skip ci], so GitHub skipped pull_request workflows per its documented skip behavior. The changed runtime-rust/src/java_bridge.rs is included by world-authority-platform.yml pull_request.paths, so path filtering is not the reason. Equivalent exact-source checks ran locally."
     }
   },
   "artifactSha256": {
@@ -495,6 +495,18 @@
       "detectedBy": "Independent strict reviewer",
       "resolution": "Updated through GitHub REST PATCH; live body verification matched statusFollowupHead, statusFollowupTree and base before this later checkpoint",
       "reviewGate": "Before final review, verify the live PR body against the latest pushed head/tree/base. Keep the PR Draft and unmerged until the exact-head review is clean."
+    },
+    "matchingWorkflowPaths": [
+      ".github/workflows/world-authority-platform.yml: runtime-rust/src/java_bridge.rs"
+    ],
+    "skipCi": {
+      "observedHeadCommit": "e81f858e4ad4d415b8e7604a4612182969054701",
+      "observedHeadContainsSkipCi": true,
+      "finalDocumentationCheckpointUsesSkipCi": true,
+      "testedProductSourceCommit": "41e5754e461b53eec6e1a236a0f258d3134abdf5",
+      "testedProductSourceContainsSkipCi": false,
+      "reason": "GitHub documents that a [skip ci] instruction in the HEAD commit of a pull request skips workflows triggered by pull_request. The observed documentation checkpoint and final documentation checkpoint have the marker; the matching workflow path is not excluded.",
+      "documentation": "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs"
     }
   }
 }
