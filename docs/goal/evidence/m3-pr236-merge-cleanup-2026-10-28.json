@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Post-merge exact-tree verification and storage/worktree cleanup for private PR #236",
+  "capturedAtUtc": "2026-10-28T15:23:53Z",
+  "pullRequest": {
+    "number": 236,
+    "private": true,
+    "state": "merged",
+    "base": "eed7ab47bd5d63970d23ae94e863dfbf43a68c54",
+    "reviewedHead": "5138596230a32973b7e71f6b904d363d316495a8",
+    "reviewedTree": "68aa9cb301cbd3722df8e0be34151c4ac3429264",
+    "mergeCommit": "0326869865d15809923898f61df5c442792c30dd",
+    "mergeTree": "68aa9cb301cbd3722df8e0be34151c4ac3429264",
+    "mergedAtUtc": "2026-10-28T15:19:38Z",
+    "mergeParent": "eed7ab47bd5d63970d23ae94e863dfbf43a68c54",
+    "treeAndParentVerified": true
+  },
+  "independentReview": {
+    "status": "PASS",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "previousMissingPlayerActionFindingClosed": true
+  },
+  "github": {
+    "checkRuns": 0,
+    "actionsRuns": 0,
+    "hostedActionsUsed": false
+  },
+  "localVerification": {
+    "productSource": "74e8ea7b61a3efa6c84467a92f9b533ed6635267",
+    "productTree": "93f6f9b7562f2766b488715c8e0696700a846171",
+    "pythonTests": 327,
+    "rustDefaultLibraryTests": 314,
+    "rustDefaultBinaryTests": 16,
+    "rustJvmCallbackLibraryTests": 367,
+    "rustJvmCallbackBinaryTests": 33,
+    "gradleJUnitTests": 403,
+    "gradleJUnitReports": 57,
+    "minecraftRunId": "4b023a6b6bd04c338edcc3a335dcc3ab",
+    "minecraftResultSha256": "1b6963825934272ecb538988cf06b55169295a56ea435996e06c32d34248c614"
+  },
+  "cleanup": {
+    "disk": "/dev/nvme0n1p2 mounted at /home/nico/dev; internal disk only",
+    "freeBytesBefore": 11115188224,
+    "freeBytesAfter": 15448870912,
+    "observedGrossFilesystemFreeSpaceDeltaBytes": 4333682688,
+    "itemizedMeasuredRemovalBytes": 4129651313,
+    "observedDeltaMinusItemizedBytes": 204031375,
+    "freeSpaceAccountingNote": "The free-space delta is a gross filesystem-wide observation between df snapshots, not a sum attributed to the listed cleanup items. The PR worktree and 21 pruned test logs were removed without individual byte measurements; the 204,031,375-byte difference is left unattributed and cannot be reconciled retrospectively.",
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target",
+      "bytesBefore": 4027553504,
+      "removed": true,
+      "cargoCleanOutput": "Cargo reported 5,004 files removed and 4.3 GiB; a separate pre-clean du -sb measurement recorded 4,027,553,504 bytes."
+    },
+    "frontendGradleState": {
+      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/.gradle",
+      "bytesBefore": 59247892,
+      "removed": true
+    },
+    "frontendBuildOutput": {
+      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/build",
+      "bytesBefore": 13010143,
+      "removed": true
+    },
+    "tmpDirectory": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp",
+      "bytesBefore": 3300,
+      "removed": true
+    },
+    "emptyFixturesDirectory": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/fixtures",
+      "bytesBefore": 0,
+      "removed": true
+    },
+    "retainedEvidenceBytes": 14911236,
+    "retainedRuns": [
+      "4b023a6b6bd04c338edcc3a335dcc3ab",
+      "90fa566a0eae4410bdde438144bc92ce"
+    ],
+    "removedUnreferencedIntermediateRuns": {
+      "316d075f72d24fcab63b1d894a88d0f9": 7459015,
+      "834e581b222148a38ea74e61d7898aa3": 7458862,
+      "a66cd6ae9d0a4d4fa62501e554e7de97": 7459064,
+      "a79fd6fda1ff41a4b8a39f62f2b5632c": 7459533
+    },
+    "prunedUnreferencedTestLogs": [
+      "cargo-default.log",
+      "cargo-fmt-final-review-fix.log",
+      "cargo-fmt-review-fix.log",
+      "cargo-jvm-callback.log",
+      "format-check.log",
+      "git-diff-action-field-guard.log",
+      "git-diff-cached-commandfix-final.log",
+      "git-diff-cached-commandfix.log",
+      "git-diff-cached-exactcmd-final.log",
+      "git-diff-cached-exactcmd.log",
+      "git-diff-cached-review-fix-final.log",
+      "git-diff-cached-review-fix.log",
+      "git-diff-check.log",
+      "gradle-junit-manifest.json",
+      "gradle-junit-report.zip",
+      "gradle-test-review-fix.log",
+      "gradle-test.log",
+      "python-compile-final-review-fix.log",
+      "python-suite-final-review-fix.log",
+      "python-suite-review-fix.log",
+      "python-suite.log"
+    ],
+    "prWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload",
+      "removed": true
+    },
+    "localBranch": {
+      "name": "goal/m3-online-durable-reload",
+      "removed": true
+    },
+    "remoteBranch": {
+      "name": "goal/m3-online-durable-reload",
+      "removed": true
+    },
+    "sharedGradleHomePreserved": true,
+    "sharedGradleDaemonsPreserved": true,
+    "rootCheckoutMainChanged": false,
+    "userOwnedRootFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "unrelatedPhase8AndPocWorktreesPreserved": 11,
+    "worktreeInventoryAfterCleanup": 14
+  },
+  "scope": "The product PR is merged and its build/test/integration evidence remains retained. The M3 failure/recovery matrix and M0-M12 Goal remain incomplete."
+}
