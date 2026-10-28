@@ -257,7 +257,7 @@
       "correction": "Updated implementation.securityBoundary to describe digest verification and live-state comparison separately.",
       "reReview": "pending"
     },
-    "currentReviewStatus": "Both factual wording corrections and the chronology correction are recorded in the latest ledger; latest exact head awaits independent strict re-review.",
+    "currentReviewStatus": "Head 62b20531 passed at 9/10 with zero findings; a ledger-only follow-up is being recorded and its new exact head must be reviewed before merge.",
     "secondStrictReview": {
       "reviewedHead": "25ef5bbb0da13a06305382c7e88b499bd50f138e",
       "reviewedTree": "b8083658b7043323a494e23610a646080e7c8d2a",
@@ -275,6 +275,15 @@
       "finding": "P3: STATUS snapshot timestamp preceded creation/push of the exact head and the PR body update, while the snapshot described that head as current.",
       "correction": "Advance the STATUS snapshot timestamp to a time after that head and PR body update, and preserve the reviewed checkpoint as history.",
       "reReview": "pending"
+    },
+    "latestStrictReview": {
+      "reviewedHead": "62b20531d068d803d6f971a5fe5e93cfc4bfe663",
+      "reviewedTree": "a5a6f96c4fd7d3d825ad68cbaea28e75b0b8286d",
+      "baseCommit": "adc3bf85d8cce4d42542c6ae87fe2ac0d430b948",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeGate": "passed for this exact head",
+      "followUp": "A documentation-only commit records this review result; the resulting new PR head requires its own exact-head review before ready/merge."
     }
   }
 }
