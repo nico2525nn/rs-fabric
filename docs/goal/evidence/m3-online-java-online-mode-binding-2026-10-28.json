@@ -13,7 +13,7 @@
     "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
   "implementation": {
-    "summary": "Bind each opt-in M3 profile\u2019s Java online-mode setting to the Rust Valence authentication mode, pin the resulting bridge JAR by its exact reviewed build hash, and verify/report the exact listener snapshot before transport readiness.",
+    "summary": "Bind each opt-in M3 profile\u2019s Java online-mode setting to the Rust Valence authentication mode, pin the generated bridge JAR to its build SHA-256, and verify/report the exact listener snapshot before transport readiness.",
     "onlineMode": {
       "rustProfile": "Valence Online",
       "javaServerProperties": true,
@@ -257,6 +257,15 @@
       "correction": "Updated implementation.securityBoundary to describe digest verification and live-state comparison separately.",
       "reReview": "pending"
     },
-    "currentReviewStatus": "Corrected follow-up head pending strict independent re-review; keep Draft and unmerged."
+    "currentReviewStatus": "Both factual wording findings are corrected in the follow-up ledger; latest exact head awaits independent strict re-review.",
+    "secondStrictReview": {
+      "reviewedHead": "25ef5bbb0da13a06305382c7e88b499bd50f138e",
+      "reviewedTree": "b8083658b7043323a494e23610a646080e7c8d2a",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": "P3: implementation.summary incorrectly implied the bridge JAR digest had been independently reviewed before review was complete.",
+      "correction": "Changed the term to exact build artifact SHA-256.",
+      "reReview": "pending"
+    }
   }
 }
