@@ -289,11 +289,9 @@ def main():
 
     client_helpers = load_client_helpers()
     player_name = client_helpers.active_prism_minecraft_profile(prism_root)
-    instance_settings = {}
-    for line in (prism_instance / "instance.cfg").read_text(encoding="utf-8").splitlines():
-        key, separator, value = line.partition("=")
-        if separator and not key.startswith("["):
-            instance_settings[key] = value
+    instance_settings = client_helpers.parse_instance_general_settings(
+        (prism_instance / "instance.cfg").read_text(encoding="utf-8")
+    )
     jdk17_home = args.jdk17_home.resolve(strict=True)
     expected_java = jdk17_home / "bin" / "java"
     if (

@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import socket
@@ -47,6 +48,7 @@ M2_RUN_DIRECTORY_PREFIX = "m2-run-"
 M2_RUN_ACTIVE_LOCK = ".active.lock"
 M2_RUN_RETENTION_LOCK = ".m2-run-retention.lock"
 MAX_M2_RUN_DIRECTORIES = 8
+JAVA_VERSION_LINE = re.compile(r'^(?:openjdk|java)\s+version\s+"[^"]+"', re.IGNORECASE)
 
 
 def load_probe():
@@ -67,6 +69,23 @@ def sha256_file(path):
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def java_runtime_version(java_binary):
+    result = subprocess.run(
+        [str(java_binary), "-version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    output = "\n".join(part for part in (result.stderr, result.stdout) if part)
+    for line in output.splitlines():
+        line = line.strip()
+        if JAVA_VERSION_LINE.match(line):
+            return line
+    raise RuntimeError(
+        f"java -version did not report a recognizable runtime version for {java_binary}: {output.strip()!r}"
+    )
 
 
 def read_java_world_seed(level_dat_path):
@@ -679,6 +698,18 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                 login = probe.verify_login_and_chunks(
                     "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
                 )
+                fragmentation_probes = []
+                for profile in probe.FRAGMENTATION_PROFILES:
+                    fragmented_login = probe.verify_login_and_chunks(
+                        "127.0.0.1",
+                        port,
+                        PROBE_TIMEOUT_SECONDS,
+                        username=f"M2Frag{cycle}{len(fragmentation_probes)}",
+                        fragmentation_profile=profile,
+                    )
+                    fragmentation_probes.append(
+                        {"profile": profile, "login": fragmented_login}
+                    )
             probe_log_path.write_text(captured.getvalue(), encoding="utf-8")
             if cycle == 1:
                 real_client = run_real_client_probe(
@@ -703,6 +734,7 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
         "seedSource": "Pumpkin 1.21.1 pinned generator hardcodes Seed(0)",
         "status": status,
         "login": login,
+        "fragmentationProbes": fragmentation_probes,
         "stop": stop,
         "realMinecraftClient": real_client,
         "serverLog": str(log_path),
@@ -743,6 +775,7 @@ def run_java_baseline(runtime, server_directory, artifacts, fabric_api, jdk17_ho
         str(PROBE_TIMEOUT_SECONDS),
         "--phase1-probe-report-directory",
         str(probe_directory),
+        "--phase1-fragmentation-probes",
     ]
     environment = os.environ.copy()
     environment["TMPDIR"] = str(temp_directory)
@@ -785,13 +818,9 @@ def run_java_baseline(runtime, server_directory, artifacts, fabric_api, jdk17_ho
     }
 
 
-def probe_passed(probe_cycle):
-    status = probe_cycle.get("status", {})
-    login = probe_cycle.get("login", {})
+def login_passed(login):
     return (
-        status.get("version", {}).get("name") == "1.20.1"
-        and status.get("version", {}).get("protocol") == 763
-        and login.get("loginSuccessPackets", 0) > 0
+        login.get("loginSuccessPackets", 0) > 0
         and login.get("gameJoinPackets", 0) > 0
         and login.get("setCompressionPackets", 0) > 0
         and login.get("compressedPackets", 0) > 0
@@ -802,18 +831,79 @@ def probe_passed(probe_cycle):
     )
 
 
+def fragmentation_probe_passed(probe):
+    profile = probe.get("profile")
+    login = probe.get("login", {})
+    writes = login.get("clientWriteFragmentation", {})
+    sizes_by_frame = writes.get("writeSizesByFrame", [])
+    frame_bytes = writes.get("frameBytes", [])
+    if (
+        profile not in ("one-byte", "uneven")
+        or not login_passed(login)
+        or writes.get("strategy") != "application_write_fragmentation"
+        or writes.get("profile") != profile
+        or writes.get("tcpNoDelay") is not True
+        or writes.get("requestedInterWriteDelayMs") != 1
+        or writes.get("frameCount") != 2
+        or len(frame_bytes) != 2
+        or len(sizes_by_frame) != 2
+        or writes.get("writeCount") != sum(map(len, sizes_by_frame))
+        or writes.get("bytesSent") != sum(frame_bytes)
+        or any(sum(sizes) != frame_size for sizes, frame_size in zip(sizes_by_frame, frame_bytes))
+        or any(not sizes for sizes in sizes_by_frame)
+        or writes.get("wireSegmentBoundariesObserved") is not False
+    ):
+        return False
+    if profile == "one-byte":
+        return all(
+            len(sizes) == frame_size and all(size == 1 for size in sizes)
+            for sizes, frame_size in zip(sizes_by_frame, frame_bytes)
+        )
+    return all(len(sizes) > 1 and len(set(sizes)) > 1 for sizes in sizes_by_frame)
+
+
+def fragmentation_cycle_passed(probe_cycle):
+    probes = probe_cycle.get("fragmentationProbes", [])
+    return (
+        {probe.get("profile") for probe in probes} == {"one-byte", "uneven"}
+        and len(probes) == 2
+        and all(fragmentation_probe_passed(probe) for probe in probes)
+    )
+
+
+def probe_passed(probe_cycle):
+    status = probe_cycle.get("status", {})
+    login = probe_cycle.get("login", {})
+    return (
+        status.get("version", {}).get("name") == "1.20.1"
+        and status.get("version", {}).get("protocol") == 763
+        and login_passed(login)
+        and fragmentation_cycle_passed(probe_cycle)
+    )
+
+
 def compare_protocol_probes(java_cycles, rust_cycles):
     java_pass = len(java_cycles) == RUN_COUNT and all(probe_passed(cycle) for cycle in java_cycles)
     rust_pass = len(rust_cycles) == RUN_COUNT and all(probe_passed(cycle) for cycle in rust_cycles)
+    java_fragmentation_pass = len(java_cycles) == RUN_COUNT and all(
+        fragmentation_cycle_passed(cycle) for cycle in java_cycles
+    )
+    rust_fragmentation_pass = len(rust_cycles) == RUN_COUNT and all(
+        fragmentation_cycle_passed(cycle) for cycle in rust_cycles
+    )
     java_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in java_cycles}
     rust_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in rust_cycles}
     same_protocol = java_protocols == {763} and rust_protocols == {763}
     return {
         "javaProbeStatus": "PASS_JAVA" if java_pass else "UNPROVEN",
         "rustProbeStatus": "PASS_NATIVE" if rust_pass else "UNPROVEN",
+        "fragmentationProfiles": ["one-byte", "uneven"],
+        "javaFragmentationProbeStatus": "PASS_JAVA" if java_fragmentation_pass else "UNPROVEN",
+        "rustFragmentationProbeStatus": "PASS_NATIVE" if rust_fragmentation_pass else "UNPROVEN",
         "sharedOperations": [
             "status request",
             "coalesced handshake plus login start",
+            "one-byte and uneven application writes for separate handshake/login frames on fresh connections",
             "Protocol 763 Login Success and Game Join",
             "Client Information with view distance 2",
             "server-authoritative position acknowledgement",
@@ -821,6 +911,10 @@ def compare_protocol_probes(java_cycles, rust_cycles):
             "Keep Alive response",
             "disconnect and reconnect across three server cycles",
         ],
+        "fragmentationEvidenceBoundary": (
+            "Records client sendall call sizes with TCP_NODELAY and a requested 1 ms inter-write delay; TCP stream segmentation "
+            "and server recv boundaries are not directly observed."
+        ),
         "sameProtocolVersion": same_protocol,
         "seed": WORLD_SEED,
         "seedParity": "same configured seed; Rust source is fixed to Seed(0)",
@@ -964,18 +1058,8 @@ def run_m2_matrix(
                 for path in sorted(artifacts.iterdir())
                 if path.is_file()
             ],
-            "java17Version": subprocess.run(
-                [str(jdk17_home / "bin" / "java"), "-version"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stderr.strip().splitlines()[0],
-            "gradleHostJavaVersion": subprocess.run(
-                [str(gradle_jdk_home / "bin" / "java"), "-version"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stderr.strip().splitlines()[0],
+            "java17Version": java_runtime_version(jdk17_home / "bin" / "java"),
+            "gradleHostJavaVersion": java_runtime_version(gradle_jdk_home / "bin" / "java"),
         },
         "environment": {
             "TMPDIR": str(temp_directory),
@@ -997,7 +1081,8 @@ def run_m2_matrix(
         "m2MatrixRunCompleted": True,
         "runDirectoryRetentionLimit": MAX_M2_RUN_DIRECTORIES,
         "limitations": [
-            "This probe covers status/login/compression/keepalive/initial chunk streaming only.",
+            "This probe covers status/login/compression/keepalive/initial chunk streaming and explicit client-side fragmentation write profiles.",
+            "Fragmentation evidence records client sendall calls, TCP_NODELAY, and a requested 1 ms inter-write delay; it does not observe wire segment or server recv boundaries.",
             "The Java baseline is a real Fabric server; the Rust candidate is the standalone Valence path.",
             "The candidate does not persist a Minecraft world or playerdata.",
             "Matching raw packet hashes is diagnostic only; this runner does not claim world-generation parity.",

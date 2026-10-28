@@ -14,6 +14,11 @@ SPEC = importlib.util.spec_from_file_location("m2_real_client_smoke", SCRIPT)
 client = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(client)
 
+M1_SCRIPT = Path(__file__).with_name("m1-official-client-smoke.py")
+M1_SPEC = importlib.util.spec_from_file_location("m1_official_client_smoke", M1_SCRIPT)
+m1_client = importlib.util.module_from_spec(M1_SPEC)
+M1_SPEC.loader.exec_module(m1_client)
+
 
 class RealClientIsolationTest(unittest.TestCase):
     def test_displayfd_parser_accepts_one_bounded_numeric_line(self):
@@ -70,6 +75,39 @@ class RealClientIsolationTest(unittest.TestCase):
         finally:
             if client.process_group_members(process_group_id):
                 client.stop_launcher_process_group(process, timeout=1)
+
+
+class PrismInstanceSettingsTest(unittest.TestCase):
+    def test_only_general_java_path_selects_the_runtime(self):
+        settings = m1_client.parse_instance_general_settings(
+            """
+            [General]
+            OverrideJavaLocation=true
+            JavaPath=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17/bin/java
+            JavaVersion=17.0.15
+
+            [UI]
+            JavaPath=/run/media/nico/d/obsolete/jdk-17/bin/java
+            """
+        )
+
+        self.assertEqual("true", settings["OverrideJavaLocation"])
+        self.assertEqual(
+            "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17/bin/java",
+            settings["JavaPath"],
+        )
+
+    def test_duplicate_general_section_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "multiple \\[General\\] sections"):
+            m1_client.parse_instance_general_settings(
+                "[General]\nJavaPath=/one\n[UI]\n[General]\nJavaPath=/two\n"
+            )
+
+    def test_duplicate_general_key_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "repeats 'JavaPath'"):
+            m1_client.parse_instance_general_settings(
+                "[General]\nJavaPath=/one\nJavaPath=/two\n"
+            )
 
 
 if __name__ == "__main__":
