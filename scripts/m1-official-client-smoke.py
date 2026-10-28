@@ -198,6 +198,20 @@ def active_prism_minecraft_profile(prism_root):
     return active_prism_minecraft_profile_identity(prism_root)[0]
 
 
+def java_session_player_uuid(player_name, profile_uuid, *, online_mode):
+    if online_mode:
+        return uuid.UUID(profile_uuid)
+    return smoke.offline_player_uuid(player_name)
+
+
+def java_online_login_marker(player_name, profile_uuid):
+    return f"UUID of player {player_name} is {uuid.UUID(profile_uuid)}"
+
+
+def sha256_uuid(player_uuid):
+    return hashlib.sha256(str(player_uuid).encode("ascii")).hexdigest()
+
+
 def stop_launcher_processes(processes):
     for process in processes:
         if process.poll() is None:
@@ -234,6 +248,11 @@ def main():
         default=None,
         help="optional assertion that the active licensed Prism profile has this name",
     )
+    parser.add_argument(
+        "--java-online-auth",
+        action="store_true",
+        help="require the licensed Prism client to authenticate directly to Java online-mode",
+    )
     parser.add_argument("--flatpak", default="flatpak", help="Flatpak command used to launch Prism")
     parser.add_argument("--screenshot-tool", default="", help="optional xwd executable used to save GUI evidence")
     args = parser.parse_args()
@@ -258,7 +277,7 @@ def main():
     if temp_directory == Path("/tmp") or Path("/tmp") in temp_directory.parents:
         raise RuntimeError("test temporary files must stay on persistent storage, not /tmp")
     prism_root = args.prism_root.resolve(strict=True)
-    prism_player_name = active_prism_minecraft_profile(prism_root)
+    prism_player_name, prism_profile_uuid = active_prism_minecraft_profile_identity(prism_root)
     if args.prism_player_name is not None and args.prism_player_name != prism_player_name:
         raise RuntimeError("requested Prism player name does not match the active licensed profile")
     prism_instance = prism_root / "instances" / args.prism_instance
@@ -325,13 +344,17 @@ def main():
             "level-name": world_name,
             "server-ip": "127.0.0.1",
             "server-port": str(port),
-            "online-mode": "false",
+            "online-mode": str(args.java_online_auth).lower(),
             "enforce-secure-profile": "false",
             "spawn-protection": "0",
             "motd": "RS-Fabric M1 official GUI client smoke",
         },
     )
-    player_uuid = smoke.offline_player_uuid(prism_player_name)
+    player_uuid = java_session_player_uuid(
+        prism_player_name,
+        prism_profile_uuid,
+        online_mode=args.java_online_auth,
+    )
     (game_directory / "ops.json").write_text(
         json.dumps(
             [
@@ -347,6 +370,10 @@ def main():
         + "\n",
         encoding="utf-8",
     )
+    expected_online_mode = f"online-mode={str(args.java_online_auth).lower()}"
+    configured_properties = (game_directory / "server.properties").read_text(encoding="utf-8").splitlines()
+    if expected_online_mode not in configured_properties:
+        raise RuntimeError("the disposable Java server fixture does not match the requested authentication mode")
 
     server_environment = os.environ.copy()
     server_environment["RS_FABRIC_RUNTIME_ARTIFACTS_DIR"] = str(artifacts)
@@ -417,6 +444,12 @@ def main():
             launcher_processes.append(launcher)
             window, title = wait_for_minecraft_window(display, timeout=300)
             wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
+            if args.java_online_auth:
+                wait_for_server_line(
+                    server,
+                    java_online_login_marker(prism_player_name, prism_profile_uuid),
+                    timeout=60,
+                )
             time.sleep(5)
             joined_screenshot = capture_gui_screenshot(
                 display,
@@ -479,14 +512,15 @@ def main():
                     "cycle": cycle,
                     "minecraft": status["version"]["name"],
                     "protocol": status["version"]["protocol"],
-                    "clientWindowTitle": title,
+                    "clientWindowObserved": bool(title),
                     "clientLoginObserved": True,
+                    "directJavaOnlineLoginVerified": args.java_online_auth,
                     "clientChatInputObserved": chat_marker,
                     "clientCommands": client_commands,
                     "persistedBlockObservedAfterRestart": restart_observation,
                     "clientWorldOperationObserved": True,
                     "sameWorldBlockVerified": BLOCK_ID,
-                    "playerUuid": str(player_uuid),
+                    "playerUuidSha256": sha256_uuid(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
                     "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
@@ -503,6 +537,9 @@ def main():
             raise RuntimeError("RS-Fabric changed the explicitly accepted eula.txt")
         report = {
             "mode": "FULL_JAVA",
+            "javaAuthentication": "mojang_online" if args.java_online_auth else "offline",
+            "directJavaOnlineLoginVerified": args.java_online_auth,
+            "prismProfileUuidSha256": sha256_uuid(uuid.UUID(prism_profile_uuid)),
             "minecraft": "1.20.1",
             "protocol": 763,
             "fabricLoader": "0.19.5",
