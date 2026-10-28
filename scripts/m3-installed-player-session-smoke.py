@@ -879,6 +879,45 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def artifact_fingerprint(path):
+    artifact = Path(path)
+    if artifact.is_symlink() or not artifact.is_file():
+        raise RuntimeError(f"runtime artifact must be a regular file: {artifact}")
+    return {
+        "path": str(artifact.resolve(strict=True)),
+        "bytes": artifact.stat().st_size,
+        "sha256": sha256(artifact),
+    }
+
+
+def retain_online_client_log(client_report, report_path, evidence_directory, name):
+    source_value = client_report.get("clientLogPath")
+    expected_sha256 = client_report.get("clientLogSha256")
+    if not isinstance(source_value, str) or not source_value:
+        raise RuntimeError("online client report lacks its source Minecraft log path")
+    if not isinstance(expected_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None:
+        raise RuntimeError("online client report lacks a valid Minecraft log SHA-256")
+    source = Path(source_value).resolve(strict=True)
+    if not source.is_file() or sha256(source) != expected_sha256:
+        raise RuntimeError("online client source Minecraft log does not match its reported SHA-256")
+    retained = Path(evidence_directory) / name
+    if retained.is_symlink():
+        raise RuntimeError(f"retained online client log must not be a symlink: {retained}")
+    shutil.copy2(source, retained)
+    retained_sha256 = sha256(retained)
+    if retained_sha256 != expected_sha256:
+        raise RuntimeError("retained online client log does not match the client-reported SHA-256")
+    client_report["clientLogSourcePath"] = str(source)
+    client_report["clientLogPath"] = str(retained)
+    report_path = Path(report_path)
+    report_path.write_text(json.dumps(client_report, indent=2) + "\n", encoding="utf-8")
+    return {
+        "path": retained.name,
+        "bytes": retained.stat().st_size,
+        "sha256": retained_sha256,
+    }
+
+
 def read_recent(path, limit=256 * 1024):
     try:
         with path.open("rb") as source:
@@ -2347,6 +2386,13 @@ def main():
     for artifact in (Path(runtime), frontend_jar, bridge_jar, observer_jar, native_agent):
         if not artifact.is_file():
             raise RuntimeError(f"required runtime artifact is missing: {artifact}")
+    runtime_artifacts = {
+        "rustRuntime": artifact_fingerprint(runtime),
+        "frontendJar": artifact_fingerprint(frontend_jar),
+        "bridgeJar": artifact_fingerprint(bridge_jar),
+        "observerAgentJar": artifact_fingerprint(observer_jar),
+        "worldAuthorityNativeAgent": artifact_fingerprint(native_agent),
+    }
     inventory_probe_mod = FRONTEND / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
     if inventory_probe_profile and not inventory_probe_mod.is_file():
         raise RuntimeError(f"required independent M3 inventory probe Mod is missing: {inventory_probe_mod}")
@@ -2456,6 +2502,12 @@ def main():
                     ),
                     durable_player_action=durable_online_action_profile,
                 )
+            retained_client_log = retain_online_client_log(
+                client_report,
+                client_report_path,
+                evidence,
+                "online-real-client-minecraft.log",
+            )
             status = process.wait(timeout=300)
             if not terminate_profile_runtime_group(process):
                 raise TimeoutError(
@@ -2542,6 +2594,12 @@ def main():
                         process,
                         perform_player_action=False,
                     )
+                retained_reload_client_log = retain_online_client_log(
+                    reload_client_report,
+                    reload_client_report_path,
+                    evidence,
+                    "online-reload-real-client-minecraft.log",
+                )
                 reload_status = process.wait(timeout=300)
                 if not terminate_profile_runtime_group(process):
                     raise TimeoutError(
@@ -2581,6 +2639,7 @@ def main():
                         "bytes": reload_client_report_path.stat().st_size,
                         "sha256": sha256(reload_client_report_path),
                     },
+                    "reloadRealClientLog": retained_reload_client_log,
                 }
                 process = None
 
@@ -2682,12 +2741,14 @@ def main():
                         "bytes": client_report_path.stat().st_size,
                         "sha256": sha256(client_report_path),
                     },
+                "realClientLog": retained_client_log,
                     **same_world_reload_logs,
                 },
                 "buildLogs": None if args.skip_build else {
                     "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                     "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 },
+                "runtimeArtifacts": runtime_artifacts,
                 "scope": scope,
             }
             report_path = evidence / "result.json"

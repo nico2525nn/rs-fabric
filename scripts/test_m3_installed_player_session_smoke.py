@@ -3,7 +3,9 @@
 
 import importlib.util
 import hashlib
+import json
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 
@@ -267,6 +269,44 @@ def online_saved_air_reload_evidence(
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_runtime_artifact_fingerprint_records_exact_regular_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            artifact = Path(temporary_directory) / "runtime.bin"
+            artifact.write_bytes(b"pinned runtime artifact")
+
+            fingerprint = smoke.artifact_fingerprint(artifact)
+
+            self.assertEqual(str(artifact.resolve()), fingerprint["path"])
+            self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
+            self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
+
+    def test_online_client_log_is_retained_before_mutable_prism_log_rotates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_log = root / "latest.log"
+            report_path = root / "client-report.json"
+            evidence = root / "evidence"
+            evidence.mkdir()
+            original_log = b"action client log before Prism rotates latest.log\n"
+            source_log.write_bytes(original_log)
+            report = {
+                "clientLogPath": str(source_log),
+                "clientLogSha256": hashlib.sha256(original_log).hexdigest(),
+            }
+
+            retained = smoke.retain_online_client_log(
+                report, report_path, evidence, "action-client.log"
+            )
+            source_log.write_bytes(b"reload client replaced latest.log\n")
+
+            retained_path = evidence / "action-client.log"
+            self.assertEqual(hashlib.sha256(original_log).hexdigest(), retained["sha256"])
+            self.assertEqual(original_log, retained_path.read_bytes())
+            self.assertEqual(str(retained_path), report["clientLogPath"])
+            self.assertEqual(str(source_log), report["clientLogSourcePath"])
+            persisted_report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(str(retained_path), persisted_report["clientLogPath"])
+
     def test_online_fabric_callback_reload_selects_online_durable_action_profile(self):
         args = SimpleNamespace(
             online_auth_real_client=False,
