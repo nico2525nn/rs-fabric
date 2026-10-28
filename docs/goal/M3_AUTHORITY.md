@@ -65,7 +65,7 @@ The exact-source local run `3562ee7726df1d94dbec3b7e0d5a129b874a80b9` exercised 
 
 The fixture is opt-in, runs a deterministic Protocol 763 client against a Java listener with `online-mode=false`, and keeps Java as the physical writer. The abrupt-halt probes exercise process recovery after the indicated file-force boundary; they are not physical power-loss tests. This narrows four callback recovery cases only. It does not establish Java online-mode behavior, arbitrary Mod/Create side-effect handling, Rust physical world writes, normal Hybrid selection, or complete B-M3/M3 acceptance.
 
-## Rust-authenticated online profile and Java listener mode binding — 2026-10-28 (private Draft PR #245)
+## Rust-authenticated online profile and Java listener mode binding — 2026-10-28 (merged private PR #245)
 
 The isolated online M3 profile now derives the expected Java `online-mode` value from the same Rust profile that configures Valence Online. Rust hashes and snapshots the exact `server.properties` bytes; the Java pre-bind bridge checks that immutable snapshot, the live `ServerProperties` value, loopback endpoint, and disabled RCON/query listeners before the Rust transport becomes ready. The resulting bridge JAR is pinned by SHA-256 `02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a` in the M3 pre-bind gate.
 
@@ -74,6 +74,8 @@ On exact source `7b9af1c24a4c78d3f5b4fef07f18b7d581cec9b5`, licensed Prism run `
 The online action and reload screenshots were manually inspected and show first-person world rendering with the target Gold under the crosshair. The smoke report keeps `automatedLoginWorldLoadVerdict=UNVERIFIED_BY_AUTOMATION`; the separate hash-pinned visual review is recorded in [`structured evidence`](evidence/m3-online-java-online-mode-binding-2026-10-28.json). The client authenticates through Valence Online. This does not exercise direct Java `ServerLoginNetworkHandler`/Mojang session authentication. It verifies one loopback listener/profile binding and one bounded durable callback, not general Mod behavior or M3 Exit. Java remains the physical Minecraft writer; ordinary Hybrid/Rust Only remain disabled.
 
 See the [exact-source verification entry](VERIFICATION.md#m3-online-java-online-mode-binding-and-same-world-action-reload-2026-10-28) for commands, tests, and artifact hashes.
+
+Private PR #245 merged at `2026-10-28T21:59:59Z` as `669421eff5b55ccbc94f3a0c93ddaa6e8bf131cd`; its merge tree equals the final independently reviewed head tree. Post-merge Rust, Gradle/JUnit, Python, and offline action/reload checks passed on that exact tree. Full identities and cleanup are in the [merge verification entry](VERIFICATION.md#pr-245-final-review-merge-post-merge-verification-and-cleanup--2026-10-28) and [structured post-merge evidence](evidence/m3-online-java-postmerge-2026-10-28.json). This bounded slice does not close B-M3 or M3 Exit.
 
 ## Failure and ownership transfer
 
