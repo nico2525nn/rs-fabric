@@ -78,14 +78,14 @@
       "ALSOFT_DRIVERS": "null",
       "SDL_AUDIODRIVER": "dummy"
     },
-    "desktopActiveWindowComparison": "Host Xwayland :0 active-window ID was read before/after and remained 4194307; GNOME Shell GetWindows was AccessDenied",
+    "desktopActiveWindowComparison": "The reproducible Prism GUI harness ran only on private Xvfb :2 and sampled host Xwayland :0, where the active-window ID was 4194307 before and after. That separate X server cannot establish native Wayland focus behavior. A later host Wayland launch used a temporary GNOME strict policy; Mutter GetWindows returned AccessDenied, so host focus remains unverified.",
     "flatpakDeniedSockets": [
       "x11",
       "fallback-x11",
       "wayland",
       "pulseaudio"
     ],
-    "focusStatus": "Passed for one short real Prism launcher GUI run: its window appeared on private Xvfb and the host Xwayland active-window ID was unchanged before and after; GNOME native-window enumeration was denied, and Minecraft was not launched",
+    "focusStatus": "UNVERIFIED on the host desktop. The private-Xvfb Prism GUI probe passed its isolation checks, but that is not proof that a native Wayland window cannot take focus. A host Wayland Prism launch was started without desktop activation tokens while GNOME focus-new-windows was temporarily strict; the original smart policy was restored. Mutter native window enumeration returned AccessDenied, so no focus-pass claim is made.",
     "hostFlatpakEnvironment": "Flatpak host launch uses a fresh dbus-run-session bus, verified distinct from the logged-in GNOME bus; host display/Wayland/activation routes are absent; the Flatpak sandbox and Prism child receive no session bus",
     "noGuiFlatpakProbe": {
       "exitCodes": [
@@ -93,25 +93,24 @@
       ],
       "guiProcessStarted": false,
       "loggedInDesktopBusReused": false,
+      "syntheticDbusStarterVariablesInjected": false,
+      "privateBusDistinct": true,
       "log": {
         "bytes": 3115,
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-dbus-flatpak-no-gui-probe.log",
-        "sha256": "3858388207acd091fc901aea017ca6bebdb383da1cc62b4bb94ed1eafc5a43dd"
+        "sha256": "a438be6e55af4dbfc8d7dec5897c7b15bae8d54d4a42d4e6cb94b6f232e429d5"
       },
-      "syntheticDbusStarterVariablesInjected": false,
       "reproducibility": {
-        "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
-        "helperFunctions": [
-          "private_flatpak_launcher_environment",
-          "private_display_flatpak_arguments",
-          "private_dbus_session_command"
-        ],
+        "sourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+        "harnessSource": "scripts/prism-isolated-focus-probe.py",
+        "harnessSourceSha256": "aeb0d55a7438c5570ba5e8d37bafe2a89a45cb622a2fd04836897f85cd9de595",
+        "guardCode": "import os,sys; expected=os.environ.pop('EXPECTED_HOST_DBUS',''); address=os.environ.get('DBUS_SESSION_BUS_ADDRESS',''); distinct=bool(expected) and bool(address) and address != expected; print('PRIVATE_DBUS_DISTINCT_FROM_DESKTOP='+str(int(distinct)),flush=True); sys.exit(3) if not distinct else os.execvpe(sys.argv[1],sys.argv[1:],os.environ)",
         "wrapperArgv": [
           "dbus-run-session",
           "--",
           "python3",
           "-c",
-          "import os,sys; expected=os.environ.pop('EXPECTED_HOST_DBUS',None); address=os.environ.get('DBUS_SESSION_BUS_ADDRESS'); distinct=bool(address) and address != expected; print('PRIVATE_DBUS_DISTINCT_FROM_DESKTOP='+str(int(distinct))); sys.stdout.flush(); os.execvpe(sys.argv[1],sys.argv[1:],os.environ)",
+          "import os,sys; expected=os.environ.pop('EXPECTED_HOST_DBUS',''); address=os.environ.get('DBUS_SESSION_BUS_ADDRESS',''); distinct=bool(expected) and bool(address) and address != expected; print('PRIVATE_DBUS_DISTINCT_FROM_DESKTOP='+str(int(distinct)),flush=True); sys.exit(3) if not distinct else os.execvpe(sys.argv[1],sys.argv[1:],os.environ)",
           "flatpak",
           "run",
           "--nosocket=x11",
@@ -162,10 +161,9 @@
           "ALSOFT_DRIVERS=null",
           "/usr/bin/env"
         ],
-        "hostBusComparisonSource": "DBUS_SESSION_BUS_ADDRESS read in memory from /proc/<gnome-shell-pid>/environ; the actual address and EXPECTED_HOST_DBUS value were not logged or committed",
-        "expectedHostBusEnvironment": "EXPECTED_HOST_DBUS=<in-memory GNOME session bus address>",
-        "hostEnvironment": "private_flatpak_launcher_environment(os.environ, TMPDIR)",
-        "sandboxResult": "DISPLAY=127.0.0.1:599; persistent TMPDIR; SDL dummy/OpenAL null; no Xauthority, Wayland, D-Bus session/starter, desktop startup, or activation token"
+        "hostBusValue": "loaded in memory from /proc/<gnome-shell-pid>/environ; omitted from report and environment logs",
+        "hostEnvironment": "private_flatpak_launcher_environment(os.environ, persistent TMPDIR) plus EXPECTED_HOST_DBUS set in memory",
+        "sandboxResult": "loopback DISPLAY=127.0.0.1:599; persistent TMPDIR; SDL dummy/OpenAL null; no display/session/activation variables"
       }
     },
     "privateTmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp",
@@ -176,8 +174,9 @@
         "--"
       ],
       "distinctFromLoggedInGnomeBus": true,
+      "bothAddressesRequired": true,
       "sandboxSessionBusPresent": false,
-      "verifiedBy": "env-only Flatpak child; D-Bus addresses were compared without recording their values"
+      "verifiedBy": "scripts/prism-isolated-focus-probe.py PRIVATE_BUS_GUARD and env-only Flatpak child; raw addresses were not retained"
     }
   },
   "githubActions": "not used",
@@ -206,13 +205,14 @@
     "python": {
       "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py'",
       "failed": 0,
+      "passed": 390,
+      "focusedM1M2Passed": 37,
+      "focusProbeUnitPassed": 3,
       "log": {
-        "bytes": 2871,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-dbus-full-python-tests.log",
-        "sha256": "24db7ab8a3592ac1fd01b56e95471beb2c05a54631effefc9810c8cabd859518"
-      },
-      "passed": 387,
-      "focusedM1M2Passed": 37
+        "bytes": 2874,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-focus-probe-full-python-tests.log",
+        "sha256": "7dffb27686906a1dd9f04cd267f5d2af4266329ba23f59c16d416304aa87d051"
+      }
     },
     "rust": {
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
@@ -236,9 +236,9 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged; the isolated Prism launcher focus check passed at the host Xwayland level, but full Minecraft integration and the c946 save-delay root cause remain open.",
-  "productSourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
-  "productSourceTree": "5aeedc092f8dd52b58f008af369803a88c75c779",
+  "mergeStatus": "Keep PR Draft and unmerged; host focus behavior remains unverified, Minecraft integration is not proven, and the c946 save-delay root cause remains open.",
+  "productSourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+  "productSourceTree": "104e3622a2ef73b69eb8705128e0c0b2bd97ae2e",
   "pullRequest": 257,
   "realClientRetry": {
     "accountRefreshLog": "Prism logged Microsoft account refresh start but did not launch Minecraft before the 180-second window timeout; root cause unknown.",
@@ -259,7 +259,7 @@
     },
     "flatpakDisplay": "127.0.0.1:27931",
     "flatpakX11SocketAccess": "denied; loopback TCP proxy to private Xvfb",
-    "focusConclusion": "The 60ba8c attempt predates the private host D-Bus wrapper and failed before Minecraft appeared. A separate Prism launcher GUI-only run after 17913a36 displayed one Prism window on private Xvfb and left the host Xwayland active-window ID unchanged; GNOME native-window enumeration was denied, and the Minecraft launch path remains untested after this change.",
+    "focusConclusion": "The 60ba8c attempt predates the private host D-Bus wrapper and failed before Minecraft appeared. The reproducible Prism launcher-only harness on source 479e2802 passed its private-bus guard and found the Prism window on Xvfb while host Xwayland active-window ID remained unchanged; no Minecraft instance was launched.",
     "launcherLog": {
       "bytes": 10326,
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/7957a45d7c0e472aa5c11bd62a411bac/m2-real-client-flatpak-972025674e1c.log",
@@ -291,31 +291,26 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-29T23:02:44Z",
+  "recordedAtUtc": "2026-10-29T23:22:05Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
     "scope": "The shared prism_launch_command now always returns a dbus-run-session-wrapped Flatpak command; M1/M2 and the M3 real-client harness use this shared builder.",
-    "rootCauseStatus": "The host session bus was a remaining activation route and is now separated; one actual Prism launcher window appeared only on private Xvfb and the host Xwayland active-window ID was unchanged. The user-reported cause is not otherwise independently attributed, and Mutter native-window enumeration was denied.",
+    "rootCauseStatus": "The host session bus is isolated from GNOME by a dbus-run-session guard that fails closed unless both non-empty addresses differ. A reproducible Prism launcher GUI appeared on private Xvfb and left the host Xwayland active-window ID unchanged, but that is only display-routing evidence. A host Wayland launch was later started with activation tokens removed and GNOME strict during startup; native window enumeration was AccessDenied, so focus isolation remains unverified.",
     "guiRerunAfterChange": true,
-    "guiRerunScope": "Prism launcher GUI only; no Minecraft instance launched"
+    "guiRerunScope": "Reproducible Prism launcher GUI only; Minecraft not launched",
+    "harnessCommit": "479e280251b7aa59291c72585ed23d336f70462d"
   },
   "actualPrismGuiProbe": {
-    "runId": "focus-8c54444f5d19",
-    "productSourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
-    "scope": "Prism launcher GUI only; no Minecraft instance launched",
+    "runId": "prism-focus-687e7f18210c",
+    "productSourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+    "scope": "Prism launcher UI only, running on a private Xvfb display; Minecraft is not launched. This does not prove native Wayland focus behavior.",
     "prismWindowFound": true,
-    "visibleWindowCount": 1,
+    "visibleWindowCount": 2,
     "privateDisplay": ":2",
-    "flatpakDisplay": "127.0.0.1:38301",
-    "privateHostDbus": "dbus-run-session --; distinct from logged-in GNOME bus",
-    "hostFlatpakDisplayForwarded": false,
-    "flatpakDeniedSockets": [
-      "x11",
-      "fallback-x11",
-      "wayland",
-      "pulseaudio"
-    ],
+    "flatpakDisplay": "127.0.0.1:34475",
+    "privateBusDistinct": true,
+    "hostDisplayForwarded": false,
     "audio": {
       "SDL_AUDIODRIVER": "dummy",
       "ALSOFT_DRIVERS": "null"
@@ -324,42 +319,30 @@
       "display": ":0",
       "activeWindowBefore": "4194307",
       "activeWindowAfter": "4194307",
-      "unchanged": true
+      "unchanged": true,
+      "comparisonScope": "Xwayland active-window property only; not GNOME native Wayland active-window state."
     },
-    "nativeGnomeWindowQuery": "AccessDenied from org.gnome.Shell.Introspect.GetWindows",
+    "nativeGnomeWindowEnumeration": "not exposed by this harness; a separate GetWindows call returned AccessDenied",
     "cleanup": {
       "errors": [],
       "remainingLauncherProcessGroupMembers": []
     },
-    "report": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/focus-8c54444f5d19/focus-probe.json",
-      "bytes": 1037,
-      "sha256": "57ad6b45b1344eaab668e796affbc5dc98350c10f56dea58c4af45d793c1bb5c"
-    },
-    "launcherLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/focus-8c54444f5d19/prism-private-dbus-launch.log",
-      "bytes": 9964,
-      "sha256": "04198181d9ab514cd88db8380f280ceab64c81252dae3b535f77d1facdb6783d"
-    },
     "harness": {
-      "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
-      "helperFunctions": [
-        "start_private_xvfb",
-        "start_private_x11_tcp_proxy",
-        "prepare_prism_ipc_isolated_data_root",
-        "private_flatpak_launcher_environment",
-        "private_display_flatpak_arguments",
-        "stop_launcher_process_group",
-        "remove_prism_ipc_isolated_data_root"
-      ],
-      "wrapperArgv": [
+      "sourcePath": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/scripts/prism-isolated-focus-probe.py",
+      "sourceSha256": "aeb0d55a7438c5570ba5e8d37bafe2a89a45cb622a2fd04836897f85cd9de595",
+      "sourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+      "invocation": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B scripts/prism-isolated-focus-probe.py --temp-directory /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp --output-directory /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence --timeout-seconds 25 --observe-seconds 2",
+      "argv": [
         "dbus-run-session",
         "--",
+        "python3",
+        "-c",
+        "import os,sys; expected=os.environ.pop('EXPECTED_HOST_DBUS',''); address=os.environ.get('DBUS_SESSION_BUS_ADDRESS',''); distinct=bool(expected) and bool(address) and address != expected; print('PRIVATE_DBUS_DISTINCT_FROM_DESKTOP='+str(int(distinct)),flush=True); sys.exit(3) if not distinct else os.execvpe(sys.argv[1],sys.argv[1:],os.environ)",
         "flatpak",
         "run",
         "--filesystem=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma",
         "--filesystem=/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
-        "--filesystem=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/focus-8c54444f5d19/prism-data",
+        "--filesystem=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/prism-focus-687e7f18210c/prism-data",
         "--filesystem=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp",
         "--nosocket=x11",
         "--nosocket=fallback-x11",
@@ -403,16 +386,68 @@
         "DESKTOP_STARTUP_ID",
         "-u",
         "XDG_ACTIVATION_TOKEN",
-        "DISPLAY=127.0.0.1:38301",
+        "DISPLAY=127.0.0.1:34475",
         "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp",
         "SDL_AUDIODRIVER=dummy",
         "ALSOFT_DRIVERS=null",
         "prismlauncher",
         "--dir",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/focus-8c54444f5d19/prism-data"
+        "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/prism-focus-687e7f18210c/prism-data"
       ],
-      "hostEnvironment": "private_flatpak_launcher_environment(os.environ, persistent TMPDIR); DBUS_SESSION_BUS_ADDRESS was supplied only by dbus-run-session and differed from GNOME",
-      "windowDetection": "xdotool search --onlyvisible --name .* on the private Xvfb; title values were not written to evidence"
-    }
+      "reportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/prism-focus-687e7f18210c/focus-probe.json"
+    },
+    "report": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/prism-focus-687e7f18210c/focus-probe.json",
+      "bytes": 3427,
+      "sha256": "31ed8a04a194af2e6ac9fbc83f1e840bd7ea1575da99e75d8c44469e03fa0404"
+    },
+    "launcherLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/prism-focus-687e7f18210c/prism-launcher.log",
+      "bytes": 10085,
+      "sha256": "1a9bd8328d5ed67964c02ff2a7f031a5698d3e411d89f16138eab0f628919960"
+    },
+    "hostFocusVerdict": "UNVERIFIED: private Xvfb is separate from the host compositor; Mutter window enumeration was denied.",
+    "hostDisplayConnected": false
+  },
+  "hostWaylandLaunchAttempt": {
+    "runAtUtc": "2026-10-29T23:19:37.456174Z",
+    "productSourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+    "scope": "Prism launcher only; no Minecraft instance was launched.",
+    "runningAfterLaunch": true,
+    "privatePrismIpcRoot": "/home/nico/dev/rs-fabric-cache/prism-background-start-2026-10-30/prism-data",
+    "userAccountsCopiedNotLinked": true,
+    "privateDbusSession": true,
+    "activationTokensRemoved": true,
+    "waylandOnly": true,
+    "x11AndFallbackX11Denied": true,
+    "audioSocketDenied": true,
+    "audioDrivers": {
+      "SDL_AUDIODRIVER": "dummy",
+      "ALSOFT_DRIVERS": "null"
+    },
+    "focusPolicyBefore": "'smart'",
+    "focusPolicyDuringStartup": "strict for initial window startup and five seconds after Flatpak listed Prism",
+    "focusPolicyAfter": "'smart'",
+    "nativeWindowEnumeration": {
+      "method": "org.gnome.Shell.Introspect.GetWindows",
+      "result": "AccessDenied: GetWindows is not allowed",
+      "focusVerdict": "UNVERIFIED"
+    },
+    "launcherLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/prism-background-start-2026-10-30/prism-host-wayland-isolated.log",
+      "bytes": 23912,
+      "sha256": "62c9eec759feb28f30d20a7500805f5bb60da0cb9e0452b6b3b97cf8c942b903"
+    },
+    "auditLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-host-wayland-focus-guard-2026-10-30.log",
+      "bytes": 4149,
+      "sha256": "6a18fcac29fccdfe9efe82e7106f7b12f630e5c6e46b7ef450524c385d5208be"
+    },
+    "launchReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/prism-background-start-2026-10-30/host-wayland-isolated-launch.json",
+      "bytes": 2054,
+      "sha256": "f4c1006d3fcd7a0679feda1603bb2854509f2f338740e134cbfcee5b132a0ff8"
+    },
+    "reproductionCommand": "see privatePrismIpcRoot launch report for exact argv; application started through dbus-run-session -- flatpak run with the Wayland socket, without startup tokens, with X11/PulseAudio denied and GNOME strict during startup."
   }
 }
