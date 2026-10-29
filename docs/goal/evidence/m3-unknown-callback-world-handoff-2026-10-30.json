@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-29T15:13:08Z",
+  "goal": {
+    "objective": "Complete RS-Fabric M0-M12 using PLAN.md as architecture source",
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open"
+  },
+  "source": {
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "branch": "goal/m3-unknown-callback-handoff",
+    "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+    "testedCodeHead": "3f7bc0b0386c2951e57af24bb086e5334e16e49d",
+    "testedCodeTree": "a4580da4b2ccda1c0641fe3352e1f5b4281a000b",
+    "productCommit": "97d3e526018098644b9e5a6844052cd65479d88a",
+    "probeCommit": "98021f4c811c60384a654ff2734919bbe2e155a0",
+    "candidateStatus": "local; exact PR head not yet pushed",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "localGates": {
+    "cargoTest": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass: 383 library, 45 binary, 1 integration, 1 doctest; 1 existing ignored",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-final.log",
+      "sha256": "41dc99c9ca6a9cca3a44abd04c8dfc912b8f9617d999002d3b3e38b6b8946b5d"
+    },
+    "cargoBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass",
+      "logSha256": "bc22255f7df4370bf9487bb3b34b2f5123d48856c0f79bc58c192ea5a68e6658",
+      "runtimeSha256": "bee75896714cb449bc9a3190af0f5bdf6a27b89196734e2a6bf373242e0224aa"
+    },
+    "gradle": {
+      "command": "./gradlew --offline clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "pass: 56 tasks; 437 JUnit tests in 58 reports, zero failures/errors/skips",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-test-build-forced-final.log",
+      "sha256": "3ffd37223edb4c73d380c8726d51fc5c015341731297fd1329b251c63358e9e4"
+    },
+    "pythonM2": {
+      "command": "python3 -B scripts/test_m2_real_client_smoke.py",
+      "result": "pass: 18 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final.log",
+      "sha256": "11eec9978f466716ae5ffa258c41093b12bb75c98a451fe558bc2a250bc58adb"
+    },
+    "pythonM3": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "pass: 71 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final.log",
+      "sha256": "ab1dd86e5934b657383842732315334edc175fede07348286eb2aef4b613ca5d"
+    },
+    "syntaxAndDiff": "py_compile and git diff --check passed"
+  },
+  "runtimeArtifacts": {
+    "runtime": "bee75896714cb449bc9a3190af0f5bdf6a27b89196734e2a6bf373242e0224aa",
+    "frontendJar": "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff",
+    "bridgeJar": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6",
+    "observerAgentJar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+    "worldAuthorityNativeAgent": "5b99b58acc40aadddcd9c4a5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "unknownCallbackProbeMod": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7"
+  },
+  "minecraftRuns": [
+    {
+      "runId": "a9ee2a1a4f3743c6b3b98bf088278774",
+      "capturedAtUtc": "2026-10-29T15:03:45.210293Z",
+      "mode": "unknown callback handoff success and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/a9ee2a1a4f3743c6b3b98bf088278774/result.json",
+      "resultJsonSha256": "ed55bd0b079f5a062d6eefea7adf90959fbad55753abb63ca24d05c3edc7f25f",
+      "actionRuntimeLogSha256": "03a977e9418226cfba40688aed2cc0f8e341e77d0340f7bd1accaa3c4e189633",
+      "reloadRuntimeLogSha256": "1ec1b0a7ae94c37129e0e530fb63615a18c9ddd5f07fa71ca78729744a8518bc",
+      "action": "licensed Glass-to-Air durable receipt, followed by unrecognized END_SERVER_TICK callback Glass-cell Java handoff and Gold setter",
+      "reload": "same world and same authenticated identity read Gold with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated"
+    },
+    {
+      "runId": "123459078fd742ffae6613aa7a87b23a",
+      "capturedAtUtc": "2026-10-29T15:06:47.545911Z",
+      "mode": "participant-readback handoff failure and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/123459078fd742ffae6613aa7a87b23a/result.json",
+      "resultJsonSha256": "841c83607d68ccc783fb14d47f1ae6f1af86654b529a28ced84cb7bc98ec8bdc",
+      "runtimeExitCodeAfterAction": 1,
+      "handoffFailureStage": "participant-readback",
+      "actionRuntimeLogSha256": "88214667c2b9a5c31df3039d9faaba558f244225b4237a1f1ea12f5803e21a9b",
+      "reloadRuntimeLogSha256": "bb50303bb696d922f3fe4f8dfc382f8bb559351eee194103bdd113abb69209ad",
+      "action": "durable receipt and gate release, then reject the unknown setter on failed Java ownership checkpoint; Air preserved and exact world quarantined",
+      "reload": "same world and same authenticated identity read Air with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated; 497 grants/ACKs"
+    }
+  ],
+  "prismIsolation": {
+    "removedLauncherFlag": "--show-window",
+    "hostWaylandVariablesForwarded": false,
+    "qtPlatform": "xcb",
+    "privateDisplay": ":2",
+    "audioEnvironment": {
+      "PULSE_SINK": "rs_fabric_silent",
+      "ALSOFT_DRIVERS": "null"
+    },
+    "observedHostX11PrismOrMinecraftWindows": false,
+    "observedPrismPhysicalAudioStream": false,
+    "taskProcessesAndNullSinksCleanedUp": true
+  },
+  "knownLimits": [
+    "The callback proof covers one deliberately unrecognized test callback, not arbitrary Fabric, Mixin, Create, addon, or Mod behavior.",
+    "The licensed client authenticates through Rust Valence Online on loopback; direct Java Mojang authentication is untested.",
+    "Automated world-load verdict and screenshot-based block verification remain unverified.",
+    "Earlier run c946 timed out before the unknown callback; the later same-artifact runs did not reproduce it, but its blocking stack and exact root cause remain unknown.",
+    "This work does not prove M3 Exit, hardware power-loss recovery, ordinary Hybrid or Rust Only, performance, soak, or M4-M12 acceptance."
+  ]
+}
