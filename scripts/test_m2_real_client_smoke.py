@@ -81,6 +81,9 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--no-a11y-bus",
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
+                "--unset-env=DISPLAY",
+                "--unset-env=XAUTHORITY",
+                "--unset-env=DBUS_SESSION_BUS_ADDRESS",
                 "--unset-env=DESKTOP_STARTUP_ID",
                 "--unset-env=XDG_ACTIVATION_TOKEN",
                 "--env=XDG_SESSION_TYPE=x11",
@@ -147,6 +150,7 @@ class RealClientIsolationTest(unittest.TestCase):
             25565,
             "TestPlayer",
             display="127.0.0.1:10",
+            temp_directory=Path("/persistent/tmp"),
         )
 
         self.assertIn("--launch", command)
@@ -156,6 +160,7 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertIn("--nosocket=fallback-x11", command)
         self.assertIn("--command=env", command)
         self.assertIn("DISPLAY=127.0.0.1:10", command)
+        self.assertIn("TMPDIR=/persistent/tmp", command)
         self.assertIn("prismlauncher", command)
         self.assertEqual(
             "/persistent/prism-data-isolated", command[command.index("--dir") + 1]

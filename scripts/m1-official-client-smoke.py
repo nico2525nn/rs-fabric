@@ -471,6 +471,7 @@ def main():
                 port,
                 prism_player_name,
                 display=flatpak_display,
+                temp_directory=temp_directory,
             )
             launcher = subprocess.Popen(
                 command,

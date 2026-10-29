@@ -364,6 +364,7 @@ def main(runtime_process=None):
             args.port,
             player_name,
             display=flatpak_display,
+            temp_directory=temp_directory,
         )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)

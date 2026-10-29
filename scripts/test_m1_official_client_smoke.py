@@ -176,6 +176,7 @@ class PrismDesktopIsolationTest(unittest.TestCase):
                 25565,
                 "LicensedPlayer",
                 display="127.0.0.1:10",
+                temp_directory=root / "tmp",
             )
 
             self.assertNotIn("--show-window", command)
