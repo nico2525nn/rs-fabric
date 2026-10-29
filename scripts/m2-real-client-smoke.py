@@ -30,6 +30,11 @@ PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 MAX_CLIENT_TIMEOUT_SECONDS = 240.0
 
 
+def raise_on_sigterm(_signum, _frame):
+    """Convert SIGTERM into an exception so the launcher cleanup path runs."""
+    raise KeyboardInterrupt("received SIGTERM")
+
+
 def load_client_helpers():
     spec = importlib.util.spec_from_file_location("m1_official_client_smoke", CLIENT_RUNNER)
     if spec is None or spec.loader is None:
@@ -441,6 +446,9 @@ def prism_launch_command(
     return [
         flatpak,
         "run",
+        # Block host portals and session-bus activation paths. The Prism and
+        # Minecraft processes use the private Xvfb and need no desktop bus.
+        "--no-session-bus",
         "--nosocket=wayland",
         "--socket=x11",
         "--unset-env=WAYLAND_DISPLAY",
@@ -751,7 +759,9 @@ def main(runtime_process=None):
     runtime_exit_code = None
     connection_marker = None
     failure = None
+    previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
     try:
+        signal.signal(signal.SIGTERM, raise_on_sigterm)
         silent_sink_name = f"rsfabric_silent_{run_id}"
         silent_sink = start_silent_audio_sink(silent_sink_name)
         xvfb, display = start_private_xvfb(
@@ -838,6 +848,9 @@ def main(runtime_process=None):
         except Exception:
             pass
     finally:
+        # Avoid a second SIGTERM interrupting resource cleanup after the first
+        # one has entered this finally block.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         if display is not None:
             try:
                 client_helpers.close_minecraft_window(display, timeout=20)
@@ -881,6 +894,8 @@ def main(runtime_process=None):
         except Exception as error:
             if failure is None:
                 failure = f"environment restoration failed: {type(error).__name__}: {error}"
+        finally:
+            signal.signal(signal.SIGTERM, previous_sigterm_handler)
 
     report = {
         "schemaVersion": 1,
@@ -918,6 +933,9 @@ def main(runtime_process=None):
                 "XDG_SESSION_TYPE",
             ],
             "qtPlatform": "xcb",
+        },
+        "sessionBusIsolation": {
+            "flatpakNoSessionBusRequested": True,
         },
         "audioIsolation": {
             "pulseSink": silent_sink["sinkName"] if silent_sink is not None else None,
