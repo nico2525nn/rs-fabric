@@ -464,6 +464,7 @@ def main():
                 "127.0.0.1",
                 port,
                 prism_player_name,
+                display=display,
             )
             launcher = subprocess.Popen(
                 command,

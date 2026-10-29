@@ -85,11 +85,15 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--env=SDL_VIDEODRIVER=x11",
                 "--env=SDL_AUDIODRIVER=dummy",
                 "--env=ALSOFT_DRIVERS=null",
+                "--env=DISPLAY=:99",
             ),
-            client.private_display_flatpak_arguments(),
+            client.private_display_flatpak_arguments(":99"),
         )
+        for display in ("", ":", ":99.0", ":99;--env=DISPLAY=:0"):
+            with self.subTest(display=display), self.assertRaises(ValueError):
+                client.private_display_flatpak_arguments(display)
 
-    def test_prism_launch_does_not_request_showing_the_launcher_window(self):
+    def test_prism_launch_pins_the_private_display_and_does_not_show_the_launcher_window(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
@@ -104,11 +108,13 @@ class RealClientIsolationTest(unittest.TestCase):
             "127.0.0.1",
             25565,
             "TestPlayer",
+            display=":99",
         )
 
         self.assertIn("--launch", command)
         self.assertIn("rs-fabric-m1-client", command)
         self.assertNotIn("--show-window", command)
+        self.assertIn("--env=DISPLAY=:99", command)
         self.assertEqual(
             "/persistent/prism-data-isolated", command[command.index("--dir") + 1]
         )

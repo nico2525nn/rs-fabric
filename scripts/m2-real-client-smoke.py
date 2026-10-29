@@ -333,17 +333,6 @@ def main(runtime_process=None):
     )
     log_path = prism_instance / "minecraft" / "logs" / "latest.log"
     connection_log_checkpoint = log_checkpoint(log_path)
-    command = prism_launch_command(
-        args.flatpak,
-        args.prism_app_id,
-        (jdk17_home, prism_root, launcher_data_root, temp_directory),
-        launcher_data_root,
-        args.prism_instance,
-        args.host,
-        args.port,
-        player_name,
-    )
-
     launcher = None
     xvfb = None
     display = None
@@ -358,6 +347,17 @@ def main(runtime_process=None):
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
+        )
+        command = prism_launch_command(
+            args.flatpak,
+            args.prism_app_id,
+            (jdk17_home, prism_root, launcher_data_root, temp_directory),
+            launcher_data_root,
+            args.prism_instance,
+            args.host,
+            args.port,
+            player_name,
+            display=display,
         )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)

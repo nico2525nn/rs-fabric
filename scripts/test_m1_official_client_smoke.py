@@ -175,6 +175,7 @@ class PrismDesktopIsolationTest(unittest.TestCase):
                 "127.0.0.1",
                 25565,
                 "LicensedPlayer",
+                display=":99",
             )
 
             self.assertNotIn("--show-window", command)
@@ -183,6 +184,7 @@ class PrismDesktopIsolationTest(unittest.TestCase):
             self.assertIn("--no-session-bus", command)
             self.assertIn("--nosocket=wayland", command)
             self.assertIn("--nosocket=pulseaudio", command)
+            self.assertIn("--env=DISPLAY=:99", command)
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):

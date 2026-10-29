@@ -190,7 +190,9 @@ def private_display_environment(source, display, temp_directory):
     return environment
 
 
-def private_display_flatpak_arguments():
+def private_display_flatpak_arguments(display):
+    if not isinstance(display, str) or not display.startswith(":") or not display[1:].isdecimal():
+        raise ValueError(f"expected an isolated X11 display number, got {display!r}")
     return (
         "--nosocket=wayland",
         "--nosocket=pulseaudio",
@@ -207,6 +209,7 @@ def private_display_flatpak_arguments():
         "--env=SDL_VIDEODRIVER=x11",
         "--env=SDL_AUDIODRIVER=dummy",
         "--env=ALSOFT_DRIVERS=null",
+        f"--env=DISPLAY={display}",
     )
 
 
@@ -245,9 +248,20 @@ def remove_prism_ipc_isolated_data_root(isolated_root):
     shutil.rmtree(isolated_root)
 
 
-def prism_launch_command(flatpak, prism_app_id, filesystem_paths, prism_root, prism_instance, host, port, player_name):
+def prism_launch_command(
+    flatpak,
+    prism_app_id,
+    filesystem_paths,
+    prism_root,
+    prism_instance,
+    host,
+    port,
+    player_name,
+    *,
+    display,
+):
     command = [flatpak, "run", *(f"--filesystem={path}" for path in filesystem_paths)]
-    command.extend(private_display_flatpak_arguments())
+    command.extend(private_display_flatpak_arguments(display))
     command.extend(
         [
             prism_app_id,
