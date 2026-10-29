@@ -2075,6 +2075,9 @@ public final class M3PlayerSessionBridge {
         if (abort && !"abort".equals(transaction.phase())) {
             throw new IllegalStateException("M3 Rust ABORT packet has no ABORT permit");
         }
+        if (stop) {
+            pendingActionDeadlineNanos = transaction.worldReceiptDeadlineNanos(System.nanoTime());
+        }
     }
 
     private static boolean isEligibleRustPlayerActionMutation(
