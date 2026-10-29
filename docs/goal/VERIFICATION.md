@@ -2,6 +2,61 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-durable-playerdata-callback-wal-and-process-halt-recovery-pr-253-2026-10-29"></a>
+## M3 durable playerdata callback WAL and process-halt recovery — PR #253 — 2026-10-29
+
+### Source identity and scope
+
+Private Draft PR [#253](https://github.com/nico2525nn/rs-fabric/pull/253) is on the dedicated branch `goal/m3-playerdata-durable-recovery`, worktree `/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt`, based on merged PR #252 commit `de891aa5772e211236d0fdceba655951e3917e45`. Product source tested: `14152334161978ba3456f0bfde14abc3bfa998fb` / tree `fa8cefeb8f809c0197f7688e8a186ca216972bd5`. This evidence-ledger update changes documentation only; all product and test files remain at that tested source. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+The fixed allowlist is one real Fabric `PlayerBlockBreakEvents.AFTER` callback: slot 0 changes from air×0 to Diamond×1 for the exact authenticated player/action. The Java durable WAL binds that inventory transition to the existing world-action decision. The vanilla playerdata file and containing directory are forced and read back; Rust must accept the matching bounded playerdata receipt before the world durable receipt can release the packet gate. Startup recovery resolves block and inventory together. Unknown inventory state fails closed. Java remains the physical world and playerdata writer.
+
+### Exact-source local gates
+
+All task build, cache, and temporary paths were kept under `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery`; GitHub Actions were not used.
+
+| Gate | Exact result and retained log |
+|---|---|
+| Python smoke regressions | `python3 -B scripts/test_m3_installed_player_session_smoke.py` — **56 passed**, completed `2026-10-29T05:14:09Z`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/python-final.log`, SHA-256 `b9fe9d3496e2ce510486e0d0fa0c9e27da46836ec3fe4c57ddeb0330bc6d2b02`. |
+| Python syntax | `python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py` — passed at `2026-10-29T05:14:09Z`. Log SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. |
+| Rust `jvm-callback` | `CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime` — **381 library passed / 1 existing ignored, 42 runtime binary passed, 1 M3 pre-bind integration passed, 1 doctest passed**, zero failures at `2026-10-29T05:03:04Z`. Log SHA-256 `1e2830023d885a96bb8aa084616da91033beb1e3c31eb35eca1aee7b70335f99`. |
+| Rust runtime build and formatting | With the same internal `CARGO_TARGET_DIR` and `TMPDIR`, `cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime` and `cargo fmt --all -- --check` passed at `2026-10-29T05:03:17Z`. Build log SHA-256 `6a981e4e2a0c9af6dead9afee0224555ade213f42082f62ec9b38c4d1fc0dd36`; runtime binary SHA-256 `f0c2600dac36daeb3114c749268c3eec8612fdef9c9a83ff433a0ca2c6147bb4`. |
+| Gradle/JUnit | From `fabric-frontend/`, `GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew test --console=plain` — **420 tests / 58 XML reports**, zero failures, errors, or skips at `2026-10-29T05:04:00Z`. Log SHA-256 `e9d0f75af26c0ed0e2881121ea61691ab349d5baec31bee38da5671554ed5034`. |
+| Gradle runtime artifacts | From `fabric-frontend/` with the same internal Gradle home and JDK 25, `./gradlew bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar --console=plain` passed at `2026-10-29T05:04:37Z`. Log SHA-256 `d25719f9daa08c45fc4f0e801fe694f19b2ba2148f27928cb97ac77a97e79190`. Frontend, bridge, observer, callback probe, and native world-authority hashes are listed in [the structured evidence](evidence/m3-pr253-playerdata-wal-crash-recovery-2026-10-29.json). The frontend and bridge hashes match the Rust pre-bind pins. |
+
+### Real Minecraft callback and normal reload
+
+The exact command was:
+
+```sh
+python3 -B -u scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --prism-instance rs-fabric-m1-client \
+  --online-auth-durable-player-inventory-callback-and-reload --skip-build
+```
+
+It completed at `2026-10-29T05:13:47Z` on Minecraft 1.20.1, Fabric Loader 0.19.5, with the licensed Prism client and loopback Rust Valence Online authentication. The client broke Glass to Air at `(3,70,7)`. The allowlisted callback made Diamond×1 in slot zero; vanilla playerdata readback verified the UUID, exact inventory, file force, and directory force, and Rust accepted the receipt before the world durable receipt and packet-gate release. The playerdata file was 876 bytes, SHA-256 `92a68919f6b48a24d80a3a984a4d7dfc74adf35da4bdf77414f3b4dc4135d87a`.
+
+A fresh runtime reopened the same world for the same licensed identity and read Air plus Diamond×1 with `write=false`. Both runtimes exited 0. Rust tick grants matched Java acknowledgements at **797/797** for the action and **498/498** for reload. Run `4b4c96f6f3be4e8e8c7c98478e093c84` result SHA-256 is `88145bb6541ca2c393e817aca25d1530e90a3ba7c6d980ac0c144a8d5fc9b882`.
+
+### Process-halt recovery after playerdata force
+
+The crash profile used the same command and paths, replacing the final profile flag with `--online-auth-durable-player-inventory-callback-after-playerdata-force-crash-and-reload`. It completed at `2026-10-29T05:16:37Z` and terminated the actual runtime with exit **86** after the exact vanilla playerdata file and directory were forced and read back and Rust accepted the matching receipt, but before region force, the durable world receipt, or packet-gate release. The transition was Glass→Air plus air×0→Diamond×1 at `(-53,90,74)`, world `7b42ca7d-2971-4408-8529-22fa066f38ae`, sequence 714. The 873-byte playerdata file SHA-256 was `20e06e5851c3c8657a56e081d645a66f5468bccf1b0177753a0c9460ad1a6e60`.
+
+A new runtime reopened that same world and identity. WAL reconciliation discarded the pending transition to the initial state, forced and read back the world and playerdata participants, then read `minecraft:glass` (state 519) with `write=false` and empty inventory for that same player. Recovery exited 0, with tick grants and Java acknowledgements at **484/484**. No durable receipt or packet-gate release was reported before the injected halt. Run `a6d1139b8c9c4dd2b0b0f6bb560b3995` result SHA-256 is `37264c0bb42830bd02e4b92e4d6a7f0fdf334627f0b289ed4553a5ecd67f1b1e`.
+
+An earlier normal-profile attempt reused the crash profile's 1.25-second client hold. That admitted another START after the configured one-operation limit. Rust rejected the extra action; the matching playerdata receipt had been accepted, but the session did not finish and the packet gate failed closed. The operation limit was not relaxed. The harness now uses a 0.45-second hold for normal runs and reserves 1.25 seconds for the crash profile; both corrected real-Minecraft profiles above passed. The failed attempt (`ced860711d044ce8bbca821f04b74451`) and its root cause are retained in the structured evidence.
+
+### Evidence limits and next gate
+
+This is one Linux filesystem process-halt boundary, not hardware power-loss evidence. The licensed client authenticates through Rust Valence Online; direct Java Mojang login is not part of this test. Automated login/world-load verdict remains unverified, and screenshots do not independently establish target coordinates, identity, stack count, or recovered block state. Those values come from the exact server/runtime markers and structured run reports. Only the fixed inventory callback is supported; arbitrary Fabric/Mixin/Create behavior is unproven and unknown inventory state fails closed. This does not close B-M3, prove M3 Exit, enable ordinary Hybrid/Rust Only, demonstrate a performance gain or soak stability, or satisfy M4–M12. Java remains the physical Minecraft writer.
+
+The exact run JSON, result/log digests, screenshot hashes and limits are in [the structured evidence](evidence/m3-pr253-playerdata-wal-crash-recovery-2026-10-29.json) and [visual review record](evidence/m3-pr253-playerdata-wal-visual-review-2026-10-29.json). The PR remains Draft until two independent strict reviews of the final exact head have zero actionable findings. Then perform exact-tree merge and local post-merge verification before continuing M3.
+
 <a id="m3-playerdata-bounded-nbt-readback-after-rust-receipt-pr-252-2026-10-29"></a>
 ## M3 bounded playerdata NBT readback after Rust receipt — PR #252 — 2026-10-29
 

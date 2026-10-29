@@ -1,6 +1,22 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-29T03:46:17Z
+## Ledger snapshot — 2026-10-29T05:24:50Z
+
+The long-term M0–M12 Goal remains active. PR #252 merged privately as `de891aa5772e211236d0fdceba655951e3917e45` at `2026-10-29T03:59:25Z`. PR #253 is the current private Draft on dedicated branch `goal/m3-playerdata-durable-recovery`, based on that merge. Its product/test source is `14152334161978ba3456f0bfde14abc3bfa998fb` / tree `fa8cefeb8f809c0197f7688e8a186ca216972bd5`; this ledger update is docs-only and will advance the PR head, which must be reviewed at its exact pushed identity. `PLAN.md` and `docs/goal/MASTER_PLAN.md` retain their recorded SHA-256 values and remain unchanged.
+
+PR #253 binds the allowlisted real Fabric inventory callback `slot 0 air×0 → Diamond×1` to the existing durable world-action WAL. Vanilla playerdata file and directory force/readback plus the matching bounded Rust receipt are required before the world durable receipt can release action packets. Startup recovery reconciles the block and inventory as one outcome. Java remains the physical writer.
+
+On the exact product source, local gates passed: Python **56**; Rust `jvm-callback` **381 library passed / 1 existing ignored, 42 runtime, 1 M3 integration, 1 doctest**; Gradle/JUnit **420 tests across 58 reports**, zero failures/errors/skips; Rust build and formatting; and the pinned artifact bundle. A licensed Prism client on Minecraft 1.20.1 / Fabric Loader 0.19.5 exercised the normal callback path and same-world reload: Glass→Air, Diamond×1 persisted for the same identity, with writes disabled on reload and tick grant/ACK counts 797/797 and 498/498. A separate real process halt (exit 86) after playerdata force/readback and Rust acceptance but before region force or world durable receipt recovered the same world to Glass plus empty inventory for that identity; recovery tick grants/ACKs matched 484/484. The earlier harness attempt admitted an extra START because normal and crash profiles shared a long input hold; the strict one-operation limit correctly failed closed. Separate hold durations fixed the harness, and both final real-Minecraft profiles passed without relaxing the product limit. Exact hashes and limits are in [the PR #253 verification entry](VERIFICATION.md#m3-durable-playerdata-callback-wal-and-process-halt-recovery-pr-253-2026-10-29), [structured evidence](evidence/m3-pr253-playerdata-wal-crash-recovery-2026-10-29.json), and [visual review](evidence/m3-pr253-playerdata-wal-visual-review-2026-10-29.json). No GitHub Actions were used.
+
+This is one Linux process-halt boundary, not physical power-loss proof. The automated login/world-load verdict remains unverified; screenshots do not independently prove target coordinates, identity, stack count, or recovered state. Direct Java Mojang login, arbitrary Fabric/Mixin/Create behavior, ordinary Hybrid/Rust Only, M3 Exit, performance, soak, and M4–M12 remain unproven. B-M3 remains open.
+
+Cleanup after local gates removed the task's Cargo target (**1,058,717,696 allocated bytes**), Python caches, and the obsolete merged PR #252 worktree plus its generated frontend build (**17,313,792 bytes**). The current task cache is **45,940,736 bytes** and internal `/home/nico/dev` has **2,851,643,392 bytes** available. The 14 remaining worktrees are all on `/home/nico/dev`; the root `PLAN2.md` and `plan.md` and unrelated dirty Phase 8/POC worktrees were preserved. No external disk or large `/tmp` output was used.
+
+**Next work**
+
+Fetch and pin PR #253's exact evidence-ledger head. Obtain two independent strict reviews of that exact head; fix every actionable finding and repeat the changed-head review. Merge only after both reviews have zero actionable findings, then verify the exact merged tree locally, clean the task Rust/build outputs and temporary worktree, and continue the remaining M3 matrices. Keep the long-term Goal active through M12.
+
+## Historical snapshot — 2026-10-29T03:46:17Z
 
 The M0–M12 completion Goal remains active. PR #252 is private, open, Draft, and based on `69197f9dc8b084611b852173631c9756d192ec71`. Product and test evidence are from source `d3ba8b12513271d01451adeb95966271c4ad7a9f` / tree `0b779c3cf85ba6c44a62c83bfa83c4ccec92776a`, on dedicated branch `goal/m3-playerdata-durable-callback` and worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`. The ledger/evidence changes are an additional docs-only update; both independent reviewers must inspect the exact pushed PR head before Ready or merge.
 

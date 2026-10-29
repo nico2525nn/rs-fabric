@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-10-29T05:24:50Z",
+  "goal": {
+    "objective": "Complete PLAN2.md M0-M12 while keeping PLAN.md as the architectural source of truth.",
+    "status": "active",
+    "open": ["M3 exit acceptance", "M4-M12"]
+  },
+  "planDigests": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "repository": {
+    "private": true,
+    "actionsUsed": false,
+    "branch": "goal/m3-playerdata-durable-recovery",
+    "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "baseCommit": "de891aa5772e211236d0fdceba655951e3917e45",
+    "productCommit": "14152334161978ba3456f0bfde14abc3bfa998fb",
+    "productTree": "fa8cefeb8f809c0197f7688e8a186ca216972bd5",
+    "pullRequest": 253,
+    "pullRequestStateAtCapture": "open-draft"
+  },
+  "localGates": {
+    "python": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "56 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/python-final.log",
+      "sha256": "b9fe9d3496e2ce510486e0d0fa0c9e27da46836ec3fe4c57ddeb0330bc6d2b02"
+    },
+    "pythonCompile": {
+      "command": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py",
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/python-compile-final.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "381 library passed, 1 existing ignored; 42 runtime binary passed; 1 M3 pre-bind integration passed; 1 doctest passed; no failures",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/cargo-jvm-callback-final.log",
+      "sha256": "1e2830023d885a96bb8aa084616da91033beb1e3c31eb35eca1aee7b70335f99"
+    },
+    "rustBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+      "result": "passed",
+      "binarySha256": "f0c2600dac36daeb3114c749268c3eec8612fdef9c9a83ff433a0ca2c6147bb4",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/cargo-build-final.log",
+      "logSha256": "6a981e4e2a0c9af6dead9afee0224555ade213f42082f62ec9b38c4d1fc0dd36"
+    },
+    "rustFormat": {
+      "command": "cargo fmt --all -- --check",
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/cargo-fmt-final.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "gradleTests": {
+      "command": "./gradlew test --console=plain",
+      "result": "420 tests in 58 XML reports; 0 failures, 0 errors, 0 skipped",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/gradle-test-final.log",
+      "sha256": "e9d0f75af26c0ed0e2881121ea61691ab349d5baec31bee38da5671554ed5034"
+    },
+    "gradleArtifacts": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/gradle-artifacts-final.log",
+      "logSha256": "d25719f9daa08c45fc4f0e801fe694f19b2ba2148f27928cb97ac77a97e79190",
+      "artifacts": {
+        "frontendJar": "e16bb1d9ee0b724374990c99bc686276500d11f80606389c7a207de29e99bf1a",
+        "bridgeJar": "0db4c2d9aa5c20e7aa5840bcc5e28349240fc94fa85ecd69271ee08718a90817",
+        "observerAgentJar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+        "inventoryCallbackProbeJar": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560",
+        "worldAuthorityNativeAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    }
+  },
+  "normalRealMinecraftRun": {
+    "runId": "4b4c96f6f3be4e8e8c7c98478e093c84",
+    "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/4b4c96f6f3be4e8e8c7c98478e093c84/result.json",
+    "resultSha256": "88145bb6541ca2c393e817aca25d1530e90a3ba7c6d980ac0c144a8d5fc9b882",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "client": "licensed Prism client through Rust Valence Online; loopback only",
+    "worldId": "da93a50b-b6c0-4925-99b9-fe18738ba83d",
+    "position": [3, 70, 7],
+    "authenticatedUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "callback": "slot 0 air x0 -> minecraft:diamond x1",
+    "block": "minecraft:glass -> minecraft:air",
+    "playerdata": {
+      "fileBytes": 876,
+      "sha256": "92a68919f6b48a24d80a3a984a4d7dfc74adf35da4bdf77414f3b4dc4135d87a",
+      "fileForce": true,
+      "directoryForce": true,
+      "exactUuidAndInventoryReadback": true,
+      "rustReceiptAccepted": true
+    },
+    "sameWorldReload": {
+      "result": "minecraft:air and slot 0 minecraft:diamond x1",
+      "write": false,
+      "sameAuthenticatedIdentity": true,
+      "runtimeExitCode": 0
+    },
+    "tickGrantsAndJavaAcks": {
+      "action": "797/797",
+      "reload": "498/498"
+    },
+    "runtimeLogs": {
+      "actionSha256": "6504541807da7cdc1825b8f6b80646e5787295e7674b587a9c17eab356bb4bd2",
+      "reloadSha256": "0733733bd423854e4d6a1f1811cc45dac0e974ce640206efc0d299429505a24e"
+    }
+  },
+  "crashRecoveryRun": {
+    "runId": "a6d1139b8c9c4dd2b0b0f6bb560b3995",
+    "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/a6d1139b8c9c4dd2b0b0f6bb560b3995/result.json",
+    "resultSha256": "37264c0bb42830bd02e4b92e4d6a7f0fdf334627f0b289ed4553a5ecd67f1b1e",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "client": "licensed Prism client through Rust Valence Online; loopback only",
+    "worldId": "7b42ca7d-2971-4408-8529-22fa066f38ae",
+    "sequence": 714,
+    "position": [-53, 90, 74],
+    "authenticatedUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "injectedBoundary": "after exact playerdata file force, directory force, readback, and matching Rust receipt; before region force, world durable receipt, or packet-gate release",
+    "actionProcessExitCode": 86,
+    "actionPlayerdata": {
+      "fileBytes": 873,
+      "sha256": "20e06e5851c3c8657a56e081d645a66f5468bccf1b0177753a0c9460ad1a6e60",
+      "fileForce": true,
+      "directoryForce": true,
+      "exactUuidAndDiamondReadback": true,
+      "rustReceiptAccepted": true
+    },
+    "recovery": {
+      "walOutcome": "discarded to initial-before state",
+      "block": "minecraft:glass, state 519, write=false",
+      "inventory": "empty, exact same player, forced and read back",
+      "sameWorldAndIdentity": true,
+      "runtimeExitCode": 0
+    },
+    "tickGrantsAndJavaAcksAtRecovery": "484/484",
+    "runtimeLogs": {
+      "actionSha256": "9d06a92dd688d142f2d791526902050701a2c68b2f31a9ef7cc56412d0585f5e",
+      "reloadSha256": "431e7078e1a49da02e90be4bcc6b4677da1646910adad49bcc1a64b3557c8543"
+    }
+  },
+  "failedAttempt": {
+    "runId": "ced860711d044ce8bbca821f04b74451",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/ced860711d044ce8bbca821f04b74451/action-runtime.log",
+    "sha256": "c9428f411dd84c2d4663aed8ee2652b9db33856fedc7cc358da26c90d4df9949",
+    "rootCause": "The normal profile reused the crash profile's 1.25-second client hold, allowing an additional START packet after the one-operation limit. Rust correctly rejected the extra action; the durable receipt had been accepted, but the session could not finish and the packet gate failed closed.",
+    "correction": "Split the harness holds: 0.45 seconds for the normal durable profile and 1.25 seconds only for the injected crash profile. The operation limit stayed at one. Both corrected real-Minecraft profiles passed.",
+    "classification": "harness input-selection failure, not a product test pass"
+  },
+  "limits": [
+    "This is one Linux filesystem process-halt boundary, not hardware power-loss evidence.",
+    "The integration uses the licensed client authenticated by Rust Valence Online; it does not exercise direct Java Mojang login.",
+    "Automated login/world-load verdict is unverified; server-side state and identity markers are authoritative for this record.",
+    "Screenshots show a rendered world and, on normal reload, a Diamond icon; they do not correlate the clicked target or establish count/identity independently.",
+    "Only one fixed callback allowlist is covered. Unknown inventory state fails closed; arbitrary Fabric/Mixin/Create behavior is unproven.",
+    "Java remains the physical Minecraft world and playerdata writer. This does not prove ordinary Hybrid/Rust Only selection, M3 Exit, performance, soak, or M4-M12 acceptance."
+  ],
+  "storage": {
+    "taskCache": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery",
+    "taskCacheBytesBeforeCleanup": 1107873792,
+    "cargoTargetAllocatedBytesRemoved": 1058717696,
+    "pythonCacheBytesRemoved": 3215360,
+    "pythonBytecodeCacheBytesRemoved": 405504,
+    "taskCacheBytesAfterCleanup": 45940736,
+    "availableBytesAfterCleanup": 2851643392,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "worktreeAudit": {
+      "registeredWorktreesBeforeCleanup": 15,
+      "registeredWorktreesAfterCleanup": 14,
+      "allWorktreesOnInternalDisk": true,
+      "mergedPr252WorktreeRemoved": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback",
+      "removedPr252GeneratedBuildBytes": 17313792,
+      "rootUserFilesPreserved": ["PLAN2.md", "plan.md"],
+      "unrelatedDirtyPhase8AndPocWorktreesPreserved": true
+    }
+  }
+}

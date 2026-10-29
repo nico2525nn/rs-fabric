@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-10-29T05:24:50Z",
+  "sourceEvidence": "m3-pr253-playerdata-wal-crash-recovery-2026-10-29.json",
+  "reviewMethod": "Manual inspection of retained XWD captures and their PNG conversions; server-side run reports remain authoritative for state and identity.",
+  "normalAction": {
+    "runId": "4b4c96f6f3be4e8e8c7c98478e093c84",
+    "xwdFile": "m2-real-client-78f97b974d10.xwd",
+    "xwdSha256": "26cc73a96e7523d43560eb5e51d9a2b4604da354663f4e68c7c9d671de707874",
+    "pngFile": "minecraft-normal-action.png",
+    "pngSha256": "07a2ecd2ae21557e0958c6ea512753d633ea00aba2d45d262c3d20d14a64d753",
+    "observation": "Minecraft first-person scene is rendered. The capture does not prove which block was acted on.",
+    "automatedLoginAndWorldLoadVerdict": "unverified"
+  },
+  "normalReload": {
+    "runId": "4b4c96f6f3be4e8e8c7c98478e093c84",
+    "xwdFile": "m2-real-client-ac80eed2765f.xwd",
+    "xwdSha256": "2d7f04634231447d3c0cb3b83db72936c7c9b75da0fd04c0aab97ffb148a80b7",
+    "pngFile": "minecraft-normal-reload.png",
+    "pngSha256": "4362f36b1adfb4bf5b627528063ec26c3d72e847c03890e9107812a7572a258c",
+    "observation": "Minecraft first-person scene and a Diamond icon in hotbar slot zero are visible. The image does not independently prove stack count, player identity, or saved block state.",
+    "automatedLoginAndWorldLoadVerdict": "unverified"
+  },
+  "crashAction": {
+    "runId": "a6d1139b8c9c4dd2b0b0f6bb560b3995",
+    "xwdFile": "m2-real-client-5db703fe9483.xwd",
+    "xwdSha256": "387545d7832ab0efb0b474587e7da672d20dc3a62ff231cafc83c88b756a0441",
+    "pngFile": "minecraft-crash-action.png",
+    "pngSha256": "e33383c963df459ceb4ad8a78b88838620187e056ddf0f962aa98f05cf12e406",
+    "observation": "Expected Connection Lost screen after injected process exit 86.",
+    "automatedLoginAndWorldLoadVerdict": "unverified"
+  },
+  "crashRecovery": {
+    "runId": "a6d1139b8c9c4dd2b0b0f6bb560b3995",
+    "xwdFile": "m2-real-client-b301bc8b71df.xwd",
+    "xwdSha256": "3107b1ac4873ce8b4fcdf75bab908851f77fd264b1a6426e918c048e00eccb96",
+    "pngFile": "minecraft-crash-reload.png",
+    "pngSha256": "0164a02bc2a42c133b7543b42da5e1a72cce289a1e9b2e15421d126d2cebf6b4",
+    "observation": "Minecraft first-person scene is rendered with a glass-like foreground frame. The image does not establish target-coordinate correlation or recovered block state.",
+    "automatedLoginAndWorldLoadVerdict": "unverified"
+  }
+}
