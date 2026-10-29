@@ -200,7 +200,79 @@ def stop_launcher_process_group(process, *, timeout=10):
     process.wait(timeout=timeout)
 
 
-def private_display_environment(source, display, temp_directory):
+def start_silent_audio_sink(sink_name):
+    pactl = shutil.which("pactl")
+    if pactl is None:
+        raise RuntimeError("pactl is required to route Prism audio to a private silent sink")
+    result = subprocess.run(
+        [
+            pactl,
+            "load-module",
+            "module-null-sink",
+            f"sink_name={sink_name}",
+            f"sink_properties=device.description={sink_name}",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    module_id = result.stdout.strip()
+    if not module_id.isdecimal():
+        modules = subprocess.run(
+            [pactl, "list", "short", "modules"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        matching_ids = []
+        for line in modules.stdout.splitlines():
+            fields = line.split("\t", 2)
+            if (
+                len(fields) == 3
+                and fields[0].isdecimal()
+                and fields[1] == "module-null-sink"
+                and f"sink_name={sink_name}" in fields[2].split()
+            ):
+                matching_ids.append(fields[0])
+        cleanup_errors = []
+        for matching_id in matching_ids:
+            try:
+                subprocess.run(
+                    [pactl, "unload-module", matching_id],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=10,
+                )
+            except Exception as error:
+                cleanup_errors.append(f"{matching_id}: {type(error).__name__}: {error}")
+        details = (
+            f"; cleanup errors: {', '.join(cleanup_errors)}" if cleanup_errors else ""
+        )
+        raise RuntimeError(
+            f"pactl returned an invalid silent-sink module id: {module_id!r}; "
+            f"matching modules unloaded: {matching_ids!r}{details}"
+        )
+    return {"executable": pactl, "moduleId": int(module_id), "sinkName": sink_name}
+
+
+def stop_silent_audio_sink(sink):
+    if sink is None:
+        return
+    subprocess.run(
+        [sink["executable"], "unload-module", str(sink["moduleId"])],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=10,
+    )
+
+
+def private_display_environment(source, display, temp_directory, *, pulse_sink):
     environment = dict(source)
     environment["DISPLAY"] = display
     environment["TMPDIR"] = str(temp_directory)
@@ -210,7 +282,10 @@ def private_display_environment(source, display, temp_directory):
     # real desktop window and stealing focus from the user.
     environment.pop("WAYLAND_DISPLAY", None)
     environment.pop("WAYLAND_SOCKET", None)
+    environment.pop("XDG_SESSION_TYPE", None)
     environment["QT_QPA_PLATFORM"] = "xcb"
+    environment["PULSE_SINK"] = pulse_sink
+    environment["ALSOFT_DRIVERS"] = "null"
     return environment
 
 
@@ -224,11 +299,21 @@ def prism_launch_command(
     host,
     port,
     player_name,
+    *,
+    pulse_sink,
 ):
-    """Launch only the requested instance; never ask Prism to show its main window."""
+    """Launch Prism on private X11 with Wayland and physical audio inaccessible."""
     return [
         flatpak,
         "run",
+        "--nosocket=wayland",
+        "--socket=x11",
+        "--unset-env=WAYLAND_DISPLAY",
+        "--unset-env=WAYLAND_SOCKET",
+        "--unset-env=XDG_SESSION_TYPE",
+        "--env=QT_QPA_PLATFORM=xcb",
+        f"--env=PULSE_SINK={pulse_sink}",
+        "--env=ALSOFT_DRIVERS=null",
         f"--filesystem={jdk17_home}",
         f"--filesystem={prism_root}",
         f"--filesystem={temp_directory}",
@@ -455,7 +540,7 @@ def main(runtime_process=None):
         or args.expect_runtime_exit_after_action is not None
     ):
         raise RuntimeError("post-action runtime condition requires --break-target-block")
-    for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
+    for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb", "pactl"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
 
@@ -508,21 +593,11 @@ def main(runtime_process=None):
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
     log_path = prism_instance / "minecraft" / "logs" / "latest.log"
     connection_log_checkpoint = log_checkpoint(log_path)
-    command = prism_launch_command(
-        args.flatpak,
-        args.prism_app_id,
-        jdk17_home,
-        prism_root,
-        temp_directory,
-        args.prism_instance,
-        args.host,
-        args.port,
-        player_name,
-    )
-
     launcher = None
     xvfb = None
     display = None
+    silent_sink = None
+    silent_sink_unloaded = False
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
@@ -531,13 +606,29 @@ def main(runtime_process=None):
     connection_marker = None
     failure = None
     try:
+        silent_sink_name = f"rsfabric_silent_{run_id}"
+        silent_sink = start_silent_audio_sink(silent_sink_name)
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
         )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
-        launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        launcher_environment = private_display_environment(
+            os.environ, display, temp_directory, pulse_sink=silent_sink["sinkName"]
+        )
+        command = prism_launch_command(
+            args.flatpak,
+            args.prism_app_id,
+            jdk17_home,
+            prism_root,
+            temp_directory,
+            args.prism_instance,
+            args.host,
+            args.port,
+            player_name,
+            pulse_sink=silent_sink["sinkName"],
+        )
         if process_group_manifest is None:
             launcher = subprocess.Popen(
                 command,
@@ -614,6 +705,13 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
+        if silent_sink is not None:
+            try:
+                stop_silent_audio_sink(silent_sink)
+                silent_sink_unloaded = True
+            except Exception as error:
+                if failure is None:
+                    failure = f"silent audio sink cleanup failed: {type(error).__name__}: {error}"
         try:
             if original_display is None:
                 os.environ.pop("DISPLAY", None)
@@ -647,6 +745,21 @@ def main(runtime_process=None):
         "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
         "clientLogPath": str(log_path),
         "privateDisplay": display,
+        "displayIsolation": {
+            "xServer": "Xvfb",
+            "flatpakWaylandSocketDenied": True,
+            "waylandEnvironmentVariablesUnset": [
+                "WAYLAND_DISPLAY",
+                "WAYLAND_SOCKET",
+                "XDG_SESSION_TYPE",
+            ],
+            "qtPlatform": "xcb",
+        },
+        "audioIsolation": {
+            "pulseSink": silent_sink["sinkName"] if silent_sink is not None else None,
+            "openAlDrivers": "null",
+            "sinkModuleUnloaded": silent_sink_unloaded,
+        },
         "privateDisplayLogPath": str(xvfb_log_path),
         "failure": failure,
     }

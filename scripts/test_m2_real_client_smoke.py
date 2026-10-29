@@ -22,7 +22,7 @@ M1_SPEC.loader.exec_module(m1_client)
 
 
 class RealClientIsolationTest(unittest.TestCase):
-    def test_prism_launch_does_not_show_or_activate_the_main_launcher_window(self):
+    def test_prism_launch_denies_host_wayland_and_forces_private_x11(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
@@ -33,12 +33,21 @@ class RealClientIsolationTest(unittest.TestCase):
             "127.0.0.1",
             25565,
             "Tester",
+            pulse_sink="rsfabric_silent_test",
         )
 
         self.assertEqual(
             [
                 "flatpak",
                 "run",
+                "--nosocket=wayland",
+                "--socket=x11",
+                "--unset-env=WAYLAND_DISPLAY",
+                "--unset-env=WAYLAND_SOCKET",
+                "--unset-env=XDG_SESSION_TYPE",
+                "--env=QT_QPA_PLATFORM=xcb",
+                "--env=PULSE_SINK=rsfabric_silent_test",
+                "--env=ALSOFT_DRIVERS=null",
                 "--filesystem=/jdk17",
                 "--filesystem=/prism",
                 "--filesystem=/persistent/tmp",
@@ -71,18 +80,87 @@ class RealClientIsolationTest(unittest.TestCase):
             "XAUTHORITY": "/home/user/.Xauthority",
             "WAYLAND_DISPLAY": "wayland-0",
             "WAYLAND_SOCKET": "17",
+            "XDG_SESSION_TYPE": "wayland",
+            "PULSE_SINK": "physical-output",
+            "ALSOFT_DRIVERS": "pulse",
             "PATH": "/bin",
         }
-        environment = client.private_display_environment(source, ":99", Path("/persistent/tmp"))
+        environment = client.private_display_environment(
+            source, ":99", Path("/persistent/tmp"), pulse_sink="rsfabric_silent_test"
+        )
 
         self.assertEqual(":0", source["DISPLAY"])
         self.assertEqual("/home/user/.Xauthority", source["XAUTHORITY"])
+        self.assertEqual("wayland", source["XDG_SESSION_TYPE"])
         self.assertEqual(":99", environment["DISPLAY"])
         self.assertEqual("/persistent/tmp", environment["TMPDIR"])
         self.assertNotIn("XAUTHORITY", environment)
         self.assertNotIn("WAYLAND_DISPLAY", environment)
         self.assertNotIn("WAYLAND_SOCKET", environment)
+        self.assertNotIn("XDG_SESSION_TYPE", environment)
         self.assertEqual("xcb", environment["QT_QPA_PLATFORM"])
+        self.assertEqual("rsfabric_silent_test", environment["PULSE_SINK"])
+        self.assertEqual("null", environment["ALSOFT_DRIVERS"])
+
+    def test_silent_audio_sink_creation_and_cleanup_use_the_exact_module_id(self):
+        with (
+            mock.patch.object(client.shutil, "which", return_value="/usr/bin/pactl"),
+            mock.patch.object(client.subprocess, "run", return_value=mock.Mock(stdout="42\n")) as run,
+        ):
+            sink = client.start_silent_audio_sink("rsfabric_silent_test")
+
+        self.assertEqual(
+            {"executable": "/usr/bin/pactl", "moduleId": 42, "sinkName": "rsfabric_silent_test"},
+            sink,
+        )
+        run.assert_called_once_with(
+            [
+                "/usr/bin/pactl",
+                "load-module",
+                "module-null-sink",
+                "sink_name=rsfabric_silent_test",
+                "sink_properties=device.description=rsfabric_silent_test",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+        with mock.patch.object(client.subprocess, "run") as run:
+            client.stop_silent_audio_sink(sink)
+        run.assert_called_once_with(
+            ["/usr/bin/pactl", "unload-module", "42"],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        )
+
+    def test_silent_audio_sink_refuses_missing_pactl_or_invalid_module_id(self):
+        with mock.patch.object(client.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "pactl is required"):
+                client.start_silent_audio_sink("rsfabric_silent_test")
+
+        module_list = mock.Mock(
+            stdout="42\tmodule-null-sink\tsink_name=rsfabric_silent_test "
+            "sink_properties=device.description=rsfabric_silent_test\n"
+        )
+        with (
+            mock.patch.object(client.shutil, "which", return_value="/usr/bin/pactl"),
+            mock.patch.object(
+                client.subprocess,
+                "run",
+                side_effect=(mock.Mock(stdout="not-an-id\n"), module_list, mock.Mock()),
+            ) as run,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "invalid silent-sink module id"):
+                client.start_silent_audio_sink("rsfabric_silent_test")
+        self.assertEqual(3, run.call_count)
+        self.assertEqual(
+            ["/usr/bin/pactl", "unload-module", "42"], run.call_args.args[0]
+        )
 
     def test_old_client_connection_log_does_not_count_as_current_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
