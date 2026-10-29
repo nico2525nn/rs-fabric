@@ -1565,6 +1565,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                         inventory_callback=True,
                     )
 
+    def test_online_inventory_callback_rejects_action_commit_before_callback_order(self):
+        output, client_report = online_inventory_callback_action_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            output,
+            client_report,
+            player_action=True,
+            inventory_callback_player_action=True,
+        )
+        lines = output.splitlines()
+        callback_line = next(
+            line for line in lines if line.startswith(smoke.INVENTORY_CALLBACK_COMMITTED)
+        )
+        lines.remove(callback_line)
+        commit_index = next(
+            index
+            for index, line in enumerate(lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        )
+        lines.insert(commit_index + 1, callback_line)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "online inventory callback must precede its Java action commit and accepted Rust snapshot",
+        ):
+            smoke.verify_online_authenticated_player_action(
+                "\n".join(lines),
+                client_report,
+                auth,
+                inventory_callback=True,
+            )
+
     def test_online_authenticated_inventory_callback_rejects_profile_confusion(self):
         output, client_report = online_inventory_callback_action_evidence()
         with self.assertRaisesRegex(RuntimeError, "loopback binding"):
@@ -1983,6 +2014,35 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_action=previous_action,
                 previous_player_identity=auth["playerIdentity"],
             )
+        inventory_marker = next(
+            line
+            for line in reload_output.splitlines()
+            if line.startswith(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
+            )
+        )
+        for old, new, label in (
+            (
+                f"uuid={PLAYER_UUID}",
+                "uuid=00000000-0000-0000-0000-000000000001",
+                "player UUID",
+            ),
+            ("packet_id=18", "packet_id=19", "inventory packet ID"),
+            ("item_id=764", "item_id=765", "diamond registry ID"),
+        ):
+            with self.subTest(mismatched_reload_evidence=label):
+                changed_marker = inventory_marker.replace(old, new, 1)
+                changed_output = reload_output.replace(inventory_marker, changed_marker, 1)
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "same-world online reload did not prove the exact saved Diamond inventory",
+                ):
+                    smoke.verify_online_authenticated_saved_air_and_inventory_reload(
+                        changed_output,
+                        reload_client_report,
+                        previous_action=previous_action,
+                        previous_player_identity=auth["playerIdentity"],
+                    )
         with self.assertRaisesRegex(RuntimeError, "exact preceding Rust-authorized Fabric inventory callback"):
             smoke.verify_online_authenticated_saved_air_and_inventory_reload(
                 reload_output,
