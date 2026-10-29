@@ -1,12 +1,27 @@
 {
   "schema": "rs-fabric-goal-evidence/v1",
-  "capturedAtUtc": "2026-10-29T00:14:23Z",
+  "capturedAtUtc": "2026-10-29T00:27:25Z",
   "goal": "RS-Fabric M0-M12 completion; remains active",
   "pullRequest": {
     "number": 248,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/248",
-    "state": "OPEN_DRAFT",
-    "privateRepository": true
+    "state": "MERGED",
+    "privateRepository": true,
+    "finalHead": "0e32e39a6a0da24050f7e298a909dfba0ff0625b",
+    "reviewedTree": "db1d4cebb589d464d267cf1f67b1783847d0b30e",
+    "baseCommit": "06d61b70bb074e6357c7878eb54217bd33cfaebd",
+    "mergedAtUtc": "2026-10-29T00:21:01Z",
+    "mergeCommit": "2c4494a0ca4636fab32680fc1651de93fe49ddd7",
+    "independentExactHeadReviews": {
+      "count": 2,
+      "scoresOutOf10": [
+        9,
+        9
+      ],
+      "actionableFindings": 0
+    },
+    "statusChecks": 0,
+    "githubActionsRuns": 0
   },
   "source": {
     "branch": "goal/m3-online-playerdata-reload",
@@ -474,5 +489,77 @@
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
-  "captureScope": "Evidence manifest assembly time. Minecraft integration and local gate execution completion timestamps are recorded separately under minecraftIntegration and localVerification."
+  "captureScope": "Ledger snapshot captured after PR #248 merge and exact-tree post-merge local verification. Pre-merge Minecraft integration and harness tests retain their own timestamps under minecraftIntegration and localVerification.",
+  "postMergeVerification": {
+    "completedAtUtc": "2026-10-29T00:21:59.192489Z",
+    "mergeCommit": "2c4494a0ca4636fab32680fc1651de93fe49ddd7",
+    "tree": "db1d4cebb589d464d267cf1f67b1783847d0b30e",
+    "soleParent": "06d61b70bb074e6357c7878eb54217bd33cfaebd",
+    "gates": [
+      {
+        "command": "python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke",
+        "result": "17 tests passed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-postmerge.log",
+          "bytes": 3336,
+          "sha256": "005e5982c859cc7741ff49b928f2dfea92d7ba81010f536d37a4f072bd97cd37"
+        }
+      },
+      {
+        "command": "python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py",
+        "result": "passed; private bytecode cache removed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-compile-postmerge.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "command": "python3 -B scripts/m1-official-client-smoke.py --help",
+        "result": "passed; output names the exact emerald Count:3b predicate",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-postmerge.log",
+          "bytes": 2132,
+          "sha256": "6cb1a4c8b98a28a53dc869effa457e90bdb41f1a8ae3af2233e854b308ce685d"
+        }
+      },
+      {
+        "command": "git show --check --oneline --stat 2c4494a0ca4636fab32680fc1651de93fe49ddd7",
+        "result": "passed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-show-check-postmerge.log",
+          "bytes": 65,
+          "sha256": "fb4977571157e74eae4beb79315a3efb2de829b272f6902f79ddada5e63f0b7d"
+        }
+      },
+      {
+        "command": "git diff --check 06d61b70bb074e6357c7878eb54217bd33cfaebd..2c4494a0ca4636fab32680fc1651de93fe49ddd7",
+        "result": "passed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-diff-check-postmerge.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "command": "local gate runner summary",
+        "result": "all post-merge local gates passed; source tree equals reviewed PR tree",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/postmerge-local-verification.json",
+          "bytes": 2902,
+          "sha256": "940ee5ffa8c8befe0fd3a34ef17f6b31ffa89e673963e45a768c845258e44880"
+        }
+      }
+    ],
+    "minecraftIntegrationRepeated": false,
+    "minecraftIntegrationRepeatReason": "The final harness commit changed only CLI help text after the behavior-identical integration source; no runtime, feature, or test behavior changed after the three offline and three direct-Java online real-Minecraft cycles.",
+    "evidenceFileAudit": {
+      "result": "PASS",
+      "references": 49,
+      "filesChecked": 49,
+      "missing": 0,
+      "mismatched": 0,
+      "note": "All 43 existing integration/build/local-gate artifacts plus the six post-merge verification files were checked for existence, size, and SHA-256."
+    }
+  }
 }
