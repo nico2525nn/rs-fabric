@@ -16,6 +16,7 @@ use valence::protocol::{
 
 pub const M3_PLAYER_ACTION_PROTOCOL_VERSION: u32 = 763;
 pub const MAX_PLAYER_ACTION_AGE: Duration = Duration::from_secs(2);
+pub const MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum M3PlayerActionResult {
@@ -87,6 +88,7 @@ pub struct M3PlayerActionPermit {
     result: M3PlayerActionResult,
     deadline: Instant,
     inventory_callback_required: bool,
+    world_receipt_max_age: Duration,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -181,12 +183,12 @@ impl M3PlayerActionPermit {
     /// The payload is canonical ASCII and remains below the mailbox's 2 KiB cap.
     pub fn encode(&self) -> String {
         let version = if self.inventory_callback_required {
-            2
+            3
         } else {
-            1
+            2
         };
         let mut encoded = format!(
-            "RSFM|{version}|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|minecraft:glass|{}|{}",
+            "RSFM|{version}|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|minecraft:glass|{}|{}|{}",
             M3_PLAYER_ACTION_PROTOCOL_VERSION,
             self.world_id,
             self.epoch,
@@ -203,6 +205,7 @@ impl M3PlayerActionPermit {
             self.packet_sequence,
             self.result.block_id(),
             MAX_PLAYER_ACTION_AGE.as_millis(),
+            self.world_receipt_max_age.as_millis(),
         );
         if self.inventory_callback_required {
             encoded.push_str(&format!(
@@ -451,10 +454,17 @@ impl M3PlayerActionTracker {
                     self.pending = None;
                     return Err("M3 player-action completion sequence did not advance".into());
                 }
-                let permit = self.permit(pending, phase, packet_sequence, packet.direction);
+                let mut permit = self.permit(pending, phase, packet_sequence, packet.direction);
                 if phase == ActionPhase::Stop && self.require_world_receipt {
                     let mut committed = pending.clone();
                     committed.completion_packet_sequence = Some(packet_sequence);
+                    let receipt_deadline = now
+                        .checked_add(MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE)
+                        .ok_or_else(|| {
+                            "M3 player-action world receipt deadline overflowed".to_owned()
+                        })?;
+                    committed.deadline = receipt_deadline;
+                    permit.deadline = receipt_deadline;
                     self.pending_world_receipt = Some(committed);
                 }
                 self.pending = None;
@@ -566,6 +576,11 @@ impl M3PlayerActionTracker {
             result: self.result,
             deadline: pending.deadline,
             inventory_callback_required: self.require_inventory_callback_receipt,
+            world_receipt_max_age: if self.require_world_receipt {
+                MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE
+            } else {
+                MAX_PLAYER_ACTION_AGE
+            },
         }
     }
 }
@@ -606,7 +621,10 @@ fn direction_name(direction: Direction) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE};
+    use super::{
+        M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
+        MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE,
+    };
     use crate::m3_world_snapshot::{
         M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
         M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
@@ -720,7 +738,7 @@ mod tests {
         assert!(start.encode().len() <= 2048);
         assert!(start
             .encode()
-            .contains("|minecraft:glass|minecraft:air|2000"));
+            .contains("|minecraft:glass|minecraft:air|2000|2000"));
     }
 
     #[test]
@@ -821,7 +839,10 @@ mod tests {
             .unwrap()
             .unwrap();
         for permit in [&start, &stop] {
-            assert!(permit.encode().starts_with("RSFM|2|763|"));
+            assert!(permit.encode().starts_with("RSFM|3|763|"));
+            assert!(permit
+                .encode()
+                .contains("|minecraft:glass|minecraft:air|2000|30000|"));
             assert!(permit.encode().contains(
                 "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0|minecraft:air|0|minecraft:diamond|1"
             ));
@@ -909,7 +930,7 @@ mod tests {
             .is_err());
         assert!(abort
             .encode()
-            .contains("|minecraft:glass|minecraft:gold_block|2000"));
+            .contains("|minecraft:glass|minecraft:gold_block|2000|2000"));
     }
 
     #[test]
@@ -1016,6 +1037,9 @@ mod tests {
             )
             .unwrap()
             .unwrap();
+        assert!(stop
+            .encode()
+            .contains("|minecraft:glass|minecraft:air|2000|30000"));
         let snapshot = receipt_snapshot(
             world_id,
             epoch,
@@ -1217,7 +1241,9 @@ mod tests {
             21,
         )
         .unwrap();
-        let receipt_recorded_at = started_at + MAX_PLAYER_ACTION_AGE - Duration::from_nanos(1);
+        let receipt_recorded_at =
+            started_at + Duration::from_millis(10) + MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE
+                - Duration::from_nanos(1);
         let snapshot = M3WorldSnapshot::new_at(
             world_id,
             epoch,
@@ -1269,7 +1295,10 @@ mod tests {
                 now + Duration::from_millis(10),
             )
             .unwrap();
-        assert!(tracker.check_deadline(now + MAX_PLAYER_ACTION_AGE).is_err());
+        let receipt_deadline =
+            now + Duration::from_millis(10) + MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE;
+        assert!(tracker.check_deadline(now + MAX_PLAYER_ACTION_AGE).is_ok());
+        assert!(tracker.check_deadline(receipt_deadline).is_err());
         let next_operation = tracker
             .observe(
                 7,

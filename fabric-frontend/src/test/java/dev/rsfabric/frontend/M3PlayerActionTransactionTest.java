@@ -29,6 +29,24 @@ final class M3PlayerActionTransactionTest {
         assertEquals("stop", stop.phase());
         assertTrue(start.sameOperation(stop));
         assertEquals("minecraft:air", stop.resultBlock());
+        assertEquals(2_000, start.maxAgeMillis());
+        assertEquals(30_000, stop.worldReceiptMaxAgeMillis());
+        assertEquals(30_000_000_123L, stop.worldReceiptDeadlineNanos(123));
+        assertThrows(ArithmeticException.class, () -> stop.worldReceiptDeadlineNanos(Long.MAX_VALUE));
+    }
+
+    @Test
+    void keepsTheTwoSecondDeadlineWhenRustDoesNotRequireAWorldReceipt() {
+        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
+                encoded("start", 1).replace("|2000|30000", "|2000|2000"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(1, true));
+
+        assertEquals(2_000, transaction.worldReceiptMaxAgeMillis());
+        assertEquals(2_000_000_123L, transaction.worldReceiptDeadlineNanos(123));
     }
 
     @Test
@@ -94,6 +112,37 @@ final class M3PlayerActionTransactionTest {
                 IllegalArgumentException.class,
                 () -> M3PlayerActionTransaction.decode(
                         encoded("start", 1).replace("|minecraft:glass|", "|minecraft:dirt|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+    }
+
+    @Test
+    void rejectsUnsupportedActionOrWorldReceiptDeadlines() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1).replace("|2000|30000", "|2500|30000"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1).replace("|2000|30000", "|2000|30001"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1).replace("RSFM|2|", "RSFM|1|"),
                         WORLD_ID,
                         EPOCH,
                         7,
@@ -208,10 +257,10 @@ final class M3PlayerActionTransactionTest {
     }
 
     private static String encoded(String phase, int packetSequence, String direction) {
-        return "RSFM|1|763|"
+        return "RSFM|2|763|"
                 + WORLD_ID + "|" + EPOCH + "|1|" + IDEMPOTENCY + "|7|" + PLAYER
                 + "|minecraft:overworld|-16|70|32|" + direction + "|1|" + phase + "|" + packetSequence
-                + "|minecraft:glass|minecraft:air|2000";
+                + "|minecraft:glass|minecraft:air|2000|30000";
     }
 
     private static String inventoryEncoded(String phase, int packetSequence) {
@@ -220,7 +269,7 @@ final class M3PlayerActionTransactionTest {
 
     private static String inventoryEncoded(String phase, int packetSequence, String direction) {
         return encoded(phase, packetSequence, direction)
-                .replace("RSFM|1|", "RSFM|2|")
+                .replace("RSFM|2|", "RSFM|3|")
                 + "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0"
                 + "|minecraft:air|0|minecraft:diamond|1";
     }
