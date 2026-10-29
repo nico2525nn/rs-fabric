@@ -38,5 +38,55 @@
     "pngSha256": "0164a02bc2a42c133b7543b42da5e1a72cce289a1e9b2e15421d126d2cebf6b4",
     "observation": "Minecraft first-person scene is rendered with a glass-like foreground frame. The image does not establish target-coordinate correlation or recovered block state.",
     "automatedLoginAndWorldLoadVerdict": "unverified"
+  },
+  "reviewCorrectionFollowUp": {
+    "sourceCommit": "a1cb9d919345c2b7fad0912678a333bba1d5c69b",
+    "reviewMethod": "Retained XWD files were converted to PNG under the task-local temporary directory and manually inspected; generated PNG conversions were not retained. Structured server/runtime evidence remains authoritative.",
+    "captures": [
+      {
+        "runId": "9c1a091731404836b23af970ce0d9fc1",
+        "phase": "action",
+        "xwdFile": "m2-real-client-cbe8ac9bda73.xwd",
+        "xwdSha256": "d8d8a09885ba9105c6510ff3b3f7dbb16843fc0046f621ef6dda88785c1a9741",
+        "observation": "Minecraft first-person scene is rendered; image does not prove target correlation."
+      },
+      {
+        "runId": "9c1a091731404836b23af970ce0d9fc1",
+        "phase": "same-world reload",
+        "xwdFile": "m2-real-client-4b85c4d34dd6.xwd",
+        "xwdSha256": "8840afa026fd377a774d468e2d0d4a9c61d6cb54c16dba9d0189cfba4ac0b8df",
+        "observation": "Minecraft first-person scene with a Diamond icon in hotbar slot zero; image does not establish count, identity, or saved block state."
+      },
+      {
+        "runId": "77e5dfd7788b4f7a8342a2af6472fb9b",
+        "phase": "injected .dat-to-.dat_old halt",
+        "xwdFile": "m2-real-client-6ad4d856971d.xwd",
+        "xwdSha256": "4ab5670d243dc7458b5589c23bfcc3b077abc94fa30cd08275e965ddb26c22e0",
+        "observation": "Connection Lost screen after injected exit 87."
+      },
+      {
+        "runId": "77e5dfd7788b4f7a8342a2af6472fb9b",
+        "phase": "same-world recovery reload",
+        "xwdFile": "m2-real-client-0d7f5fc513c4.xwd",
+        "xwdSha256": "56132a993959c938d3132ec93648ba6120255f4d058f8855daece21c11b84c2f",
+        "observation": "Minecraft first-person scene with glass-like foreground; recovered state is established by server/runtime evidence."
+      },
+      {
+        "runId": "c275c272e9244286b4f1bc969d3435be",
+        "phase": "playerdata-force halt",
+        "xwdFile": "m2-real-client-e843d0651ee1.xwd",
+        "xwdSha256": "b83869cb660647d72a8bc4ff0e00582dc9e4611475dfa3330196d422f6c26650",
+        "observation": "Connection Lost screen after injected exit 86."
+      },
+      {
+        "runId": "c275c272e9244286b4f1bc969d3435be",
+        "phase": "same-world recovery reload",
+        "xwdFile": "m2-real-client-0b406d71e357.xwd",
+        "xwdSha256": "115befd114b611ec6c26c94268be5f75e2353b23dcb3a080c360319d1a8363c7",
+        "observation": "Minecraft first-person scene with glass-like foreground; recovered state is established by server/runtime evidence."
+      }
+    ],
+    "automatedLoginAndWorldLoadVerdict": "unverified",
+    "limits": "Screenshots do not independently establish coordinates, stack count, player identity, callback acceptance, or recovered block/playerdata state."
   }
 }

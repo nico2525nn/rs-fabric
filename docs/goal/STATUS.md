@@ -1,6 +1,20 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-29T05:24:50Z
+## Ledger snapshot — 2026-10-29T07:08:19Z
+
+The long-term M0–M12 Goal remains active. PR #252 is merged as `de891aa5772e211236d0fdceba655951e3917e45`. PR #253 remains a private Draft on `goal/m3-playerdata-durable-recovery`, worktree `/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt`, based on PR #252. Latest product/test source is `a1cb9d919345c2b7fad0912678a333bba1d5c69b` / tree `826254c57639c40d2824baeec08713b69c64fc90`; documentation is being advanced separately and its final pushed head still needs review. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged at the digests in the verification ledger.
+
+Two independent strict reviews of the previous PR #253 source found P1 defects: the durable checkpoint used the wrong encoding for Rust startup restoration, and recovery did not handle vanilla's `.dat`→`.dat_old` move before installing its temporary file. Both root causes are fixed. The baseline snapshot is now projected into Rust's receipt encoding; startup recovery can restore only the baseline/checkpoint while durable policy and gameplay mutation remain disabled. Playerdata recovery validates an unambiguous UUID-specific source and exact transition, then atomically restores, forces, and reads back it.
+
+The latest source passes local Rust **382 library / 1 ignored, 42 runtime, 1 M3 integration, 1 doctest**, Python **59**, and Gradle/JUnit **420 tests across 58 reports** with zero failures/errors/skips; Rust formatting/build, Gradle runtime-artifact build, and diff whitespace checks also pass. The licensed Prism client exercised normal callback persistence/restart and two injected crash/restart boundaries on actual Minecraft 1.20.1 / Fabric Loader 0.19.5. The normal restart restored the Rust checkpoint and read Air + Diamond×1 for the same identity with writes disabled. The vanilla `.dat_old` crash (exit 87) and playerdata-force-before-region-force crash (exit 86) each recovered the same world to Glass + empty inventory for that identity, with exact readback and writes disabled. Detailed hashes and limits are in [the PR #253 verification ledger](VERIFICATION.md#m3-durable-playerdata-callback-wal-and-process-halt-recovery-pr-253-2026-10-29) and its two evidence records. No GitHub Actions were used.
+
+No merge is authorized yet: both former review findings must be confirmed closed, then two new independent strict reviews must report zero actionable findings on the exact pushed PR head. A review clean result can authorize only this bounded PR; B-M3 remains open for the remaining single-authority, compatibility, persistence/fault, and M3 Exit criteria. Ordinary Hybrid/Rust Only, performance, long-duration stability, and M4–M12 remain unproven. Java is still the physical Minecraft writer.
+
+**Next work**
+
+Push the source/evidence-ledger commits, verify GitHub's exact head/tree/base and Draft state, and obtain two independent strict exact-head reviews. Correct any findings and repeat affected tests and reviews. Merge only if both reviews have zero actionable findings, then verify the exact merged tree locally, remove the task Cargo target/build outputs and temporary worktree, and continue the M3 matrix. Keep the M0–M12 Goal active.
+
+## Historical snapshot — 2026-10-29T05:24:50Z
 
 The long-term M0–M12 Goal remains active. PR #252 merged privately as `de891aa5772e211236d0fdceba655951e3917e45` at `2026-10-29T03:59:25Z`. PR #253 is the current private Draft on dedicated branch `goal/m3-playerdata-durable-recovery`, based on that merge. Its product/test source is `14152334161978ba3456f0bfde14abc3bfa998fb` / tree `fa8cefeb8f809c0197f7688e8a186ca216972bd5`; this ledger update is docs-only and will advance the PR head, which must be reviewed at its exact pushed identity. `PLAN.md` and `docs/goal/MASTER_PLAN.md` retain their recorded SHA-256 values and remain unchanged.
 

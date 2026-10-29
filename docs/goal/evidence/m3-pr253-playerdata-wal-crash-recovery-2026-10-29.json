@@ -4,7 +4,10 @@
   "goal": {
     "objective": "Complete PLAN2.md M0-M12 while keeping PLAN.md as the architectural source of truth.",
     "status": "active",
-    "open": ["M3 exit acceptance", "M4-M12"]
+    "open": [
+      "M3 exit acceptance",
+      "M4-M12"
+    ]
   },
   "planDigests": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -80,7 +83,11 @@
     "fabricLoader": "0.19.5",
     "client": "licensed Prism client through Rust Valence Online; loopback only",
     "worldId": "da93a50b-b6c0-4925-99b9-fe18738ba83d",
-    "position": [3, 70, 7],
+    "position": [
+      3,
+      70,
+      7
+    ],
     "authenticatedUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
     "callback": "slot 0 air x0 -> minecraft:diamond x1",
     "block": "minecraft:glass -> minecraft:air",
@@ -116,7 +123,11 @@
     "client": "licensed Prism client through Rust Valence Online; loopback only",
     "worldId": "7b42ca7d-2971-4408-8529-22fa066f38ae",
     "sequence": 714,
-    "position": [-53, 90, 74],
+    "position": [
+      -53,
+      90,
+      74
+    ],
     "authenticatedUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
     "injectedBoundary": "after exact playerdata file force, directory force, readback, and matching Rust receipt; before region force, world durable receipt, or packet-gate release",
     "actionProcessExitCode": 86,
@@ -173,8 +184,182 @@
       "allWorktreesOnInternalDisk": true,
       "mergedPr252WorktreeRemoved": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback",
       "removedPr252GeneratedBuildBytes": 17313792,
-      "rootUserFilesPreserved": ["PLAN2.md", "plan.md"],
+      "rootUserFilesPreserved": [
+        "PLAN2.md",
+        "plan.md"
+      ],
       "unrelatedDirtyPhase8AndPocWorktreesPreserved": true
     }
+  },
+  "reviewCorrectionFollowUp": {
+    "capturedAt": "2026-10-29T07:06:04Z",
+    "pullRequestStateAtCapture": "open-draft",
+    "actionsUsed": false,
+    "source": {
+      "productCommit": "a1cb9d919345c2b7fad0912678a333bba1d5c69b",
+      "productTree": "826254c57639c40d2824baeec08713b69c64fc90",
+      "baseCommit": "de891aa5772e211236d0fdceba655951e3917e45",
+      "branch": "goal/m3-playerdata-durable-recovery",
+      "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt"
+    },
+    "priorReviewFindings": [
+      {
+        "severity": "P1",
+        "finding": "A successful restart fed the v2 RSFCP durable snapshot directly to the Rust receipt decoder, so baseline restoration was rejected.",
+        "rootCauseFix": "M3WorldCommitPersistentState now encodes snapshot.toRustWorldCommitReceipt() for baseline restore and initial checkpoint reconstruction."
+      },
+      {
+        "severity": "P1",
+        "finding": "Vanilla can move UUID.dat to UUID.dat_old before installing its incoming temporary; recovery previously required UUID.dat and could not resolve this pending state.",
+        "rootCauseFix": "Startup recovery discovers only bounded UUID-specific candidates, rejects ambiguous or unsafe entries, validates UUID and expected transition, then atomically restores, forces, and reads back the exact playerdata state. A probe injects process halt at the .dat-to-.dat_old boundary."
+      }
+    ],
+    "recoveryAuthorization": {
+      "startupBaselineAndCheckpointRestoreAllowed": true,
+      "javaDurablePolicyEnabled": false,
+      "gameplayMutationEnabled": false,
+      "normalHybridOrRustOnlyEnabled": false
+    },
+    "localGates": {
+      "rustJvmCallback": {
+        "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime --jobs 2",
+        "result": "382 library passed, 1 existing ignored; 42 runtime binary passed; 1 M3 integration passed; 1 doctest passed; 0 failures",
+        "completedAt": "2026-10-29T07:02:26Z",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-cargo-test.log",
+        "sha256": "fea1494e8aad909738d0bae9d49d909da61dc8f2dc66ecb6d738ac3a852a9f4b"
+      },
+      "pythonM3": {
+        "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+        "result": "59 passed",
+        "completedAt": "2026-10-29T07:02:25Z",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-python-test.log",
+        "sha256": "361d6d242e1bde1a4e5bdebd89f5bc39a7d471e476a4171f5b358e7c411f749d"
+      },
+      "rustBuild": {
+        "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+        "result": "passed",
+        "binarySha256": "f6b51587ff8ad2ac443893430ee31ce24792739fb7a0ac20d01b18bd3801fd55",
+        "completedAt": "2026-10-29T06:03:01Z",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-cargo-build.log",
+        "logSha256": "dc86e6e04246d5ec43c19b20f023c8331f616562aef2ffdf657cd817bdaedc81"
+      },
+      "rustFormat": {
+        "command": "cargo fmt --all -- --check",
+        "result": "passed"
+      },
+      "gitDiffCheck": {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      "gradleTests": {
+        "command": "./gradlew test --console=plain",
+        "result": "420 tests in 58 XML reports; 0 failures, 0 errors, 0 skipped",
+        "completedAt": "2026-10-29T06:00:24Z",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-gradle-test.log",
+        "sha256": "84628062c52ef3ba41112fdec04eda20e3f0b408a56407dad0aa36482baed53a"
+      },
+      "gradleArtifacts": {
+        "command": "./gradlew bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar --console=plain",
+        "result": "passed",
+        "completedAt": "2026-10-29T06:02:02Z",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-gradle-artifacts.log",
+        "logSha256": "2cfa4f05cb906d8c85527ead3a71d7fd2d5b74de7f494f5628ca8411bb83a9b0",
+        "artifacts": {
+          "frontendJar": "5c42c5c103b97dbcaa88557f51d98991c87c30ca82176ef7aea42c5790a5ff3a",
+          "bridgeJar": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
+          "observerAgentJar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+          "inventoryCallbackProbeJar": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560",
+          "worldAuthorityNativeAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+        }
+      }
+    },
+    "realMinecraftRuns": [
+      {
+        "runId": "9c1a091731404836b23af970ce0d9fc1",
+        "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/9c1a091731404836b23af970ce0d9fc1/result.json",
+        "resultSha256": "310d242719c0c4a629b6174d084a1eee1a717d64f92938ced183904e7e702baa",
+        "scenario": "Licensed-client real Fabric callback; Glass->Air and slot 0 air x0->Diamond x1; playerdata file and directory forced/read back; Rust and world durable receipts accepted; same-world same-identity reload observes Air and Diamond x1 with write=false; Rust baseline/checkpoint restore markers present.",
+        "actionTickGrantsAndJavaAcks": "801/801",
+        "reloadTickGrantsAndJavaAcks": "467/467",
+        "runtimeExitCodes": [
+          0,
+          0
+        ]
+      },
+      {
+        "runId": "77e5dfd7788b4f7a8342a2af6472fb9b",
+        "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/77e5dfd7788b4f7a8342a2af6472fb9b/result.json",
+        "resultSha256": "fe61c7742b4ea4685c8004a9bf47aff0d74ed17bbed6a61e6886ffac50345a7c",
+        "scenario": "Injected process halt exit 87 after vanilla moved UUID.dat to .dat_old but before installing its exact callback temporary; restart recovered the same world and identity to Glass plus empty inventory, with exact forced playerdata readback and write=false.",
+        "recoveryTickGrantsAndJavaAcks": "485/485",
+        "runtimeExitCodes": [
+          87,
+          0
+        ]
+      },
+      {
+        "runId": "c275c272e9244286b4f1bc969d3435be",
+        "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/c275c272e9244286b4f1bc969d3435be/result.json",
+        "resultSha256": "c3c5dc9e7951ffe3565565dec76fc2687659752fdd7c97895ad228ffd768954a",
+        "scenario": "Injected process halt exit 86 after playerdata force, directory force, exact readback, and Rust receipt acceptance but before region force/world durable receipt; restart recovered the same world and identity to Glass plus empty inventory, forced/read back both participants, and used write=false.",
+        "recoveryTickGrantsAndJavaAcks": "481/481",
+        "runtimeExitCodes": [
+          86,
+          0
+        ]
+      }
+    ],
+    "visualReview": {
+      "method": "Manual review of retained XWD captures after local PNG conversion; no conversion artifacts retained.",
+      "automatedLoginAndWorldLoadVerdict": "unverified",
+      "captures": [
+        {
+          "runId": "9c1a091731404836b23af970ce0d9fc1",
+          "file": "m2-real-client-cbe8ac9bda73.xwd",
+          "sha256": "d8d8a09885ba9105c6510ff3b3f7dbb16843fc0046f621ef6dda88785c1a9741",
+          "observation": "Rendered Minecraft action view; target correlation is not independently proven."
+        },
+        {
+          "runId": "9c1a091731404836b23af970ce0d9fc1",
+          "file": "m2-real-client-4b85c4d34dd6.xwd",
+          "sha256": "8840afa026fd377a774d468e2d0d4a9c61d6cb54c16dba9d0189cfba4ac0b8df",
+          "observation": "Rendered Minecraft reload view with a Diamond icon in hotbar slot zero; identity, count, and block result are not image-proven."
+        },
+        {
+          "runId": "77e5dfd7788b4f7a8342a2af6472fb9b",
+          "file": "m2-real-client-6ad4d856971d.xwd",
+          "sha256": "4ab5670d243dc7458b5589c23bfcc3b077abc94fa30cd08275e965ddb26c22e0",
+          "observation": "Connection Lost screen after injected exit 87."
+        },
+        {
+          "runId": "77e5dfd7788b4f7a8342a2af6472fb9b",
+          "file": "m2-real-client-0d7f5fc513c4.xwd",
+          "sha256": "56132a993959c938d3132ec93648ba6120255f4d058f8855daece21c11b84c2f",
+          "observation": "Rendered Minecraft recovery view with glass-like foreground; recovery state is established by server/runtime reports."
+        },
+        {
+          "runId": "c275c272e9244286b4f1bc969d3435be",
+          "file": "m2-real-client-e843d0651ee1.xwd",
+          "sha256": "b83869cb660647d72a8bc4ff0e00582dc9e4611475dfa3330196d422f6c26650",
+          "observation": "Connection Lost screen after injected exit 86."
+        },
+        {
+          "runId": "c275c272e9244286b4f1bc969d3435be",
+          "file": "m2-real-client-0b406d71e357.xwd",
+          "sha256": "115befd114b611ec6c26c94268be5f75e2353b23dcb3a080c360319d1a8363c7",
+          "observation": "Rendered Minecraft recovery view with glass-like foreground; recovery state is established by server/runtime reports."
+        }
+      ],
+      "evidenceLimits": "Screenshots do not independently establish target coordinates, identity, count, or recovered block/playerdata state."
+    },
+    "remainingLimits": [
+      "One Linux filesystem process-halt run is not hardware power-loss evidence.",
+      "The licensed Prism client authenticates through Rust Valence Online; direct Java Mojang login is untested.",
+      "Only the fixed inventory callback allowlist is covered; arbitrary Fabric/Mixin/Create behavior remains unproven and unknown inventory fails closed.",
+      "Java remains the physical Minecraft world and playerdata writer.",
+      "This does not close B-M3/M3 Exit or prove ordinary Hybrid/Rust Only, performance improvement, long-duration stability, or M4-M12."
+    ],
+    "previouslyReviewedHead": "b3d1e59d519a4832366569e54739796ecf11bdc9",
+    "previouslyReviewedTree": "87c7dc41b2b1a9aa6783dc23a507081469028cdd"
   }
 }
