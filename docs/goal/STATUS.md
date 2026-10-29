@@ -1,6 +1,24 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-29T03:09:50Z
+## Ledger snapshot — 2026-10-29T03:46:17Z
+
+The M0–M12 completion Goal remains active. PR #252 is private, open, Draft, and based on `69197f9dc8b084611b852173631c9756d192ec71`. Product and test evidence are from source `d3ba8b12513271d01451adeb95966271c4ad7a9f` / tree `0b779c3cf85ba6c44a62c83bfa83c4ccec92776a`, on dedicated branch `goal/m3-playerdata-durable-callback` and worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`. The ledger/evidence changes are an additional docs-only update; both independent reviewers must inspect the exact pushed PR head before Ready or merge.
+
+The bounded playerdata parser now rejects oversized compressed/expanded NBT, excessive allocation tracking, and trailing bytes. The Rust/Java player-action identity is bound to the exact world/session/player/block position and sequence; each START/STOP/ABORT carries and checks its own packet face. The rebuilt frontend JAR SHA `06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d` matches the Rust pre-bind pin and its golden test. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged.
+
+On source `d3ba8b12`, local verification passed: Gradle/JUnit **414 tests / 58 reports**, zero failures/errors/skips; Rust M3 **147 library + 33 runtime binary + 1 artifact integration test**; Python **54 tests**; Rust build and formatting; rebuilt Gradle artifact bundle; and a licensed Minecraft 1.20.1 Valence Online run. The live Fabric AFTER callback produced an accepted Rust receipt, a normal vanilla playerdata save/readback for UUID-matched Diamond×1 (874-byte file), and a fresh same-world reload of Air + Diamond×1 with `write=false`. Tick grants matched Java ACKs at **794/794** for action and **507/507** for reload; both runtimes exited 0. Exact hashes and the prior fail-closed / pre-bind attempts are recorded in [the PR #252 verification entry](VERIFICATION.md#m3-playerdata-bounded-nbt-readback-after-rust-receipt-pr-252-2026-10-29) and [structured evidence](evidence/m3-pr252-bounded-playerdata-readback-2026-10-29.json). GitHub Actions were not used.
+
+One earlier real-client action attempt failed closed before mutation with a generic identity mismatch that did not name the mismatching field; the exact cause is not retrospectively asserted. A later fresh-JAR startup was also correctly refused because its new hash had not yet been pinned. The pin now matches, the regression suite covers per-packet face changes and changed-position rejection, and the final exact-pinned-artifact Minecraft run passed. The failed full-workspace Cargo attempt exhausted disk before tests ran and is not counted as a pass. Task build outputs remain under `/home/nico/dev`; remove the exact Cargo target, generated frontend build, temp and worktree after the PR’s exact-tree post-merge verification.
+
+This scope proves bounded ordinary save/readback and normal process restart only. It does not prove force/fsync durability, crash or power-loss recovery, M3 Exit, direct Java Mojang login, broad Fabric/Mixin/Create compatibility, general Hybrid/Rust Only, performance, soak, or any M4–M12 gate. Java remains the physical world/playerdata writer.
+
+**Next work**
+
+Push the ledger update and re-fetch the exact PR head/tree/base/status. Obtain two independent strict reviews on that exact head; fix every finding and repeat if needed. Mark Ready and merge only when both reviews have zero actionable findings and the reviewed tree matches. Then verify the merged tree locally, clean the exact worktree and Rust/Gradle artifacts, and continue the remaining M3/M4–M12 work. Keep the long-term Goal active.
+
+
+
+## Historical snapshot — 2026-10-29T03:09:50Z
 
 The M0–M12 completion Goal remains active. Private Draft PR [#252](https://github.com/nico2525nn/rs-fabric/pull/252) is on dedicated branch `goal/m3-playerdata-durable-callback` in worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`, based on `69197f9dc8b084611b852173631c9756d192ec71`. At the evidence capture, before this ledger update, the product source and branch head were `a3a12564778c714cef62b0fa67598086a754da5a` / tree `7a1f54543b3a901637d5f7e0256d2e62f0cc8292`. The prior exact PR review candidate was `c3b5b7c10a117c77da8016cb476a9059a4e91844` / tree `b226c91de3787beb764389b216869e981937e7b7`; two independent reviews scored it 6/10 and identified two P2 findings. The product commit `a3a12564` addresses the decompression finding. This ledger commit advances the PR head, so the exact updated head will be verified again before the required fresh reviews. PR #252 remains unmerged.
 
@@ -10,7 +28,7 @@ Local verification on product source `a3a12564778c714cef62b0fa67598086a754da5a` 
 
 The exact commands, log/artifact hashes, prior review findings, one full-workspace Rust attempt stopped by disk exhaustion before tests ran, and current passing evidence are in [the PR #252 verification entry](VERIFICATION.md#m3-playerdata-bounded-nbt-readback-after-rust-receipt-pr-252-2026-10-29) and [structured evidence](evidence/m3-pr252-bounded-playerdata-readback-2026-10-29.json). The prior PR head was confused with its tested source head in the earlier ledger; this snapshot now names those identities separately. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Java remains the physical writer. This proves ordinary save/readback and normal restart only; it does not prove force/fsync durability, crash or power-loss recovery, M3 Exit, or any M4–M12 gate.
 
-**Next work**
+**Next work at that snapshot**
 
 Obtain two fresh independent strict reviews of the updated PR #252 head. Merge only if those reviews have zero remaining findings and all gates pass on the exact reviewed tree. Then perform exact-tree local post-merge verification and continue the M3 single-authority and injected persistence-recovery matrices. Keep the Goal active through every remaining M3–M12 dependency and same-RC M12 acceptance.
 
