@@ -205,7 +205,43 @@ def private_display_environment(source, display, temp_directory):
     environment["DISPLAY"] = display
     environment["TMPDIR"] = str(temp_directory)
     environment.pop("XAUTHORITY", None)
+    # Prism is a Qt application. If the host Wayland socket survives, Qt may
+    # choose it even though DISPLAY points at the private Xvfb, creating a
+    # real desktop window and stealing focus from the user.
+    environment.pop("WAYLAND_DISPLAY", None)
+    environment.pop("WAYLAND_SOCKET", None)
+    environment["QT_QPA_PLATFORM"] = "xcb"
     return environment
+
+
+def prism_launch_command(
+    flatpak,
+    prism_app_id,
+    jdk17_home,
+    prism_root,
+    temp_directory,
+    prism_instance,
+    host,
+    port,
+    player_name,
+):
+    """Launch only the requested instance; never ask Prism to show its main window."""
+    return [
+        flatpak,
+        "run",
+        f"--filesystem={jdk17_home}",
+        f"--filesystem={prism_root}",
+        f"--filesystem={temp_directory}",
+        prism_app_id,
+        "--dir",
+        str(prism_root),
+        "--launch",
+        prism_instance,
+        "--server",
+        f"{host}:{port}",
+        "--profile",
+        player_name,
+    ]
 
 
 def log_checkpoint(path):
@@ -472,26 +508,16 @@ def main(runtime_process=None):
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
     log_path = prism_instance / "minecraft" / "logs" / "latest.log"
     connection_log_checkpoint = log_checkpoint(log_path)
-    command = [
+    command = prism_launch_command(
         args.flatpak,
-        "run",
-        f"--filesystem={jdk17_home}",
-        f"--filesystem={prism_root}",
-        f"--filesystem={temp_directory}",
-    ]
-    command.extend(
-        [
-            args.prism_app_id,
-            "--dir",
-            str(prism_root),
-            "--launch",
-            args.prism_instance,
-            "--server",
-            f"{args.host}:{args.port}",
-            "--profile",
-            player_name,
-            "--show-window",
-        ]
+        args.prism_app_id,
+        jdk17_home,
+        prism_root,
+        temp_directory,
+        args.prism_instance,
+        args.host,
+        args.port,
+        player_name,
     )
 
     launcher = None

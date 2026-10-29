@@ -22,6 +22,40 @@ M1_SPEC.loader.exec_module(m1_client)
 
 
 class RealClientIsolationTest(unittest.TestCase):
+    def test_prism_launch_does_not_show_or_activate_the_main_launcher_window(self):
+        command = client.prism_launch_command(
+            "flatpak",
+            "org.prismlauncher.PrismLauncher",
+            Path("/jdk17"),
+            Path("/prism"),
+            Path("/persistent/tmp"),
+            "test-instance",
+            "127.0.0.1",
+            25565,
+            "Tester",
+        )
+
+        self.assertEqual(
+            [
+                "flatpak",
+                "run",
+                "--filesystem=/jdk17",
+                "--filesystem=/prism",
+                "--filesystem=/persistent/tmp",
+                "org.prismlauncher.PrismLauncher",
+                "--dir",
+                "/prism",
+                "--launch",
+                "test-instance",
+                "--server",
+                "127.0.0.1:25565",
+                "--profile",
+                "Tester",
+            ],
+            command,
+        )
+        self.assertNotIn("--show-window", command)
+
     def test_displayfd_parser_accepts_one_bounded_numeric_line(self):
         self.assertEqual(99, client.parse_display_number(b"99\n"))
         self.assertEqual(0, client.parse_display_number(b"0\n"))
@@ -31,10 +65,12 @@ class RealClientIsolationTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 client.parse_display_number(value)
 
-    def test_private_launcher_environment_does_not_reuse_user_display_credentials(self):
+    def test_private_launcher_environment_cannot_reach_host_display_or_wayland(self):
         source = {
             "DISPLAY": ":0",
             "XAUTHORITY": "/home/user/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "WAYLAND_SOCKET": "17",
             "PATH": "/bin",
         }
         environment = client.private_display_environment(source, ":99", Path("/persistent/tmp"))
@@ -44,6 +80,9 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual(":99", environment["DISPLAY"])
         self.assertEqual("/persistent/tmp", environment["TMPDIR"])
         self.assertNotIn("XAUTHORITY", environment)
+        self.assertNotIn("WAYLAND_DISPLAY", environment)
+        self.assertNotIn("WAYLAND_SOCKET", environment)
+        self.assertEqual("xcb", environment["QT_QPA_PLATFORM"])
 
     def test_old_client_connection_log_does_not_count_as_current_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
