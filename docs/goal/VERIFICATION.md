@@ -146,6 +146,55 @@ After the gates, `cargo clean` removed 2,546 files / 1.1 GiB (log SHA-256 `b11b7
 
 `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged at their recorded SHA-256 values. PR #253 remains private Draft and is not mergeable until two fresh independent strict reviews report zero actionable findings on the final pushed head/tree. M3 Exit and M4–M12 remain open.
 
+### Exact-head review follow-up — numeric vanilla-temp validation and repeatable recovery
+
+Two independent strict reviews examined superseded PR #253 head `f4294df6daca029d46770c1ed6cc517d7daba17a` / tree `34137e0dd8e90bd152b79d11b87f4bd1c44e8b3c`, based on `de891aa5772e211236d0fdceba655951e3917e45`. Reviewer A scored it 4/10 and found three defects: an arbitrary `<uuid>-backup.dat` sidecar could be selected, malformed temps blocked valid `.dat_old`, and successful recovery left the temp eligible to make a later save gap ambiguous. Reviewer B scored it 5/10 and independently found malformed-temp fallback was missing. These findings are resolved in product/test commit `070b66728f26017dbad466aca930696b77a52281` / tree `c02f2d485671d202b3781579d5a0842488c27201`. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+The old UUID-prefix wildcard treated arbitrary sidecars as possible vanilla saves. Recovery now only considers exact numeric `File.createTempFile` names with 1–20 decimal digits after the UUID; `<uuid>-backup.dat` and other names are preserved. Candidate discovery is capped at 64 files. Before choosing a temp, it parses bounded NBT, checks the embedded UUID, and compares the inventory against the exact WAL before/after states. Empty, truncated, malformed, or UUID-mismatched temps are ignored so a valid `.dat_old` can be used. Oversized files, candidates outside both WAL states, and multiple valid candidates still fail closed without mutation. After the canonical recovery file has been atomically restored, forced, and read back, only parsed exact-pattern temps matching one of the two WAL states are removed; the containing directory is forced. This consumes a successfully used temp so it cannot shadow the next vanilla save gap. The Rust pre-bind pin and golden test match the rebuilt frontend JAR SHA-256 `fdd81740273a56045432038ace266f23ef876a17d677a85fa545430ba7a9d952`.
+
+The updated probe logs the exact incoming filename and, before halting, forces a 3-byte incomplete GZIP candidate named `<uuid>-99999999999999999999.dat` plus a copied `<uuid>-backup.dat` sidecar. It then halts at the same real vanilla `.dat`→`.dat_old` boundary. The current run observed Java's 19-digit suffix; the Java-temp regression also covers the captured 20-digit shape.
+
+### Local verification on the corrected product source
+
+All paths remained on internal `/home/nico/dev`; hosted Actions were not used. The exact product source above passed:
+
+| Gate | Result and retained evidence |
+|---|---|
+| Python M3 smoke suite | `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py` — **61 passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-python-test.log`, SHA-256 `16f3b1e539c2fd8bff6429b117a355a4ab7bf0bd767c11a2ba15a299f1dd430f`. |
+| Rust `jvm-callback` | `cargo test --locked --features jvm-callback -p rs-fabric-runtime --jobs 2 -- --test-threads=1` — **382 library passed / 1 existing ignored, 42 runtime binary passed, 1 integration passed, 1 doctest passed**, zero failures. Log SHA-256 `c649ccd2af7f41b9f09e685074f35a19fa276be1a32142947af73033c4168533`. |
+| Rust build and format | Bounded `cargo build --locked --features jvm-callback -p rs-fabric-runtime --jobs 2` passed; binary SHA-256 `0cd26bfc44f369c8cc71738e42eeb3847b2998862c39145ee4caad77f54660cf`. Build log SHA-256 `1b06c206522a9ad6653edd56b1bb9e19254f4cd592480fbc8b10cbddc2b994e9`. `cargo fmt --all -- --check` passed (empty log SHA `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`). |
+| Gradle/JUnit | `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --offline --no-daemon --max-workers=2 test --rerun-tasks` — **432 tests / 58 XML reports**, zero failures, errors, or skips. Log SHA-256 `b42939da8e336b25746de3d6a1373e5301aa7799b222b743eecc0abfde6c8de3`. The retained JUnit XML archive at `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/junit-reports.zip` is SHA-256 `b8edd9713e2ac78de2f90351b0202ce31b5cba0c114307a94f5f80098a7403e5`; the per-report manifest at `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/junit-report-manifest.json` is SHA-256 `cc02a44037dee770b7bce71294f33c4584c921f7c07e72d37ad8abf2b4b6db3b`. |
+| Gradle runtime artifacts | `./gradlew --offline --no-daemon --max-workers=2 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar --rerun-tasks` passed. Log SHA-256 `c17c341ae2263ebe78a73b74aadde3c0e9b8a40883cce787f83c0dc4a5762d69`. Retained under internal task evidence: frontend JAR `fdd81740273a56045432038ace266f23ef876a17d677a85fa545430ba7a9d952`, bridge JAR `d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d`, observer agent `49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda`, callback probe `d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560`, native agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. The runtime build output and the retained executable are SHA-identical. |
+| Product commit whitespace | `git show --check --oneline 070b66728f26017dbad466aca930696b77a52281` passed; the log is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-product-show-check.log`. |
+
+### Licensed Minecraft fault injection and reload
+
+The exact local command used `--skip-build` to run the just-tested, hash-pinned artifacts:
+
+```sh
+env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/tmp \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 xvfb-run -a python3 -B -u scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --prism-instance rs-fabric-m1-client \
+  --online-auth-durable-player-inventory-callback-after-vanilla-playerdata-backup-crash-and-reload --skip-build
+```
+
+Run `2273e964026847f9ad35afc17b8f76f2` completed at `2026-10-29T08:58Z`. The licensed Prism Minecraft 1.20.1 client authenticated through Rust Valence Online to the loopback service, broke the actual Glass block, and triggered the exact allowlisted Fabric `PlayerBlockBreakEvents.AFTER` callback (slot 0 air×0→Diamond×1). The probe forced the incomplete numeric temp and the copied unverified sidecar, then halted the actual runtime with **exit 87** after vanilla moved the player's `.dat` to `.dat_old` and before it installed the incoming temp. The actual candidate name had a 19-digit decimal suffix.
+
+A fresh runtime reopened the same world and authenticated player. The pending WAL was discarded to its exact initial-before state. Recovery restored Glass (state 519 at `[-173,73,-38]`) and empty inventory, with exact readback and force results; the reload path wrote no action state (`write=false`) and emitted no tracked M3 action/durable-commit markers. Runtime exited 0 and Rust tick grants matched Java ACKs **485/485**. The result JSON is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/result.json`, SHA-256 `41754803c5e0ed31487212798799dc75ddbe0371cccc66f6ba7594df45f31359`; command log SHA-256 `a35e5a3be00ed321f48f96432546d56362077ff0444068729c084b1650101537`.
+
+Both exact client screenshots were converted to temporary PNGs and visually inspected, then recorded with exact-hash visual reviews; the temporary PNGs were removed. Each shows a rendered Minecraft first-person world with HUD/hotbar; neither alone proves target coordinates, callback contents, player identity, or recovered state. The observations and XWD hashes are in the [visual-review record](evidence/m3-pr253-vanilla-temp-visual-review-2026-10-29.json). Runtime/server evidence is authoritative.
+
+### Resource cleanup and review gate
+
+After the runs, `cargo clean --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/cargo-target` removed **2,548 files / 1.1 GiB** (log SHA-256 `640b8a2e9db214c133ed2155356aa0631b7f5d93093395769402e1a3555bc258`). Gradle `clean` removed the generated frontend build output, then the project-local Gradle cache and Python bytecode cache were removed; the exact run artifacts, JUnit XML archive, and reports remain in the internal task cache. The 14 registered worktrees are all internal and a fresh scan found no generated Rust targets, Gradle builds/caches, or Python bytecode directories. `/home/nico/dev` had 2,681,585,664 available bytes after cleanup; no external disk or large `/tmp` output was used.
+
+At evidence capture, GitHub reported private PR #253 open/Draft on product head `070b6672` with zero check runs or hosted Actions runs. This documentation/evidence commit advances the PR head, so fetch and compare the exact post-ledger local/origin/GitHub commit/tree/base and PR state before assigning reviewers. The product head has not yet received fresh review: require two independent strict reviews with zero actionable findings on the final immutable head. Do not merge until that gate passes. This one process-halt test is not hardware power-loss proof and does not close B-M3/M3 Exit, broad Fabric/Mixin/Create compatibility, ordinary Hybrid/Rust Only, performance/soak, or M4–M12.
+
 <a id="m3-playerdata-bounded-nbt-readback-after-rust-receipt-pr-252-2026-10-29"></a>
 ## M3 bounded playerdata NBT readback after Rust receipt — PR #252 — 2026-10-29
 
