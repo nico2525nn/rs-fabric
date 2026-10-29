@@ -492,12 +492,12 @@ def online_inventory_callback_action_evidence():
         f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} block=minecraft:air state_id=0 "
         f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:519 "
         f"inventory_callback_receipt={inventory_receipt}",
-        smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
         f"RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id={WORLD_ID} epoch={EPOCH} "
         f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
         "callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
         "item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
         f"normal_save_readback=true file_bytes=256 sha256={'c' * 64}",
+        smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
         "world_change=true action_transaction_committed=true",
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false",
@@ -1634,6 +1634,39 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
         )
         lines.insert(commit_index + 1, callback_line)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "online inventory callback must precede its Java action commit, accepted Rust snapshot",
+        ):
+            smoke.verify_online_authenticated_player_action(
+                "\n".join(lines),
+                client_report,
+                auth,
+                inventory_callback=True,
+            )
+
+    def test_online_inventory_callback_rejects_playerdata_readback_before_rust_acceptance(self):
+        output, client_report = online_inventory_callback_action_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            output,
+            client_report,
+            player_action=True,
+            inventory_callback_player_action=True,
+        )
+        lines = output.splitlines()
+        readback_line = next(
+            line
+            for line in lines
+            if line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
+        )
+        lines.remove(readback_line)
+        snapshot_index = next(
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_WORLD_SNAPSHOT)
+        )
+        lines.insert(snapshot_index, readback_line)
 
         with self.assertRaisesRegex(
             RuntimeError,
