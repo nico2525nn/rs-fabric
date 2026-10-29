@@ -25,7 +25,7 @@ from prism_test_isolation import (
     parse_display_number,
     prepare_prism_ipc_isolated_data_root,
     process_group_members,
-    private_display_environment,
+    private_flatpak_launcher_environment,
     private_display_flatpak_arguments,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
@@ -342,8 +342,6 @@ def main(runtime_process=None):
     x11_proxy = None
     x11_proxy_thread = None
     flatpak_display = None
-    original_display = os.environ.get("DISPLAY")
-    original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
     player_action = None
     runtime_exit_code = None
@@ -367,14 +365,12 @@ def main(runtime_process=None):
             display=flatpak_display,
             temp_directory=temp_directory,
         )
-        os.environ["DISPLAY"] = display
-        os.environ.pop("XAUTHORITY", None)
-        launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        flatpak_environment = private_flatpak_launcher_environment(os.environ, temp_directory)
         with launcher_log_path.open("wb") as launcher_log:
             if process_group_manifest is None:
                 launcher = subprocess.Popen(
                     command,
-                    env=launcher_environment,
+                    env=flatpak_environment,
                     stdout=launcher_log,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -383,7 +379,7 @@ def main(runtime_process=None):
                 launcher = spawn_registered_process_group(
                     command,
                     process_group_manifest,
-                    env=launcher_environment,
+                    env=flatpak_environment,
                     stdout=launcher_log,
                     stderr=subprocess.STDOUT,
                 )
@@ -454,18 +450,6 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
-        try:
-            if original_display is None:
-                os.environ.pop("DISPLAY", None)
-            else:
-                os.environ["DISPLAY"] = original_display
-            if original_xauthority is None:
-                os.environ.pop("XAUTHORITY", None)
-            else:
-                os.environ["XAUTHORITY"] = original_xauthority
-        except Exception as error:
-            if failure is None:
-                failure = f"environment restoration failed: {type(error).__name__}: {error}"
         try:
             shutil.rmtree(launcher_data_root)
         except FileNotFoundError:

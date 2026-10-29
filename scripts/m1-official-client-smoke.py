@@ -32,6 +32,7 @@ PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 from prism_test_isolation import (
     prepare_prism_ipc_isolated_data_root,
     private_display_environment,
+    private_flatpak_launcher_environment,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
     start_private_x11_tcp_proxy,
@@ -426,6 +427,7 @@ def main():
     flatpak_display = None
     xvfb_log_path = None
     launcher_environment = None
+    flatpak_environment = None
     isolated_prism_root = None
     try:
         run_id = uuid.uuid4().hex[:12]
@@ -438,6 +440,7 @@ def main():
             prism_root, report_directory / f"prism-data-{run_id}"
         )
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        flatpak_environment = private_flatpak_launcher_environment(os.environ, temp_directory)
         for cycle in range(1, 4):
             server = smoke.ServerRun(
                 server_command,
@@ -475,7 +478,7 @@ def main():
             )
             launcher = subprocess.Popen(
                 command,
-                env=launcher_environment,
+                env=flatpak_environment,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,

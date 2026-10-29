@@ -11,6 +11,8 @@ import threading
 import unittest
 from unittest import mock
 
+from prism_test_isolation import private_display_environment
+
 
 SCRIPT = Path(__file__).with_name("m2-real-client-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m2_real_client_smoke", SCRIPT)
@@ -24,6 +26,36 @@ M1_SPEC.loader.exec_module(m1_client)
 
 
 class RealClientIsolationTest(unittest.TestCase):
+    def test_flatpak_host_process_has_no_desktop_display_or_activation_route(self):
+        source = {
+            "DISPLAY": ":0",
+            "XAUTHORITY": "/home/user/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "WAYLAND_SOCKET": "42",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DESKTOP_STARTUP_ID": "desktop-startup-token",
+            "XDG_ACTIVATION_TOKEN": "activation-token",
+            "PATH": "/bin",
+        }
+
+        environment = client.private_flatpak_launcher_environment(
+            source, Path("/persistent/tmp")
+        )
+
+        self.assertEqual(":0", source["DISPLAY"])
+        self.assertEqual("/home/user/.Xauthority", source["XAUTHORITY"])
+        self.assertEqual("/persistent/tmp", environment["TMPDIR"])
+        for name in (
+            "DISPLAY",
+            "XAUTHORITY",
+            "WAYLAND_DISPLAY",
+            "WAYLAND_SOCKET",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "DESKTOP_STARTUP_ID",
+            "XDG_ACTIVATION_TOKEN",
+        ):
+            self.assertNotIn(name, environment)
+
     def test_displayfd_parser_accepts_one_bounded_numeric_line(self):
         self.assertEqual(99, client.parse_display_number(b"99\n"))
         self.assertEqual(0, client.parse_display_number(b"0\n"))
@@ -48,7 +80,7 @@ class RealClientIsolationTest(unittest.TestCase):
             "SDL_VIDEODRIVER": "wayland",
             "PATH": "/bin",
         }
-        environment = client.private_display_environment(source, ":99", Path("/persistent/tmp"))
+        environment = private_display_environment(source, ":99", Path("/persistent/tmp"))
 
         self.assertEqual(":0", source["DISPLAY"])
         self.assertEqual("/home/user/.Xauthority", source["XAUTHORITY"])

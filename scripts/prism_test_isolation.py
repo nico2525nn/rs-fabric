@@ -193,6 +193,23 @@ def private_display_environment(source, display, temp_directory):
     return environment
 
 
+def private_flatpak_launcher_environment(source, temp_directory):
+    """Run the host Flatpak client without a display or desktop activation route."""
+    environment = dict(source)
+    environment["TMPDIR"] = str(temp_directory)
+    for name in (
+        "DISPLAY",
+        "XAUTHORITY",
+        "WAYLAND_DISPLAY",
+        "WAYLAND_SOCKET",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "DESKTOP_STARTUP_ID",
+        "XDG_ACTIVATION_TOKEN",
+    ):
+        environment.pop(name, None)
+    return environment
+
+
 class _X11TcpForwarder(socketserver.BaseRequestHandler):
     def handle(self):
         try:
