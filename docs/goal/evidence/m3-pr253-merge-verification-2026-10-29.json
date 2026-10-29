@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-29T10:43:25Z",
+  "capturedAtUtc": "2026-10-29T10:47:49Z",
   "goal": {
     "objective": "PLAN.md architecture authority; complete PLAN2.md M0-M12 in dependency order",
     "status": "active",
@@ -31,6 +31,15 @@
     "mergeMethod": "squash",
     "mergedAtUtc": "2026-10-29T10:39:57Z",
     "headTreeMatchesMergeTree": true,
+    "productTreeMatchesReviewedTree": false,
+    "reviewedTreeMatchesMergeTree": true,
+    "productToReviewedHeadDiff": [
+      "docs/goal/BLOCKERS.md",
+      "docs/goal/COMPATIBILITY.md",
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-pr253-bounded-probe-dat-old-recovery-2026-10-29.json"
+    ],
     "checkRunsAfterMerge": 0,
     "actionsRunsAfterMerge": 0
   },
