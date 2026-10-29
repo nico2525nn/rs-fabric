@@ -565,5 +565,152 @@
         "M4-M12"
       ]
     }
+  },
+  "sidecarBoundedScanFollowUp": {
+    "capturedAt": "2026-10-29T08:19:05Z",
+    "reviewedPreviousHead": {
+      "commit": "fc8ed762d906af623881d6d41e80fedb7f9103f7",
+      "tree": "7c42d8c7bfc0d58cda28c34e05545abcd1f13213",
+      "privateOpenDraft": true,
+      "reviewScores": [
+        5,
+        5
+      ],
+      "findings": [
+        "P2: UUID-prefixed vanilla-temp sweep deleted unverified user sidecars",
+        "P2: temp candidate discovery accumulated an unbounded ArrayList before canonical-file selection",
+        "P2: STATUS next action did not match the pushed PR state",
+        "P2: callback probe JAR was hashed but not retained for independent recheck"
+      ],
+      "finalReviewApproved": false
+    },
+    "productSource": {
+      "commit": "b62e9ebd6490753950d7ded1368adf5dc374aa42",
+      "tree": "c8bb3443190802fcfb604ef784d9a1e99a1ce6a2",
+      "baseCommit": "de891aa5772e211236d0fdceba655951e3917e45",
+      "branch": "goal/m3-playerdata-durable-recovery",
+      "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+      "planDigestsUnchanged": true
+    },
+    "fixes": {
+      "canonicalDatCheckedBeforeVanillaSiblingScan": true,
+      "unverifiedUuidPrefixedFilesDeleted": false,
+      "ambiguousVanillaCandidateScanReturnsAtMost": 2,
+      "applicationTemporaryPreflightLimit": 64,
+      "applicationTemporaryOverLimitDeletesNothing": true,
+      "rustFrontendDigestPin": "d6603d2465c130f7abb89e4c4696a0ae16e1c9edcecc3c31a608ea98f708c0da"
+    },
+    "localGates": {
+      "python": {
+        "result": "61 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-python-test.log",
+        "sha256": "2d7b192c8e6e40bde845010ff9099ac542660fca7e74a80f637d47c5aaa3c6ee"
+      },
+      "rustJvmCallback": {
+        "result": "382 library passed / 1 existing ignored; 42 runtime binary passed; 1 M3 pre-bind integration passed; 1 doctest passed; zero failures",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-cargo-test.log",
+        "sha256": "02e96071ef0cc0e3e5c16d1319fe34ed39b70be2d7fcd44eddf47f1e1140888a",
+        "frontendDigestPinTestPassed": true
+      },
+      "rustBuild": {
+        "result": "passed",
+        "runtimeSha256": "4539f0447f576ef266ef289b52ec3124969dc58c8d00489f2240ed273598357e",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-cargo-build.log",
+        "logSha256": "1b06c206522a9ad6653edd56b1bb9e19254f4cd592480fbc8b10cbddc2b994e9"
+      },
+      "rustFormat": {
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-cargo-fmt.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "gradle": {
+        "result": "425 tests / 58 reports; zero failures, errors, or skips; 42 tasks executed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-gradle-test.log",
+        "sha256": "15ac847dedb9e2b266b70406fea5fef97cb86f6b7d113ebd279bfdc220cf6081"
+      },
+      "gradleArtifacts": {
+        "result": "passed; 23 tasks executed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-gradle-artifacts.log",
+        "logSha256": "d25719f9daa08c45fc4f0e801fe694f19b2ba2148f27928cb97ac77a97e79190",
+        "frontendJarSha256": "d6603d2465c130f7abb89e4c4696a0ae16e1c9edcecc3c31a608ea98f708c0da",
+        "bridgeJarSha256": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
+        "observerAgentJarSha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+        "callbackProbeJarSha256": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560",
+        "nativeAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    },
+    "realMinecraftRuns": [
+      {
+        "runId": "9b12dbba1a2641ec80d99ae17ddc13ba",
+        "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/9b12dbba1a2641ec80d99ae17ddc13ba/result.json",
+        "resultSha256": "cc16df0ab51d1467dddeab5123b8a2bbd29e0d219e27d2b8fbc1c185dfc5cdd3",
+        "commandLog": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-real-partial-temp.log",
+        "commandLogSha256": "6dcfcb70fec2bcab14b95ef1b5cf8b4577004c39cd80e5cb5b6a0038f97eff04",
+        "actionExitCode": 86,
+        "partialTemporary": {
+          "bytes": 3,
+          "sha256": "baa89858c7e545390273530ba63c61b94c2e09d38c28b0a0311bfa7bde396181",
+          "injectedAfterActionHaltBesideCanonicalDat": true
+        },
+        "recovery": {
+          "sameWorldAndLicensedIdentity": true,
+          "block": "minecraft:glass",
+          "inventory": "empty",
+          "write": false,
+          "playerdataForceAndExactReadback": true,
+          "runtimeExitCode": 0,
+          "rustTicksAndJavaAcks": "505/505"
+        }
+      },
+      {
+        "runId": "bf7f30b55afc4e9b8298bfc2be8a6024",
+        "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/bf7f30b55afc4e9b8298bfc2be8a6024/result.json",
+        "resultSha256": "b4fab335fdfb509fd4f8d5cf3960de99fcd9c526fe15c85baa503df4521a3761",
+        "commandLog": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-real-dat-old-gap.log",
+        "commandLogSha256": "e628757aefc5e8144c2877b2d6cec590c25564e994fb0769a535e6be402b8df2",
+        "actionExitCode": 87,
+        "recovery": {
+          "sameWorldAndLicensedIdentity": true,
+          "block": "minecraft:glass",
+          "inventory": "empty",
+          "write": false,
+          "playerdataForceAndExactReadback": true,
+          "runtimeExitCode": 0,
+          "rustTicksAndJavaAcks": "482/482"
+        }
+      }
+    ],
+    "retainedArtifacts": {
+      "callbackProbeJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 4145,
+        "sha256": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560",
+        "matchesBuildAndFixtureCopies": true
+      }
+    },
+    "cleanup": {
+      "cargoCleanLog": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-cargo-clean.log",
+      "cargoCleanLogSha256": "b11b74ad1502c4d02f06e45a7db8cfde106ca090291e7093ad319f2c4ba40988",
+      "cargoRemovedFiles": 2546,
+      "cargoRemovedBytesReported": "1.1 GiB",
+      "gradleCleanLog": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-final-gradle-clean.log",
+      "gradleCleanLogSha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48",
+      "gradleProjectCacheRemoved": true,
+      "temporaryPngAndTestJarsRemoved": true,
+      "taskCacheBytes": 161705099,
+      "worktrees": 14,
+      "allWorktreesUnder": "/home/nico/dev",
+      "otherWorktreesCommonBuildOutputs": 0,
+      "userOwnedPlansAndDirtyPhase8PocWorktreesPreserved": true
+    },
+    "reviewGate": {
+      "status": "two independent strict reviews required on the final exact PR head after it matches this product source and ledger",
+      "priorSupersededHeadScores": [
+        5,
+        5
+      ],
+      "mergeAuthorized": false,
+      "goalRemainsOpenThroughM12": true
+    }
   }
 }

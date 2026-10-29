@@ -112,5 +112,43 @@
     "limitations": "The visual review does not establish target coordinates, action acceptance, authenticated player identity, stack count, WAL outcome, or recovered block/playerdata state; use the exact server/runtime report.",
     "temporaryConversionsRemoved": true,
     "capturedAt": "2026-10-29T07:47:22Z"
+  },
+  "sidecarBoundedScanFollowUp": {
+    "capturedAt": "2026-10-29T08:19:05Z",
+    "sourceProductCommit": "b62e9ebd6490753950d7ded1368adf5dc374aa42",
+    "reviewMethod": "Converted the retained XWD files to temporary PNGs on internal /home/nico/dev storage and manually inspected them; the PNG conversions were deleted afterward. Server/runtime evidence remains authoritative.",
+    "captures": [
+      {
+        "runId": "9b12dbba1a2641ec80d99ae17ddc13ba",
+        "phase": "playerdata-force crash action",
+        "xwdFile": "m2-real-client-e1da2751a5c7.xwd",
+        "xwdSha256": "e316b2501c0ce2be89cfd047b1f1e94f3da1a9595ac745f659fe6d04c09eb026",
+        "observation": "A Minecraft client scene is rendered. The image does not establish the crash boundary, target correlation, identity, or playerdata state."
+      },
+      {
+        "runId": "9b12dbba1a2641ec80d99ae17ddc13ba",
+        "phase": "partial-temp same-world recovery reload",
+        "xwdFile": "m2-real-client-cf2b4de4fff8.xwd",
+        "xwdSha256": "12162c2e8a0f47680140c3e380527eb7359b065e6bc365c77caaa2a0c6844e9d",
+        "observation": "A first-person Minecraft scene, glass-like foreground frame, and empty hotbar are visible. The image does not prove target coordinates, identity, callback, or recovered state."
+      },
+      {
+        "runId": "bf7f30b55afc4e9b8298bfc2be8a6024",
+        "phase": ".dat-to-.dat_old crash action",
+        "xwdFile": "m2-real-client-ede269b3130c.xwd",
+        "xwdSha256": "2ffc2708bc689afa3a8a0b37edae78088105ab624a199184e783c8843a795d41",
+        "observation": "The client displays Connection Lost after the injected process exit. This image does not prove the filesystem boundary or recovery result."
+      },
+      {
+        "runId": "bf7f30b55afc4e9b8298bfc2be8a6024",
+        "phase": ".dat_old same-world recovery reload",
+        "xwdFile": "m2-real-client-81f7131e06d2.xwd",
+        "xwdSha256": "e3c4de90ceff845c204ddc7f71e1421fd1174c84eec0d20bfe9f5c9a31b90b82",
+        "observation": "A first-person Minecraft scene and empty hotbar are visible. The image does not prove target coordinates, identity, callback, or recovered state."
+      }
+    ],
+    "automatedLoginAndWorldLoadVerdict": "unverified",
+    "limits": "The captures only establish visible Minecraft client screens. Exact operation, player identity, same-world recovery, block/inventory state, forces, and tick parity are established by the corresponding server/runtime reports, not by the screenshots.",
+    "temporaryConversionsRemoved": true
   }
 }
