@@ -65,7 +65,6 @@ struct PendingAction {
     session_generation: u64,
     player_uuid: Uuid,
     position: BlockPos,
-    direction: Direction,
     start_packet_sequence: u32,
     completion_packet_sequence: Option<u32>,
     deadline: Instant,
@@ -412,12 +411,16 @@ impl M3PlayerActionTracker {
                     session_generation,
                     player_uuid,
                     position: packet.position,
-                    direction: packet.direction,
                     start_packet_sequence: packet_sequence,
                     completion_packet_sequence: None,
                     deadline,
                 };
-                let permit = self.permit(&pending, ActionPhase::Start, packet_sequence);
+                let permit = self.permit(
+                    &pending,
+                    ActionPhase::Start,
+                    packet_sequence,
+                    packet.direction,
+                );
                 self.pending = Some(pending);
                 Ok(Some(permit))
             }
@@ -438,22 +441,17 @@ impl M3PlayerActionTracker {
                 let session_generation_matches = pending.session_generation == session_generation;
                 let player_uuid_matches = pending.player_uuid == player_uuid;
                 let position_matches = pending.position == packet.position;
-                let direction_matches = pending.direction == packet.direction;
-                if !session_generation_matches
-                    || !player_uuid_matches
-                    || !position_matches
-                    || !direction_matches
-                {
+                if !session_generation_matches || !player_uuid_matches || !position_matches {
                     self.pending = None;
                     return Err(format!(
-                        "M3 player-action completion changed identity: session_generation_matches={session_generation_matches} player_uuid_matches={player_uuid_matches} position_matches={position_matches} direction_matches={direction_matches}"
+                        "M3 player-action completion changed identity: session_generation_matches={session_generation_matches} player_uuid_matches={player_uuid_matches} position_matches={position_matches}"
                     ));
                 }
                 if packet_sequence <= pending.start_packet_sequence {
                     self.pending = None;
                     return Err("M3 player-action completion sequence did not advance".into());
                 }
-                let permit = self.permit(pending, phase, packet_sequence);
+                let permit = self.permit(pending, phase, packet_sequence, packet.direction);
                 if phase == ActionPhase::Stop && self.require_world_receipt {
                     let mut committed = pending.clone();
                     committed.completion_packet_sequence = Some(packet_sequence);
@@ -551,6 +549,7 @@ impl M3PlayerActionTracker {
         pending: &PendingAction,
         phase: ActionPhase,
         packet_sequence: u32,
+        direction: Direction,
     ) -> M3PlayerActionPermit {
         M3PlayerActionPermit {
             world_id: self.world_id,
@@ -560,7 +559,7 @@ impl M3PlayerActionTracker {
             session_generation: pending.session_generation,
             player_uuid: pending.player_uuid,
             position: pending.position,
-            direction: pending.direction,
+            direction,
             start_packet_sequence: pending.start_packet_sequence,
             phase,
             packet_sequence,
@@ -671,10 +670,19 @@ mod tests {
     }
 
     fn packet(action: PlayerAction, position: BlockPos, sequence: i32) -> PlayerActionC2s {
+        packet_with_direction(action, position, Direction::Up, sequence)
+    }
+
+    fn packet_with_direction(
+        action: PlayerAction,
+        position: BlockPos,
+        direction: Direction,
+        sequence: i32,
+    ) -> PlayerActionC2s {
         PlayerActionC2s {
             action,
             position,
-            direction: Direction::Up,
+            direction,
             sequence: VarInt(sequence),
         }
     }
@@ -713,6 +721,71 @@ mod tests {
         assert!(start
             .encode()
             .contains("|minecraft:glass|minecraft:air|2000"));
+    }
+
+    #[test]
+    fn accepts_a_face_change_while_preserving_each_exact_packet_face() {
+        let now = Instant::now();
+        let position = BlockPos::new(8, 70, -3);
+        let player = Uuid::new_v4();
+        let mut tracker = tracker(M3PlayerActionResult::Air);
+        let start = tracker
+            .observe(
+                7,
+                player,
+                packet_with_direction(PlayerAction::StartDestroyBlock, position, Direction::Up, 10),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet_with_direction(
+                    PlayerAction::StopDestroyBlock,
+                    position,
+                    Direction::North,
+                    11,
+                ),
+                now + Duration::from_millis(100),
+            )
+            .unwrap()
+            .unwrap();
+
+        assert!(start
+            .encode()
+            .contains("|minecraft:overworld|8|70|-3|up|10|start|10|"));
+        assert!(stop
+            .encode()
+            .contains("|minecraft:overworld|8|70|-3|north|10|stop|11|"));
+    }
+
+    #[test]
+    fn rejects_a_completion_for_a_different_block_position() {
+        let now = Instant::now();
+        let position = BlockPos::new(8, 70, -3);
+        let player = Uuid::new_v4();
+        let mut tracker = tracker(M3PlayerActionResult::Air);
+        tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                now,
+            )
+            .unwrap();
+
+        let error = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, BlockPos::new(9, 70, -3), 11),
+                now + Duration::from_millis(100),
+            )
+            .unwrap_err();
+
+        assert!(error.contains("position_matches=false"));
     }
 
     #[test]

@@ -32,6 +32,23 @@ final class M3PlayerActionTransactionTest {
     }
 
     @Test
+    void keepsAChangedFacePacketExactWithoutChangingTheBlockOperationIdentity() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                encoded("start", 1, "up"), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true));
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                encoded("stop", 2, "north"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(2, false, Direction.NORTH));
+
+        assertEquals("up", start.direction());
+        assertEquals("north", stop.direction());
+        assertTrue(start.sameOperation(stop));
+    }
+
+    @Test
     void rejectsDifferentSessionTargetPacketWorldOrEpoch() {
         String permit = encoded("start", 1);
         assertThrows(
@@ -148,25 +165,61 @@ final class M3PlayerActionTransactionTest {
                         true));
     }
 
+    @Test
+    void inventoryCallbackOperationAllowsPerPacketFaceChanges() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                inventoryEncoded("start", 1, "up"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(1, true),
+                true);
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                inventoryEncoded("stop", 2, "north"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(2, false, Direction.NORTH),
+                true);
+
+        assertTrue(start.sameOperation(stop));
+        assertEquals("north", stop.direction());
+        assertEquals("rsfabric_m3_inventory_probe:player_block_break_after", stop.inventoryCallbackPermit().callbackId());
+    }
+
     private static PlayerActionC2SPacket packet(int sequence, boolean start) {
+        return packet(sequence, start, Direction.UP);
+    }
+
+    private static PlayerActionC2SPacket packet(int sequence, boolean start, Direction direction) {
         return new PlayerActionC2SPacket(
                 start
                         ? PlayerActionC2SPacket.Action.START_DESTROY_BLOCK
                         : PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK,
                 POSITION,
-                Direction.UP,
+                direction,
                 sequence);
     }
 
     private static String encoded(String phase, int packetSequence) {
+        return encoded(phase, packetSequence, "up");
+    }
+
+    private static String encoded(String phase, int packetSequence, String direction) {
         return "RSFM|1|763|"
                 + WORLD_ID + "|" + EPOCH + "|1|" + IDEMPOTENCY + "|7|" + PLAYER
-                + "|minecraft:overworld|-16|70|32|up|1|" + phase + "|" + packetSequence
+                + "|minecraft:overworld|-16|70|32|" + direction + "|1|" + phase + "|" + packetSequence
                 + "|minecraft:glass|minecraft:air|2000";
     }
 
     private static String inventoryEncoded(String phase, int packetSequence) {
-        return encoded(phase, packetSequence)
+        return inventoryEncoded(phase, packetSequence, "up");
+    }
+
+    private static String inventoryEncoded(String phase, int packetSequence, String direction) {
+        return encoded(phase, packetSequence, direction)
                 .replace("RSFM|1|", "RSFM|2|")
                 + "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0"
                 + "|minecraft:air|0|minecraft:diamond|1";
