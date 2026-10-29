@@ -188,6 +188,8 @@ def private_display_environment(source, display, temp_directory):
     environment.pop("WAYLAND_DISPLAY", None)
     environment.pop("WAYLAND_SOCKET", None)
     environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    environment.pop("DBUS_STARTER_ADDRESS", None)
+    environment.pop("DBUS_STARTER_BUS_TYPE", None)
     environment.pop("DESKTOP_STARTUP_ID", None)
     environment.pop("XDG_ACTIVATION_TOKEN", None)
     return environment
@@ -203,6 +205,8 @@ def private_flatpak_launcher_environment(source, temp_directory):
         "WAYLAND_DISPLAY",
         "WAYLAND_SOCKET",
         "DBUS_SESSION_BUS_ADDRESS",
+        "DBUS_STARTER_ADDRESS",
+        "DBUS_STARTER_BUS_TYPE",
         "DESKTOP_STARTUP_ID",
         "XDG_ACTIVATION_TOKEN",
     ):
@@ -303,6 +307,8 @@ def private_display_flatpak_arguments(display):
         "--unset-env=DISPLAY",
         "--unset-env=XAUTHORITY",
         "--unset-env=DBUS_SESSION_BUS_ADDRESS",
+        "--unset-env=DBUS_STARTER_ADDRESS",
+        "--unset-env=DBUS_STARTER_BUS_TYPE",
         "--unset-env=DESKTOP_STARTUP_ID",
         "--unset-env=XDG_ACTIVATION_TOKEN",
         "--env=XDG_SESSION_TYPE=x11",
@@ -378,6 +384,10 @@ def prism_launch_command(
             "WAYLAND_SOCKET",
             "-u",
             "DBUS_SESSION_BUS_ADDRESS",
+            "-u",
+            "DBUS_STARTER_ADDRESS",
+            "-u",
+            "DBUS_STARTER_BUS_TYPE",
             "-u",
             "DESKTOP_STARTUP_ID",
             "-u",

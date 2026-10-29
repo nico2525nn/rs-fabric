@@ -33,6 +33,8 @@ class RealClientIsolationTest(unittest.TestCase):
             "WAYLAND_DISPLAY": "wayland-0",
             "WAYLAND_SOCKET": "42",
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_BUS_TYPE": "session",
             "DESKTOP_STARTUP_ID": "desktop-startup-token",
             "XDG_ACTIVATION_TOKEN": "activation-token",
             "PATH": "/bin",
@@ -51,6 +53,8 @@ class RealClientIsolationTest(unittest.TestCase):
             "WAYLAND_DISPLAY",
             "WAYLAND_SOCKET",
             "DBUS_SESSION_BUS_ADDRESS",
+            "DBUS_STARTER_ADDRESS",
+            "DBUS_STARTER_BUS_TYPE",
             "DESKTOP_STARTUP_ID",
             "XDG_ACTIVATION_TOKEN",
         ):
@@ -72,6 +76,8 @@ class RealClientIsolationTest(unittest.TestCase):
             "WAYLAND_DISPLAY": "wayland-0",
             "WAYLAND_SOCKET": "42",
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_BUS_TYPE": "session",
             "DESKTOP_STARTUP_ID": "desktop-startup-token",
             "XDG_ACTIVATION_TOKEN": "activation-token",
             "XDG_SESSION_TYPE": "wayland",
@@ -98,6 +104,8 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertNotIn("WAYLAND_DISPLAY", environment)
         self.assertNotIn("WAYLAND_SOCKET", environment)
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
+        self.assertNotIn("DBUS_STARTER_ADDRESS", environment)
+        self.assertNotIn("DBUS_STARTER_BUS_TYPE", environment)
         self.assertNotIn("DESKTOP_STARTUP_ID", environment)
         self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
 
@@ -116,6 +124,8 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--unset-env=DISPLAY",
                 "--unset-env=XAUTHORITY",
                 "--unset-env=DBUS_SESSION_BUS_ADDRESS",
+                "--unset-env=DBUS_STARTER_ADDRESS",
+                "--unset-env=DBUS_STARTER_BUS_TYPE",
                 "--unset-env=DESKTOP_STARTUP_ID",
                 "--unset-env=XDG_ACTIVATION_TOKEN",
                 "--env=XDG_SESSION_TYPE=x11",
