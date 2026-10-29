@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "goalStatus": "active",
+  "phase": "M3",
+  "recordedAtUtc": "2026-10-29T21:09:30Z",
+  "source": {
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "productCommit": "d4def5c19a309d8c9fbc240c9fd2443e71d94a73",
+    "productTree": "a42d66b9a192c6ecd5ce50f28ca4f353e9dd190c",
+    "branch": "goal/m3-offline-durable-probe",
+    "worktree": "/home/nico/dev/rs-fabric-m3-offline-durable-probe",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pullRequest": {
+    "number": 257,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/257",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "baseBranch": "main",
+    "headBranch": "goal/m3-offline-durable-probe",
+    "headAtProductVerification": "d4def5c19a309d8c9fbc240c9fd2443e71d94a73",
+    "hostedActionsUsed": false,
+    "freshExactHeadReview": "pending after evidence and PR description are pushed",
+    "mergeBlockedBy": "unresolved P1 c946 authenticated save-delay root cause"
+  },
+  "change": {
+    "summary": "Adds an explicit online-authenticated durable player-action save-timing probe and isolates the licensed Prism client from desktop focus, portals, and audio output.",
+    "timingProbeEnabledOnlyForExplicitProbeProfile": true,
+    "worldAuthorityArchitectureChanged": false,
+    "minecraftProtocolChanged": false,
+    "javaRemainsPhysicalWorldAndPlayerdataWriter": true,
+    "focusRootCause": "The previous smoke command requested --show-window and reused the user's Prism data root for --dir, enabling Prism to show itself or forward --launch through same-root single-instance IPC.",
+    "focusAndAudioSafeguards": [
+      "fresh per-run Prism IPC data root with only needed account, instance, asset, and library data linked",
+      "no Prism --show-window request",
+      "private Xvfb display for Prism and Minecraft",
+      "Flatpak denies Wayland, session bus, documents portal, accessibility bus, and PulseAudio",
+      "desktop startup and activation tokens removed",
+      "Qt forced to X11, SDL audio forced to dummy, OpenAL forced to null"
+    ]
+  },
+  "localGates": {
+    "rustJvmCallback": {
+      "result": {
+        "libraryPassed": 384,
+        "libraryExistingIgnored": 1,
+        "runtimeBinaryPassed": 45,
+        "m3IntegrationPassed": 1,
+        "doctestsPassed": 1,
+        "failures": 0
+      },
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/online-save-timing-rust-tests-final.log",
+      "logSha256": "1d199f6585f219cdcceec77f2a52064ff5289101fcbfba70b8240e8d07e44d60",
+      "capturedAtUtc": "2026-10-29T20:19:25Z"
+    },
+    "rustBuild": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/online-save-timing-rust-build-final.log",
+      "logSha256": "1b06c206522a9ad6653edd56b1bb9e19254f4cd592480fbc8b10cbddc2b994e9",
+      "runtimeBinarySha256": "0b3b9476942c29bb98c21c6c655cf861cf875216363388084be40a930f786cb2",
+      "capturedAtUtc": "2026-10-29T20:19:28Z"
+    },
+    "rustFormat": {
+      "result": "passed",
+      "command": "cargo fmt --all -- --check",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "capturedAtUtc": "2026-10-29T19:31:12Z"
+    },
+    "gradle": {
+      "result": {
+        "junitTests": 437,
+        "xmlReports": 58,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "runtimeArtifactTasks": "passed",
+        "tasksExecuted": 36,
+        "tasksUpToDate": 17
+      },
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/online-save-timing-gradle-tests.log",
+      "logSha256": "9cbccff9f6d49c7f411cab949556015fb85260651083a7e3f5dc2752c5a95ff7",
+      "frontendJarSha256": "1f50a270aa6b17fe4f2ef07ff6b16da0a37fd8fec63a126626b974682eca07ec",
+      "capturedAtUtc": "2026-10-29T20:16:26Z"
+    },
+    "m2Python": {
+      "passed": 20,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m2_real_client_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/m2-focus-audio-isolation-tests.log",
+      "logSha256": "781aae971c66ae9aa39c941e7b60c3b054d67a10810ae612f0f6d8dc3454b186",
+      "capturedAtUtc": "2026-10-29T21:09:58Z"
+    },
+    "m3Python": {
+      "passed": 65,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/m3-focus-audio-isolation-tests.log",
+      "logSha256": "7d2f5c6970fb0eb4529dafdb67c37b272632e1d456d103e7e62e952c6b4839cd",
+      "capturedAtUtc": "2026-10-29T21:09:57Z"
+    },
+    "productDiffCheck": {
+      "result": "passed",
+      "command": "git diff --check c231d648c922742c20bbaa4ed90a32aa11d6c856...d4def5c19a309d8c9fbc240c9fd2443e71d94a73",
+      "verifiedProductTree": "a42d66b9a192c6ecd5ce50f28ca4f353e9dd190c"
+    }
+  },
+  "onlineRealClientRun": {
+    "runId": "aad4dc3bbd024c53a8cdef27440612b4",
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/m3-installed-player-session-smoke.py --skip-build --online-auth-durable-save-timing-probe --server-directory /home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/c946ce912e4e4885a2969e1e94bad22a --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe",
+    "result": "passed",
+    "runtimeExitCode": 0,
+    "resultPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/aad4dc3bbd024c53a8cdef27440612b4/result.json",
+    "resultSha256": "4c2a29b94e949a0d8d04b569fb167351560cfa181285954609f89bf47b1f92a0",
+    "commandLog": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/online-save-timing-no-desktop-session-silent.log",
+    "commandLogSha256": "4ad2bdd6fa96dc09ec5c2158206ec809596261399986ff68a2d49d1e3d493c9a",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "javaServerOnlineMode": true,
+    "sessionAuthentication": "Valence Online",
+    "licensedIdentityMatchedJavaSession": true,
+    "action": {
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "afterBlock": "minecraft:air",
+      "afterStateId": 0,
+      "position": [14, 78, -11],
+      "durableReceiptAccepted": true,
+      "clientPacketsReleasedAfterReceipt": true,
+      "participantAndRegionForceReadback": true,
+      "durableRevision": 1
+    },
+    "ticks": {
+      "rustGrants": 784,
+      "javaAcknowledgements": 784,
+      "sessionClosedOnBothSides": true
+    },
+    "saveTimingSeconds": {
+      "actionOverworldCompleteAll": 3.953810681,
+      "actionChunkBatch": 4.636076568,
+      "actionMinecraftServerSave": 5.462836802,
+      "actionSaveAll": 5.479389878,
+      "shutdownOverworldCompleteAll": 12.354150599
+    },
+    "saveTimingServerLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/aad4dc3bbd024c53a8cdef27440612b4/save-timing-probe-server-log-tail.log",
+      "bytes": 6184,
+      "sha256": "020d5a30599e90a0a3f92dd25f89edbd0ead2be24352d11b218898fc04e6e888"
+    },
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/aad4dc3bbd024c53a8cdef27440612b4/action-runtime.log",
+      "bytes": 44149,
+      "sha256": "49795d4f7df985da732f2c60d5950ab50f6cf31038e37bbeb8d8a9cb6b54968f"
+    },
+    "focusAudioIsolation": {
+      "display": "Xvfb :2",
+      "displayEnvironment": "DISPLAY=:2, XDG_SESSION_TYPE=x11, QT_QPA_PLATFORM=xcb",
+      "waylandVariablesPresent": false,
+      "sessionBusEnvironmentPresent": false,
+      "portalProbe": "blocked: Could not connect: No such file or directory",
+      "pulseAudioSocketPresent": false,
+      "sdlAudioDriver": "dummy",
+      "openAlDrivers": "null",
+      "cleanup": "Prism, Minecraft, Xvfb, isolated Prism data root, and smoke resources cleaned after completion"
+    },
+    "screenshot": {
+      "xwdPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/aad4dc3bbd024c53a8cdef27440612b4/m2-real-client-b5c4151a297b.xwd",
+      "xwdSha256": "5926daa80278449d4ea43979cfb9f16766b825697e897a6e4d5d59a1923f2d6a",
+      "inspectionPngPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/aad4dc3bbd024c53a8cdef27440612b4/inspection.png",
+      "inspectionPngSha256": "bba68d6e56bbd301f0661cab791e53c482b9fc40f1952ba32e2f2d9a3347f68a",
+      "visualReview": "first-person terrain and HUD rendered inside the private display; exact state and coordinates come from runtime receipts"
+    },
+    "limitations": [
+      "sameWorldReload is null; no restart or reload was performed",
+      "the single fresh-fixture timing sample is not an M9 benchmark or a c946 root-cause reproduction",
+      "the original c946 delay remains unexplained and is a merge blocker",
+      "this run does not prove M3 Exit, broad Mod compatibility, or M4-M12 acceptance"
+    ]
+  }
+}

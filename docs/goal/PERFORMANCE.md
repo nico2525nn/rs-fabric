@@ -29,6 +29,10 @@ This is diagnostic timing from two bounded offline synthetic-client runs, not M9
 
 The historical authenticated c946 run logged durable intent at `23:37:27` and all dimensions saved at `23:38:19`, about 52 seconds later, without this instrumentation. The replay changed authentication and M3 metadata and did not reproduce the delay; byte-for-byte equality with the historical replay source cannot be independently verified because that copy manifest was not retained. The cause remains unknown; these values do not show an improvement or a fix. Full run identities, raw log hashes, and reproduction limits are in [the verification record](VERIFICATION.md#m3-offline-durable-probe-and-c946-save-latency-diagnostic-2026-10-29).
 
+### Online authenticated diagnostic follow-up — 2026-10-29
+
+Run `aad4dc3bbd024c53a8cdef27440612b4` used one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online and accepted one durable Glass-to-Air action. For that action, the Overworld `completeAll()` took 3.954 s, the chunk batch save took 4.636 s, `MinecraftServer.save` took 5.463 s, and `saveAll` took 5.479 s. During shutdown, the Overworld `completeAll()` took 12.354 s. This is a single fresh-fixture diagnostic sample, not a benchmark and not a like-for-like reproduction of c946. The original c946 delay remains unresolved; these measurements show no improvement or root cause. Exact command, raw log hashes, and limitations are recorded in [the online M3 verification entry](VERIFICATION.md#m3-online-durable-save-timing-and-silent-private-prism-2026-10-29).
+
 ## M9 measurement contract
 
 Before optimization, choose a reproducible representative workload and pinned Java/Fabric baseline. Record full machine/OS/JDK/mod hashes, seed, world state, player/tick sequence, warmup, sample method, CPU use, MSPT/p50/p95/p99, GC and heap, RSS, JNI calls, and Rust/Java ownership. Compare the same workload and output semantics. Keep raw data in a bounded persistent artifact, not in Git.
