@@ -1640,8 +1640,25 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
     playerdata_recovery = None
     callback_evidence = previous_action.get("inventoryCallback")
     if isinstance(callback_evidence, dict):
-        rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
+        source_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ")
         player_uuid = callback_evidence.get("playerUuid")
+        fault_boundary = previous_action.get("expectedFaultBoundary")
+        expected_source = (
+            "vanilla-backup"
+            if fault_boundary == "vanilla-playerdata-dat-to-dat_old-before-temp-install"
+            else "canonical"
+            if fault_boundary == "playerdata-force-before-region-force"
+            else None
+        )
+        expected_source_file = (
+            f"{player_uuid}.dat_old" if expected_source == "vanilla-backup" else f"{player_uuid}.dat"
+        )
+        source_match = re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE uuid=({uuid_pattern}) "
+            rf"source=(canonical|vanilla-backup) file=({re.escape(expected_source_file)})",
+            source_rows[0] if len(source_rows) == 1 else "",
+        )
+        rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
         recovered_playerdata = re.fullmatch(
             rf"RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=({uuid_pattern}) "
             r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
@@ -1659,7 +1676,11 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
             empty_inventory_rows[0] if len(empty_inventory_rows) == 1 else "",
         )
         if (
-            recovered_playerdata is None
+            expected_source is None
+            or source_match is None
+            or source_match.group(1).lower() != str(player_uuid).lower()
+            or source_match.group(2) != expected_source
+            or recovered_playerdata is None
             or empty_inventory is None
             or not isinstance(player_uuid, str)
             or recovered_playerdata.group(1).lower() != expected[1]
@@ -1672,16 +1693,21 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
             != previous_action.get("playerUuidSha256")
         ):
             raise RuntimeError(
-                "playerdata WAL recovery did not restore and verify the exact authenticated player's empty inventory"
+                "playerdata WAL recovery did not use its canonical or vanilla backup source and verify the "
+                "exact authenticated player's empty inventory"
             )
+        source_offset = runtime_output.find("RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ")
         playerdata_offset = runtime_output.find("RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
-        if not 0 <= playerdata_offset < intent_offset < resolution_offset < readback_offset:
+        if not 0 <= source_offset < playerdata_offset < intent_offset < resolution_offset < readback_offset:
             raise RuntimeError(
-                "playerdata participant must be reconciled and forced before resolving the world WAL and reading Glass"
+                "verified playerdata source and participant must be reconciled before resolving the world WAL "
+                "and reading Glass"
             )
         playerdata_recovery = {
             "outcome": "discarded",
             "inventory": "empty",
+            "recoverySource": source_match.group(2),
+            "recoverySourceFile": source_match.group(3),
             "sameAuthenticatedPlayer": True,
             "fileForce": True,
             "directoryForce": True,

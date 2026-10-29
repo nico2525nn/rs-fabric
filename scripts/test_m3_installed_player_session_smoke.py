@@ -390,7 +390,32 @@ def online_saved_air_reload_evidence(
         intent = recovery_action["durableIntent"]
         recovery_position = tuple(intent["position"])
         recovery_position_text = ",".join(map(str, recovery_position))
-        lines[3:3] = [
+        recovery_markers = []
+        callback = recovery_action.get("inventoryCallback")
+        if isinstance(callback, dict):
+            fault_boundary = recovery_action.get("expectedFaultBoundary")
+            recovery_source = {
+                "vanilla-playerdata-dat-to-dat_old-before-temp-install": "vanilla-backup",
+                "playerdata-force-before-region-force": "canonical",
+            }.get(fault_boundary)
+            if recovery_source is None:
+                raise AssertionError("playerdata WAL recovery fixture requires a known source boundary")
+            player_uuid = callback["playerUuid"]
+            recovery_source_file = (
+                f"{player_uuid}.dat_old" if recovery_source == "vanilla-backup" else f"{player_uuid}.dat"
+            )
+            recovery_markers.extend(
+                (
+                    "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE "
+                    f"uuid={player_uuid} source={recovery_source} file={recovery_source_file}",
+                    "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED "
+                    f"world_id={recovery_action['worldId']} sequence={intent['sequence']} "
+                    f"revision={intent['revision']} operation_sequence={intent['operationSequence']} "
+                    f"player_uuid={player_uuid} outcome=discarded inventory=empty "
+                    "file_force=true directory_force=true exact_readback=true",
+                )
+            )
+        lines[3:3] = recovery_markers + [
             f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded "
             f"revision={intent['revision']} live_matches=initial-before "
             f"world_id={recovery_action['worldId']} sequence={intent['sequence']} "
@@ -406,6 +431,12 @@ def online_saved_air_reload_evidence(
             f"before_state_id={intent['beforeStateId']} after={intent['afterBlock']} "
             f"after_state_id={intent['afterStateId']}",
         ]
+        if isinstance(callback, dict):
+            lines.append(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty "
+                f"uuid={callback['playerUuid']} packet_id=18 window_id=0 slot_count=46 "
+                "all_slots_empty=true exact_player=true"
+            )
     if durable_recovery_action is not None:
         intent = durable_recovery_action.get("durableIntent")
         if intent is None:
@@ -1520,6 +1551,26 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             client_report["playerAction"]["holdSeconds"],
         )
 
+        reload_output, reload_client_report = online_saved_air_reload_evidence(
+            world_name=action["worldName"],
+            block="minecraft:glass",
+            state_id=519,
+            view_match=False,
+            profile="OnlineVerifySavedGlass",
+            recovery_action=action,
+        )
+        recovery = smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+            reload_output,
+            reload_client_report,
+            previous_action=action,
+            previous_player_identity=auth["playerIdentity"],
+        )
+        playerdata_recovery = recovery["durableIntentRecovery"]["playerdataRecovery"]
+        self.assertEqual("canonical", playerdata_recovery["recoverySource"])
+        self.assertEqual(f"{PLAYER_UUID}.dat", playerdata_recovery["recoverySourceFile"])
+        self.assertTrue(playerdata_recovery["sameAuthenticatedPlayer"])
+        self.assertTrue(playerdata_recovery["exactReadback"])
+
         prematurely_released = output + "\n" + smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED + (
             "tick_sequence=374 operation_sequence=1 generation=1 "
             f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true"
@@ -1567,6 +1618,52 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["playerDataFinalMissingAtHalt"])
         self.assertTrue(action["vanillaBackupPresentAtHalt"])
         self.assertTrue(action["callbackTemporaryFileExactAndBounded"])
+
+        reload_output, reload_client_report = online_saved_air_reload_evidence(
+            world_name=action["worldName"],
+            block="minecraft:glass",
+            state_id=519,
+            view_match=False,
+            profile="OnlineVerifySavedGlass",
+            recovery_action=action,
+        )
+        recovery = smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+            reload_output,
+            reload_client_report,
+            previous_action=action,
+            previous_player_identity=auth["playerIdentity"],
+        )
+        playerdata_recovery = recovery["durableIntentRecovery"]["playerdataRecovery"]
+        self.assertEqual("vanilla-backup", playerdata_recovery["recoverySource"])
+        self.assertEqual(f"{PLAYER_UUID}.dat_old", playerdata_recovery["recoverySourceFile"])
+        self.assertTrue(playerdata_recovery["sameAuthenticatedPlayer"])
+        self.assertTrue(playerdata_recovery["exactReadback"])
+
+        recovery_source_line = next(
+            line
+            for line in reload_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ")
+        )
+        missing_source = reload_output.replace(recovery_source_line + "\n", "", 1)
+        with self.assertRaisesRegex(RuntimeError, "canonical or vanilla backup source"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                missing_source,
+                reload_client_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
+        wrong_source = reload_output.replace(
+            "source=vanilla-backup file=" + f"{PLAYER_UUID}.dat_old",
+            "source=canonical file=" + f"{PLAYER_UUID}.dat",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "canonical or vanilla backup source"):
+            smoke.verify_online_authenticated_saved_glass_after_callback_fault_reload(
+                wrong_source,
+                reload_client_report,
+                previous_action=action,
+                previous_player_identity=auth["playerIdentity"],
+            )
 
         short_crash_action = dict(client_report)
         short_crash_action["playerAction"] = {

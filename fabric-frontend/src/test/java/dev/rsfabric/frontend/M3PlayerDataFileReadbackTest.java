@@ -77,7 +77,7 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
-    void callbackWALRecoveryRestoresVanillaBackupAndTemporaryGapForEitherWorldOutcome(@TempDir Path directory)
+    void callbackWALRecoveryUsesVanillaBackupWithoutTrustingNumericTempForEitherWorldOutcome(@TempDir Path directory)
             throws Exception {
         for (boolean commitAfterState : new boolean[] {false, true}) {
             Path isolatedWorld = Files.createDirectory(directory.resolve("world-" + commitAfterState));
@@ -92,6 +92,7 @@ final class M3PlayerDataFileReadbackTest {
                     PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
             inProgressSave.putString("rsfabric_test_preserved", "latest");
             NbtIo.writeCompressed(inProgressSave, vanillaTemporary.toFile());
+            byte[] unverifiedTemporaryBytes = Files.readAllBytes(vanillaTemporary);
 
             M3PlayerDataFileReadback.reconcileCallbackTransition(
                     playerDataDirectory, transition, commitAfterState);
@@ -99,7 +100,7 @@ final class M3PlayerDataFileReadbackTest {
             Path restoredFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
             NbtCompound restored = readPlayerFile(restoredFile);
             assertEquals(PLAYER_UUID, restored.getUuid("UUID"));
-            assertEquals("latest", restored.getString("rsfabric_test_preserved"));
+            assertEquals("previous", restored.getString("rsfabric_test_preserved"));
             assertEquals(
                     commitAfterState ? 1 : 0,
                     restored.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
@@ -111,7 +112,8 @@ final class M3PlayerDataFileReadbackTest {
                                 .getString("id"));
             }
             assertTrue(Files.exists(backup));
-            assertFalse(Files.exists(vanillaTemporary), "the consumed vanilla temp must not shadow a later save");
+            assertTrue(Files.exists(vanillaTemporary), "recovery must preserve an unverified numeric backup");
+            assertTrue(java.util.Arrays.equals(unverifiedTemporaryBytes, Files.readAllBytes(vanillaTemporary)));
         }
     }
 
@@ -195,25 +197,47 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
-    void callbackWALRecoveryDoesNotHideAnOversizedTemporaryBehindDatOld(@TempDir Path directory) throws Exception {
+    void callbackWALRecoveryFailsClosedWhenOnlyAnUnverifiedNumericTempExists(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path numericTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
+        NbtIo.writeCompressed(playerData(PLAYER_UUID, inventory()), numericTemporary.toFile());
+        byte[] originalBytes = Files.readAllBytes(numericTemporary);
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                        playerDataDirectory, playerInventoryTransition(), false));
+
+        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
+        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat_old")));
+        assertTrue(Files.exists(numericTemporary));
+        assertTrue(java.util.Arrays.equals(originalBytes, Files.readAllBytes(numericTemporary)));
+    }
+
+    @Test
+    void callbackWALRecoveryIgnoresAndPreservesAnOversizedUnverifiedTemporary(@TempDir Path directory)
+            throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path backup = playerDataDirectory.resolve(PLAYER_UUID + ".dat_old");
         Path oversizedTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
         NbtIo.writeCompressed(playerData(PLAYER_UUID, inventory()), backup.toFile());
         Files.write(oversizedTemporary, new byte[M3PlayerDataFileReadback.MAX_PLAYERDATA_BYTES + 1]);
 
-        assertThrows(
-                IOException.class,
-                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
-                        playerDataDirectory, playerInventoryTransition(), true));
+        M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), true);
 
-        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
+        assertEquals(
+                1,
+                readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"))
+                        .getList("Inventory", NbtElement.COMPOUND_TYPE)
+                        .size());
         assertTrue(Files.exists(backup));
         assertEquals(M3PlayerDataFileReadback.MAX_PLAYERDATA_BYTES + 1L, Files.size(oversizedTemporary));
     }
 
     @Test
-    void callbackWALRecoverySelectsTheUniqueValidTempBesideAnIncompleteTemp(@TempDir Path directory)
+    void callbackWALRecoveryIgnoresValidAndIncompleteNumericTemps(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path backup = playerDataDirectory.resolve(PLAYER_UUID + ".dat_old");
@@ -228,19 +252,21 @@ final class M3PlayerDataFileReadbackTest {
                 PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
         inProgressSave.putString("rsfabric_test_source", "latest-temp");
         NbtIo.writeCompressed(inProgressSave, validTemporary.toFile());
+        byte[] validTemporaryBytes = Files.readAllBytes(validTemporary);
 
         M3PlayerDataFileReadback.reconcileCallbackTransition(
                 playerDataDirectory, playerInventoryTransition(), true);
 
         NbtCompound recovered = readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"));
-        assertEquals("latest-temp", recovered.getString("rsfabric_test_source"));
+        assertEquals("dat-old", recovered.getString("rsfabric_test_source"));
         assertEquals(
                 "minecraft:diamond",
                 recovered.getList("Inventory", NbtElement.COMPOUND_TYPE).getCompound(0).getString("id"));
         assertTrue(Files.exists(backup));
         assertTrue(Files.exists(incompleteTemporary));
         assertTrue(java.util.Arrays.equals(incompleteBytes, Files.readAllBytes(incompleteTemporary)));
-        assertFalse(Files.exists(validTemporary));
+        assertTrue(Files.exists(validTemporary));
+        assertTrue(java.util.Arrays.equals(validTemporaryBytes, Files.readAllBytes(validTemporary)));
     }
 
     @Test
@@ -253,12 +279,16 @@ final class M3PlayerDataFileReadbackTest {
         NbtCompound firstSave = playerData(
                 PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
         firstSave.putString("rsfabric_test_source", "first-save");
-        NbtIo.writeCompressed(playerData(PLAYER_UUID, inventory()), backup.toFile());
+        NbtCompound committedBackup = playerData(PLAYER_UUID, inventory());
+        committedBackup.putString("rsfabric_test_source", "committed-backup");
+        NbtIo.writeCompressed(committedBackup, backup.toFile());
         NbtIo.writeCompressed(firstSave, firstTemporary.toFile());
+        byte[] firstTemporaryBytes = Files.readAllBytes(firstTemporary);
 
         M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, true);
 
-        assertFalse(Files.exists(firstTemporary));
+        assertTrue(Files.exists(firstTemporary));
+        assertTrue(java.util.Arrays.equals(firstTemporaryBytes, Files.readAllBytes(firstTemporary)));
         Files.move(
                 playerDataDirectory.resolve(PLAYER_UUID + ".dat"),
                 backup,
@@ -267,23 +297,28 @@ final class M3PlayerDataFileReadbackTest {
                 PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
         secondSave.putString("rsfabric_test_source", "second-save");
         NbtIo.writeCompressed(secondSave, secondTemporary.toFile());
+        byte[] secondTemporaryBytes = Files.readAllBytes(secondTemporary);
 
         M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, true);
 
         NbtCompound recovered = readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"));
-        assertEquals("second-save", recovered.getString("rsfabric_test_source"));
-        assertFalse(Files.exists(firstTemporary));
-        assertFalse(Files.exists(secondTemporary));
+        assertEquals("committed-backup", recovered.getString("rsfabric_test_source"));
+        assertTrue(Files.exists(firstTemporary));
+        assertTrue(Files.exists(secondTemporary));
+        assertTrue(java.util.Arrays.equals(firstTemporaryBytes, Files.readAllBytes(firstTemporary)));
+        assertTrue(java.util.Arrays.equals(secondTemporaryBytes, Files.readAllBytes(secondTemporary)));
     }
 
     @Test
-    void callbackWALRecoveryRejectsTwoValidVanillaTemporariesWithoutChangingCandidates(@TempDir Path directory)
+    void callbackWALRecoveryUsesDatOldAndPreservesTwoMatchingNumericBackups(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path backup = playerDataDirectory.resolve(PLAYER_UUID + ".dat_old");
         Path firstTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
         Path secondTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
-        NbtIo.writeCompressed(playerData(PLAYER_UUID, inventory()), backup.toFile());
+        NbtCompound committedBackup = playerData(PLAYER_UUID, inventory());
+        committedBackup.putString("rsfabric_test_source", "dat-old");
+        NbtIo.writeCompressed(committedBackup, backup.toFile());
         NbtCompound firstSave = playerData(
                 PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
         firstSave.putString("rsfabric_test_source", "first");
@@ -295,13 +330,14 @@ final class M3PlayerDataFileReadbackTest {
         byte[] firstBytes = Files.readAllBytes(firstTemporary);
         byte[] secondBytes = Files.readAllBytes(secondTemporary);
 
-        assertThrows(
-                IOException.class,
-                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
-                        playerDataDirectory, playerInventoryTransition(), true));
+        M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), true);
 
-        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
+        NbtCompound recovered = readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"));
+        assertEquals("dat-old", recovered.getString("rsfabric_test_source"));
+        assertEquals(1, recovered.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
         assertTrue(Files.exists(backup));
+        assertTrue(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
         assertTrue(java.util.Arrays.equals(firstBytes, Files.readAllBytes(firstTemporary)));
         assertTrue(java.util.Arrays.equals(secondBytes, Files.readAllBytes(secondTemporary)));
     }
@@ -322,6 +358,7 @@ final class M3PlayerDataFileReadbackTest {
                     PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
             Path completedTemporaryFile = playerDataDirectory.resolve(PLAYER_UUID + "-111111111.dat");
             NbtIo.writeCompressed(completedTemporary, completedTemporaryFile.toFile());
+            byte[] completedTemporaryBytes = Files.readAllBytes(completedTemporaryFile);
             Path emptyTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
             Path truncatedTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
             Path unverifiedSidecar = playerDataDirectory.resolve(PLAYER_UUID + "-backup.dat");
@@ -342,18 +379,19 @@ final class M3PlayerDataFileReadbackTest {
             assertTrue(Files.exists(emptyTemporary));
             assertTrue(java.util.Arrays.equals(truncatedBytes, Files.readAllBytes(truncatedTemporary)));
             assertTrue(java.util.Arrays.equals(sidecarBytes, Files.readAllBytes(unverifiedSidecar)));
-            assertFalse(Files.exists(completedTemporaryFile), "a verified stale temp must be consumed after canonical recovery");
+            assertTrue(Files.exists(completedTemporaryFile), "an unverified temp must remain untouched");
+            assertTrue(java.util.Arrays.equals(completedTemporaryBytes, Files.readAllBytes(completedTemporaryFile)));
             try (var files = Files.list(playerDataDirectory)) {
                 assertEquals(
-                        4,
+                        5,
                         files.count(),
-                        "recovery must retain UUID-prefixed files whose ownership as vanilla temporaries is unverified");
+                        "recovery must preserve all UUID-prefixed files whose save ownership is unverified");
             }
         }
     }
 
     @Test
-    void callbackWALRecoveryRejectsTemporaryFileStormWithoutChangingCandidates(@TempDir Path directory)
+    void callbackWALRecoveryIgnoresAndPreservesUnverifiedTemporaryFileStorm(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path first = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
@@ -367,16 +405,47 @@ final class M3PlayerDataFileReadbackTest {
                     playerDataDirectory.resolve(PLAYER_UUID + "-" + String.format("%09d", 123456789 + index) + ".dat"));
         }
 
-        assertThrows(
-                IOException.class,
-                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
-                        playerDataDirectory, playerInventoryTransition(), false));
+        M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), false);
 
-        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
+        assertEquals(
+                0,
+                readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"))
+                        .getList("Inventory", NbtElement.COMPOUND_TYPE)
+                        .size());
         assertTrue(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat_old")));
         assertTrue(Files.exists(first));
         try (var files = Files.list(playerDataDirectory)) {
-            assertEquals(66, files.count(), "bounded recovery must leave all 65 temps and the backup untouched");
+            assertEquals(67, files.count(), "recovery must add only the canonical file and leave all inputs intact");
+        }
+    }
+
+    @Test
+    void probeTemporaryScanBoundsAllUuidPrefixedEntriesIncludingSidecars(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path validTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
+        writePlayerData(
+                playerDataDirectory,
+                PLAYER_UUID,
+                inventory(item((byte) 0, "minecraft:diamond", (byte) 1)),
+                PLAYER_UUID);
+        Files.move(playerDataDirectory.resolve(PLAYER_UUID + ".dat"), validTemporary);
+        byte[] originalTemporary = Files.readAllBytes(validTemporary);
+        Path[] sidecars = new Path[65];
+        for (int index = 0; index < sidecars.length; index++) {
+            Path sidecar = playerDataDirectory.resolve(PLAYER_UUID + "-backup-" + index + ".dat");
+            Files.writeString(sidecar, "unverified sidecar " + index);
+            sidecars[index] = sidecar;
+        }
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.findSingleVanillaDiamondTemporaryFile(
+                        playerDataDirectory, PLAYER_UUID));
+
+        assertTrue(java.util.Arrays.equals(originalTemporary, Files.readAllBytes(validTemporary)));
+        for (Path sidecar : sidecars) {
+            assertTrue(Files.exists(sidecar));
         }
     }
 
