@@ -189,6 +189,27 @@ final class Phase4NativeEventBridgeTest {
     }
 
     @Test
+    void startupRecoveryCapabilityRestoresRustBaselineAndCheckpointWithoutEnablingCommitPolicy() {
+        assertFalse(Phase4NativeEventBridge.startupWorldCommitBaselineRestoreAllowed(
+                false, false, true));
+        assertFalse(Phase4NativeEventBridge.startupWorldCommitBaselineRestoreAllowed(
+                true, false, false));
+        assertTrue(Phase4NativeEventBridge.startupWorldCommitBaselineRestoreAllowed(
+                true, false, true));
+        assertTrue(Phase4NativeEventBridge.startupWorldCommitBaselineRestoreAllowed(
+                true, true, false));
+
+        assertFalse(Phase4NativeEventBridge.durableRustWorldAuthorityRestoreAllowed(
+                false, false, true));
+        assertFalse(Phase4NativeEventBridge.durableRustWorldAuthorityRestoreAllowed(
+                true, false, false));
+        assertTrue(Phase4NativeEventBridge.durableRustWorldAuthorityRestoreAllowed(
+                true, false, true));
+        assertTrue(Phase4NativeEventBridge.durableRustWorldAuthorityRestoreAllowed(
+                true, true, false));
+    }
+
+    @Test
     void nonDurableRustWorldTimeCheckpointDiscardIsLimitedToJavaAuthorityStartup() {
         assertTrue(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
                 true, true, true, false, false));

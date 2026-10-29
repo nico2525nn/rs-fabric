@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-29T10:36:52Z",
+  "goal": {
+    "objective": "PLAN.md architecture authority; complete PLAN2.md M0-M12 in dependency order",
+    "status": "active",
+    "currentPhase": "M3",
+    "open": [
+      "M3 exit acceptance",
+      "M4-M12"
+    ]
+  },
+  "planSha256": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "repository": {
+    "private": true,
+    "actionsUsed": false,
+    "pullRequest": 253,
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/253",
+    "stateAtCapture": "open-draft",
+    "productCommit": "bea67f5465cf0fa121c8b750cf04b173fe559313",
+    "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+    "productParent": "79d2747060bedb9977df9601f6dcaacc455e1393",
+    "baseCommit": "de891aa5772e211236d0fdceba655951e3917e45",
+    "branch": "goal/m3-playerdata-durable-recovery",
+    "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "checksOnProductHeadAtCapture": {
+      "actionsRuns": 0,
+      "checkRuns": 0
+    },
+    "reviewedHeadAtCapture": "c242bd65101f5f4ac62b1f10d3c5ac8654b88039",
+    "reviewedTreeAtCapture": "107da6ca21a42b6de374cc8e293d17f8b831791c",
+    "checksOnReviewedHeadAtCapture": {
+      "actionsRuns": 0,
+      "checkRuns": 0
+    }
+  },
+  "supersededReview": {
+    "head": "79d2747060bedb9977df9601f6dcaacc455e1393",
+    "independentReviews": [
+      {
+        "score": 5,
+        "approval": false,
+        "findings": [
+          "The crash probe performed an unbounded UUID-prefixed directory scan and Files.size calls before entering the bounded discovery helper."
+        ]
+      },
+      {
+        "score": 5,
+        "approval": false,
+        "findings": [
+          "The test/report claims overstated the executed numeric/nonnumeric 64/65 boundary cases.",
+          "The exact-source 434-test/58-report Gradle result did not retain its exact JUnit archive and manifest."
+        ]
+      }
+    ]
+  },
+  "correction": {
+    "productChange": "The crash probe now calls findIncomingTemporary, which performs bounded discovery before logging the one selected candidate; the duplicate unbounded pre-scan is removed.",
+    "regressionCases": [
+      "The actual crash-probe discovery method receives one numeric candidate and 65 nonnumeric sidecars, fails closed with IOException, and preserves candidate and sidecar bytes/files.",
+      "A separate production recovery test presents 65 numeric temporary entries and verifies recovery preserves them while writing the canonical before-state."
+    ],
+    "coverageLimit": "These two tested cases do not prove every 64/65 numeric/nonnumeric ordering or boundary permutation.",
+    "productionRecoverySources": [
+      "canonical <uuid>.dat",
+      "validated <uuid>.dat_old only when canonical file is absent"
+    ],
+    "untrustedUuidPrefixedFiles": "Never promoted or deleted by production recovery.",
+    "failClosed": "Missing/invalid trusted source fails closed."
+  },
+  "exactSourceLocalGates": {
+    "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+    "python": {
+      "result": "61 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-python-tests.log",
+      "sha256": "79ed90a4759d61c1a75fc0e628d9cb6be7685a095fa075d28d7ae950efa2446b"
+    },
+    "rustJvmCallback": {
+      "result": "382 library passed, 1 existing ignored; 42 binary; 1 M3 integration; 1 doctest; zero failures",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-test.log",
+      "sha256": "916104ab43477494e3a0233eb6ba280b40ee11789e99218fc3d9612cef953ef8"
+    },
+    "rustBuild": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-build.log",
+      "logSha256": "40108eb5c2e432741fc7f36afdf5c793ec02b19e7b1ce5e51bdd2ba377bd26cb",
+      "runtimeSha256": "33af5a197ed403b2d92f7769fd7754bb37718f6b6fd47567e9ae865e77d54ca1"
+    },
+    "rustFormat": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "gradleTests": {
+      "result": "434 tests, 58 XML reports; zero failures/errors/skips",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-gradle-tests.log",
+      "sha256": "29d9a66e50cfda274c89b759d52e123739a6623784922d0744e6119f115cc7af",
+      "archive": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-reports.zip",
+      "archiveSha256": "c6a916add9f90dfc6fbc48cf8fa415736dc28e9826a711787107ff384751828c",
+      "manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-report-manifest.json",
+      "manifestSha256": "38e2b02bd0fb842964f2dc4ebbdb42edf77e4fcedc437fa8822c675fa9f13daf"
+    },
+    "gradleArtifacts": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-fix2-gradle-artifacts.log",
+      "sha256": "d25719f9daa08c45fc4f0e801fe694f19b2ba2148f27928cb97ac77a97e79190"
+    },
+    "pinnedArtifacts": {
+      "rs-fabric-runtime": "33af5a197ed403b2d92f7769fd7754bb37718f6b6fd47567e9ae865e77d54ca1",
+      "rs-fabric-frontend-0.1.0.jar": "31d8cd7c7cf30d3b41d0370e14536208399431b52da56895edc6396269e829f9",
+      "rs-fabric-bridge.jar": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
+      "rs-fabric-frontend-agent.jar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+      "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "rs-fabric-m3-inventory-callback-probe-mod.jar": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560"
+    }
+  },
+  "junitArchiveManifest": {
+    "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+    "reportCount": 58,
+    "tests": 434,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "archiveSha256": "c6a916add9f90dfc6fbc48cf8fa415736dc28e9826a711787107ff384751828c",
+    "manifestSha256": "38e2b02bd0fb842964f2dc4ebbdb42edf77e4fcedc437fa8822c675fa9f13daf"
+  },
+  "realMinecraftRun": {
+    "runId": "27fa9a67362940a396d36d9e22499576",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "client": "licensed Prism authenticated through Rust Valence Online; loopback only",
+    "resultJsonSha256": "56dc6ec9608abe9295a2aa1725e2b8e910c18eef7493b78e040f79224a6b5016",
+    "actionRuntimeLogSha256": "47849476e159d672a1fd7fbb53af2fe10b80d9f5d3aa68d55d8889d4c1de4873",
+    "recoveryRuntimeLogSha256": "8c398e3385d991ed43953ad60f8003a5ea016b45c07d35d602a7d87e894f007f",
+    "worldId": "1370fcb3-4fc6-4174-b5d6-81b517928093",
+    "position": [
+      6,
+      69,
+      4
+    ],
+    "sequence": 735,
+    "callback": "Real PlayerBlockBreakEvents.AFTER callback; slot 0 air x0 -> Diamond x1 for exact authenticated player; Glass -> Air.",
+    "faultBoundary": "Process exit 87 after vanilla renamed canonical .dat to .dat_old and before the incoming temporary was installed; callback WAL remained pending.",
+    "recovery": {
+      "source": "vanilla-backup .dat_old",
+      "walOutcome": "discarded to before-state",
+      "block": "Glass state 519",
+      "inventory": "empty",
+      "write": false,
+      "forcedReadback": true,
+      "rustTickGrantsJavaAcks": "497/497",
+      "sameWorld": true,
+      "sameLicensedIdentity": true
+    },
+    "runtimeMarkerLines": {
+      "actionTemporarySelected": 250,
+      "actionCrashHalt": 251,
+      "recoverySource": 88,
+      "playerdataWalRecovered": 89,
+      "worldIntentRecovered": 90,
+      "worldRecoveryResolved": 91
+    },
+    "automatedLoginWorldLoad": "UNVERIFIED_BY_AUTOMATION",
+    "visualScreenshotsProveState": false,
+    "screenshots": {
+      "action": {
+        "file": "m2-real-client-3ca9e371011f.xwd",
+        "sha256": "94e40830bffa4361ab24c84f6ec573aef99e0d4bfb1ecdc8ee4ebc4480aa6e41"
+      },
+      "recovery": {
+        "file": "m2-real-client-7c93ce4f6356.xwd",
+        "sha256": "bcf0e214cf7c0d43e14e9f93163d3155194d09c7a9720a0b0e1a575b4fe1d965"
+      }
+    }
+  },
+  "scopeLimits": [
+    "One Linux software process-halt boundary; no hardware power-loss or storage-device failure evidence.",
+    "Direct Java Mojang login is not exercised.",
+    "Only one fixed allowlisted Fabric inventory callback and its exact WAL states are covered; arbitrary Fabric/Mixin/Create behavior remains unproven.",
+    "Java remains the physical world/playerdata writer.",
+    "M3 Exit, ordinary Hybrid/Rust Only, performance, long-duration soak, and M4-M12 acceptance remain open."
+  ],
+  "storage": {
+    "taskOutputsRoot": "/home/nico/dev",
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "taskCacheBytesAfterCleanup": 449481753,
+    "internalAvailableBytesAfterCleanup": 2864623616,
+    "cargoTargetCleanup": {
+      "filesRemoved": 2546,
+      "reportedSizeRemoved": "1.1 GiB",
+      "command": "cargo clean --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/cargo-target"
+    },
+    "gradleBuildCleanup": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 --offline --no-daemon --console=plain clean",
+      "result": "BUILD SUCCESSFUL; frontend build output removed"
+    },
+    "projectGradleMetadataCacheRemainingBytes": 59681976,
+    "registeredWorktrees": 14,
+    "allWorktreesInternal": true,
+    "generatedCargoTargetAndFrontendBuildInTaskWorktree": false,
+    "rootMainUnchanged": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "rootUserFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "unrelatedDirtyPhase8PocWorktreesPreserved": 11
+  },
+  "supersededReviewOfDocumentationAndEvidenceHead": {
+    "head": "da468dfac07e304ff15433cce6b03b1e9b57a313",
+    "tree": "1a49543980dfc4a85b542a60cc6782a48bfbcd27",
+    "independentReviews": [
+      {
+        "score": 5,
+        "actionableFindings": 2,
+        "approval": false
+      },
+      {
+        "score": 6,
+        "actionableFindings": 2,
+        "approval": false
+      }
+    ],
+    "findings": [
+      "The action screenshot hash in the current run record belonged to the preceding real-Minecraft run.",
+      "An earlier verification paragraph still overstated the numeric/nonnumeric 64/65 storm test coverage."
+    ],
+    "productCodeFindings": 0
+  },
+  "supersededReviewOfCurrentStatusReferencesHead": {
+    "head": "252392a21ab409f2bd72440cb30ccf4acd59ee48",
+    "tree": "c20d05b33e4437a509b35b1526fb1398f0d7d2b8",
+    "independentReviews": [
+      {
+        "score": 6,
+        "actionableFindings": 1,
+        "approval": false
+      },
+      {
+        "score": 5,
+        "actionableFindings": 2,
+        "approval": false
+      }
+    ],
+    "findings": [
+      "The PR description merge gate named da468dfa as current although its exact-identities section and GitHub named 252392a2.",
+      "BLOCKERS.md described the already-pushed corrections as pending."
+    ],
+    "productCodeFindings": 0
+  },
+  "supersededReviewOfBlockerStatusHead": {
+    "head": "c242bd65101f5f4ac62b1f10d3c5ac8654b88039",
+    "tree": "107da6ca21a42b6de374cc8e293d17f8b831791c",
+    "independentReviews": [
+      {
+        "score": 7,
+        "actionableFindings": 0,
+        "approval": true
+      },
+      {
+        "score": 6,
+        "actionableFindings": 1,
+        "approval": false
+      }
+    ],
+    "finding": "BLOCKERS.md instructed synchronizing the PR description to c242bd although its body already matched that head/tree.",
+    "productCodeFindings": 0
+  }
+}
