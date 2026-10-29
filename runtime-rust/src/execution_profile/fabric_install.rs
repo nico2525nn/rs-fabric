@@ -26,13 +26,14 @@ const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
 // These hashes bind the M3 pre-bind properties override, player-session bridge, Java authorization
-// bridge, inventory callback thread boundary, durable playerdata readback and crash recovery,
+// bridge, inventory callback thread boundary, separate player-action and durable world-receipt
+// deadlines, durable playerdata readback and crash recovery,
 // verified canonical/`.dat_old` recovery-source provenance without trusting numeric temps,
 // recovery-only Rust authority restoration, callback-failure latch, and installed-session world
 // readiness identity to the reviewed runtime
 // implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "31d8cd7c7cf30d3b41d0370e14536208399431b52da56895edc6396269e829f9";
+    "e593f47463f7de17501733ff7dbd377fd63235edf3be7766b92af6fba3d34335";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -836,7 +837,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "31d8cd7c7cf30d3b41d0370e14536208399431b52da56895edc6396269e829f9"
+            "e593f47463f7de17501733ff7dbd377fd63235edf3be7766b92af6fba3d34335"
         );
     }
 

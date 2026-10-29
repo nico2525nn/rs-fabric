@@ -64,7 +64,7 @@ final class M3PlayerSessionMailboxTest {
     @Test
     void keepsRustActionPermitsBoundedAndPairedWithTheirExactPacket() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
-        String permit = "RSFM|1|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000";
+        String permit = "RSFM|2|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000|30000";
         assertTrue(mailbox.open(4, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
         assertFalse(mailbox.offerInbound(3, new byte[] {2, 0, 1}, permit));
         assertNull(mailbox.pollActionPermit(4));
@@ -251,7 +251,7 @@ final class M3PlayerSessionMailboxTest {
     @Test
     void orderlyCloseDiscardsQueuedFramesButPreservesTheAlreadyDispatchingFramePermit() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
-        String permit = "RSFM|1|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000";
+        String permit = "RSFM|2|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000|30000";
         byte[] admittedFrame = {2, 0, 1};
         byte[] queuedFrame = {2, 0, 2};
 
