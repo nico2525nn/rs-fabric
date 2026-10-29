@@ -3,9 +3,11 @@
 
 import importlib.util
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -70,6 +72,8 @@ class RealClientIsolationTest(unittest.TestCase):
     def test_private_flatpak_display_forbids_wayland_and_forces_x11_backends(self):
         self.assertEqual(
             (
+                "--nosocket=x11",
+                "--nosocket=fallback-x11",
                 "--nosocket=wayland",
                 "--nosocket=pulseaudio",
                 "--no-session-bus",
@@ -85,15 +89,49 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--env=SDL_VIDEODRIVER=x11",
                 "--env=SDL_AUDIODRIVER=dummy",
                 "--env=ALSOFT_DRIVERS=null",
-                "--env=DISPLAY=:99",
             ),
-            client.private_display_flatpak_arguments(":99"),
+            client.private_display_flatpak_arguments("127.0.0.1:10"),
         )
-        for display in ("", ":", ":99.0", ":99;--env=DISPLAY=:0"):
+        for display in ("", ":99", "localhost:10", "127.0.0.1:", "127.0.0.1:65536", "127.0.0.1:10;--env=DISPLAY=:0"):
             with self.subTest(display=display), self.assertRaises(ValueError):
                 client.private_display_flatpak_arguments(display)
 
-    def test_prism_launch_pins_the_private_display_and_does_not_show_the_launcher_window(self):
+    def test_private_x11_proxy_forwards_only_to_the_private_socket_on_loopback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            socket_path = Path(directory) / "xvfb-socket"
+            private_server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            private_server.bind(str(socket_path))
+            private_server.listen(1)
+            received = []
+
+            def serve_one_request():
+                connection, _address = private_server.accept()
+                with connection:
+                    received.append(connection.recv(4))
+                    connection.sendall(b"ACK!")
+
+            server_thread = threading.Thread(target=serve_one_request, daemon=True)
+            server_thread.start()
+            proxy = None
+            proxy_thread = None
+            try:
+                proxy, proxy_thread, display = client.start_private_x11_tcp_proxy(
+                    ":99", socket_path=socket_path
+                )
+                self.assertEqual("127.0.0.1", proxy.server_address[0])
+                host, display_number = display.rsplit(":", 1)
+                with socket.create_connection((host, 6000 + int(display_number)), timeout=3) as connection:
+                    connection.sendall(b"PING")
+                    self.assertEqual(b"ACK!", connection.recv(4))
+                self.assertEqual([b"PING"], received)
+                self.assertEqual("127.0.0.1", host)
+            finally:
+                if proxy is not None:
+                    client.stop_private_x11_tcp_proxy(proxy, proxy_thread)
+                private_server.close()
+                server_thread.join(timeout=3)
+
+    def test_prism_launch_denies_host_x11_and_uses_loopback_private_display(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
@@ -108,13 +146,17 @@ class RealClientIsolationTest(unittest.TestCase):
             "127.0.0.1",
             25565,
             "TestPlayer",
-            display=":99",
+            display="127.0.0.1:10",
         )
 
         self.assertIn("--launch", command)
         self.assertIn("rs-fabric-m1-client", command)
         self.assertNotIn("--show-window", command)
-        self.assertIn("--env=DISPLAY=:99", command)
+        self.assertIn("--nosocket=x11", command)
+        self.assertIn("--nosocket=fallback-x11", command)
+        self.assertIn("--command=env", command)
+        self.assertIn("DISPLAY=127.0.0.1:10", command)
+        self.assertIn("prismlauncher", command)
         self.assertEqual(
             "/persistent/prism-data-isolated", command[command.index("--dir") + 1]
         )

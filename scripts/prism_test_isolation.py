@@ -5,7 +5,10 @@ from pathlib import Path
 import select
 import shutil
 import signal
+import socket
+import socketserver
 import subprocess
+import threading
 import time
 
 
@@ -190,10 +193,89 @@ def private_display_environment(source, display, temp_directory):
     return environment
 
 
-def private_display_flatpak_arguments(display):
+class _X11TcpForwarder(socketserver.BaseRequestHandler):
+    def handle(self):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as private_display:
+                private_display.connect(str(self.server.private_socket))
+                client_to_display = threading.Thread(
+                    target=self._forward,
+                    args=(self.request, private_display),
+                    daemon=True,
+                )
+                client_to_display.start()
+                self._forward(private_display, self.request)
+                client_to_display.join(timeout=2)
+        except OSError:
+            return
+
+    @staticmethod
+    def _forward(source, destination):
+        try:
+            while True:
+                data = source.recv(65536)
+                if not data:
+                    break
+                destination.sendall(data)
+        except OSError:
+            pass
+        finally:
+            try:
+                destination.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+
+
+class _PrivateX11TcpProxy(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    block_on_close = False
+    address_family = socket.AF_INET
+
+    def __init__(self, server_address, private_socket):
+        self.private_socket = Path(private_socket)
+        super().__init__(server_address, _X11TcpForwarder)
+
+
+def start_private_x11_tcp_proxy(display, *, socket_path=None):
     if not isinstance(display, str) or not display.startswith(":") or not display[1:].isdecimal():
         raise ValueError(f"expected an isolated X11 display number, got {display!r}")
+    private_socket = (
+        Path(socket_path)
+        if socket_path is not None
+        else Path("/tmp/.X11-unix") / f"X{display[1:]}"
+    )
+    if not private_socket.is_socket():
+        raise RuntimeError(f"private Xvfb socket is missing: {private_socket}")
+    server = _PrivateX11TcpProxy(("127.0.0.1", 0), private_socket)
+    tcp_port = server.server_address[1]
+    if tcp_port < 6000:
+        server.server_close()
+        raise RuntimeError(f"loopback X11 proxy received an unusable TCP port: {tcp_port}")
+    flatpak_display = f"127.0.0.1:{tcp_port - 6000}"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, flatpak_display
+
+
+def stop_private_x11_tcp_proxy(server, thread, *, timeout=5):
+    if thread.is_alive():
+        server.shutdown()
+    server.server_close()
+    thread.join(timeout=timeout)
+    if thread.is_alive():
+        raise TimeoutError("private X11 TCP proxy did not stop")
+
+
+def private_display_flatpak_arguments(display):
+    if not isinstance(display, str) or not display.startswith("127.0.0.1:"):
+        raise ValueError(f"expected a loopback-only X11 display, got {display!r}")
+    display_number = display.removeprefix("127.0.0.1:")
+    if not display_number.isdecimal() or not 0 <= int(display_number) <= 65535:
+        raise ValueError(f"expected a loopback-only X11 display, got {display!r}")
     return (
+        "--nosocket=x11",
+        "--nosocket=fallback-x11",
         "--nosocket=wayland",
         "--nosocket=pulseaudio",
         "--no-session-bus",
@@ -209,7 +291,6 @@ def private_display_flatpak_arguments(display):
         "--env=SDL_VIDEODRIVER=x11",
         "--env=SDL_AUDIODRIVER=dummy",
         "--env=ALSOFT_DRIVERS=null",
-        f"--env=DISPLAY={display}",
     )
 
 
@@ -264,7 +345,10 @@ def prism_launch_command(
     command.extend(private_display_flatpak_arguments(display))
     command.extend(
         [
+            "--command=env",
             prism_app_id,
+            f"DISPLAY={display}",
+            "prismlauncher",
             "--dir",
             str(prism_root),
             "--launch",

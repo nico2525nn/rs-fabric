@@ -34,7 +34,9 @@ from prism_test_isolation import (
     private_display_environment,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
+    start_private_x11_tcp_proxy,
     start_private_xvfb,
+    stop_private_x11_tcp_proxy,
     stop_launcher_process_group,
     stop_private_xvfb,
 )
@@ -419,6 +421,9 @@ def main():
     active_server = None
     xvfb = None
     display = None
+    x11_proxy = None
+    x11_proxy_thread = None
+    flatpak_display = None
     xvfb_log_path = None
     launcher_environment = None
     isolated_prism_root = None
@@ -428,6 +433,7 @@ def main():
         xvfb, display = start_private_xvfb(
             xvfb_log_path
         )
+        x11_proxy, x11_proxy_thread, flatpak_display = start_private_x11_tcp_proxy(display)
         isolated_prism_root = prepare_prism_ipc_isolated_data_root(
             prism_root, report_directory / f"prism-data-{run_id}"
         )
@@ -464,7 +470,7 @@ def main():
                 "127.0.0.1",
                 port,
                 prism_player_name,
-                display=display,
+                display=flatpak_display,
             )
             launcher = subprocess.Popen(
                 command,
@@ -606,6 +612,8 @@ def main():
             "eulaPreservedByteForByte": True,
             "guiIsolation": {
                 "display": "private Xvfb",
+                "flatpakDisplay": flatpak_display,
+                "flatpakX11SocketAccess": "denied; loopback TCP proxy reaches only private Xvfb",
                 "hostDisplayForwarded": False,
                 "waylandAndDesktopSessionBusForwarded": False,
                 "audioOutput": "disabled",
@@ -643,11 +651,15 @@ def main():
             stop_launcher_processes(launcher_processes)
         finally:
             try:
-                if isolated_prism_root is not None:
-                    remove_prism_ipc_isolated_data_root(isolated_prism_root)
+                if x11_proxy is not None:
+                    stop_private_x11_tcp_proxy(x11_proxy, x11_proxy_thread)
             finally:
-                if xvfb is not None:
-                    stop_private_xvfb(xvfb)
+                try:
+                    if isolated_prism_root is not None:
+                        remove_prism_ipc_isolated_data_root(isolated_prism_root)
+                finally:
+                    if xvfb is not None:
+                        stop_private_xvfb(xvfb)
 
 
 if __name__ == "__main__":

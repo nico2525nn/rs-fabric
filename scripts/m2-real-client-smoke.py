@@ -29,7 +29,9 @@ from prism_test_isolation import (
     private_display_flatpak_arguments,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
+    start_private_x11_tcp_proxy,
     start_private_xvfb,
+    stop_private_x11_tcp_proxy,
     stop_launcher_process_group,
     stop_private_xvfb,
 )
@@ -336,6 +338,9 @@ def main(runtime_process=None):
     launcher = None
     xvfb = None
     display = None
+    x11_proxy = None
+    x11_proxy_thread = None
+    flatpak_display = None
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
@@ -348,6 +353,7 @@ def main(runtime_process=None):
             xvfb_log_path,
             manifest_path=process_group_manifest,
         )
+        x11_proxy, x11_proxy_thread, flatpak_display = start_private_x11_tcp_proxy(display)
         command = prism_launch_command(
             args.flatpak,
             args.prism_app_id,
@@ -357,7 +363,7 @@ def main(runtime_process=None):
             args.host,
             args.port,
             player_name,
-            display=display,
+            display=flatpak_display,
         )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
@@ -434,6 +440,13 @@ def main(runtime_process=None):
                     failure = f"launcher cleanup failed: {type(error).__name__}: {error}"
         if xvfb is not None:
             try:
+                if x11_proxy is not None:
+                    stop_private_x11_tcp_proxy(x11_proxy, x11_proxy_thread)
+            except Exception as error:
+                if failure is None:
+                    failure = f"private X11 proxy close failed: {type(error).__name__}: {error}"
+        if xvfb is not None:
+            try:
                 stop_private_xvfb(xvfb)
             except Exception as error:
                 if failure is None:
@@ -478,6 +491,8 @@ def main(runtime_process=None):
         "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
         "clientLogPath": str(log_path),
         "privateDisplay": display,
+        "flatpakDisplay": flatpak_display,
+        "flatpakX11SocketAccess": "denied; loopback TCP proxy to private Xvfb",
         "privateDisplayLogPath": str(xvfb_log_path),
         "failure": failure,
     }

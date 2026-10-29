@@ -175,16 +175,20 @@ class PrismDesktopIsolationTest(unittest.TestCase):
                 "127.0.0.1",
                 25565,
                 "LicensedPlayer",
-                display=":99",
+                display="127.0.0.1:10",
             )
 
             self.assertNotIn("--show-window", command)
             self.assertEqual(str(isolated_root), command[command.index("--dir") + 1])
             self.assertNotIn(str(source_root), command[command.index("--dir") + 1])
             self.assertIn("--no-session-bus", command)
+            self.assertIn("--nosocket=x11", command)
+            self.assertIn("--nosocket=fallback-x11", command)
             self.assertIn("--nosocket=wayland", command)
             self.assertIn("--nosocket=pulseaudio", command)
-            self.assertIn("--env=DISPLAY=:99", command)
+            self.assertIn("--command=env", command)
+            self.assertIn("DISPLAY=127.0.0.1:10", command)
+            self.assertIn("prismlauncher", command)
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):
