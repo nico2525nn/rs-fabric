@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "capturedAtUtc": "2026-10-29T17:13:00Z",
-  "updatedAtUtc": "2026-10-29T17:45:24Z",
+  "updatedAtUtc": "2026-10-29T18:05:53Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
@@ -23,11 +23,11 @@
     "laterRootCause": "Exact-run namespace inspection showed that QT_QPA_PLATFORM=offscreen, a private DISPLAY, and --no-session-bus alone did not remove all host desktop endpoints. The Flatpak process could still see host X11 sockets, the host Xauthority file, and runtime-directory D-Bus/Wayland sockets. Commit dc41f2c4 masks these exact host endpoints and makes the in-sandbox wrapper abort unless they are absent and the private Xvfb socket is present."
   },
   "latestUserReport": {
-    "reportedAtUtc": "2026-10-29T17:45:24Z",
-    "result": "The user reports that Prism still steals focus with the latest dc41f2c4 launch path.",
+    "reportedAtUtc": "2026-10-29T18:04:56Z",
+    "result": "The user reiterates that Prism still takes desktop focus heavily after the private-display change.",
     "acceptedAsContradictoryEvidence": true,
     "prismRelaunchedAfterReport": false,
-    "interpretation": "Existing namespace checks and Xwayland-only samples do not establish the requested user-visible focus behavior. Focus preservation is unresolved."
+    "interpretation": "The exact-head private-display and process-endpoint evidence does not prove the user-visible Wayland focus outcome. Focus remains unproven and is not accepted as fixed."
   },
   "nonGuiProbeAfterReport": {
     "flatpakVersion": "1.16.6",
@@ -246,7 +246,7 @@
   },
   "acceptance": {
     "focusIsolationProven": false,
-    "focusIsolationScope": "Unresolved. The user reports that the latest launch still steals focus. Prior namespace isolation and Xwayland-only samples do not prove the user-visible Wayland compositor focus outcome. No Prism launch was performed after the latest report.",
+    "focusIsolationScope": "Unresolved. The user reiterates that focus is stolen. Private Xvfb and sandbox endpoint checks do not prove the user-visible GNOME Wayland focus outcome; GNOME Shell Eval failed and GetWindows was denied. No Prism relaunch occurred after the latest report.",
     "m3ExitProven": false,
     "mergeAllowed": false,
     "remainingBlockers": [
@@ -402,5 +402,17 @@
       "githubActions": "not run"
     },
     "scope": "This proves the exact pushed head connected its authenticated Minecraft window through private Xvfb while Prism Qt UI was offscreen; it does not prove global GNOME Wayland focus and does not exercise the unknown callback or same-world reload."
+  },
+  "latestFocusInspection": {
+    "capturedAtUtc": "2026-10-29T18:05:53Z",
+    "sourceHead": "c1aa9bfab5560009664670ee5c4d01a2d45980e8",
+    "desktopSession": "GNOME Wayland (DISPLAY=:0, WAYLAND_DISPLAY=wayland-0)",
+    "relevantProcesses": "No PrismLauncher, prismrun, Minecraft Java, or Xvfb process was running; no GUI client was launched after the user report.",
+    "gnomeShellDevelopmentTools": true,
+    "gnomeShellEvalProbe": "(false, '')",
+    "gnomeShellGetWindowsProbe": "AccessDenied: GetWindows is not allowed",
+    "inspectionLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-repeat-inspection-2026-10-30.log",
+    "inspectionLogSha256": "0c25856e9fcf408b644b3c810a7a7f6d3e9601397a53d8ec501e1b40afa9060d",
+    "result": "No compositor-global focus telemetry was available in this session; the user report remains unresolved."
   }
 }
