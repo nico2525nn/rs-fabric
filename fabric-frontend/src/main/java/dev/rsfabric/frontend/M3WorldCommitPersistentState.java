@@ -3846,6 +3846,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 }
                 if (shouldRestoreRustWorldCommitBaseline(
                         Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"),
+                        Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY),
                         committedAuthorityOwner.persistedValue)) {
                     requireLiveWorldMatches(server, committedPosition, committed);
                 }
@@ -4207,8 +4208,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return receipt != null && worldAuthorityCheckpointRevision(encoded) == receipt.revision();
     }
 
-    static boolean shouldRestoreRustWorldCommitBaseline(boolean durablePlayerActionAuthority, String owner) {
-        if (!durablePlayerActionAuthority) {
+    static boolean shouldRestoreRustWorldCommitBaseline(
+            boolean durablePlayerActionAuthority, boolean durableCommitRecoveryCapability, String owner) {
+        if (!durablePlayerActionAuthority && !durableCommitRecoveryCapability) {
             return true;
         }
         return switch (owner) {

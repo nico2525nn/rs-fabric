@@ -235,8 +235,9 @@ final class M3PlayerSessionMailbox {
             return generation == closedGeneration;
         }
         closeRequested = true;
-        // The packet already polled by the server thread is in flight; preserve only its permit association.
-        clearQueuedTraffic();
+        // Drop queued network traffic for the disconnected client, but keep an active durable receipt
+        // gate until the server-thread commit either releases that exact tick or fails closed.
+        clearQueuedTraffic(true);
         return true;
     }
 
@@ -372,11 +373,17 @@ final class M3PlayerSessionMailbox {
     }
 
     private void clearQueuedTraffic() {
+        clearQueuedTraffic(false);
+    }
+
+    private void clearQueuedTraffic(boolean preservePendingDurableOutboundSequence) {
         inbound.clear();
         outbound.clear();
         inboundBytes = 0;
         outboundBytes = 0;
-        pendingDurableOutboundSequence = 0;
+        if (!preservePendingDurableOutboundSequence) {
+            pendingDurableOutboundSequence = 0;
+        }
     }
 
     private void clearDispatchingInbound() {

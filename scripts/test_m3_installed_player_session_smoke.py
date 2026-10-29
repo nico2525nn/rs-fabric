@@ -363,6 +363,14 @@ def online_saved_air_reload_evidence(
         "authority=one-leased-world owner=java transport=Rust "
         "profile="
         + (
+            "online-authenticated-air-durable-recovery"
+            if durable_recovery_action is not None
+            and durable_recovery_action.get("authorityOwner") == "java"
+            and block == "minecraft:air"
+            else "online-authenticated-gold-durable-recovery"
+            if durable_recovery_action is not None
+            and durable_recovery_action.get("authorityOwner") == "java"
+            else
             "online-authenticated-durable-callback-recovery"
             if durable_recovery_action is not None
             else
@@ -442,16 +450,33 @@ def online_saved_air_reload_evidence(
         if intent is None:
             intent = durable_recovery_action["durableCommit"]["durableIntent"]
         position_text = ",".join(map(str, intent["position"]))
-        lines[3:3] = [
-            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
-            "java_policy_enabled=false recovery_only=true",
-            f"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
-            f"world_id={durable_recovery_action['worldId']} "
-            f"sequence={intent['sequence']} revision={intent['revision']} "
-            f"dimension=minecraft:overworld position={position_text} "
-            "after=minecraft:air after_state_id=0 checkpoint_present=true "
-            f"digest={intent['digest']}",
-        ]
+        if durable_recovery_action.get("authorityOwner") == "java":
+            recovery_markers = [
+                f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+                "java_policy_enabled=false recovery_only=true",
+                f"RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                f"world_id={durable_recovery_action['worldId']} "
+                f"sequence={intent['sequence']} revision={intent['revision']} "
+                f"dimension=minecraft:overworld position={position_text} "
+                "after=minecraft:air after_state_id=0 checkpoint_present=false "
+                f"baseline_route=java-owner-revision digest={intent['digest']}",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED "
+                f"revision={intent['revision']} revision_baseline_restored=true "
+                "rust_cells_restored=false rust_map_invalidated=true "
+                "live_receipt_match_required=false",
+            ]
+        else:
+            recovery_markers = [
+                f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+                "java_policy_enabled=false recovery_only=true",
+                f"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+                f"world_id={durable_recovery_action['worldId']} "
+                f"sequence={intent['sequence']} revision={intent['revision']} "
+                f"dimension=minecraft:overworld position={position_text} "
+                "after=minecraft:air after_state_id=0 checkpoint_present=true "
+                f"digest={intent['digest']}",
+            ]
+        lines[3:3] = recovery_markers
     if include_readback:
         lines.append(
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
@@ -823,6 +848,34 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_non_inventory_profile_allows_only_a_registered_but_disabled_inventory_probe(self):
+        disabled = (
+            f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=false "
+            "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            "domain=player_inventory slot=0 item_id=501 inventory_packet_id=33 off_thread_fault=false"
+        )
+        smoke._verify_no_inventory_callback_evidence(disabled)
+        smoke._verify_no_inventory_callback_evidence(f"[server] {disabled}")
+        smoke._verify_no_inventory_callback_evidence("")
+
+        enabled = disabled.replace("enabled=false", "enabled=true")
+        with self.assertRaisesRegex(RuntimeError, "enabled or malformed"):
+            smoke._verify_no_inventory_callback_evidence(enabled)
+        for malformed in (
+            disabled.replace("slot=0", "slot=1"),
+            disabled.replace("item_id=501", "item_id=0"),
+            disabled.replace("inventory_packet_id=33", "inventory_packet_id=256"),
+            disabled.replace("off_thread_fault=false", "off_thread_fault=true"),
+            disabled + "\n" + disabled,
+        ):
+            with self.subTest(malformed=malformed):
+                with self.assertRaisesRegex(RuntimeError, "enabled or malformed"):
+                    smoke._verify_no_inventory_callback_evidence(malformed)
+        with self.assertRaisesRegex(RuntimeError, "emitted Fabric inventory callback evidence"):
+            smoke._verify_no_inventory_callback_evidence(
+                disabled + "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1"
+            )
+
     def unknown_callback_handoff_output(self, *, failure=False):
         callback_id = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
         failure_stage = "participant-readback" if failure else "none"
@@ -2139,6 +2192,102 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUsernameMatched"])
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUuidMatched"])
 
+    def test_unknown_callback_readback_failure_requires_exact_fail_closed_shutdown(self):
+        sequence = 816
+        runtime_output = "\n".join(
+            (
+                "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OnlineDurableGlassBreak "
+                "mode=ONLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+                "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+                "authority=one-leased-world owner=java transport=Rust "
+                "profile=online-authenticated-durable-one-glass-break-with-rust-receipt",
+                f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} "
+                "username=M3Online remote=127.0.0.1:50123",
+                f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={PLAYER_UUID} username=M3Online",
+                f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={PLAYER_UUID} username=M3Online "
+                "players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244",
+                f"{smoke.TRANSPORT_READY} rust_clock_opportunities=40 clock_matched_grants=40 "
+                "rust_grants=40 java_acks=40 address=127.0.0.1:25565",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+                f"tick_sequence=805 operation_sequence=1 generation=1 "
+                f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
+                "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED "
+                f"sequence={sequence} reason=tracked-rust-cell-java-write-could-not-be-transferred",
+                "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected "
+                f"sequence={sequence}",
+                f"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence={sequence}",
+                f"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=single:{PLAYER_UUID} sequence={sequence}",
+                "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED "
+                f"sequence={sequence} flush=true reason=unacknowledged-world-time",
+                "RS_FABRIC_M3_QUARANTINED_SHUTDOWN_CHUNK_DRAIN_SKIPPED "
+                f"sequence={sequence} pending_chunks=true chunk_serialization=blocked",
+                "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED "
+                f"sequence={sequence} flush=true dimension=minecraft:overworld "
+                "chunks=all persistence=blocked",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 "
+                "reason=Minecraft_server_stopped",
+                "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+                f"shutdown=already-stopped acknowledged_ticks=Some({sequence}) "
+                "stop_error=None observation_error=None",
+                "PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: "
+                "ready=true stop_requested=false active_session=true completed_sessions=0 required_sessions=1 "
+                f"clock_opportunities={sequence} clock_matched_grants={sequence} grants={sequence} "
+                f"acknowledgements={sequence} minimum_grant_interval_micros=Some(50078) "
+                "required_interval_micros=50000 accepted_action_receipts=1 "
+                "required_action_receipts=Some(1) tick_failure=None; M3 server shutdown=already-stopped, "
+                f"acknowledged_ticks=Some({sequence}), stop_error=None, observation_error=None",
+            )
+        ) + "\n"
+        client_report = {
+            "serverAddress": "127.0.0.1:25565",
+            "clientConnectionObserved": True,
+            "connectionLogMarker": "Connecting to 127.0.0.1, 25565",
+            "visualWorldLoadReview": "REQUIRED",
+            "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+            "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "screenshot": "/persistent/real-client.xwd",
+            "screenshotSha256": "a" * 64,
+            "clientLogSha256": "b" * 64,
+            "expectedRuntimeExitCode": 1,
+            "runtimeExitCodeAfterAction": 1,
+            "playerAction": {"performed": True},
+        }
+
+        evidence = smoke.verify_online_authenticated_player_session(
+            runtime_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            unknown_world_callback_handoff=True,
+            world_handoff_failure=True,
+        )
+
+        self.assertFalse(evidence["sessionClosedOnBothSides"])
+        self.assertTrue(evidence["expectedProcessHaltAfterAction"])
+        self.assertEqual(40, evidence["rustTickGrantsAtTransportReady"])
+        self.assertEqual(40, evidence["javaTickAcknowledgementsAtTransportReady"])
+        with self.assertRaisesRegex(RuntimeError, "exact post-receipt tick boundary"):
+            smoke.verify_online_authenticated_player_session(
+                runtime_output.replace(
+                    f"sequence={sequence} flush=true reason=unacknowledged-world-time",
+                    f"sequence={sequence + 1} flush=true reason=unacknowledged-world-time",
+                ),
+                client_report,
+                player_action=True,
+                durable_player_action=True,
+                unknown_world_callback_handoff=True,
+                world_handoff_failure=True,
+            )
+        with self.assertRaisesRegex(RuntimeError, "fail-closed runtime exit"):
+            smoke.verify_online_authenticated_player_session(
+                runtime_output,
+                {**client_report, "runtimeExitCodeAfterAction": 0},
+                player_action=True,
+                durable_player_action=True,
+                unknown_world_callback_handoff=True,
+                world_handoff_failure=True,
+            )
+
     def test_online_authenticated_prism_break_matches_rust_receipt_and_java_projection(self):
         output = "\n".join(
             (
@@ -2482,6 +2631,32 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, evidence["durableCommit"]["durableRevision"])
         self.assertTrue(evidence["durableCommit"]["regionAndParticipantReadback"])
         self.assertTrue(evidence["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
+
+    def test_unknown_callback_failure_accepts_durable_world_receipt_without_session_completion_receipt(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        runtime_output = runtime_output.replace(smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED, "")
+        client_report["playerAction"]["holdSeconds"] = smoke.ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS
+
+        evidence = smoke.verify_online_authenticated_player_action(
+            runtime_output,
+            client_report,
+            auth_evidence,
+            durable=True,
+            unknown_world_callback=True,
+            unknown_world_callback_failure=True,
+        )
+
+        self.assertTrue(evidence["durableReceipt"])
+        self.assertEqual("minecraft:air", evidence["afterBlock"])
+        self.assertEqual(1, evidence["durableCommit"]["durableRevision"])
+        with self.assertRaisesRegex(RuntimeError, "requires its matching durable world-action profile"):
+            smoke.verify_online_authenticated_player_action(
+                runtime_output,
+                client_report,
+                auth_evidence,
+                durable=True,
+                unknown_world_callback_failure=True,
+            )
 
     def test_online_authenticated_durable_fabric_callback_correlates_exact_gold_route(self):
         runtime_output, _, client_report, auth_evidence = durable_fabric_callback_action_evidence()
@@ -2908,7 +3083,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "java_policy_enabled=false recovery_only=true",
             "java_policy_enabled=true recovery_only=false",
         )
-        with self.assertRaisesRegex(RuntimeError, "durable callback restart did not restore"):
+        with self.assertRaisesRegex(RuntimeError, "recovery-only capability"):
             smoke.verify_online_authenticated_saved_air_and_inventory_reload(
                 altered_capability,
                 reload_client_report,
@@ -2948,6 +3123,116 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["sameWorldAsDurableAction"])
         self.assertTrue(evidence["sameLicensedPrismIdentity"])
         self.assertFalse(evidence["write"])
+
+    def test_unknown_callback_gold_reload_uses_java_owner_revision_only_recovery(self):
+        digest = "d" * 64
+        durable_intent = {
+            "sequence": 374,
+            "revision": 1,
+            "position": list(POSITION),
+            "digest": digest,
+        }
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+            "afterBlock": "minecraft:air",
+            "afterStateId": 0,
+            "authorityOwner": "java",
+            "durableCommit": {"durableIntent": durable_intent},
+            "unknownCallbackWorldHandoff": {
+                "position": list(POSITION),
+                "rustCallbackWritePermit": False,
+                "resultingBlock": "minecraft:gold_block",
+                "resultingStateId": 2091,
+                "setterResult": "applied",
+            },
+        }
+        runtime_output, client_report = online_saved_air_reload_evidence(
+            block="minecraft:gold_block",
+            state_id=2091,
+            profile="OnlineVerifySavedGoldDurableRecovery",
+            durable_recovery_action=previous_action,
+        )
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        evidence = smoke.verify_online_authenticated_saved_unknown_callback_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+
+        self.assertEqual("PASS", evidence["result"])
+        self.assertEqual("minecraft:gold_block", evidence["block"])
+        self.assertTrue(evidence["javaAuthorityHandoff"]["rustCellsRestored"] is False)
+        self.assertTrue(evidence["javaAuthorityHandoff"]["rustMapInvalidated"])
+
+        stale_rust_baseline = runtime_output.replace(
+            "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ",
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+        ).replace("checkpoint_present=false baseline_route=java-owner-revision", "checkpoint_present=true", 1)
+        with self.assertRaisesRegex(RuntimeError, "Java-owned startup recovery"):
+            smoke.verify_online_authenticated_saved_unknown_callback_reload(
+                stale_rust_baseline,
+                client_report,
+                previous_action=previous_action,
+                previous_player_identity=previous_identity,
+            )
+
+    def test_unknown_callback_readback_failure_recovers_java_owned_air_without_restoring_cells(self):
+        digest = "e" * 64
+        durable_intent = {
+            "sequence": 375,
+            "revision": 1,
+            "position": list(POSITION),
+            "digest": digest,
+        }
+        previous_action = {
+            "durableReceipt": True,
+            "worldId": WORLD_ID,
+            "worldName": "online-action-world",
+            "position": list(POSITION),
+            "afterBlock": "minecraft:air",
+            "afterStateId": 0,
+            "authorityOwner": "java",
+            "durableCommit": {"durableIntent": durable_intent},
+            "unknownCallbackWorldHandoff": {
+                "position": list(POSITION),
+                "rustCallbackWritePermit": False,
+                "resultingBlock": "minecraft:air",
+                "resultingStateId": 0,
+                "setterResult": "rejected",
+                "handoffFailureStage": "participant-readback",
+            },
+        }
+        runtime_output, client_report = online_saved_air_reload_evidence(
+            block="minecraft:air",
+            state_id=0,
+            profile="OnlineVerifySavedAirDurableRecovery",
+            durable_recovery_action=previous_action,
+        )
+        previous_identity = {
+            "uuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+            "usernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+        }
+
+        evidence = smoke.verify_online_authenticated_saved_unknown_callback_reload(
+            runtime_output,
+            client_report,
+            previous_action=previous_action,
+            previous_player_identity=previous_identity,
+        )
+
+        self.assertEqual("PASS", evidence["result"])
+        self.assertEqual("minecraft:air", evidence["block"])
+        self.assertFalse(evidence["write"])
+        self.assertFalse(evidence["javaAuthorityHandoff"]["rustCellsRestored"])
+        self.assertTrue(evidence["javaAuthorityHandoff"]["rustMapInvalidated"])
 
     def test_online_durable_fabric_callback_reload_rejects_state_or_profile_mismatch(self):
         runtime_output, client_report = online_saved_air_reload_evidence(
