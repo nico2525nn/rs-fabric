@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-29T16:13:34Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "branch": "goal/m3-unknown-callback-handoff",
+  "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+  "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+  "focusReport": {
+    "userReportedFocusTheft": true,
+    "stoppedRunId": "5f83dd3c12ee42e585c058c346430d0f",
+    "clientReportSha256": "aa62c53df3418fd7b95fc0bd667990f6b1e36a077f3e0d2425302b7afb54dd78",
+    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-isolation-online-login-exact-head.log",
+    "integrationLogSha256": "c727870db5c2dda2655a44de3f15fc7fcde1e76b60c5cccd44f1713f71022aa9",
+    "result": "KeyboardInterrupt after the Minecraft client window appeared; not a passing focus-isolation result",
+    "harnessReportedPrivateDisplay": ":2",
+    "hostDisplayAtInspection": ":0",
+    "hostSessionTypeAtInspection": "wayland",
+    "xwaylandProcessAtInspection": "Xwayland :0",
+    "postStopNetActiveWindowOnXwayland": "0x400003",
+    "focusEvidenceLimit": "The X11 active-window value was read only after the run stopped; there was no continuous Wayland compositor focus monitor."
+  },
+  "cleanup": {
+    "prismAndMinecraftProcessesRemaining": false,
+    "privatePrismDataRootRemaining": false,
+    "taskNullAudioSinkRemaining": false,
+    "reportSaysPrivateDataRootRemoved": true,
+    "reportSaysAudioSinkUnloaded": true
+  },
+  "change": {
+    "commit": "1c97bd35",
+    "description": "Pass the dynamically allocated Xvfb DISPLAY to Flatpak explicitly with --env=DISPLAY=<private display>; add regression coverage that asserts one sandbox display override.",
+    "provenRootCause": false,
+    "postChangeLivePrismLaunchPerformed": false
+  },
+  "verification": {
+    "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache python3 -B -m unittest scripts.test_m2_real_client_smoke -v",
+    "result": "23 M2 tests passed",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-prism-display-pin-2026-10-30.log",
+    "logSha256": "515d32a5d4849a038c99190729ffd1db0d83f2abe4a53512385cc9f334d816bf",
+    "combinedCommand": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
+    "combinedResult": "94 tests passed (23 M2, 71 M3)",
+    "combinedLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-pin-2026-10-30.log",
+    "combinedLogSha256": "fa5768b54d6b17b52e334e40cda839bd265ca33a9d303221c42a5588ae5881cd",
+    "pyCompile": "passed",
+    "flatpakCliOptionVerifiedLocally": "flatpak run --help lists --env=VAR=VALUE",
+    "gitDiffCheck": "passed",
+    "githubActions": "not run"
+  },
+  "acceptance": {
+    "focusIsolationProven": false,
+    "m3ExitProven": false,
+    "mergeAllowed": false,
+    "remainingBlockers": [
+      "Run a post-change integration with reliable focus monitoring before claiming that Prism no longer takes focus.",
+      "Explain or conclusively disposition the prior c946 server stall."
+    ]
+  },
+  "planHashes": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  }
+}
