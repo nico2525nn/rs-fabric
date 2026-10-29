@@ -3,9 +3,11 @@
 
 import importlib.util
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -42,6 +44,7 @@ class RealClientIsolationTest(unittest.TestCase):
             [
                 "flatpak",
                 "run",
+                "--no-session-bus",
                 "--nosocket=wayland",
                 "--socket=x11",
                 "--unset-env=WAYLAND_DISPLAY",
@@ -96,6 +99,81 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual("rs-fabric-private-display", command[command_index + 4])
         self.assertEqual(":99", command[command_index + 5])
         self.assertEqual("prismlauncher", command[command_index + 6])
+
+    def test_sigterm_runs_cleanup_and_removes_private_credential_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime_dir = root / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            prism_root = root / "PrismLauncher"
+            instance = prism_root / "instances" / "test-instance"
+            instance.mkdir(parents=True)
+            (instance / "instance.cfg").write_text("fixture\n", encoding="utf-8")
+            (prism_root / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (prism_root / "prismlauncher.cfg").write_text(
+                "[General]\nApplicationTheme=system\nIconTheme=icons\nLanguage=ja\n",
+                encoding="utf-8",
+            )
+            ready = root / "ready"
+            cleaned = root / "cleaned"
+            child = "\n".join(
+                (
+                    "import os, signal, sys, time",
+                    "import importlib.util",
+                    "from pathlib import Path",
+                    f"spec = importlib.util.spec_from_file_location("
+                    f"'m2_real_client_smoke', {str(SCRIPT)!r})",
+                    "client = importlib.util.module_from_spec(spec)",
+                    "spec.loader.exec_module(client)",
+                    f"os.environ['XDG_RUNTIME_DIR'] = {str(runtime_dir)!r}",
+                    f"prism_root = Path({str(prism_root)!r})",
+                    f"instance = Path({str(instance)!r})",
+                    "data_root = client.create_isolated_prism_data_root("
+                    "prism_root, instance, 'sigterm-test')",
+                    f"Path({str(ready)!r}).write_text(str(data_root), encoding='utf-8')",
+                    "previous = signal.signal(signal.SIGTERM, client.raise_on_sigterm)",
+                    "try:",
+                    "    while True:",
+                    "        time.sleep(0.02)",
+                    "except BaseException:",
+                    "    pass",
+                    "finally:",
+                    "    signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+                    "    client.remove_isolated_prism_data_root(data_root)",
+                    f"    Path({str(cleaned)!r}).write_text('done', encoding='utf-8')",
+                    "    signal.signal(signal.SIGTERM, previous)",
+                )
+            )
+            process = subprocess.Popen(
+                [sys.executable, "-c", child],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            try:
+                deadline = time.monotonic() + 5
+                while (
+                    not ready.is_file()
+                    and process.poll() is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.02)
+                if not ready.is_file():
+                    stdout, stderr = process.communicate(timeout=5)
+                    self.fail(
+                        "child did not finish creating the private Prism root "
+                        f"(exit={process.returncode}, stdout={stdout!r}, stderr={stderr!r})"
+                    )
+                data_root = Path(ready.read_text(encoding="utf-8"))
+                self.assertTrue((data_root / "accounts.json").is_file())
+                process.send_signal(signal.SIGTERM)
+                process.communicate(timeout=10)
+                self.assertTrue(cleaned.is_file())
+                self.assertFalse(data_root.exists())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate(timeout=5)
 
     def test_prism_run_root_is_private_and_only_reuses_selected_instance_data(self):
         with tempfile.TemporaryDirectory() as directory:
