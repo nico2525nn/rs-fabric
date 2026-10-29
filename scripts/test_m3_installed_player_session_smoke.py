@@ -493,6 +493,11 @@ def online_inventory_callback_action_evidence():
         f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:519 "
         f"inventory_callback_receipt={inventory_receipt}",
         smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
+        f"RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id={WORLD_ID} epoch={EPOCH} "
+        f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
+        "callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
+        "item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+        f"normal_save_readback=true file_bytes=256 sha256={'c' * 64}",
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
         "world_change=true action_transaction_committed=true",
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false",
@@ -1511,6 +1516,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["inventoryCallback"]["exactAuthenticatedPlayerAndWorld"])
         self.assertEqual("minecraft:diamond", action["inventoryCallback"]["after"]["item"])
         self.assertEqual(1, action["inventoryCallback"]["after"]["count"])
+        self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["normalSaveReadback"])
+        self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["playerUuidMatch"])
+        self.assertEqual(64, len(action["inventoryCallback"]["playerDataFileReadback"]["sha256"]))
         self.assertNotIn("clientObservedPacketId", action["inventoryCallback"])
 
         with self.assertRaisesRegex(RuntimeError, "exact single-diamond inventory callback receipt"):
@@ -1579,6 +1587,34 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                         inventory_callback=True,
                     )
 
+    def test_online_authenticated_inventory_callback_requires_exact_playerdata_file_readback(self):
+        output, client_report = online_inventory_callback_action_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            output,
+            client_report,
+            player_action=True,
+            inventory_callback_player_action=True,
+        )
+        marker = "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK "
+        row = next(line for line in output.splitlines() if line.startswith(marker))
+        for label, bad in (
+            ("missing", output.replace(row + "\n", "", 1)),
+            ("wrong player", output.replace(row, row.replace(f"uuid={PLAYER_UUID}", "uuid=00000000-0000-0000-0000-000000000001", 1), 1)),
+            ("wrong operation", output.replace(row, row.replace("operation_sequence=1", "operation_sequence=2", 1), 1)),
+            ("bad digest", output.replace(row, row.replace("sha256=" + "c" * 64, "sha256=invalid", 1), 1)),
+        ):
+            with self.subTest(readback=label):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "online Rust inventory receipt, Fabric callback, exact player inventory, and registered Mod evidence diverged",
+                ):
+                    smoke.verify_online_authenticated_player_action(
+                        bad,
+                        client_report,
+                        auth,
+                        inventory_callback=True,
+                    )
+
     def test_online_inventory_callback_rejects_action_commit_before_callback_order(self):
         output, client_report = online_inventory_callback_action_evidence()
         auth = smoke.verify_online_authenticated_player_session(
@@ -1601,7 +1637,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         with self.assertRaisesRegex(
             RuntimeError,
-            "online inventory callback must precede its Java action commit and accepted Rust snapshot",
+            "online inventory callback must precede its Java action commit, accepted Rust snapshot",
         ):
             smoke.verify_online_authenticated_player_action(
                 "\n".join(lines),

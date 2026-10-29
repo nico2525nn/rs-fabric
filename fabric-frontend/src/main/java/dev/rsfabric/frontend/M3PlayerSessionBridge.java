@@ -247,6 +247,9 @@ public final class M3PlayerSessionBridge {
     private static M3PlayerInventoryCallbackReceipt pendingInventoryCallbackReceipt;
     private static List<ItemStack> pendingInventoryCallbackBaseline;
     private static M3PlayerActionTransaction pendingInventoryCallbackTransaction;
+    private record PendingInventoryCallbackPlayerDataReadback(
+            MinecraftServer server, M3PlayerActionTransaction transaction) {}
+    private static volatile PendingInventoryCallbackPlayerDataReadback pendingInventoryCallbackPlayerDataReadback;
     private static final M3PlayerInventoryCallbackAdmission INVENTORY_CALLBACK_ADMISSION =
             new M3PlayerInventoryCallbackAdmission();
 
@@ -408,6 +411,7 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
+        pendingInventoryCallbackPlayerDataReadback = null;
         injectedWorldSnapshotSequenceMismatch = false;
         injectedPlayerActionWorldWriteFailure = false;
         injectedFabricCallbackAfterWriteCrash = false;
@@ -574,6 +578,7 @@ public final class M3PlayerSessionBridge {
                     || !previousState.isOf(Blocks.GLASS)
                     || !world.getBlockState(position).isAir()
                     || pendingInventoryCallbackReceipt != null
+                    || pendingInventoryCallbackPlayerDataReadback != null
                     || baseline == null
                     || pendingInventoryCallbackTransaction == null
                     || !pendingInventoryCallbackTransaction.sameOperation(transaction)
@@ -833,6 +838,52 @@ public final class M3PlayerSessionBridge {
             return false;
         }
         return true;
+    }
+
+    /** Verifies the exact vanilla playerdata file after the admitted callback's ordinary save. */
+    public static void afterPlayerDataSave(MinecraftServer server, ServerPlayerEntity player) {
+        PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
+        if (expected == null
+                || expected.server() != server
+                || player == null
+                || !expected.transaction().playerUuid().equals(player.getUuid())) {
+            return;
+        }
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 callback playerdata readback must run on the owning server thread");
+        }
+        try {
+            M3PlayerDataFileReadback.Result readback = M3PlayerDataFileReadback.verifySingleDiamondCallback(
+                    server.getSavePath(net.minecraft.util.WorldSavePath.PLAYERDATA), player.getUuid());
+            if (pendingInventoryCallbackPlayerDataReadback != expected) {
+                throw new IllegalStateException("M3 callback playerdata readback transaction changed during verification");
+            }
+            pendingInventoryCallbackPlayerDataReadback = null;
+            M3PlayerActionTransaction transaction = expected.transaction();
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id=%s epoch=%s "
+                            + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
+                            + "callback_id=%s slot=0 item=minecraft:diamond count=1 entries=1 "
+                            + "playerdata_uuid_match=true normal_save_readback=true file_bytes=%d sha256=%s%n",
+                    transaction.worldId(),
+                    transaction.epoch(),
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey(),
+                    transaction.sessionGeneration(),
+                    transaction.playerUuid(),
+                    M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
+                    readback.byteLength(),
+                    readback.sha256());
+        } catch (java.io.IOException | RuntimeException error) {
+            pendingInventoryCallbackPlayerDataReadback = null;
+            M3WorldTimeSaveFence.reject(server, "player-inventory-callback-playerdata-readback-failed");
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid=%s error=%s%n",
+                    player.getUuid(),
+                    error.getClass().getName());
+            server.stop(false);
+            throw new IllegalStateException("M3 callback playerdata file did not match the admitted inventory", error);
+        }
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
@@ -2347,6 +2398,14 @@ public final class M3PlayerSessionBridge {
                 actionReceiptPendingServer = null;
             }
             if (snapshotTransaction != null) {
+                if (inventoryReceipt != null) {
+                    if (pendingInventoryCallbackPlayerDataReadback != null) {
+                        throw new IllegalStateException(
+                                "M3 callback playerdata readback from a previous action is still pending");
+                    }
+                    pendingInventoryCallbackPlayerDataReadback =
+                            new PendingInventoryCallbackPlayerDataReadback(server, snapshotTransaction);
+                }
                 pendingInventoryCallbackReceipt = null;
                 pendingInventoryCallbackBaseline = null;
                 pendingInventoryCallbackTransaction = null;
@@ -2766,6 +2825,7 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
+        pendingInventoryCallbackPlayerDataReadback = null;
         postAckReplayFaultInvocation = null;
         injectedPostAckReplayFault = false;
         queuedPostAckReplayFaultSave = false;
