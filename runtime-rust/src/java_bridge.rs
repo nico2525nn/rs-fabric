@@ -2257,6 +2257,7 @@ impl JavaCallbackRuntime {
         durable_player_action: bool,
         player_fabric_mod_mutation_probe: bool,
         player_fabric_callback_after_write_crash: bool,
+        playerdata_after_force_before_region_crash: bool,
     ) -> Result<Self, String> {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
@@ -2335,6 +2336,17 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
+        if playerdata_after_force_before_region_crash
+            && (!durable_player_action
+                || !player_action_transaction_probe
+                || !player_inventory_callback_probe
+                || player_fabric_mod_mutation_probe)
+        {
+            return Err(
+                "M3 playerdata force-before-region crash requires a durable inventory callback action"
+                    .into(),
+            );
+        }
         if player_action_target_prepare
             && (!player_persistence_verify_empty
                 || player_action_transaction_probe
@@ -2357,6 +2369,11 @@ impl JavaCallbackRuntime {
             launch
                 .jvm_args
                 .push("-Drsfabric.m3.crashAfterFabricGoldCallbackWrite=true".into());
+        }
+        if playerdata_after_force_before_region_crash {
+            launch
+                .jvm_args
+                .push("-Drsfabric.m3.crashAfterPlayerDataForceBeforeRegionForce=true".into());
         }
         let launch_lifetime = launch.lifetime;
         let observer_reports = launch
@@ -4381,6 +4398,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeRecordM3WorldSnapshot"),
                             jni_str!("(Ljava/lang/Object;JJIJLjava/lang/String;IILjava/lang/String;ILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;IILjava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/lang/String;I)Z"),
                             m3_record_world_snapshot as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3PlayerDataReadback"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            m3_record_playerdata_readback as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeBeginM3PlayerActionWorldCommit"),
@@ -6678,6 +6700,61 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
                     println!(
                         "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} durable_revision={}",
                         gate.durable_world_revision()
+                    );
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_playerdata_readback<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_receipt: JString<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 playerdata readback arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 playerdata readback arrived outside the live server lifecycle".into());
+                return Ok(false);
+            }
+            let readback = (|| {
+                let encoded = jstring_to_rust(
+                    environment,
+                    &encoded_receipt,
+                    "M3 playerdata readback receipt",
+                )?;
+                let receipt = crate::m3_playerdata::M3PlayerDataReadbackReceipt::decode(&encoded)?;
+                let sequence = receipt.tick_sequence();
+                let operation_sequence = receipt.operation_sequence();
+                let generation = receipt.session_generation();
+                let player_uuid = receipt.player_uuid();
+                let file_bytes = receipt.file_bytes();
+                let sha256 = receipt.sha256().to_owned();
+                gate.record_playerdata_readback_receipt(receipt)
+                    .map_err(|fault| format!("M3 playerdata readback receipt rejected: {fault:?}"))?;
+                Ok((sequence, operation_sequence, generation, player_uuid, file_bytes, sha256))
+            })();
+            match readback {
+                Ok((sequence, operation_sequence, generation, player_uuid, file_bytes, sha256)) => {
+                    println!(
+                        "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED sequence={sequence} operation_sequence={operation_sequence} generation={generation} player_uuid={player_uuid} file_bytes={file_bytes} sha256={sha256} file_force=true directory_force=true exact_readback=true"
                     );
                     Ok(true)
                 }

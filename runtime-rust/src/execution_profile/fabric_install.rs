@@ -26,13 +26,13 @@ const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
 // These hashes bind the M3 pre-bind properties override, player-session bridge, Java authorization
-// bridge, inventory callback thread boundary, callback-failure latch, and installed-session world
-// readiness identity to the reviewed runtime implementation. Update them only with a reviewed
-// frontend/bridge build.
+// bridge, inventory callback thread boundary, durable playerdata readback receipt, callback-failure
+// latch, and installed-session world readiness identity to the reviewed runtime implementation.
+// Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d";
+    "e16bb1d9ee0b724374990c99bc686276500d11f80606389c7a207de29e99bf1a";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a";
+    "0db4c2d9aa5c20e7aa5840bcc5e28349240fc94fa85ecd69271ee08718a90817";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -786,7 +786,7 @@ mod tests {
 
     use super::{
         parse_manifest, parse_properties, validate_server_jar_setting,
-        MINECRAFT_1_20_1_SERVER_SHA256, PINNED_M3_FRONTEND_MOD_SHA256,
+        MINECRAFT_1_20_1_SERVER_SHA256, PINNED_M3_BRIDGE_JAR_SHA256, PINNED_M3_FRONTEND_MOD_SHA256,
     };
 
     #[test]
@@ -834,7 +834,15 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d"
+            "e16bb1d9ee0b724374990c99bc686276500d11f80606389c7a207de29e99bf1a"
+        );
+    }
+
+    #[test]
+    fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
+        assert_eq!(
+            PINNED_M3_BRIDGE_JAR_SHA256,
+            "0db4c2d9aa5c20e7aa5840bcc5e28349240fc94fa85ecd69271ee08718a90817"
         );
     }
 

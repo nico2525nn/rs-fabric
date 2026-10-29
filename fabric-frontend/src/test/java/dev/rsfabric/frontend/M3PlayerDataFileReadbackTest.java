@@ -1,7 +1,9 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -32,6 +34,103 @@ final class M3PlayerDataFileReadbackTest {
         assertEquals(1, result.inventoryEntries());
         assertEquals(Files.size(playerDataDirectory.resolve(PLAYER_UUID + ".dat")), result.byteLength());
         assertEquals(64, result.sha256().length());
+    }
+
+    @Test
+    void forcesTheExactVanillaPlayerdataFileAndDirectoryBeforeReturningItsDigest(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
+
+        M3PlayerDataFileReadback.Result result =
+                M3PlayerDataFileReadback.forceAndVerifySingleDiamondCallback(playerDataDirectory, PLAYER_UUID);
+
+        assertEquals(1, result.inventoryEntries());
+        assertEquals(Files.size(playerDataDirectory.resolve(PLAYER_UUID + ".dat")), result.byteLength());
+    }
+
+    @Test
+    void callbackWALRecoveryAtomicallyRestoresEitherExactInventoryState(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path playerFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
+        var transition = playerInventoryTransition();
+        NbtCompound original = new NbtCompound();
+        original.putUuid("UUID", PLAYER_UUID);
+        original.putString("rsfabric_test_preserved", "unchanged");
+        original.put("Inventory", inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
+        NbtIo.writeCompressed(original, playerFile.toFile());
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, false);
+        NbtCompound rolledBack = readPlayerFile(playerFile);
+        assertEquals(PLAYER_UUID, rolledBack.getUuid("UUID"));
+        assertEquals("unchanged", rolledBack.getString("rsfabric_test_preserved"));
+        assertEquals(0, rolledBack.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, true);
+        assertEquals(
+                1,
+                M3PlayerDataFileReadback.verifySingleDiamondCallback(playerDataDirectory, PLAYER_UUID)
+                        .inventoryEntries());
+        try (var files = Files.list(playerDataDirectory)) {
+            assertEquals(1, files.count(), "atomic recovery should leave no playerdata temp file");
+        }
+    }
+
+    @Test
+    void callbackWALRecoveryRemovesOnlyItsInterruptedReplacementFiles(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory());
+        Path interrupted = playerDataDirectory.resolve(
+                "." + PLAYER_UUID + ".rsfabric-m3-" + UUID.randomUUID() + ".tmp");
+        Path unrelated = playerDataDirectory.resolve(".unrelated-rsfabric-m3-retain.tmp");
+        Files.writeString(interrupted, "interrupted replacement");
+        Files.writeString(unrelated, "unrelated entry");
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), false);
+
+        assertFalse(Files.exists(interrupted));
+        assertTrue(Files.exists(unrelated));
+        try (var files = Files.list(playerDataDirectory)) {
+            assertEquals(2, files.count());
+        }
+    }
+
+    @Test
+    void refusesCallbackWALRecoveryForAnInventoryOutsideBothRecordedStates(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(item((byte) 0, "minecraft:emerald", (byte) 1)));
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                        playerDataDirectory, playerInventoryTransition(), false));
+        assertEquals(
+                "minecraft:emerald",
+                readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"))
+                        .getList("Inventory", NbtElement.COMPOUND_TYPE)
+                        .getCompound(0)
+                        .getString("id"));
+    }
+
+    @Test
+    void playerdataForceFailureStopsBeforeReadbackReceipt(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
+
+        for (String boundary : new String[] {"playerdata-file", "playerdata-directory"}) {
+            assertThrows(
+                    IOException.class,
+                    () -> M3PlayerDataFileReadback.forceAndVerifySingleDiamondCallback(
+                            playerDataDirectory,
+                            PLAYER_UUID,
+                            failedBoundary -> {
+                                if (boundary.equals(failedBoundary)) {
+                                    throw new IOException("injected " + boundary);
+                                }
+                            }));
+        }
     }
 
     @Test
@@ -129,6 +228,26 @@ final class M3PlayerDataFileReadbackTest {
             inventory.add(item);
         }
         return inventory;
+    }
+
+    private static M3WorldCommitPersistentState.PlayerInventoryTransition playerInventoryTransition() {
+        return new M3WorldCommitPersistentState.PlayerInventoryTransition(
+                4,
+                UUID.fromString("8d342761-a882-47e6-a0c2-16bd92a25211"),
+                9,
+                PLAYER_UUID,
+                M3PlayerInventoryCallbackReceipt.VERSION,
+                M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
+                M3PlayerInventoryCallbackReceipt.DOMAIN_ID,
+                M3PlayerInventoryCallbackReceipt.SLOT,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1);
+    }
+
+    private static NbtCompound readPlayerFile(Path file) throws IOException {
+        return M3PlayerDataFileReadback.readBoundedCompressed(Files.readAllBytes(file), 64 * 1024 * 1024L, 64 * 1024 * 1024L);
     }
 
     private static NbtCompound item(byte slot, String id, byte count) {

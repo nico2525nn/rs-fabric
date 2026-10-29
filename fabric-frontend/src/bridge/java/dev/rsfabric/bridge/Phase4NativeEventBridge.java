@@ -110,6 +110,8 @@ public final class Phase4NativeEventBridge {
             String inventoryAfterItemId,
             int inventoryAfterCount);
 
+    private static native boolean nativeRecordM3PlayerDataReadback(Object server, String encodedReceipt);
+
     private static native long nativeBeginM3PlayerActionWorldCommit(
             Object server,
             long tickSequence,
@@ -683,6 +685,20 @@ public final class Phase4NativeEventBridge {
                 inventoryBeforeCount,
                 inventoryAfterItemId,
                 inventoryAfterCount);
+    }
+
+    /** Publishes one bounded, forced callback-playerdata readback for the exact live server tick. */
+    public static boolean recordM3PlayerDataReadback(Object server, String encodedReceipt) {
+        if (!m3TickGateEnabled()
+                || server == null
+                || requireLiveServerThread() != server
+                || encodedReceipt == null
+                || encodedReceipt.length() > 2048
+                || !encodedReceipt.startsWith("RSFPR|1|")
+                || !encodedReceipt.chars().allMatch(character -> character >= 0x21 && character <= 0x7e)) {
+            return false;
+        }
+        return nativeRecordM3PlayerDataReadback(server, encodedReceipt);
     }
 
     /** Binds one exact Rust-issued STOP operation to the active world tick before vanilla mutates it. */

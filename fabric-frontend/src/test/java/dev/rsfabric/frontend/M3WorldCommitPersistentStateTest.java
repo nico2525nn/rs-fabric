@@ -669,10 +669,90 @@ final class M3WorldCommitPersistentStateTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3WorldCommitPersistentState.decodeSnapshot(encoded + "|extra"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.decodeSnapshot("RSFCP"));
 
         NbtCompound unknownSchema = nbtV3("", "", "");
         unknownSchema.putInt("schema", 7);
         assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.fromNbt(unknownSchema));
+    }
+
+    @Test
+    void callbackPlayerdataWALSnapshotPersistsItsExactVersionedTransition() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        M3WorldCommitPersistentState.PlayerInventoryTransition transition =
+                new M3WorldCommitPersistentState.PlayerInventoryTransition(
+                        4,
+                        UUID.fromString("8d342761-a882-47e6-a0c2-16bd92a25211"),
+                        9,
+                        UUID.fromString("01adcfb0-97bb-49a2-8a42-03df9c4e6f11"),
+                        M3PlayerInventoryCallbackReceipt.VERSION,
+                        M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
+                        M3PlayerInventoryCallbackReceipt.DOMAIN_ID,
+                        M3PlayerInventoryCallbackReceipt.SLOT,
+                        "minecraft:air",
+                        0,
+                        "minecraft:diamond",
+                        1);
+        M3WorldCommitPersistentState.Snapshot snapshot =
+                M3WorldCommitPersistentState.Snapshot.createWithPlayerInventoryTransition(
+                        UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        epoch,
+                        UUID.nameUUIDFromBytes("m3-callback-idempotency".getBytes(StandardCharsets.US_ASCII)),
+                        17,
+                        1,
+                        "minecraft:overworld",
+                        -16,
+                        72,
+                        32,
+                        "minecraft:glass",
+                        519,
+                        "minecraft:air",
+                        0,
+                        transition);
+
+        String encoded = snapshot.encode();
+        assertTrue(encoded.startsWith("RSFCP|2|"));
+        assertEquals(snapshot, M3WorldCommitPersistentState.decodeSnapshot(encoded));
+        assertEquals(transition, M3WorldCommitPersistentState.decodeSnapshot(encoded).playerInventoryTransition());
+        M3WorldCommitPersistentState.Snapshot rustReceipt = snapshot.toRustWorldCommitReceipt();
+        assertTrue(rustReceipt.encode().startsWith("RSFCP|1|"));
+        assertNull(rustReceipt.playerInventoryTransition());
+        assertEquals(snapshot.worldId(), rustReceipt.worldId());
+        assertEquals(snapshot.epoch(), rustReceipt.epoch());
+        assertEquals(snapshot.idempotencyKey(), rustReceipt.idempotencyKey());
+        assertEquals(snapshot.sequence(), rustReceipt.sequence());
+        assertEquals(snapshot.revision(), rustReceipt.revision());
+        assertEquals(snapshot.dimension(), rustReceipt.dimension());
+        assertEquals(snapshot.x(), rustReceipt.x());
+        assertEquals(snapshot.y(), rustReceipt.y());
+        assertEquals(snapshot.z(), rustReceipt.z());
+        assertEquals(snapshot.beforeBlockId(), rustReceipt.beforeBlockId());
+        assertEquals(snapshot.beforeBlockStateId(), rustReceipt.beforeBlockStateId());
+        assertEquals(snapshot.afterBlockId(), rustReceipt.afterBlockId());
+        assertEquals(snapshot.afterBlockStateId(), rustReceipt.afterBlockStateId());
+        assertEquals(rustReceipt, M3WorldCommitPersistentState.decodeSnapshot(rustReceipt.encode()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.decodeSnapshot(encoded.replace("minecraft:diamond", "minecraft:emerald")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.Snapshot.createWithPlayerInventoryTransition(
+                        UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        epoch,
+                        UUID.nameUUIDFromBytes("m3-invalid-callback-idempotency".getBytes(StandardCharsets.US_ASCII)),
+                        18,
+                        2,
+                        "minecraft:overworld",
+                        -16,
+                        72,
+                        32,
+                        "minecraft:glass",
+                        519,
+                        "minecraft:gold_block",
+                        2091,
+                        transition));
     }
 
     @Test

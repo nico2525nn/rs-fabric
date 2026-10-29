@@ -106,6 +106,60 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private record AuthorityCell(String dimension, BlockPos position, String blockId, int blockStateId) {}
 
+    /** The one callback inventory transition whose playerdata file joins this WAL transaction. */
+    record PlayerInventoryTransition(
+            long operationSequence,
+            UUID actionIdempotencyKey,
+            long sessionGeneration,
+            UUID playerUuid,
+            int callbackVersion,
+            String callbackId,
+            String domainId,
+            int slot,
+            String beforeItemId,
+            int beforeCount,
+            String afterItemId,
+            int afterCount) {
+        PlayerInventoryTransition {
+            if (operationSequence <= 0
+                    || actionIdempotencyKey == null
+                    || actionIdempotencyKey.equals(new UUID(0, 0))
+                    || sessionGeneration <= 0
+                    || playerUuid == null
+                    || playerUuid.equals(new UUID(0, 0))
+                    || callbackVersion != M3PlayerInventoryCallbackReceipt.VERSION
+                    || !M3PlayerInventoryCallbackReceipt.CALLBACK_ID.equals(callbackId)
+                    || !M3PlayerInventoryCallbackReceipt.DOMAIN_ID.equals(domainId)
+                    || slot != M3PlayerInventoryCallbackReceipt.SLOT
+                    || !"minecraft:air".equals(beforeItemId)
+                    || beforeCount != 0
+                    || !"minecraft:diamond".equals(afterItemId)
+                    || afterCount != 1) {
+                throw new IllegalArgumentException("M3 playerdata WAL transition is outside its exact callback allowlist");
+            }
+        }
+
+        static PlayerInventoryTransition from(M3PlayerActionTransaction transaction) {
+            M3PlayerInventoryCallbackPermit permit = transaction.inventoryCallbackPermit();
+            if (permit == null) {
+                return null;
+            }
+            return new PlayerInventoryTransition(
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey(),
+                    transaction.sessionGeneration(),
+                    transaction.playerUuid(),
+                    M3PlayerInventoryCallbackReceipt.VERSION,
+                    permit.callbackId(),
+                    permit.domainId(),
+                    permit.slot(),
+                    permit.beforeItemId(),
+                    permit.beforeCount(),
+                    permit.afterItemId(),
+                    permit.afterCount());
+        }
+    }
+
     record LiveBlockState(String blockId, int blockStateId) {}
 
     private enum AuthorityOwner {
@@ -143,6 +197,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             String afterBlockId,
             int afterBlockStateId,
+            PlayerInventoryTransition playerInventoryTransition,
             String digest) {
         Snapshot {
             if (worldId == null || worldId.equals(new UUID(0, 0))
@@ -154,7 +209,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     || !validResourceId(afterBlockId)
                     || !validPosition(x, y, z)
                     || !validBlockStateId(beforeBlockStateId)
-                    || !validBlockStateId(afterBlockStateId)) {
+                    || !validBlockStateId(afterBlockStateId)
+                    || (playerInventoryTransition != null
+                            && (!"minecraft:glass".equals(beforeBlockId)
+                                    || !"minecraft:air".equals(afterBlockId)))) {
                 throw new IllegalArgumentException("M3 persisted commit snapshot contains an invalid field");
             }
             String expected = sha256(payload(
@@ -170,7 +228,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     beforeBlockId,
                     beforeBlockStateId,
                     afterBlockId,
-                    afterBlockStateId));
+                    afterBlockStateId,
+                    playerInventoryTransition));
             if (!expected.equals(digest)) {
                 throw new IllegalArgumentException("M3 persisted commit snapshot checksum does not match");
             }
@@ -203,7 +262,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     beforeBlockId,
                     beforeBlockStateId,
                     afterBlockId,
-                    afterBlockStateId));
+                    afterBlockStateId,
+                    null));
             return new Snapshot(
                     worldId,
                     epoch,
@@ -218,6 +278,58 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     beforeBlockStateId,
                     afterBlockId,
                     afterBlockStateId,
+                    null,
+                    digest);
+        }
+
+        static Snapshot createWithPlayerInventoryTransition(
+                UUID worldId,
+                UUID epoch,
+                UUID idempotencyKey,
+                long sequence,
+                long revision,
+                String dimension,
+                int x,
+                int y,
+                int z,
+                String beforeBlockId,
+                int beforeBlockStateId,
+                String afterBlockId,
+                int afterBlockStateId,
+                PlayerInventoryTransition playerInventoryTransition) {
+            if (playerInventoryTransition == null) {
+                throw new IllegalArgumentException("M3 playerdata WAL snapshot requires a callback transition");
+            }
+            String digest = sha256(payload(
+                    worldId,
+                    epoch,
+                    idempotencyKey,
+                    sequence,
+                    revision,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    beforeBlockId,
+                    beforeBlockStateId,
+                    afterBlockId,
+                    afterBlockStateId,
+                    playerInventoryTransition));
+            return new Snapshot(
+                    worldId,
+                    epoch,
+                    idempotencyKey,
+                    sequence,
+                    revision,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    beforeBlockId,
+                    beforeBlockStateId,
+                    afterBlockId,
+                    afterBlockStateId,
+                    playerInventoryTransition,
                     digest);
         }
 
@@ -235,9 +347,31 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                             beforeBlockId,
                             beforeBlockStateId,
                             afterBlockId,
-                            afterBlockStateId)
+                            afterBlockStateId,
+                            playerInventoryTransition)
                     + "|"
                     + digest;
+        }
+
+        /** Projects the Java WAL's block commit onto Rust's established world-only receipt protocol. */
+        Snapshot toRustWorldCommitReceipt() {
+            if (playerInventoryTransition == null) {
+                return this;
+            }
+            return create(
+                    worldId,
+                    epoch,
+                    idempotencyKey,
+                    sequence,
+                    revision,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    beforeBlockId,
+                    beforeBlockStateId,
+                    afterBlockId,
+                    afterBlockStateId);
         }
 
         static Snapshot decode(String encoded) {
@@ -248,8 +382,32 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 throw new IllegalArgumentException("M3 persisted commit snapshot is empty, oversized, or non-ASCII");
             }
             String[] fields = encoded.split("\\|", -1);
-            if (fields.length != 16 || !"RSFCP".equals(fields[0]) || !"1".equals(fields[1])) {
+            if (fields.length < 2 || !"RSFCP".equals(fields[0])) {
                 throw new IllegalArgumentException("M3 persisted commit snapshot has an unsupported header");
+            }
+            if (!("1".equals(fields[1]) && fields.length == 16)
+                    && !("2".equals(fields[1]) && fields.length == 28)) {
+                throw new IllegalArgumentException("M3 persisted commit snapshot has an unsupported header");
+            }
+            PlayerInventoryTransition inventoryTransition = null;
+            String digest;
+            if ("2".equals(fields[1])) {
+                inventoryTransition = new PlayerInventoryTransition(
+                        parsePositiveLong(fields[15], "inventory operation sequence"),
+                        parseUuid(fields[16], "inventory action idempotency key"),
+                        parsePositiveLong(fields[17], "inventory session generation"),
+                        parseUuid(fields[18], "inventory player UUID"),
+                        parseInt(fields[19], "inventory callback version"),
+                        fields[20],
+                        fields[21],
+                        parseInt(fields[22], "inventory slot"),
+                        fields[23],
+                        parseInt(fields[24], "inventory before count"),
+                        fields[25],
+                        parseInt(fields[26], "inventory after count"));
+                digest = fields[27];
+            } else {
+                digest = fields[15];
             }
             Snapshot snapshot = new Snapshot(
                     parseUuid(fields[2], "world ID"),
@@ -265,7 +423,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     parseInt(fields[12], "before state ID"),
                     fields[13],
                     parseInt(fields[14], "after state ID"),
-                    fields[15]);
+                    inventoryTransition,
+                    digest);
             if (!snapshot.encode().equals(encoded)) {
                 throw new IllegalArgumentException("M3 persisted commit snapshot is not canonical");
             }
@@ -285,10 +444,27 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 String beforeBlockId,
                 int beforeBlockStateId,
                 String afterBlockId,
-                int afterBlockStateId) {
-            return "RSFCP|1|" + worldId + "|" + epoch + "|" + idempotencyKey + "|" + sequence + "|"
-                    + revision + "|" + dimension + "|" + x + "|" + y + "|" + z + "|" + beforeBlockId + "|"
-                    + beforeBlockStateId + "|" + afterBlockId + "|" + afterBlockStateId;
+                int afterBlockStateId,
+                PlayerInventoryTransition playerInventoryTransition) {
+            String prefix = "RSFCP|" + (playerInventoryTransition == null ? "1" : "2") + "|" + worldId + "|"
+                    + epoch + "|" + idempotencyKey + "|" + sequence + "|" + revision + "|" + dimension + "|"
+                    + x + "|" + y + "|" + z + "|" + beforeBlockId + "|" + beforeBlockStateId + "|"
+                    + afterBlockId + "|" + afterBlockStateId;
+            if (playerInventoryTransition == null) {
+                return prefix;
+            }
+            return prefix + "|" + playerInventoryTransition.operationSequence() + "|"
+                    + playerInventoryTransition.actionIdempotencyKey() + "|"
+                    + playerInventoryTransition.sessionGeneration() + "|"
+                    + playerInventoryTransition.playerUuid() + "|"
+                    + playerInventoryTransition.callbackVersion() + "|"
+                    + playerInventoryTransition.callbackId() + "|"
+                    + playerInventoryTransition.domainId() + "|"
+                    + playerInventoryTransition.slot() + "|"
+                    + playerInventoryTransition.beforeItemId() + "|"
+                    + playerInventoryTransition.beforeCount() + "|"
+                    + playerInventoryTransition.afterItemId() + "|"
+                    + playerInventoryTransition.afterCount();
         }
     }
 
@@ -315,6 +491,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** In-memory proof that both durable artifacts were forced again after Minecraft's complete world flush. */
     private String forcedFlushParticipantReceipt = "";
     private String forcedFlushRegionReceipt = "";
+    /** In-memory proof that this WAL's exact callback playerdata participant was forced and read back. */
+    private String forcedPlayerDataReadbackReceipt = "";
     /** Keeps an ambiguous region write frozen until process restart can reconcile the WAL. */
     private String failedRegionWriteReceipt = "";
     /** Transient receipt for a startup rollback whose exact restored chunk has not been saved yet. */
@@ -425,20 +603,37 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 player-action write intent changed the persisted world identity");
         }
         requireReservedRevisionFollowsBaseline(previous, reservedRevision);
-        Snapshot snapshot = Snapshot.create(
-                transaction.worldId(),
-                transaction.epoch(),
-                tickKey,
-                tickSequence,
-                reservedRevision,
-                transaction.dimension(),
-                transaction.x(),
-                transaction.y(),
-                transaction.z(),
-                "minecraft:glass",
-                beforeBlockStateId,
-                afterBlockId,
-                afterBlockStateId);
+        PlayerInventoryTransition inventoryTransition = PlayerInventoryTransition.from(transaction);
+        Snapshot snapshot = inventoryTransition == null
+                ? Snapshot.create(
+                        transaction.worldId(),
+                        transaction.epoch(),
+                        tickKey,
+                        tickSequence,
+                        reservedRevision,
+                        transaction.dimension(),
+                        transaction.x(),
+                        transaction.y(),
+                        transaction.z(),
+                        "minecraft:glass",
+                        beforeBlockStateId,
+                        afterBlockId,
+                        afterBlockStateId)
+                : Snapshot.createWithPlayerInventoryTransition(
+                        transaction.worldId(),
+                        transaction.epoch(),
+                        tickKey,
+                        tickSequence,
+                        reservedRevision,
+                        transaction.dimension(),
+                        transaction.x(),
+                        transaction.y(),
+                        transaction.z(),
+                        "minecraft:glass",
+                        beforeBlockStateId,
+                        afterBlockId,
+                        afterBlockStateId,
+                        inventoryTransition);
         requireCommittedMutationState(previous, snapshot);
         requireSavedBaselineForNewTarget(server, participant, snapshot);
 
@@ -458,6 +653,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         participant.forcedIntentReceipt = staged.encode();
         participant.forcedRegionReceipt = "";
         participant.forcedRegionReadbackReceipt = "";
+        participant.forcedPlayerDataReadbackReceipt = "";
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=%d revision=%d "
                         + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
@@ -478,6 +674,39 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 staged.afterBlockStateId(),
                 staged.digest());
         return staged;
+    }
+
+    static void recordPlayerDataReadback(
+            MinecraftServer server,
+            long tickSequence,
+            M3PlayerActionTransaction transaction,
+            M3PlayerDataFileReadback.Result readback) {
+        requireServerThread(server, "record an M3 playerdata readback");
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot pending = participant.pendingSnapshot();
+        PlayerInventoryTransition expected = pending == null ? null : pending.playerInventoryTransition();
+        if (pending == null
+                || expected == null
+                || transaction == null
+                || readback == null
+                || pending.sequence() != tickSequence
+                || !pending.worldId().equals(transaction.worldId())
+                || !pending.epoch().equals(transaction.epoch())
+                || pending.revision() <= 0
+                || expected.operationSequence() != transaction.operationSequence()
+                || !expected.actionIdempotencyKey().equals(transaction.idempotencyKey())
+                || expected.sessionGeneration() != transaction.sessionGeneration()
+                || !expected.playerUuid().equals(transaction.playerUuid())
+                || !expected.equals(PlayerInventoryTransition.from(transaction))
+                || readback.byteLength() <= 0
+                || readback.byteLength() > M3PlayerDataFileReadback.MAX_PLAYERDATA_BYTES
+                || !readback.sha256().matches("[0-9a-f]{64}")) {
+            throw new IllegalStateException(
+                    "M3 forced playerdata readback does not match the exact pending world-action WAL");
+        }
+        participant.forcedPlayerDataReadbackReceipt = pending.encode()
+                + "|" + readback.byteLength()
+                + "|" + readback.sha256();
     }
 
     static long requireReservedRevisionFollowsBaseline(Snapshot previous, long reservedRevision) {
@@ -935,7 +1164,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     "encodeM3WorldAuthorityCheckpoint",
                     new Class<?>[] {Object.class, String.class},
                     server,
-                    pending.encode());
+                    pending.toRustWorldCommitReceipt().encode());
             if (!(checkpoint instanceof String encodedCheckpoint)
                     || !validWorldAuthorityCheckpoint(encodedCheckpoint)) {
                 throw new IllegalStateException(
@@ -1913,6 +2142,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     server, "player-action-packet-gate-has-no-committed-snapshot");
             return;
         }
+        if (expected.playerInventoryTransition() != null
+                && !participant.forcedPlayerDataReadbackReceipt.startsWith(expected.encode() + "|")) {
+            M3PlayerSessionBridge.rejectPendingDurablePlayerActionOutboundWithoutReceipt(
+                    server, "player-action-packet-gate-has-no-matching-forced-playerdata-readback");
+            return;
+        }
         if (!expected.encode().equals(participant.forcedIntentReceipt)
                 || !expected.encode().equals(participant.forcedRegionReceipt)
                 || !expected.encode().equals(participant.forcedRegionReadbackReceipt)) {
@@ -1964,7 +2199,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     "M3 persisted participant does not contain the exact receipt/checkpoint with a cleared WAL");
         }
         boolean acknowledged = Boolean.TRUE.equals(invokeBridge(
-                "recordM3WorldDurableReceipt", new Class<?>[] {Object.class, String.class}, server, expected.encode()));
+                "recordM3WorldDurableReceipt",
+                new Class<?>[] {Object.class, String.class},
+                server,
+                expected.toRustWorldCommitReceipt().encode()));
         if (!acknowledged) {
             throw new IllegalStateException("Rust rejected the flushed M3 world commit receipt");
         }
@@ -1976,6 +2214,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         participant.forcedRegionReadbackReceipt = "";
         participant.forcedFlushParticipantReceipt = "";
         participant.forcedFlushRegionReceipt = "";
+        participant.forcedPlayerDataReadbackReceipt = "";
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
@@ -3645,6 +3884,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && liveBlockMatches(world, expectedMarkerPosition, "minecraft:air", 0);
 
         if (matchesCommitted) {
+            reconcilePendingPlayerData(server, pending, false, "discarded");
             // The serializer did not advance the marker beyond its prior known saved state.
             encodedPendingReceipt = "";
             encodedRollbackReceipt = "";
@@ -3656,6 +3896,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return recoveredSnapshot;
         }
         if (matchesPending && !matchesSavedBaseline) {
+            reconcilePendingPlayerData(server, pending, true, "promoted");
             // The region write completed before the process ended; finish its participant commit.
             AuthorityOwner recoveredOwner = pendingAuthorityOwner;
             encodedCommittedReceipt = encodedPendingReceipt;
@@ -3676,6 +3917,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return recovered;
         }
         if (matchesSavedBaseline) {
+            reconcilePendingPlayerData(server, pending, false, "discarded");
             encodedPendingReceipt = "";
             encodedRollbackReceipt = "";
             pendingAuthorityOwner = AuthorityOwner.UNKNOWN;
@@ -3701,6 +3943,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return recoveredSnapshot;
         }
         if (matchesFabricMutationIntermediate) {
+            reconcilePendingPlayerData(server, pending, false, "rollback-save-required");
             BlockState rollbackState = Blocks.GLASS.getDefaultState();
             if (Block.STATE_IDS.getRawId(rollbackState) != pending.beforeBlockStateId()
                     || !world.setBlockState(expectedMarkerPosition, rollbackState, 3)
@@ -3739,6 +3982,32 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         throw new IllegalStateException(
                 "M3 pending commit matches neither its previous saved state nor its candidate chunk state");
+    }
+
+    private static void reconcilePendingPlayerData(
+            MinecraftServer server, Snapshot pending, boolean commitAfterState, String outcome) {
+        PlayerInventoryTransition transition = pending.playerInventoryTransition();
+        if (transition == null) {
+            return;
+        }
+        try {
+            M3PlayerDataFileReadback.reconcileCallbackTransition(
+                    server.getSavePath(WorldSavePath.PLAYERDATA), transition, commitAfterState);
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "M3 playerdata WAL could not reconcile its exact callback inventory participant", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=%s sequence=%d revision=%d "
+                        + "operation_sequence=%d player_uuid=%s outcome=%s inventory=%s "
+                        + "file_force=true directory_force=true exact_readback=true%n",
+                pending.worldId(),
+                pending.sequence(),
+                pending.revision(),
+                transition.operationSequence(),
+                transition.playerUuid(),
+                outcome,
+                commitAfterState ? "minecraft:diamondx1" : "empty");
     }
 
     private Snapshot rollbackSnapshot() {
