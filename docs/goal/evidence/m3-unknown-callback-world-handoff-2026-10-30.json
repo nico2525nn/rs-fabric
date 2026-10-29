@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-29T15:13:08Z",
+  "recordedAtUtc": "2026-10-29T15:15:14Z",
   "goal": {
     "objective": "Complete RS-Fabric M0-M12 using PLAN.md as architecture source",
     "status": "active",
@@ -15,9 +15,21 @@
     "testedCodeTree": "a4580da4b2ccda1c0641fe3352e1f5b4281a000b",
     "productCommit": "97d3e526018098644b9e5a6844052cd65479d88a",
     "probeCommit": "98021f4c811c60384a654ff2734919bbe2e155a0",
-    "candidateStatus": "local; exact PR head not yet pushed",
+    "candidateStatus": "private Draft PR #256; exact-head review pending",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pullRequestCheckpoint": {
+    "number": 256,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/256",
+    "visibility": "private",
+    "state": "open-draft",
+    "initialPushedHead": "f7edce148ab415644fc434256d93f325f5f90fe3",
+    "initialPushedTree": "79c72b702ac755776599c31e11ef3d15a832e0bc",
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "checkRuns": 0,
+    "actionsRuns": 0,
+    "note": "This ledger update advances the branch; the PR body must be refreshed and reviewed against the final pushed head."
   },
   "localGates": {
     "cargoTest": {
