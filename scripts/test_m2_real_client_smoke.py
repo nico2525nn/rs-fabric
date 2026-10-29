@@ -2,12 +2,15 @@
 """Unit coverage for M2's isolated real-client display and fresh log evidence."""
 
 import importlib.util
+import json
+import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+import textwrap
 import unittest
 from unittest import mock
 
@@ -24,7 +27,7 @@ M1_SPEC.loader.exec_module(m1_client)
 
 
 class RealClientIsolationTest(unittest.TestCase):
-    def test_prism_launch_denies_host_wayland_and_forces_private_x11(self):
+    def test_prism_ui_is_offscreen_and_minecraft_uses_private_x11(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
@@ -45,12 +48,13 @@ class RealClientIsolationTest(unittest.TestCase):
                 "flatpak",
                 "run",
                 "--no-session-bus",
+                "--no-a11y-bus",
                 "--nosocket=wayland",
                 "--socket=x11",
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
                 "--unset-env=XDG_SESSION_TYPE",
-                "--env=QT_QPA_PLATFORM=xcb",
+                "--env=QT_QPA_PLATFORM=offscreen",
                 "--env=PULSE_SINK=rsfabric_silent_test",
                 "--env=ALSOFT_DRIVERS=null",
                 "--filesystem=/jdk17",
@@ -100,8 +104,9 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual(":99", command[command_index + 5])
         self.assertEqual("prismlauncher", command[command_index + 6])
 
-    def test_sigterm_runs_cleanup_and_removes_private_credential_copy(self):
-        with tempfile.TemporaryDirectory() as directory:
+    def test_sigterm_during_main_cleans_real_launch_resources(self):
+        repository_root = SCRIPT.resolve().parents[1]
+        with tempfile.TemporaryDirectory(dir=repository_root) as directory:
             root = Path(directory)
             runtime_dir = root / "runtime"
             runtime_dir.mkdir(mode=0o700)
@@ -109,71 +114,169 @@ class RealClientIsolationTest(unittest.TestCase):
             instance = prism_root / "instances" / "test-instance"
             instance.mkdir(parents=True)
             (instance / "instance.cfg").write_text("fixture\n", encoding="utf-8")
+            (instance / client.PRISM_INSTANCE_MARKER).write_text(
+                client.PRISM_INSTANCE_MARKER_CONTENT, encoding="utf-8"
+            )
+            (instance / "mmc-pack.json").write_text(
+                '{"components":[{"uid":"net.minecraft","version":"1.20.1"}]}\n',
+                encoding="utf-8",
+            )
+            jdk17_home = root / "jdk17"
+            java = jdk17_home / "bin" / "java"
+            java.parent.mkdir(parents=True)
+            java.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            java.chmod(0o700)
             (prism_root / "accounts.json").write_text("{}\n", encoding="utf-8")
             (prism_root / "prismlauncher.cfg").write_text(
                 "[General]\nApplicationTheme=system\nIconTheme=icons\nLanguage=ja\n",
                 encoding="utf-8",
             )
-            ready = root / "ready"
-            cleaned = root / "cleaned"
-            child = "\n".join(
-                (
-                    "import os, signal, sys, time",
-                    "import importlib.util",
-                    "from pathlib import Path",
-                    f"spec = importlib.util.spec_from_file_location("
-                    f"'m2_real_client_smoke', {str(SCRIPT)!r})",
-                    "client = importlib.util.module_from_spec(spec)",
-                    "spec.loader.exec_module(client)",
-                    f"os.environ['XDG_RUNTIME_DIR'] = {str(runtime_dir)!r}",
-                    f"prism_root = Path({str(prism_root)!r})",
-                    f"instance = Path({str(instance)!r})",
-                    "data_root = client.create_isolated_prism_data_root("
-                    "prism_root, instance, 'sigterm-test')",
-                    f"Path({str(ready)!r}).write_text(str(data_root), encoding='utf-8')",
-                    "previous = signal.signal(signal.SIGTERM, client.raise_on_sigterm)",
-                    "try:",
-                    "    while True:",
-                    "        time.sleep(0.02)",
-                    "except BaseException:",
-                    "    pass",
-                    "finally:",
-                    "    signal.signal(signal.SIGTERM, signal.SIG_IGN)",
-                    "    client.remove_isolated_prism_data_root(data_root)",
-                    f"    Path({str(cleaned)!r}).write_text('done', encoding='utf-8')",
-                    "    signal.signal(signal.SIGTERM, previous)",
-                )
+            report = root / "reports" / "sigterm-report.json"
+            persistent_tmp = root / "persistent-tmp"
+            script = textwrap.dedent(
+                """
+                import importlib.util, json, os, signal, sys
+                from pathlib import Path
+                from types import SimpleNamespace
+
+                spec = importlib.util.spec_from_file_location("m2_real_client_smoke", __SCRIPT__)
+                client = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(client)
+                runtime_dir = Path(__RUNTIME_DIR__)
+                prism_root = Path(__PRISM_ROOT__)
+                instance = Path(__INSTANCE__)
+                jdk17_home = Path(__JDK17_HOME__)
+                report = Path(__REPORT__)
+                os.environ["XDG_RUNTIME_DIR"] = str(runtime_dir)
+
+                class Helpers:
+                    @staticmethod
+                    def active_prism_minecraft_profile(_root): return "Tester"
+                    @staticmethod
+                    def parse_instance_general_settings(_contents):
+                        return {"OverrideJavaLocation": "true", "JavaPath": str(jdk17_home / "bin" / "java")}
+                    @staticmethod
+                    def capture_gui_screenshot(*_args, **_kwargs): return None
+                    @staticmethod
+                    def close_minecraft_window(*_args, **_kwargs): return None
+
+                modules = set()
+                unloaded = []
+                def fake_run(command, **_kwargs):
+                    if command[1] == "load-module":
+                        modules.add("42")
+                        return SimpleNamespace(stdout="42\\n")
+                    if command[1] == "unload-module":
+                        unloaded.append(command[2])
+                        modules.discard(command[2])
+                        return SimpleNamespace(stdout="")
+                    raise AssertionError(f"unexpected pactl command: {command!r}")
+
+                def fake_popen(*_args, **_kwargs):
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    return SimpleNamespace(pid=123, wait=lambda **_kw: 0, poll=lambda: 0)
+
+                client.load_client_helpers = lambda: Helpers()
+                client.shutil.which = lambda name: f"/usr/bin/{name}"
+                client.subprocess.run = fake_run
+                client.subprocess.Popen = fake_popen
+                client.start_private_xvfb = lambda *_a, **_kw: (object(), ":99")
+                client.stop_private_xvfb = lambda *_a, **_kw: None
+                client.stop_launcher_process_group = lambda *_a, **_kw: None
+                sys.argv = [
+                    "m2-real-client-smoke.py", "--port", "25565", "--prism-root", str(prism_root),
+                    "--prism-instance", instance.name, "--jdk17-home", str(jdk17_home),
+                    "--temp-directory", __PERSISTENT_TMP__, "--report", str(report),
+                    "--timeout", "2", "--post-connection-wait-seconds", "0",
+                ]
+                try:
+                    client.main()
+                except RuntimeError:
+                    pass
+                result = json.loads(report.read_text(encoding="utf-8"))
+                print(json.dumps({"report": result, "modules": sorted(modules), "unloaded": unloaded}))
+                """
             )
+            replacements = {
+                "__SCRIPT__": repr(str(SCRIPT)),
+                "__RUNTIME_DIR__": repr(str(runtime_dir)),
+                "__PRISM_ROOT__": repr(str(prism_root)),
+                "__INSTANCE__": repr(str(instance)),
+                "__JDK17_HOME__": repr(str(jdk17_home)),
+                "__REPORT__": repr(str(report)),
+                "__PERSISTENT_TMP__": repr(str(persistent_tmp)),
+            }
+            for marker, value in replacements.items():
+                script = script.replace(marker, value)
             process = subprocess.Popen(
-                [sys.executable, "-c", child],
+                [sys.executable, "-c", script],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 start_new_session=True,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
             try:
-                deadline = time.monotonic() + 5
-                while (
-                    not ready.is_file()
-                    and process.poll() is None
-                    and time.monotonic() < deadline
-                ):
-                    time.sleep(0.02)
-                if not ready.is_file():
-                    stdout, stderr = process.communicate(timeout=5)
-                    self.fail(
-                        "child did not finish creating the private Prism root "
-                        f"(exit={process.returncode}, stdout={stdout!r}, stderr={stderr!r})"
-                    )
-                data_root = Path(ready.read_text(encoding="utf-8"))
-                self.assertTrue((data_root / "accounts.json").is_file())
-                process.send_signal(signal.SIGTERM)
-                process.communicate(timeout=10)
-                self.assertTrue(cleaned.is_file())
-                self.assertFalse(data_root.exists())
+                stdout, stderr = process.communicate(timeout=10)
+                self.assertEqual(0, process.returncode, f"stdout={stdout!r}; stderr={stderr!r}")
+                result = json.loads(stdout)
+                report_data = result["report"]
+                self.assertTrue(report_data["prismSingleInstanceIsolation"]["dataRootRemovedAfterLaunch"])
+                self.assertTrue(report_data["audioIsolation"]["sinkModuleUnloaded"])
+                self.assertIn("KeyboardInterrupt: received SIGTERM", report_data["failure"])
+                self.assertEqual([], result["modules"])
+                self.assertEqual(["42"], result["unloaded"])
+                self.assertEqual([], list(runtime_dir.glob("rs-fabric-prism-*")))
             finally:
                 if process.poll() is None:
                     process.kill()
                 process.communicate(timeout=5)
+
+    def test_sigterm_during_sink_creation_unloads_module_by_name(self):
+        repository_root = SCRIPT.resolve().parents[1]
+        with tempfile.TemporaryDirectory(dir=repository_root) as directory:
+            script = textwrap.dedent(
+                """
+                import importlib.util, json, os, signal
+                from types import SimpleNamespace
+                spec = importlib.util.spec_from_file_location("m2_real_client_smoke", __SCRIPT__)
+                client = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(client)
+                sink_name = "rsfabric_silent_sigterm_test"
+                modules = set()
+                unloaded = []
+                def fake_run(command, **_kwargs):
+                    if command[1] == "load-module":
+                        modules.add("42")
+                        os.kill(os.getpid(), signal.SIGTERM)
+                        return SimpleNamespace(stdout="42\\n")
+                    if command[1:4] == ["list", "short", "modules"]:
+                        return SimpleNamespace(stdout=f"42\\tmodule-null-sink\\tsink_name={sink_name}\\n")
+                    if command[1] == "unload-module":
+                        unloaded.append(command[2])
+                        modules.discard(command[2])
+                        return SimpleNamespace(stdout="")
+                    raise AssertionError(f"unexpected pactl command: {command!r}")
+                client.shutil.which = lambda _name: "/usr/bin/pactl"
+                client.subprocess.run = fake_run
+                signal.signal(signal.SIGTERM, client.raise_on_sigterm)
+                try:
+                    client.start_silent_audio_sink(sink_name)
+                except KeyboardInterrupt:
+                    pass
+                print(json.dumps({"modules": sorted(modules), "unloaded": unloaded}))
+                """
+            ).replace("__SCRIPT__", repr(str(SCRIPT)))
+            process = subprocess.run(
+                [sys.executable, "-c", script],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+            self.assertEqual(0, process.returncode, process.stderr)
+            result = json.loads(process.stdout)
+            self.assertEqual([], result["modules"])
+            self.assertEqual(["42"], result["unloaded"])
 
     def test_prism_run_root_is_private_and_only_reuses_selected_instance_data(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -274,7 +377,7 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertNotIn("WAYLAND_DISPLAY", environment)
         self.assertNotIn("WAYLAND_SOCKET", environment)
         self.assertNotIn("XDG_SESSION_TYPE", environment)
-        self.assertEqual("xcb", environment["QT_QPA_PLATFORM"])
+        self.assertEqual("offscreen", environment["QT_QPA_PLATFORM"])
         self.assertEqual("rsfabric_silent_test", environment["PULSE_SINK"])
         self.assertEqual("null", environment["ALSOFT_DRIVERS"])
 

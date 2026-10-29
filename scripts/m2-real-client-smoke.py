@@ -32,6 +32,7 @@ MAX_CLIENT_TIMEOUT_SECONDS = 240.0
 
 def raise_on_sigterm(_signum, _frame):
     """Convert SIGTERM into an exception so the launcher cleanup path runs."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt("received SIGTERM")
 
 
@@ -363,6 +364,8 @@ def start_silent_audio_sink(sink_name):
     pactl = shutil.which("pactl")
     if pactl is None:
         raise RuntimeError("pactl is required to route Prism audio to a private silent sink")
+    module_id = None
+    invalid_module_id = False
     try:
         result = subprocess.run(
             [
@@ -377,28 +380,45 @@ def start_silent_audio_sink(sink_name):
             text=True,
             timeout=10,
         )
-    except Exception as error:
+        module_id = result.stdout.strip()
+        if not module_id.isdecimal():
+            invalid_module_id = True
+            raise ValueError("pactl returned a nonnumeric module id")
+        return {"executable": pactl, "moduleId": int(module_id), "sinkName": sink_name}
+    except BaseException as error:
         matching_ids, cleanup_errors = _cleanup_silent_sink_by_name(pactl, sink_name)
         details = f"; cleanup errors: {', '.join(cleanup_errors)}" if cleanup_errors else ""
+        if not isinstance(error, Exception):
+            if cleanup_errors:
+                raise RuntimeError(
+                    f"interrupted while creating silent sink {sink_name!r}; "
+                    f"matching modules unloaded: {matching_ids!r}{details}"
+                ) from error
+            raise
+        if invalid_module_id:
+            raise RuntimeError(
+                f"pactl returned an invalid silent-sink module id: {module_id!r}; "
+                f"matching modules unloaded: {matching_ids!r}{details}"
+            ) from error
         raise RuntimeError(
             f"pactl failed while creating silent sink {sink_name!r} "
             f"({type(error).__name__}); matching modules unloaded: {matching_ids!r}{details}"
         ) from error
-    module_id = result.stdout.strip()
-    if not module_id.isdecimal():
-        matching_ids, cleanup_errors = _cleanup_silent_sink_by_name(pactl, sink_name)
-        details = (
-            f"; cleanup errors: {', '.join(cleanup_errors)}" if cleanup_errors else ""
-        )
-        raise RuntimeError(
-            f"pactl returned an invalid silent-sink module id: {module_id!r}; "
-            f"matching modules unloaded: {matching_ids!r}{details}"
-        )
-    return {"executable": pactl, "moduleId": int(module_id), "sinkName": sink_name}
 
 
 def stop_silent_audio_sink(sink):
     if sink is None:
+        return
+    if sink.get("moduleId") is None:
+        matching_ids, cleanup_errors = _cleanup_silent_sink_by_name(
+            sink["executable"], sink["sinkName"]
+        )
+        if cleanup_errors:
+            raise RuntimeError(
+                f"failed to clean pending silent sink {sink['sinkName']!r}; "
+                f"matching modules unloaded: {matching_ids!r}; "
+                f"cleanup errors: {', '.join(cleanup_errors)}"
+            )
         return
     subprocess.run(
         [sink["executable"], "unload-module", str(sink["moduleId"])],
@@ -415,13 +435,13 @@ def private_display_environment(source, display, temp_directory, *, pulse_sink):
     environment["DISPLAY"] = display
     environment["TMPDIR"] = str(temp_directory)
     environment.pop("XAUTHORITY", None)
-    # Prism is a Qt application. If the host Wayland socket survives, Qt may
-    # choose it even though DISPLAY points at the private Xvfb, creating a
-    # real desktop window and stealing focus from the user.
+    # The Minecraft client still needs a GUI, so it uses the private Xvfb.
+    # Prism itself only needs to orchestrate the launch; keep its Qt UI
+    # offscreen so it cannot map a launcher window on any desktop display.
     environment.pop("WAYLAND_DISPLAY", None)
     environment.pop("WAYLAND_SOCKET", None)
     environment.pop("XDG_SESSION_TYPE", None)
-    environment["QT_QPA_PLATFORM"] = "xcb"
+    environment["QT_QPA_PLATFORM"] = "offscreen"
     environment["PULSE_SINK"] = pulse_sink
     environment["ALSOFT_DRIVERS"] = "null"
     return environment
@@ -442,19 +462,20 @@ def prism_launch_command(
     *,
     pulse_sink,
 ):
-    """Launch Prism on private X11 with Wayland and physical audio inaccessible."""
+    """Launch Prism offscreen and route the Minecraft GUI to private Xvfb."""
     return [
         flatpak,
         "run",
         # Block host portals and session-bus activation paths. The Prism and
         # Minecraft processes use the private Xvfb and need no desktop bus.
         "--no-session-bus",
+        "--no-a11y-bus",
         "--nosocket=wayland",
         "--socket=x11",
         "--unset-env=WAYLAND_DISPLAY",
         "--unset-env=WAYLAND_SOCKET",
         "--unset-env=XDG_SESSION_TYPE",
-        "--env=QT_QPA_PLATFORM=xcb",
+        "--env=QT_QPA_PLATFORM=offscreen",
         f"--env=PULSE_SINK={pulse_sink}",
         "--env=ALSOFT_DRIVERS=null",
         f"--filesystem={jdk17_home}",
@@ -763,7 +784,14 @@ def main(runtime_process=None):
     try:
         signal.signal(signal.SIGTERM, raise_on_sigterm)
         silent_sink_name = f"rsfabric_silent_{run_id}"
-        silent_sink = start_silent_audio_sink(silent_sink_name)
+        # Retain a name-based cleanup handle before pactl creates the
+        # module, so SIGTERM cannot race the returned module-id assignment.
+        silent_sink = {
+            "executable": shutil.which("pactl"),
+            "moduleId": None,
+            "sinkName": silent_sink_name,
+        }
+        silent_sink.update(start_silent_audio_sink(silent_sink_name))
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
@@ -932,10 +960,12 @@ def main(runtime_process=None):
                 "WAYLAND_SOCKET",
                 "XDG_SESSION_TYPE",
             ],
-            "qtPlatform": "xcb",
+            "qtPlatform": "offscreen",
+            "minecraftWindowDisplay": display,
         },
         "sessionBusIsolation": {
             "flatpakNoSessionBusRequested": True,
+            "flatpakNoAccessibilityBusRequested": True,
         },
         "audioIsolation": {
             "pulseSink": silent_sink["sinkName"] if silent_sink is not None else None,
