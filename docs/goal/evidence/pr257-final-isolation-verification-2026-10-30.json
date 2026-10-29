@@ -466,6 +466,23 @@
     },
     "reproductionCommand": "see privatePrismIpcRoot launch report for exact argv; application started through dbus-run-session -- flatpak run with the Wayland socket, without startup tokens, with X11/PulseAudio denied and GNOME strict during startup."
   },
+  "postLaunchFocusReport": {
+    "capturedAtUtc": "2026-10-29T23:41:14+00:00",
+    "userReportedFocusTheft": true,
+    "userReport": "いやめちゃくちゃフォーカス奪ってくるよ",
+    "hostWaylandFocusMitigation": "failed in actual use despite temporary focus-new-windows=strict and removed activation tokens",
+    "terminationCommand": "flatpak kill org.prismlauncher.PrismLauncher",
+    "flatpakProcessListAfterTermination": [],
+    "focusNewWindowsAfterTermination": "'smart' (original value)",
+    "minecraftLaunched": false,
+    "prismRelaunched": false,
+    "eventRecord": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-host-wayland-focus-stolen-and-stopped-2026-10-30.json",
+      "bytes": 1013,
+      "sha256": "848c72d44c831bc246a8ed0897b96a4079036ebb36086af4cbda03014103add0"
+    },
+    "limitation": "Mutter native-window enumeration was denied; the focus theft is recorded as the user's observation, not compositor telemetry. Do not claim the failed launch path is focus-safe."
+  },
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
     "reviewedHead": "c1e78571983c781a2e646f071d2fe65026c3ae19",
