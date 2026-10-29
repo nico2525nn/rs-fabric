@@ -78,7 +78,15 @@
       "capturedAtUtc": "2026-10-29T19:45:17Z"
     },
     "rustFormat": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
-    "gitDiffCheck": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
+    "gitDiffCheck": {
+      "result": "passed",
+      "command": "git diff --check c231d648c922742c20bbaa4ed90a32aa11d6c856...HEAD",
+      "verifiedHead": "eb8bd942e2c12e86900a592fe2264f24e0c03604",
+      "verifiedTree": "398cbcd6d04c0aa6e80487526e852fc3ea334943",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/git-diff-check-eb8bd-exact-head.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "capturedAtUtc": "2026-10-29T19:59:27Z"
+    },
     "environment": {
       "minecraft": "1.20.1",
       "fabricLoader": "0.19.5",
