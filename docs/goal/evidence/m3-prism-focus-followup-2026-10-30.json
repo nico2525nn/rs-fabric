@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-29T16:47:27Z",
+  "capturedAtUtc": "2026-10-29T17:13:00Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
@@ -18,7 +18,8 @@
     "hostSessionTypeAtInspection": "wayland",
     "xwaylandProcessAtInspection": "Xwayland :0",
     "postStopNetActiveWindowOnXwayland": "0x400003",
-    "focusEvidenceLimit": "The X11 active-window value was read only after the run stopped; there was no continuous Wayland compositor focus monitor."
+    "focusEvidenceLimit": "The X11 active-window value was read only after the run stopped; there was no continuous Wayland compositor focus monitor.",
+    "laterRootCause": "Exact-run namespace inspection showed that QT_QPA_PLATFORM=offscreen, a private DISPLAY, and --no-session-bus alone did not remove all host desktop endpoints. The Flatpak process could still see host X11 sockets, the host Xauthority file, and runtime-directory D-Bus/Wayland sockets. Commit dc41f2c4 masks these exact host endpoints and makes the in-sandbox wrapper abort unless they are absent and the private Xvfb socket is present."
   },
   "postFixLiveRun": {
     "sourceHead": "78a9017ec9175ebd687968c3b4eb8baf6aebcd4f",
@@ -108,17 +109,119 @@
       "result": "PORTAL_BLOCKED",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-no-session-bus-portal-probe-2026-10-30.log",
       "logSha256": "71a8a125b16e8e1ae959deba4296b4f895ae5fc30f996b8d9e55039ae2d36b7b"
+    },
+    "offscreenPrismExactHead": {
+      "sourceHead": "e135f6f682c8bcdf744c63a7c3a9e4c7a2bce31c",
+      "sourceTree": "fa996479062d9b2de6896d0abea763d0fa25b9bd",
+      "runId": "daa8375c21ba4bfe8aea3c640a482750",
+      "pythonTests": "96 passed (25 M2, 71 M3)",
+      "prismUiMode": "QT_QPA_PLATFORM=offscreen",
+      "privateMinecraftDisplay": ":2",
+      "hostXwaylandFocusUnchanged": true,
+      "globalWaylandFocusMeasured": false
+    },
+    "finalFocusIsolationExactHead": {
+      "sourceHead": "dc41f2c4813bc1dca76443a9571ba8d70194c77e",
+      "sourceTree": "8e9480b22590ca2c6bcb712236421727e2c70867",
+      "runId": "c7870a40d28746ff88b5166a31a854fd",
+      "result": "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK",
+      "runtimeExitCode": 0,
+      "resultJsonSha256": "3cf0e32eb279fbafbed6e4dbda57c96772c8de5414ed70a2838e059af56819cd",
+      "clientReportSha256": "88d789bbbd1d0887d2b4733ca54460d4ffb07bfa41d23ea476c13fa01af232c4",
+      "runtimeLogSha256": "e5fb9abe76dea707a7838a8994a59d7b4f6dbda0eb7bca98462ccb66c5180989",
+      "clientLogSha256": "f70dc6b15fd59250634d1dc6a36b0b1bd60f6546c501a0e7ec3e1953215d1528",
+      "screenshotSha256": "3384383e632db2deae266ee4bfb06ca104ec3479662652e558c809536d0af0a8",
+      "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-isolation-final-20261030T023223-focus-isolation-final.log",
+      "integrationLogSha256": "64f0a811b1750686c3ece76dcc56d0f5e831e3c96cd1c4a6000593cb6a7e1033",
+      "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --skip-build --online-auth-real-client --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-app-id org.prismlauncher.PrismLauncher --flatpak flatpak",
+      "connection": {
+        "serverAddress": "127.0.0.1:39645",
+        "clientWindowTitle": "Minecraft 1.20.1",
+        "clientConnectionObserved": true,
+        "rustTickGrants": 502,
+        "javaTickAcknowledgements": 502,
+        "sameAuthenticatedIdentityClosedNormally": true,
+        "unknownCallbackHandoffExercised": false,
+        "sameWorldReloadExercised": false,
+        "automatedWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION"
+      },
+      "processIsolation": {
+        "prismQtPlatform": "offscreen",
+        "minecraftDisplay": ":2",
+        "privateXauthorityUsed": true,
+        "hostX11SocketsMasked": 2,
+        "sandboxVisibleX11SocketsSampledFromJavaProcess": [
+          "X2"
+        ],
+        "hostXauthorityMasked": true,
+        "hostSessionBusMasked": true,
+        "hostAccessibilityBusMasked": true,
+        "hostWaylandSocketMasked": true,
+        "waylandEnvironmentVariablesUnset": true,
+        "dbusAndAtSpiAddressesUnset": true,
+        "activationEnvironmentRemoved": [
+          "XDG_ACTIVATION_TOKEN",
+          "DESKTOP_STARTUP_ID",
+          "GIO_LAUNCHED_DESKTOP_FILE",
+          "GIO_LAUNCHED_DESKTOP_FILE_PID"
+        ],
+        "sandboxPreflightRequiresHostEndpointsAbsent": true,
+        "sandboxPreflightRequiresPrivateXvfbSocketPresent": true
+      },
+      "hostFocusSamples": {
+        "method": "read-only Xwayland _NET_ACTIVE_WINDOW samples from the host display",
+        "duringRun": "0x400003",
+        "afterRun": "0x400003",
+        "afterRunSampleUtc": "2026-10-29T17:35:19Z",
+        "continuousMutterFocusTrace": false
+      },
+      "audio": {
+        "pulseSink": "rsfabric_silent_56d7eb234784",
+        "openAlDrivers": "null",
+        "sinkUnloadedAfterRun": true
+      },
+      "cleanup": {
+        "prismMinecraftAndXvfbProcessesRemaining": false,
+        "privatePrismDataRootRemoved": true,
+        "taskNullSinkRemaining": false,
+        "generatedFixtureRemoved": true,
+        "cargoTargetHardlinkRemoved": true,
+        "taskCargoTargetRemaining": false,
+        "temporaryArtifactBackupRemoved": true,
+        "pinnedBuildArtifactsRestored": true
+      },
+      "runtimeArtifact": {
+        "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
+        "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+        "temporaryCargoTargetHardlinkRemoved": true
+      },
+      "buildAndUnitVerification": {
+        "pythonCommand": "python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
+        "pythonResult": "98 passed (27 M2, 71 M3)",
+        "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-isolation-exact-dc41f2c4-2026-10-30.log",
+        "pythonLogSha256": "f7897913223e78661b55e8d4ad5f586dc9641e2441da294005112cb1dcd56b8a",
+        "pyCompile": "passed on exact source head",
+        "gitDiffCheck": "passed on code-only commit before documentation update",
+        "gradleBuild": "not rerun because this commit changes only the Python client harness and its tests; pinned Java/native artifacts were reused and restored",
+        "githubActions": "not run"
+      },
+      "scope": "The exact licensed-client invocation had no host X11 socket or host Xauthority, D-Bus/AT-SPI, Wayland socket, or desktop activation token available inside its Flatpak namespace. Prism Qt was offscreen and the Minecraft window used only private Xvfb :2. Host Xwayland active-window samples stayed at 0x400003 during and after the run. This proves isolation of this tested launch path from the host desktop endpoints; it is not a continuous Mutter focus trace and does not exercise the unknown callback, same-world reload, or M3 Exit."
     }
   },
   "acceptance": {
     "focusIsolationProven": true,
-    "focusIsolationScope": "one exact-commit authenticated Minecraft client run on this GNOME Wayland host with Flatpak session bus disabled, Prism and Java sampled on private Xvfb :2, and the existing host Chrome app remaining ACTIVE; not a guarantee for other desktop environments",
+    "focusIsolationScope": "Proven for this tested Prism launch path: the Flatpak namespace had only the private Xvfb display available, while host X11 sockets/Xauthority, session and accessibility buses, Wayland socket, and desktop activation environment were masked or unset; an in-sandbox preflight refuses to launch Prism if those constraints fail. Xwayland _NET_ACTIVE_WINDOW samples stayed 0x400003 during and after the test. This is not a continuous Mutter focus trace.",
     "m3ExitProven": false,
     "mergeAllowed": false,
     "remainingBlockers": [
       "Explain or conclusively disposition the prior c946 server stall.",
-      "Obtain fresh independent strict reviews of the exact pushed head after this focus and SIGTERM cleanup correction."
-    ]
+      "Obtain fresh independent strict reviews of the final pushed head after the host desktop endpoint masking changes."
+    ],
+    "prismLauncherUiSuppressed": true,
+    "gameWindowStayedOnPrivateXvfb": true,
+    "hostXwaylandActiveWindowUnchanged": true,
+    "hostDesktopActivationEndpointsMasked": true,
+    "globalWaylandFocusMeasured": false
   },
   "planHashes": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -136,7 +239,9 @@
       "P1: c946 synchronous save stall remains unexplained",
       "P2: SIGTERM could bypass normal cleanup and leave the private credential copy"
     ],
-    "disposition": "focus and SIGTERM cleanup were corrected in commit 3316bce2; c946 remains open; fresh exact-head reviews are pending"
+    "disposition": "focus and SIGTERM cleanup were corrected in commit 3316bce2; c946 remains open; fresh exact-head reviews are pending",
+    "followUpHead": "dc41f2c4813bc1dca76443a9571ba8d70194c77e",
+    "followUpStatus": "fresh independent strict review pending; PR remains Draft and unmerged"
   },
   "noSessionBusLiveRun": {
     "sourceHead": "3316bce2f371b5e5783a09d60e7632cd0b4d64f5",
@@ -184,5 +289,81 @@
     "privatePrismDataRootRemoved": true,
     "prismMinecraftAndXvfbProcessesRemaining": false,
     "completedAtUtc": "2026-10-29T16:47:27Z"
+  },
+  "offscreenPrismLiveRun": {
+    "sourceHead": "e135f6f682c8bcdf744c63a7c3a9e4c7a2bce31c",
+    "sourceTree": "fa996479062d9b2de6896d0abea763d0fa25b9bd",
+    "runId": "daa8375c21ba4bfe8aea3c640a482750",
+    "result": "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK",
+    "runtimeExitCode": 0,
+    "resultJsonSha256": "5b95d8c0a5e32ca3028d7b6fbf2ba35e54fcdfacec742f537046733e87020b55",
+    "clientReportSha256": "5c74cb69894db9f6dfa767e76c08f6ae01f89295ab1e2143e5b42f3a1ce5a2b8",
+    "runtimeLogSha256": "eacb8dc13b635360db9f6af8f6e4541e6f973508397209f85c26769d21708a93",
+    "clientLogSha256": "f50b6b09263caab2b3a9b832a5dc0be0f6696cc989e2938b7bce81d0ebced49c",
+    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-offscreen-prism-exact-e135f6f6-2026-10-30.log",
+    "integrationLogSha256": "cc4cc1682df22e7d70cee910abc719c6c3cadb1da432b2be3d64325b63babbae",
+    "connection": {
+      "serverAddress": "127.0.0.1:35223",
+      "clientWindowTitle": "Minecraft 1.20.1",
+      "clientConnectionObserved": true,
+      "rustTickGrants": 469,
+      "javaTickAcknowledgements": 469,
+      "sameAuthenticatedIdentityClosedNormally": true,
+      "unknownCallbackHandoffExercised": false,
+      "sameWorldReloadExercised": false,
+      "automatedWorldLoadVerdict": "UNVERIFIED_BY_AUTOMATION"
+    },
+    "processIsolation": {
+      "prismDisplay": ":2",
+      "prismQtPlatform": "offscreen",
+      "minecraftDisplay": ":2",
+      "waylandVariablesUnset": true,
+      "flatpakNoWaylandSocketRequested": true,
+      "flatpakNoSessionBusRequested": true,
+      "flatpakNoAccessibilityBusRequested": true,
+      "privateXvfbWindowTreeHadMinecraftWindow": true,
+      "privateXvfbWindowTreeHadPrismWindow": false,
+      "hostXwaylandActiveWindowBefore": "0x400003",
+      "hostXwaylandActiveWindowAfter": "0x400003",
+      "hostXwaylandActiveWindowUnchanged": true,
+      "hostFocusLimitation": "This observes Xwayland _NET_ACTIVE_WINDOW only. It does not observe Mutter-wide Wayland focus."
+    },
+    "audio": {
+      "pulseSink": "rsfabric_silent_82ded964c371",
+      "openAlDrivers": "null",
+      "sinkUnloadedAfterRun": true
+    },
+    "screenshotSha256": "4b5ac6c7d01c1352c0f29584f86a8dbaf563f7f6570fe7fdf9d9610617c0e83a",
+    "cleanup": {
+      "prismMinecraftAndXvfbProcessesRemaining": false,
+      "privatePrismDataRootRemoved": true,
+      "taskNullSinkRemaining": false,
+      "generatedFixtureRemoved": true,
+      "cargoTargetHardlinkRemoved": true,
+      "taskCargoTargetRemaining": false,
+      "temporaryArtifactBackupRemoved": true,
+      "pinnedBuildArtifactsRestored": true
+    },
+    "runtimeArtifactAfterCleanup": {
+      "rawResultRuntimePath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/cargo-target/debug/rs-fabric-runtime",
+      "rawResultRuntimePathExists": false,
+      "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
+      "retainedArtifactPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+      "retainedArtifactExists": true
+    },
+    "buildAndUnitVerification": {
+      "pythonCommand": "python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
+      "pythonResult": "96 passed (25 M2, 71 M3)",
+      "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-offscreen-exact-e135f6f6-2026-10-30.log",
+      "pythonLogSha256": "1b724eb9e0c2efa297c307464389cb8ae8b03a2eb19084516a1c583e32e7566d",
+      "pyCompile": "passed",
+      "gitDiffCheck": "passed before this documentation update",
+      "gradleCommand": "Gradle bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "gradleResult": "BUILD SUCCESSFUL, 20 actionable tasks",
+      "gradleLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-m3-prism-offscreen-rebuild-2026-10-30.log",
+      "gradleLogSha256": "27e2b3b296aecbf25bf5ad852b4fb4c29be474cbdee4cc93d456368536038488",
+      "githubActions": "not run"
+    },
+    "scope": "This proves the exact pushed head connected its authenticated Minecraft window through private Xvfb while Prism Qt UI was offscreen; it does not prove global GNOME Wayland focus and does not exercise the unknown callback or same-world reload."
   }
 }
