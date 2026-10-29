@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "goalStatus": "active",
+  "phase": "M3",
+  "recordedAtUtc": "2026-10-29T21:56:40Z",
+  "source": {
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "productCommit": "6fa49da35b297a0b74a73b0c9c6302e9396b94a9",
+    "productTree": "7feafcefebe0068301a1c8e4a56d64bd7a4b200d",
+    "branch": "goal/m3-offline-durable-probe",
+    "worktree": "/home/nico/dev/rs-fabric-m3-offline-durable-probe",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pullRequest": {
+    "number": 257,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/257",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "headAtFollowup": "6fa49da35b297a0b74a73b0c9c6302e9396b94a9",
+    "hostedActionsUsed": false,
+    "freshExactHeadReview": "pending",
+    "mergeBlockedBy": [
+      "unresolved P1 c946 authenticated save-delay root cause",
+      "user report that Prism still steals desktop focus; real desktop focus preservation is unverified"
+    ]
+  },
+  "change": {
+    "summary": "Passes the private Xvfb DISPLAY explicitly to Flatpak and constructs M2 Prism arguments after Xvfb allocates its display.",
+    "rootCauseConfirmed": false,
+    "planArchitectureChanged": false,
+    "minecraftProtocolChanged": false,
+    "javaRemainsPhysicalWorldAndPlayerdataWriter": true
+  },
+  "localGates": {
+    "pythonDiscovery": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "passed": 384,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/focus-private-display-pytest.log",
+      "logSha256": "b31eb619361c82ae747d2f3f2b9369391776dbc6dd56bc7276a8fbb740fb56f6"
+    },
+    "flatpakDisplayPropagation": {
+      "command": "flatpak run --no-session-bus --nosocket=wayland --command=env --env=DISPLAY=:777 org.prismlauncher.PrismLauncher",
+      "exitCode": 0,
+      "sandboxDisplay": ":777",
+      "guiLaunched": false,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/flatpak-private-display-env-probe.log",
+      "logSha256": "5a6973fecaee756026f09f07f67f9582b2d72f7ec7704f1e1170f2f5613dada5"
+    },
+    "pythonCompileAndDiffCheck": "passed",
+    "activePrismMinecraftOrXvfbAfterChecks": false
+  },
+  "focusReport": {
+    "userObservedFocusStealAfterPriorIsolationChange": true,
+    "realGuiRerunAfterReport": false,
+    "previousClientDisplay": ":2",
+    "previousClientRunProvesDesktopFocusUnchanged": false,
+    "status": "unresolved",
+    "reason": "The previous harness observed a Minecraft window on private Xvfb but did not inspect the host desktop's active window before and after the run. The no-GUI probe proves only that Flatpak receives the requested DISPLAY."
+  },
+  "limits": [
+    "This follow-up does not prove focus preservation during a real Minecraft session.",
+    "The original c946 save delay remains unexplained and blocks PR merge.",
+    "This does not prove M3 Exit, broad Fabric/Mixin/Create compatibility, M9 performance, or M4-M12 acceptance."
+  ]
+}

@@ -2,6 +2,27 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr257-flatpak-private-display-pin-2026-10-29"></a>
+## M3 PR #257 Flatpak private-display pin — 2026-10-29
+
+### Source and scope
+
+On private Draft PR #257's dedicated branch `goal/m3-offline-durable-probe`, commit `6fa49da35b297a0b74a73b0c9c6302e9396b94a9` / tree `7feafcefebe0068301a1c8e4a56d64bd7a4b200d` makes Prism's Flatpak launch command include `--env=DISPLAY=<allocated Xvfb display>`. M2 now constructs the Prism command after private Xvfb startup so that it cannot accidentally use an unset or stale display value; M1 passes the same allocated display explicitly. Invalid display strings are rejected. `PLAN.md` remains unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; no protocol or world-authority change was made.
+
+### Exact-source local checks
+
+All cache, temporary, and verification files stayed on internal storage under `/home/nico/dev/rs-fabric-cache`; no hosted Actions were used.
+
+| Gate | Exact command | Result and persistent evidence |
+|---|---|---|
+| Python discovery | `PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py'` | **384 passed**, zero failures. Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/focus-private-display-pytest.log`, SHA-256 `b31eb619361c82ae747d2f3f2b9369391776dbc6dd56bc7276a8fbb740fb56f6`. |
+| Flatpak display propagation without launching Prism's GUI | A subprocess ran `flatpak run --no-session-bus --nosocket=wayland --command=env --env=DISPLAY=:777 org.prismlauncher.PrismLauncher`; the probe filtered output to the `DISPLAY` line. | Exit 0 and sandbox output `DISPLAY=:777`. This only verifies environment propagation; it did not start Prism's GUI or a Minecraft client. Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/flatpak-private-display-env-probe.log`, SHA-256 `5a6973fecaee756026f09f07f67f9582b2d72f7ec7704f1e1170f2f5613dada5`. |
+| Source validation | Python `compile()` over the five changed scripts/tests and `git diff --check` | Passed before commit; no whitespace errors. |
+
+### Focus report remains unresolved
+
+The user reported that Prism still steals desktop focus. The preceding real authenticated client run completed on Xvfb `:2`, but the harness did not capture or compare the active window on the user's desktop. Therefore that run is not evidence that desktop focus remained unchanged. No GUI client was started after the report; a process scan after the no-GUI checks found no Prism, Minecraft, or Xvfb process. The explicit Flatpak display pin is defense in depth, not a confirmed root-cause fix. Do not claim the focus issue resolved, and keep PR #257 Draft and unmerged while the focus report and independent c946 save-delay blocker remain unresolved. Exact change and limitation summary: [structured record](evidence/pr257-flatpak-private-display-pin-2026-10-29.json).
+
 <a id="m3-online-durable-save-timing-and-silent-private-prism-2026-10-29"></a>
 ## M3 online durable save timing and silent private Prism — 2026-10-29
 
