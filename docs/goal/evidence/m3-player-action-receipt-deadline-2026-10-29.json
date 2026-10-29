@@ -2,11 +2,11 @@
   "schema": 1,
   "goalStatus": "active",
   "phase": "M3",
-  "recordedAtUtc": "2026-10-29T11:48:49Z",
+  "recordedAtUtc": "2026-10-29T12:08:35Z",
   "source": {
     "baseCommit": "b82e55d81bb61a94bc23a0cc37316384c7da2909",
-    "productCommit": "ba64e87e56d133bddc862b37b49a1bbf770ebd48",
-    "productTree": "631a46079c5e3db50e536b1d10ca715a17ca513c",
+    "productCommit": "a7b86a0a47756a54ac4915c5515e6335cbf04924",
+    "productTree": "221251e9f7e59bb9bde839a6bcc75ac57d26b27e",
     "branch": "goal/m3-player-action-receipt-deadline",
     "worktree": "/home/nico/dev/rs-fabric-m3-player-action-receipt-deadline",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -42,17 +42,31 @@
         "doctestPassed": 1,
         "failed": 0
       },
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-receipt-deadline-final.log",
-      "logSha256": "304e5443edb9f00b3685761dca544d3cf77fcd4bedbc90378470b0fef5987750"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-receipt-deadline-review-fix-final.log",
+      "logSha256": "65e336c7f6e00860a2f1d0783e718a3b0182ecf840d78db6dbb66deb6469b8e1",
+      "completedAtUtc": "2026-10-29T12:05:20Z"
     },
     "rustBuild": {
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-build-receipt-deadline-final.log",
-      "logSha256": "40108eb5c2e432741fc7f36afdf5c793ec02b19e7b1ce5e51bdd2ba377bd26cb",
-      "runtimeSha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-build-receipt-deadline-review-fix-final.log",
+      "logSha256": "f4deb9c7e46f1c201329f84eb61efe98bbfcf04e054c27ae11e96ee90645d120",
+      "runtimeSha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
+      "runtimeArtifactCopy": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+        "bytes": 75006032,
+        "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed"
+      },
+      "completedAtUtc": "2026-10-29T12:05:26Z"
     },
-    "rustFormatAndDiffCheck": "passed",
+    "rustFormatAndDiffCheck": {
+      "cargoFmt": "passed at 2026-10-29T12:08:12Z",
+      "cargoFmtLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-fmt-review-fix-final.log",
+      "cargoFmtLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gitDiffCheck": "passed at 2026-10-29T12:08:35Z",
+      "gitDiffCheckLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/git-diff-check-review-fix-final.log",
+      "gitDiffCheckLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
     "gradle": {
       "command": "./gradlew --no-daemon --max-workers=2 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
       "result": {
@@ -67,7 +81,8 @@
       "junitArchive": "m3-player-action-receipt-deadline-junit-2026-10-29.zip",
       "junitArchiveSha256": "21c0f24b889c2d546b6dc9da91160b888c7ff127282b6761bec319b14e450ed8",
       "junitManifest": "m3-player-action-receipt-deadline-junit-2026-10-29.json",
-      "junitManifestSha256": "66dbbc29bdee8dd46e921c27fe96c696d12f6ef3c0b3780149a0ecf28b0404bd"
+      "junitManifestSha256": "66dbbc29bdee8dd46e921c27fe96c696d12f6ef3c0b3780149a0ecf28b0404bd",
+      "completedAtUtc": "2026-10-29T11:41:42Z"
     },
     "frontendArtifacts": {
       "frontendJarSha256": "e593f47463f7de17501733ff7dbd377fd63235edf3be7766b92af6fba3d34335",
@@ -86,7 +101,11 @@
     "rustAuthentication": "Valence Online, loopback-only",
     "action": {
       "result": "PASS",
-      "position": [-31, 80, 1],
+      "position": [
+        -31,
+        80,
+        1
+      ],
       "block": "minecraft:glass to minecraft:air",
       "durableIntentForcedAndReadBack": true,
       "worldReceipt": true,
@@ -119,12 +138,20 @@
       "This is not a hardware power-loss test.",
       "Direct Java Mojang login was not exercised.",
       "The bounded fixture does not prove arbitrary Fabric, Mixin, or Create compatibility or M3 Exit."
-    ]
+    ],
+    "resultCapturedAtUtc": "2026-10-29T11:44:50Z"
   },
   "independentReview": {
-    "status": "pending exact pushed PR head",
+    "status": "pending two fresh exact-head reviews after the test-name correction",
     "requiredIndependentReviewers": 2,
     "mergeGate": "zero actionable findings from both reviewers"
   },
-  "hostedActionsUsed": false
+  "hostedActionsUsed": false,
+  "reviewCorrection": {
+    "finding": "A strict reviewer found the inventory callback permit test function still said schema v2 after the protocol advanced to v3.",
+    "resolutionCommit": "a7b86a0a47756a54ac4915c5515e6335cbf04924",
+    "resolution": "Renamed the test function to v3 and reran the complete Rust jvm-callback test suite and runtime build on the final product tree.",
+    "productSourceDelta": "One Rust test function identifier only; Java/frontend and runtime executable sources are unchanged.",
+    "runtimeBinaryRetained": true
+  }
 }
