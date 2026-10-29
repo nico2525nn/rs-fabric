@@ -807,7 +807,7 @@ mod tests {
     }
 
     #[test]
-    fn inventory_callback_mode_issues_v2_permits_and_requires_its_exact_world_receipt() {
+    fn inventory_callback_mode_issues_v3_permits_and_requires_its_exact_world_receipt() {
         let now = Instant::now();
         let world_id = Uuid::from_u128(11);
         let epoch = Uuid::from_u128(12);
