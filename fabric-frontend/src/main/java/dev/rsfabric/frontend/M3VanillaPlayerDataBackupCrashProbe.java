@@ -46,17 +46,7 @@ public final class M3VanillaPlayerDataBackupCrashProbe {
         }
         Path incomingTemporary;
         try {
-            try (java.nio.file.DirectoryStream<Path> candidates =
-                    Files.newDirectoryStream(directory, playerUuid + "-*.dat")) {
-                for (Path candidate : candidates) {
-                    System.err.printf(
-                            "RS_FABRIC_M3_VANILLA_PLAYERDATA_TEMP_DISCOVERED name=%s size=%d%n",
-                            candidate.getFileName(), Files.size(candidate));
-                }
-                System.err.flush();
-            }
-            incomingTemporary =
-                    M3PlayerDataFileReadback.findSingleVanillaDiamondTemporaryFile(directory, playerUuid);
+            incomingTemporary = findIncomingTemporary(directory, playerUuid);
             if (incomingTemporary == null) {
                 haltFailure("exact-callback-vanilla-temporary-file-not-found");
                 return;
@@ -99,5 +89,17 @@ public final class M3VanillaPlayerDataBackupCrashProbe {
         System.err.printf("RS_FABRIC_M3_VANILLA_PLAYERDATA_BACKUP_CRASH_PROBE_FAILED reason=%s%n", reason);
         System.err.flush();
         Runtime.getRuntime().halt(88);
+    }
+
+    static Path findIncomingTemporary(Path directory, UUID playerUuid) throws IOException {
+        Path incomingTemporary =
+                M3PlayerDataFileReadback.findSingleVanillaDiamondTemporaryFile(directory, playerUuid);
+        if (incomingTemporary != null) {
+            System.err.printf(
+                    "RS_FABRIC_M3_VANILLA_PLAYERDATA_TEMP_DISCOVERED name=%s size=%d%n",
+                    incomingTemporary.getFileName(), Files.size(incomingTemporary));
+            System.err.flush();
+        }
+        return incomingTemporary;
     }
 }

@@ -421,7 +421,7 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
-    void probeTemporaryScanBoundsAllUuidPrefixedEntriesIncludingSidecars(@TempDir Path directory) throws Exception {
+    void crashProbeDiscoveryBoundsAllUuidPrefixedEntriesIncludingSidecars(@TempDir Path directory) throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path validTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
         writePlayerData(
@@ -440,8 +440,7 @@ final class M3PlayerDataFileReadbackTest {
 
         assertThrows(
                 IOException.class,
-                () -> M3PlayerDataFileReadback.findSingleVanillaDiamondTemporaryFile(
-                        playerDataDirectory, PLAYER_UUID));
+                () -> M3VanillaPlayerDataBackupCrashProbe.findIncomingTemporary(playerDataDirectory, PLAYER_UUID));
 
         assertTrue(java.util.Arrays.equals(originalTemporary, Files.readAllBytes(validTemporary)));
         for (Path sidecar : sidecars) {
