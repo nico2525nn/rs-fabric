@@ -428,6 +428,7 @@ def prism_launch_command(
     jdk17_home,
     prism_root,
     prism_data_root,
+    display,
     temp_directory,
     prism_instance,
     host,
@@ -442,6 +443,10 @@ def prism_launch_command(
         "run",
         "--nosocket=wayland",
         "--socket=x11",
+        # Flatpak may synthesize DISPLAY from the granted X11 socket. Pin it
+        # inside the sandbox to the private Xvfb so a launcher default cannot
+        # select the user's desktop X server and steal focus.
+        f"--env=DISPLAY={display}",
         "--unset-env=WAYLAND_DISPLAY",
         "--unset-env=WAYLAND_SOCKET",
         "--unset-env=XDG_SESSION_TYPE",
@@ -762,6 +767,7 @@ def main(runtime_process=None):
             jdk17_home,
             prism_root,
             prism_data_root,
+            display,
             temp_directory,
             args.prism_instance,
             args.host,
