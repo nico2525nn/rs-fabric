@@ -2,6 +2,49 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-playerdata-normal-save-readback-after-rust-receipt-pr-252-2026-10-29"></a>
+## M3 playerdata normal-save readback after Rust receipt — Draft PR #252 — 2026-10-29
+
+### Source and boundary
+
+Private Draft PR [#252](https://github.com/nico2525nn/rs-fabric/pull/252) is on dedicated branch `goal/m3-playerdata-durable-callback` and worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`. It is based on private `origin/main` `69197f9dc8b084611b852173631c9756d192ec71`. Its pushed exact head is `ad56af4d7aac26a5becb80fa1fe805959548b522` / tree `603a95f5ce8b12fd7c98282145750342018ddb0e`; two independent exact-head reviews are pending. No Actions were used.
+
+The callback receipt is accepted with the matching Rust world snapshot before the acknowledged-tick save fence releases. The server then invokes the existing vanilla `PlayerManager.savePlayerData` path for the exact session player. At method return, the frontend reads the UUID-named compressed playerdata file, checks the embedded UUID, and requires exactly one inventory entry: slot zero, `minecraft:diamond`, count one. A missing or mismatched file fails closed. This is an ordinary save and readback; it does not call a force API or claim power-loss durability. Java remains the physical playerdata and world writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
+
+The verifier requires the playerdata marker after the per-action `RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED` marker, whose world, epoch, action sequence, idempotency key, generation, and UUID are correlated with the callback and readback. It retains the separate session-completion accepted-receipt summary check without incorrectly ordering that shutdown-only summary before the earlier save.
+
+### Local build and test gates
+
+All build caches and `TMPDIR` were under internal `/home/nico/dev`. Times below are UTC conversions of the retained log mtimes. Rust and Gradle product checks ran on the final Java/Rust product content; the only later source delta before the PR head was the Python verifier ordering correction, which was separately tested at the exact pushed head.
+
+| Gate | Result and retained evidence |
+|---|---|
+| Python M3 verifier | `python3 -B scripts/test_m3_installed_player_session_smoke.py` — **54 passed**, completed `2026-10-29T02:45:51Z`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/python-final.log`, SHA-256 `de97e6d0bcb15434a0022aa809d0b5beb1f4dfd16ef28c4cc31c8854a4e20cd7`. The added negative case rejects a playerdata readback that appears before the per-action Rust acceptance marker. |
+| Gradle/JUnit | From `fabric-frontend/`, `./gradlew test --console=plain` — **409 tests / 58 XML reports**, zero failures, errors, or skips; completed `2026-10-29T02:35:02Z`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-acknowledged-playerdata-save.log`, SHA-256 `34079a461059858cae07f429485fb3e9d6047583c238a7ecc759e0f436dbb26e`. The report-by-report manifest is [here](evidence/m3-pr252-playerdata-normal-save-junit-2026-10-29.json), SHA-256 `04dd441e317cbf3de9788cc24ea5ccf9df4218373ddb944a2439c8d4ed047089`; the 58 XML reports are preserved in [the archive](evidence/m3-pr252-playerdata-normal-save-junit-2026-10-29.zip), SHA-256 `b4d8f00aaf0aafcc9367118181d00819270365dc6d0eb0f24efc58bb6b7e0e00`. |
+| Rust default workspace | `cargo test --locked --workspace` — 315 library tests passed / one existing ignored, 21 runtime binary tests passed, one CLI integration test passed, one doctest passed, and zero failures; completed `2026-10-29T02:36:41Z`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-workspace-final.log`, SHA-256 `45026a71cf6f70e6be3d27c4783732176d47d45bb4b2bbfed3ab06b8a0bdfc2f`. |
+| Rust `jvm-callback` build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed at `02:36:51Z`; log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-jvm-callback-build.log`, SHA-256 `e793288c4b3c9891341e215849d034ec47dd322feb2ca8db2411ac3149bfaa90`. `cargo fmt --all -- --check` passed; its empty captured log is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-fmt-final.log`, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. |
+| Frontend and runtime artifacts | `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar` passed at `02:35:28Z`; Gradle log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-m3-artifacts.log`, SHA-256 `680ce786b9fd5c1e752d50417db86d234beff94f3d68f174250adcca5bdda81a`. Final pinned frontend JAR is 392,011 bytes, SHA-256 `f7aca93a74e23e8e62ca5d58eda1da1f61d0189a2a4952fa58bf4cb69dfa0824`; the Rust pre-bind pin equals this value. |
+
+### Licensed Minecraft integration
+
+The local command was:
+
+```text
+python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload --skip-build
+```
+
+The final run completed at `2026-10-29T02:42:57Z` with runtime exit code 0 on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763. The live Java listener verified `online-mode=true` with RCON and query disabled. The licensed Prism identity authenticated through Rust Valence Online on loopback, performed one real Glass break from state 519 to Air, and triggered the registered `PlayerBlockBreakEvents.AFTER` callback. The server accepted one matching inventory receipt. Immediately afterward, vanilla playerdata NBT contained the matching player UUID and exactly one Diamond in slot zero; file size was 876 bytes and SHA-256 was `260b05df2a925dd44b7966933927bf8173f47d757a3af98a2bc62be95695b225`.
+
+A fresh runtime then reopened the same world and authenticated the same player identity. It read the saved block as Air and inventory as Diamond×1, with inventory write disabled; the server sent the exact saved block update. Action tick grants/Java ACKs were **806/806**; reload grants/ACKs were **462/462**. The successful report is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/da2c35ca171745ae9445198ef1ed2ded/result.json`, 11,436 bytes, SHA-256 `46486243f9e483b010412c95990c1371d7e0105581cea2fa73913fb44cd1e928`. Action runtime log SHA-256 is `b02448bfe34d37a432b4a0f0418ba02d31ff515c7e5c446fb74108fb3f2bb755`; reload runtime log SHA-256 is `8379ceeba9ccef82ef66f8bd47773cb38f0543beec754e4d14313e53d8795a21`. The main licensed-client log hashes are in the [structured record](evidence/m3-pr252-playerdata-normal-save-readback-2026-10-29.json).
+
+Human screenshot inspection confirms a first-person world and a Diamond icon in selected hotbar slot zero in both the callback and reload images. The automated login/world-load visual verdict remains unverified; screenshots do not establish item count, player identity, or clicked block. The separately hashed [visual review sidecar](evidence/m3-pr252-playerdata-normal-save-visual-review-2026-10-29.json) records this limit.
+
+Three superseded attempts were retained and classified in the [structured evidence record](evidence/m3-pr252-playerdata-normal-save-readback-2026-10-29.json): the first correctly rejected the rebuilt frontend artifact under an obsolete SHA pin; the next exposed that no normal save occurred before teardown; the third proved readback but exposed a validator ordering mistake that compared it with a shutdown-only summary. The fixes are the exact artifact pin, a post-ACK invocation of vanilla save, and ordering against the per-action Rust accepted snapshot. The final integration passed the corrected verifier and same-world reload.
+
+### Limits and next gates
+
+This PR proves regular vanilla save/readback and normal process restart only. It does not prove fsync/force durability, process-crash or power-loss recovery, direct Java Mojang login, general Hybrid/Rust Only eligibility, arbitrary Fabric/Mixin/Create behavior, performance improvement, soak stability, M3 Exit, or any M4–M12 acceptance gate. B-M3 remains open. The PR is still Draft; independent exact-head review and exact-tree post-merge verification remain required.
+
 <a id="m3-rust-authenticated-inventory-callback-and-normal-restart-reload-pr-250-2026-10-29"></a>
 ## M3 Rust-authenticated inventory callback and normal-restart reload — PR #250 — 2026-10-29
 
