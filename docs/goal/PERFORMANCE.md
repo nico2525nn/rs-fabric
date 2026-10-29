@@ -18,6 +18,17 @@ Source checkout: PR #54 head `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e`. Command
 
 Ratios below 1 mean the Java reference took less time. The Rust snapshot/JNI route was 1.63x and 1.32x the Create Java time for 64 and 1,024 members; its kernel-only route was 1.19x and 2.24x the Java kernel time. The probe also recorded 6,676 native calls, parity for NaN/infinity/signed-zero cases, cleanup, and concurrent protocol-763 traffic. The raw log is `logs/phase11-benchmark.log` in the persistent goal cache. This single-process probe confirms the earlier rejection decision; it is not an end-to-end server performance result, and M9 remains unproved.
 
+## M3 save-latency diagnostic — 2026-10-29
+
+This is diagnostic timing from two bounded offline synthetic-client runs, not M9 performance evidence. The probe is activated only by the offline durable-action mode's explicit JVM property and measures `completeAll()`, chunk batch save, server save, and `saveAll`.
+
+| Run | Action Overworld `completeAll` | Action chunk batch | Action `MinecraftServer.save` | Action `saveAll` | Shutdown Overworld `completeAll` |
+|---|---:|---:|---:|---:|---:|
+| Fresh fixture `003178b5b3124e888df466440a65f9f8` | 3.411 s | 4.061 s | 4.676 s | 4.689 s | 14.295 s |
+| c946 world-content replay `cbd6c8c756ed46b886661a3e51921f3e` | 0.331 s | 0.402 s | 1.034 s | 1.053 s | 8.481 s |
+
+The historical authenticated c946 run logged durable intent at `23:37:27` and all dimensions saved at `23:38:19`, about 52 seconds later, without this instrumentation. The synthetic replay changed authentication and M3 metadata and did not reproduce the delay. The cause remains unknown; these values do not show an improvement or a fix. Full run identities, raw log hashes, and reproduction limits are in [the verification record](VERIFICATION.md#m3-offline-durable-probe-and-c946-save-latency-diagnostic-2026-10-29).
+
 ## M9 measurement contract
 
 Before optimization, choose a reproducible representative workload and pinned Java/Fabric baseline. Record full machine/OS/JDK/mod hashes, seed, world state, player/tick sequence, warmup, sample method, CPU use, MSPT/p50/p95/p99, GC and heap, RSS, JNI calls, and Rust/Java ownership. Compare the same workload and output semantics. Keep raw data in a bounded persistent artifact, not in Git.

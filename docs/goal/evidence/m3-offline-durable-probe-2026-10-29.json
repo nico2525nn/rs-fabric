@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "goalStatus": "active",
+  "phase": "M3",
+  "recordedAtUtc": "2026-10-29T19:36:15Z",
+  "source": {
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "productCommit": "f6385d54b99f589f367ecaf0195ca5df5eab9166",
+    "productTree": "64aa1320d9329fe158cc076e900285634d695075",
+    "branch": "goal/m3-offline-durable-probe",
+    "worktree": "/home/nico/dev/rs-fabric-m3-offline-durable-probe",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "change": {
+    "summary": "Adds offline authenticated loopback smoke for one durable Protocol 763 player action and save timing at Minecraft save, saveAll, chunk batch, completeAll, and exact chunk save boundaries.",
+    "timingProbeJvmProperty": "rsfabric.m3.saveTimingProbe",
+    "timingProbeRestrictedToOfflineDurableSmoke": true,
+    "minecraftProtocolChanged": false,
+    "worldAuthorityArchitectureChanged": false,
+    "frontendSha256": "333bcdd8f6895bc223c35d636a5247a8a855c5bc76afb9774929f57a0bcd83cb"
+  },
+  "localGates": {
+    "rust": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": {
+        "libraryPassed": 382,
+        "libraryIgnoredExisting": 1,
+        "runtimeBinaryPassed": 43,
+        "m3IntegrationPassed": 1,
+        "doctestsPassed": 1,
+        "failures": 0
+      },
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/rust-tests-final.log",
+      "logSha256": "75bf01574180ae67ce79223cb47379c73861f020cf6c30bacaa90e7ffb25c7de",
+      "capturedAtUtc": "2026-10-29T19:22:34Z"
+    },
+    "rustBuild": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/rust-build-final.log",
+      "logSha256": "6a981e4e2a0c9af6dead9afee0224555ade213f42082f62ec9b38c4d1fc0dd36",
+      "runtimeBinarySha256": "2d23860a91cc73f9a9201dd9962fd71b03c73f6e1159409505a8ef4dc90670cb",
+      "capturedAtUtc": "2026-10-29T19:22:41Z"
+    },
+    "gradle": {
+      "result": {"tests": 437, "xmlReports": 58, "failures": 0, "errors": 0, "skipped": 0, "remapJar": "passed"},
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/gradle-final.log",
+      "logSha256": "6d2b10538a40320a05312559b5ca139e243fc7edba7769a2ba9d5bcc4a7519d0",
+      "junitArchiveSha256": "da9ed5bcf147804e385fec5d26a4efb6b679ce517efefa5aec257b0d4a2e89de",
+      "junitManifestSha256": "1883097882079c62753314445a9b5fe02de4662f541d090844cd7e7a38754781",
+      "capturedAtUtc": "2026-10-29T19:22:07Z"
+    },
+    "pythonSmokeTests": {
+      "passed": 63,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/python-tests-final.log",
+      "logSha256": "dddbb360112f45df89679a1137319fe9cd09d26a185a7464716b77d4d011d1d8",
+      "capturedAtUtc": "2026-10-29T19:31:07Z"
+    },
+    "rustFormat": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
+    "gitDiffCheck": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
+    "environment": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "runtimeJdk": 17,
+      "gradleHostJdk": 25,
+      "actionsUsed": false,
+      "prismOrGuiStarted": false,
+      "buildCacheTmpdirAndWorktreeStorage": "/home/nico/dev"
+    }
+  },
+  "freshOfflineDurableAction": {
+    "runId": "003178b5b3124e888df466440a65f9f8",
+    "result": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/003178b5b3124e888df466440a65f9f8/result.json",
+    "resultSha256": "40311b973a641ac60a43472d2a010b2b6ba14f7841faa119ed0c21cf6a3180cc",
+    "resultCapturedAtUtc": "2026-10-29T19:23:55Z",
+    "runtimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/003178b5b3124e888df466440a65f9f8/action-runtime.log",
+    "runtimeLogSha256": "5b19201346184d51b87b936fe6ecdf52f19673110a384e40cd6b1a5dcb5a803c",
+    "clientLogSha256": "c0cd25c91d6f707e27d512a82d208d981452ea4448998c60b4da20eed0b33663",
+    "worldId": "ed036581-354a-40c5-b995-6e0b89796c49",
+    "position": [-5, 73, 4],
+    "transition": "minecraft:glass to minecraft:air",
+    "rustGrants": 372,
+    "javaAcknowledgements": 372,
+    "receiptDigest": "8f108b6873fb71883d00fa578a46675b11f1713306994336b285b7a3aa847cc0",
+    "receiptAccepted": true,
+    "packetGateReleasedAfterReceipt": true,
+    "actionSaveTimingNanos": {"overworldCompleteAll": 3411451128, "overworldChunkBatchSave": 4060607087, "minecraftServerSave": 4676320475, "saveAll": 4688740138},
+    "shutdownSaveTimingNanos": {"overworldCompleteAll": 14295088521, "minecraftServerSave": 14882775929},
+    "limits": ["Offline synthetic player authentication only; not online authentication.", "No restart/reload was performed.", "Does not prove general Mod compatibility or M3 Exit."]
+  },
+  "c946SameWorldContentOfflineReplay": {
+    "runId": "cbd6c8c756ed46b886661a3e51921f3e",
+    "sourceFixtureManifestSha256": "c20a0703b7699490c779d7c157a4d786e9a15391aefa137d437fa29a8becaea3",
+    "sourceFixtureEntries": 243,
+    "sourceFixtureBytes": 137803522,
+    "priorWorldCommitBackedUpSha256": "aac1e276dff252b9c5b3b80a018b2646f4d29965be1713f9d99c2cfc60f00b27",
+    "resultSha256": "ddb25103ef6e64deaf45602e09052d230f08de9d0676ed262dfdbe92d3d0b5af",
+    "resultCapturedAtUtc": "2026-10-29T19:28:10Z",
+    "runtimeLogSha256": "5f65cdcde6c0d920e2d429f415e5e68a9b763b71096ad6b6ec7d72d57a6cb28b",
+    "clientLogSha256": "a2248e7c36a56cdc09290a53afd219f6beb5d163128e84d5bcd025d8b14ecdcb",
+    "worldId": "23343d30-1185-43db-91f9-3642658862ec",
+    "position": [184, 73, -264],
+    "transition": "minecraft:glass to minecraft:air",
+    "rustGrants": 368,
+    "javaAcknowledgements": 368,
+    "receiptDigest": "0082f567eb8e802bfb7bf727ee4ca3c9dfdf7828fbd21fca095e72e0511411b1",
+    "actionSaveTimingNanos": {"overworldCompleteAll": 331133681, "overworldChunkBatchSave": 402362191, "minecraftServerSave": 1034298256, "saveAll": 1053167431},
+    "shutdownSaveTimingNanos": {"overworldCompleteAll": 8481384484, "minecraftServerSave": 8979970913},
+    "deviationsFromOriginalRun": ["Offline synthetic client used instead of the original online authenticated client.", "M3 world-commit metadata was backed up and removed in the copied fixture for a fresh action.", "Synthetic action used another position in the same region file."],
+    "originalSlowRun": {
+      "runId": "c946ce912e4e4885a2969e1e94bad22a",
+      "runtimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/action-runtime.log",
+      "runtimeLogSha256": "45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19",
+      "logCapturedAtUtc": "2026-10-29T14:40:32Z",
+      "durableIntentTimestampLocal": "2026-10-29T23:37:27+09:00",
+      "allDimensionsSavedTimestampLocal": "2026-10-29T23:38:19+09:00",
+      "observedIntervalSeconds": 52,
+      "hasSaveTimingInstrumentation": false
+    },
+    "disposition": "Replay did not reproduce the approximately 52-second save interval. Replay changed authentication and M3 metadata state; original run has no completeAll timing probe. Root cause remains unknown and unresolved.",
+    "replayLog": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-offline-replay.log",
+    "replayLogSha256": "d5c26cb20e98e2d7e481305182f7e32f37ed1287cb1d5df6f0e38c16ef915759"
+  }
+}
