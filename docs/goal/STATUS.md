@@ -1,5 +1,20 @@
 # RS-Fabric Goal Status
 
+## Ledger snapshot — 2026-10-29T02:46:02Z
+
+The M0–M12 completion Goal remains active. Private Draft PR [#252](https://github.com/nico2525nn/rs-fabric/pull/252) is on dedicated branch `goal/m3-playerdata-durable-callback` in worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`, based on `69197f9dc8b084611b852173631c9756d192ec71`. Its exact pushed head is `ad56af4d7aac26a5becb80fa1fe805959548b522` / tree `603a95f5ce8b12fd7c98282145750342018ddb0e`. Independent exact-head review is pending; it has not been merged.
+
+PR #252 adds a bounded M3 normal-save proof. After the registered Fabric inventory callback and its matching Rust snapshot are accepted, the server releases the acknowledged-tick save fence, calls vanilla `PlayerManager.savePlayerData` for that exact authenticated player, and immediately checks the UUID-named compressed playerdata NBT. It requires the embedded UUID and exactly one Diamond in inventory slot zero; a missing or divergent save fails closed. This fixes the gap where the previous smoke had a callback receipt but did not trigger a regular player save before session teardown. The smoke verifier now orders readback after the per-action Rust accepted-snapshot marker; it no longer compares against the session-shutdown summary marker.
+
+Local verification on the pushed product source passed: Python **54 tests**; Gradle/JUnit **409 tests / 58 reports, zero failures, errors, or skips**; Rust workspace **315 library tests, 21 binary tests, one CLI integration test, and one doctest passed, with one existing ignored test**; `jvm-callback` runtime build and Rust formatting passed. The licensed Prism client authenticated through Valence Online, performed the real Fabric callback, and got an exact one-item NBT readback after the normal save. A fresh runtime then reopened the same world and reauthenticated the same identity, observing the saved Air block and Diamond×1 with inventory writes disabled. Action/reload tick grants matched Java acknowledgements at **806/806** and **462/462**; runtime exit was 0. Human screenshot review confirms a rendered first-person world and a Diamond icon after both action and reload; count, identity, and block result rely on server-side evidence. GitHub Actions were not used.
+
+The evidence record, JUnit archive, exact commands, log hashes, artifact pins, scope limits, and superseded failed attempts are in [the PR #252 verification entry](VERIFICATION.md#m3-playerdata-normal-save-readback-after-rust-receipt-pr-252-2026-10-29) and [structured evidence](evidence/m3-pr252-playerdata-normal-save-readback-2026-10-29.json). `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Java remains the physical writer. This proves ordinary save/readback and normal restart only; it does not prove force/fsync durability, crash or power-loss recovery, M3 Exit, or any M4–M12 gate.
+
+**Next work**
+
+Obtain two independent strict exact-head reviews of PR #252. Fix every actionable finding and rerun affected local gates; merge only if the exact pushed head has zero remaining findings. Then perform exact-tree local post-merge verification and continue the M3 single-authority and injected persistence-recovery matrices. Keep the Goal active through every remaining M3–M12 dependency and same-RC M12 acceptance.
+
+
 ## Ledger snapshot — 2026-10-29T01:55:25Z
 
 The M0–M12 completion Goal remains active. Private PR [#250](https://github.com/nico2525nn/rs-fabric/pull/250) is merged. Its reviewed head is `de5ed2dab53349dd02a1308273cf5e05d9db204a` / tree `d957bc5dd565036f3f92776e157fbbcc68e94ced`, based on `b3b3f49cd38d4d2bf3192c895e7e0b6b758d8fd9`. Two independent exact-head reviews scored **9/10 each with zero actionable findings**. It squash-merged at `2026-10-29T01:44:38Z` as `677ca194733f02e31bfe5178709e0f959de8e069`; the merge has the reviewed tree and stated base as its sole parent. The repository is private; no Actions or status checks ran.
