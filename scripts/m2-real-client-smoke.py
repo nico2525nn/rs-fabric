@@ -10,10 +10,12 @@ import math
 import os
 from pathlib import Path
 import select
+import secrets
 import signal
 import shutil
 import subprocess
 import sys
+import struct
 import time
 import uuid
 
@@ -28,6 +30,12 @@ CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 MAX_CLIENT_TIMEOUT_SECONDS = 240.0
+FOCUS_ACTIVATION_ENVIRONMENT = (
+    "XDG_ACTIVATION_TOKEN",
+    "DESKTOP_STARTUP_ID",
+    "GIO_LAUNCHED_DESKTOP_FILE",
+    "GIO_LAUNCHED_DESKTOP_FILE_PID",
+)
 
 
 def raise_on_sigterm(_signum, _frame):
@@ -74,10 +82,32 @@ def parse_display_number(output):
     return display_number
 
 
-def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
+def write_private_xauthority(path):
+    """Write a private wildcard MIT cookie so only this Xvfb can use it."""
+    path = Path(path)
+    cookie = secrets.token_bytes(16)
+    fields = (b"", b"", b"MIT-MAGIC-COOKIE-1", cookie)
+    record = struct.pack(">H", 0xFFFF)
+    for field in fields:
+        record += struct.pack(">H", len(field)) + field
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as authority:
+            descriptor = -1
+            authority.write(record)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    return path
+
+
+def start_private_xvfb(log_path, *, xauthority_path, manifest_path=None, startup_timeout=15):
     executable = shutil.which("Xvfb")
     if executable is None:
         raise RuntimeError("Xvfb is required for an isolated real-client display")
+    xauthority_path = Path(xauthority_path).resolve(strict=True)
+    if xauthority_path.stat().st_mode & 0o077:
+        raise RuntimeError("private Xauthority file permissions must be limited to the current user")
     read_fd, write_fd = os.pipe()
     process = None
     try:
@@ -85,6 +115,8 @@ def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
             executable,
             "-displayfd",
             str(write_fd),
+            "-auth",
+            str(xauthority_path),
             "-screen",
             "0",
             "1280x720x24",
@@ -430,17 +462,19 @@ def stop_silent_audio_sink(sink):
     )
 
 
-def private_display_environment(source, display, temp_directory, *, pulse_sink):
+def private_display_environment(source, display, temp_directory, *, pulse_sink, xauthority_path):
     environment = dict(source)
     environment["DISPLAY"] = display
+    environment["XAUTHORITY"] = str(xauthority_path)
     environment["TMPDIR"] = str(temp_directory)
-    environment.pop("XAUTHORITY", None)
     # The Minecraft client still needs a GUI, so it uses the private Xvfb.
     # Prism itself only needs to orchestrate the launch; keep its Qt UI
     # offscreen so it cannot map a launcher window on any desktop display.
     environment.pop("WAYLAND_DISPLAY", None)
     environment.pop("WAYLAND_SOCKET", None)
     environment.pop("XDG_SESSION_TYPE", None)
+    for name in FOCUS_ACTIVATION_ENVIRONMENT:
+        environment.pop(name, None)
     environment["QT_QPA_PLATFORM"] = "offscreen"
     environment["PULSE_SINK"] = pulse_sink
     environment["ALSOFT_DRIVERS"] = "null"
@@ -461,8 +495,9 @@ def prism_launch_command(
     player_name,
     *,
     pulse_sink,
+    xauthority_path,
 ):
-    """Launch Prism offscreen and route the Minecraft GUI to private Xvfb."""
+    """Launch Prism without host activation and route Minecraft to private Xvfb."""
     return [
         flatpak,
         "run",
@@ -475,6 +510,8 @@ def prism_launch_command(
         "--unset-env=WAYLAND_DISPLAY",
         "--unset-env=WAYLAND_SOCKET",
         "--unset-env=XDG_SESSION_TYPE",
+        "--unset-env=XAUTHORITY",
+        *(f"--unset-env={name}" for name in FOCUS_ACTIVATION_ENVIRONMENT),
         "--env=QT_QPA_PLATFORM=offscreen",
         f"--env=PULSE_SINK={pulse_sink}",
         "--env=ALSOFT_DRIVERS=null",
@@ -482,15 +519,18 @@ def prism_launch_command(
         f"--filesystem={prism_root}",
         f"--filesystem={prism_data_root}",
         f"--filesystem={temp_directory}",
+        f"--filesystem={xauthority_path}:ro",
         # Flatpak regenerates DISPLAY for --socket=x11 after processing --env.
         # Set the private Xvfb display from inside the sandbox, after that
         # initialization, before exec replaces the shell with Prism.
         "--command=sh",
         prism_app_id,
         "-c",
-        'private_display=$1; shift; export DISPLAY="$private_display"; exec "$@"',
+        'private_display=$1; private_xauthority=$2; shift 2; '
+        'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; exec "$@"',
         "rs-fabric-private-display",
         display,
+        str(xauthority_path),
         "prismlauncher",
         "--dir",
         str(prism_data_root),
@@ -772,6 +812,7 @@ def main(runtime_process=None):
     display = None
     silent_sink = None
     prism_data_root = None
+    private_xauthority = None
     silent_sink_unloaded = False
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
@@ -792,17 +833,25 @@ def main(runtime_process=None):
             "sinkName": silent_sink_name,
         }
         silent_sink.update(start_silent_audio_sink(silent_sink_name))
-        xvfb, display = start_private_xvfb(
-            xvfb_log_path,
-            manifest_path=process_group_manifest,
-        )
         prism_data_root = create_isolated_prism_data_root(
             prism_root, prism_instance, run_id
         )
+        private_xauthority = write_private_xauthority(
+            prism_data_root / "private.xauthority"
+        )
+        xvfb, display = start_private_xvfb(
+            xvfb_log_path,
+            xauthority_path=private_xauthority,
+            manifest_path=process_group_manifest,
+        )
         os.environ["DISPLAY"] = display
-        os.environ.pop("XAUTHORITY", None)
+        os.environ["XAUTHORITY"] = str(private_xauthority)
         launcher_environment = private_display_environment(
-            os.environ, display, temp_directory, pulse_sink=silent_sink["sinkName"]
+            os.environ,
+            display,
+            temp_directory,
+            pulse_sink=silent_sink["sinkName"],
+            xauthority_path=private_xauthority,
         )
         command = prism_launch_command(
             args.flatpak,
@@ -817,6 +866,7 @@ def main(runtime_process=None):
             args.port,
             player_name,
             pulse_sink=silent_sink["sinkName"],
+            xauthority_path=private_xauthority,
         )
         if process_group_manifest is None:
             launcher = subprocess.Popen(
@@ -954,7 +1004,11 @@ def main(runtime_process=None):
         },
         "displayIsolation": {
             "xServer": "Xvfb",
+            "privateXauthorityUsed": private_xauthority is not None,
+            "privateXauthorityRemovedWithRunRoot": prism_data_root is not None
+            and not (prism_data_root / "private.xauthority").exists(),
             "flatpakWaylandSocketDenied": True,
+            "flatpakX11SocketBoundToPrivateDisplay": True,
             "waylandEnvironmentVariablesUnset": [
                 "WAYLAND_DISPLAY",
                 "WAYLAND_SOCKET",
@@ -962,6 +1016,7 @@ def main(runtime_process=None):
             ],
             "qtPlatform": "offscreen",
             "minecraftWindowDisplay": display,
+            "focusActivationEnvironmentRemoved": list(FOCUS_ACTIVATION_ENVIRONMENT),
         },
         "sessionBusIsolation": {
             "flatpakNoSessionBusRequested": True,
