@@ -435,15 +435,19 @@ impl M3PlayerActionTracker {
                         "M3 player-action transaction exceeded its monotonic deadline".into(),
                     );
                 }
-                if pending.session_generation != session_generation
-                    || pending.player_uuid != player_uuid
-                    || pending.position != packet.position
-                    || pending.direction != packet.direction
+                let session_generation_matches = pending.session_generation == session_generation;
+                let player_uuid_matches = pending.player_uuid == player_uuid;
+                let position_matches = pending.position == packet.position;
+                let direction_matches = pending.direction == packet.direction;
+                if !session_generation_matches
+                    || !player_uuid_matches
+                    || !position_matches
+                    || !direction_matches
                 {
                     self.pending = None;
-                    return Err(
-                        "M3 player-action completion changed session or target identity".into(),
-                    );
+                    return Err(format!(
+                        "M3 player-action completion changed identity: session_generation_matches={session_generation_matches} player_uuid_matches={player_uuid_matches} position_matches={position_matches} direction_matches={direction_matches}"
+                    ));
                 }
                 if packet_sequence <= pending.start_packet_sequence {
                     self.pending = None;
