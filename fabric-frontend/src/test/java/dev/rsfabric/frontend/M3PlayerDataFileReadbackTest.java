@@ -116,6 +116,39 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
+    void callbackWALRecoveryUsesCanonicalFileWhenVanillaTemporariesAreIncomplete(@TempDir Path directory)
+            throws Exception {
+        for (boolean commitAfterState : new boolean[] {false, true}) {
+            Path isolatedWorld = Files.createDirectory(directory.resolve("partial-temp-" + commitAfterState));
+            Path playerDataDirectory = Files.createDirectory(isolatedWorld.resolve("playerdata"));
+            NbtList canonicalInventory = commitAfterState
+                    ? inventory(item((byte) 0, "minecraft:diamond", (byte) 1))
+                    : inventory();
+            NbtCompound canonical = playerData(PLAYER_UUID, canonicalInventory);
+            canonical.putString("rsfabric_test_source", "canonical-dat");
+            NbtIo.writeCompressed(canonical, playerDataDirectory.resolve(PLAYER_UUID + ".dat").toFile());
+            Path emptyTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
+            Path truncatedTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
+            Files.createFile(emptyTemporary);
+            Files.write(truncatedTemporary, new byte[] {0x1f, (byte) 0x8b, 0x08});
+
+            M3PlayerDataFileReadback.reconcileCallbackTransition(
+                    playerDataDirectory, playerInventoryTransition(), commitAfterState);
+
+            NbtCompound restored = readPlayerFile(playerDataDirectory.resolve(PLAYER_UUID + ".dat"));
+            assertEquals("canonical-dat", restored.getString("rsfabric_test_source"));
+            assertEquals(
+                    commitAfterState ? 1 : 0,
+                    restored.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+            assertFalse(Files.exists(emptyTemporary));
+            assertFalse(Files.exists(truncatedTemporary));
+            try (var files = Files.list(playerDataDirectory)) {
+                assertEquals(1, files.count(), "recovery should leave only the reconciled canonical playerdata file");
+            }
+        }
+    }
+
+    @Test
     void callbackWALRecoveryRejectsAmbiguousVanillaSaveTemporariesWithoutChangingThem(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));

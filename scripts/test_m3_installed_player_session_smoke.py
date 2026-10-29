@@ -1396,6 +1396,42 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
 
+    def test_partial_vanilla_playerdata_temp_injection_preserves_canonical_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary)
+            world = fixture / "test-world"
+            playerdata = world / "playerdata"
+            playerdata.mkdir(parents=True)
+            canonical = playerdata / f"{PLAYER_UUID}.dat"
+            canonical.write_bytes(b"canonical-playerdata")
+
+            injection = smoke.inject_incomplete_vanilla_playerdata_temporary(
+                fixture,
+                "test-world",
+                {"inventoryCallback": {"playerUuid": PLAYER_UUID}},
+            )
+
+            partial = fixture / injection["playerDataRelativePath"]
+            self.assertEqual(PLAYER_UUID, injection["playerUuid"])
+            self.assertEqual(3, injection["bytes"])
+            self.assertEqual(hashlib.sha256(b"\x1f\x8b\x08").hexdigest(), injection["sha256"])
+            self.assertEqual(b"\x1f\x8b\x08", partial.read_bytes())
+            self.assertEqual(b"canonical-playerdata", canonical.read_bytes())
+            self.assertTrue(injection["canonicalDatPresentBeforeInjection"])
+            self.assertTrue(injection["fileForce"])
+            self.assertTrue(injection["directoryForce"])
+            self.assertTrue(injection["injectedAfterActionProcessHalt"])
+
+    def test_partial_vanilla_playerdata_temp_injection_rejects_world_path_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary)
+            action = {"inventoryCallback": {"playerUuid": PLAYER_UUID}}
+
+            for world_level in ("../outside", "/tmp/outside", "nested/world", "nested\\world"):
+                with self.subTest(world_level=world_level):
+                    with self.assertRaisesRegex(RuntimeError, "single safe world-level directory name"):
+                        smoke.inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action)
+
     def test_online_inventory_callback_selects_online_non_durable_profile(self):
         args = SimpleNamespace(
             online_auth_real_client=False,

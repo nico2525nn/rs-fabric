@@ -2206,6 +2206,72 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action_evidence):
+    callback = action_evidence.get("inventoryCallback") if isinstance(action_evidence, dict) else None
+    player_uuid_value = callback.get("playerUuid") if isinstance(callback, dict) else None
+    try:
+        player_uuid = uuid.UUID(player_uuid_value)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise RuntimeError("partial vanilla-temp injection requires the exact callback player UUID") from error
+    if str(player_uuid) != player_uuid_value:
+        raise RuntimeError("partial vanilla-temp injection requires a canonical callback player UUID")
+    if (
+        not isinstance(world_level, str)
+        or not world_level
+        or world_level in {".", ".."}
+        or Path(world_level).is_absolute()
+        or Path(world_level).name != world_level
+        or "/" in world_level
+        or "\\" in world_level
+    ):
+        raise RuntimeError("partial vanilla-temp injection requires a single safe world-level directory name")
+
+    fixture = Path(fixture)
+    world_directory = fixture / world_level
+    playerdata_directory = world_directory / "playerdata"
+    canonical_file = playerdata_directory / f"{player_uuid}.dat"
+    for directory in (fixture, world_directory, playerdata_directory):
+        if directory.is_symlink() or not directory.is_dir():
+            raise RuntimeError(f"partial vanilla-temp injection requires a real world directory: {directory}")
+    if canonical_file.is_symlink() or not canonical_file.is_file() or canonical_file.stat().st_size <= 0:
+        raise RuntimeError("partial vanilla-temp injection requires the exact canonical playerdata file")
+
+    temporary = playerdata_directory / f"{player_uuid}-rsfabric-incomplete-temp.dat"
+    payload = b"\x1f\x8b\x08"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(temporary, flags, 0o600)
+    try:
+        remaining = memoryview(payload)
+        while remaining:
+            written = os.write(descriptor, remaining)
+            if written <= 0:
+                raise OSError("partial vanilla-temp injection made no write progress")
+            remaining = remaining[written:]
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+    directory_descriptor = os.open(
+        playerdata_directory,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        os.fsync(directory_descriptor)
+    finally:
+        os.close(directory_descriptor)
+
+    return {
+        "playerDataRelativePath": str(temporary.relative_to(fixture)),
+        "playerUuid": str(player_uuid),
+        "bytes": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "canonicalDatPresentBeforeInjection": True,
+        "fileForce": True,
+        "directoryForce": True,
+        "injectedAfterActionProcessHalt": True,
+    }
+
+
 def artifact_fingerprint(path):
     artifact = Path(path)
     if artifact.is_symlink() or not artifact.is_file():
@@ -3816,6 +3882,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--inject-partial-vanilla-playerdata-temp-before-reload",
+        action="store_true",
+        help=(
+            "with the playerdata-force crash profile, add and force an incomplete UUID-prefixed vanilla temp "
+            "beside the canonical .dat before restart to verify recovery ignores uninstalled save data"
+        ),
+    )
+    parser.add_argument(
         "--online-auth-durable-player-inventory-callback-after-vanilla-playerdata-backup-crash-and-reload",
         action="store_true",
         help=(
@@ -3861,6 +3935,12 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    if args.inject_partial_vanilla_playerdata_temp_before_reload and not (
+        args.online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload
+    ):
+        raise SystemExit(
+            "partial vanilla playerdata temp injection requires the playerdata-force crash-and-reload profile"
+        )
     source_revision = (
         verified_source_revision(REPOSITORY)
         if args.online_auth_player_inventory_callback_and_reload
@@ -4255,6 +4335,13 @@ def main():
             world_id, level = installed_world_identity(output, "online-authenticated")
             same_world_reload_evidence = None
             same_world_reload_logs = {}
+            partial_vanilla_temp_injection = None
+            if args.inject_partial_vanilla_playerdata_temp_before_reload:
+                partial_vanilla_temp_injection = inject_incomplete_vanilla_playerdata_temporary(
+                    fixture,
+                    level,
+                    action_evidence,
+                )
             if (
                 online_durable_action_reload
                 or online_fabric_callback_and_reload
@@ -4485,6 +4572,13 @@ def main():
                 "Valence Online; this run does not exercise a direct Java ServerLoginNetworkHandler/Mojang "
                 "login handshake."
             )
+            if partial_vanilla_temp_injection is not None:
+                scope += (
+                    " After the real action process halted, the harness created and forced a three-byte, "
+                    "incomplete UUID-prefixed vanilla temporary beside the intact canonical playerdata .dat "
+                    "before launching recovery. This is a post-halt filesystem-state injection, not a claim "
+                    "that Minecraft itself was halted during its write call."
+                )
             report = {
                 "schema": 1,
                 **({"sourceRevision": source_revision} if source_revision is not None else {}),
@@ -4532,6 +4626,7 @@ def main():
                 "rustAuthenticatedPlayerSession": auth_evidence,
                 "rustAuthorizedWorldAction": action_evidence,
                 "vanillaPlayerDataBackupCrashBaseline": vanilla_playerdata_backup_baseline,
+                "recoveryInputFilesystemInjection": partial_vanilla_temp_injection,
                 "runtimeExitCode": status,
                 "sameWorldReload": same_world_reload_evidence,
                 "logs": {

@@ -109,6 +109,7 @@ final class M3PlayerDataFileReadback {
         if ((commitAfterState && isAfter) || (!commitAfterState && isBefore)) {
             if (source.equals(file)) {
                 forceFileAndDirectory(file, directory);
+                removeVanillaPlayerDataTemporaryFiles(directory, transition.playerUuid());
                 return;
             }
         }
@@ -134,25 +135,24 @@ final class M3PlayerDataFileReadback {
             throw new IOException("M3 playerdata recovery replacement did not read back its exact inventory state");
         }
         forceFileAndDirectory(file, directory);
-        if (!source.equals(file) && isVanillaPlayerDataTemporaryFile(directory, source, transition.playerUuid())) {
-            if (java.nio.file.Files.deleteIfExists(source)) {
-                forceDirectory(directory);
-            }
-        }
+        removeVanillaPlayerDataTemporaryFiles(directory, transition.playerUuid());
     }
 
     private static Path findVanillaPlayerDataRecoverySource(Path directory, UUID playerUuid, Path playerFile)
             throws IOException {
         List<Path> temporaryFiles = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
+        Path regularPlayerFile = requireRecoveryCandidateIfPresent(directory, playerFile);
+        if (regularPlayerFile != null) {
+            // Vanilla writes a UUID-prefixed temporary before moving the existing .dat. Until
+            // that rename, the canonical file is the only committed save and remains recoverable
+            // even if the incoming temporary is empty or truncated by a process halt.
+            return regularPlayerFile;
+        }
         if (temporaryFiles.size() > 1) {
             throw new IOException("M3 playerdata recovery found multiple vanilla temporary files for the player");
         }
         if (!temporaryFiles.isEmpty()) {
             return temporaryFiles.get(0);
-        }
-        Path regularPlayerFile = requireRecoveryCandidateIfPresent(directory, playerFile);
-        if (regularPlayerFile != null) {
-            return regularPlayerFile;
         }
         Path backupFile = directory.resolve(playerUuid + ".dat_old");
         Path regularBackupFile = requireRecoveryCandidateIfPresent(directory, backupFile);
@@ -183,6 +183,18 @@ final class M3PlayerDataFileReadback {
         return List.copyOf(candidates);
     }
 
+    private static void removeVanillaPlayerDataTemporaryFiles(Path directory, UUID playerUuid) throws IOException {
+        boolean removedAny = false;
+        for (Path temporary : findVanillaPlayerDataTemporaryFiles(directory, playerUuid)) {
+            if (java.nio.file.Files.deleteIfExists(temporary)) {
+                removedAny = true;
+            }
+        }
+        if (removedAny) {
+            forceDirectory(directory);
+        }
+    }
+
     static boolean hasSingleVanillaDiamondTemporaryFile(Path playerDataDirectory, UUID playerUuid)
             throws IOException {
         Path directory = requirePlayerDataDirectory(playerDataDirectory);
@@ -194,13 +206,6 @@ final class M3PlayerDataFileReadback {
                 readBoundedFile(candidates.get(0)), MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         requirePlayerUuid(playerData, playerUuid);
         return inventoryMatches(playerData, true, null);
-    }
-
-    private static boolean isVanillaPlayerDataTemporaryFile(Path directory, Path candidate, UUID playerUuid) {
-        String prefix = playerUuid + "-";
-        return candidate.getParent().equals(directory)
-                && candidate.getFileName().toString().matches(
-                        java.util.regex.Pattern.quote(prefix) + "[A-Za-z0-9_-]{3,}\\.dat");
     }
 
     private static Path requireRecoveryCandidateIfPresent(Path directory, Path candidate) throws IOException {
