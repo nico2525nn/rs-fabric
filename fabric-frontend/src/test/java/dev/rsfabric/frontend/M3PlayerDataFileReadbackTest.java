@@ -105,6 +105,24 @@ final class M3PlayerDataFileReadbackTest {
                 () -> M3PlayerDataFileReadback.readBoundedCompressed(compressed.toByteArray(), 128, 8_192));
     }
 
+    @Test
+    void rejectsTrailingBytesAfterTheNbtRootCompound() throws Exception {
+        ByteArrayOutputStream expanded = new ByteArrayOutputStream();
+        try (DataOutputStream output = new DataOutputStream(expanded)) {
+            NbtIo.write(new NbtCompound(), output);
+            output.writeByte(0x7f);
+        }
+
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream output = new GZIPOutputStream(compressed)) {
+            expanded.writeTo(output);
+        }
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.readBoundedCompressed(compressed.toByteArray(), 1_024, 1_024));
+    }
+
     private static NbtList inventory(NbtCompound... items) {
         NbtList inventory = new NbtList();
         for (NbtCompound item : items) {
