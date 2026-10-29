@@ -48,7 +48,8 @@ INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
 INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
-ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 1.25
+ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
+ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS = 1.25
 ONLINE_INVENTORY_CALLBACK_SCOPE = (
     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
     "then used the real Minecraft window to break the fixture Glass block. The separately "
@@ -473,7 +474,9 @@ def verify_online_authenticated_player_action(
             "button": "left",
             "target": "window-center",
             "holdSeconds": (
-                ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
+                ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS
+                if playerdata_force_crash
+                else ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                 if durable_inventory_callback
                 else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                 if inventory_callback
@@ -3752,7 +3755,9 @@ def main():
                     ),
                     durable_player_action=durable_online_action_profile,
                     player_action_hold_seconds=(
-                        ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
+                        ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS
+                        if online_durable_inventory_callback_after_playerdata_force_crash
+                        else ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                         if online_durable_inventory_callback
                         else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                         if online_inventory_callback_and_reload

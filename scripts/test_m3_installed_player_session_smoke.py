@@ -652,7 +652,7 @@ def durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
                     "performed": True,
                     "button": "left",
                     "target": "window-center",
-                    "holdSeconds": smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS,
+                    "holdSeconds": smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS,
                 },
             }
         )
@@ -1333,6 +1333,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["fileForce"])
         self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["directoryForce"])
         self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+        self.assertEqual(
+            smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS,
+            client_report["playerAction"]["holdSeconds"],
+        )
 
         without_rust_receipt = output.replace("rust_receipt_accepted=true", "rust_receipt_accepted=false")
         with self.assertRaisesRegex(RuntimeError, "inventory receipt"):
@@ -1371,6 +1375,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["forcedPlayerDataReadback"])
         self.assertFalse(action["regionFileForce"])
         self.assertEqual("playerdata-force-before-region-force", action["expectedFaultBoundary"])
+        self.assertEqual(
+            smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS,
+            client_report["playerAction"]["holdSeconds"],
+        )
 
         prematurely_released = output + "\n" + smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED + (
             "tick_sequence=374 operation_sequence=1 generation=1 "
@@ -1380,6 +1388,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.verify_online_authenticated_player_action(
                 prematurely_released,
                 client_report,
+                auth,
+                durable=True,
+                inventory_callback=True,
+                durable_inventory_callback=True,
+                playerdata_force_crash=True,
+            )
+
+        short_crash_action = dict(client_report)
+        short_crash_action["playerAction"] = {
+            **client_report["playerAction"],
+            "holdSeconds": smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS,
+        }
+        with self.assertRaisesRegex(RuntimeError, "Prism identity, Rust snapshot/receipt"):
+            smoke.verify_online_authenticated_player_action(
+                output,
+                short_crash_action,
                 auth,
                 durable=True,
                 inventory_callback=True,
