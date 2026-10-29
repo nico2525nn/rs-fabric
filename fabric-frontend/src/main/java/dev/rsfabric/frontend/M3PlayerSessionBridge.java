@@ -840,7 +840,7 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
-    /** Verifies the exact vanilla playerdata file after the admitted callback's ordinary save. */
+    /** Verifies the exact vanilla playerdata file after the admitted callback's vanilla save. */
     public static void afterPlayerDataSave(MinecraftServer server, ServerPlayerEntity player) {
         PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
         if (expected == null
@@ -884,6 +884,57 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             throw new IllegalStateException("M3 callback playerdata file did not match the admitted inventory", error);
         }
+    }
+
+    /**
+     * Runs the vanilla single-player save only after the matching Rust world snapshot has been
+     * accepted and the acknowledged-tick persistence fence has been released. The RETURN mixin
+     * verifies the resulting on-disk NBT before this method allows the action tick to continue.
+     */
+    public static void savePendingInventoryCallbackPlayerDataAfterAcknowledgedTick(MinecraftServer server) {
+        PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
+        if (expected == null) {
+            return;
+        }
+        if (server == null
+                || !server.isOnThread()
+                || expected.server() != server
+                || boundServer != server
+                || boundGeneration != expected.transaction().sessionGeneration()
+                || actionReceiptPendingServer == server) {
+            throw failPendingInventoryCallbackPlayerDataSave(
+                    server, expected, "M3 callback playerdata save lost its acknowledged session identity");
+        }
+        ServerPlayerEntity player = server.getPlayerManager().getPlayer(expected.transaction().playerUuid());
+        if (player == null || player != boundPlayer) {
+            throw failPendingInventoryCallbackPlayerDataSave(
+                    server, expected, "M3 callback playerdata save lost its exact authenticated player");
+        }
+        ((M3PlayerManagerSaveInvoker) server.getPlayerManager()).rsfabric$invokeSavePlayerData(player);
+        if (pendingInventoryCallbackPlayerDataReadback == expected) {
+            throw failPendingInventoryCallbackPlayerDataSave(
+                    server, expected, "vanilla playerdata save returned without its exact NBT readback");
+        }
+    }
+
+    private static IllegalStateException failPendingInventoryCallbackPlayerDataSave(
+            MinecraftServer server,
+            PendingInventoryCallbackPlayerDataReadback expected,
+            String reason) {
+        if (pendingInventoryCallbackPlayerDataReadback == expected) {
+            pendingInventoryCallbackPlayerDataReadback = null;
+        }
+        if (server != null) {
+            M3WorldTimeSaveFence.reject(server, "player-inventory-callback-playerdata-save-failed");
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid=%s error=%s%n",
+                expected.transaction().playerUuid(),
+                reason.replace(' ', '_'));
+        if (server != null) {
+            server.stop(false);
+        }
+        return new IllegalStateException(reason);
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
