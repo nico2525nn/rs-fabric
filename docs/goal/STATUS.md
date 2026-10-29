@@ -1,4 +1,4 @@
-## Ledger snapshot — 2026-10-29T10:47:49Z
+## Ledger snapshot — 2026-10-29T10:48:46Z
 
 The long-term M0–M12 Goal remains active; the current phase is M3 and its Exit criteria remain open. PR #252 is merged as `de891aa5772e211236d0fdceba655951e3917e45`. Private PR #253 is merged as squash commit `5c764465352619bc35afe148d596d9010f1522f4` at `2026-10-29T10:39:57Z`. Its reviewed PR head was `3b21c6f09396abce43d4c66d2eaf47bcdaa0911f`, tree `bbfe79062534f00915a7ac647147b70a6c46376b`, based on `de891aa5772e211236d0fdceba655951e3917e45`. The merge has that exact same tree and one parent equal to the base. Two independent strict reviewers scored the exact head 7/10 each and reported zero actionable findings. GitHub checks and Actions runs were zero on the merged commit.
 
@@ -8,7 +8,7 @@ Licensed Minecraft run `27fa9a67362940a396d36d9e22499576` exercised the actual c
 
 The merged PR's feature worktree, local branch, and remote branch were removed after exact-tree verification. A new dedicated docs worktree `/home/nico/dev/rs-fabric-m3-pr253-merge-record` on branch `goal/m3-pr253-merge-record` is based on merge commit `5c764465`. All 14 registered worktrees are under `/home/nico/dev`; the task Cargo target and frontend build are absent. The retained task evidence cache is 449,481,706 bytes and `/home/nico/dev` has 2,919,854,080 bytes available. Root `main` remains `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; user-owned `PLAN2.md`, `plan.md`, and unrelated dirty Phase8/POC worktrees are preserved. No external disk or large `/tmp` output was used.
 
-`PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. This status update is being prepared as a separate private docs PR; no direct main edits were made. Keep the Goal active.
+`PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. These ledger changes are proposed in private Draft PR #254 on branch `goal/m3-pr253-merge-record`, based on merge `5c764465`; its PR body identifies the exact review head/tree/base. No direct main edits were made. Keep the Goal active.
 
 **Next work**
 
