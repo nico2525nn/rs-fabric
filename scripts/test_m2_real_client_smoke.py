@@ -28,6 +28,7 @@ class RealClientIsolationTest(unittest.TestCase):
             "org.prismlauncher.PrismLauncher",
             Path("/jdk17"),
             Path("/prism"),
+            Path("/run/user/1000/rs-fabric-prism-test"),
             Path("/persistent/tmp"),
             "test-instance",
             "127.0.0.1",
@@ -50,10 +51,11 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--env=ALSOFT_DRIVERS=null",
                 "--filesystem=/jdk17",
                 "--filesystem=/prism",
+                "--filesystem=/run/user/1000/rs-fabric-prism-test",
                 "--filesystem=/persistent/tmp",
                 "org.prismlauncher.PrismLauncher",
                 "--dir",
-                "/prism",
+                "/run/user/1000/rs-fabric-prism-test",
                 "--launch",
                 "test-instance",
                 "--server",
@@ -64,6 +66,72 @@ class RealClientIsolationTest(unittest.TestCase):
             command,
         )
         self.assertNotIn("--show-window", command)
+
+    def test_prism_run_root_is_private_and_only_reuses_selected_instance_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime_dir = Path(directory) / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            prism_root = Path(directory) / "PrismLauncher"
+            prism_instance = prism_root / "instances" / "rs-fabric-m1-client"
+            prism_instance.mkdir(parents=True)
+            (prism_instance / "instance.cfg").write_text("pinned fixture\n", encoding="utf-8")
+            (prism_root / "accounts.json").write_text(
+                '{"credential":"never-log-this"}\n', encoding="utf-8"
+            )
+            (prism_root / "prismlauncher.cfg").write_text(
+                "[General]\n"
+                "ApplicationTheme=system\n"
+                "IconTheme=pe_colored\n"
+                "Language=ja\n"
+                "UseSystemLocale=true\n"
+                "MSAClientIDOverride=never-copy-this\n"
+                "[UI]\nPageGeometry=private\n",
+                encoding="utf-8",
+            )
+            (prism_root / "assets").mkdir()
+            (prism_root / "instances" / "unrelated-user-instance").mkdir()
+
+            with mock.patch.dict(client.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}):
+                isolated_root = client.create_isolated_prism_data_root(
+                    prism_root, prism_instance, "unit-test"
+                )
+                try:
+                    self.assertEqual(runtime_dir / "rs-fabric-prism-unit-test", isolated_root)
+                    self.assertEqual(
+                        '{"credential":"never-log-this"}\n',
+                        (isolated_root / "accounts.json").read_text(encoding="utf-8"),
+                    )
+                    self.assertEqual(0o600, (isolated_root / "accounts.json").stat().st_mode & 0o777)
+                    self.assertEqual(
+                        "[General]\n"
+                        "ApplicationTheme=system\n"
+                        "IconTheme=pe_colored\n"
+                        "Language=ja\n"
+                        "UseSystemLocale=true\n"
+                        "IgnoreJavaWizard=true\n",
+                        (isolated_root / "prismlauncher.cfg").read_text(encoding="utf-8"),
+                    )
+                    self.assertNotIn(
+                        "never-copy-this",
+                        (isolated_root / "prismlauncher.cfg").read_text(encoding="utf-8"),
+                    )
+                    self.assertEqual(
+                        0o600,
+                        (isolated_root / "prismlauncher.cfg").stat().st_mode & 0o777,
+                    )
+                    self.assertTrue((isolated_root / "assets").is_symlink())
+                    self.assertEqual(
+                        prism_instance.resolve(),
+                        (isolated_root / "instances" / prism_instance.name).resolve(),
+                    )
+                    self.assertFalse(
+                        (isolated_root / "instances" / "unrelated-user-instance").exists()
+                    )
+                finally:
+                    client.remove_isolated_prism_data_root(isolated_root)
+
+            self.assertTrue((prism_instance / "instance.cfg").is_file())
+            self.assertTrue((prism_root / "accounts.json").is_file())
 
     def test_displayfd_parser_accepts_one_bounded_numeric_line(self):
         self.assertEqual(99, client.parse_display_number(b"99\n"))
@@ -160,6 +228,27 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual(3, run.call_count)
         self.assertEqual(
             ["/usr/bin/pactl", "unload-module", "42"], run.call_args.args[0]
+        )
+
+    def test_silent_audio_sink_timeout_reclaims_module_created_before_timeout(self):
+        module_list = mock.Mock(
+            stdout="43\tmodule-null-sink\tsink_name=rsfabric_silent_timeout "
+            "sink_properties=device.description=rsfabric_silent_timeout\n"
+        )
+        with (
+            mock.patch.object(client.shutil, "which", return_value="/usr/bin/pactl"),
+            mock.patch.object(
+                client.subprocess,
+                "run",
+                side_effect=(subprocess.TimeoutExpired(["pactl", "load-module"], 10), module_list, mock.Mock()),
+            ) as run,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "failed while creating silent sink"):
+                client.start_silent_audio_sink("rsfabric_silent_timeout")
+
+        self.assertEqual(3, run.call_count)
+        self.assertEqual(
+            ["/usr/bin/pactl", "unload-module", "43"], run.call_args.args[0]
         )
 
     def test_old_client_connection_log_does_not_count_as_current_attempt(self):

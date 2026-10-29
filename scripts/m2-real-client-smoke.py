@@ -200,55 +200,188 @@ def stop_launcher_process_group(process, *, timeout=10):
     process.wait(timeout=timeout)
 
 
-def start_silent_audio_sink(sink_name):
-    pactl = shutil.which("pactl")
-    if pactl is None:
-        raise RuntimeError("pactl is required to route Prism audio to a private silent sink")
-    result = subprocess.run(
-        [
-            pactl,
-            "load-module",
-            "module-null-sink",
-            f"sink_name={sink_name}",
-            f"sink_properties=device.description={sink_name}",
-        ],
+def create_isolated_prism_data_root(prism_root, prism_instance, run_id):
+    """Give this run a distinct Prism single-instance identity without copying its cache."""
+    runtime_dir_value = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime_dir_value:
+        raise RuntimeError("XDG_RUNTIME_DIR is required for private Prism launch state")
+    runtime_dir = Path(runtime_dir_value).resolve(strict=True)
+    runtime_stat = runtime_dir.stat()
+    if (
+        not runtime_dir.is_dir()
+        or runtime_stat.st_uid != os.getuid()
+        or runtime_stat.st_mode & 0o077
+    ):
+        raise RuntimeError("XDG_RUNTIME_DIR must be a private directory owned by the current user")
+
+    data_root = runtime_dir / f"rs-fabric-prism-{run_id}"
+    data_root.mkdir(mode=0o700)
+    try:
+        if data_root.stat().st_mode & 0o077:
+            raise RuntimeError("private Prism runtime directory permissions are too broad")
+        (data_root / "instances").mkdir(mode=0o700)
+        (data_root / "instances" / prism_instance.name).symlink_to(
+            prism_instance, target_is_directory=True
+        )
+
+        # Prism's LocalPeer uses the resolved data root as its single-instance key.
+        # Copy only the small account list into the private runtime directory so an
+        # already-open desktop launcher cannot receive --launch through its IPC.
+        accounts_path = prism_root / "accounts.json"
+        accounts_copy = data_root / "accounts.json"
+        descriptor = os.open(accounts_copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as destination:
+                descriptor = -1
+                with accounts_path.open("rb") as source:
+                    shutil.copyfileobj(source, destination)
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+
+        # A fresh root otherwise opens Prism's first-run setup wizard. Copy only
+        # non-secret UI preferences needed to mark language and themes configured.
+        source_settings = prism_root / "prismlauncher.cfg"
+        if not source_settings.is_file():
+            raise RuntimeError("Prism root has no launcher settings for the private run")
+        allowed_settings = {"ApplicationTheme", "IconTheme", "Language", "UseSystemLocale"}
+        selected_settings = {}
+        current_section = None
+        for line in source_settings.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                current_section = stripped
+                continue
+            if current_section != "[General]":
+                continue
+            key, separator, value = stripped.partition("=")
+            if separator and key in allowed_settings:
+                selected_settings[key] = value
+        if not {"ApplicationTheme", "IconTheme", "Language"}.issubset(selected_settings):
+            raise RuntimeError("Prism settings do not define the language and themes for private startup")
+        settings_copy = data_root / "prismlauncher.cfg"
+        descriptor = os.open(settings_copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as settings:
+                descriptor = -1
+                settings.write("[General]\n")
+                for key in sorted(selected_settings):
+                    settings.write(f"{key}={selected_settings[key]}\n")
+                settings.write("IgnoreJavaWizard=true\n")
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+
+        # Reuse large read-mostly installation data without duplicating it. Keep
+        # logs and launcher settings private to this run.
+        for name in (
+            "assets",
+            "cache",
+            "catpacks",
+            "icons",
+            "iconthemes",
+            "java",
+            "libraries",
+            "meta",
+            "metacache",
+            "skins",
+            "themes",
+            "translations",
+        ):
+            source = prism_root / name
+            if source.exists():
+                (data_root / name).symlink_to(source, target_is_directory=source.is_dir())
+    except BaseException:
+        shutil.rmtree(data_root)
+        raise
+    return data_root
+
+
+def remove_isolated_prism_data_root(data_root):
+    if data_root is None:
+        return
+    if data_root.is_symlink() or not data_root.is_dir():
+        raise RuntimeError(f"refusing to remove an unexpected Prism data root: {data_root}")
+    runtime_dir = Path(os.environ["XDG_RUNTIME_DIR"]).resolve(strict=True)
+    if data_root.parent.resolve(strict=True) != runtime_dir:
+        raise RuntimeError(f"refusing to remove a Prism data root outside XDG_RUNTIME_DIR: {data_root}")
+    shutil.rmtree(data_root)
+
+
+def _matching_silent_sink_module_ids(pactl, sink_name):
+    modules = subprocess.run(
+        [pactl, "list", "short", "modules"],
         check=True,
         capture_output=True,
         text=True,
         timeout=10,
     )
-    module_id = result.stdout.strip()
-    if not module_id.isdecimal():
-        modules = subprocess.run(
-            [pactl, "list", "short", "modules"],
+    matching_ids = []
+    for line in modules.stdout.splitlines():
+        fields = line.split("\t", 2)
+        if (
+            len(fields) == 3
+            and fields[0].isdecimal()
+            and fields[1] == "module-null-sink"
+            and f"sink_name={sink_name}" in fields[2].split()
+        ):
+            matching_ids.append(fields[0])
+    return matching_ids
+
+
+def _unload_silent_sink_modules(pactl, module_ids):
+    cleanup_errors = []
+    for module_id in module_ids:
+        try:
+            subprocess.run(
+                [pactl, "unload-module", module_id],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=10,
+            )
+        except Exception as error:
+            cleanup_errors.append(f"{module_id}: {type(error).__name__}: {error}")
+    return cleanup_errors
+
+
+def _cleanup_silent_sink_by_name(pactl, sink_name):
+    try:
+        matching_ids = _matching_silent_sink_module_ids(pactl, sink_name)
+    except Exception as error:
+        return [], [f"module lookup: {type(error).__name__}: {error}"]
+    return matching_ids, _unload_silent_sink_modules(pactl, matching_ids)
+
+
+def start_silent_audio_sink(sink_name):
+    pactl = shutil.which("pactl")
+    if pactl is None:
+        raise RuntimeError("pactl is required to route Prism audio to a private silent sink")
+    try:
+        result = subprocess.run(
+            [
+                pactl,
+                "load-module",
+                "module-null-sink",
+                f"sink_name={sink_name}",
+                f"sink_properties=device.description={sink_name}",
+            ],
             check=True,
             capture_output=True,
             text=True,
             timeout=10,
         )
-        matching_ids = []
-        for line in modules.stdout.splitlines():
-            fields = line.split("\t", 2)
-            if (
-                len(fields) == 3
-                and fields[0].isdecimal()
-                and fields[1] == "module-null-sink"
-                and f"sink_name={sink_name}" in fields[2].split()
-            ):
-                matching_ids.append(fields[0])
-        cleanup_errors = []
-        for matching_id in matching_ids:
-            try:
-                subprocess.run(
-                    [pactl, "unload-module", matching_id],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=10,
-                )
-            except Exception as error:
-                cleanup_errors.append(f"{matching_id}: {type(error).__name__}: {error}")
+    except Exception as error:
+        matching_ids, cleanup_errors = _cleanup_silent_sink_by_name(pactl, sink_name)
+        details = f"; cleanup errors: {', '.join(cleanup_errors)}" if cleanup_errors else ""
+        raise RuntimeError(
+            f"pactl failed while creating silent sink {sink_name!r} "
+            f"({type(error).__name__}); matching modules unloaded: {matching_ids!r}{details}"
+        ) from error
+    module_id = result.stdout.strip()
+    if not module_id.isdecimal():
+        matching_ids, cleanup_errors = _cleanup_silent_sink_by_name(pactl, sink_name)
         details = (
             f"; cleanup errors: {', '.join(cleanup_errors)}" if cleanup_errors else ""
         )
@@ -294,6 +427,7 @@ def prism_launch_command(
     prism_app_id,
     jdk17_home,
     prism_root,
+    prism_data_root,
     temp_directory,
     prism_instance,
     host,
@@ -316,10 +450,11 @@ def prism_launch_command(
         "--env=ALSOFT_DRIVERS=null",
         f"--filesystem={jdk17_home}",
         f"--filesystem={prism_root}",
+        f"--filesystem={prism_data_root}",
         f"--filesystem={temp_directory}",
         prism_app_id,
         "--dir",
-        str(prism_root),
+        str(prism_data_root),
         "--launch",
         prism_instance,
         "--server",
@@ -597,6 +732,7 @@ def main(runtime_process=None):
     xvfb = None
     display = None
     silent_sink = None
+    prism_data_root = None
     silent_sink_unloaded = False
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
@@ -612,6 +748,9 @@ def main(runtime_process=None):
             xvfb_log_path,
             manifest_path=process_group_manifest,
         )
+        prism_data_root = create_isolated_prism_data_root(
+            prism_root, prism_instance, run_id
+        )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
         launcher_environment = private_display_environment(
@@ -622,6 +761,7 @@ def main(runtime_process=None):
             args.prism_app_id,
             jdk17_home,
             prism_root,
+            prism_data_root,
             temp_directory,
             args.prism_instance,
             args.host,
@@ -712,6 +852,12 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"silent audio sink cleanup failed: {type(error).__name__}: {error}"
+        if prism_data_root is not None:
+            try:
+                remove_isolated_prism_data_root(prism_data_root)
+            except Exception as error:
+                if failure is None:
+                    failure = f"isolated Prism data cleanup failed: {type(error).__name__}: {error}"
         try:
             if original_display is None:
                 os.environ.pop("DISPLAY", None)
@@ -745,6 +891,13 @@ def main(runtime_process=None):
         "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
         "clientLogPath": str(log_path),
         "privateDisplay": display,
+        "prismSingleInstanceIsolation": {
+            "privateDataRoot": prism_data_root is not None,
+            "isolatedFromConfiguredLauncherDataRoot": True,
+            "credentialCopyInXdgRuntimeDir": prism_data_root is not None,
+            "dataRootRemovedAfterLaunch": prism_data_root is not None
+            and not prism_data_root.exists(),
+        },
         "displayIsolation": {
             "xServer": "Xvfb",
             "flatpakWaylandSocketDenied": True,
