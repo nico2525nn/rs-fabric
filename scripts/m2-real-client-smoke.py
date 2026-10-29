@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import select
 import secrets
 import signal
@@ -30,6 +31,7 @@ CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 MAX_CLIENT_TIMEOUT_SECONDS = 240.0
+X11_SOCKET_DIRECTORY = Path("/tmp/.X11-unix")
 FOCUS_ACTIVATION_ENVIRONMENT = (
     "XDG_ACTIVATION_TOKEN",
     "DESKTOP_STARTUP_ID",
@@ -86,6 +88,69 @@ def parse_display_number(output):
     if not 0 <= display_number <= 65535:
         raise ValueError(f"Xvfb returned an out-of-range display number: {display_number}")
     return display_number
+
+
+def _unix_address_path(address):
+    if not address:
+        return None
+    for transport in address.split(";"):
+        if not transport.startswith("unix:"):
+            continue
+        parameters = {}
+        for field in transport[5:].split(","):
+            name, separator, value = field.partition("=")
+            if separator:
+                parameters[name] = value
+        if parameters.get("path"):
+            return Path(parameters["path"])
+    return None
+
+
+def _wayland_socket_path(host_environment):
+    display = host_environment.get("WAYLAND_DISPLAY")
+    if not display:
+        return None
+    path = Path(display)
+    if not path.is_absolute():
+        runtime_directory = host_environment.get("XDG_RUNTIME_DIR")
+        if not runtime_directory:
+            return None
+        path = Path(runtime_directory) / path
+    return path
+
+
+def host_desktop_paths_to_deny(host_environment, private_display):
+    """Mask host activation endpoints that a runtime-dir bind would expose."""
+    runtime_directory_value = host_environment.get("XDG_RUNTIME_DIR")
+    runtime_directory = Path(runtime_directory_value) if runtime_directory_value else None
+    denied = set()
+    for name in ("DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS"):
+        path = _unix_address_path(host_environment.get(name))
+        if path is not None:
+            denied.add(path)
+    if runtime_directory is not None:
+        for suffix in ("bus", "at-spi/bus"):
+            candidate = runtime_directory / suffix
+            if candidate.exists():
+                denied.add(candidate)
+        wayland_path = _wayland_socket_path(host_environment)
+        if wayland_path is not None and wayland_path.exists():
+            denied.add(wayland_path)
+    host_xauthority = host_environment.get("XAUTHORITY")
+    if host_xauthority and Path(host_xauthority).exists():
+        denied.add(Path(host_xauthority))
+
+    display_match = re.fullmatch(r":([0-9]+)(?:\.[0-9]+)?", private_display)
+    if display_match is None:
+        raise ValueError(f"private Xvfb returned an unsupported DISPLAY value: {private_display!r}")
+    private_socket_name = f"X{display_match.group(1)}"
+    if X11_SOCKET_DIRECTORY.is_dir():
+        denied.update(
+            socket_path
+            for socket_path in X11_SOCKET_DIRECTORY.glob("X*")
+            if socket_path.name != private_socket_name and socket_path.is_socket()
+        )
+    return sorted(denied, key=lambda path: str(path))
 
 
 def write_private_xauthority(path):
@@ -504,6 +569,7 @@ def prism_launch_command(
     *,
     pulse_sink,
     xauthority_path,
+    host_desktop_paths,
 ):
     """Launch Prism without host activation and route Minecraft to private Xvfb."""
     return [
@@ -530,19 +596,29 @@ def prism_launch_command(
         f"--filesystem={prism_data_root}",
         f"--filesystem={temp_directory}",
         f"--filesystem={xauthority_path}:ro",
+        *(f"--nofilesystem={path}" for path in host_desktop_paths),
         # Flatpak regenerates DISPLAY for --socket=x11 after processing --env.
         # Set the private Xvfb display from inside the sandbox, after that
         # initialization, before exec replaces the shell with Prism.
         "--command=sh",
         prism_app_id,
         "-c",
-        'private_display=$1; private_xauthority=$2; shift 2; '
+        'private_display=$1; private_xauthority=$2; private_socket=$3; shift 3; '
+        'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do '
+        'if [ -e "$1" ] || [ -S "$1" ]; then '
+        'echo "host desktop endpoint remained visible in Prism sandbox" >&2; exit 125; '
+        'fi; shift; done; '
+        '[ "$#" -gt 0 ] || exit 126; shift; '
+        '[ -S "$private_socket" ] || { echo "private Xvfb socket is unavailable in Prism sandbox" >&2; exit 126; }; '
         'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
         'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
         'exec "$@"',
         "rs-fabric-private-display",
         display,
         str(xauthority_path),
+        str(X11_SOCKET_DIRECTORY / f"X{display[1:].split('.', 1)[0]}"),
+        *(str(path) for path in host_desktop_paths),
+        "--",
         "prismlauncher",
         "--dir",
         str(prism_data_root),
@@ -828,6 +904,8 @@ def main(runtime_process=None):
     silent_sink_unloaded = False
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
+    original_environment = dict(os.environ)
+    host_desktop_paths = []
     window_title = None
     player_action = None
     runtime_exit_code = None
@@ -856,6 +934,7 @@ def main(runtime_process=None):
             xauthority_path=private_xauthority,
             manifest_path=process_group_manifest,
         )
+        host_desktop_paths = host_desktop_paths_to_deny(original_environment, display)
         os.environ["DISPLAY"] = display
         os.environ["XAUTHORITY"] = str(private_xauthority)
         launcher_environment = private_display_environment(
@@ -879,6 +958,7 @@ def main(runtime_process=None):
             player_name,
             pulse_sink=silent_sink["sinkName"],
             xauthority_path=private_xauthority,
+            host_desktop_paths=host_desktop_paths,
         )
         if process_group_manifest is None:
             launcher = subprocess.Popen(
@@ -1021,6 +1101,20 @@ def main(runtime_process=None):
             and not (prism_data_root / "private.xauthority").exists(),
             "flatpakWaylandSocketDenied": True,
             "flatpakX11SocketBoundToPrivateDisplay": True,
+            "hostDesktopFilesystemEndpointsMasked": True,
+            "hostX11SocketCountMasked": sum(
+                path.parent == X11_SOCKET_DIRECTORY for path in host_desktop_paths
+            ),
+            "hostXauthorityMasked": bool(
+                original_xauthority and Path(original_xauthority) in host_desktop_paths
+            ),
+            "hostSessionBusMasked": bool(
+                _unix_address_path(original_environment.get("DBUS_SESSION_BUS_ADDRESS"))
+                in host_desktop_paths
+            ),
+            "hostWaylandSocketMasked": bool(
+                _wayland_socket_path(original_environment) in host_desktop_paths
+            ),
             "waylandEnvironmentVariablesUnset": [
                 "WAYLAND_DISPLAY",
                 "WAYLAND_SOCKET",
