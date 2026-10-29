@@ -204,8 +204,106 @@ def private_display_environment(source, display, temp_directory):
     environment = dict(source)
     environment["DISPLAY"] = display
     environment["TMPDIR"] = str(temp_directory)
+    environment["XDG_SESSION_TYPE"] = "x11"
+    environment["QT_QPA_PLATFORM"] = "xcb"
+    environment["GDK_BACKEND"] = "x11"
+    environment["SDL_VIDEODRIVER"] = "x11"
+    environment["SDL_AUDIODRIVER"] = "dummy"
+    environment["ALSOFT_DRIVERS"] = "null"
     environment.pop("XAUTHORITY", None)
+    environment.pop("WAYLAND_DISPLAY", None)
+    environment.pop("WAYLAND_SOCKET", None)
+    # Portals, notifications, and activation messages use the user's session bus.
+    # The smoke client needs no desktop services, so keep it outside that session.
+    environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    environment.pop("DESKTOP_STARTUP_ID", None)
+    environment.pop("XDG_ACTIVATION_TOKEN", None)
     return environment
+
+
+def private_display_flatpak_arguments():
+    return (
+        "--nosocket=wayland",
+        "--nosocket=pulseaudio",
+        "--no-session-bus",
+        "--no-documents-portal",
+        "--no-a11y-bus",
+        "--unset-env=WAYLAND_DISPLAY",
+        "--unset-env=WAYLAND_SOCKET",
+        "--unset-env=DESKTOP_STARTUP_ID",
+        "--unset-env=XDG_ACTIVATION_TOKEN",
+        "--env=XDG_SESSION_TYPE=x11",
+        "--env=QT_QPA_PLATFORM=xcb",
+        "--env=GDK_BACKEND=x11",
+        "--env=SDL_VIDEODRIVER=x11",
+        "--env=SDL_AUDIODRIVER=dummy",
+        "--env=ALSOFT_DRIVERS=null",
+    )
+
+
+PRISM_DATA_LINKS = (
+    "accounts.json",
+    "instances",
+    "assets",
+    "cache",
+    "catpacks",
+    "icons",
+    "iconthemes",
+    "libraries",
+    "meta",
+    "metacache",
+    "translations",
+)
+
+
+def prepare_prism_ipc_isolated_data_root(source_root, isolated_root):
+    # Prism forwards --launch to an existing process that shares its data root.
+    # Keep only runtime data shared so a user's visible launcher cannot receive it.
+    source_root = Path(source_root).resolve(strict=True)
+    isolated_root = Path(isolated_root).absolute()
+    if isolated_root.exists() or isolated_root.is_symlink():
+        raise FileExistsError(f"refusing to reuse Prism IPC isolation root: {isolated_root}")
+    if not (source_root / "accounts.json").is_file() or not (source_root / "instances").is_dir():
+        raise RuntimeError("Prism IPC isolation requires accounts.json and instances")
+
+    isolated_root.mkdir(parents=True)
+    try:
+        for name in PRISM_DATA_LINKS:
+            source = source_root / name
+            if source.exists():
+                (isolated_root / name).symlink_to(source, target_is_directory=source.is_dir())
+        settings = source_root / "prismlauncher.cfg"
+        if settings.is_file():
+            shutil.copy2(settings, isolated_root / settings.name)
+    except BaseException:
+        shutil.rmtree(isolated_root)
+        raise
+    return isolated_root
+
+
+def prism_launch_command(
+    flatpak, prism_app_id, filesystem_paths, prism_root, prism_instance, host, port, player_name
+):
+    command = [
+        flatpak,
+        "run",
+        *(f"--filesystem={path}" for path in filesystem_paths),
+    ]
+    command.extend(private_display_flatpak_arguments())
+    command.extend(
+        [
+            prism_app_id,
+            "--dir",
+            str(prism_root),
+            "--launch",
+            prism_instance,
+            "--server",
+            f"{host}:{port}",
+            "--profile",
+            player_name,
+        ]
+    )
+    return command
 
 
 def log_checkpoint(path):
@@ -470,28 +568,20 @@ def main(runtime_process=None):
     run_id = uuid.uuid4().hex[:12]
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
+    launcher_data_root = prepare_prism_ipc_isolated_data_root(
+        prism_root, report_path.parent / f"prism-data-{run_id}"
+    )
     log_path = prism_instance / "minecraft" / "logs" / "latest.log"
     connection_log_checkpoint = log_checkpoint(log_path)
-    command = [
+    command = prism_launch_command(
         args.flatpak,
-        "run",
-        f"--filesystem={jdk17_home}",
-        f"--filesystem={prism_root}",
-        f"--filesystem={temp_directory}",
-    ]
-    command.extend(
-        [
-            args.prism_app_id,
-            "--dir",
-            str(prism_root),
-            "--launch",
-            args.prism_instance,
-            "--server",
-            f"{args.host}:{args.port}",
-            "--profile",
-            player_name,
-            "--show-window",
-        ]
+        args.prism_app_id,
+        (jdk17_home, prism_root, launcher_data_root, temp_directory),
+        launcher_data_root,
+        args.prism_instance,
+        args.host,
+        args.port,
+        player_name,
     )
 
     launcher = None
@@ -600,6 +690,13 @@ def main(runtime_process=None):
         except Exception as error:
             if failure is None:
                 failure = f"environment restoration failed: {type(error).__name__}: {error}"
+        try:
+            shutil.rmtree(launcher_data_root)
+        except FileNotFoundError:
+            pass
+        except Exception as error:
+            if failure is None:
+                failure = f"isolated Prism data cleanup failed: {type(error).__name__}: {error}"
 
     report = {
         "schemaVersion": 1,

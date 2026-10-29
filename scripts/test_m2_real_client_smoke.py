@@ -35,15 +35,111 @@ class RealClientIsolationTest(unittest.TestCase):
         source = {
             "DISPLAY": ":0",
             "XAUTHORITY": "/home/user/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "WAYLAND_SOCKET": "42",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DESKTOP_STARTUP_ID": "desktop-startup-token",
+            "XDG_ACTIVATION_TOKEN": "activation-token",
+            "XDG_SESSION_TYPE": "wayland",
+            "QT_QPA_PLATFORM": "wayland",
+            "GDK_BACKEND": "wayland",
+            "SDL_VIDEODRIVER": "wayland",
             "PATH": "/bin",
         }
         environment = client.private_display_environment(source, ":99", Path("/persistent/tmp"))
 
         self.assertEqual(":0", source["DISPLAY"])
         self.assertEqual("/home/user/.Xauthority", source["XAUTHORITY"])
+        self.assertEqual("wayland-0", source["WAYLAND_DISPLAY"])
+        self.assertEqual("wayland", source["XDG_SESSION_TYPE"])
         self.assertEqual(":99", environment["DISPLAY"])
         self.assertEqual("/persistent/tmp", environment["TMPDIR"])
+        self.assertEqual("x11", environment["XDG_SESSION_TYPE"])
+        self.assertEqual("xcb", environment["QT_QPA_PLATFORM"])
+        self.assertEqual("x11", environment["GDK_BACKEND"])
+        self.assertEqual("x11", environment["SDL_VIDEODRIVER"])
+        self.assertEqual("dummy", environment["SDL_AUDIODRIVER"])
+        self.assertEqual("null", environment["ALSOFT_DRIVERS"])
         self.assertNotIn("XAUTHORITY", environment)
+        self.assertNotIn("WAYLAND_DISPLAY", environment)
+        self.assertNotIn("WAYLAND_SOCKET", environment)
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
+        self.assertNotIn("DESKTOP_STARTUP_ID", environment)
+        self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
+
+    def test_private_flatpak_display_forbids_wayland_and_forces_x11_backends(self):
+        self.assertEqual(
+            (
+                "--nosocket=wayland",
+                "--nosocket=pulseaudio",
+                "--no-session-bus",
+                "--no-documents-portal",
+                "--no-a11y-bus",
+                "--unset-env=WAYLAND_DISPLAY",
+                "--unset-env=WAYLAND_SOCKET",
+                "--unset-env=DESKTOP_STARTUP_ID",
+                "--unset-env=XDG_ACTIVATION_TOKEN",
+                "--env=XDG_SESSION_TYPE=x11",
+                "--env=QT_QPA_PLATFORM=xcb",
+                "--env=GDK_BACKEND=x11",
+                "--env=SDL_VIDEODRIVER=x11",
+                "--env=SDL_AUDIODRIVER=dummy",
+                "--env=ALSOFT_DRIVERS=null",
+            ),
+            client.private_display_flatpak_arguments(),
+        )
+
+    def test_prism_launch_does_not_request_showing_the_launcher_window(self):
+        command = client.prism_launch_command(
+            "flatpak",
+            "org.prismlauncher.PrismLauncher",
+            (
+                Path("/persistent/jdk17"),
+                Path("/persistent/prism"),
+                Path("/persistent/prism-data-isolated"),
+                Path("/persistent/tmp"),
+            ),
+            Path("/persistent/prism-data-isolated"),
+            "rs-fabric-m1-client",
+            "127.0.0.1",
+            25565,
+            "TestPlayer",
+        )
+
+        self.assertIn("--launch", command)
+        self.assertIn("rs-fabric-m1-client", command)
+        self.assertNotIn("--show-window", command)
+        self.assertEqual(
+            "/persistent/prism-data-isolated", command[command.index("--dir") + 1]
+        )
+
+    def test_prism_data_root_uses_shared_data_symlinks_without_sharing_launcher_ipc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "user-prism"
+            source.mkdir()
+            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (source / "instances").mkdir()
+            (source / "instances" / "marked-instance").mkdir()
+            (source / "assets").mkdir()
+            (source / "libraries").mkdir()
+            (source / "prismlauncher.cfg").write_text("user settings", encoding="utf-8")
+            (source / "logs").mkdir()
+            isolated = client.prepare_prism_ipc_isolated_data_root(
+                source, root / "private-prism-data"
+            )
+
+            self.assertEqual(source / "accounts.json", (isolated / "accounts.json").resolve())
+            self.assertEqual(source / "instances", (isolated / "instances").resolve())
+            self.assertEqual(source / "assets", (isolated / "assets").resolve())
+            self.assertEqual(source / "libraries", (isolated / "libraries").resolve())
+            self.assertEqual(
+                "user settings", (isolated / "prismlauncher.cfg").read_text(encoding="utf-8")
+            )
+            self.assertFalse((isolated / "prismlauncher.cfg").is_symlink())
+            self.assertFalse((isolated / "logs").exists())
+            with self.assertRaisesRegex(FileExistsError, "refusing to reuse"):
+                client.prepare_prism_ipc_isolated_data_root(source, isolated)
 
     def test_old_client_connection_log_does_not_count_as_current_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
