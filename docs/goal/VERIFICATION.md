@@ -2,12 +2,57 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-playerdata-bounded-nbt-readback-after-rust-receipt-pr-252-2026-10-29"></a>
+## M3 bounded playerdata NBT readback after Rust receipt — PR #252 — 2026-10-29
+
+### Source identity and review correction
+
+This evidence snapshot was captured on product source commit `a3a12564778c714cef62b0fa67598086a754da5a`, tree `7a1f54543b3a901637d5f7e0256d2e62f0cc8292`; at capture, this was also the PR branch head. The PR is private and Draft, based on `69197f9dc8b084611b852173631c9756d192ec71`. The current ledger commit adds evidence and advances the PR head again; re-fetch GitHub and review the exact post-ledger head before merge.
+
+Two independent strict reviews of the prior candidate `c3b5b7c10a117c77da8016cb476a9059a4e91844` / tree `b226c91de3787beb764389b216869e981937e7b7` scored **6/10 each** and found two shared P2 issues. First, the compressed file size cap did not bound NBT decompression because Minecraft 1.20.1's `NbtIo.readCompressed(InputStream)` uses the unlimited `NbtTagSizeTracker.EMPTY`. Second, the previous status had labeled source commit `ad56af4d7aac26a5becb80fa1fe805959548b522` as the PR's exact head after a later docs commit had advanced it. The product fix in `a3a12564` now applies finite limits; this ledger names the tested product source, prior review candidate, and evidence-capture branch head separately. Fresh independent review of the exact PR head after this ledger commit is pending.
+
+### Root fix and local verification
+
+`M3PlayerDataFileReadback` now caps the compressed input at **16 MiB**, the expanded NBT stream at **64 MiB**, and `NbtTagSizeTracker` accounting at **64 MiB**. It uses `NbtIo.read(DataInput, tracker)` rather than the unlimited compressed overload and rejects trailing expanded bytes. Two regression cases prove that a tiny compressed NBT with a 1,000,000,000-byte array declaration fails before allocation, and that a valid NBT payload fails when its expanded stream crosses the configured limit. The normal save/readback remains after the correlated Rust snapshot acceptance and save-fence release; Java remains the physical writer.
+
+All build caches and `TMPDIR` were kept under `/home/nico/dev`. GitHub Actions were not used.
+
+| Gate | Result and retained evidence |
+|---|---|
+| Python M3 verifier | `python3 -B scripts/test_m3_installed_player_session_smoke.py` — **54 passed** on source `a3a12564`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/python-smoke-tests-bounded-nbt.log`, SHA-256 `f938e3fe87e6872e8db549030ee32d41dfac499e4cbec0a6d8d193c4976d62d9`. |
+| Gradle/JUnit and live Gradle gates | `./gradlew test --rerun-tasks --console=plain` from `fabric-frontend/` — **411 tests across 58 XML reports**, zero failures/errors/skips; all 42 tasks executed successfully on source `a3a12564`. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-test-bounded-nbt-exact-a3a12564.log`, SHA-256 `e320aa0b0cf799513819611ea144a45a81232afb13815351de6478a772e9c542`. Per-report manifest [JSON](evidence/m3-pr252-bounded-playerdata-junit-2026-10-29.json), SHA-256 `63bd940c33166419607651db0e48685686e44c78aefd6ad470770450dd2f9cd2`; all XML reports are in [the ZIP archive](evidence/m3-pr252-bounded-playerdata-junit-2026-10-29.zip), SHA-256 `b68d674db18d3950da99c6b0a16376af76e01191cb6f248fd43647515b6580ca`. |
+| Frontend/runtime artifact bundle | `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar` passed. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-bounded-playerdata-artifacts.log`, SHA-256 `e3c4b17ab04a302a812ccc17a75fd1a54ab88d6c3b3b8368bbf12ceeffe5628f`. The exact frontend JAR is 393,783 bytes, SHA-256 `789ab5d76edbf84e7808c27b82c59a3b71d707c7f9f4b71ee2ec6f6f079f9214`; the Rust pre-bind pin matches it. |
+| Rust M3 pin tests | `cargo test --locked --features jvm-callback -p rs-fabric-runtime m3_ -- --test-threads=1` with `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`, `CARGO_INCREMENTAL=0`, `CARGO_BUILD_JOBS=2` — **144 library tests, 33 runtime binary tests, and one pre-bind artifact integration test passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-m3-pin-a3a12564.log`, SHA-256 `f05226859709e278f9d2518111d74eccc391fc2e63705435139ca6d186179549`. |
+| Rust build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed; binary is 74,946,000 bytes, SHA-256 `de64673e71b4c1675ea04ff65c2ecfc454812a1fbbb5b387972c074f361b713e`. Build log SHA-256 `703e7eca104f790350e17d972e1a99183de1c7b70c586dad54684bf0b710ec76`. `cargo fmt --all -- --check` passed; captured empty log SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. |
+
+The full default `cargo test --locked --workspace` attempt was stopped before test execution when debug-info compilation/linking filled available disk space and rustc/LLVM reported `No space left on device`; its log is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-workspace-bounded-nbt.log`, SHA-256 `aaadf99f7e33c7ca3d3209cd4e3d040c144d4c86671203db8c98fc9b96edbde3`. The exact 2.8 GB task target was removed to restore internal disk space; the relevant M3 feature tests and runtime build were then completed with debug info and incremental output disabled. The failed attempt is not counted as a test result.
+
+### Licensed Minecraft integration
+
+The successful local command was:
+
+```text
+python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload --skip-build
+```
+
+The verified source revision in the run report is `a3a12564778c714cef62b0fa67598086a754da5a` / tree `7a1f54543b3a901637d5f7e0256d2e62f0cc8292`, with a clean source tree. The report is `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/60c0100005ba45afb70500dd3f28ee56/result.json`, 11,440 bytes, SHA-256 `7d0b8254f799b029a19310835cee43fab5b4360afcc6e963bf6155bca1a43001`; the runner log SHA-256 is `9318c6ec4f681fed90a0646983bbfe93418adb77561ecc05bd1a905440ea0729`.
+
+On Minecraft 1.20.1 / Fabric Loader 0.19.5, an online-mode Java listener bound to loopback only. The licensed Prism client authenticated through Rust Valence Online and broke the fixture Glass block to Air. The registered Fabric `PlayerBlockBreakEvents.AFTER` callback granted one Diamond; Rust accepted the matching receipt. After the acknowledged tick, vanilla `PlayerManager.savePlayerData` completed and the compressed playerdata file readback matched the authenticated UUID and the exact single Diamond stack. File size was **877 bytes**, SHA-256 `6dee1f37344d3c7a89de31b74063e5dc981d5c26f663924e544b4ef8c5d068cb`. Action session tick grants and Java ACKs were **795/795**.
+
+A fresh runtime restarted the same world and authenticated the same identity. It read the saved Air block and Diamond×1 with `write=false`; reload tick grants and Java ACKs were **486/486**. Both runtime processes exited 0. The retained [visual review sidecar](evidence/m3-pr252-bounded-playerdata-visual-review-2026-10-29.json), SHA-256 `9418b9da1ab016e35e24585dc6518e90fbcac01bb6845cb4b78321e21c17947a`, records a rendered first-person world and Diamond icon in slot zero in both screenshots. The screenshots do not establish stack count, identity, or saved block state; the server evidence does. The complete hashes for runtime/client logs, screenshots, and all runtime artifacts are in the [structured evidence record](evidence/m3-pr252-bounded-playerdata-readback-2026-10-29.json).
+
+### Attempts, limits, and next gates
+
+An initial smoke invocation refused to launch because the source tree was dirty; the product commit was recorded and the clean-tree integration passed. The earlier successful source `ad56af4d…` integration remains documented in the preceding historical entry. The failed default workspace Cargo attempt due to disk exhaustion is recorded with its retained log above and is not counted as a passing test result.
+
+This proves bounded NBT parsing, ordinary vanilla save/readback, and normal process restart only. It does not prove fsync/force durability, process-crash or power-loss recovery, M3 Exit, general Hybrid/Rust Only eligibility, broad Fabric/Mixin/Create compatibility, performance improvement, soak stability, or any M4–M12 gate. `PLAN.md` and the architecture are unchanged; Java remains the physical world and playerdata writer.
+
 <a id="m3-playerdata-normal-save-readback-after-rust-receipt-pr-252-2026-10-29"></a>
 ## M3 playerdata normal-save readback after Rust receipt — Draft PR #252 — 2026-10-29
 
 ### Source and boundary
 
-Private Draft PR [#252](https://github.com/nico2525nn/rs-fabric/pull/252) is on dedicated branch `goal/m3-playerdata-durable-callback` and worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`. It is based on private `origin/main` `69197f9dc8b084611b852173631c9756d192ec71`. Its pushed exact head is `ad56af4d7aac26a5becb80fa1fe805959548b522` / tree `603a95f5ce8b12fd7c98282145750342018ddb0e`; two independent exact-head reviews are pending. No Actions were used.
+At this historical evidence capture (`2026-10-29T02:46:02Z`), private Draft PR [#252](https://github.com/nico2525nn/rs-fabric/pull/252) was on dedicated branch `goal/m3-playerdata-durable-callback` and worktree `/home/nico/dev/rs-fabric-m3-playerdata-durable-callback`, based on `69197f9dc8b084611b852173631c9756d192ec71`; its then-current PR/source head was `ad56af4d7aac26a5becb80fa1fe805959548b522` / tree `603a95f5ce8b12fd7c98282145750342018ddb0e`. A later docs-only commit advanced the PR to candidate `c3b5b7c1…`, which received two 6/10 reviews; their findings and the corrective source commit are recorded in the newer bounded-NBT entry above. No Actions were used.
 
 The callback receipt is accepted with the matching Rust world snapshot before the acknowledged-tick save fence releases. The server then invokes the existing vanilla `PlayerManager.savePlayerData` path for the exact session player. At method return, the frontend reads the UUID-named compressed playerdata file, checks the embedded UUID, and requires exactly one inventory entry: slot zero, `minecraft:diamond`, count one. A missing or mismatched file fails closed. This is an ordinary save and readback; it does not call a force API or claim power-loss durability. Java remains the physical playerdata and world writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
 
