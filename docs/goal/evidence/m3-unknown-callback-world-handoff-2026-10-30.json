@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-29T15:15:14Z",
+  "recordedAtUtc": "2026-10-29T15:46:42Z",
   "goal": {
     "objective": "Complete RS-Fabric M0-M12 using PLAN.md as architecture source",
     "status": "active",
@@ -11,13 +11,17 @@
     "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "branch": "goal/m3-unknown-callback-handoff",
     "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
-    "testedCodeHead": "3f7bc0b0386c2951e57af24bb086e5334e16e49d",
-    "testedCodeTree": "a4580da4b2ccda1c0641fe3352e1f5b4281a000b",
+    "testedCodeHead": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "testedCodeTree": "1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7",
     "productCommit": "97d3e526018098644b9e5a6844052cd65479d88a",
     "probeCommit": "98021f4c811c60384a654ff2734919bbe2e155a0",
-    "candidateStatus": "private Draft PR #256; exact-head review pending",
+    "candidateStatus": "private Draft PR #256; code checkpoint pushed; ledger update and independent exact-head review pending; c946 blocks merge",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "harnessCommits": [
+      "c364272d",
+      "c13deb6a"
+    ]
   },
   "pullRequestCheckpoint": {
     "number": 256,
@@ -29,7 +33,9 @@
     "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "checkRuns": 0,
     "actionsRuns": 0,
-    "note": "This ledger update advances the branch; the PR body must be refreshed and reviewed against the final pushed head."
+    "note": "The code checkpoint is pushed with [skip ci]. This ledger update advances the branch; refresh the PR body to the final head/tree and obtain new exact-head reviews. Keep Draft/unmerged while c946 is unresolved.",
+    "latestPushedCodeHead": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "latestPushedCodeTree": "1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7"
   },
   "localGates": {
     "cargoTest": {
@@ -52,17 +58,17 @@
     },
     "pythonM2": {
       "command": "python3 -B scripts/test_m2_real_client_smoke.py",
-      "result": "pass: 18 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final.log",
-      "sha256": "11eec9978f466716ae5ffa258c41093b12bb75c98a451fe558bc2a250bc58adb"
+      "result": "pass: 20 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final-retest.log",
+      "sha256": "9fe4c99f4b0e96b79230c982c962579290edee65e348501aeb63d3a47320cbb6"
     },
     "pythonM3": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "pass: 71 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final.log",
-      "sha256": "ab1dd86e5934b657383842732315334edc175fede07348286eb2aef4b613ca5d"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final-retest.log",
+      "sha256": "7ef8f81501f3d45509ad269c196e92b21f47f160024987f7ba189c5b59031219"
     },
-    "syntaxAndDiff": "py_compile and git diff --check passed"
+    "syntaxAndDiff": "py_compile passed for M2/M3 scripts and tests; git diff --check passed on exact code checkpoint c13deb6a"
   },
   "runtimeArtifacts": {
     "runtime": "bee75896714cb449bc9a3190af0f5bdf6a27b89196734e2a6bf373242e0224aa",
@@ -98,15 +104,43 @@
       "reloadRuntimeLogSha256": "bb50303bb696d922f3fe4f8dfc382f8bb559351eee194103bdd113abb69209ad",
       "action": "durable receipt and gate release, then reject the unknown setter on failed Java ownership checkpoint; Air preserved and exact world quarantined",
       "reload": "same world and same authenticated identity read Air with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated; 497 grants/ACKs"
+    },
+    {
+      "runId": "2a0ecdcaaaeb475e98e76e24f4e2be93",
+      "capturedAtUtc": "2026-10-29T15:40:45.424798Z",
+      "completedAtUtc": "2026-10-29T15:41:46.591680Z",
+      "mode": "corrected 0.45-second client action, private Wayland-denied display, unknown callback handoff and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/2a0ecdcaaaeb475e98e76e24f4e2be93/result.json",
+      "resultJsonSha256": "b7aa12989f8a747d5449fe87d97cf06e40c6be80eb97d5e617263606b832f975",
+      "actionRuntimeLogSha256": "7d173a77b7bbc2b0a5f3b84b598fe177d6a60dd0d7e3256133da7d37353a459f",
+      "reloadRuntimeLogSha256": "55cd4eb2b64155a3ca30cac4b976727e9dc83cbe0f1891b9c58352f965066dd5",
+      "actionClientReportSha256": "0f9fe5ef8a950c6147b556b37f88639bcda3e0e94b2946b8f8ecc1e00f6b16ae",
+      "reloadClientReportSha256": "9474aad6f0f462724b14a8b4f36d083f6f0b40b9afa2f4d9da7fb0551341b40f",
+      "action": "licensed Minecraft client broke Glass to Air with holdSeconds=0.45; durable Rust receipt and packet-gate release preceded Java ownership transfer; delayed unrecognized END_SERVER_TICK callback wrote Gold through ServerWorld.setBlockState with no Rust callback permit",
+      "reload": "same world and licensed identity read Gold with write=false; persisted owner Java; checkpoint empty; no Rust cell restore; Rust map invalidated; 499/499 grants and ACKs",
+      "privateDisplay": ":2",
+      "flatpakWaylandSocketDenied": true,
+      "actualMinecraftJavaEnvironment": {
+        "DISPLAY": ":2",
+        "waylandVariablesPresent": false,
+        "QT_QPA_PLATFORM": "xcb",
+        "PULSE_SINK": "rsfabric_silent_2a75861ea8bc",
+        "ALSOFT_DRIVERS": "null"
+      },
+      "audioSinksUnloaded": true,
+      "taskProcessesCleanedUp": true
     }
   ],
   "prismIsolation": {
     "removedLauncherFlag": "--show-window",
+    "flatpakWaylandSocketDenied": true,
     "hostWaylandVariablesForwarded": false,
     "qtPlatform": "xcb",
     "privateDisplay": ":2",
+    "observedPrismAndMinecraftDisplay": ":2",
     "audioEnvironment": {
-      "PULSE_SINK": "rs_fabric_silent",
+      "PULSE_SINK": "unique per-run rsfabric_silent_* sink",
       "ALSOFT_DRIVERS": "null"
     },
     "observedHostX11PrismOrMinecraftWindows": false,
@@ -119,5 +153,22 @@
     "Automated world-load verdict and screenshot-based block verification remain unverified.",
     "Earlier run c946 timed out before the unknown callback; the later same-artifact runs did not reproduce it, but its blocking stack and exact root cause remain unknown.",
     "This work does not prove M3 Exit, hardware power-loss recovery, ordinary Hybrid or Rust Only, performance, soak, or M4-M12 acceptance."
-  ]
+  ],
+  "operationLimitDiagnostic": {
+    "failedRunId": "98d94881ec4548a8b96c63a803a513b7",
+    "oldHoldSeconds": 1.5,
+    "observedFailure": "After operation 1 committed Glass to Air and its durable receipt was accepted, Rust rejected a later START because operation sequence 2 exceeded the configured maximum of 1; the unknown callback write was not reached.",
+    "fixCommit": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "newHoldSeconds": 0.45,
+    "verificationRunId": "2a0ecdcaaaeb475e98e76e24f4e2be93",
+    "result": "pass: one START/STOP pair, delayed Gold callback, and same-world Gold reload",
+    "inferredMechanism": "The 1.5-second click likely queued a second START while overlapping the durable server stall. The failed run did not retain a client-side packet timestamp, so the timing link is an inference; the Rust error does confirm a later START at operation sequence 2.",
+    "evidence": "The Rust tracker raises this exact error in its ActionPhase::Start branch when the next operation sequence exceeds the configured maximum. The client report records holdSeconds=1.5; the successful 0.45-second retest records one START/STOP and completes the delayed setter and reload."
+  },
+  "flatpakPrivateDisplayProbe": {
+    "command": "flatpak run --nosocket=wayland --socket=x11 --unset-env=WAYLAND_DISPLAY --unset-env=WAYLAND_SOCKET --unset-env=XDG_SESSION_TYPE --env=QT_QPA_PLATFORM=xcb --command=sh org.prismlauncher.PrismLauncher ...",
+    "result": "pass: real private Xvfb DISPLAY=:2; no Wayland variables; host Wayland socket absent in sandbox; XCB and null-audio environment preserved",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-xvfb-wayland-denial-probe.log",
+    "sha256": "7b58fc73a99b053c3e4f5936796f3999b85d4b7a03e7b543164e1e50d41e845b"
+  }
 }
