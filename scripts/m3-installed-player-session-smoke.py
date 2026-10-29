@@ -53,7 +53,8 @@ ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
 ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS = 1.25
 # Long enough for the single fixture Glass block; longer holds can enqueue a
 # second START against the adjacent world before this profile releases packets.
-ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS = 0.5
+ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS = 1.0
+ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS = 0.5
 ONLINE_INVENTORY_CALLBACK_SCOPE = (
     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
     "then used the real Minecraft window to break the fixture Glass block. The separately "
@@ -377,6 +378,7 @@ def verify_online_authenticated_player_action(
     durable_inventory_callback=False,
     playerdata_force_crash=False,
     vanilla_playerdata_backup_crash=False,
+    save_timing_probe=False,
 ):
     if fabric_callback and not durable:
         raise RuntimeError("online Fabric callback action verification requires a durable receipt")
@@ -390,6 +392,8 @@ def verify_online_authenticated_player_action(
         raise RuntimeError("playerdata force crash verification requires a durable inventory callback")
     if vanilla_playerdata_backup_crash and not durable_inventory_callback:
         raise RuntimeError("vanilla playerdata backup crash requires a durable inventory callback")
+    if save_timing_probe and not durable:
+        raise RuntimeError("save-timing action verification requires a durable player action")
     expected_result_block = "minecraft:gold_block" if fabric_callback else "minecraft:air"
     snapshots = _marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)
     commits = _marker_lines(
@@ -515,6 +519,8 @@ def verify_online_authenticated_player_action(
                 if durable_inventory_callback
                 else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                 if inventory_callback
+                else ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS
+                if save_timing_probe
                 else ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS
                 if durable
                 else 1.0
@@ -2925,6 +2931,139 @@ def verify_save_timing_probe_enabled(server_log_output):
     return {"enabled": True, "scope": "durable-player-action"}
 
 
+def verify_save_timing_probe_action_samples(runtime_output, action_evidence):
+    durable_commit = action_evidence.get("durableCommit")
+    intent = durable_commit.get("durableIntent") if isinstance(durable_commit, dict) else None
+    if not isinstance(intent, dict) or durable_commit.get("durableReceipt") is not True:
+        raise RuntimeError("save-timing samples require one verified durable player-action receipt")
+    sequence = intent.get("sequence")
+    revision = intent.get("revision")
+    operation_sequence = intent.get("operationSequence")
+    if any(type(value) is not int or value <= 0 for value in (sequence, revision, operation_sequence)):
+        raise RuntimeError("save-timing samples require positive durable sequence, revision, and operation identities")
+
+    def one_fields(marker, label):
+        rows = _marker_lines(runtime_output, marker)
+        if len(rows) != 1:
+            raise RuntimeError(f"save-timing action requires exactly one {label} marker; got {len(rows)}")
+        fields = {}
+        for token in rows[0][len(marker):].strip().split():
+            key, separator, value = token.partition("=")
+            if not separator or not key or key in fields:
+                raise RuntimeError(f"save-timing {label} marker has malformed or duplicate fields")
+            fields[key] = value
+        return rows[0], fields
+
+    receipt_line, receipt = one_fields(WORLD_DURABLE_RECEIPT, "world durable receipt")
+    release_line, release = one_fields(PLAYER_ACTION_DURABILITY_GATE_RELEASED, "packet gate release")
+    for label, fields in (("durable receipt", receipt), ("packet gate release", release)):
+        expected_fields = {
+            "sequence": str(sequence),
+            "revision": str(revision),
+        }
+        if label == "packet gate release":
+            expected_fields = {
+                "tick_sequence": str(sequence),
+                "operation_sequence": str(operation_sequence),
+            }
+        if any(fields.get(key) != value for key, value in expected_fields.items()):
+            raise RuntimeError(f"save-timing {label} identity does not match the durable action")
+    receipt_revision = receipt.get("revision")
+    if receipt_revision != str(revision) or receipt.get("durable") != "true":
+        raise RuntimeError("save-timing world receipt is not the durable action's exact revision")
+    context_started_line, context_started = one_fields(
+        "RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_STARTED", "action-context start"
+    )
+    context_completed_line, context_completed = one_fields(
+        "RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_COMPLETED", "action-context completion"
+    )
+    expected_context = {
+        "action_tick_sequence": str(sequence),
+        "action_operation_sequence": str(operation_sequence),
+    }
+    if any(
+        fields.get(key) != value
+        for fields in (context_started, context_completed)
+        for key, value in expected_context.items()
+    ) or context_completed.get("durable_receipt") != "true":
+        raise RuntimeError("save-timing context start/completion does not match the durable action receipt")
+    if not (
+        runtime_output.index(context_started_line)
+        < runtime_output.index(receipt_line)
+        < runtime_output.index(context_completed_line)
+        < runtime_output.index(release_line)
+    ):
+        raise RuntimeError("save-timing context and durable action receipt/gate markers are out of order")
+
+    metric_markers = {
+        "serverSave": "RS_FABRIC_M3_SERVER_SAVE_TIMING",
+        "serverSaveAll": "RS_FABRIC_M3_SERVER_SAVE_ALL_TIMING",
+        "chunkBatchSave": "RS_FABRIC_M3_CHUNK_BATCH_SAVE_TIMING",
+        "chunkWorkerCompleteAll": "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING",
+    }
+    correlated = {name: [] for name in metric_markers}
+    for name, marker in metric_markers.items():
+        for line in _marker_lines(runtime_output, marker):
+            fields = {}
+            for token in line[len(marker):].strip().split():
+                key, separator, value = token.partition("=")
+                if not separator or not key or key in fields:
+                    raise RuntimeError(f"save-timing {name} sample has malformed or duplicate fields")
+                fields[key] = value
+            required = {
+                "action_tick_sequence",
+                "action_operation_sequence",
+                "elapsed_nanos",
+            }
+            if not required.issubset(fields):
+                raise RuntimeError(f"save-timing {name} sample lacks action identity or elapsed time")
+            try:
+                row_identity = (
+                    int(fields["action_tick_sequence"]),
+                    int(fields["action_operation_sequence"]),
+                    int(fields["elapsed_nanos"]),
+                )
+            except ValueError as error:
+                raise RuntimeError(f"save-timing {name} sample has non-integer identity or duration") from error
+            matches_tick = row_identity[0] == sequence
+            matches_operation = row_identity[1] == operation_sequence
+            if matches_tick != matches_operation:
+                raise RuntimeError(f"save-timing {name} sample mixes action identities")
+            if not (matches_tick and matches_operation):
+                continue
+            if row_identity[2] <= 0:
+                raise RuntimeError(f"save-timing {name} action sample has a non-positive duration")
+            correlated[name].append({"line": line, "fields": fields})
+
+    required_samples = (
+        ("serverSave", lambda fields: fields.get("flush") == "true" and fields.get("returned") == "true"),
+        ("serverSaveAll", lambda fields: fields.get("flush") == "true" and fields.get("returned") == "true"),
+        (
+            "chunkBatchSave",
+            lambda fields: fields.get("dimension") == "minecraft:overworld" and fields.get("flush") == "true",
+        ),
+        (
+            "chunkWorkerCompleteAll",
+            lambda fields: fields.get("dimension") == "minecraft:overworld"
+            and fields.get("flush") == "true"
+            and fields.get("outcome") == "completed",
+        ),
+    )
+    for name, predicate in required_samples:
+        if not any(predicate(sample["fields"]) for sample in correlated[name]):
+            raise RuntimeError(f"save-timing action is missing a successful correlated {name} sample")
+
+    return {
+        "action": {
+            "tickSequence": sequence,
+            "revision": revision,
+            "operationSequence": operation_sequence,
+        },
+        "sampleCounts": {name: len(rows) for name, rows in correlated.items()},
+        "correlatedSamples": correlated,
+    }
+
+
 def online_player_action_profile_modes(args):
     durable_player_action = any(
         (
@@ -4464,6 +4603,8 @@ def main():
                         if online_durable_inventory_callback
                         else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                         if online_inventory_callback_and_reload
+                        else ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS
+                        if args.online_auth_durable_save_timing_probe
                         else ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS
                         if durable_online_action_profile
                         else 1.0
@@ -4539,6 +4680,7 @@ def main():
                     durable_inventory_callback=online_durable_inventory_callback,
                     playerdata_force_crash=online_durable_inventory_callback_after_playerdata_force_crash,
                     vanilla_playerdata_backup_crash=online_durable_inventory_callback_after_vanilla_backup_crash,
+                    save_timing_probe=args.online_auth_durable_save_timing_probe,
                 )
                 if args.online_auth_player_action
                 or durable_online_action_profile
@@ -4546,6 +4688,15 @@ def main():
                 or online_durable_inventory_callback
                 else None
             )
+            if args.online_auth_durable_save_timing_probe:
+                save_timing_probe_evidence.update(
+                    verify_save_timing_probe_action_samples(output, action_evidence)
+                )
+                save_timing_probe_evidence["runtimeLog"] = {
+                    "path": runtime_log.name,
+                    "bytes": runtime_log.stat().st_size,
+                    "sha256": sha256(runtime_log),
+                }
             world_id, level = installed_world_identity(output, "online-authenticated")
             same_world_reload_evidence = None
             same_world_reload_logs = {}

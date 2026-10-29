@@ -196,6 +196,42 @@ def durable_action_evidence():
     return runtime_output, client_output, client_report, auth_evidence
 
 
+def save_timing_action_output(
+    *, action_tick=374, operation_sequence=1, elapsed_nanos=1000, include_overworld_batch=True
+):
+    rows = [
+        f"RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_STARTED action_tick_sequence={action_tick} "
+        f"action_operation_sequence={operation_sequence}",
+        "RS_FABRIC_M3_SERVER_SAVE_TIMING flush=true force=false returned=true "
+        f"action_tick_sequence={action_tick} action_operation_sequence={operation_sequence} "
+        f"elapsed_nanos={elapsed_nanos}",
+        "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING dimension=minecraft:overworld flush=true "
+        f"outcome=completed action_tick_sequence={action_tick} "
+        f"action_operation_sequence={operation_sequence} elapsed_nanos={elapsed_nanos}",
+        "RS_FABRIC_M3_CHUNK_BATCH_SAVE_TIMING dimension=minecraft:overworld flush=true "
+        f"action_tick_sequence={action_tick} action_operation_sequence={operation_sequence} "
+        f"elapsed_nanos={elapsed_nanos}",
+    ]
+    rows.extend(
+        (
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=test-world "
+            "sequence=374 revision=1 durable=true",
+            "RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_COMPLETED "
+            f"action_tick_sequence={action_tick} action_operation_sequence={operation_sequence} "
+            "durable_receipt=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+            f"tick_sequence={action_tick} operation_sequence={operation_sequence} durable_receipt=true",
+        )
+    )
+    if include_overworld_batch:
+        rows.append(
+            "RS_FABRIC_M3_SERVER_SAVE_ALL_TIMING flush=true force=false returned=true "
+            f"action_tick_sequence={action_tick} action_operation_sequence={operation_sequence} "
+            f"elapsed_nanos={elapsed_nanos}"
+        )
+    return "\n".join(rows)
+
+
 def durable_fabric_callback_action_evidence():
     runtime_output, client_output, client_report, auth_evidence = durable_action_evidence()
     runtime_output = runtime_output.replace("username=M3Installed", "username=M3Online")
@@ -1084,7 +1120,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
 
         self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
-        self.assertEqual(0.5, smoke.ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS)
+        self.assertEqual(1.0, smoke.ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS)
+        self.assertEqual(0.5, smoke.ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS)
 
     def test_save_timing_probe_requires_one_exact_marker_in_server_log(self):
         marker = smoke.SAVE_TIMING_PROBE_ENABLED_MARKER
@@ -1104,6 +1141,107 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 RuntimeError, "exact durable-action save-timing probe marker"
             ):
                 smoke.verify_save_timing_probe_enabled(output)
+
+    def test_save_timing_probe_requires_correlated_successful_action_samples(self):
+        runtime_output = save_timing_action_output() + "\n" + (
+            "RS_FABRIC_M3_SERVER_SAVE_TIMING flush=true force=false returned=true "
+            "action_tick_sequence=0 action_operation_sequence=0 elapsed_nanos=900"
+        )
+        action = {
+            "durableCommit": {
+                "durableReceipt": True,
+                "durableIntent": {
+                    "sequence": 374,
+                    "revision": 1,
+                    "operationSequence": 1,
+                },
+            }
+        }
+
+        evidence = smoke.verify_save_timing_probe_action_samples(runtime_output, action)
+
+        self.assertEqual(
+            {"tickSequence": 374, "revision": 1, "operationSequence": 1},
+            evidence["action"],
+        )
+        self.assertEqual(
+            {"serverSave": 1, "serverSaveAll": 1, "chunkBatchSave": 1, "chunkWorkerCompleteAll": 1},
+            evidence["sampleCounts"],
+        )
+
+    def test_save_timing_probe_rejects_missing_or_mismatched_action_samples(self):
+        action = {
+            "durableCommit": {
+                "durableReceipt": True,
+                "durableIntent": {
+                    "sequence": 374,
+                    "revision": 1,
+                    "operationSequence": 1,
+                },
+            }
+        }
+        valid = save_timing_action_output()
+        failure_cases = (
+            (
+                "missing sample",
+                valid.replace(
+                    "action_tick_sequence=374 action_operation_sequence=1 elapsed_nanos=1000",
+                    "action_tick_sequence=0 action_operation_sequence=0 elapsed_nanos=1000",
+                ),
+                "missing a successful correlated serverSave sample",
+            ),
+            (
+                "wrong operation",
+                valid.replace(
+                    "action_tick_sequence=374 action_operation_sequence=1 elapsed_nanos=1000",
+                    "action_tick_sequence=374 action_operation_sequence=2 elapsed_nanos=1000",
+                    1,
+                ),
+                "mixes action identities",
+            ),
+            (
+                "zero duration",
+                valid.replace("elapsed_nanos=1000", "elapsed_nanos=0", 1),
+                "non-positive duration",
+            ),
+            (
+                "missing Overworld worker completion",
+                valid.replace(
+                    "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING dimension=minecraft:overworld",
+                    "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING dimension=minecraft:the_nether",
+                ),
+                "missing a successful correlated chunkWorkerCompleteAll sample",
+            ),
+            (
+                "missing server saveAll",
+                save_timing_action_output(include_overworld_batch=False),
+                "missing a successful correlated serverSaveAll sample",
+            ),
+            (
+                "wrong receipt revision",
+                valid.replace("sequence=374 revision=1 durable=true", "sequence=374 revision=2 durable=true"),
+                "identity",
+            ),
+        )
+        for label, runtime_output, message in failure_cases:
+            with self.subTest(label=label), self.assertRaisesRegex(RuntimeError, message):
+                smoke.verify_save_timing_probe_action_samples(runtime_output, action)
+
+    def test_save_timing_action_verifier_uses_probe_specific_click_hold(self):
+        runtime_output, _client_output, client_report, auth_evidence = durable_action_evidence()
+        client_report["playerAction"]["holdSeconds"] = (
+            smoke.ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS
+        )
+
+        action = smoke.verify_online_authenticated_player_action(
+            runtime_output,
+            client_report,
+            auth_evidence,
+            durable=True,
+            save_timing_probe=True,
+        )
+
+        self.assertTrue(action["durableReceipt"])
 
     def test_online_callback_after_write_crash_correlates_authority_halt_and_glass_recovery(self):
         runtime_output, client_report = online_callback_after_write_crash_evidence()
@@ -2176,7 +2314,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         timing_probe_auth = smoke.verify_online_authenticated_player_session(
             timing_probe_output,
-            client_report,
+            {
+                **client_report,
+                "playerAction": {
+                    **client_report["playerAction"],
+                    "holdSeconds": smoke.ONLINE_DURABLE_SAVE_TIMING_ACTION_CLICK_HOLD_SECONDS,
+                },
+            },
             player_action=True,
             durable_player_action=True,
             save_timing_probe=True,

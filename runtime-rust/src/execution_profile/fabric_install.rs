@@ -33,7 +33,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // readiness identity, and explicit save-timing probe activation marker to the reviewed runtime
 // implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "1f50a270aa6b17fe4f2ef07ff6b16da0a37fd8fec63a126626b974682eca07ec";
+    "0035d44325078f7f67f61009c2ca4fac19a8e0ba8100d2db4de0e275df2e56e8";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -837,7 +837,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "1f50a270aa6b17fe4f2ef07ff6b16da0a37fd8fec63a126626b974682eca07ec"
+            "0035d44325078f7f67f61009c2ca4fac19a8e0ba8100d2db4de0e275df2e56e8"
         );
     }
 

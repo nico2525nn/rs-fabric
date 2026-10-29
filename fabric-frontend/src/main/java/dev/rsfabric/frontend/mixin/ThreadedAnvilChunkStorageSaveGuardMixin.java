@@ -9,6 +9,7 @@ import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3RegionWriteFaultProbe;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
+import dev.rsfabric.frontend.M3SaveTimingProbeContext;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
@@ -52,6 +53,10 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     @Unique
     private boolean rsfabric$m3ChunkBatchSaveFlush;
 
+    @Unique
+    private M3SaveTimingProbeContext.Correlation rsfabric$m3ChunkBatchSaveCorrelation =
+            M3SaveTimingProbeContext.Correlation.NONE;
+
     @Override
     @Unique
     public void rsfabric$retryDeferredChunkUnloads() {
@@ -88,6 +93,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             throw new IllegalStateException("M3 exact chunk save must run on the server thread for a loaded chunk");
         }
         boolean measureM3Save = rsfabric$m3SaveTimingProbeEnabled;
+        M3SaveTimingProbeContext.Correlation correlation = measureM3Save
+                ? M3SaveTimingProbeContext.current(world.getServer())
+                : M3SaveTimingProbeContext.Correlation.NONE;
         long startedNanos = measureM3Save ? System.nanoTime() : 0;
         boolean saved = false;
         String outcome = "exception";
@@ -106,12 +114,15 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             if (measureM3Save) {
                 System.err.printf(
                         "RS_FABRIC_M3_EXACT_CHUNK_SAVE_TIMING dimension=%s chunk_x=%d chunk_z=%d "
-                                + "saved=%s outcome=%s elapsed_nanos=%d%n",
+                                + "saved=%s outcome=%s action_tick_sequence=%d action_operation_sequence=%d "
+                                + "elapsed_nanos=%d%n",
                         world.getRegistryKey().getValue(),
                         chunk.getPos().x,
                         chunk.getPos().z,
                         saved,
                         outcome,
+                        correlation.actionTickSequence(),
+                        correlation.actionOperationSequence(),
                         System.nanoTime() - startedNanos);
             }
         }
@@ -126,6 +137,10 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         if (rsfabric$m3SaveTimingProbeEnabled) {
             rsfabric$m3ChunkBatchSaveStartedNanos = System.nanoTime();
             rsfabric$m3ChunkBatchSaveFlush = flush;
+            rsfabric$m3ChunkBatchSaveCorrelation =
+                    M3SaveTimingProbeContext.current(world.getServer());
+        } else {
+            rsfabric$clearM3ChunkBatchSaveTiming();
         }
     }
 
@@ -136,14 +151,20 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$recordM3ChunkBatchSaveDuration(boolean flush, CallbackInfo callbackInfo) {
         long startedNanos = rsfabric$m3ChunkBatchSaveStartedNanos;
+        M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ChunkBatchSaveCorrelation;
         rsfabric$m3ChunkBatchSaveStartedNanos = 0;
+        rsfabric$m3ChunkBatchSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
         if (startedNanos <= 0) {
+            rsfabric$m3ChunkBatchSaveFlush = false;
             return;
         }
         System.err.printf(
-                "RS_FABRIC_M3_CHUNK_BATCH_SAVE_TIMING dimension=%s flush=%s elapsed_nanos=%d%n",
+                "RS_FABRIC_M3_CHUNK_BATCH_SAVE_TIMING dimension=%s flush=%s action_tick_sequence=%d "
+                        + "action_operation_sequence=%d elapsed_nanos=%d%n",
                 world.getRegistryKey().getValue(),
                 rsfabric$m3ChunkBatchSaveFlush,
+                correlation.actionTickSequence(),
+                correlation.actionOperationSequence(),
                 System.nanoTime() - startedNanos);
         rsfabric$m3ChunkBatchSaveFlush = false;
     }
@@ -170,10 +191,12 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         } finally {
             System.err.printf(
                     "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING dimension=%s flush=%s "
-                            + "outcome=%s elapsed_nanos=%d%n",
+                            + "outcome=%s action_tick_sequence=%d action_operation_sequence=%d elapsed_nanos=%d%n",
                     world.getRegistryKey().getValue(),
                     rsfabric$m3ChunkBatchSaveFlush,
                     outcome,
+                    rsfabric$m3ChunkBatchSaveCorrelation.actionTickSequence(),
+                    rsfabric$m3ChunkBatchSaveCorrelation.actionOperationSequence(),
                     System.nanoTime() - startedNanos);
         }
     }
@@ -192,13 +215,22 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(world.getServer()),
                     flush,
                     world.getRegistryKey().getValue());
+            rsfabric$clearM3ChunkBatchSaveTiming();
             callbackInfo.cancel();
             return;
         }
         if (M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
                 world.getServer(), flush, world.getRegistryKey().getValue().toString())) {
+            rsfabric$clearM3ChunkBatchSaveTiming();
             callbackInfo.cancel();
         }
+    }
+
+    @Unique
+    private void rsfabric$clearM3ChunkBatchSaveTiming() {
+        rsfabric$m3ChunkBatchSaveStartedNanos = 0;
+        rsfabric$m3ChunkBatchSaveFlush = false;
+        rsfabric$m3ChunkBatchSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
     }
 
     @Inject(

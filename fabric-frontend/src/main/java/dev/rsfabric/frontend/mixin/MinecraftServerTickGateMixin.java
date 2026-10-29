@@ -6,6 +6,7 @@ import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
 import dev.rsfabric.frontend.M3ChunkSerializerRegionWriteCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import dev.rsfabric.frontend.M3SaveTimingProbeContext;
 import dev.rsfabric.frontend.M3PlayerManagerSaveInvoker;
 import dev.rsfabric.frontend.M3PlayerManagerRemoveInvoker;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
@@ -58,6 +59,14 @@ public abstract class MinecraftServerTickGateMixin {
 
     @Unique
     private long rsfabric$m3ServerSaveAllStartedNanos;
+
+    @Unique
+    private M3SaveTimingProbeContext.Correlation rsfabric$m3ServerSaveCorrelation =
+            M3SaveTimingProbeContext.Correlation.NONE;
+
+    @Unique
+    private M3SaveTimingProbeContext.Correlation rsfabric$m3ServerSaveAllCorrelation =
+            M3SaveTimingProbeContext.Correlation.NONE;
 
     @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
@@ -277,13 +286,16 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         MinecraftServer server = (MinecraftServer) (Object) this;
-        if (rsfabric$m3SaveTimingProbeEnabled) {
-            rsfabric$m3ServerSaveStartedNanos = System.nanoTime();
-        }
         M3WorldTimeSaveFence.SaveDecision decision = M3WorldTimeSaveFence.beforeServerSave(server, flush);
         if (decision == M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+            if (rsfabric$m3SaveTimingProbeEnabled) {
+                rsfabric$m3ServerSaveStartedNanos = System.nanoTime();
+                rsfabric$m3ServerSaveCorrelation = M3SaveTimingProbeContext.current(server);
+            }
             return;
         }
+        rsfabric$m3ServerSaveStartedNanos = 0;
+        rsfabric$m3ServerSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
         System.err.printf(
                 "RS_FABRIC_M3_SERVER_SAVE_%s sequence=%d flush=%s reason=%s%n",
                 decision == M3WorldTimeSaveFence.SaveDecision.QUARANTINE ? "QUARANTINED" : "DEFERRED",
@@ -306,15 +318,20 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         long startedNanos = rsfabric$m3ServerSaveStartedNanos;
+        M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ServerSaveCorrelation;
         rsfabric$m3ServerSaveStartedNanos = 0;
+        rsfabric$m3ServerSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
         if (startedNanos <= 0) {
             return;
         }
         System.err.printf(
-                "RS_FABRIC_M3_SERVER_SAVE_TIMING flush=%s force=%s returned=%s elapsed_nanos=%d%n",
+                "RS_FABRIC_M3_SERVER_SAVE_TIMING flush=%s force=%s returned=%s action_tick_sequence=%d "
+                        + "action_operation_sequence=%d elapsed_nanos=%d%n",
                 flush,
                 force,
                 callbackInfo.getReturnValueZ(),
+                correlation.actionTickSequence(),
+                correlation.actionOperationSequence(),
                 System.nanoTime() - startedNanos);
     }
 
@@ -330,6 +347,8 @@ public abstract class MinecraftServerTickGateMixin {
             CallbackInfoReturnable<Boolean> callbackInfo) {
         if (rsfabric$m3SaveTimingProbeEnabled) {
             rsfabric$m3ServerSaveAllStartedNanos = System.nanoTime();
+            rsfabric$m3ServerSaveAllCorrelation =
+                    M3SaveTimingProbeContext.current((MinecraftServer) (Object) this);
         }
     }
 
@@ -344,15 +363,20 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         long startedNanos = rsfabric$m3ServerSaveAllStartedNanos;
+        M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ServerSaveAllCorrelation;
         rsfabric$m3ServerSaveAllStartedNanos = 0;
+        rsfabric$m3ServerSaveAllCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
         if (startedNanos <= 0) {
             return;
         }
         System.err.printf(
-                "RS_FABRIC_M3_SERVER_SAVE_ALL_TIMING flush=%s force=%s returned=%s elapsed_nanos=%d%n",
+                "RS_FABRIC_M3_SERVER_SAVE_ALL_TIMING flush=%s force=%s returned=%s action_tick_sequence=%d "
+                        + "action_operation_sequence=%d elapsed_nanos=%d%n",
                 flush,
                 force,
                 callbackInfo.getReturnValueZ(),
+                correlation.actionTickSequence(),
+                correlation.actionOperationSequence(),
                 System.nanoTime() - startedNanos);
     }
 
