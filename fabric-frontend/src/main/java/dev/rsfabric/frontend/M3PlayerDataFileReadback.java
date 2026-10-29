@@ -1,7 +1,10 @@
 package dev.rsfabric.frontend;
 
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.LinkOption;
@@ -12,15 +15,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
 
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtTagSizeTracker;
 
 /** Exact readback of the bounded inventory callback from the vanilla playerdata file. */
 final class M3PlayerDataFileReadback {
     private static final int MAX_PLAYERDATA_BYTES = 16 * 1024 * 1024;
+    private static final long MAX_PLAYERDATA_NBT_BYTES = 64L * 1024 * 1024;
     private static final String EXPECTED_ITEM = "minecraft:diamond";
 
     record Result(long byteLength, String sha256, int inventoryEntries) {
@@ -55,7 +61,7 @@ final class M3PlayerDataFileReadback {
         }
 
         byte[] encoded = readBoundedFile(file);
-        NbtCompound playerData = NbtIo.readCompressed(new ByteArrayInputStream(encoded));
+        NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         if (!playerData.containsUuid("UUID") || !expectedPlayerUuid.equals(playerData.getUuid("UUID"))) {
             throw new IOException("M3 playerdata readback UUID differs from the admitted player session");
         }
@@ -89,6 +95,81 @@ final class M3PlayerDataFileReadback {
                 throw new IOException("M3 playerdata file size changed during readback");
             }
             return buffer.array();
+        }
+    }
+
+    static NbtCompound readBoundedCompressed(byte[] encoded, long maxExpandedBytes, long maxTrackedBytes)
+            throws IOException {
+        if (encoded == null || maxExpandedBytes <= 0 || maxTrackedBytes <= 0) {
+            throw new IllegalArgumentException("M3 playerdata NBT readback requires positive byte limits");
+        }
+        try (DataInputStream input = new DataInputStream(new BoundedInputStream(
+                new GZIPInputStream(new ByteArrayInputStream(encoded)), maxExpandedBytes))) {
+            NbtCompound playerData;
+            try {
+                playerData = NbtIo.read(input, new NbtTagSizeTracker(maxTrackedBytes));
+            } catch (RuntimeException error) {
+                throw new IOException("M3 playerdata NBT exceeds its tracked allocation limit", error);
+            }
+            if (input.read() != -1) {
+                throw new IOException("M3 playerdata NBT contains trailing expanded data");
+            }
+            return playerData;
+        }
+    }
+
+    private static final class BoundedInputStream extends FilterInputStream {
+        private long remaining;
+
+        private BoundedInputStream(InputStream input, long maxBytes) {
+            super(input);
+            remaining = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining == 0) {
+                if (super.read() == -1) {
+                    return -1;
+                }
+                throw new IOException("M3 playerdata NBT exceeds its expanded byte limit");
+            }
+            int value = super.read();
+            if (value != -1) {
+                remaining--;
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (length == 0) {
+                return 0;
+            }
+            if (remaining == 0) {
+                read();
+                return -1;
+            }
+            int allowed = (int) Math.min((long) length, remaining);
+            int read = super.read(buffer, offset, allowed);
+            if (read > 0) {
+                remaining -= read;
+            }
+            return read;
+        }
+
+        @Override
+        public long skip(long count) throws IOException {
+            if (count <= 0) {
+                return 0;
+            }
+            if (remaining == 0) {
+                read();
+                return 0;
+            }
+            long skipped = super.skip(Math.min(count, remaining));
+            remaining -= skipped;
+            return skipped;
         }
     }
 
