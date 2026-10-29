@@ -35,6 +35,7 @@ import net.minecraft.nbt.NbtTagSizeTracker;
 final class M3PlayerDataFileReadback {
     static final int MAX_PLAYERDATA_BYTES = 16 * 1024 * 1024;
     private static final long MAX_PLAYERDATA_NBT_BYTES = 64L * 1024 * 1024;
+    private static final int MAX_INTERRUPTED_REPLACEMENT_TEMPORARIES = 64;
     private static final String EXPECTED_ITEM = "minecraft:diamond";
     private static final String FORCE_FAILURE_INJECTION_ENV =
             "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
@@ -97,7 +98,10 @@ final class M3PlayerDataFileReadback {
         Path directory = requirePlayerDataDirectory(playerDataDirectory);
         removeInterruptedTemporaryFiles(directory, transition.playerUuid());
         Path file = directory.resolve(transition.playerUuid() + ".dat");
-        Path source = findVanillaPlayerDataRecoverySource(directory, transition.playerUuid(), file);
+        Path source = requireRecoveryCandidateIfPresent(directory, file);
+        if (source == null) {
+            source = findVanillaPlayerDataRecoverySource(directory, transition.playerUuid());
+        }
         byte[] encoded = readBoundedFile(source);
         NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         requirePlayerUuid(playerData, transition.playerUuid());
@@ -109,7 +113,6 @@ final class M3PlayerDataFileReadback {
         if ((commitAfterState && isAfter) || (!commitAfterState && isBefore)) {
             if (source.equals(file)) {
                 forceFileAndDirectory(file, directory);
-                removeVanillaPlayerDataTemporaryFiles(directory, transition.playerUuid());
                 return;
             }
         }
@@ -135,19 +138,10 @@ final class M3PlayerDataFileReadback {
             throw new IOException("M3 playerdata recovery replacement did not read back its exact inventory state");
         }
         forceFileAndDirectory(file, directory);
-        removeVanillaPlayerDataTemporaryFiles(directory, transition.playerUuid());
     }
 
-    private static Path findVanillaPlayerDataRecoverySource(Path directory, UUID playerUuid, Path playerFile)
-            throws IOException {
+    private static Path findVanillaPlayerDataRecoverySource(Path directory, UUID playerUuid) throws IOException {
         List<Path> temporaryFiles = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
-        Path regularPlayerFile = requireRecoveryCandidateIfPresent(directory, playerFile);
-        if (regularPlayerFile != null) {
-            // Vanilla writes a UUID-prefixed temporary before moving the existing .dat. Until
-            // that rename, the canonical file is the only committed save and remains recoverable
-            // even if the incoming temporary is empty or truncated by a process halt.
-            return regularPlayerFile;
-        }
         if (temporaryFiles.size() > 1) {
             throw new IOException("M3 playerdata recovery found multiple vanilla temporary files for the player");
         }
@@ -164,6 +158,8 @@ final class M3PlayerDataFileReadback {
 
     private static List<Path> findVanillaPlayerDataTemporaryFiles(Path directory, UUID playerUuid)
             throws IOException {
+        // The UUID prefix is the only vanilla ownership signal and can also match user sidecars.
+        // Keep these candidates only for the no-canonical-file recovery path, and never delete them.
         String prefix = playerUuid + "-";
         String pattern = java.util.regex.Pattern.quote(prefix) + "[A-Za-z0-9_-]{3,}\\.dat";
         List<Path> candidates = new ArrayList<>();
@@ -177,22 +173,15 @@ final class M3PlayerDataFileReadback {
                 Path regularCandidate = requireRecoveryCandidateIfPresent(directory, candidate);
                 if (regularCandidate != null) {
                     candidates.add(regularCandidate);
+                    if (candidates.size() == 2) {
+                        // Two candidates are already ambiguous. Stop scanning so stale-file storms
+                        // cannot grow memory or delay fail-closed recovery without bound.
+                        return List.copyOf(candidates);
+                    }
                 }
             }
         }
         return List.copyOf(candidates);
-    }
-
-    private static void removeVanillaPlayerDataTemporaryFiles(Path directory, UUID playerUuid) throws IOException {
-        boolean removedAny = false;
-        for (Path temporary : findVanillaPlayerDataTemporaryFiles(directory, playerUuid)) {
-            if (java.nio.file.Files.deleteIfExists(temporary)) {
-                removedAny = true;
-            }
-        }
-        if (removedAny) {
-            forceDirectory(directory);
-        }
     }
 
     static boolean hasSingleVanillaDiamondTemporaryFile(Path playerDataDirectory, UUID playerUuid)
@@ -354,7 +343,7 @@ final class M3PlayerDataFileReadback {
         String pattern = prefix + "*.tmp";
         String exactNamePattern = java.util.regex.Pattern.quote(prefix)
                 + "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.tmp";
-        boolean removedAny = false;
+        List<Path> interruptedFiles = new ArrayList<>();
         try (java.nio.file.DirectoryStream<Path> candidates = java.nio.file.Files.newDirectoryStream(directory, pattern)) {
             for (Path candidate : candidates) {
                 String name = candidate.getFileName().toString();
@@ -364,12 +353,16 @@ final class M3PlayerDataFileReadback {
                         || !java.nio.file.Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     throw new IOException("M3 playerdata recovery found an unexpected temporary replacement entry");
                 }
-                if (java.nio.file.Files.deleteIfExists(candidate)) {
-                    removedAny = true;
+                interruptedFiles.add(candidate);
+                if (interruptedFiles.size() > MAX_INTERRUPTED_REPLACEMENT_TEMPORARIES) {
+                    throw new IOException("M3 playerdata recovery found too many interrupted replacement files");
                 }
             }
         }
-        if (removedAny) {
+        for (Path interrupted : interruptedFiles) {
+            java.nio.file.Files.deleteIfExists(interrupted);
+        }
+        if (!interruptedFiles.isEmpty()) {
             forceDirectory(directory);
         }
     }

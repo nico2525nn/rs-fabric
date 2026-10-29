@@ -92,6 +92,7 @@ final class M3PlayerDataFileReadbackTest {
                     PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
             inProgressSave.putString("rsfabric_test_preserved", "latest");
             NbtIo.writeCompressed(inProgressSave, vanillaTemporary.toFile());
+            byte[] originalTemporaryBytes = Files.readAllBytes(vanillaTemporary);
 
             M3PlayerDataFileReadback.reconcileCallbackTransition(
                     playerDataDirectory, transition, commitAfterState);
@@ -111,12 +112,13 @@ final class M3PlayerDataFileReadbackTest {
                                 .getString("id"));
             }
             assertTrue(Files.exists(backup));
-            assertFalse(Files.exists(vanillaTemporary));
+            assertTrue(Files.exists(vanillaTemporary));
+            assertTrue(java.util.Arrays.equals(originalTemporaryBytes, Files.readAllBytes(vanillaTemporary)));
         }
     }
 
     @Test
-    void callbackWALRecoveryUsesCanonicalFileWhenVanillaTemporariesAreIncomplete(@TempDir Path directory)
+    void callbackWALRecoveryPreservesIncompleteTemporariesAndUuidPrefixedSidecars(@TempDir Path directory)
             throws Exception {
         for (boolean commitAfterState : new boolean[] {false, true}) {
             Path isolatedWorld = Files.createDirectory(directory.resolve("partial-temp-" + commitAfterState));
@@ -129,8 +131,12 @@ final class M3PlayerDataFileReadbackTest {
             NbtIo.writeCompressed(canonical, playerDataDirectory.resolve(PLAYER_UUID + ".dat").toFile());
             Path emptyTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
             Path truncatedTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
+            Path unverifiedSidecar = playerDataDirectory.resolve(PLAYER_UUID + "-backup.dat");
             Files.createFile(emptyTemporary);
-            Files.write(truncatedTemporary, new byte[] {0x1f, (byte) 0x8b, 0x08});
+            byte[] truncatedBytes = new byte[] {0x1f, (byte) 0x8b, 0x08};
+            byte[] sidecarBytes = new byte[] {0x42, 0x41, 0x43, 0x4b, 0x55, 0x50};
+            Files.write(truncatedTemporary, truncatedBytes);
+            Files.write(unverifiedSidecar, sidecarBytes);
 
             M3PlayerDataFileReadback.reconcileCallbackTransition(
                     playerDataDirectory, playerInventoryTransition(), commitAfterState);
@@ -140,25 +146,30 @@ final class M3PlayerDataFileReadbackTest {
             assertEquals(
                     commitAfterState ? 1 : 0,
                     restored.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
-            assertFalse(Files.exists(emptyTemporary));
-            assertFalse(Files.exists(truncatedTemporary));
+            assertTrue(Files.exists(emptyTemporary));
+            assertTrue(java.util.Arrays.equals(truncatedBytes, Files.readAllBytes(truncatedTemporary)));
+            assertTrue(java.util.Arrays.equals(sidecarBytes, Files.readAllBytes(unverifiedSidecar)));
             try (var files = Files.list(playerDataDirectory)) {
-                assertEquals(1, files.count(), "recovery should leave only the reconciled canonical playerdata file");
+                assertEquals(
+                        4,
+                        files.count(),
+                        "recovery must retain UUID-prefixed files whose ownership as vanilla temporaries is unverified");
             }
         }
     }
 
     @Test
-    void callbackWALRecoveryRejectsAmbiguousVanillaSaveTemporariesWithoutChangingThem(@TempDir Path directory)
+    void callbackWALRecoveryRejectsTemporaryFileStormWithoutChangingCandidates(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path first = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
-        Path second = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
         writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(), PLAYER_UUID);
         Files.move(playerDataDirectory.resolve(PLAYER_UUID + ".dat"), playerDataDirectory.resolve(PLAYER_UUID + ".dat_old"));
         writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
         Files.move(playerDataDirectory.resolve(PLAYER_UUID + ".dat"), first);
-        Files.copy(first, second);
+        for (int index = 1; index < 64; index++) {
+            Files.copy(first, playerDataDirectory.resolve(PLAYER_UUID + "-candidate-" + index + ".dat"));
+        }
 
         assertThrows(
                 IOException.class,
@@ -168,7 +179,9 @@ final class M3PlayerDataFileReadbackTest {
         assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
         assertTrue(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat_old")));
         assertTrue(Files.exists(first));
-        assertTrue(Files.exists(second));
+        try (var files = Files.list(playerDataDirectory)) {
+            assertEquals(65, files.count(), "ambiguous recovery must leave every candidate and backup untouched");
+        }
     }
 
     @Test
@@ -188,6 +201,32 @@ final class M3PlayerDataFileReadbackTest {
         assertTrue(Files.exists(unrelated));
         try (var files = Files.list(playerDataDirectory)) {
             assertEquals(2, files.count());
+        }
+    }
+
+    @Test
+    void callbackWALRecoveryBoundsInterruptedReplacementCleanupWithoutPartialDeletion(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory());
+        Path playerFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
+        byte[] originalPlayerData = Files.readAllBytes(playerFile);
+        Path[] interruptedFiles = new Path[65];
+        for (int index = 0; index < interruptedFiles.length; index++) {
+            Path interrupted = playerDataDirectory.resolve(
+                    "." + PLAYER_UUID + ".rsfabric-m3-" + UUID.randomUUID() + ".tmp");
+            Files.writeString(interrupted, "interrupted replacement " + index);
+            interruptedFiles[index] = interrupted;
+        }
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                        playerDataDirectory, playerInventoryTransition(), false));
+
+        assertTrue(java.util.Arrays.equals(originalPlayerData, Files.readAllBytes(playerFile)));
+        for (Path interrupted : interruptedFiles) {
+            assertTrue(Files.exists(interrupted));
         }
     }
 
