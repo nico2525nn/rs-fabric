@@ -41,6 +41,7 @@ class RealClientIsolationTest(unittest.TestCase):
             25565,
             "Tester",
             pulse_sink="rsfabric_silent_test",
+            xauthority_path=Path("/run/user/1000/rs-fabric-prism-test/private.xauthority"),
         )
 
         self.assertEqual(
@@ -54,6 +55,11 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
                 "--unset-env=XDG_SESSION_TYPE",
+                "--unset-env=XAUTHORITY",
+                "--unset-env=XDG_ACTIVATION_TOKEN",
+                "--unset-env=DESKTOP_STARTUP_ID",
+                "--unset-env=GIO_LAUNCHED_DESKTOP_FILE",
+                "--unset-env=GIO_LAUNCHED_DESKTOP_FILE_PID",
                 "--env=QT_QPA_PLATFORM=offscreen",
                 "--env=PULSE_SINK=rsfabric_silent_test",
                 "--env=ALSOFT_DRIVERS=null",
@@ -61,12 +67,15 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--filesystem=/prism",
                 "--filesystem=/run/user/1000/rs-fabric-prism-test",
                 "--filesystem=/persistent/tmp",
+                "--filesystem=/run/user/1000/rs-fabric-prism-test/private.xauthority:ro",
                 "--command=sh",
                 "org.prismlauncher.PrismLauncher",
                 "-c",
-                'private_display=$1; shift; export DISPLAY="$private_display"; exec "$@"',
+                'private_display=$1; private_xauthority=$2; shift 2; '
+                'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; exec "$@"',
                 "rs-fabric-private-display",
                 ":99",
+                "/run/user/1000/rs-fabric-prism-test/private.xauthority",
                 "prismlauncher",
                 "--dir",
                 "/run/user/1000/rs-fabric-prism-test",
@@ -95,6 +104,7 @@ class RealClientIsolationTest(unittest.TestCase):
             25565,
             "Tester",
             pulse_sink="rsfabric_silent_test",
+            xauthority_path=Path("/run/user/1000/rs-fabric-prism-test/private.xauthority"),
         )
 
         self.assertIn("--command=sh", command)
@@ -102,7 +112,11 @@ class RealClientIsolationTest(unittest.TestCase):
         command_index = command.index("--command=sh")
         self.assertEqual("rs-fabric-private-display", command[command_index + 4])
         self.assertEqual(":99", command[command_index + 5])
-        self.assertEqual("prismlauncher", command[command_index + 6])
+        self.assertEqual(
+            "/run/user/1000/rs-fabric-prism-test/private.xauthority",
+            command[command_index + 6],
+        )
+        self.assertEqual("prismlauncher", command[command_index + 7])
 
     def test_sigterm_during_main_cleans_real_launch_resources(self):
         repository_root = SCRIPT.resolve().parents[1]
@@ -348,6 +362,24 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual(99, client.parse_display_number(b"99\n"))
         self.assertEqual(0, client.parse_display_number(b"0\n"))
 
+    def test_private_xauthority_is_a_user_only_wildcard_mit_cookie(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private.xauthority"
+            client.write_private_xauthority(path)
+
+            data = path.read_bytes()
+            self.assertEqual(0xFFFF, int.from_bytes(data[:2], "big"))
+            offset = 2
+            fields = []
+            while offset < len(data):
+                length = int.from_bytes(data[offset : offset + 2], "big")
+                offset += 2
+                fields.append(data[offset : offset + length])
+                offset += length
+            self.assertEqual([b"", b"", b"MIT-MAGIC-COOKIE-1"], fields[:3])
+            self.assertEqual(16, len(fields[3]))
+            self.assertEqual(0o600, path.stat().st_mode & 0o777)
+
     def test_displayfd_parser_rejects_malformed_values(self):
         for value in (b"", b"9", b"9\n10\n", b"-1\n", b"65536\n", b"x\n"):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -362,10 +394,18 @@ class RealClientIsolationTest(unittest.TestCase):
             "XDG_SESSION_TYPE": "wayland",
             "PULSE_SINK": "physical-output",
             "ALSOFT_DRIVERS": "pulse",
+            "XDG_ACTIVATION_TOKEN": "host-activation-token",
+            "DESKTOP_STARTUP_ID": "host-startup-id",
+            "GIO_LAUNCHED_DESKTOP_FILE": "/usr/share/applications/prism.desktop",
+            "GIO_LAUNCHED_DESKTOP_FILE_PID": "1234",
             "PATH": "/bin",
         }
         environment = client.private_display_environment(
-            source, ":99", Path("/persistent/tmp"), pulse_sink="rsfabric_silent_test"
+            source,
+            ":99",
+            Path("/persistent/tmp"),
+            pulse_sink="rsfabric_silent_test",
+            xauthority_path=Path("/runtime/private.xauthority"),
         )
 
         self.assertEqual(":0", source["DISPLAY"])
@@ -373,10 +413,12 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertEqual("wayland", source["XDG_SESSION_TYPE"])
         self.assertEqual(":99", environment["DISPLAY"])
         self.assertEqual("/persistent/tmp", environment["TMPDIR"])
-        self.assertNotIn("XAUTHORITY", environment)
+        self.assertEqual("/runtime/private.xauthority", environment["XAUTHORITY"])
         self.assertNotIn("WAYLAND_DISPLAY", environment)
         self.assertNotIn("WAYLAND_SOCKET", environment)
         self.assertNotIn("XDG_SESSION_TYPE", environment)
+        for name in client.FOCUS_ACTIVATION_ENVIRONMENT:
+            self.assertNotIn(name, environment)
         self.assertEqual("offscreen", environment["QT_QPA_PLATFORM"])
         self.assertEqual("rsfabric_silent_test", environment["PULSE_SINK"])
         self.assertEqual("null", environment["ALSOFT_DRIVERS"])
