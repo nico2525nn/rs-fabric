@@ -1911,6 +1911,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
     def test_unknown_world_callback_handoff_uses_bounded_single_action_hold(self):
         runtime_output, client_output, client_report, auth = durable_action_evidence()
+        self.assertEqual(0.45, smoke.ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS)
         client_report["playerAction"]["holdSeconds"] = (
             smoke.ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS
         )
