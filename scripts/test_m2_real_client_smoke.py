@@ -109,6 +109,15 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertNotIn("DESKTOP_STARTUP_ID", environment)
         self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
 
+    def test_flatpak_command_uses_a_private_host_dbus_session(self):
+        command = ["flatpak", "run", "--no-session-bus", "org.example.App"]
+        self.assertEqual(
+            ["dbus-run-session", "--", *command],
+            client.private_dbus_session_command(command),
+        )
+        with self.assertRaises(ValueError):
+            client.private_dbus_session_command([])
+
     def test_private_flatpak_display_forbids_wayland_and_forces_x11_backends(self):
         self.assertEqual(
             (
@@ -204,6 +213,7 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertIn("DISPLAY=127.0.0.1:10", command)
         self.assertIn("TMPDIR=/persistent/tmp", command)
         self.assertIn("prismlauncher", command)
+        self.assertEqual(["dbus-run-session", "--"], command[:2])
         self.assertEqual(
             "/persistent/prism-data-isolated", command[command.index("--dir") + 1]
         )

@@ -214,6 +214,15 @@ def private_flatpak_launcher_environment(source, temp_directory):
     return environment
 
 
+def private_dbus_session_command(command, executable="dbus-run-session"):
+    """Keep Flatpak's host-side D-Bus calls away from the logged-in desktop bus."""
+    if not command or any(not isinstance(argument, str) for argument in command):
+        raise ValueError("private D-Bus launch requires a non-empty string command")
+    if not isinstance(executable, str) or not executable:
+        raise ValueError("private D-Bus launcher executable must be a non-empty string")
+    return [executable, "--", *command]
+
+
 class _X11TcpForwarder(socketserver.BaseRequestHandler):
     def handle(self):
         try:
@@ -405,4 +414,4 @@ def prism_launch_command(
             player_name,
         ]
     )
-    return command
+    return private_dbus_session_command(command)

@@ -190,6 +190,7 @@ class PrismDesktopIsolationTest(unittest.TestCase):
             self.assertIn("--command=env", command)
             self.assertIn("DISPLAY=127.0.0.1:10", command)
             self.assertIn("prismlauncher", command)
+            self.assertEqual(["dbus-run-session", "--"], command[:2])
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):

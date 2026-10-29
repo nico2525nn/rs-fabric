@@ -25,6 +25,7 @@ from prism_test_isolation import (
     parse_display_number,
     prepare_prism_ipc_isolated_data_root,
     process_group_members,
+    private_dbus_session_command,
     private_flatpak_launcher_environment,
     private_display_flatpak_arguments,
     prism_launch_command,
@@ -279,7 +280,13 @@ def main(runtime_process=None):
         or args.expect_runtime_exit_after_action is not None
     ):
         raise RuntimeError("post-action runtime condition requires --break-target-block")
-    for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
+    for executable in (
+        "xdotool",
+        args.flatpak,
+        args.screenshot_tool,
+        "Xvfb",
+        "dbus-run-session",
+    ):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
 

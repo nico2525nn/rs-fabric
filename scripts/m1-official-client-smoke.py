@@ -294,7 +294,7 @@ def main():
 
     if os.name != "posix" or not Path("/proc").is_dir():
         raise RuntimeError("this installed-server GUI integration smoke currently requires Linux")
-    for executable in ("xdotool", args.flatpak, "Xvfb"):
+    for executable in ("xdotool", args.flatpak, "Xvfb", "dbus-run-session"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required client-test executable is not on PATH: {executable}")
     if args.screenshot_tool and shutil.which(args.screenshot_tool) is None:
