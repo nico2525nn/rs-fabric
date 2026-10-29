@@ -5,6 +5,7 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -631,6 +632,91 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             self.assertEqual(str(artifact.resolve()), fingerprint["path"])
             self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
             self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
+
+    def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build_artifact = root / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+            build_artifact.write_bytes(b"registered inventory callback mod")
+            fixture_mods = root / "fixture" / "mods"
+            fixture_mods.mkdir(parents=True)
+            fixture_copy = fixture_mods / build_artifact.name
+            fixture_copy.write_bytes(build_artifact.read_bytes())
+
+            fingerprints = smoke.inventory_probe_mod_artifacts(
+                build_artifact,
+                fixture_mods.parent,
+            )
+
+            expected_sha256 = hashlib.sha256(build_artifact.read_bytes()).hexdigest()
+            self.assertEqual(expected_sha256, fingerprints["buildArtifact"]["sha256"])
+            self.assertEqual(expected_sha256, fingerprints["fixtureCopy"]["sha256"])
+            self.assertEqual(str(build_artifact.resolve()), fingerprints["buildArtifact"]["path"])
+            self.assertEqual(str(fixture_copy.resolve()), fingerprints["fixtureCopy"]["path"])
+
+    def test_inventory_probe_mod_report_rejects_a_changed_fixture_copy(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build_artifact = root / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+            build_artifact.write_bytes(b"registered inventory callback mod")
+            fixture_mods = root / "fixture" / "mods"
+            fixture_mods.mkdir(parents=True)
+            (fixture_mods / build_artifact.name).write_bytes(b"different callback mod")
+
+            with self.assertRaisesRegex(RuntimeError, "differs from its verified build artifact"):
+                smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent)
+
+    def test_verified_source_revision_records_clean_commit_and_rejects_untracked_changes(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = Path(temporary_directory)
+            subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+            subprocess.run(
+                ["git", "config", "user.name", "M3 smoke test"],
+                cwd=repository,
+                check=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.email", "m3-smoke@example.invalid"],
+                cwd=repository,
+                check=True,
+            )
+            (repository / "tracked.txt").write_text("verified source\n", encoding="ascii")
+            subprocess.run(["git", "add", "tracked.txt"], cwd=repository, check=True)
+            subprocess.run(
+                ["git", "commit", "--no-gpg-sign", "-m", "test source"],
+                cwd=repository,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+            revision = smoke.verified_source_revision(repository)
+
+            self.assertEqual(
+                subprocess.run(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=repository,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip(),
+                revision["commit"],
+            )
+            self.assertEqual(
+                subprocess.run(
+                    ["git", "rev-parse", "HEAD^{tree}"],
+                    cwd=repository,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip(),
+                revision["tree"],
+            )
+            self.assertTrue(revision["workingTreeClean"])
+
+            (repository / "untracked.txt").write_text("uncommitted\n", encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "requires a clean source tree"):
+                smoke.verified_source_revision(repository)
 
     def test_online_client_log_is_retained_before_mutable_prism_log_rotates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -1428,6 +1514,56 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 durable=True,
                 inventory_callback=True,
             )
+
+    def test_online_authenticated_inventory_callback_rejects_mismatched_action_identity_and_registry_ids(self):
+        output, client_report = online_inventory_callback_action_evidence()
+        auth = smoke.verify_online_authenticated_player_session(
+            output,
+            client_report,
+            player_action=True,
+            inventory_callback_player_action=True,
+        )
+        callback_row = next(
+            line
+            for line in output.splitlines()
+            if line.startswith(smoke.INVENTORY_CALLBACK_COMMITTED)
+        )
+        callback_id = "rsfabric_m3_inventory_probe:player_block_break_after"
+        cases = (
+            ("world", f"world_id={WORLD_ID}", "world_id=other-world"),
+            ("epoch", f"epoch={EPOCH}", "epoch=other-epoch"),
+            ("operation sequence", "operation_sequence=1", "operation_sequence=2"),
+            (
+                "idempotency key",
+                f"idempotency_key={ACTION_IDEMPOTENCY_KEY}",
+                "idempotency_key=other-action-key",
+            ),
+            ("generation", "generation=1", "generation=2"),
+            (
+                "player UUID",
+                f"uuid={PLAYER_UUID}",
+                "uuid=00000000-0000-0000-0000-000000000001",
+            ),
+            ("callback ID", f"callback_id={callback_id}", "callback_id=other:callback"),
+            ("inventory packet ID", "inventory_packet_id=18", "inventory_packet_id=19"),
+            ("Diamond item ID", "item_id=764", "item_id=765"),
+        )
+
+        for label, before, after in cases:
+            with self.subTest(mismatch=label):
+                self.assertIn(before, callback_row)
+                malformed_callback = callback_row.replace(before, after, 1)
+                malformed_output = output.replace(callback_row, malformed_callback, 1)
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "online Rust inventory receipt, Fabric callback, exact player inventory, and registered Mod evidence diverged",
+                ):
+                    smoke.verify_online_authenticated_player_action(
+                        malformed_output,
+                        client_report,
+                        auth,
+                        inventory_callback=True,
+                    )
 
     def test_online_authenticated_inventory_callback_rejects_profile_confusion(self):
         output, client_report = online_inventory_callback_action_evidence()

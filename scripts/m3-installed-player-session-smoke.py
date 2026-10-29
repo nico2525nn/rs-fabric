@@ -1676,6 +1676,49 @@ def artifact_fingerprint(path):
     }
 
 
+def inventory_probe_mod_artifacts(build_artifact, fixture_directory):
+    build_fingerprint = artifact_fingerprint(build_artifact)
+    fixture_copy = Path(fixture_directory) / "mods" / Path(build_artifact).name
+    fixture_fingerprint = artifact_fingerprint(fixture_copy)
+    if (
+        build_fingerprint["bytes"] != fixture_fingerprint["bytes"]
+        or build_fingerprint["sha256"] != fixture_fingerprint["sha256"]
+    ):
+        raise RuntimeError(
+            "installed M3 inventory callback probe Mod differs from its verified build artifact"
+        )
+    return {
+        "buildArtifact": build_fingerprint,
+        "fixtureCopy": fixture_fingerprint,
+    }
+
+
+def verified_source_revision(repository):
+    repository = Path(repository).resolve(strict=True)
+
+    def git(*arguments):
+        completed = subprocess.run(
+            ["git", *arguments],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return completed.stdout.strip()
+
+    dirty = git("status", "--porcelain", "--untracked-files=normal")
+    if dirty:
+        raise RuntimeError(
+            f"M3 evidence requires a clean source tree before the run: {dirty.splitlines()[0]}"
+        )
+    commit = git("rev-parse", "HEAD")
+    tree = git("rev-parse", "HEAD^{tree}")
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None or re.fullmatch(r"[0-9a-f]{40}", tree) is None:
+        raise RuntimeError("M3 evidence source revision is not a full Git SHA-1 commit/tree")
+    return {"commit": commit, "tree": tree, "workingTreeClean": True}
+
+
 def retain_online_client_log(client_report, report_path, evidence_directory, name):
     source_value = client_report.get("clientLogPath")
     expected_sha256 = client_report.get("clientLogSha256")
@@ -3120,6 +3163,11 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    source_revision = (
+        verified_source_revision(REPOSITORY)
+        if args.online_auth_player_inventory_callback_and_reload
+        else None
+    )
 
     selected_profiles = sum(
         (
@@ -3282,6 +3330,11 @@ def main():
             inventory_probe_mod if inventory_probe_profile else None,
             java_online_mode=online_auth_profile,
         )
+        if inventory_probe_profile:
+            runtime_artifacts["inventoryCallbackProbeMod"] = inventory_probe_mod_artifacts(
+                inventory_probe_mod,
+                fixture,
+            )
         java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(
             {
@@ -3626,6 +3679,7 @@ def main():
             )
             report = {
                 "schema": 1,
+                **({"sourceRevision": source_revision} if source_revision is not None else {}),
                 "runtimeCommand": (
                     "--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke"
                     if online_fabric_callback_after_write_crash
