@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-29T10:43:25Z",
+  "goal": {
+    "objective": "PLAN.md architecture authority; complete PLAN2.md M0-M12 in dependency order",
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open",
+    "open": [
+      "M4-M12"
+    ]
+  },
+  "planSha256": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "repository": {
+    "private": true,
+    "actionsUsed": false,
+    "pullRequest": 253,
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/253",
+    "state": "merged",
+    "base": "de891aa5772e211236d0fdceba655951e3917e45",
+    "reviewedHead": "3b21c6f09396abce43d4c66d2eaf47bcdaa0911f",
+    "reviewedTree": "bbfe79062534f00915a7ac647147b70a6c46376b",
+    "productCommit": "bea67f5465cf0fa121c8b750cf04b173fe559313",
+    "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+    "mergeCommit": "5c764465352619bc35afe148d596d9010f1522f4",
+    "mergeTree": "bbfe79062534f00915a7ac647147b70a6c46376b",
+    "mergeParent": "de891aa5772e211236d0fdceba655951e3917e45",
+    "mergeMethod": "squash",
+    "mergedAtUtc": "2026-10-29T10:39:57Z",
+    "headTreeMatchesMergeTree": true,
+    "checkRunsAfterMerge": 0,
+    "actionsRunsAfterMerge": 0
+  },
+  "independentReviews": [
+    {
+      "score": 7,
+      "actionableFindings": 0
+    },
+    {
+      "score": 7,
+      "actionableFindings": 0
+    }
+  ],
+  "localVerification": {
+    "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+    "python": "61 passed",
+    "rustJvmCallback": "382 library passed / 1 existing ignored; 42 binary passed; 1 integration passed; 1 doctest passed",
+    "gradleJunit": "434 tests / 58 XML reports / 0 failures / 0 errors / 0 skipped",
+    "rustFormat": "passed",
+    "rustBuild": "passed",
+    "pinnedFrontendArtifactBuild": "passed",
+    "exactJunitArchiveSha256": "c6a916add9f90dfc6fbc48cf8fa415736dc28e9826a711787107ff384751828c",
+    "exactJunitManifestSha256": "38e2b02bd0fb842964f2dc4ebbdb42edf77e4fcedc437fa8822c675fa9f13daf",
+    "verificationLogsRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification"
+  },
+  "realMinecraftRun": {
+    "runId": "27fa9a67362940a396d36d9e22499576",
+    "resultSha256": "56dc6ec9608abe9295a2aa1725e2b8e910c18eef7493b78e040f79224a6b5016",
+    "actionRuntimeLogSha256": "47849476e159d672a1fd7fbb53af2fe10b80d9f5d3aa68d55d8889d4c1de4873",
+    "recoveryRuntimeLogSha256": "8c398e3385d991ed43953ad60f8003a5ea016b45c07d35d602a7d87e894f007f",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "faultBoundary": "Process halt exit 87 after vanilla .dat-to-.dat_old rename and before incoming temp install.",
+    "recovery": "Same world and licensed identity; validated .dat_old selected; WAL discarded to Glass and empty inventory; forced playerdata/world readback; write=false; 497/497 Rust grants/Java ACKs.",
+    "scopeLimit": "One Linux software process-halt boundary, not hardware power-loss evidence; screenshots are not state proof."
+  },
+  "cleanup": {
+    "featureWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "localFeatureBranchRemoved": "goal/m3-playerdata-durable-recovery",
+    "remoteFeatureBranchRemoved": "goal/m3-playerdata-durable-recovery",
+    "taskCargoTargetPresent": false,
+    "frontendBuildPresent": false,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "remainingTaskEvidenceCacheBytes": 449481706,
+    "internalAvailableBytesAfterCleanup": 2919854080,
+    "rootMainUnchanged": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "userFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "newDocsBranch": "goal/m3-pr253-merge-record",
+    "newDocsWorktree": "/home/nico/dev/rs-fabric-m3-pr253-merge-record"
+  }
+}
