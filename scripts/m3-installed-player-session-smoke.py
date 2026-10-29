@@ -861,8 +861,10 @@ def verify_online_authenticated_player_action(
         )
         crash_halt = re.fullmatch(
             r"RS_FABRIC_M3_VANILLA_PLAYERDATA_BACKUP_CRASH_HALT exit=87 "
-            r"uuid=([0-9a-f-]{36}) dat_exists=false dat_old_exists=true "
-            r"incoming_callback_temp=true wal_pending=true",
+            r"uuid=([0-9a-f-]{36}) incoming_temp=([0-9a-f-]{36}-[0-9]{1,20}\.dat) "
+            r"dat_exists=false dat_old_exists=true "
+            r"incoming_callback_temp=true incomplete_temp_injected=true "
+            r"unverified_sidecar_injected=true wal_pending=true",
             crash_halts[0],
         )
         if any(item is None for item in (baseline, intent, staged_record, armed_gate, crash_halt)):
@@ -881,6 +883,7 @@ def verify_online_authenticated_player_action(
             == authenticated_identity["uuidSha256"]
             and hashlib.sha256(crash_halt.group(1).lower().encode("ascii")).hexdigest()
             == authenticated_identity["uuidSha256"]
+            and crash_halt.group(2).startswith(crash_halt.group(1).lower() + "-")
             and intent.group(1) == armed_gate.group(1)
             and intent.group(3) == armed_gate.group(2)
             and int(armed_gate.group(3)) == int(authenticated_identity["generation"])
@@ -895,6 +898,9 @@ def verify_online_authenticated_player_action(
             "clientPacketsReleasedAfterDurableReceipt": False,
             "expectedFaultBoundary": "vanilla-playerdata-dat-to-dat_old-before-temp-install",
             "processExitCode": 87,
+            "incomingTemporaryFileName": crash_halt.group(2),
+            "incompleteTemporaryInjected": True,
+            "unverifiedUuidSidecarInjected": True,
             "durableIntent": {
                 "sequence": int(intent.group(1)),
                 "revision": int(intent.group(2)),

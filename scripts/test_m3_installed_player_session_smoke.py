@@ -716,7 +716,9 @@ def durable_inventory_callback_action_evidence(
         )
         runtime_output += (
             f"\nRS_FABRIC_M3_VANILLA_PLAYERDATA_BACKUP_CRASH_HALT exit=87 uuid={PLAYER_UUID} "
-            "dat_exists=false dat_old_exists=true incoming_callback_temp=true wal_pending=true\n"
+            f"incoming_temp={PLAYER_UUID}-123456789.dat "
+            "dat_exists=false dat_old_exists=true incoming_callback_temp=true "
+            "incomplete_temp_injected=true unverified_sidecar_injected=true wal_pending=true\n"
         )
         client_report.update(
             {

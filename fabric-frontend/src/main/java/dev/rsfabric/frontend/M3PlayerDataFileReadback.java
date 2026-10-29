@@ -36,6 +36,7 @@ final class M3PlayerDataFileReadback {
     static final int MAX_PLAYERDATA_BYTES = 16 * 1024 * 1024;
     private static final long MAX_PLAYERDATA_NBT_BYTES = 64L * 1024 * 1024;
     private static final int MAX_INTERRUPTED_REPLACEMENT_TEMPORARIES = 64;
+    private static final int MAX_VANILLA_PLAYERDATA_TEMPORARIES = 64;
     private static final String EXPECTED_ITEM = "minecraft:diamond";
     private static final String FORCE_FAILURE_INJECTION_ENV =
             "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
@@ -52,6 +53,24 @@ final class M3PlayerDataFileReadback {
                     || inventoryEntries != 1) {
                 throw new IllegalArgumentException("M3 playerdata readback result is invalid");
             }
+        }
+    }
+
+    private record RecoveryCandidate(Path path, NbtCompound playerData) {}
+
+    private static final class EmptyPlayerDataFileException extends IOException {
+        private EmptyPlayerDataFileException() {
+            super("M3 playerdata readback file is empty");
+        }
+    }
+
+    private static final class PlayerDataLimitException extends IOException {
+        private PlayerDataLimitException(String message) {
+            super(message);
+        }
+
+        private PlayerDataLimitException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -98,13 +117,12 @@ final class M3PlayerDataFileReadback {
         Path directory = requirePlayerDataDirectory(playerDataDirectory);
         removeInterruptedTemporaryFiles(directory, transition.playerUuid());
         Path file = directory.resolve(transition.playerUuid() + ".dat");
-        Path source = requireRecoveryCandidateIfPresent(directory, file);
-        if (source == null) {
-            source = findVanillaPlayerDataRecoverySource(directory, transition.playerUuid());
-        }
-        byte[] encoded = readBoundedFile(source);
-        NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
-        requirePlayerUuid(playerData, transition.playerUuid());
+        Path canonicalFile = requireRecoveryCandidateIfPresent(directory, file);
+        RecoveryCandidate sourceCandidate = canonicalFile == null
+                ? findVanillaPlayerDataRecoverySource(directory, transition)
+                : readRecoveryCandidate(directory, canonicalFile, transition.playerUuid());
+        Path source = sourceCandidate.path();
+        NbtCompound playerData = sourceCandidate.playerData();
         boolean isBefore = inventoryMatches(playerData, false, transition);
         boolean isAfter = inventoryMatches(playerData, true, transition);
         if (!isBefore && !isAfter) {
@@ -113,6 +131,7 @@ final class M3PlayerDataFileReadback {
         if ((commitAfterState && isAfter) || (!commitAfterState && isBefore)) {
             if (source.equals(file)) {
                 forceFileAndDirectory(file, directory);
+                removeConsumedVanillaPlayerDataTemporaryFiles(directory, transition);
                 return;
             }
         }
@@ -138,45 +157,63 @@ final class M3PlayerDataFileReadback {
             throw new IOException("M3 playerdata recovery replacement did not read back its exact inventory state");
         }
         forceFileAndDirectory(file, directory);
+        removeConsumedVanillaPlayerDataTemporaryFiles(directory, transition);
     }
 
-    private static Path findVanillaPlayerDataRecoverySource(Path directory, UUID playerUuid) throws IOException {
+    private static RecoveryCandidate findVanillaPlayerDataRecoverySource(
+            Path directory, M3WorldCommitPersistentState.PlayerInventoryTransition transition) throws IOException {
+        UUID playerUuid = transition.playerUuid();
         List<Path> temporaryFiles = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
-        if (temporaryFiles.size() > 1) {
-            throw new IOException("M3 playerdata recovery found multiple vanilla temporary files for the player");
+        RecoveryCandidate selected = null;
+        for (Path temporaryFile : temporaryFiles) {
+            RecoveryCandidate candidate = tryReadRecoveryCandidate(directory, temporaryFile, playerUuid);
+            if (candidate == null) {
+                // An interrupted or unrelated file is not a committed playerdata candidate.
+                continue;
+            }
+            if (!inventoryMatches(candidate.playerData(), false, transition)
+                    && !inventoryMatches(candidate.playerData(), true, transition)) {
+                throw new IOException("M3 playerdata temporary is outside both exact WAL inventory states");
+            }
+            if (selected != null) {
+                throw new IOException("M3 playerdata recovery found multiple valid vanilla temporary files");
+            }
+            selected = candidate;
         }
-        if (!temporaryFiles.isEmpty()) {
-            return temporaryFiles.get(0);
+        if (selected != null) {
+            return selected;
         }
         Path backupFile = directory.resolve(playerUuid + ".dat_old");
         Path regularBackupFile = requireRecoveryCandidateIfPresent(directory, backupFile);
         if (regularBackupFile != null) {
-            return regularBackupFile;
+            return readRecoveryCandidate(directory, regularBackupFile, playerUuid);
         }
         throw new IOException("M3 playerdata WAL recovery found no UUID-matched vanilla save candidate");
     }
 
     private static List<Path> findVanillaPlayerDataTemporaryFiles(Path directory, UUID playerUuid)
             throws IOException {
-        // The UUID prefix is the only vanilla ownership signal and can also match user sidecars.
-        // Keep these candidates only for the no-canonical-file recovery path, and never delete them.
+        // File.createTempFile(uuid + "-", ".dat", ...) uses an unsigned decimal random suffix
+        // of up to 20 digits on the supported Java 17 runtime. A UUID prefix alone also matches
+        // user sidecars such as "<uuid>-backup.dat", so leave other names untouched.
         String prefix = playerUuid + "-";
-        String pattern = java.util.regex.Pattern.quote(prefix) + "[A-Za-z0-9_-]{3,}\\.dat";
+        String pattern = java.util.regex.Pattern.quote(prefix) + "[0-9]{1,20}\\.dat";
         List<Path> candidates = new ArrayList<>();
         try (java.nio.file.DirectoryStream<Path> entries =
                 java.nio.file.Files.newDirectoryStream(directory, playerUuid + "-*.dat")) {
             for (Path candidate : entries) {
-                if (!candidate.getParent().equals(directory)
-                        || !candidate.getFileName().toString().matches(pattern)) {
-                    throw new IOException("M3 playerdata recovery found an unexpected vanilla temporary entry");
+                if (!candidate.getParent().equals(directory)) {
+                    throw new IOException("M3 playerdata recovery candidate escaped the exact playerdata directory");
+                }
+                if (!candidate.getFileName().toString().matches(pattern)) {
+                    // Unverified UUID-prefixed sidecars are preserved and never treated as saves.
+                    continue;
                 }
                 Path regularCandidate = requireRecoveryCandidateIfPresent(directory, candidate);
                 if (regularCandidate != null) {
                     candidates.add(regularCandidate);
-                    if (candidates.size() == 2) {
-                        // Two candidates are already ambiguous. Stop scanning so stale-file storms
-                        // cannot grow memory or delay fail-closed recovery without bound.
-                        return List.copyOf(candidates);
+                    if (candidates.size() > MAX_VANILLA_PLAYERDATA_TEMPORARIES) {
+                        throw new IOException("M3 playerdata recovery found too many vanilla temporary files");
                     }
                 }
             }
@@ -184,17 +221,77 @@ final class M3PlayerDataFileReadback {
         return List.copyOf(candidates);
     }
 
-    static boolean hasSingleVanillaDiamondTemporaryFile(Path playerDataDirectory, UUID playerUuid)
+    private static RecoveryCandidate readRecoveryCandidate(Path directory, Path candidate, UUID playerUuid)
             throws IOException {
+        Path regularCandidate = requireRecoveryCandidateIfPresent(directory, candidate);
+        if (regularCandidate == null) {
+            throw new IOException("M3 playerdata recovery candidate disappeared before it could be read");
+        }
+        NbtCompound playerData = readBoundedCompressed(
+                readBoundedFile(regularCandidate), MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
+        requirePlayerUuid(playerData, playerUuid);
+        return new RecoveryCandidate(regularCandidate, playerData);
+    }
+
+    private static RecoveryCandidate tryReadRecoveryCandidate(Path directory, Path candidate, UUID playerUuid)
+            throws IOException {
+        Path regularCandidate = requireRecoveryCandidateIfPresent(directory, candidate);
+        if (regularCandidate == null) {
+            return null;
+        }
+        byte[] encoded;
+        try {
+            encoded = readBoundedFile(regularCandidate);
+        } catch (EmptyPlayerDataFileException incomplete) {
+            return null;
+        }
+        NbtCompound playerData;
+        try {
+            playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
+        } catch (PlayerDataLimitException exceedsBound) {
+            throw exceedsBound;
+        } catch (IOException malformed) {
+            return null;
+        }
+        if (!playerData.containsUuid("UUID") || !playerUuid.equals(playerData.getUuid("UUID"))) {
+            return null;
+        }
+        return new RecoveryCandidate(regularCandidate, playerData);
+    }
+
+    /**
+     * Removes only parsed UUID-matched temporary files that contain one of the WAL's exact states.
+     * Force the playerdata directory after deletion so a consumed temp cannot become an ambiguous
+     * candidate during the next vanilla save/recovery cycle.
+     */
+    private static void removeConsumedVanillaPlayerDataTemporaryFiles(
+            Path directory, M3WorldCommitPersistentState.PlayerInventoryTransition transition) throws IOException {
+        List<Path> temporaryFiles = findVanillaPlayerDataTemporaryFiles(directory, transition.playerUuid());
+        List<Path> consumed = new ArrayList<>();
+        for (Path temporaryFile : temporaryFiles) {
+            RecoveryCandidate candidate = tryReadRecoveryCandidate(directory, temporaryFile, transition.playerUuid());
+            if (candidate != null
+                    && (inventoryMatches(candidate.playerData(), false, transition)
+                            || inventoryMatches(candidate.playerData(), true, transition))) {
+                consumed.add(temporaryFile);
+            }
+        }
+        for (Path temporaryFile : consumed) {
+            java.nio.file.Files.deleteIfExists(temporaryFile);
+        }
+        if (!consumed.isEmpty()) {
+            forceDirectory(directory);
+        }
+    }
+
+    static Path findSingleVanillaDiamondTemporaryFile(Path playerDataDirectory, UUID playerUuid) throws IOException {
         Path directory = requirePlayerDataDirectory(playerDataDirectory);
         List<Path> candidates = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
         if (candidates.size() != 1) {
-            return false;
+            return null;
         }
-        NbtCompound playerData = readBoundedCompressed(
-                readBoundedFile(candidates.get(0)), MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
-        requirePlayerUuid(playerData, playerUuid);
-        return inventoryMatches(playerData, true, null);
+        RecoveryCandidate candidate = readRecoveryCandidate(directory, candidates.get(0), playerUuid);
+        return inventoryMatches(candidate.playerData(), true, null) ? candidate.path() : null;
     }
 
     private static Path requireRecoveryCandidateIfPresent(Path directory, Path candidate) throws IOException {
@@ -405,8 +502,11 @@ final class M3PlayerDataFileReadback {
         OpenOption[] options = {StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS};
         try (FileChannel channel = FileChannel.open(file, options)) {
             long size = channel.size();
-            if (size <= 0 || size > MAX_PLAYERDATA_BYTES) {
-                throw new IOException("M3 playerdata readback file is empty or exceeds the bounded probe size");
+            if (size <= 0) {
+                throw new EmptyPlayerDataFileException();
+            }
+            if (size > MAX_PLAYERDATA_BYTES) {
+                throw new PlayerDataLimitException("M3 playerdata readback exceeds the bounded probe size");
             }
             ByteBuffer buffer = ByteBuffer.allocate((int) size);
             while (buffer.hasRemaining()) {
@@ -432,7 +532,7 @@ final class M3PlayerDataFileReadback {
             try {
                 playerData = NbtIo.read(input, new NbtTagSizeTracker(maxTrackedBytes));
             } catch (RuntimeException error) {
-                throw new IOException("M3 playerdata NBT exceeds its tracked allocation limit", error);
+                throw new PlayerDataLimitException("M3 playerdata NBT exceeds its tracked allocation limit", error);
             }
             if (input.read() != -1) {
                 throw new IOException("M3 playerdata NBT contains trailing expanded data");
@@ -455,7 +555,7 @@ final class M3PlayerDataFileReadback {
                 if (super.read() == -1) {
                     return -1;
                 }
-                throw new IOException("M3 playerdata NBT exceeds its expanded byte limit");
+                throw new PlayerDataLimitException("M3 playerdata NBT exceeds its expanded byte limit");
             }
             int value = super.read();
             if (value != -1) {
