@@ -29,6 +29,7 @@ class RealClientIsolationTest(unittest.TestCase):
             Path("/jdk17"),
             Path("/prism"),
             Path("/run/user/1000/rs-fabric-prism-test"),
+            ":99",
             Path("/persistent/tmp"),
             "test-instance",
             "127.0.0.1",
@@ -43,6 +44,7 @@ class RealClientIsolationTest(unittest.TestCase):
                 "run",
                 "--nosocket=wayland",
                 "--socket=x11",
+                "--env=DISPLAY=:99",
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
                 "--unset-env=XDG_SESSION_TYPE",
@@ -66,6 +68,25 @@ class RealClientIsolationTest(unittest.TestCase):
             command,
         )
         self.assertNotIn("--show-window", command)
+
+    def test_prism_launch_pins_display_inside_flatpak_to_private_xvfb(self):
+        command = client.prism_launch_command(
+            "flatpak",
+            "org.prismlauncher.PrismLauncher",
+            Path("/jdk17"),
+            Path("/prism"),
+            Path("/run/user/1000/rs-fabric-prism-test"),
+            ":99",
+            Path("/persistent/tmp"),
+            "test-instance",
+            "127.0.0.1",
+            25565,
+            "Tester",
+            pulse_sink="rsfabric_silent_test",
+        )
+
+        self.assertIn("--env=DISPLAY=:99", command)
+        self.assertEqual(1, sum(value.startswith("--env=DISPLAY=") for value in command))
 
     def test_prism_run_root_is_private_and_only_reuses_selected_instance_data(self):
         with tempfile.TemporaryDirectory() as directory:
