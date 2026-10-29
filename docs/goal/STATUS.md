@@ -1,3 +1,11 @@
+## Ledger snapshot — 2026-10-29T17:45:24Z
+
+The user reports that Prism still steals desktop focus on the latest `dc41f2c4` path. This is direct contradictory evidence, so the prior claim that the launch was focus-isolated is withdrawn; namespace checks and an Xwayland-only active-window sample did not establish the behavior the user asked for. No Prism or Minecraft process was launched after this report.
+
+A non-GUI Flatpak 1.16.6 probe tested whether the `x11` and `fallback-x11` socket permissions could be removed while bind-mounting only the private Xvfb socket directory. Flatpak exposed an empty `/tmp/.X11-unix` inside the sandbox and hid the private `X2` socket, so the in-sandbox preflight failed closed before any GUI application was launched. The attempted change was reverted; no source-code change remains from this probe. The active-window ID `0x400003` could not be resolved to a live Xwayland window after the prior run, so it is not valid focus evidence.
+
+Private Draft PR #256 remains unmerged. Focus preservation is an open acceptance blocker alongside the unexplained `c946` synchronous save stall and fresh independent strict review of the exact pushed head. Continue M3 diagnosis without launching Prism again until a focus-safe mechanism has been established. `PLAN.md` remains unchanged; the M0–M12 Goal remains active.
+
 ## Ledger snapshot — 2026-10-29T17:35:19Z
 
 The M0–M12 Goal remains active and M3 Exit remains open. The user reported that Prism still took desktop focus after the prior offscreen attempt. Inspection of the actual Flatpak namespace found host X11 sockets, the host Xauthority file, and runtime-directory D-Bus/Wayland endpoints were still visible. Code head `dc41f2c4813bc1dca76443a9571ba8d70194c77e` / tree `8e9480b22590ca2c6bcb712236421727e2c70867` masks those endpoints, removes D-Bus and desktop activation variables, and checks the private Xvfb socket and masked host paths before starting Prism.
