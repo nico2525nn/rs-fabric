@@ -51,7 +51,10 @@
       "rustRuntime": {
         "bytes": 287647056,
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target/debug/rs-fabric-runtime",
-        "sha256": "d1746edb172a42ca5b08338ce7d1949b119e57047e56737920b47c0f15850d4f"
+        "sha256": "d1746edb172a42ca5b08338ce7d1949b119e57047e56737920b47c0f15850d4f",
+        "retained": false,
+        "retentionStatus": "Removed after test and hash capture during the PR-specific Cargo target cleanup. The recorded path, byte count, and SHA-256 are historical and cannot be rehashed from the current filesystem.",
+        "capturedBeforeCleanup": true
       },
       "worldAuthorityNativeAgent": {
         "bytes": 48328,
@@ -241,7 +244,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged; the P2 /tmp symlink guard finding is fixed in 7a4d955, but host focus remains unverified and the c946 save-delay root cause is unresolved; exact-head re-review is pending.",
+  "mergeStatus": "Keep PR Draft and unmerged; the /tmp symlink guard is fixed and its Python regression/full suite pass, but native focus and the c946 root cause remain unresolved. The Rust runtime binary was intentionally removed after capture; its evidence is marked historical. Exact-head re-review is pending.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -296,7 +299,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-29T23:30:28Z",
+  "recordedAtUtc": "2026-10-29T23:37:04Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -465,8 +468,8 @@
   },
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "45dfc76c650a0f18b123934d27fe2360d464c411",
-    "reviewedTree": "8133b99bcde27e0a9d0b420ec3e31812d4ba7fb5",
+    "reviewedHead": "c1e78571983c781a2e646f071d2fe65026c3ae19",
+    "reviewedTree": "3e66f6f8592998dc38cf78b9f4b2fcf5da543334",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "scoreOutOf10": 4,
     "recommendation": "Do not merge; keep Draft",
@@ -483,9 +486,25 @@
       },
       {
         "severity": "P2",
-        "status": "fixed_in_7a4d955",
-        "summary": "persistent_path accepted a symlink under persistent storage that resolved into /tmp; resolution and a symlink regression test were added."
+        "status": "documented_after_review",
+        "summary": "The captured 287,647,056-byte Rust runtime artifact is absent after deleting the task Cargo target; its previous hash and size are now labeled historical and not rehashable."
       }
-    ]
+    ],
+    "action": "A documentation update marks the runtime artifact removed after capture; exact-head re-review is pending."
+  },
+  "cleanup": {
+    "taskCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target",
+      "logicalBytesRemoved": 5635109236,
+      "removedAfterVerification": true,
+      "storage": "internal /home/nico/dev; no external disk or large /tmp output",
+      "rustRuntimeArtifact": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 287647056,
+        "sha256": "d1746edb172a42ca5b08338ce7d1949b119e57047e56737920b47c0f15850d4f",
+        "retained": false,
+        "status": "hash and size were captured before removing the target; artifact is intentionally not retained"
+      }
+    }
   }
 }
