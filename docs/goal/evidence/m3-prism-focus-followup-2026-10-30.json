@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "capturedAtUtc": "2026-10-29T17:13:00Z",
+  "updatedAtUtc": "2026-10-29T17:45:24Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
@@ -20,6 +21,41 @@
     "postStopNetActiveWindowOnXwayland": "0x400003",
     "focusEvidenceLimit": "The X11 active-window value was read only after the run stopped; there was no continuous Wayland compositor focus monitor.",
     "laterRootCause": "Exact-run namespace inspection showed that QT_QPA_PLATFORM=offscreen, a private DISPLAY, and --no-session-bus alone did not remove all host desktop endpoints. The Flatpak process could still see host X11 sockets, the host Xauthority file, and runtime-directory D-Bus/Wayland sockets. Commit dc41f2c4 masks these exact host endpoints and makes the in-sandbox wrapper abort unless they are absent and the private Xvfb socket is present."
+  },
+  "latestUserReport": {
+    "reportedAtUtc": "2026-10-29T17:45:24Z",
+    "result": "The user reports that Prism still steals focus with the latest dc41f2c4 launch path.",
+    "acceptedAsContradictoryEvidence": true,
+    "prismRelaunchedAfterReport": false,
+    "interpretation": "Existing namespace checks and Xwayland-only samples do not establish the requested user-visible focus behavior. Focus preservation is unresolved."
+  },
+  "nonGuiProbeAfterReport": {
+    "flatpakVersion": "1.16.6",
+    "inspectedBranchHead": "d6639dbb2040d3cec7ead0181cbebbff2b982fd2",
+    "testedPermissions": [
+      "--nosocket=x11",
+      "--nosocket=fallback-x11",
+      "--filesystem=/tmp/.X11-unix:ro"
+    ],
+    "privateDisplay": ":2",
+    "result": "Flatpak showed an empty /tmp/.X11-unix in the sandbox; private Xvfb socket X2 was unavailable, and the shell preflight exited 126 before any GUI application ran.",
+    "preflightStdout": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stdout",
+    "preflightStdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "preflightStderr": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stderr",
+    "preflightStderrSha256": "929b5f2718b9bb29d6a7e08e0c1ab978e787fcfeb1ee15588b474a94dc44d6a9",
+    "namespaceListing": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/raw-sandbox-probe.txt",
+    "namespaceListingSha256": "aca7347d4b26979b45bc63fe1976c7f03d0ef0c5baa6a7394c7cc2a16cabdc59",
+    "implementationChangeKept": false,
+    "prismOrMinecraftLaunched": false
+  },
+  "postReportChecks": {
+    "sourceCodeChanged": false,
+    "pythonTests": "98 passed (27 M2, 71 M3)",
+    "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-followup-user-report-2026-10-30.log",
+    "pythonLogSha256": "02c76c1dbb438da505ead953909cd320dfc4174fa67c2cfb75f4015a42c6662a",
+    "jsonParse": "passed",
+    "gitDiffCheck": "passed",
+    "githubActions": "not run"
   },
   "postFixLiveRun": {
     "sourceHead": "78a9017ec9175ebd687968c3b4eb8baf6aebcd4f",
@@ -209,15 +245,16 @@
     }
   },
   "acceptance": {
-    "focusIsolationProven": true,
-    "focusIsolationScope": "Proven for this tested Prism launch path: the Flatpak namespace had only the private Xvfb display available, while host X11 sockets/Xauthority, session and accessibility buses, Wayland socket, and desktop activation environment were masked or unset; an in-sandbox preflight refuses to launch Prism if those constraints fail. Xwayland _NET_ACTIVE_WINDOW samples stayed 0x400003 during and after the test. This is not a continuous Mutter focus trace.",
+    "focusIsolationProven": false,
+    "focusIsolationScope": "Unresolved. The user reports that the latest launch still steals focus. Prior namespace isolation and Xwayland-only samples do not prove the user-visible Wayland compositor focus outcome. No Prism launch was performed after the latest report.",
     "m3ExitProven": false,
     "mergeAllowed": false,
     "remainingBlockers": [
+      "Resolve the user-reported Prism focus theft and prove focus preservation with a suitable Wayland/compositor-level method.",
       "Explain or conclusively disposition the prior c946 server stall.",
       "Obtain fresh independent strict reviews of the final pushed head after the host desktop endpoint masking changes."
     ],
-    "prismLauncherUiSuppressed": true,
+    "prismLauncherUiSuppressed": false,
     "gameWindowStayedOnPrivateXvfb": true,
     "hostXwaylandActiveWindowUnchanged": true,
     "hostDesktopActivationEndpointsMasked": true,
