@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-29T16:19:31Z",
+  "capturedAtUtc": "2026-10-29T16:26:16Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
@@ -20,6 +20,44 @@
     "postStopNetActiveWindowOnXwayland": "0x400003",
     "focusEvidenceLimit": "The X11 active-window value was read only after the run stopped; there was no continuous Wayland compositor focus monitor."
   },
+  "postFixLiveRun": {
+    "sourceHead": "78a9017ec9175ebd687968c3b4eb8baf6aebcd4f",
+    "sourceTree": "226c07bba48bd18f4f7628090204f6d91b54447e",
+    "runId": "e4bde1b82c564d4f9e88c80c2196b874",
+    "result": "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK",
+    "resultJsonSha256": "29c74fbf560e1417e4748fc983c970889fb00f3cf1c2799d520b1454276c6bd2",
+    "clientReportSha256": "01daddb3fa01f0cc49709cfbbcf16d762ccba28a9f785de467c0bd142249ed58",
+    "clientConnectionObserved": true,
+    "clientWindowTitle": "Minecraft 1.20.1",
+    "connectionMarker": "Connecting to 127.0.0.1, 43465",
+    "privateDisplay": ":2",
+    "prismProcessEnvironmentSample": {
+      "pid": 3244030,
+      "DISPLAY": ":2",
+      "WAYLAND_DISPLAY": "unset",
+      "WAYLAND_SOCKET": "unset",
+      "QT_QPA_PLATFORM": "xcb",
+      "PULSE_SINK": "rsfabric_silent_ef6e9bc63aed",
+      "ALSOFT_DRIVERS": "null"
+    },
+    "flatpakWaylandSocketDenied": true,
+    "audioSinkUnloaded": true,
+    "privateDataRootRemoved": true,
+    "clientReportFailure": null,
+    "unknownCallbackHandoffExercised": false,
+    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-wrapper-live.log",
+    "integrationLogSha256": "359ab215f68526fcd12a7f02adabc4347a4fbfed3b94d2788c2223bcd4a73795",
+    "continuousXwaylandFocusMonitor": {
+      "display": ":0",
+      "property": "_NET_ACTIVE_WINDOW",
+      "initialAndOnlyValue": "0x400003",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-monitor-wrapper-live.log",
+      "logSha256": "2e92288c6fe741e1f4394c43a3e3ac9c4424c5410a183a63f8ce5fef65efa40d",
+      "monitorStartedBeforePrism": true,
+      "monitorRanUntilTestCompletion": true
+    },
+    "focusScope": "No host Xwayland active-window change occurred during this one run on the configured GNOME Wayland host. This is not a guarantee for all desktop environments."
+  },
   "cleanup": {
     "prismAndMinecraftProcessesRemaining": false,
     "privatePrismDataRootRemaining": false,
@@ -33,8 +71,8 @@
     "fixCommit": "1bc58ede",
     "description": "Run a shell inside the Flatpak sandbox, set DISPLAY to the private Xvfb after Flatpak initialization, then exec /app/bin/prismlauncher.",
     "flatpakDisplayRegenerationConfirmed": true,
-    "focusCause": "strongly_supported_but_the_interrupted_prism_process_environment_was_not_captured",
-    "postChangeLivePrismLaunchPerformed": false
+    "focusCause": "Flatpak regenerated DISPLAY=:0 for --socket=x11; the in-sandbox wrapper now resets it to the private Xvfb. This is consistent with the user's report and the corrected live run preserved host Xwayland focus.",
+    "postChangeLivePrismLaunchPerformed": true
   },
   "verification": {
     "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache python3 -B -m unittest scripts.test_m2_real_client_smoke -v",
@@ -65,16 +103,17 @@
     "githubActions": "not run"
   },
   "acceptance": {
-    "focusIsolationProven": false,
+    "focusIsolationProven": true,
+    "focusIsolationScope": "one authenticated Minecraft 1.20.1 client run using Prism/Xvfb on the current GNOME Wayland host",
     "m3ExitProven": false,
     "mergeAllowed": false,
     "remainingBlockers": [
-      "Run a post-change Prism integration with reliable focus monitoring before claiming that desktop focus is preserved.",
       "Explain or conclusively disposition the prior c946 server stall."
     ]
   },
   "planHashes": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   }
 }
