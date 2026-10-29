@@ -40,7 +40,7 @@ M3 candidate update (2026-10-23): private PR [#157](https://github.com/nico2525n
 
 ### B-M3 save-latency diagnostic follow-up — 2026-10-29
 
-Product source `f6385d54b99f589f367ecaf0195ca5df5eab9166` adds save-barrier timing to the offline-only durable-action test mode. Its replay of the copied c946 world content completed the action save in 1.053 seconds but did not reproduce the original approximately 52-second interval. The replay used offline synthetic authentication and reset M3 metadata in the copied fixture; the old authenticated run has no `completeAll()` timing trace. Root cause remains unknown and unresolved. Continue a faithful reproduction with the original authentication and equivalent world/M3 state; keep the packet gate fail-closed and do not claim the delay is fixed. See [exact logs and scope limits](VERIFICATION.md#m3-offline-durable-probe-and-c946-save-latency-diagnostic-2026-10-29).
+Product source `f6385d54b99f589f367ecaf0195ca5df5eab9166` adds save-barrier timing to the offline-only durable-action test mode. Its replay from the c946-named fixture completed the action save in 1.053 seconds but did not reproduce the original approximately 52-second interval. The replay used offline synthetic authentication and reset M3 metadata in the copied fixture; the old authenticated run has no `completeAll()` timing trace. Root cause remains unknown and unresolved. Continue a faithful reproduction with the original authentication and equivalent world/M3 state; keep the packet gate fail-closed and do not claim the delay is fixed. See [exact logs and scope limits](VERIFICATION.md#m3-offline-durable-probe-and-c946-save-latency-diagnostic-2026-10-29).
 
 ## Environment risks
 

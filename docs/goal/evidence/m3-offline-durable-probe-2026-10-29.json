@@ -2,7 +2,7 @@
   "schema": 1,
   "goalStatus": "active",
   "phase": "M3",
-  "recordedAtUtc": "2026-10-29T19:38:15Z",
+  "recordedAtUtc": "2026-10-29T19:49:40Z",
   "source": {
     "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "productCommit": "f6385d54b99f589f367ecaf0195ca5df5eab9166",
@@ -10,7 +10,9 @@
     "branch": "goal/m3-offline-durable-probe",
     "worktree": "/home/nico/dev/rs-fabric-m3-offline-durable-probe",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "verifiedPrHead": "b599c45d53d11f545cfa34dc212264bcb4adbb07",
+    "verifiedPrTree": "b592494f7159200f04ca659b52fe4909b2bd4235"
   },
   "pullRequest": {
     "number": 257,
@@ -21,7 +23,7 @@
     "baseBranch": "main",
     "headBranch": "goal/m3-offline-durable-probe",
     "hostedActionsRuns": 0,
-    "strictReviews": "pending"
+    "strictReviews": "fresh follow-up reviews pending; previous exact head scored 5/10 each"
   },
   "change": {
     "summary": "Adds offline authenticated loopback smoke for one durable Protocol 763 player action and save timing at Minecraft save, saveAll, chunk batch, completeAll, and exact chunk save boundaries.",
@@ -29,11 +31,13 @@
     "timingProbeRestrictedToOfflineDurableSmoke": true,
     "minecraftProtocolChanged": false,
     "worldAuthorityArchitectureChanged": false,
-    "frontendSha256": "333bcdd8f6895bc223c35d636a5247a8a855c5bc76afb9774929f57a0bcd83cb"
+    "frontendSha256": "333bcdd8f6895bc223c35d636a5247a8a855c5bc76afb9774929f57a0bcd83cb",
+    "frontendArtifactPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/artifacts/rs-fabric-frontend-0.1.0.jar"
   },
   "localGates": {
     "rust": {
-      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "command": "env CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false CARGO_PROFILE_TEST_INCREMENTAL=false CARGO_BUILD_JOBS=2 cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "environment": {"CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target", "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_PROFILE_DEV_INCREMENTAL": "false", "CARGO_PROFILE_TEST_INCREMENTAL": "false", "CARGO_BUILD_JOBS": "2"},
       "result": {
         "libraryPassed": 382,
         "libraryIgnoredExisting": 1,
@@ -51,21 +55,27 @@
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/rust-build-final.log",
       "logSha256": "6a981e4e2a0c9af6dead9afee0224555ade213f42082f62ec9b38c4d1fc0dd36",
       "runtimeBinarySha256": "2d23860a91cc73f9a9201dd9962fd71b03c73f6e1159409505a8ef4dc90670cb",
+      "runtimeBinaryPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/artifacts/rs-fabric-runtime",
       "capturedAtUtc": "2026-10-29T19:22:41Z"
     },
     "gradle": {
       "result": {"tests": 437, "xmlReports": 58, "failures": 0, "errors": 0, "skipped": 0, "remapJar": "passed"},
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/gradle-final.log",
-      "logSha256": "6d2b10538a40320a05312559b5ca139e243fc7edba7769a2ba9d5bcc4a7519d0",
-      "junitArchiveSha256": "da9ed5bcf147804e385fec5d26a4efb6b679ce517efefa5aec257b0d4a2e89de",
-      "junitManifestSha256": "1883097882079c62753314445a9b5fe02de4662f541d090844cd7e7a38754781",
-      "capturedAtUtc": "2026-10-29T19:22:07Z"
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp ./gradlew --offline --no-daemon --max-workers=2 test remapJar --console=plain",
+      "environment": {"hostJdk": "/usr/lib/jvm/java-25-openjdk-amd64", "gameToolchainJdk": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17", "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home", "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp"},
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/gradle-review-fix.log",
+      "logSha256": "6910c3a2e42c33e40f64d87382f61966e6ee61ec3226495206395ec837ac85fe",
+      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/review-fix-2026-10-29/junit-review-fix.zip",
+      "junitArchiveSha256": "455dc80a5380a340e3e0088a88bb27d1eab9db4614322d21a46623d38d7ae9ba",
+      "junitManifestPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/review-fix-2026-10-29/junit-review-fix-manifest.json",
+      "junitManifestSha256": "3c33c07a4e175b55e7370641e2e69b646d23437ac10db8c05717c27b88244845",
+      "capturedAtUtc": "2026-10-29T19:46:12Z"
     },
     "pythonSmokeTests": {
       "passed": 63,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/python-tests-final.log",
-      "logSha256": "dddbb360112f45df89679a1137319fe9cd09d26a185a7464716b77d4d011d1d8",
-      "capturedAtUtc": "2026-10-29T19:31:07Z"
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/python-review-fix.log",
+      "logSha256": "ffa905f953ae51de25dd30fb17135222d3c8423f124ce940df0a90cc898d5895",
+      "capturedAtUtc": "2026-10-29T19:45:17Z"
     },
     "rustFormat": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
     "gitDiffCheck": {"result": "passed", "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "capturedAtUtc": "2026-10-29T19:31:12Z"},
@@ -81,11 +91,13 @@
   },
   "freshOfflineDurableAction": {
     "runId": "003178b5b3124e888df466440a65f9f8",
+    "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --offline-auth-durable-player-action",
     "result": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/003178b5b3124e888df466440a65f9f8/result.json",
     "resultSha256": "40311b973a641ac60a43472d2a010b2b6ba14f7841faa119ed0c21cf6a3180cc",
     "resultCapturedAtUtc": "2026-10-29T19:23:55Z",
     "runtimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/003178b5b3124e888df466440a65f9f8/action-runtime.log",
     "runtimeLogSha256": "5b19201346184d51b87b936fe6ecdf52f19673110a384e40cd6b1a5dcb5a803c",
+    "clientLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/003178b5b3124e888df466440a65f9f8/action-client.log",
     "clientLogSha256": "c0cd25c91d6f707e27d512a82d208d981452ea4448998c60b4da20eed0b33663",
     "worldId": "ed036581-354a-40c5-b995-6e0b89796c49",
     "position": [-5, 73, 4],
@@ -99,15 +111,23 @@
     "shutdownSaveTimingNanos": {"overworldCompleteAll": 14295088521, "minecraftServerSave": 14882775929},
     "limits": ["Offline synthetic player authentication only; not online authentication.", "No restart/reload was performed.", "Does not prove general Mod compatibility or M3 Exit."]
   },
-  "c946SameWorldContentOfflineReplay": {
+  "c946OfflineReplay": {
     "runId": "cbd6c8c756ed46b886661a3e51921f3e",
-    "sourceFixtureManifestSha256": "c20a0703b7699490c779d7c157a4d786e9a15391aefa137d437fa29a8becaea3",
-    "sourceFixtureEntries": 243,
-    "sourceFixtureBytes": 137803522,
+    "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -u /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/c946-offline-replay.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --keep-fixture --offline-auth-durable-player-action",
+    "replayCopyManifestDigestOnly": "c20a0703b7699490c779d7c157a4d786e9a15391aefa137d437fa29a8becaea3",
+    "replayCopyRecordedEntries": 243,
+    "replayCopyRecordedBytes": 137803522,
+    "replayCopyManifestPayloadRetained": false,
+    "replayCopyManifestLimitation": "Historical digest, entry count, and byte count were retained, but the manifest payload was not; the deleted replay copy cannot now be checked entry by entry.",
+    "preservedSourceFixtureInventory": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/c946-source-fixture-manifest-2026-10-29.json", "sha256": "117626b9dfa21331a214f28b14dda449a8d1bea0d5726757302ed1735a1e1eb4", "capturedAtUtc": "2026-10-29T19:46:52Z", "entries": 243, "files": 119, "fileBytes": 137803522, "scope": "Preserved original source fixture only; this later inventory does not prove the deleted replay copy had identical per-file contents."},
+    "priorWorldCommitBackedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/prior-world-commit.dat",
     "priorWorldCommitBackedUpSha256": "aac1e276dff252b9c5b3b80a018b2646f4d29965be1713f9d99c2cfc60f00b27",
+    "resultPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/result.json",
     "resultSha256": "ddb25103ef6e64deaf45602e09052d230f08de9d0676ed262dfdbe92d3d0b5af",
     "resultCapturedAtUtc": "2026-10-29T19:28:10Z",
+    "runtimeLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/action-runtime.log",
     "runtimeLogSha256": "5f65cdcde6c0d920e2d429f415e5e68a9b763b71096ad6b6ec7d72d57a6cb28b",
+    "clientLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/cbd6c8c756ed46b886661a3e51921f3e/action-client.log",
     "clientLogSha256": "a2248e7c36a56cdc09290a53afd219f6beb5d163128e84d5bcd025d8b14ecdcb",
     "worldId": "23343d30-1185-43db-91f9-3642658862ec",
     "position": [184, 73, -264],
@@ -128,8 +148,19 @@
       "observedIntervalSeconds": 52,
       "hasSaveTimingInstrumentation": false
     },
-    "disposition": "Replay did not reproduce the approximately 52-second save interval. Replay changed authentication and M3 metadata state; original run has no completeAll timing probe. Root cause remains unknown and unresolved.",
+    "disposition": "The offline replay used the c946-named world copied from the preserved fixture, but the replay copy was deleted and its entry-level manifest payload was not retained, so byte-for-byte equality cannot be independently confirmed. The replay also changed authentication and M3 metadata state and did not reproduce the approximately 52-second interval. The root cause remains unknown and unresolved.",
     "replayLog": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-offline-replay.log",
     "replayLogSha256": "d5c26cb20e98e2d7e481305182f7e32f37ed1287cb1d5df6f0e38c16ef915759"
+  },
+  "reviewHistory": {
+    "reviewedHead": "b599c45d53d11f545cfa34dc212264bcb4adbb07",
+    "reviewedTree": "b592494f7159200f04ca659b52fe4909b2bd4235",
+    "independentScores": [5, 5],
+    "findings": [
+      "P1: the approximately 52-second authenticated c946 save delay remains unresolved and is a merge blocker under the stated criteria.",
+      "P2: exact Python/Gradle commands, environment, and JUnit artifact paths were missing; added in the verification ledger and structured record.",
+      "P2: the historical replay-copy manifest payload was not retained; a full manifest of the preserved source fixture is now retained, and the docs explicitly do not claim byte-for-byte replay-copy equality."
+    ],
+    "followUpStatus": "P2 evidence corrections are recorded; c946 root cause remains open. Fresh independent reviews are required on the updated pushed head."
   }
 }
