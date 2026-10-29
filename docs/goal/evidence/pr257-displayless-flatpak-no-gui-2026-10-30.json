@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "completedAtUtc": "2026-10-29T22:27:47.058397Z",
+  "branch": "goal/m3-offline-durable-probe",
+  "pullRequest": 257,
+  "productSourceCommit": "ef37439d5e94b00f988f51e4ddd08ceb38476c20",
+  "productSourceTree": "cf97ef79e7c60eac80e76aa546b0809dd01d01c6",
+  "probe": "Flatpak command=env; no Prism or Minecraft GUI was started",
+  "flatpakHostLauncherDesktopVariables": "absent",
+  "flatpakChildDisplay": "127.0.0.1:599",
+  "flatpakChildTempDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp",
+  "flatpakChildWaylandXauthorityDbusActivationVariables": "absent",
+  "flatpakChildAudio": {
+    "SDL_AUDIODRIVER": "dummy",
+    "ALSOFT_DRIVERS": "null"
+  },
+  "flatpakSocketsDenied": [
+    "x11",
+    "fallback-x11",
+    "wayland",
+    "pulseaudio"
+  ],
+  "flatpakExitCode": 0,
+  "guiProcessStarted": false,
+  "fullPythonSuite": {
+    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -m unittest discover -s scripts -p 'test_*.py'",
+    "result": "386 passed",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/focus-displayless-flatpak-full-python-tests.log",
+    "sha256": "81463ab851c6aa9316604bdd4ae9779a0b446d5428a2812f45ee6ecdf5e63d36"
+  }
+}

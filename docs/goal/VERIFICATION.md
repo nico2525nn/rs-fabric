@@ -2,6 +2,27 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr257-displayless-flatpak-focus-isolation-2026-10-30"></a>
+## M3 PR #257 displayless Flatpak host launch — 2026-10-30
+
+On dedicated branch `goal/m3-offline-durable-probe`, product commit `ef37439d5e94b00f988f51e4ddd08ceb38476c20` / tree `cf97ef79e7c60eac80e76aa546b0809dd01d01c6` removes `DISPLAY`, Xauthority, Wayland, session-bus, and desktop-activation variables from the host Flatpak process environment in both M1 and M2 client harnesses. The Flatpak sandbox separately denies X11, fallback-X11, Wayland, and PulseAudio sockets. Only the sandbox's Prism child receives the explicit loopback display forwarded to the run-private Xvfb; X11 window-input tools keep using the private Xvfb directly. This change does not alter `PLAN.md`, the world-authority model, or the Minecraft protocol.
+
+### Exact-source local checks
+
+All temporary and test data stayed under `/home/nico/dev/rs-fabric-cache`; no GitHub Actions ran.
+
+| Gate | Exact command / environment | Result and persistent evidence |
+|---|---|---|
+| Focused M1/M2 tests | `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 scripts/test_m1_official_client_smoke.py` and `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 scripts/test_m2_real_client_smoke.py` | **13 + 23 passed.** |
+| Full Python discovery | `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -m unittest discover -s scripts -p 'test_*.py'` | **386 passed**, zero failures. Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/focus-displayless-flatpak-full-python-tests.log`, SHA-256 `81463ab851c6aa9316604bdd4ae9779a0b446d5428a2812f45ee6ecdf5e63d36`. |
+| Flatpak no-GUI probe | `flatpak run` with `--nosocket=x11`, `--nosocket=fallback-x11`, `--nosocket=wayland`, `--nosocket=pulseaudio`, and `--command=env org.prismlauncher.PrismLauncher`; the host launcher used the new displayless environment. | Exit 0. Host launcher had no display/session/activation variables; the sandbox `env` process received `DISPLAY=127.0.0.1:599`, the persistent TMPDIR, dummy/null audio settings, and no Xauthority/Wayland/session-bus/activation variables. No Prism or Minecraft GUI process started. Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/focus-displayless-flatpak-env-probe.log`, SHA-256 `502c9f6168dd3e0306712dff16d43440e95410e6b12c2fa574d3b044607d8bed`. |
+| Structured evidence | [JSON record](evidence/pr257-displayless-flatpak-no-gui-2026-10-30.json) | Records exact source SHA/tree, test result, isolated environment, and the no-GUI limit; SHA-256 `30cab2afa20347879faded14508b94a77d6c796841868cbc2a47ce09eb4e3ffc`. |
+| Source checks | `python3 -m py_compile scripts/prism_test_isolation.py scripts/m1-official-client-smoke.py scripts/m2-real-client-smoke.py scripts/test_m2_real_client_smoke.py`; `git diff --check` | Passed. |
+
+### Focus report remains open
+
+This closes the inherited host-display/session-activation path in the harness: the sandbox is given only the loopback display forwarded to that run's Xvfb. It does not prove a real Prism/Minecraft launch leaves the desktop's active window unchanged: no Prism GUI was started after the user's focus report, and no desktop active-window before/after observation was captured. Keep the behavior unverified until a real client run through this exact isolated path and desktop-focus evidence are available. PR #257 remains Draft and unmerged; the c946 save-delay root cause is an independent merge blocker.
+
 <a id="m3-pr257-flatpak-private-display-pin-2026-10-29"></a>
 ## M3 PR #257 Flatpak private-display pin — 2026-10-29
 
