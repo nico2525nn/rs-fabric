@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import textwrap
 import unittest
@@ -35,7 +36,7 @@ class RealClientIsolationTest(unittest.TestCase):
             Path("/jdk17"),
             Path("/prism"),
             Path("/run/user/1000/rs-fabric-prism-test"),
-            ":99",
+            "127.0.0.1:99",
             Path("/persistent/tmp"),
             "test-instance",
             "127.0.0.1",
@@ -60,7 +61,9 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--nosocket=session-bus",
                 "--no-a11y-bus",
                 "--nosocket=wayland",
-                "--socket=x11",
+                "--nosocket=x11",
+                "--nosocket=fallback-x11",
+                "--unset-env=DISPLAY",
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
                 "--unset-env=XDG_SESSION_TYPE",
@@ -89,20 +92,18 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--command=sh",
                 "org.prismlauncher.PrismLauncher",
                 "-c",
-                'private_display=$1; private_xauthority=$2; private_socket=$3; shift 3; '
+                'private_display=$1; private_xauthority=$2; shift 2; '
                 'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do '
                 'if [ -e "$1" ] || [ -S "$1" ]; then '
                 'echo "host desktop endpoint remained visible in Prism sandbox" >&2; exit 125; '
                 'fi; shift; done; '
                 '[ "$#" -gt 0 ] || exit 126; shift; '
-                '[ -S "$private_socket" ] || { echo "private Xvfb socket is unavailable in Prism sandbox" >&2; exit 126; }; '
                 'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
                 'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
                 'exec "$@"',
                 "rs-fabric-private-display",
-                ":99",
+                "127.0.0.1:99",
                 "/run/user/1000/rs-fabric-prism-test/private.xauthority",
-                "/tmp/.X11-unix/X99",
                 "/home/user/.Xauthority",
                 "/run/user/1000/at-spi/bus",
                 "/run/user/1000/bus",
@@ -122,15 +123,16 @@ class RealClientIsolationTest(unittest.TestCase):
             command,
         )
         self.assertNotIn("--show-window", command)
+        self.assertNotIn("--socket=x11", command)
 
-    def test_prism_launch_overrides_flatpak_display_after_sandbox_setup(self):
+    def test_prism_launch_uses_loopback_display_without_host_x11_permission(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
             Path("/jdk17"),
             Path("/prism"),
             Path("/run/user/1000/rs-fabric-prism-test"),
-            ":99",
+            "127.0.0.1:99",
             Path("/persistent/tmp"),
             "test-instance",
             "127.0.0.1",
@@ -142,17 +144,19 @@ class RealClientIsolationTest(unittest.TestCase):
         )
 
         self.assertIn("--command=sh", command)
-        self.assertNotIn("--env=DISPLAY=:99", command)
+        self.assertIn("--nosocket=x11", command)
+        self.assertIn("--nosocket=fallback-x11", command)
+        self.assertIn("--unset-env=DISPLAY", command)
+        self.assertNotIn("--socket=x11", command)
         command_index = command.index("--command=sh")
         self.assertEqual("rs-fabric-private-display", command[command_index + 4])
-        self.assertEqual(":99", command[command_index + 5])
+        self.assertEqual("127.0.0.1:99", command[command_index + 5])
         self.assertEqual(
             "/run/user/1000/rs-fabric-prism-test/private.xauthority",
             command[command_index + 6],
         )
-        self.assertEqual("/tmp/.X11-unix/X99", command[command_index + 7])
-        self.assertEqual("--", command[command_index + 8])
-        self.assertEqual("prismlauncher", command[command_index + 9])
+        self.assertEqual("--", command[command_index + 7])
+        self.assertEqual("prismlauncher", command[command_index + 8])
 
     def test_sigterm_during_main_cleans_real_launch_resources(self):
         repository_root = SCRIPT.resolve().parents[1]
@@ -231,6 +235,13 @@ class RealClientIsolationTest(unittest.TestCase):
                 client.subprocess.run = fake_run
                 client.subprocess.Popen = fake_popen
                 client.start_private_xvfb = lambda *_a, **_kw: (object(), ":99")
+                class FakeProxy:
+                    port = 6099
+                    listener = SimpleNamespace(getsockname=lambda: ("127.0.0.1", 6099))
+                    failure = None
+                    def start(self): return self
+                    def stop(self, **_kwargs): return None
+                client.PrivateX11TcpProxy = lambda *_a, **_kw: FakeProxy()
                 client.stop_private_xvfb = lambda *_a, **_kw: None
                 client.stop_launcher_process_group = lambda *_a, **_kw: None
                 sys.argv = [
@@ -463,6 +474,37 @@ class RealClientIsolationTest(unittest.TestCase):
                 },
                 set(denied),
             )
+
+    def test_private_x11_tcp_proxy_forwards_streams_only_on_loopback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            socket_path = Path(directory) / "xvfb.sock"
+            unix_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            unix_listener.bind(str(socket_path))
+            unix_listener.listen(1)
+            received = []
+
+            def echo_private_x11_stream():
+                connection, _address = unix_listener.accept()
+                with connection:
+                    payload = connection.recv(4096)
+                    received.append(payload)
+                    connection.sendall(payload[::-1])
+
+            server_thread = threading.Thread(target=echo_private_x11_stream, daemon=True)
+            server_thread.start()
+            proxy = client.PrivateX11TcpProxy(socket_path, 0).start()
+            try:
+                self.assertEqual("127.0.0.1", proxy.listener.getsockname()[0])
+                with socket.create_connection(("127.0.0.1", proxy.port), timeout=5) as connection:
+                    connection.sendall(b"private-display")
+                    self.assertEqual(b"yalpsid-etavirp", connection.recv(64))
+                server_thread.join(timeout=5)
+                self.assertFalse(server_thread.is_alive())
+                self.assertEqual([b"private-display"], received)
+                self.assertIsNone(proxy.failure)
+            finally:
+                proxy.stop()
+                unix_listener.close()
 
     def test_private_launcher_environment_cannot_reach_host_display_or_wayland(self):
         source = {
