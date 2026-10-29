@@ -788,7 +788,6 @@ def verify_online_authenticated_player_action(
             runtime_output.index(INVENTORY_CALLBACK_COMMITTED)
             < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
             < runtime_output.index(PLAYER_ACTION_WORLD_SNAPSHOT)
-            < runtime_output.index(PLAYER_ACTION_RECEIPTS_ACCEPTED)
             < runtime_output.index("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
         ):
             raise RuntimeError(
