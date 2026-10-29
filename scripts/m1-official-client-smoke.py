@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_GUI_CLIENT_BLOCK_OBSERVED"
+PLAYERDATA_PROBE_ITEM_ID = "minecraft:emerald"
+PLAYERDATA_PROBE_ITEM_COUNT = 3
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
 
@@ -212,6 +214,21 @@ def sha256_uuid(player_uuid):
     return hashlib.sha256(str(player_uuid).encode("ascii")).hexdigest()
 
 
+def playerdata_inventory_probe_commands(cycle):
+    if cycle not in (1, 2, 3):
+        raise ValueError("playerdata inventory probe supports exactly three client cycles")
+    nbt_match = f'Inventory[{{id:"{PLAYERDATA_PROBE_ITEM_ID}",Count:{PLAYERDATA_PROBE_ITEM_COUNT}b}}]'
+    if cycle == 1:
+        marker = "RS_FABRIC_M1_PLAYERDATA_INVENTORY_SEEDED"
+        return [
+            "/clear @s",
+            f"/give @s {PLAYERDATA_PROBE_ITEM_ID} {PLAYERDATA_PROBE_ITEM_COUNT}",
+            f"/execute if data entity @s {nbt_match} run say {marker}",
+        ], marker
+    marker = f"RS_FABRIC_M1_PLAYERDATA_INVENTORY_RESTORED_AFTER_RESTART_{cycle}"
+    return [f"/execute if data entity @s {nbt_match} run say {marker}"], marker
+
+
 def stop_launcher_processes(processes):
     for process in processes:
         if process.poll() is None:
@@ -252,6 +269,11 @@ def main():
         "--java-online-auth",
         action="store_true",
         help="require the licensed Prism client to authenticate directly to Java online-mode",
+    )
+    parser.add_argument(
+        "--verify-playerdata-reload",
+        action="store_true",
+        help="seed an emerald stack and require a matching Count:3b stack after same-world server restarts",
     )
     parser.add_argument("--flatpak", default="flatpak", help="Flatpak command used to launch Prism")
     parser.add_argument("--screenshot-tool", default="", help="optional xwd executable used to save GUI evidence")
@@ -471,6 +493,13 @@ def main():
                     f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {restart_observation}",
                 )
                 wait_for_server_line(server, restart_observation)
+            playerdata_probe_marker = None
+            playerdata_probe_commands = []
+            if args.verify_playerdata_reload:
+                playerdata_probe_commands, playerdata_probe_marker = playerdata_inventory_probe_commands(cycle)
+                for probe_command in playerdata_probe_commands:
+                    send_client_command(display, probe_command)
+                wait_for_server_line(server, playerdata_probe_marker)
             client_commands = [
                 f"/setblock {BLOCK_POSITION} {BLOCK_RESET_ID}",
                 f"/setblock {BLOCK_POSITION} {BLOCK_ID}",
@@ -520,7 +549,11 @@ def main():
                     "persistedBlockObservedAfterRestart": restart_observation,
                     "clientWorldOperationObserved": True,
                     "sameWorldBlockVerified": BLOCK_ID,
+                    "playerdataProbeCommands": playerdata_probe_commands,
+                    "playerdataProbeMarker": playerdata_probe_marker,
+                    "playerDataContentReloadVerified": args.verify_playerdata_reload and cycle > 1,
                     "playerUuidSha256": sha256_uuid(player_uuid),
+                    "playerDataFilePresentAfterShutdown": player_data.is_file(),
                     "playerDataBytes": player_data.stat().st_size,
                     "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
@@ -550,6 +583,9 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "playerDataContentReloadVerified": args.verify_playerdata_reload,
+            "playerDataProbeItemId": PLAYERDATA_PROBE_ITEM_ID if args.verify_playerdata_reload else None,
+            "playerDataProbeItemCount": PLAYERDATA_PROBE_ITEM_COUNT if args.verify_playerdata_reload else None,
             "probeChunkResetBeforeForceLoad": True,
             "probeChunkForceLoaded": True,
             "eulaPreservedByteForByte": True,
