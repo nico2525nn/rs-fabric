@@ -26,13 +26,14 @@ const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
 // These hashes bind the M3 pre-bind properties override, player-session bridge, Java authorization
-// bridge, inventory callback thread boundary, durable playerdata readback receipt, callback-failure
-// latch, and installed-session world readiness identity to the reviewed runtime implementation.
-// Update them only with a reviewed frontend/bridge build.
+// bridge, inventory callback thread boundary, durable playerdata readback and crash recovery,
+// recovery-only Rust authority restoration, callback-failure latch, and installed-session world
+// readiness identity to the reviewed runtime
+// implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "e16bb1d9ee0b724374990c99bc686276500d11f80606389c7a207de29e99bf1a";
+    "5c42c5c103b97dbcaa88557f51d98991c87c30ca82176ef7aea42c5790a5ff3a";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "0db4c2d9aa5c20e7aa5840bcc5e28349240fc94fa85ecd69271ee08718a90817";
+    "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -834,7 +835,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "e16bb1d9ee0b724374990c99bc686276500d11f80606389c7a207de29e99bf1a"
+            "5c42c5c103b97dbcaa88557f51d98991c87c30ca82176ef7aea42c5790a5ff3a"
         );
     }
 
@@ -842,7 +843,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "0db4c2d9aa5c20e7aa5840bcc5e28349240fc94fa85ecd69271ee08718a90817"
+            "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d"
         );
     }
 

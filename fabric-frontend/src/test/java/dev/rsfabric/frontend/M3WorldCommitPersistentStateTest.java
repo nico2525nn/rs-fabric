@@ -367,10 +367,12 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
-    void startupWithDurablePlayerActionDisabledTransfersPersistedRustOwnershipToJava() {
-        assertTrue(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "rust"));
-        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, "rust"));
-        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "java"));
+    void startupTransfersRustOwnershipOnlyWithoutDurableCommitOrRecoveryCapability() {
+        assertTrue(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, false, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, false, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, true, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, true, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, false, "java"));
     }
 
     @Test
@@ -718,6 +720,9 @@ final class M3WorldCommitPersistentStateTest {
         assertEquals(transition, M3WorldCommitPersistentState.decodeSnapshot(encoded).playerInventoryTransition());
         M3WorldCommitPersistentState.Snapshot rustReceipt = snapshot.toRustWorldCommitReceipt();
         assertTrue(rustReceipt.encode().startsWith("RSFCP|1|"));
+        assertEquals(
+                rustReceipt.encode(),
+                M3WorldCommitPersistentState.rustWorldCommitBaselineEncoding(snapshot));
         assertNull(rustReceipt.playerInventoryTransition());
         assertEquals(snapshot.worldId(), rustReceipt.worldId());
         assertEquals(snapshot.epoch(), rustReceipt.epoch());

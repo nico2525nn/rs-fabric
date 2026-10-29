@@ -353,6 +353,7 @@ def online_saved_air_reload_evidence(
     include_readback=True,
     recovery_action=None,
     inventory_callback=False,
+    durable_recovery_action=None,
 ):
     port = 25572
     lines = [
@@ -362,6 +363,9 @@ def online_saved_air_reload_evidence(
         "authority=one-leased-world owner=java transport=Rust "
         "profile="
         + (
+            "online-authenticated-durable-callback-recovery"
+            if durable_recovery_action is not None
+            else
             "online-authenticated-saved-air-and-player-inventory-readback"
             if inventory_callback
             else "online-authenticated-transport-only"
@@ -402,6 +406,21 @@ def online_saved_air_reload_evidence(
             f"before_state_id={intent['beforeStateId']} after={intent['afterBlock']} "
             f"after_state_id={intent['afterStateId']}",
         ]
+    if durable_recovery_action is not None:
+        intent = durable_recovery_action.get("durableIntent")
+        if intent is None:
+            intent = durable_recovery_action["durableCommit"]["durableIntent"]
+        position_text = ",".join(map(str, intent["position"]))
+        lines[3:3] = [
+            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+            "java_policy_enabled=false recovery_only=true",
+            f"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            f"world_id={durable_recovery_action['worldId']} "
+            f"sequence={intent['sequence']} revision={intent['revision']} "
+            f"dimension=minecraft:overworld position={position_text} "
+            "after=minecraft:air after_state_id=0 checkpoint_present=true "
+            f"digest={intent['digest']}",
+        ]
     if include_readback:
         lines.append(
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
@@ -411,14 +430,27 @@ def online_saved_air_reload_evidence(
             f"exact_player=true player_uuid={player_uuid}"
         )
     if inventory_callback:
+        callback = (
+            durable_recovery_action.get("inventoryCallback")
+            if durable_recovery_action is not None
+            else None
+        )
+        packet_id = (
+            callback["serverObservedInventoryPacketId"] if callback is not None else 18
+        )
+        diamond_item_id = (
+            callback["serverObservedDiamondItemId"] if callback is not None else 764
+        )
         lines.extend(
             (
                 f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
                 "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
-                "domain=player_inventory slot=0 item_id=764 inventory_packet_id=18 off_thread_fault=false",
+                "domain=player_inventory slot=0 "
+                f"item_id={diamond_item_id} inventory_packet_id={packet_id} off_thread_fault=false",
                 "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
-                f"uuid={player_uuid} packet_id=18 inventory_slot=0 screen_slot=36 "
-                "item=minecraft:diamond item_id=764 count=1 empty_other_slots=true exact_player=true",
+                f"uuid={player_uuid} packet_id={packet_id} inventory_slot=0 screen_slot=36 "
+                f"item=minecraft:diamond item_id={diamond_item_id} count=1 "
+                "empty_other_slots=true exact_player=true",
             )
         )
     client_report = {
@@ -522,7 +554,11 @@ def online_inventory_callback_action_evidence():
     return "\n".join(lines), client_report
 
 
-def durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
+def durable_inventory_callback_action_evidence(
+    *, playerdata_force_crash=False, vanilla_playerdata_backup_crash=False
+):
+    if playerdata_force_crash and vanilla_playerdata_backup_crash:
+        raise ValueError("playerdata crash fixtures select exactly one crash boundary")
     runtime_output, _, client_report, auth_evidence = durable_action_evidence()
     runtime_output = runtime_output.replace("username=M3Installed", "username=M3Online")
     inventory_receipt = (
@@ -593,6 +629,8 @@ def durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
             + (
                 "OnlineDurableInventoryCallbackAfterPlayerDataForceCrash"
                 if playerdata_force_crash
+                else "OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash"
+                if vanilla_playerdata_backup_crash
                 else "OnlineDurableInventoryCallback"
             )
             + " mode=ONLINE "
@@ -603,6 +641,8 @@ def durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
             + (
                 "online-authenticated-playerdata-force-before-region-force-crash"
                 if playerdata_force_crash
+                else "online-authenticated-vanilla-playerdata-backup-before-install-crash"
+                if vanilla_playerdata_backup_crash
                 else "online-authenticated-durable-fabric-inventory-callback-with-rust-receipt"
             ),
             f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} username=M3Online remote=127.0.0.1:50123",
@@ -648,6 +688,49 @@ def durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
                 "clientLogSha256": "f" * 64,
                 "expectedRuntimeExitCode": 86,
                 "runtimeExitCodeAfterAction": 86,
+                "playerAction": {
+                    "performed": True,
+                    "button": "left",
+                    "target": "window-center",
+                    "holdSeconds": smoke.ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS,
+                },
+            }
+        )
+    elif vanilla_playerdata_backup_crash:
+        forbidden = {
+            smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
+            smoke.WORLD_DURABLE_RECEIPT,
+            smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+            smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
+            smoke.PROFILE_COMPLETE,
+            smoke.RUST_PLAYER_COMPLETE,
+            smoke.RUST_PLAYER_RETIRED,
+            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
+            "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
+            "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
+            "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
+        }
+        runtime_output = "\n".join(
+            line for line in runtime_output.splitlines()
+            if not any(line.startswith(marker) for marker in forbidden)
+        )
+        runtime_output += (
+            f"\nRS_FABRIC_M3_VANILLA_PLAYERDATA_BACKUP_CRASH_HALT exit=87 uuid={PLAYER_UUID} "
+            "dat_exists=false dat_old_exists=true incoming_callback_temp=true wal_pending=true\n"
+        )
+        client_report.update(
+            {
+                "serverAddress": f"127.0.0.1:{port}",
+                "clientConnectionObserved": True,
+                "connectionLogMarker": f"Connecting to 127.0.0.1, {port}",
+                "visualWorldLoadReview": "REQUIRED",
+                "licensedProfileUsernameSha256": hashlib.sha256(b"M3Online").hexdigest(),
+                "licensedProfileUuidSha256": hashlib.sha256(PLAYER_UUID.encode("ascii")).hexdigest(),
+                "screenshot": "/persistent/real-client.xwd",
+                "screenshotSha256": "e" * 64,
+                "clientLogSha256": "f" * 64,
+                "expectedRuntimeExitCode": 87,
+                "runtimeExitCodeAfterAction": 87,
                 "playerAction": {
                     "performed": True,
                     "button": "left",
@@ -945,6 +1028,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_inventory_callback_and_reload=False,
             online_auth_durable_player_inventory_callback_and_reload=False,
             online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=False,
         )
 
         self.assertEqual(
@@ -1291,6 +1375,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_inventory_callback_and_reload=False,
             online_auth_durable_player_inventory_callback_and_reload=False,
             online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=False,
+        )
+
+        self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
+
+    def test_online_vanilla_playerdata_backup_crash_selects_authenticated_durable_profile(self):
+        args = SimpleNamespace(
+            online_auth_real_client=False,
+            online_auth_player_action=False,
+            online_auth_durable_player_action=False,
+            online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_fabric_callback_and_reload=False,
+            online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
+            online_auth_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=True,
         )
 
         self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
@@ -1306,6 +1407,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_inventory_callback_and_reload=True,
             online_auth_durable_player_inventory_callback_and_reload=False,
             online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=False,
         )
 
         self.assertEqual((True, False), smoke.online_player_action_profile_modes(args))
@@ -1394,6 +1496,39 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 durable_inventory_callback=True,
                 playerdata_force_crash=True,
             )
+
+    def test_vanilla_playerdata_backup_crash_correlates_exact_backup_rename_boundary(self):
+        output, _, client_report, _ = durable_inventory_callback_action_evidence(
+            vanilla_playerdata_backup_crash=True
+        )
+        auth = smoke.verify_online_authenticated_player_session(
+            output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            durable_inventory_callback_player_action=True,
+            playerdata_after_vanilla_backup_crash=True,
+        )
+        action = smoke.verify_online_authenticated_player_action(
+            output,
+            client_report,
+            auth,
+            durable=True,
+            inventory_callback=True,
+            durable_inventory_callback=True,
+            vanilla_playerdata_backup_crash=True,
+        )
+
+        self.assertFalse(action["durableReceipt"])
+        self.assertFalse(action["forcedPlayerDataReadback"])
+        self.assertFalse(action["regionFileForce"])
+        self.assertEqual(
+            "vanilla-playerdata-dat-to-dat_old-before-temp-install",
+            action["expectedFaultBoundary"],
+        )
+        self.assertTrue(action["playerDataFinalMissingAtHalt"])
+        self.assertTrue(action["vanillaBackupPresentAtHalt"])
+        self.assertTrue(action["callbackTemporaryFileExactAndBounded"])
 
         short_crash_action = dict(client_report)
         short_crash_action["playerAction"] = {
@@ -2437,6 +2572,54 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_player_identity=auth["playerIdentity"],
             )
 
+    def test_durable_inventory_callback_reload_uses_explicit_recovery_only_profile(self):
+        action_output, _, action_client_report, _ = durable_inventory_callback_action_evidence()
+        action_auth = smoke.verify_online_authenticated_player_session(
+            action_output,
+            action_client_report,
+            player_action=True,
+            durable_player_action=True,
+            durable_inventory_callback_player_action=True,
+        )
+        previous_action = smoke.verify_online_authenticated_player_action(
+            action_output,
+            action_client_report,
+            action_auth,
+            durable=True,
+            inventory_callback=True,
+            durable_inventory_callback=True,
+        )
+        reload_output, reload_client_report = online_saved_air_reload_evidence(
+            world_name=previous_action["worldName"],
+            profile="OnlineVerifySavedAirAndInventoryDurableRecovery",
+            inventory_callback=True,
+            durable_recovery_action=previous_action,
+        )
+
+        evidence = smoke.verify_online_authenticated_saved_air_and_inventory_reload(
+            reload_output,
+            reload_client_report,
+            previous_action=previous_action,
+            previous_player_identity=action_auth["playerIdentity"],
+            durable_startup_recovery=True,
+        )
+
+        self.assertEqual("PASS", evidence["result"])
+        self.assertTrue(evidence["playerInventoryReadback"]["write"] is False)
+        self.assertTrue(evidence["sameWorldAsInventoryCallbackAction"])
+
+        altered_capability = reload_output.replace(
+            "java_policy_enabled=false recovery_only=true",
+            "java_policy_enabled=true recovery_only=false",
+        )
+        with self.assertRaisesRegex(RuntimeError, "durable callback restart did not restore"):
+            smoke.verify_online_authenticated_saved_air_and_inventory_reload(
+                altered_capability,
+                reload_client_report,
+                previous_action=previous_action,
+                previous_player_identity=action_auth["playerIdentity"],
+                durable_startup_recovery=True,
+            )
     def test_online_durable_fabric_callback_reload_proves_same_saved_gold_and_same_identity(self):
         runtime_output, client_report = online_saved_air_reload_evidence(
             block="minecraft:gold_block",

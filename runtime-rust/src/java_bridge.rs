@@ -98,13 +98,19 @@ fn m3_player_session_rust_world_time_allowed(
     durable_commit_capability: bool,
     durable_commit_policy: bool,
     rust_player_action_mutation: bool,
+    durable_startup_recovery: bool,
 ) -> bool {
     !player_session_runtime
         || !rust_world_time
         || (player_action_transaction
+            && rust_player_action_mutation
             && durable_commit_capability
-            && durable_commit_policy
-            && rust_player_action_mutation)
+            && durable_commit_policy)
+        || (durable_startup_recovery
+            && !player_action_transaction
+            && !rust_player_action_mutation
+            && durable_commit_capability
+            && !durable_commit_policy)
 }
 
 #[cfg(test)]
@@ -152,22 +158,40 @@ mod m3_player_action_durable_commit_capability_tests {
     #[test]
     fn installed_player_session_can_use_rust_time_only_for_the_explicit_durable_action_profile() {
         assert!(m3_player_session_rust_world_time_allowed(
-            true, true, true, true, true, true
+            true, true, true, true, true, true, false
         ));
         assert!(!m3_player_session_rust_world_time_allowed(
-            true, true, true, true, false, true
+            true, true, true, true, false, true, false
         ));
         assert!(!m3_player_session_rust_world_time_allowed(
-            true, true, false, true, true, true
+            true, true, false, true, true, true, false
         ));
         assert!(!m3_player_session_rust_world_time_allowed(
-            true, true, true, false, true, true
+            true, true, true, false, true, true, false
         ));
         assert!(!m3_player_session_rust_world_time_allowed(
-            true, true, true, true, true, false
+            true, true, true, true, true, false, false
         ));
         assert!(m3_player_session_rust_world_time_allowed(
-            true, false, false, false, false, false
+            true, false, false, false, false, false, false
+        ));
+        assert!(m3_player_session_rust_world_time_allowed(
+            true, true, false, true, false, false, true
+        ));
+        assert!(!m3_player_session_rust_world_time_allowed(
+            true, true, true, true, false, false, true
+        ));
+        assert!(!m3_player_session_rust_world_time_allowed(
+            true, true, false, false, false, false, true
+        ));
+        assert!(!m3_player_session_rust_world_time_allowed(
+            true, true, false, true, true, false, true
+        ));
+        assert!(!m3_player_session_rust_world_time_allowed(
+            true, true, false, true, false, true, true
+        ));
+        assert!(!m3_player_session_rust_world_time_allowed(
+            true, true, false, true, true, false, false
         ));
     }
 }
@@ -2188,6 +2212,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_action_reload_expectation: M3PlayerActionReloadExpectation,
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
     pub m3_player_action_durable_commit: bool,
+    pub m3_player_action_durable_commit_recovery: bool,
     pub m3_rust_player_action_mutation: bool,
     pub m3_player_fabric_mod_mutation: bool,
 }
@@ -2258,6 +2283,8 @@ impl JavaCallbackRuntime {
         player_fabric_mod_mutation_probe: bool,
         player_fabric_callback_after_write_crash: bool,
         playerdata_after_force_before_region_crash: bool,
+        playerdata_after_vanilla_backup_crash: bool,
+        durable_startup_recovery: bool,
     ) -> Result<Self, String> {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
@@ -2301,6 +2328,17 @@ impl JavaCallbackRuntime {
         }
         if player_inventory_callback_reload && player_action_transaction_probe {
             return Err("M3 inventory callback reload cannot issue a new action permit".into());
+        }
+        if durable_startup_recovery
+            && (!player_inventory_callback_reload
+                || !player_inventory_callback_probe
+                || durable_player_action
+                || player_action_transaction_probe)
+        {
+            return Err(
+                "M3 durable startup recovery requires an isolated saved inventory-callback reload"
+                    .into(),
+            );
         }
         if player_persistence_verify_empty
             && (player_action_transaction_probe || player_inventory_callback_reload)
@@ -2347,6 +2385,17 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
+        if playerdata_after_vanilla_backup_crash
+            && (!durable_player_action
+                || !player_action_transaction_probe
+                || !player_inventory_callback_probe
+                || player_fabric_mod_mutation_probe)
+        {
+            return Err(
+                "M3 vanilla playerdata backup crash requires a durable inventory callback action"
+                    .into(),
+            );
+        }
         if player_action_target_prepare
             && (!player_persistence_verify_empty
                 || player_action_transaction_probe
@@ -2374,6 +2423,11 @@ impl JavaCallbackRuntime {
             launch
                 .jvm_args
                 .push("-Drsfabric.m3.crashAfterPlayerDataForceBeforeRegionForce=true".into());
+        }
+        if playerdata_after_vanilla_backup_crash {
+            launch
+                .jvm_args
+                .push("-Drsfabric.m3.crashAfterVanillaPlayerDataBackup=true".into());
         }
         let launch_lifetime = launch.lifetime;
         let observer_reports = launch
@@ -2441,6 +2495,7 @@ impl JavaCallbackRuntime {
             m3_player_action_reload_expectation: player_action_reload_expectation,
             m3_player_action_reload_position: player_action_reload_position,
             m3_player_action_durable_commit: durable_player_action,
+            m3_player_action_durable_commit_recovery: durable_startup_recovery,
             m3_rust_player_action_mutation: durable_player_action,
             m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
         };
@@ -2481,25 +2536,45 @@ impl JavaCallbackRuntime {
             m3_player_action_reload_expectation,
             m3_player_action_reload_position,
             m3_player_action_durable_commit: m3_player_action_durable_commit_requested,
+            m3_player_action_durable_commit_recovery:
+                m3_player_action_durable_commit_recovery_requested,
             m3_rust_player_action_mutation: m3_rust_player_action_mutation_requested,
             m3_player_fabric_mod_mutation,
         } = probes;
         let m3_player_action_durable_commit_probe = m3_player_action_durable_commit_requested
             || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
-        let m3_player_action_durable_commit_capability =
-            m3_player_action_durable_commit_capability_enabled(
-                m3_player_action_durable_commit_probe,
-                std::env::var(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV).as_deref() == Ok("1"),
-            );
+        let durable_startup_recovery = m3_player_action_durable_commit_recovery_requested;
+        let m3_rust_world_time_probe = m3_rust_world_time_probe || durable_startup_recovery;
         let m3_rust_player_action_mutation_probe = m3_rust_player_action_mutation_requested
             || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
         let m3_player_fabric_mod_mutation_probe = m3_player_fabric_mod_mutation
             || std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
+        if durable_startup_recovery
+            && (!m3_player_session_runtime_probe
+                || !m3_player_inventory_callback_reload
+                || !m3_player_inventory_callback_probe
+                || m3_player_action_transaction_probe
+                || m3_player_action_durable_commit_probe
+                || m3_rust_player_action_mutation_probe
+                || m3_player_fabric_mod_mutation_probe)
+        {
+            return Err(
+                "M3 durable startup recovery requires an isolated saved inventory-callback reload"
+                    .into(),
+            );
+        }
+        let m3_player_action_durable_commit_capability =
+            m3_player_action_durable_commit_capability_enabled(
+                m3_player_action_durable_commit_probe,
+                durable_startup_recovery
+                    || std::env::var(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV).as_deref()
+                        == Ok("1"),
+            );
         if m3_player_action_durable_commit_capability {
             println!(
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY java_policy_enabled={} recovery_only={}",
                 m3_player_action_durable_commit_probe,
-                !m3_player_action_durable_commit_probe
+                durable_startup_recovery
             );
         }
         if phase6_probe && phase7_probe {
@@ -2543,6 +2618,7 @@ impl JavaCallbackRuntime {
                 m3_player_action_durable_commit_capability,
                 m3_player_action_durable_commit_probe,
                 m3_rust_player_action_mutation_probe,
+                durable_startup_recovery,
             );
         if m3_player_session_runtime_probe
             && (!m3_tick_gate_probe
@@ -3213,6 +3289,12 @@ impl JavaCallbackRuntime {
             Some(
                 if m3_rust_player_action_mutation_probe {
                     M3TickGate::new_rust_world_time_player_mutation_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else if durable_startup_recovery {
+                    M3TickGate::new_rust_world_time_player_commit_recovery_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
                             .expect("world authority was retained immediately above"),

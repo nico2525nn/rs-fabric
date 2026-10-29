@@ -17,7 +17,9 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
@@ -93,9 +95,10 @@ final class M3PlayerDataFileReadback {
             throw new IllegalArgumentException("M3 playerdata recovery requires its WAL transition");
         }
         Path directory = requirePlayerDataDirectory(playerDataDirectory);
-        Path file = requirePlayerDataFile(directory, transition.playerUuid());
         removeInterruptedTemporaryFiles(directory, transition.playerUuid());
-        byte[] encoded = readBoundedFile(file);
+        Path file = directory.resolve(transition.playerUuid() + ".dat");
+        Path source = findVanillaPlayerDataRecoverySource(directory, transition.playerUuid(), file);
+        byte[] encoded = readBoundedFile(source);
         NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         requirePlayerUuid(playerData, transition.playerUuid());
         boolean isBefore = inventoryMatches(playerData, false, transition);
@@ -104,8 +107,10 @@ final class M3PlayerDataFileReadback {
             throw new IOException("M3 playerdata WAL recovery found inventory outside both exact transition states");
         }
         if ((commitAfterState && isAfter) || (!commitAfterState && isBefore)) {
-            forceFileAndDirectory(file, directory);
-            return;
+            if (source.equals(file)) {
+                forceFileAndDirectory(file, directory);
+                return;
+            }
         }
 
         NbtList inventory = new NbtList();
@@ -121,7 +126,7 @@ final class M3PlayerDataFileReadback {
         if (replacement.length <= 0 || replacement.length > MAX_PLAYERDATA_BYTES) {
             throw new IOException("M3 playerdata recovery replacement exceeds the bounded vanilla file size");
         }
-        replaceAtomically(directory, file, transition, commitAfterState, replacement);
+        replaceAtomically(directory, source, file, transition, commitAfterState, replacement);
         byte[] readback = readBoundedFile(file);
         NbtCompound restored = readBoundedCompressed(readback, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         requirePlayerUuid(restored, transition.playerUuid());
@@ -129,6 +134,87 @@ final class M3PlayerDataFileReadback {
             throw new IOException("M3 playerdata recovery replacement did not read back its exact inventory state");
         }
         forceFileAndDirectory(file, directory);
+        if (!source.equals(file) && isVanillaPlayerDataTemporaryFile(directory, source, transition.playerUuid())) {
+            if (java.nio.file.Files.deleteIfExists(source)) {
+                forceDirectory(directory);
+            }
+        }
+    }
+
+    private static Path findVanillaPlayerDataRecoverySource(Path directory, UUID playerUuid, Path playerFile)
+            throws IOException {
+        List<Path> temporaryFiles = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
+        if (temporaryFiles.size() > 1) {
+            throw new IOException("M3 playerdata recovery found multiple vanilla temporary files for the player");
+        }
+        if (!temporaryFiles.isEmpty()) {
+            return temporaryFiles.get(0);
+        }
+        Path regularPlayerFile = requireRecoveryCandidateIfPresent(directory, playerFile);
+        if (regularPlayerFile != null) {
+            return regularPlayerFile;
+        }
+        Path backupFile = directory.resolve(playerUuid + ".dat_old");
+        Path regularBackupFile = requireRecoveryCandidateIfPresent(directory, backupFile);
+        if (regularBackupFile != null) {
+            return regularBackupFile;
+        }
+        throw new IOException("M3 playerdata WAL recovery found no UUID-matched vanilla save candidate");
+    }
+
+    private static List<Path> findVanillaPlayerDataTemporaryFiles(Path directory, UUID playerUuid)
+            throws IOException {
+        String prefix = playerUuid + "-";
+        String pattern = java.util.regex.Pattern.quote(prefix) + "[A-Za-z0-9_-]{3,}\\.dat";
+        List<Path> candidates = new ArrayList<>();
+        try (java.nio.file.DirectoryStream<Path> entries =
+                java.nio.file.Files.newDirectoryStream(directory, playerUuid + "-*.dat")) {
+            for (Path candidate : entries) {
+                if (!candidate.getParent().equals(directory)
+                        || !candidate.getFileName().toString().matches(pattern)) {
+                    throw new IOException("M3 playerdata recovery found an unexpected vanilla temporary entry");
+                }
+                Path regularCandidate = requireRecoveryCandidateIfPresent(directory, candidate);
+                if (regularCandidate != null) {
+                    candidates.add(regularCandidate);
+                }
+            }
+        }
+        return List.copyOf(candidates);
+    }
+
+    static boolean hasSingleVanillaDiamondTemporaryFile(Path playerDataDirectory, UUID playerUuid)
+            throws IOException {
+        Path directory = requirePlayerDataDirectory(playerDataDirectory);
+        List<Path> candidates = findVanillaPlayerDataTemporaryFiles(directory, playerUuid);
+        if (candidates.size() != 1) {
+            return false;
+        }
+        NbtCompound playerData = readBoundedCompressed(
+                readBoundedFile(candidates.get(0)), MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
+        requirePlayerUuid(playerData, playerUuid);
+        return inventoryMatches(playerData, true, null);
+    }
+
+    private static boolean isVanillaPlayerDataTemporaryFile(Path directory, Path candidate, UUID playerUuid) {
+        String prefix = playerUuid + "-";
+        return candidate.getParent().equals(directory)
+                && candidate.getFileName().toString().matches(
+                        java.util.regex.Pattern.quote(prefix) + "[A-Za-z0-9_-]{3,}\\.dat");
+    }
+
+    private static Path requireRecoveryCandidateIfPresent(Path directory, Path candidate) throws IOException {
+        if (!candidate.getParent().equals(directory)) {
+            throw new IOException("M3 playerdata recovery candidate escaped the exact playerdata directory");
+        }
+        if (!java.nio.file.Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        if (java.nio.file.Files.isSymbolicLink(candidate)
+                || !java.nio.file.Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("M3 playerdata recovery candidate is not an exact regular file");
+        }
+        return candidate;
     }
 
     private static Path requirePlayerDataFile(Path playerDataDirectory, UUID expectedPlayerUuid) throws IOException {
@@ -209,6 +295,7 @@ final class M3PlayerDataFileReadback {
 
     private static void replaceAtomically(
             Path directory,
+            Path source,
             Path file,
             M3WorldCommitPersistentState.PlayerInventoryTransition transition,
             boolean commitAfterState,
@@ -219,7 +306,7 @@ final class M3PlayerDataFileReadback {
         Set<java.nio.file.attribute.PosixFilePermission> permissions = null;
         try {
             try {
-                permissions = java.nio.file.Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS);
+                permissions = java.nio.file.Files.getPosixFilePermissions(source, LinkOption.NOFOLLOW_LINKS);
             } catch (UnsupportedOperationException ignored) {
                 // The M3 durability profile is Linux-only; other providers fail closed at directory force.
             }

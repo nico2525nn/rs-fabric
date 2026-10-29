@@ -1096,11 +1096,20 @@ public final class Phase4NativeEventBridge {
 
     /** Restores a checksummed, previously flushed marker revision before the first gated tick. */
     public static boolean restoreM3WorldCommitBaseline(Object server, String encodedReceipt) {
-        return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
+        return startupWorldCommitBaselineRestoreAllowed(
+                        m3TickGateEnabled(),
+                        m3WorldCommitParticipantAuthorityEnabled(),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
                 && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, false);
+    }
+
+    static boolean startupWorldCommitBaselineRestoreAllowed(
+            boolean tickGateEnabled,
+            boolean participantAuthorityEnabled,
+            boolean durableCommitRecoveryEnabled) {
+        return tickGateEnabled && (participantAuthorityEnabled || durableCommitRecoveryEnabled);
     }
 
     /** Restores only the durable revision after the Java persistence participant owns world writes. */
@@ -1152,12 +1161,18 @@ public final class Phase4NativeEventBridge {
 
     /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */
     public static boolean restoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint) {
-        return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
-                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+        return durableRustWorldAuthorityRestoreAllowed(
+                        m3TickGateEnabled(),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 && requireLiveServerThread() == server
                 && canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)
                 && nativeRestoreM3WorldAuthorityCheckpoint(server, encodedCheckpoint);
+    }
+
+    static boolean durableRustWorldAuthorityRestoreAllowed(
+            boolean tickGateEnabled, boolean durableCommitPolicyEnabled, boolean recoveryCapabilityEnabled) {
+        return tickGateEnabled && (durableCommitPolicyEnabled || recoveryCapabilityEnabled);
     }
 
     /** Encodes Rust's checkpoint for the exact applied receipt before Java persists that receipt. */
@@ -1175,9 +1190,10 @@ public final class Phase4NativeEventBridge {
 
     /** Rebuilds the exact one-cell checkpoint after a recovered first durable world revision. */
     public static String reconstructInitialM3WorldAuthorityCheckpoint(Object server, String encodedReceipt) {
-        if (!m3TickGateEnabled()
-                || !m3WorldCommitParticipantAuthorityEnabled()
-                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+        if (!durableRustWorldAuthorityRestoreAllowed(
+                m3TickGateEnabled(),
+                Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 || requireLiveServerThread() != server
                 || !canonicalM3PersistenceReceipt(encodedReceipt)) {
             return "";

@@ -1346,6 +1346,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         boolean durablePlayerActionAuthority = Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit");
+        boolean durableCommitRecoveryCapability =
+                Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY);
+        boolean durableRustAuthorityRestore =
+                durablePlayerActionAuthority || durableCommitRecoveryCapability;
         if (nonDurableJavaWorldTimeStartup) {
             if (state.committedAuthorityOwner == AuthorityOwner.RUST) {
                 requireLiveWorldMatches(
@@ -1389,7 +1393,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (javaWorldAuthorityWithoutRustWorldTime) {
             if (!Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
                     || Boolean.getBoolean("rsfabric.m3.rustWorldTime")
-                    || durablePlayerActionAuthority) {
+                    || durableRustAuthorityRestore) {
                 throw new IllegalStateException(
                         "M3 Java-world startup reconciliation requires Java authority without Rust world time");
             }
@@ -1426,7 +1430,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         if (shouldTransferRustAuthorityToJavaAtStartup(
-                durablePlayerActionAuthority, state.committedAuthorityOwner.persistedValue)) {
+                durablePlayerActionAuthority,
+                durableCommitRecoveryCapability,
+                state.committedAuthorityOwner.persistedValue)) {
             if (shouldReconcileDisabledM3AuthorityStartup(
                     Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
                     Boolean.getBoolean(M3_TICK_GATE_PROPERTY))) {
@@ -1508,7 +1514,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
 
         String quarantineReason = null;
-        if (durablePlayerActionAuthority) {
+        if (durableRustAuthorityRestore) {
             if (state.committedAuthorityOwner != AuthorityOwner.RUST) {
                 throw new IllegalStateException("M3 durable receipt has no explicit Rust or Java authority owner");
             }
@@ -1558,14 +1564,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             requireLiveWorldMatches(server, committedPosition, snapshot);
         }
         restoreRustWorldCommitBaseline(server, snapshot);
-        if (durablePlayerActionAuthority) {
+        if (durableRustAuthorityRestore) {
             if (state.committedAuthorityOwner == AuthorityOwner.RUST) {
                 if (state.encodedWorldAuthorityCheckpoint.isEmpty() && snapshot.revision() == 1) {
                     Object reconstructed = invokeBridge(
                             "reconstructInitialM3WorldAuthorityCheckpoint",
                             new Class<?>[] {Object.class, String.class},
                             server,
-                            snapshot.encode());
+                            rustWorldCommitBaselineEncoding(snapshot));
                     if (!(reconstructed instanceof String encodedCheckpoint)
                             || !validWorldAuthorityCheckpoint(encodedCheckpoint)
                             || !authorityCheckpointMatchesLiveWorld(server, encodedCheckpoint, null)) {
@@ -1619,7 +1625,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "restoreM3JavaOwnedWorldCommitBaseline",
                 new Class<?>[] {Object.class, String.class},
                 server,
-                snapshot.encode()));
+                rustWorldCommitBaselineEncoding(snapshot)));
         if (!restored) {
             throw new IllegalStateException("Rust rejected the revision-only Java-owned M3 baseline");
         }
@@ -1630,10 +1636,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "restoreM3WorldCommitBaseline",
                 new Class<?>[] {Object.class, String.class},
                 server,
-                snapshot.encode()));
+                rustWorldCommitBaselineEncoding(snapshot)));
         if (!restored) {
             throw new IllegalStateException("Rust rejected the checksummed M3 world commit baseline");
         }
+    }
+
+    static String rustWorldCommitBaselineEncoding(Snapshot snapshot) {
+        if (snapshot == null) {
+            throw new IllegalArgumentException("M3 Rust baseline restoration requires a committed snapshot");
+        }
+        return snapshot.toRustWorldCommitReceipt().encode();
     }
 
     static boolean shouldRestoreJavaOwnedWorldCommitBaseline(
@@ -4206,8 +4219,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     static boolean shouldTransferRustAuthorityToJavaAtStartup(
-            boolean durablePlayerActionAuthority, String owner) {
-        return !durablePlayerActionAuthority && AuthorityOwner.RUST.persistedValue.equals(owner);
+            boolean durablePlayerActionAuthority, boolean durableCommitRecoveryCapability, String owner) {
+        return !durablePlayerActionAuthority
+                && !durableCommitRecoveryCapability
+                && AuthorityOwner.RUST.persistedValue.equals(owner);
     }
 
     static String committedAuthorityOwnerAfterJavaWrite(boolean hasCommittedReceipt) {

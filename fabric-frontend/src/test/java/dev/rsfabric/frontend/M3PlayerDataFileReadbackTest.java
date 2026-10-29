@@ -77,6 +77,68 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
+    void callbackWALRecoveryRestoresVanillaBackupAndTemporaryGapForEitherWorldOutcome(@TempDir Path directory)
+            throws Exception {
+        for (boolean commitAfterState : new boolean[] {false, true}) {
+            Path isolatedWorld = Files.createDirectory(directory.resolve("world-" + commitAfterState));
+            Path playerDataDirectory = Files.createDirectory(isolatedWorld.resolve("playerdata"));
+            Path backup = playerDataDirectory.resolve(PLAYER_UUID + ".dat_old");
+            Path vanillaTemporary = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
+            var transition = playerInventoryTransition();
+            NbtCompound previousSave = playerData(PLAYER_UUID, inventory());
+            previousSave.putString("rsfabric_test_preserved", "previous");
+            NbtIo.writeCompressed(previousSave, backup.toFile());
+            NbtCompound inProgressSave = playerData(
+                    PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
+            inProgressSave.putString("rsfabric_test_preserved", "latest");
+            NbtIo.writeCompressed(inProgressSave, vanillaTemporary.toFile());
+
+            M3PlayerDataFileReadback.reconcileCallbackTransition(
+                    playerDataDirectory, transition, commitAfterState);
+
+            Path restoredFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
+            NbtCompound restored = readPlayerFile(restoredFile);
+            assertEquals(PLAYER_UUID, restored.getUuid("UUID"));
+            assertEquals("latest", restored.getString("rsfabric_test_preserved"));
+            assertEquals(
+                    commitAfterState ? 1 : 0,
+                    restored.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+            if (commitAfterState) {
+                assertEquals(
+                        "minecraft:diamond",
+                        restored.getList("Inventory", NbtElement.COMPOUND_TYPE)
+                                .getCompound(0)
+                                .getString("id"));
+            }
+            assertTrue(Files.exists(backup));
+            assertFalse(Files.exists(vanillaTemporary));
+        }
+    }
+
+    @Test
+    void callbackWALRecoveryRejectsAmbiguousVanillaSaveTemporariesWithoutChangingThem(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path first = playerDataDirectory.resolve(PLAYER_UUID + "-123456789.dat");
+        Path second = playerDataDirectory.resolve(PLAYER_UUID + "-987654321.dat");
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(), PLAYER_UUID);
+        Files.move(playerDataDirectory.resolve(PLAYER_UUID + ".dat"), playerDataDirectory.resolve(PLAYER_UUID + ".dat_old"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory(item((byte) 0, "minecraft:diamond", (byte) 1)));
+        Files.move(playerDataDirectory.resolve(PLAYER_UUID + ".dat"), first);
+        Files.copy(first, second);
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                        playerDataDirectory, playerInventoryTransition(), false));
+
+        assertFalse(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat")));
+        assertTrue(Files.exists(playerDataDirectory.resolve(PLAYER_UUID + ".dat_old")));
+        assertTrue(Files.exists(first));
+        assertTrue(Files.exists(second));
+    }
+
+    @Test
     void callbackWALRecoveryRemovesOnlyItsInterruptedReplacementFiles(@TempDir Path directory) throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         writePlayerData(playerDataDirectory, PLAYER_UUID, inventory());
@@ -248,6 +310,13 @@ final class M3PlayerDataFileReadbackTest {
 
     private static NbtCompound readPlayerFile(Path file) throws IOException {
         return M3PlayerDataFileReadback.readBoundedCompressed(Files.readAllBytes(file), 64 * 1024 * 1024L, 64 * 1024 * 1024L);
+    }
+
+    private static NbtCompound playerData(UUID playerUuid, NbtList inventory) {
+        NbtCompound playerData = new NbtCompound();
+        playerData.putUuid("UUID", playerUuid);
+        playerData.put("Inventory", inventory);
+        return playerData;
     }
 
     private static NbtCompound item(byte slot, String id, byte count) {

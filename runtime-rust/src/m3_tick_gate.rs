@@ -93,6 +93,7 @@ pub struct M3TickGate<'world> {
     input_mode: M3TickInputMode,
     require_player_action_world_commit: bool,
     require_rust_player_action_world_mutation: bool,
+    allow_startup_world_authority_restore: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
 }
@@ -152,6 +153,17 @@ impl<'world> M3TickGate<'world> {
         Ok(gate)
     }
 
+    /// Creates a durable Rust-time gate that may restore the saved Rust-owned
+    /// world checkpoint during startup recovery, while keeping live Rust block
+    /// mutation authority disabled.
+    pub fn new_rust_world_time_player_commit_recovery_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        let mut gate = Self::new_rust_world_time_player_commit_authority(world_authority)?;
+        gate.allow_startup_world_authority_restore = true;
+        Ok(gate)
+    }
+
     /// Enables the bounded Rust block-authority path for eligible empty-hand Survival Glass
     /// breaks. Other actions retain the existing Java-owned adapter path.
     pub fn new_rust_world_time_player_mutation_authority(
@@ -170,6 +182,7 @@ impl<'world> M3TickGate<'world> {
             input_mode,
             require_player_action_world_commit: false,
             require_rust_player_action_world_mutation: false,
+            allow_startup_world_authority_restore: false,
             state: Mutex::new(GateState {
                 coordinator: TickPermitCoordinator::new(
                     world_authority,
@@ -1801,7 +1814,8 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
         }
-        if self.require_rust_player_action_world_mutation
+        if (self.require_rust_player_action_world_mutation
+            || self.allow_startup_world_authority_restore)
             && (if java_owned {
                 state
                     .world_block_authority
@@ -1841,7 +1855,8 @@ impl<'world> M3TickGate<'world> {
             }
         };
         let receipt = state.last_durable_world_commit_receipt.clone();
-        let valid = self.require_rust_player_action_world_mutation
+        let valid = (self.require_rust_player_action_world_mutation
+            || self.allow_startup_world_authority_restore)
             && self.supports_durable_world_commits()
             && state.coordinator.is_admitted()
             && state.granted_ticks == 0
@@ -1876,7 +1891,8 @@ impl<'world> M3TickGate<'world> {
         receipt: &M3WorldCommitReceipt,
     ) -> Result<String, TickGateFault> {
         let mut state = lock_state(&self.state);
-        let valid = self.require_rust_player_action_world_mutation
+        let valid = (self.require_rust_player_action_world_mutation
+            || self.allow_startup_world_authority_restore)
             && self.supports_durable_world_commits()
             && state.coordinator.is_admitted()
             && state.granted_ticks == 0
@@ -2474,8 +2490,9 @@ mod tests {
             M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
         },
         m3_playerdata::M3PlayerDataReadbackReceipt,
+        m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint,
         m3_world_commit::M3WorldCommitReceipt,
-        m3_world_mutation::M3PlayerActionStartObservation,
+        m3_world_mutation::{M3PlayerActionStartObservation, M3WorldBlockState},
         m3_world_snapshot::{
             M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt,
             M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
@@ -3098,6 +3115,64 @@ mod tests {
             Some(TickGateFault::InvalidWorldCommitReceipt)
         );
         assert!(after_tick_gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn durable_player_action_recovery_restores_checkpoint_without_mutation_authority() {
+        let directory = TestDirectory::new("m3-player-action-recovery-checkpoint");
+        let prepared =
+            prepare_world_root(&directory, "m3-player-action-recovery-checkpoint").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            M3TickGate::new_rust_world_time_player_commit_recovery_authority(&authority).unwrap();
+        assert!(!gate.require_rust_player_action_world_mutation);
+        assert!(gate.allow_startup_world_authority_restore);
+
+        let receipt = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            Uuid::from_u128(20),
+            Uuid::from_u128(21),
+            240,
+            1,
+            "minecraft:overworld".into(),
+            -16,
+            70,
+            32,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        gate.restore_world_commit_baseline(receipt.clone()).unwrap();
+        let encoded_checkpoint = M3WorldAuthorityCheckpoint::new(
+            authority.world_id(),
+            1,
+            true,
+            vec![M3WorldBlockState {
+                world_id: authority.world_id(),
+                dimension: "minecraft:overworld".into(),
+                position: (-16, 70, 32),
+                block_id: "minecraft:gold_block".into(),
+                block_state_id: 2091,
+                revision: 1,
+            }],
+        )
+        .unwrap()
+        .encode_persisted();
+        gate.restore_world_authority_checkpoint(&encoded_checkpoint)
+            .unwrap();
+
+        assert_eq!(gate.initial_world_revision(), 1);
+        assert_eq!(gate.durable_world_revision(), 1);
+        assert_eq!(
+            super::lock_state(&gate.state)
+                .world_block_authority
+                .encode_checkpoint()
+                .unwrap(),
+            encoded_checkpoint
+        );
+        assert_eq!(gate.failure(), None);
     }
 
     #[test]

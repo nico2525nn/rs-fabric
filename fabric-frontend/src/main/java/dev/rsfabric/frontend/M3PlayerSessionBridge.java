@@ -959,6 +959,13 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    public static boolean hasPendingInventoryCallbackPlayerDataSave(UUID playerUuid) {
+        PendingInventoryCallbackPlayerDataReadback pending = pendingInventoryCallbackPlayerDataReadback;
+        return pending != null
+                && playerUuid != null
+                && pending.transaction().playerUuid().equals(playerUuid);
+    }
+
     private static IllegalStateException failPendingInventoryCallbackPlayerDataSave(
             MinecraftServer server,
             PendingInventoryCallbackPlayerDataReadback expected,
