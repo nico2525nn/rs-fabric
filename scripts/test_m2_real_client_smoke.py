@@ -44,7 +44,6 @@ class RealClientIsolationTest(unittest.TestCase):
                 "run",
                 "--nosocket=wayland",
                 "--socket=x11",
-                "--env=DISPLAY=:99",
                 "--unset-env=WAYLAND_DISPLAY",
                 "--unset-env=WAYLAND_SOCKET",
                 "--unset-env=XDG_SESSION_TYPE",
@@ -55,7 +54,13 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--filesystem=/prism",
                 "--filesystem=/run/user/1000/rs-fabric-prism-test",
                 "--filesystem=/persistent/tmp",
+                "--command=sh",
                 "org.prismlauncher.PrismLauncher",
+                "-c",
+                'private_display=$1; shift; export DISPLAY="$private_display"; exec "$@"',
+                "rs-fabric-private-display",
+                ":99",
+                "prismlauncher",
                 "--dir",
                 "/run/user/1000/rs-fabric-prism-test",
                 "--launch",
@@ -69,7 +74,7 @@ class RealClientIsolationTest(unittest.TestCase):
         )
         self.assertNotIn("--show-window", command)
 
-    def test_prism_launch_pins_display_inside_flatpak_to_private_xvfb(self):
+    def test_prism_launch_overrides_flatpak_display_after_sandbox_setup(self):
         command = client.prism_launch_command(
             "flatpak",
             "org.prismlauncher.PrismLauncher",
@@ -85,8 +90,12 @@ class RealClientIsolationTest(unittest.TestCase):
             pulse_sink="rsfabric_silent_test",
         )
 
-        self.assertIn("--env=DISPLAY=:99", command)
-        self.assertEqual(1, sum(value.startswith("--env=DISPLAY=") for value in command))
+        self.assertIn("--command=sh", command)
+        self.assertNotIn("--env=DISPLAY=:99", command)
+        command_index = command.index("--command=sh")
+        self.assertEqual("rs-fabric-private-display", command[command_index + 4])
+        self.assertEqual(":99", command[command_index + 5])
+        self.assertEqual("prismlauncher", command[command_index + 6])
 
     def test_prism_run_root_is_private_and_only_reuses_selected_instance_data(self):
         with tempfile.TemporaryDirectory() as directory:
