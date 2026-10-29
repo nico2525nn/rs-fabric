@@ -3,12 +3,16 @@ package dev.rsfabric.frontend;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import org.junit.jupiter.api.Test;
@@ -80,6 +84,27 @@ final class M3PlayerDataFileReadbackTest {
                 () -> M3PlayerDataFileReadback.verifySingleDiamondCallback(playerDataDirectory, PLAYER_UUID));
     }
 
+    @Test
+    void rejectsCompressedNbtWithAnOversizedDeclaredArrayBeforeAllocation() throws Exception {
+        byte[] compressed = compressedNbtWithDeclaredByteArrayLength(1_000_000_000);
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.readBoundedCompressed(compressed, 1_048_576, 1_024));
+    }
+
+    @Test
+    void rejectsNbtWhoseExpandedStreamExceedsItsByteLimit() throws Exception {
+        NbtCompound oversized = new NbtCompound();
+        oversized.putByteArray("payload", new byte[4_096]);
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        NbtIo.writeCompressed(oversized, compressed);
+
+        assertThrows(
+                IOException.class,
+                () -> M3PlayerDataFileReadback.readBoundedCompressed(compressed.toByteArray(), 128, 8_192));
+    }
+
     private static NbtList inventory(NbtCompound... items) {
         NbtList inventory = new NbtList();
         for (NbtCompound item : items) {
@@ -106,5 +131,18 @@ final class M3PlayerDataFileReadbackTest {
         playerData.putUuid("UUID", embeddedUuid);
         playerData.put("Inventory", inventory);
         NbtIo.writeCompressed(playerData, directory.resolve(fileUuid + ".dat").toFile());
+    }
+
+    private static byte[] compressedNbtWithDeclaredByteArrayLength(int declaredLength) throws IOException {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (DataOutputStream output = new DataOutputStream(new GZIPOutputStream(compressed))) {
+            output.writeByte(NbtElement.COMPOUND_TYPE);
+            output.writeUTF("");
+            output.writeByte(NbtElement.BYTE_ARRAY_TYPE);
+            output.writeUTF("payload");
+            output.writeInt(declaredLength);
+            output.writeByte(NbtElement.END_TYPE);
+        }
+        return compressed.toByteArray();
     }
 }
