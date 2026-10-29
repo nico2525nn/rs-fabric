@@ -7,7 +7,7 @@ All results must name the exact source SHA, command, environment, timestamp, res
 
 ### Latest exact-source focus and action-hold correction
 
-The final code verification ran at commit `c13deb6a33b2d6cb705574ff8ec3c1d03a405d12`, tree `1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7`, on the dedicated branch/worktree below. Commit `c364272d` corrects the real-client harness; `c13deb6a` corrects its single-action hold. Both are pushed to private Draft PR #256. The PR body still needs refresh after this ledger update advances its head.
+The earlier callback/action verification ran at commit `c13deb6a33b2d6cb705574ff8ec3c1d03a405d12`, tree `1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7`, on the dedicated branch/worktree below. Subsequent commits `edca5192`, `1c97bd35`, and `1bc58ede` update the real-client harness and its tests; the latest changes are covered by the local M2/M3 suite and Flatpak shell probes below, but no post-wrapper live Minecraft run was done. PR #256 remains Draft and unmerged. Fresh strict review must cover the exact pushed source and evidence before any merge.
 
 ### User-reported focus theft and display pin follow-up
 
