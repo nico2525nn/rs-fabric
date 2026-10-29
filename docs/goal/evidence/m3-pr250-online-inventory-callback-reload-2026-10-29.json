@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "goal": "RS-Fabric M0-M12",
+  "capturedAtUtc": "2026-10-29T01:55:25Z",
+  "pullRequest": {
+    "number": 250,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/250",
+    "repositoryPrivate": true,
+    "base": "b3b3f49cd38d4d2bf3192c895e7e0b6b758d8fd9",
+    "reviewedHead": "de5ed2dab53349dd02a1308273cf5e05d9db204a",
+    "reviewedTree": "d957bc5dd565036f3f92776e157fbbcc68e94ced",
+    "independentReviews": [
+      {
+        "score": 9,
+        "actionableFindings": 0
+      },
+      {
+        "score": 9,
+        "actionableFindings": 0
+      }
+    ],
+    "mergedAtUtc": "2026-10-29T01:44:38Z",
+    "mergeCommit": "677ca194733f02e31bfe5178709e0f959de8e069",
+    "mergeParent": "b3b3f49cd38d4d2bf3192c895e7e0b6b758d8fd9",
+    "mergeTree": "d957bc5dd565036f3f92776e157fbbcc68e94ced",
+    "checks": 0,
+    "actionsRuns": 0
+  },
+  "feature": {
+    "mode": "opt-in",
+    "sessionAuthentication": "Rust Valence Online",
+    "client": "licensed Prism Minecraft 1.20.1 client",
+    "protocol": 763,
+    "fabricLoader": "0.19.5",
+    "callback": "PlayerBlockBreakEvents.AFTER",
+    "action": "minecraft:glass -> minecraft:air",
+    "inventoryCallback": "minecraft:air x0 -> minecraft:diamond x1",
+    "normalRestartReadback": {
+      "sameWorld": true,
+      "sameAuthenticatedPlayer": true,
+      "block": "minecraft:air",
+      "inventory": "minecraft:diamond x1",
+      "write": false
+    },
+    "javaPhysicalWriter": true,
+    "durableReceipt": false,
+    "ordinarySelectorChanged": false
+  },
+  "preMergeExactHead": {
+    "sourceCommit": "de5ed2dab53349dd02a1308273cf5e05d9db204a",
+    "sourceTree": "d957bc5dd565036f3f92776e157fbbcc68e94ced",
+    "workingTreeClean": true,
+    "rustDefaultTests": {
+      "libraryPassed": 315,
+      "binaryPassed": 21,
+      "integrationPassed": 1,
+      "doctestsPassed": 1,
+      "ignoredExisting": 1,
+      "log": "verification/cargo-default-de5ed2da.log",
+      "sha256": "e87a75f6f757918a12c2a900e422cc0e8567f284e24840d455cbd1374a46b49c"
+    },
+    "rustJvmCallbackTests": {
+      "libraryPassed": 370,
+      "binaryPassed": 42,
+      "integrationPassed": 1,
+      "doctestsPassed": 1,
+      "ignoredExisting": 1,
+      "log": "verification/cargo-jvm-callback-de5ed2da.log",
+      "sha256": "4ab8823138b4f68eaa9139c9ce97c9ce7a982fa4bd777b714626e0f91b3a37ac"
+    },
+    "rustJvmCallbackBuild": {
+      "passed": true,
+      "log": "verification/cargo-build-jvm-callback-de5ed2da.log",
+      "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
+    },
+    "rustFormat": {
+      "passed": true,
+      "log": "verification/cargo-fmt-de5ed2da.log",
+      "sha256": "820b6389e7e2a8019d5c04c4b95dff29e4e4df568238ca72432dd989e116b0dd"
+    },
+    "pythonTests": {
+      "passed": 52,
+      "log": "verification/python-final-de5ed2da.log",
+      "sha256": "ce50dc2886db5af864c23e96ec2d322eba0d7710a85b15e58548b868a4ab766d"
+    },
+    "gradle": {
+      "tasksExecuted": 56,
+      "tests": 405,
+      "junitReports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "verification/gradle-final-de5ed2da.log",
+      "sha256": "718734acb3d9d3baa22cb945f5a9a3aadd51ed46837c74db7d23711271150463",
+      "junitManifest": "verification/junit-manifest-de5ed2da.json",
+      "junitManifestSha256": "c0a57ba2c35ac22e987d8435283649c0a54e01c50c2de20c54126a61c0a54780"
+    },
+    "minecraft": {
+      "result": "pass",
+      "actionTicks": "825/825",
+      "reloadTicks": "479/479",
+      "exitCode": 0,
+      "resultJson": "evidence/f2f75cc817fe4a97961d2de6ad0c4169/result.json",
+      "resultSha256": "2061ec122e18aa2eff5a224360f7198665d672dcbdbed4dabef799087b9cfa9f",
+      "visualReview": "evidence/f2f75cc817fe4a97961d2de6ad0c4169/visual-review.json",
+      "visualReviewSha256": "546f881277c9a4e4ab0e82ad9409b267ff9fcb29399885fc5149c416375d8998"
+    },
+    "capturedAtUtc": {
+      "pythonAndRustFormat": "2026-10-29T01:35:52Z",
+      "gradle": "2026-10-29T01:36:20Z",
+      "minecraft": "2026-10-29T01:39:08Z",
+      "rustTestsAndBuild": "2026-10-29T01:41:50Z-2026-10-29T01:41:53Z"
+    }
+  },
+  "postMergeExactTree": {
+    "sourceCommit": "677ca194733f02e31bfe5178709e0f959de8e069",
+    "sourceTree": "d957bc5dd565036f3f92776e157fbbcc68e94ced",
+    "workingTreeClean": true,
+    "rustDefaultTests": {
+      "libraryPassed": 315,
+      "binaryPassed": 21,
+      "integrationPassed": 1,
+      "doctestsPassed": 1,
+      "ignoredExisting": 1,
+      "log": "verification/cargo-default-postmerge-677ca194.log",
+      "sha256": "f97af7430c39ed32aec21df99c7ac54a775b3bd212ab63927c92283bbbe3fdaf"
+    },
+    "rustJvmCallbackTests": {
+      "libraryPassed": 370,
+      "binaryPassed": 42,
+      "integrationPassed": 1,
+      "doctestsPassed": 1,
+      "ignoredExisting": 1,
+      "log": "verification/cargo-jvm-callback-postmerge-677ca194.log",
+      "sha256": "61313c54b273feccf06bad99932c37676d38c3bddcd5f68cf8d8fb29136e362c"
+    },
+    "rustJvmCallbackBuild": {
+      "passed": true,
+      "log": "verification/cargo-build-jvm-callback-postmerge-677ca194.log",
+      "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
+      "runtimeBytes": 287470080,
+      "runtimeSha256": "628ddcb29f3f5005cb3205e18323cfb48e23afdea1ced1a1dcaab655fc1cccd3"
+    },
+    "rustFormat": {
+      "passed": true,
+      "log": "verification/cargo-fmt-postmerge-677ca194.log",
+      "sha256": "0f6988bca555667cf69b3424d6a9551ff1e052c0f6d32daf14e3ea13131102b4"
+    },
+    "pythonTests": {
+      "passed": 52,
+      "log": "verification/python-postmerge-677ca194.log",
+      "sha256": "623729c7abff974e127e2b28a4fb006a61684e4ee087f3ba391396b2160f6c7b"
+    },
+    "gradle": {
+      "tests": 405,
+      "junitReports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "verification/gradle-postmerge-677ca194.log",
+      "sha256": "7983525236bfde24c21887525fa981f3a8a0ad195768b81bc51a9d75dd1c2782",
+      "junitManifest": "verification/junit-manifest-postmerge-677ca194.json",
+      "junitManifestSha256": "35da58c19a3ee5f2a51f96644eb2258b99289e1fd513ad6aa96fc272ecc15915"
+    },
+    "minecraft": {
+      "result": "pass",
+      "actionTicks": "2000/2000",
+      "reloadTicks": "464/464",
+      "exitCode": 0,
+      "resultJson": "evidence/0e7eccb6ee004086924b02d6dba630ea/result.json",
+      "resultSha256": "60bc25d0696b2a3ef6f9256df58a6e118ee3274096c33d4ee3effe306fe405bc",
+      "visualReview": "evidence/0e7eccb6ee004086924b02d6dba630ea/visual-review.json",
+      "visualReviewSha256": "c9faceea1dd6c31eb1a9a9dcfae9b8fddb701e7552d04e73ee6935c4374d5a57"
+    },
+    "capturedAtUtc": {
+      "python": "2026-10-29T01:46:16Z",
+      "rustFormatAndTests": "2026-10-29T01:46:17Z-2026-10-29T01:46:20Z",
+      "gradle": "2026-10-29T01:46:52Z",
+      "minecraft": "2026-10-29T01:50:43Z"
+    }
+  },
+  "artifacts": {
+    "callbackProbeModBytes": 4145,
+    "callbackProbeModSha256": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560"
+  },
+  "scopeLimits": [
+    "normal save and restart only; callback durableReceipt is false",
+    "no crash or power-loss recovery claim",
+    "Valence Online authenticates the Rust session; direct Java Mojang login was not tested",
+    "no arbitrary third-party Fabric/Mixin/Create compatibility claim",
+    "ordinary Hybrid and Rust Only selection remain unchanged and unproven",
+    "M3 Exit, performance, soak, and M4-M12 remain open",
+    "automated visual/login verdict is unverified; human image inspection does not establish count, identity, or target block"
+  ],
+  "cleanup": {
+    "featureWorktreeRemoved": true,
+    "featureBranchesRemoved": true,
+    "cargoTargetAllocatedBytesReported": 4021583872,
+    "taskCacheRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload",
+    "retainedEvidenceApproxBytes": 16777216,
+    "internalFreeBytesAfterCleanup": 4622565376,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "unrelatedDirtyWorktreesPreserved": true,
+    "rootUntrackedPlanFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ]
+  },
+  "next": "Continue M3 single-tick-authority integration and remaining single-writer, persistence, and failure/recovery exit conditions; keep ordinary Hybrid disabled.",
+  "commands": {
+    "rustDefault": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked -p rs-fabric-runtime",
+    "rustJvmCallback": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+    "rustJvmCallbackBuild": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+    "rustFormat": "cargo fmt --all -- --check",
+    "python": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/pycache python3 -B -m unittest -v scripts.test_m3_installed_player_session_smoke",
+    "gradle": "./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar (from fabric-frontend/)",
+    "minecraft": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload"
+  }
+}
