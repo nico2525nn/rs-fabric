@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-29T10:20:30Z",
+  "capturedAtUtc": "2026-10-29T10:26:12Z",
   "goal": {
     "objective": "PLAN.md architecture authority; complete PLAN2.md M0-M12 in dependency order",
     "status": "active",
@@ -29,7 +29,9 @@
     "checksOnProductHeadAtCapture": {
       "actionsRuns": 0,
       "checkRuns": 0
-    }
+    },
+    "reviewedHeadAtCapture": "da468dfac07e304ff15433cce6b03b1e9b57a313",
+    "reviewedTreeAtCapture": "1a49543980dfc4a85b542a60cc6782a48bfbcd27"
   },
   "supersededReview": {
     "head": "79d2747060bedb9977df9601f6dcaacc455e1393",
@@ -157,12 +159,18 @@
       "worldIntentRecovered": 90,
       "worldRecoveryResolved": 91
     },
-    "screenshotsSha256": [
-      "7d281ea4403a85ee8146544e61134dab947d838f580e4bb4f8f40a117fd03478",
-      "bcf0e214cf7c0d43e14e9f93163d3155194d09c7a9720a0b0e1a575b4fe1d965"
-    ],
     "automatedLoginWorldLoad": "UNVERIFIED_BY_AUTOMATION",
-    "visualScreenshotsProveState": false
+    "visualScreenshotsProveState": false,
+    "screenshots": {
+      "action": {
+        "file": "m2-real-client-3ca9e371011f.xwd",
+        "sha256": "94e40830bffa4361ab24c84f6ec573aef99e0d4bfb1ecdc8ee4ebc4480aa6e41"
+      },
+      "recovery": {
+        "file": "m2-real-client-7c93ce4f6356.xwd",
+        "sha256": "bcf0e214cf7c0d43e14e9f93163d3155194d09c7a9720a0b0e1a575b4fe1d965"
+      }
+    }
   },
   "scopeLimits": [
     "One Linux software process-halt boundary; no hardware power-loss or storage-device failure evidence.",
@@ -196,5 +204,26 @@
       "plan.md"
     ],
     "unrelatedDirtyPhase8PocWorktreesPreserved": 11
+  },
+  "supersededReviewOfDocumentationAndEvidenceHead": {
+    "head": "da468dfac07e304ff15433cce6b03b1e9b57a313",
+    "tree": "1a49543980dfc4a85b542a60cc6782a48bfbcd27",
+    "independentReviews": [
+      {
+        "score": 5,
+        "actionableFindings": 2,
+        "approval": false
+      },
+      {
+        "score": 6,
+        "actionableFindings": 2,
+        "approval": false
+      }
+    ],
+    "findings": [
+      "The action screenshot hash in the current run record belonged to the preceding real-Minecraft run.",
+      "An earlier verification paragraph still overstated the numeric/nonnumeric 64/65 storm test coverage."
+    ],
+    "productCodeFindings": 0
   }
 }
