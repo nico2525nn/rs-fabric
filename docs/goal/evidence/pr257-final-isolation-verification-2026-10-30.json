@@ -205,13 +205,18 @@
     "python": {
       "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py'",
       "failed": 0,
-      "passed": 390,
+      "passed": 391,
       "focusedM1M2Passed": 37,
-      "focusProbeUnitPassed": 3,
+      "focusProbeUnitPassed": 4,
       "log": {
-        "bytes": 2874,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-focus-probe-full-python-tests.log",
-        "sha256": "7dffb27686906a1dd9f04cd267f5d2af4266329ba23f59c16d416304aa87d051"
+        "bytes": 2875,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-symlink-guard-full-python-tests.log",
+        "sha256": "279dc35eca5f482b395c80ecc0eb313d68be7c009721f530ffdc4964d3a11631"
+      },
+      "focusedFocusProbeLog": {
+        "bytes": 102,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-symlink-guard-focused-tests.log",
+        "sha256": "a10fceef079a255b981b7c5c4e352ae257d983e178e61b963b698b436295a1b6"
       }
     },
     "rust": {
@@ -236,9 +241,9 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged; host focus behavior remains unverified, Minecraft integration is not proven, and the c946 save-delay root cause remains open.",
-  "productSourceCommit": "479e280251b7aa59291c72585ed23d336f70462d",
-  "productSourceTree": "104e3622a2ef73b69eb8705128e0c0b2bd97ae2e",
+  "mergeStatus": "Keep PR Draft and unmerged; the P2 /tmp symlink guard finding is fixed in 7a4d955, but host focus remains unverified and the c946 save-delay root cause is unresolved; exact-head re-review is pending.",
+  "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
+  "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
   "realClientRetry": {
     "accountRefreshLog": "Prism logged Microsoft account refresh start but did not launch Minecraft before the 180-second window timeout; root cause unknown.",
@@ -291,7 +296,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-29T23:22:05Z",
+  "recordedAtUtc": "2026-10-29T23:30:28Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -299,7 +304,15 @@
     "rootCauseStatus": "The host session bus is isolated from GNOME by a dbus-run-session guard that fails closed unless both non-empty addresses differ. A reproducible Prism launcher GUI appeared on private Xvfb and left the host Xwayland active-window ID unchanged, but that is only display-routing evidence. A host Wayland launch was later started with activation tokens removed and GNOME strict during startup; native window enumeration was AccessDenied, so focus isolation remains unverified.",
     "guiRerunAfterChange": true,
     "guiRerunScope": "Reproducible Prism launcher GUI only; Minecraft not launched",
-    "harnessCommit": "479e280251b7aa59291c72585ed23d336f70462d"
+    "harnessCommit": "479e280251b7aa59291c72585ed23d336f70462d",
+    "latestHarnessFixCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
+    "symlinkGuardFix": {
+      "status": "fixed and covered by regression test",
+      "implementation": "persistent_path resolves symlinks with Path.resolve(strict=False) before rejecting /tmp paths",
+      "unitTest": "test_persistent_path_rejects_a_symlink_into_tmp",
+      "focusedTestsPassed": 4,
+      "fullPythonTestsPassed": 391
+    }
   },
   "actualPrismGuiProbe": {
     "runId": "prism-focus-687e7f18210c",
@@ -449,5 +462,30 @@
       "sha256": "f4c1006d3fcd7a0679feda1603bb2854509f2f338740e134cbfcee5b132a0ff8"
     },
     "reproductionCommand": "see privatePrismIpcRoot launch report for exact argv; application started through dbus-run-session -- flatpak run with the Wayland socket, without startup tokens, with X11/PulseAudio denied and GNOME strict during startup."
+  },
+  "latestIndependentReview": {
+    "reviewer": "/root/pr257_strict_review",
+    "reviewedHead": "45dfc76c650a0f18b123934d27fe2360d464c411",
+    "reviewedTree": "8133b99bcde27e0a9d0b420ec3e31812d4ba7fb5",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 4,
+    "recommendation": "Do not merge; keep Draft",
+    "findings": [
+      {
+        "severity": "P1",
+        "status": "open",
+        "summary": "Host native Wayland focus behavior is unverified; private-Xvfb isolation does not prove desktop focus."
+      },
+      {
+        "severity": "P1",
+        "status": "open",
+        "summary": "The c946 save-delay root cause remains unresolved."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_7a4d955",
+        "summary": "persistent_path accepted a symlink under persistent storage that resolved into /tmp; resolution and a symlink regression test were added."
+      }
+    ]
   }
 }
