@@ -823,6 +823,122 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def unknown_callback_handoff_output(self, *, failure=False):
+        callback_id = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
+        failure_stage = "participant-readback" if failure else "none"
+        lines = [
+            f"{smoke.UNKNOWN_WORLD_CALLBACK_MOD_LOADED}enabled=true callback_id={callback_id} "
+            f"handoff_failure={failure_stage} deferred_ticks=12",
+            f"{smoke.UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED}callback_id={callback_id} "
+            f"event=PlayerBlockBreakEvents.AFTER position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
+            f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
+            f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
+            f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
+            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
+            "flush_participant_directory_force=true flush_region_file_force=true "
+            "flush_region_directory_force=true chunk_clean_at_region_save=true "
+            f"digest={'a' * 64} durable=true",
+            f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 operation_sequence=2 "
+            f"generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
+            f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT}callback_id={callback_id} "
+            "event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:air "
+            f"after=minecraft:gold_block delay_ticks=12 handoff_failure={failure_stage} rust_write_permit=none",
+        ]
+        if failure:
+            lines.extend(
+                (
+                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback",
+                    f"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED "
+                    f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} cause=java.lang.IllegalStateException",
+                    f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}callback_id={callback_id} "
+                    "setter_result=false applied=false after=minecraft:air state_id=0 failure_expected=true",
+                )
+            )
+        else:
+            lines.extend(
+                (
+                    f"{smoke.WORLD_AUTHORITY_JAVA_FALLBACK}revision=1 "
+                    "reason=tracked-cell-java-write participant_readback=true "
+                    "rust_map_invalidated=true before_write=true",
+                    f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}callback_id={callback_id} "
+                    "setter_result=true applied=true after=minecraft:gold_block "
+                    "state_id=2091 failure_expected=false",
+                )
+            )
+        return "\n".join(lines) + "\n"
+
+    def unknown_callback_action_evidence(self):
+        return {
+            "worldId": WORLD_ID,
+            "position": list(POSITION),
+            "afterBlock": "minecraft:air",
+            "durableReceipt": True,
+            "durableCommit": {
+                "durableIntent": {
+                    "position": list(POSITION),
+                    "afterBlock": "minecraft:air",
+                    "sequence": 374,
+                    "revision": 1,
+                }
+            },
+        }
+
+    def test_unknown_callback_world_handoff_requires_receipt_and_reports_setter_outcome(self):
+        success = smoke.verify_unknown_callback_world_handoff(
+            self.unknown_callback_handoff_output(),
+            self.unknown_callback_action_evidence(),
+        )
+        self.assertFalse(success["rustCallbackWritePermit"])
+        self.assertTrue(success["durableReceiptAndGateReleasePrecededSetter"])
+        self.assertEqual("minecraft:gold_block", success["resultingBlock"])
+        self.assertEqual(2091, success["resultingStateId"])
+
+        failure = smoke.verify_unknown_callback_world_handoff(
+            self.unknown_callback_handoff_output(failure=True),
+            self.unknown_callback_action_evidence(),
+            failure_stage="participant-readback",
+        )
+        self.assertEqual("rejected", failure["setterResult"])
+        self.assertEqual("minecraft:air", failure["resultingBlock"])
+        self.assertEqual(0, failure["resultingStateId"])
+
+    def test_unknown_callback_world_handoff_rejects_early_setter_and_position_drift(self):
+        output = self.unknown_callback_handoff_output()
+        lines = output.splitlines()
+        attempt = next(line for line in lines if line.startswith(smoke.UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT))
+        lines.remove(attempt)
+        lines.insert(0, attempt)
+        with self.assertRaisesRegex(RuntimeError, "after the exact Rust durable world receipt"):
+            smoke.verify_unknown_callback_world_handoff(
+                "\n".join(lines), self.unknown_callback_action_evidence()
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "exact deferred ServerWorld setter"):
+            smoke.verify_unknown_callback_world_handoff(
+                output.replace(
+                    f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:air",
+                    "position=1,2,3 before=minecraft:air",
+                    1,
+                ),
+                self.unknown_callback_action_evidence(),
+            )
+
+    def test_unknown_callback_world_handoff_requires_checkpoint_transfer_before_write(self):
+        output = self.unknown_callback_handoff_output()
+        lines = [
+            line
+            for line in output.splitlines()
+            if not line.startswith(smoke.WORLD_AUTHORITY_JAVA_FALLBACK)
+        ]
+        with self.assertRaisesRegex(RuntimeError, "Rust-to-Java handoff before mutation"):
+            smoke.verify_unknown_callback_world_handoff(
+                "\n".join(lines) + "\n", self.unknown_callback_action_evidence()
+            )
+
     def test_online_m3_result_evidence_reports_the_authorized_java_listener_mode(self):
         digest = "b" * 64
 
@@ -1056,6 +1172,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_action=False,
             online_auth_durable_player_action=False,
             online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_unknown_callback_handoff_and_reload=False,
             online_auth_durable_fabric_callback_and_reload=True,
             online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
             online_auth_player_inventory_callback_and_reload=False,
@@ -1067,6 +1184,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             (True, True), smoke.online_player_action_profile_modes(args)
         )
+
+    def test_unknown_callback_handoff_selects_online_durable_action_profile(self):
+        args = SimpleNamespace(
+            online_auth_real_client=False,
+            online_auth_player_action=False,
+            online_auth_durable_player_action=False,
+            online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_unknown_callback_handoff_and_reload=True,
+            online_auth_durable_fabric_callback_and_reload=False,
+            online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
+            online_auth_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=False,
+        )
+
+        self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
 
     def test_online_callback_after_write_crash_correlates_authority_halt_and_glass_recovery(self):
         runtime_output, client_report = online_callback_after_write_crash_evidence()
@@ -1403,6 +1537,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_action=False,
             online_auth_durable_player_action=False,
             online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_unknown_callback_handoff_and_reload=False,
             online_auth_durable_fabric_callback_and_reload=False,
             online_auth_durable_fabric_callback_after_write_crash_and_reload=True,
             online_auth_player_inventory_callback_and_reload=False,
@@ -1419,6 +1554,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_action=False,
             online_auth_durable_player_action=False,
             online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_unknown_callback_handoff_and_reload=False,
             online_auth_durable_fabric_callback_and_reload=False,
             online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
             online_auth_player_inventory_callback_and_reload=False,
@@ -1471,6 +1607,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             online_auth_player_action=False,
             online_auth_durable_player_action=False,
             online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_unknown_callback_handoff_and_reload=False,
             online_auth_durable_fabric_callback_and_reload=False,
             online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
             online_auth_player_inventory_callback_and_reload=True,
@@ -1718,6 +1855,30 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED, marker)
         self.assertNotEqual(smoke.PLAYER_ACTION_WORLD_CHANGE, marker)
+
+    def test_unknown_world_callback_handoff_uses_bounded_single_action_hold(self):
+        runtime_output, client_output, client_report, auth = durable_action_evidence()
+        client_report["playerAction"]["holdSeconds"] = (
+            smoke.ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS
+        )
+
+        action = smoke.verify_online_authenticated_player_action(
+            runtime_output,
+            client_report,
+            auth,
+            durable=True,
+            unknown_world_callback=True,
+        )
+
+        self.assertTrue(action["durableReceipt"])
+        self.assertEqual([*POSITION], action["position"])
+        with self.assertRaisesRegex(RuntimeError, "requires its durable world-action profile"):
+            smoke.verify_online_authenticated_player_action(
+                runtime_output,
+                client_report,
+                auth,
+                unknown_world_callback=True,
+            )
 
     def test_correlates_distinct_snapshot_and_action_keys_on_intermediary_block_pos(self):
         runtime_output, client_output = action_evidence()
