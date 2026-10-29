@@ -1115,6 +1115,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual((True, False), smoke.online_player_action_profile_modes(args))
 
+    def test_online_inventory_callback_scope_separates_machine_and_human_visual_review(self):
+        self.assertIn(
+            "does not encode human visual review",
+            smoke.ONLINE_INVENTORY_CALLBACK_SCOPE,
+        )
+        self.assertIn(
+            "automated visual verdict remains unverified",
+            smoke.ONLINE_INVENTORY_CALLBACK_SCOPE,
+        )
+        self.assertNotIn(
+            "remains subject to visual review",
+            smoke.ONLINE_INVENTORY_CALLBACK_SCOPE,
+        )
+
     def test_online_action_captures_after_projection_before_final_receipt_acceptance(self):
         marker = smoke.online_player_action_capture_marker()
 

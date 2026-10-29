@@ -48,6 +48,18 @@ INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
 INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
+ONLINE_INVENTORY_CALLBACK_SCOPE = (
+    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
+    "then used the real Minecraft window to break the fixture Glass block. The separately "
+    "loaded Fabric inventory probe Mod invoked its AFTER callback once for the exact Rust/Java "
+    "player and world; Rust accepted the matching slot-zero Air-to-Diamond receipt, and Java "
+    "saved the resulting playerdata. A fresh runtime restarted the same world, reauthenticated "
+    "the same licensed identity, read the saved Air block and exact one-Diamond inventory without "
+    "writing either, and sent the inventory update to the player. Java remained the physical "
+    "inventory and world writer. This machine-readable report does not encode human visual review "
+    "of screenshot world/inventory contents; its automated visual verdict remains unverified. "
+    "This bounded run does not prove general Hybrid, arbitrary Mod/Create compatibility, or M3 Exit."
+)
 FIXTURE_MARKER_NAME = ".rs-fabric-m3-installed-fixture"
 FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.py\n"
 RUST_AUTHENTICATED = "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED "
@@ -3609,17 +3621,7 @@ def main():
                     "and the run does not prove arbitrary Mod/Create compatibility or M3 Exit."
                 )
             elif online_inventory_callback_and_reload:
-                scope = (
-                    "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
-                    "then used the real Minecraft window to break the fixture Glass block. The separately "
-                    "loaded Fabric inventory probe Mod invoked its AFTER callback once for the exact Rust/Java "
-                    "player and world; Rust accepted the matching slot-zero Air-to-Diamond receipt, and Java "
-                    "saved the resulting playerdata. A fresh runtime restarted the same world, reauthenticated "
-                    "the same licensed identity, read the saved Air block and exact one-Diamond inventory without "
-                    "writing either, and sent the inventory update to the player. Java remained the physical "
-                    "inventory and world writer. Screenshot inventory visibility remains subject to visual review; "
-                    "this bounded run does not prove general Hybrid, arbitrary Mod/Create compatibility, or M3 Exit."
-                )
+                scope = ONLINE_INVENTORY_CALLBACK_SCOPE
             elif online_fabric_callback_profile:
                 scope = (
                     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
