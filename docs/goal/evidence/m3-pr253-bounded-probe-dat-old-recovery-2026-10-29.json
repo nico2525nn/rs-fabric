@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-29T10:26:12Z",
+  "capturedAtUtc": "2026-10-29T10:32:03Z",
   "goal": {
     "objective": "PLAN.md architecture authority; complete PLAN2.md M0-M12 in dependency order",
     "status": "active",
@@ -30,8 +30,12 @@
       "actionsRuns": 0,
       "checkRuns": 0
     },
-    "reviewedHeadAtCapture": "da468dfac07e304ff15433cce6b03b1e9b57a313",
-    "reviewedTreeAtCapture": "1a49543980dfc4a85b542a60cc6782a48bfbcd27"
+    "reviewedHeadAtCapture": "252392a21ab409f2bd72440cb30ccf4acd59ee48",
+    "reviewedTreeAtCapture": "c20d05b33e4437a509b35b1526fb1398f0d7d2b8",
+    "checksOnReviewedHeadAtCapture": {
+      "actionsRuns": 0,
+      "checkRuns": 0
+    }
   },
   "supersededReview": {
     "head": "79d2747060bedb9977df9601f6dcaacc455e1393",
@@ -183,8 +187,8 @@
     "taskOutputsRoot": "/home/nico/dev",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
-    "taskCacheBytesAfterCleanup": 449478093,
-    "internalAvailableBytesAfterCleanup": 2904227840,
+    "taskCacheBytesAfterCleanup": 449481707,
+    "internalAvailableBytesAfterCleanup": 2873524224,
     "cargoTargetCleanup": {
       "filesRemoved": 2546,
       "reportedSizeRemoved": "1.1 GiB",
@@ -223,6 +227,27 @@
     "findings": [
       "The action screenshot hash in the current run record belonged to the preceding real-Minecraft run.",
       "An earlier verification paragraph still overstated the numeric/nonnumeric 64/65 storm test coverage."
+    ],
+    "productCodeFindings": 0
+  },
+  "supersededReviewOfCurrentStatusReferencesHead": {
+    "head": "252392a21ab409f2bd72440cb30ccf4acd59ee48",
+    "tree": "c20d05b33e4437a509b35b1526fb1398f0d7d2b8",
+    "independentReviews": [
+      {
+        "score": 6,
+        "actionableFindings": 1,
+        "approval": false
+      },
+      {
+        "score": 5,
+        "actionableFindings": 2,
+        "approval": false
+      }
+    ],
+    "findings": [
+      "The PR description merge gate named da468dfa as current although its exact-identities section and GitHub named 252392a2.",
+      "BLOCKERS.md described the already-pushed corrections as pending."
     ],
     "productCodeFindings": 0
   }
