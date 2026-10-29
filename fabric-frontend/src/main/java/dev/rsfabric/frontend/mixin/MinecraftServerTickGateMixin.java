@@ -35,6 +35,10 @@ import java.util.function.BooleanSupplier;
 @Mixin(value = MinecraftServer.class, priority = 1001)
 public abstract class MinecraftServerTickGateMixin {
     @Unique
+    private static final boolean rsfabric$m3SaveTimingProbeEnabled =
+            Boolean.getBoolean("rsfabric.m3.saveTimingProbe");
+
+    @Unique
     private static final String rsfabric$m3BridgeClass = "dev.rsfabric.bridge.Phase4NativeEventBridge";
 
     @Shadow
@@ -45,6 +49,12 @@ public abstract class MinecraftServerTickGateMixin {
 
     @Unique
     private long rsfabric$m3TickSequence;
+
+    @Unique
+    private long rsfabric$m3ServerSaveStartedNanos;
+
+    @Unique
+    private long rsfabric$m3ServerSaveAllStartedNanos;
 
     @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
@@ -260,6 +270,9 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         MinecraftServer server = (MinecraftServer) (Object) this;
+        if (rsfabric$m3SaveTimingProbeEnabled) {
+            rsfabric$m3ServerSaveStartedNanos = System.nanoTime();
+        }
         M3WorldTimeSaveFence.SaveDecision decision = M3WorldTimeSaveFence.beforeServerSave(server, flush);
         if (decision == M3WorldTimeSaveFence.SaveDecision.ALLOW) {
             return;
@@ -273,6 +286,67 @@ public abstract class MinecraftServerTickGateMixin {
                         ? "unacknowledged-world-time"
                         : "rust-tick-unacknowledged");
         callbackInfo.setReturnValue(false);
+    }
+
+    @Inject(
+            method = "save(ZZZ)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$recordM3ServerSaveDuration(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        long startedNanos = rsfabric$m3ServerSaveStartedNanos;
+        rsfabric$m3ServerSaveStartedNanos = 0;
+        if (startedNanos <= 0) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_SERVER_SAVE_TIMING flush=%s force=%s returned=%s elapsed_nanos=%d%n",
+                flush,
+                force,
+                callbackInfo.getReturnValueZ(),
+                System.nanoTime() - startedNanos);
+    }
+
+    @Inject(
+            method = "saveAll(ZZZ)Z",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$startM3ServerSaveAllTiming(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        if (rsfabric$m3SaveTimingProbeEnabled) {
+            rsfabric$m3ServerSaveAllStartedNanos = System.nanoTime();
+        }
+    }
+
+    @Inject(
+            method = "saveAll(ZZZ)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$recordM3ServerSaveAllDuration(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        long startedNanos = rsfabric$m3ServerSaveAllStartedNanos;
+        rsfabric$m3ServerSaveAllStartedNanos = 0;
+        if (startedNanos <= 0) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_SERVER_SAVE_ALL_TIMING flush=%s force=%s returned=%s elapsed_nanos=%d%n",
+                flush,
+                force,
+                callbackInfo.getReturnValueZ(),
+                System.nanoTime() - startedNanos);
     }
 
     @Inject(

@@ -35,12 +35,22 @@ import java.util.concurrent.CompletableFuture;
 /** Saves unrelated chunks normally and holds exact M3 chunk unload callbacks until saving is safe. */
 @Mixin(ThreadedAnvilChunkStorage.class)
 public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3DeferredChunkUnloadStorage {
+    @Unique
+    private static final boolean rsfabric$m3SaveTimingProbeEnabled =
+            Boolean.getBoolean("rsfabric.m3.saveTimingProbe");
+
     @Shadow
     @Final
     ServerWorld world;
 
     @Unique
     private M3DeferredChunkUnloadQueue<M3PendingChunkUnload> rsfabric$deferredChunkUnloads;
+
+    @Unique
+    private long rsfabric$m3ChunkBatchSaveStartedNanos;
+
+    @Unique
+    private boolean rsfabric$m3ChunkBatchSaveFlush;
 
     @Override
     @Unique
@@ -77,13 +87,95 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 || !world.isChunkLoaded(chunk.getPos().x, chunk.getPos().z)) {
             throw new IllegalStateException("M3 exact chunk save must run on the server thread for a loaded chunk");
         }
-        boolean saved = rsfabric$saveChunk(chunk);
-        if (saved) {
-            // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
-            // its future. This API promises a completed write, so join that worker here.
-            ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+        boolean measureM3Save = rsfabric$m3SaveTimingProbeEnabled;
+        long startedNanos = measureM3Save ? System.nanoTime() : 0;
+        boolean saved = false;
+        String outcome = "exception";
+        try {
+            saved = rsfabric$saveChunk(chunk);
+            if (saved) {
+                // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
+                // its future. This API promises a completed write, so join that worker here.
+                ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+                outcome = "completed";
+            } else {
+                outcome = "not-saved";
+            }
+            return saved;
+        } finally {
+            if (measureM3Save) {
+                System.err.printf(
+                        "RS_FABRIC_M3_EXACT_CHUNK_SAVE_TIMING dimension=%s chunk_x=%d chunk_z=%d "
+                                + "saved=%s outcome=%s elapsed_nanos=%d%n",
+                        world.getRegistryKey().getValue(),
+                        chunk.getPos().x,
+                        chunk.getPos().z,
+                        saved,
+                        outcome,
+                        System.nanoTime() - startedNanos);
+            }
         }
-        return saved;
+    }
+
+    @Inject(
+            method = "save(Z)V",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$startM3ChunkBatchSaveTiming(boolean flush, CallbackInfo callbackInfo) {
+        if (rsfabric$m3SaveTimingProbeEnabled) {
+            rsfabric$m3ChunkBatchSaveStartedNanos = System.nanoTime();
+            rsfabric$m3ChunkBatchSaveFlush = flush;
+        }
+    }
+
+    @Inject(
+            method = "save(Z)V",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$recordM3ChunkBatchSaveDuration(boolean flush, CallbackInfo callbackInfo) {
+        long startedNanos = rsfabric$m3ChunkBatchSaveStartedNanos;
+        rsfabric$m3ChunkBatchSaveStartedNanos = 0;
+        if (startedNanos <= 0) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_CHUNK_BATCH_SAVE_TIMING dimension=%s flush=%s elapsed_nanos=%d%n",
+                world.getRegistryKey().getValue(),
+                rsfabric$m3ChunkBatchSaveFlush,
+                System.nanoTime() - startedNanos);
+        rsfabric$m3ChunkBatchSaveFlush = false;
+    }
+
+    @Redirect(
+            method = "save(Z)V",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;completeAll()V"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$measureM3ChunkWorkerCompletionOnBatchSave(ThreadedAnvilChunkStorage storage) {
+        if (!rsfabric$m3SaveTimingProbeEnabled) {
+            storage.completeAll();
+            return;
+        }
+        long startedNanos = System.nanoTime();
+        String outcome = "completed";
+        try {
+            storage.completeAll();
+        } catch (RuntimeException | Error error) {
+            outcome = "failed";
+            throw error;
+        } finally {
+            System.err.printf(
+                    "RS_FABRIC_M3_CHUNK_WORKER_COMPLETE_ALL_TIMING dimension=%s flush=%s "
+                            + "outcome=%s elapsed_nanos=%d%n",
+                    world.getRegistryKey().getValue(),
+                    rsfabric$m3ChunkBatchSaveFlush,
+                    outcome,
+                    System.nanoTime() - startedNanos);
+        }
     }
 
     @Inject(

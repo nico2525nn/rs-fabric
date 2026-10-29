@@ -66,6 +66,23 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
+    void durableProbeTimesTheChunkWorkerBarrierInsideVanillaBatchSave() {
+        Redirect redirect = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$measureM3ChunkWorkerCompletionOnBatchSave"))
+                .map(method -> method.getAnnotation(Redirect.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(redirect.method()).contains("save(Z)V"));
+        assertEquals("INVOKE", redirect.at()[0].value());
+        assertEquals(
+                "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;completeAll()V",
+                redirect.at()[0].target());
+        assertEquals(1, redirect.require());
+        assertEquals(1, redirect.expect());
+    }
+
+    @Test
     void chunkSerializerGuardCancelsBeforeTheChunkIsSerializedOrQueued() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .map(method -> method.getAnnotation(Inject.class))

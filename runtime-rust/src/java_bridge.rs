@@ -2280,6 +2280,7 @@ impl JavaCallbackRuntime {
         player_action_reload_expectation: M3PlayerActionReloadExpectation,
         player_inventory_callback_reload: bool,
         durable_player_action: bool,
+        durable_save_timing_probe: bool,
         player_fabric_mod_mutation_probe: bool,
         player_fabric_callback_after_write_crash: bool,
         playerdata_after_force_before_region_crash: bool,
@@ -2289,6 +2290,13 @@ impl JavaCallbackRuntime {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
                 "M3 installed durable action profile requires a player-action transaction".into(),
+            );
+        }
+        if durable_save_timing_probe
+            && (!durable_player_action || !player_action_transaction_probe || java_online_mode)
+        {
+            return Err(
+                "M3 save timing probe requires an offline durable player-action fixture".into(),
             );
         }
         if player_action_transaction_probe && player_action_reload_position.is_some() {
@@ -2414,6 +2422,11 @@ impl JavaCallbackRuntime {
             server_directory,
             java_online_mode,
         )?;
+        if durable_save_timing_probe {
+            launch
+                .jvm_args
+                .push("-Drsfabric.m3.saveTimingProbe=true".into());
+        }
         if player_fabric_callback_after_write_crash {
             launch
                 .jvm_args

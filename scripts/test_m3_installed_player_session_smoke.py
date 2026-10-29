@@ -1739,6 +1739,59 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
             smoke.verify_player_action_identity(runtime_output, client_output)
 
+    def test_correlates_durable_receipt_and_packet_gate_with_the_exact_action(self):
+        runtime_output, client_output, _, _ = durable_action_evidence()
+        staged = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+        )
+        runtime_output = runtime_output.replace(
+            staged,
+            "[04:02:47] [Server thread/INFO]: [STDOUT]: " + staged,
+            1,
+        )
+
+        result = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_durable_receipt=True,
+        )
+
+        self.assertEqual(
+            {
+                "sequence": 374,
+                "revision": 1,
+                "operationSequence": 1,
+                "sha256": "a" * 64,
+                "receiptAccepted": True,
+                "packetGateReleasedAfterReceipt": True,
+            },
+            result["durability"],
+        )
+
+    def test_rejects_durable_packet_gate_release_before_matching_receipt(self):
+        runtime_output, client_output, _, _ = durable_action_evidence()
+        released_line = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+        )
+        receipt_line = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+        )
+        runtime_output = runtime_output.replace(receipt_line, "", 1).replace(
+            released_line,
+            released_line + "\n" + receipt_line,
+            1,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "do not match the exact staged player action"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                require_durable_receipt=True,
+            )
+
     def test_correlates_same_player_reconnect_with_live_air_readback(self):
         runtime_output, client_output = action_evidence()
         runtime_output += "\n" + "\n".join(
