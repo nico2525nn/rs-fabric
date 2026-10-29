@@ -443,10 +443,6 @@ def prism_launch_command(
         "run",
         "--nosocket=wayland",
         "--socket=x11",
-        # Flatpak may synthesize DISPLAY from the granted X11 socket. Pin it
-        # inside the sandbox to the private Xvfb so a launcher default cannot
-        # select the user's desktop X server and steal focus.
-        f"--env=DISPLAY={display}",
         "--unset-env=WAYLAND_DISPLAY",
         "--unset-env=WAYLAND_SOCKET",
         "--unset-env=XDG_SESSION_TYPE",
@@ -457,7 +453,16 @@ def prism_launch_command(
         f"--filesystem={prism_root}",
         f"--filesystem={prism_data_root}",
         f"--filesystem={temp_directory}",
+        # Flatpak regenerates DISPLAY for --socket=x11 after processing --env.
+        # Set the private Xvfb display from inside the sandbox, after that
+        # initialization, before exec replaces the shell with Prism.
+        "--command=sh",
         prism_app_id,
+        "-c",
+        'private_display=$1; shift; export DISPLAY="$private_display"; exec "$@"',
+        "rs-fabric-private-display",
+        display,
+        "prismlauncher",
         "--dir",
         str(prism_data_root),
         "--launch",
