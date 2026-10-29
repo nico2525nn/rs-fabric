@@ -1,6 +1,24 @@
 # RS-Fabric Goal Status
 
-## Ledger snapshot — 2026-10-29T00:27:25Z
+## Ledger snapshot — 2026-10-29T01:55:25Z
+
+The M0–M12 completion Goal remains active. Private PR [#250](https://github.com/nico2525nn/rs-fabric/pull/250) is merged. Its reviewed head is `de5ed2dab53349dd02a1308273cf5e05d9db204a` / tree `d957bc5dd565036f3f92776e157fbbcc68e94ced`, based on `b3b3f49cd38d4d2bf3192c895e7e0b6b758d8fd9`. Two independent exact-head reviews scored **9/10 each with zero actionable findings**. It squash-merged at `2026-10-29T01:44:38Z` as `677ca194733f02e31bfe5178709e0f959de8e069`; the merge has the reviewed tree and stated base as its sole parent. The repository is private; no Actions or status checks ran.
+
+PR #250 adds an opt-in M3 path joining a licensed Prism client's Rust Valence Online-authenticated session, the real Fabric `PlayerBlockBreakEvents.AFTER` inventory callback, and same-world inventory/block readback after a normal server restart. On the exact reviewed head, Python passed **52 tests**; Rust default and `jvm-callback` suites, `jvm-callback` runtime build, formatting, and Gradle tests passed (**405 tests / 57 XML reports; zero failures, errors, or skips**). The licensed client broke Glass to Air, the callback granted one Diamond, and the fresh same-world reload read the saved Air and Diamond×1 for the same authenticated identity with writes disabled. Action/reload tick grants matched Java acknowledgements at **825/825** and **479/479**. The complete command, environment, result limits, and retained file hashes are in [the verification entry](VERIFICATION.md#m3-rust-authenticated-inventory-callback-and-normal-restart-reload-pr-250-2026-10-29) and [structured evidence](evidence/m3-pr250-online-inventory-callback-reload-2026-10-29.json).
+
+Post-merge verification ran on merge commit `677ca194733f02e31bfe5178709e0f959de8e069`, tree `d957bc5dd565036f3f92776e157fbbcc68e94ced`, with a clean worktree. The same **52 Python tests**, Rust default/JVM-callback suites, runtime build, formatting, and Gradle task bundle passed again. A fresh real Minecraft run read back the same-world Air and Diamond×1 after a normal restart; action and reload tick counts were **2000/2000** and **464/464**. Automated visual/login verdict remains unverified; the separate image review only confirms a rendered first-person world and a Diamond icon, not item count, identity, or target block. This is a bounded loopback fixture and normal-save/restart result, not durable-commit, crash/power-loss, soak, or M3 Exit evidence. Java remains the physical writer; direct Java Mojang login, arbitrary Mod/Create behavior, ordinary Hybrid/Rust Only, and M4–M12 remain open. `PLAN.md` and the architecture were unchanged.
+
+Cleanup removed the exact feature worktree and task Cargo target (reported allocated size about 4.02 GB), temporary task outputs, and superseded evidence runs. The retained M3 #250 evidence is about 16 MiB under internal `/home/nico/dev`; verification records are about 676 KiB. Internal free space measured `4,622,565,376` bytes after cleanup. No external disk or large `/tmp` output was used. The root checkout remains on local `main` at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; untracked user files `PLAN2.md` and `plan.md` and other dirty Phase 8/POC worktrees remain untouched.
+
+**Next work**
+
+Continue M3 with production single-tick-authority integration and the remaining single-writer, persistence, and injected failure/recovery exit matrices. Keep unknown behavior Java-owned and ordinary Hybrid disabled. Then continue every remaining M3–M12 dependency and acceptance gate; this bounded PR does not close M3 or authorize advancement to M4.
+
+**Review gate**
+
+PR #250 merged only after two zero-finding exact-head reviews and exact-tree post-merge local verification. This status/evidence update is isolated in dedicated worktree `/home/nico/dev/rs-fabric-pr250-ledger` on branch `goal/m3-pr250-verification-ledger` and will be independently reviewed before merge. Continue local verification to minimize GitHub Actions use.
+
+## Historical snapshot before PR #250 — 2026-10-29T00:27:25Z
 
 The M0–M12 completion Goal remains active. Private PR [#248](https://github.com/nico2525nn/rs-fabric/pull/248) is **merged**. The final reviewed PR head is `0e32e39a6a0da24050f7e298a909dfba0ff0625b` / tree `db1d4cebb589d464d267cf1f67b1783847d0b30e`, based on `06d61b70bb074e6357c7878eb54217bd33cfaebd`. Two independent exact-head reviews scored **9/10 each with zero actionable findings**. It squash-merged at `2026-10-29T00:21:01Z` as `2c4494a0ca4636fab32680fc1651de93fe49ddd7`; the merge has the reviewed tree and the stated base as its sole parent. The repository is private; the PR had zero status checks and zero Actions runs.
 
