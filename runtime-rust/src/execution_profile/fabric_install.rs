@@ -30,7 +30,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // readiness identity to the reviewed runtime implementation. Update them only with a reviewed
 // frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "4aa58ffa74df465cfc3d943d9dfc22d14fe34926cece0fedd8d71fc3ca14139b";
+    "f7aca93a74e23e8e62ca5d58eda1da1f61d0189a2a4952fa58bf4cb69dfa0824";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
