@@ -43,6 +43,7 @@ WORLD_DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
 WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
 WORLD_COMMIT_RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+SAVE_TIMING_PROBE_ENABLED_MARKER = "RS_FABRIC_M3_SAVE_TIMING_PROBE_ENABLED scope=durable-player-action"
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
@@ -50,6 +51,9 @@ INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
 ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
 ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS = 1.25
+# Long enough for the single fixture Glass block; longer holds can enqueue a
+# second START against the adjacent world before this profile releases packets.
+ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS = 0.5
 ONLINE_INVENTORY_CALLBACK_SCOPE = (
     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
     "then used the real Minecraft window to break the fixture Glass block. The separately "
@@ -102,9 +106,12 @@ def verify_online_authenticated_player_session(
     playerdata_after_force_crash=False,
     playerdata_after_vanilla_backup_crash=False,
     durable_callback_recovery_reload=False,
+    save_timing_probe=False,
 ):
     if durable_player_action and not player_action:
         raise RuntimeError("durable online-player-action verification requires a client action")
+    if save_timing_probe and not durable_player_action:
+        raise RuntimeError("save-timing verification requires a durable player action")
     if fabric_callback_player_action and (not player_action or not durable_player_action):
         raise RuntimeError("online Fabric callback verification requires a durable client action")
     if inventory_callback_player_action and (
@@ -165,6 +172,8 @@ def verify_online_authenticated_player_session(
         if durable_inventory_callback_player_action
         else "OnlineDurableFabricCallbackGlassBreak"
         if fabric_callback_player_action
+        else "OnlineDurableGlassBreakSaveTimingProbe"
+        if save_timing_probe
         else "OnlineDurableGlassBreak"
         if durable_player_action
         else "OnlineGlassBreak"
@@ -188,6 +197,8 @@ def verify_online_authenticated_player_session(
         if durable_inventory_callback_player_action
         else "online-authenticated-durable-fabric-callback-glass-break-with-rust-receipt"
         if fabric_callback_player_action
+        else "online-authenticated-durable-save-timing-one-glass-break"
+        if save_timing_probe
         else
         "online-authenticated-durable-one-glass-break-with-rust-receipt"
         if durable_player_action
@@ -504,6 +515,8 @@ def verify_online_authenticated_player_action(
                 if durable_inventory_callback
                 else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                 if inventory_callback
+                else ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS
+                if durable
                 else 1.0
             ),
         }
@@ -1008,7 +1021,6 @@ def verify_online_authenticated_player_action(
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
         "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
-        INVENTORY_CALLBACK_MOD_LOADED,
     )
     if inventory_callback:
         callback_rows = _marker_lines(runtime_output, INVENTORY_CALLBACK_COMMITTED)
@@ -1167,10 +1179,22 @@ def verify_online_authenticated_player_action(
                 "rustReceiptAccepted": durable_inventory_callback,
             },
         }
-    elif any(marker in runtime_output for marker in inventory_callback_markers):
-        raise RuntimeError(
-            "non-inventory online action profile emitted Fabric inventory callback evidence"
+    else:
+        inventory_probe_rows = _marker_lines(runtime_output, INVENTORY_CALLBACK_MOD_LOADED)
+        inactive_inventory_probe = re.compile(
+            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=false "
+            r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            r"domain=player_inventory slot=0 item_id=\d+ inventory_packet_id=\d+ "
+            r"off_thread_fault=false"
         )
+        if (
+            any(marker in runtime_output for marker in inventory_callback_markers)
+            or len(inventory_probe_rows) > 1
+            or any(not inactive_inventory_probe.fullmatch(row) for row in inventory_probe_rows)
+        ):
+            raise RuntimeError(
+                "non-inventory online action profile emitted Fabric inventory callback evidence"
+            )
     crash_evidence = {}
     if playerdata_force_crash:
         crash_evidence = {
@@ -1233,7 +1257,7 @@ def verify_online_authenticated_fabric_callback_after_write_crash(
             "performed": True,
             "button": "left",
             "target": "window-center",
-            "holdSeconds": 1.0,
+            "holdSeconds": ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS,
         }
     ):
         raise RuntimeError("real licensed client did not perform the action and observe exact exit 84")
@@ -2888,10 +2912,24 @@ def reserve_port():
         return listener.getsockname()[1]
 
 
+def verify_save_timing_probe_enabled(server_log_output):
+    markers = [
+        line[line.index("RS_FABRIC_M3_SAVE_TIMING_PROBE_ENABLED") :].strip()
+        for line in server_log_output.splitlines()
+        if "RS_FABRIC_M3_SAVE_TIMING_PROBE_ENABLED" in line
+    ]
+    if markers != [SAVE_TIMING_PROBE_ENABLED_MARKER]:
+        raise RuntimeError(
+            "Minecraft server log did not emit exactly one exact durable-action save-timing probe marker"
+        )
+    return {"enabled": True, "scope": "durable-player-action"}
+
+
 def online_player_action_profile_modes(args):
     durable_player_action = any(
         (
             args.online_auth_durable_player_action,
+            getattr(args, "online_auth_durable_save_timing_probe", False),
             args.online_auth_durable_player_action_and_reload,
             args.online_auth_durable_fabric_callback_and_reload,
             args.online_auth_durable_fabric_callback_after_write_crash_and_reload,
@@ -3968,6 +4006,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--online-auth-durable-save-timing-probe",
+        action="store_true",
+        help=(
+            "run one online-authenticated durable player action with the save-barrier timing probe "
+            "explicitly enabled for this diagnostic profile"
+        ),
+    )
+    parser.add_argument(
         "--online-auth-durable-player-action-and-reload",
         action="store_true",
         help=(
@@ -4100,6 +4146,7 @@ def main():
             args.online_auth_real_client,
             args.online_auth_player_action,
             args.online_auth_durable_player_action,
+            args.online_auth_durable_save_timing_probe,
             args.online_auth_durable_player_action_and_reload,
             args.offline_auth_durable_player_action,
             args.online_auth_durable_fabric_callback_and_reload,
@@ -4120,6 +4167,7 @@ def main():
         or args.player_inventory_callback_post_ack_replay_fault
         or args.online_auth_player_action
         or args.online_auth_durable_player_action
+        or args.online_auth_durable_save_timing_probe
         or args.online_auth_durable_player_action_and_reload
         or args.offline_auth_durable_player_action
         or args.online_auth_durable_fabric_callback_and_reload
@@ -4322,6 +4370,8 @@ def main():
                     (
                         "--m3-player-action-offline-durable-smoke"
                         if offline_durable_action_profile
+                        else "--m3-player-action-online-durable-save-timing-smoke"
+                        if args.online_auth_durable_save_timing_probe
                         else "--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke"
                         if online_fabric_callback_after_write_crash
                         else "--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke"
@@ -4372,6 +4422,19 @@ def main():
             timeout=900,
         )
 
+        save_timing_probe_evidence = None
+        if args.online_auth_durable_save_timing_probe:
+            timing_probe_server_log = fixture / "logs" / "latest.log"
+            server_log_tail = read_recent(timing_probe_server_log)
+            save_timing_probe_evidence = verify_save_timing_probe_enabled(server_log_tail)
+            retained_timing_probe_log = evidence / "save-timing-probe-server-log-tail.log"
+            retained_timing_probe_log.write_text(server_log_tail, encoding="utf-8")
+            save_timing_probe_evidence["serverLog"] = {
+                "path": retained_timing_probe_log.name,
+                "bytes": retained_timing_probe_log.stat().st_size,
+                "sha256": sha256(retained_timing_probe_log),
+            }
+
         if online_auth_profile:
             client_report_path = evidence / "online-real-client.json"
             with client_log.open("w", encoding="utf-8") as log, redirect_stdout(log):
@@ -4401,6 +4464,8 @@ def main():
                         if online_durable_inventory_callback
                         else ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS
                         if online_inventory_callback_and_reload
+                        else ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS
+                        if durable_online_action_profile
                         else 1.0
                     ),
                     expected_runtime_exit_code=(
@@ -4455,6 +4520,7 @@ def main():
                 durable_inventory_callback_player_action=online_durable_inventory_callback,
                 playerdata_after_force_crash=online_durable_inventory_callback_after_playerdata_force_crash,
                 playerdata_after_vanilla_backup_crash=online_durable_inventory_callback_after_vanilla_backup_crash,
+                save_timing_probe=args.online_auth_durable_save_timing_probe,
             )
             action_evidence = (
                 verify_online_authenticated_fabric_callback_after_write_crash(
@@ -4695,6 +4761,11 @@ def main():
                         "same-world restart/reload, arbitrary Mod/Create compatibility, or M3 Exit."
                     )
                 )
+                if args.online_auth_durable_save_timing_probe:
+                    scope = (
+                        "This explicitly selected diagnostic profile recorded save-barrier wait durations; "
+                        "it measures behavior and does not itself claim a performance fix. "
+                    ) + scope
             elif args.online_auth_player_action:
                 scope = (
                     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
@@ -4731,7 +4802,9 @@ def main():
                 "schema": 1,
                 **({"sourceRevision": source_revision} if source_revision is not None else {}),
                 "runtimeCommand": (
-                    "--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke"
+                    "--m3-player-action-online-durable-save-timing-smoke"
+                    if args.online_auth_durable_save_timing_probe
+                    else "--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke"
                     if online_fabric_callback_after_write_crash
                     else "--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke"
                     if online_durable_inventory_callback_after_vanilla_backup_crash
@@ -4801,6 +4874,8 @@ def main():
                     "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 },
                 "runtimeArtifacts": runtime_artifacts,
+                "saveTimingProbeEnabled": args.online_auth_durable_save_timing_probe,
+                "saveTimingProbe": save_timing_probe_evidence,
                 "scope": scope,
             }
             report_path = evidence / "result.json"
@@ -4816,6 +4891,8 @@ def main():
                 else
                 "M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_AND_RELOAD_OK"
                 if online_durable_action_reload
+                else "M3_ONLINE_AUTHENTICATED_DURABLE_SAVE_TIMING_PROBE_OK"
+                if args.online_auth_durable_save_timing_probe
                 else
                 "M3_ONLINE_AUTHENTICATED_DURABLE_PLAYER_ACTION_OK"
                 if durable_online_action_profile

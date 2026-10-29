@@ -184,7 +184,7 @@ def durable_action_evidence():
             "performed": True,
             "button": "left",
             "target": "window-center",
-            "holdSeconds": 1.0,
+            "holdSeconds": smoke.ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS,
         },
     }
     auth_evidence = {
@@ -331,7 +331,7 @@ def online_callback_after_write_crash_evidence():
             "performed": True,
             "button": "left",
             "target": "window-center",
-            "holdSeconds": 1.0,
+            "holdSeconds": smoke.ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS,
         },
         "licensedProfileUsernameSha256": licensed_username_hash,
         "licensedProfileUuidSha256": licensed_uuid_hash,
@@ -1067,6 +1067,43 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             (True, True), smoke.online_player_action_profile_modes(args)
         )
+
+    def test_online_save_timing_probe_selects_durable_authenticated_action_profile(self):
+        args = SimpleNamespace(
+            online_auth_real_client=False,
+            online_auth_player_action=False,
+            online_auth_durable_player_action=False,
+            online_auth_durable_save_timing_probe=True,
+            online_auth_durable_player_action_and_reload=False,
+            online_auth_durable_fabric_callback_and_reload=False,
+            online_auth_durable_fabric_callback_after_write_crash_and_reload=False,
+            online_auth_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload=False,
+            online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload=False,
+        )
+
+        self.assertEqual((True, True), smoke.online_player_action_profile_modes(args))
+        self.assertEqual(0.5, smoke.ONLINE_DURABLE_PLAYER_ACTION_CLICK_HOLD_SECONDS)
+
+    def test_save_timing_probe_requires_one_exact_marker_in_server_log(self):
+        marker = smoke.SAVE_TIMING_PROBE_ENABLED_MARKER
+
+        self.assertEqual(
+            {"enabled": True, "scope": "durable-player-action"},
+            smoke.verify_save_timing_probe_enabled(
+                "[05:27:03] [Server thread/INFO]: [STDERR]: " + marker + "\n"
+            ),
+        )
+        for output in (
+            "",
+            marker + "\n" + marker + "\n",
+            "[05:27:03] [Server thread/INFO]: [STDERR]: " + marker + " extra=true\n",
+        ):
+            with self.subTest(output=output), self.assertRaisesRegex(
+                RuntimeError, "exact durable-action save-timing probe marker"
+            ):
+                smoke.verify_save_timing_probe_enabled(output)
 
     def test_online_callback_after_write_crash_correlates_authority_halt_and_glass_recovery(self):
         runtime_output, client_report = online_callback_after_write_crash_evidence()
@@ -2039,6 +2076,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
                 "authority=one-leased-world owner=java transport=Rust "
                 "profile=online-authenticated-one-glass-break-with-rust-receipt",
+                f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=false "
+                "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+                "domain=player_inventory slot=0 item_id=764 inventory_packet_id=18 "
+                "off_thread_fault=false",
                 f"{smoke.WORLD_READY} world_id={WORLD_ID} level=online-action-world marker_prepared=false "
                 "marker_registered=false owner=java",
                 f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={PLAYER_UUID} "
@@ -2106,6 +2147,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual("minecraft:glass", action_evidence["beforeBlock"])
         self.assertEqual("minecraft:air", action_evidence["afterBlock"])
         self.assertFalse(action_evidence["durableReceipt"])
+        with self.assertRaisesRegex(RuntimeError, "inventory callback evidence"):
+            smoke.verify_online_authenticated_player_action(
+                output.replace("enabled=false", "enabled=true", 1),
+                client_report,
+                auth_evidence,
+            )
 
         durable_profile_output = output.replace(
             "profile=OnlineGlassBreak", "profile=OnlineDurableGlassBreak"
@@ -2120,6 +2167,21 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             durable_player_action=True,
         )
         self.assertTrue(durable_auth["authenticatedRustProfileOpenedAsExactJavaPlayer"])
+
+        timing_probe_output = durable_profile_output.replace(
+            "profile=OnlineDurableGlassBreak", "profile=OnlineDurableGlassBreakSaveTimingProbe"
+        ).replace(
+            "profile=online-authenticated-durable-one-glass-break-with-rust-receipt",
+            "profile=online-authenticated-durable-save-timing-one-glass-break",
+        )
+        timing_probe_auth = smoke.verify_online_authenticated_player_session(
+            timing_probe_output,
+            client_report,
+            player_action=True,
+            durable_player_action=True,
+            save_timing_probe=True,
+        )
+        self.assertTrue(timing_probe_auth["authenticatedRustProfileOpenedAsExactJavaPlayer"])
 
     def test_online_authenticated_inventory_callback_correlates_exact_rust_java_and_playerdata_receipts(self):
         output, client_report = online_inventory_callback_action_evidence()

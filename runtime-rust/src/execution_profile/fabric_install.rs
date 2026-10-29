@@ -29,11 +29,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // bridge, inventory callback thread boundary, separate player-action and durable world-receipt
 // deadlines, durable playerdata readback and crash recovery,
 // verified canonical/`.dat_old` recovery-source provenance without trusting numeric temps,
-// recovery-only Rust authority restoration, callback-failure latch, and installed-session world
-// readiness identity to the reviewed runtime
+// recovery-only Rust authority restoration, callback-failure latch, installed-session world
+// readiness identity, and explicit save-timing probe activation marker to the reviewed runtime
 // implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "333bcdd8f6895bc223c35d636a5247a8a855c5bc76afb9774929f57a0bcd83cb";
+    "1f50a270aa6b17fe4f2ef07ff6b16da0a37fd8fec63a126626b974682eca07ec";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -837,7 +837,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "333bcdd8f6895bc223c35d636a5247a8a855c5bc76afb9774929f57a0bcd83cb"
+            "1f50a270aa6b17fe4f2ef07ff6b16da0a37fd8fec63a126626b974682eca07ec"
         );
     }
 

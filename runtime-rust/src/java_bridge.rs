@@ -60,6 +60,7 @@ const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
     "-Drsfabric.m3.playerActionDurableCommitRecovery=true";
+const M3_SAVE_TIMING_JAVA_TMPDIR_ENV: &str = "TMPDIR";
 // 0 means a valid non-durable action; positive values are reserved revisions.
 const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
@@ -111,6 +112,55 @@ fn m3_player_session_rust_world_time_allowed(
             && !rust_player_action_mutation
             && durable_commit_capability
             && !durable_commit_policy)
+}
+
+fn m3_durable_save_timing_tmpdir_jvm_option(directory: &Path) -> Result<String, String> {
+    let metadata = std::fs::symlink_metadata(directory)
+        .map_err(|error| format!("cannot inspect M3 save-timing TMPDIR: {error}"))?;
+    if !directory.is_absolute() || metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("M3 save-timing TMPDIR must be an absolute, non-symlink directory".into());
+    }
+    let canonical = directory
+        .canonicalize()
+        .map_err(|error| format!("cannot canonicalize M3 save-timing TMPDIR: {error}"))?;
+    if canonical.starts_with("/tmp") || canonical.starts_with("/var/tmp") {
+        return Err(
+            "M3 save-timing TMPDIR must use persistent storage outside /tmp and /var/tmp".into(),
+        );
+    }
+    let path = canonical
+        .to_str()
+        .ok_or_else(|| "M3 save-timing TMPDIR must be valid UTF-8".to_string())?;
+    Ok(format!("-Djava.io.tmpdir={path}"))
+}
+
+#[cfg(test)]
+mod m3_save_timing_tmpdir_tests {
+    use std::path::Path;
+
+    use super::m3_durable_save_timing_tmpdir_jvm_option;
+
+    #[test]
+    fn persistent_absolute_directory_becomes_one_jvm_argument() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let canonical = directory.canonicalize().unwrap();
+        let option = m3_durable_save_timing_tmpdir_jvm_option(directory).unwrap();
+        assert_eq!(option, format!("-Djava.io.tmpdir={}", canonical.display()));
+    }
+
+    #[test]
+    fn relative_and_ephemeral_directories_are_rejected() {
+        assert!(m3_durable_save_timing_tmpdir_jvm_option(Path::new("."))
+            .unwrap_err()
+            .contains("absolute"));
+        for directory in [Path::new("/tmp"), Path::new("/var/tmp")] {
+            if directory.is_dir() {
+                assert!(m3_durable_save_timing_tmpdir_jvm_option(directory)
+                    .unwrap_err()
+                    .contains("persistent storage"));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2292,11 +2342,10 @@ impl JavaCallbackRuntime {
                 "M3 installed durable action profile requires a player-action transaction".into(),
             );
         }
-        if durable_save_timing_probe
-            && (!durable_player_action || !player_action_transaction_probe || java_online_mode)
+        if durable_save_timing_probe && (!durable_player_action || !player_action_transaction_probe)
         {
             return Err(
-                "M3 save timing probe requires an offline durable player-action fixture".into(),
+                "M3 save timing probe requires a durable player-action transaction fixture".into(),
             );
         }
         if player_action_transaction_probe && player_action_reload_position.is_some() {
@@ -2423,6 +2472,16 @@ impl JavaCallbackRuntime {
             java_online_mode,
         )?;
         if durable_save_timing_probe {
+            let temporary_directory = std::env::var_os(M3_SAVE_TIMING_JAVA_TMPDIR_ENV)
+                .map(PathBuf::from)
+                .ok_or_else(|| {
+                    "M3 save timing probe requires TMPDIR on persistent storage".to_string()
+                })?;
+            launch
+                .jvm_args
+                .push(m3_durable_save_timing_tmpdir_jvm_option(
+                    &temporary_directory,
+                )?);
             launch
                 .jvm_args
                 .push("-Drsfabric.m3.saveTimingProbe=true".into());

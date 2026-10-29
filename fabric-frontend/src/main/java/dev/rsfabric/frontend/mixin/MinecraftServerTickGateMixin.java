@@ -39,6 +39,9 @@ public abstract class MinecraftServerTickGateMixin {
             Boolean.getBoolean("rsfabric.m3.saveTimingProbe");
 
     @Unique
+    private static boolean rsfabric$m3SaveTimingProbeAnnounced;
+
+    @Unique
     private static final String rsfabric$m3BridgeClass = "dev.rsfabric.bridge.Phase4NativeEventBridge";
 
     @Shadow
@@ -63,6 +66,10 @@ public abstract class MinecraftServerTickGateMixin {
             require = 1,
             expect = 1)
     private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        if (rsfabric$m3SaveTimingProbeEnabled && !rsfabric$m3SaveTimingProbeAnnounced) {
+            rsfabric$m3SaveTimingProbeAnnounced = true;
+            System.err.println("RS_FABRIC_M3_SAVE_TIMING_PROBE_ENABLED scope=durable-player-action");
+        }
         final String loadedWorldSnapshot;
         try {
             loadedWorldSnapshot = M3TickTransactionApplier.loadedWorldSnapshot((MinecraftServer) (Object) this);
