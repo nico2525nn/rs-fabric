@@ -56,7 +56,7 @@ INVENTORY_SYNC_RECEIVED = "INVENTORY_SYNC_RECEIVED "
 ONLINE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
 ONLINE_DURABLE_INVENTORY_CALLBACK_ACTION_HOLD_SECONDS = 0.45
 ONLINE_DURABLE_INVENTORY_CALLBACK_CRASH_ACTION_HOLD_SECONDS = 1.25
-ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS = 0.45
+ONLINE_UNKNOWN_WORLD_CALLBACK_ACTION_HOLD_SECONDS = 1.5
 ONLINE_INVENTORY_CALLBACK_SCOPE = (
     "one licensed Prism Minecraft 1.20.1 client authenticated through Valence Online, "
     "then used the real Minecraft window to break the fixture Glass block. The separately "
@@ -110,6 +110,7 @@ def verify_online_authenticated_player_session(
     playerdata_after_force_crash=False,
     playerdata_after_vanilla_backup_crash=False,
     durable_callback_recovery_reload=False,
+    world_handoff_failure=False,
 ):
     if durable_player_action and not player_action:
         raise RuntimeError("durable online-player-action verification requires a client action")
@@ -133,6 +134,8 @@ def verify_online_authenticated_player_session(
         player_action and durable_player_action and not fabric_callback_player_action
     ):
         raise RuntimeError("unknown world callback handoff requires a durable non-Fabric-callback player action")
+    if world_handoff_failure and not unknown_world_callback_handoff:
+        raise RuntimeError("unknown callback failure verification requires its handoff profile")
     if playerdata_after_force_crash and not (
         durable_inventory_callback_player_action and durable_player_action
     ):
@@ -141,10 +144,13 @@ def verify_online_authenticated_player_session(
         durable_inventory_callback_player_action and durable_player_action
     ):
         raise RuntimeError("vanilla playerdata backup crash requires a durable inventory callback action")
-    if durable_callback_recovery_reload and not saved_air_and_inventory_reload:
-        raise RuntimeError("durable callback recovery requires the authenticated inventory reload profile")
+    if durable_callback_recovery_reload and not (
+        saved_air_reload or saved_air_and_inventory_reload or saved_gold_reload
+    ):
+        raise RuntimeError("durable startup recovery requires an authenticated saved-state reload profile")
     playerdata_callback_crash = playerdata_after_force_crash or playerdata_after_vanilla_backup_crash
     callback_process_crash = callback_after_write_crash or playerdata_callback_crash
+    aborted_session = callback_process_crash or world_handoff_failure
     if sum((saved_air_reload, saved_air_and_inventory_reload, saved_gold_reload, saved_glass_reload)) > 1:
         raise RuntimeError("online saved-block reload verification must select exactly one block")
     if (
@@ -155,7 +161,11 @@ def verify_online_authenticated_player_session(
     ) and (player_action or durable_player_action or inventory_callback_player_action):
         raise RuntimeError("online saved-block reload verification cannot include a player action")
     expected_profile = (
-        "OnlineVerifySavedAirAndInventoryDurableRecovery"
+        "OnlineVerifySavedAirDurableRecovery"
+        if durable_callback_recovery_reload and saved_air_reload
+        else "OnlineVerifySavedGoldDurableRecovery"
+        if durable_callback_recovery_reload and saved_gold_reload
+        else "OnlineVerifySavedAirAndInventoryDurableRecovery"
         if durable_callback_recovery_reload
         else "OnlineVerifySavedAirAndInventory"
         if saved_air_and_inventory_reload
@@ -184,7 +194,11 @@ def verify_online_authenticated_player_session(
         else "OnlineTransportOnly"
     )
     expected_runtime_profile = (
-        "online-authenticated-durable-callback-recovery"
+        "online-authenticated-air-durable-recovery"
+        if durable_callback_recovery_reload and saved_air_reload
+        else "online-authenticated-gold-durable-recovery"
+        if durable_callback_recovery_reload and saved_gold_reload
+        else "online-authenticated-durable-callback-recovery"
         if durable_callback_recovery_reload
         else "online-authenticated-saved-air-and-player-inventory-readback"
         if saved_air_and_inventory_reload
@@ -229,7 +243,7 @@ def verify_online_authenticated_player_session(
         (RUST_PLAYER_OPENED, "Java player admission"),
         (RUST_PLAYER_BOUND, "Java ServerPlayerEntity bind"),
     )
-    if not callback_process_crash:
+    if not aborted_session:
         identity_markers += (
             (RUST_PLAYER_COMPLETE, "completed player session"),
             (RUST_PLAYER_RETIRED, "retired player session"),
@@ -261,12 +275,12 @@ def verify_online_authenticated_player_session(
         line for line in runtime_output.splitlines()
         if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session ")
     ]
-    if callback_process_crash:
+    if aborted_session:
         if completions or any(
             line.startswith((RUST_PLAYER_COMPLETE, RUST_PLAYER_RETIRED))
             for line in runtime_output.splitlines()
         ):
-            raise RuntimeError("callback crash profile unexpectedly emitted orderly session completion markers")
+            raise RuntimeError("aborted online profile unexpectedly emitted orderly session completion markers")
         transport_ready = [
             line for line in runtime_output.splitlines()
             if line.startswith(TRANSPORT_READY + " ")
@@ -290,6 +304,104 @@ def verify_online_authenticated_player_session(
             != (87 if playerdata_after_vanilla_backup_crash else 86 if playerdata_after_force_crash else 84)
         ):
             raise RuntimeError("licensed client report did not prove the exact expected runtime halt after its action")
+    elif world_handoff_failure:
+        if (
+            client_report.get("expectedRuntimeExitCode") != 1
+            or client_report.get("runtimeExitCodeAfterAction") != 1
+        ):
+            raise RuntimeError("unknown callback failure client report did not prove the fail-closed runtime exit")
+        lines = runtime_output.splitlines()
+        marker_patterns = (
+            (
+                r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
+                r"reason=tracked-rust-cell-java-write-could-not-be-transferred"
+            ),
+            (r"RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=(\d+)"),
+            (r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence=(\d+)"),
+            (
+                r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=single:"
+                + re.escape(identities[0][1])
+                + r" sequence=(\d+)"
+            ),
+            (
+                r"RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=(\d+) flush=true "
+                r"reason=unacknowledged-world-time"
+            ),
+            (
+                r"RS_FABRIC_M3_QUARANTINED_SHUTDOWN_CHUNK_DRAIN_SKIPPED sequence=(\d+) "
+                r"pending_chunks=true chunk_serialization=blocked"
+            ),
+            (
+                r"RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED sequence=(\d+) "
+                r"flush=true dimension=minecraft:overworld chunks=all persistence=blocked"
+            ),
+        )
+        marker_matches = [
+            [re.fullmatch(pattern, line) for line in lines]
+            for pattern in marker_patterns
+        ]
+        unique_matches = [
+            [match for match in matches if match is not None]
+            for matches in marker_matches
+        ]
+        if any(len(matches) != 1 for matches in unique_matches):
+            raise RuntimeError(
+                "unknown callback participant-readback failure did not stop and quarantine the exact world"
+            )
+        quarantined_sequences = {int(matches[0].group(1)) for matches in unique_matches}
+        handoff_sequence = next(iter(quarantined_sequences)) if len(quarantined_sequences) == 1 else None
+        gate_release = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        gate_match = re.fullmatch(
+            re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+            + r"tick_sequence=(\d+) operation_sequence=\d+ generation=\d+ "
+            + r"position=-?\d+,-?\d+,-?\d+ durable_receipt=true",
+            gate_release[0] if len(gate_release) == 1 else "",
+        )
+        failed_sessions = [
+            line for line in runtime_output.splitlines()
+            if line.startswith("PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: ")
+        ]
+        expected_failure = re.fullmatch(
+            r"PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: "
+            r"ready=true stop_requested=false active_session=true completed_sessions=0 required_sessions=1 "
+            r"clock_opportunities=(\d+) clock_matched_grants=\1 grants=\1 acknowledgements=\1 "
+            r"minimum_grant_interval_micros=Some\(\d+\) required_interval_micros=50000 "
+            r"accepted_action_receipts=1 required_action_receipts=Some\(1\) tick_failure=None; "
+            r"M3 server shutdown=already-stopped, acknowledged_ticks=Some\(\d+\), "
+            r"stop_error=None, observation_error=None",
+            failed_sessions[0] if len(failed_sessions) == 1 else "",
+        )
+        shutdown_complete = [
+            line for line in lines
+            if line.startswith("RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE ")
+        ]
+        shutdown_match = re.fullmatch(
+            r"RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+            r"shutdown=already-stopped acknowledged_ticks=Some\((\d+)\) "
+            r"stop_error=None observation_error=None",
+            shutdown_complete[0] if len(shutdown_complete) == 1 else "",
+        )
+        closed_sessions = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_RUST_PLAYER_CLOSED "
+        )
+        transport_ready = [
+            line for line in lines
+            if line.startswith(TRANSPORT_READY + " ")
+        ]
+        if (
+            handoff_sequence is None
+            or gate_match is None
+            or handoff_sequence <= int(gate_match.group(1))
+            or expected_failure is None
+            or int(expected_failure.group(1)) != handoff_sequence
+            or shutdown_match is None
+            or int(shutdown_match.group(1)) != handoff_sequence
+            or len(closed_sessions) != 1
+            or closed_sessions[0]
+            != "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Minecraft_server_stopped"
+            or len(transport_ready) != 1
+        ):
+            raise RuntimeError("unknown callback failure did not end at the exact post-receipt tick boundary")
     else:
         for marker, label in ((RUST_PLAYER_COMPLETE, "completed"), (RUST_PLAYER_RETIRED, "retired")):
             rows = [line for line in runtime_output.splitlines() if line.startswith(marker)]
@@ -317,7 +429,7 @@ def verify_online_authenticated_player_session(
     generation, player_uuid, username = identities[0]
     tick_count_fields = (
         ("rustTickGrantsAtTransportReady", "javaTickAcknowledgementsAtTransportReady")
-        if callback_process_crash
+        if aborted_session
         else ("rustTickGrantsAtSessionComplete", "javaTickAcknowledgementsAtSessionComplete")
     )
     return {
@@ -335,8 +447,8 @@ def verify_online_authenticated_player_session(
         },
         tick_count_fields[0]: int(tick_counts.group(1)),
         tick_count_fields[1]: int(tick_counts.group(2)),
-        "sessionClosedOnBothSides": not callback_process_crash,
-        "expectedProcessHaltAfterAction": callback_process_crash,
+        "sessionClosedOnBothSides": not aborted_session,
+        "expectedProcessHaltAfterAction": aborted_session,
         "licensedClient": {
             "serverAddress": client_report["serverAddress"],
             "connectionMarker": client_report["connectionLogMarker"],
@@ -367,6 +479,38 @@ def _marker_lines(runtime_output, marker):
     ]
 
 
+def _verify_no_inventory_callback_evidence(runtime_output):
+    callback_markers = (
+        INVENTORY_CALLBACK_COMMITTED,
+        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
+        "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER ",
+        "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
+    )
+    if any(marker in runtime_output for marker in callback_markers):
+        raise RuntimeError(
+            "non-inventory online action profile emitted Fabric inventory callback evidence"
+        )
+
+    mod_lines = _marker_lines(runtime_output, INVENTORY_CALLBACK_MOD_LOADED)
+    if not mod_lines:
+        return
+    if len(mod_lines) != 1:
+        raise RuntimeError(
+            "non-inventory online action profile emitted an enabled or malformed inventory probe marker"
+        )
+    marker = re.fullmatch(
+        r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=false "
+        r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+        r"domain=player_inventory slot=0 item_id=(\d+) "
+        r"inventory_packet_id=(\d+) off_thread_fault=false",
+        mod_lines[0],
+    )
+    if marker is None or int(marker.group(1)) <= 0 or int(marker.group(2)) > 255:
+        raise RuntimeError(
+            "non-inventory online action profile emitted an enabled or malformed inventory probe marker"
+        )
+
+
 def verify_online_authenticated_player_action(
     runtime_output,
     client_report,
@@ -377,6 +521,7 @@ def verify_online_authenticated_player_action(
     inventory_callback=False,
     durable_inventory_callback=False,
     unknown_world_callback=False,
+    unknown_world_callback_failure=False,
     playerdata_force_crash=False,
     vanilla_playerdata_backup_crash=False,
 ):
@@ -390,6 +535,8 @@ def verify_online_authenticated_player_action(
         raise RuntimeError("durable inventory callback verification requires its durable inventory profile")
     if unknown_world_callback and not (durable and not inventory_callback and not fabric_callback):
         raise RuntimeError("unknown world callback handoff requires its durable world-action profile")
+    if unknown_world_callback_failure and not unknown_world_callback:
+        raise RuntimeError("unknown world callback failure requires its matching durable world-action profile")
     if playerdata_force_crash and not durable_inventory_callback:
         raise RuntimeError("playerdata force crash verification requires a durable inventory callback")
     if vanilla_playerdata_backup_crash and not durable_inventory_callback:
@@ -408,7 +555,11 @@ def verify_online_authenticated_player_action(
         line for line in runtime_output.splitlines()
         if "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY " in line
     ]
-    expected_receipt_count = 0 if playerdata_force_crash or vanilla_playerdata_backup_crash else 1
+    expected_receipt_count = (
+        0
+        if playerdata_force_crash or vanilla_playerdata_backup_crash or unknown_world_callback_failure
+        else 1
+    )
     if not (
         len(snapshots) == len(commits) == len(world_changes) == 1
         and len(receipts) == expected_receipt_count
@@ -1020,13 +1171,6 @@ def verify_online_authenticated_player_action(
     elif any(marker in runtime_output for marker in callback_markers):
         raise RuntimeError("non-callback online player-action profile emitted Fabric callback evidence")
     inventory_callback_evidence = None
-    inventory_callback_markers = (
-        INVENTORY_CALLBACK_COMMITTED,
-        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
-        "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER ",
-        "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
-        INVENTORY_CALLBACK_MOD_LOADED,
-    )
     if inventory_callback:
         callback_rows = _marker_lines(runtime_output, INVENTORY_CALLBACK_COMMITTED)
         summaries = _marker_lines(
@@ -1184,10 +1328,8 @@ def verify_online_authenticated_player_action(
                 "rustReceiptAccepted": durable_inventory_callback,
             },
         }
-    elif any(marker in runtime_output for marker in inventory_callback_markers):
-        raise RuntimeError(
-            "non-inventory online action profile emitted Fabric inventory callback evidence"
-        )
+    else:
+        _verify_no_inventory_callback_evidence(runtime_output)
     crash_evidence = {}
     if playerdata_force_crash:
         crash_evidence = {
@@ -2018,30 +2160,68 @@ def _verify_online_authenticated_saved_block_reload(
             )
         capability_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY)
         baseline_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ")
-        baseline = re.fullmatch(
-            r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
-            r"world_id=([0-9a-fA-F-]{36}) sequence=(\d+) revision=(\d+) "
-            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-            r"after=minecraft:air after_state_id=0 checkpoint_present=true digest=([0-9a-f]{64})",
-            baseline_rows[0] if len(baseline_rows) == 1 else "",
-        )
-        if (
-            not isinstance(durable_intent, dict)
-            or capability_rows != [
-                f"{PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}java_policy_enabled=false recovery_only=true"
-            ]
-            or baseline is None
-            or baseline.group(1).lower() != previous_action.get("worldId", "").lower()
-            or int(baseline.group(2)) != durable_intent.get("sequence")
-            or int(baseline.group(3)) != durable_intent.get("revision")
-            or tuple(map(int, baseline.groups()[3:6])) != tuple(durable_intent.get("position", ()))
-            or baseline.group(7) != durable_intent.get("digest")
-            or "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED " in runtime_output
-            or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED " in runtime_output
-        ):
-            raise RuntimeError(
-                "durable callback restart did not restore the exact Rust-owned v2 callback snapshot baseline"
+        if not isinstance(durable_intent, dict) or capability_rows != [
+            f"{PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}java_policy_enabled=false recovery_only=true"
+        ]:
+            raise RuntimeError("durable startup recovery did not use its recovery-only capability")
+        if unknown_callback_handoff:
+            java_baseline_rows = _marker_lines(
+                runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
             )
+            java_baseline = re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                r"world_id=([0-9a-fA-F-]{36}) sequence=(\d+) revision=(\d+) "
+                r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+                r"after=minecraft:air after_state_id=0 checkpoint_present=false "
+                r"baseline_route=java-owner-revision digest=([0-9a-f]{64})",
+                java_baseline_rows[0] if len(java_baseline_rows) == 1 else "",
+            )
+            owner_rows = _marker_lines(
+                runtime_output, "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED "
+            )
+            owner = re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
+                r"revision_baseline_restored=true rust_cells_restored=false "
+                r"rust_map_invalidated=true live_receipt_match_required=false",
+                owner_rows[0] if len(owner_rows) == 1 else "",
+            )
+            if (
+                baseline_rows
+                or java_baseline is None
+                or owner is None
+                or java_baseline.group(1).lower() != previous_action.get("worldId", "").lower()
+                or int(java_baseline.group(2)) != durable_intent.get("sequence")
+                or int(java_baseline.group(3)) != durable_intent.get("revision")
+                or int(owner.group(1)) != durable_intent.get("revision")
+                or tuple(map(int, java_baseline.groups()[3:6]))
+                != tuple(durable_intent.get("position", ()))
+                or java_baseline.group(7) != durable_intent.get("digest")
+                or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED " in runtime_output
+            ):
+                raise RuntimeError(
+                    "Java-owned startup recovery did not restore only the exact receipt revision and invalidate Rust cells"
+                )
+        else:
+            baseline = re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+                r"world_id=([0-9a-fA-F-]{36}) sequence=(\d+) revision=(\d+) "
+                r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+                r"after=minecraft:air after_state_id=0 checkpoint_present=true digest=([0-9a-f]{64})",
+                baseline_rows[0] if len(baseline_rows) == 1 else "",
+            )
+            if (
+                baseline is None
+                or baseline.group(1).lower() != previous_action.get("worldId", "").lower()
+                or int(baseline.group(2)) != durable_intent.get("sequence")
+                or int(baseline.group(3)) != durable_intent.get("revision")
+                or tuple(map(int, baseline.groups()[3:6])) != tuple(durable_intent.get("position", ()))
+                or baseline.group(7) != durable_intent.get("digest")
+                or "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED " in runtime_output
+                or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED " in runtime_output
+            ):
+                raise RuntimeError(
+                    "durable callback restart did not restore the exact Rust-owned v2 callback snapshot baseline"
+                )
 
     m3_action_or_durable_commit_markers = (
         PLAYER_ACTION_BASELINE_PREPARED,
@@ -2180,6 +2360,7 @@ def verify_online_authenticated_saved_unknown_callback_reload(
         previous_action=previous_action,
         previous_player_identity=previous_player_identity,
         expected_block=expected_block,
+        durable_startup_recovery=expected_block in ("minecraft:air", "minecraft:gold_block"),
         unknown_callback_handoff=True,
     )
 
@@ -4610,7 +4791,10 @@ def main():
                         else 1.0
                     ),
                     expected_runtime_exit_code=(
-                        87
+                        1
+                        if online_unknown_callback_handoff
+                        and unknown_callback_handoff_failure is not None
+                        else 87
                         if online_durable_inventory_callback_after_vanilla_backup_crash
                         else 86
                         if online_durable_inventory_callback_after_playerdata_force_crash
@@ -4631,7 +4815,10 @@ def main():
                     f"online-authenticated M3 runtime process group PGID={process.pid} remained alive after SIGKILL"
                 )
             expected_status = (
-                87
+                1
+                if online_unknown_callback_handoff
+                and unknown_callback_handoff_failure is not None
+                else 87
                 if online_durable_inventory_callback_after_vanilla_backup_crash
                 else 86
                 if online_durable_inventory_callback_after_playerdata_force_crash
@@ -4656,6 +4843,7 @@ def main():
                 ),
                 durable_player_action=durable_online_action_profile,
                 unknown_world_callback_handoff=online_unknown_callback_handoff,
+                world_handoff_failure=unknown_callback_handoff_failure is not None,
                 fabric_callback_player_action=online_fabric_callback_profile,
                 inventory_callback_player_action=online_inventory_callback_and_reload,
                 callback_after_write_crash=online_fabric_callback_after_write_crash,
@@ -4679,6 +4867,7 @@ def main():
                     inventory_callback=(online_inventory_callback_and_reload or online_durable_inventory_callback),
                     durable_inventory_callback=online_durable_inventory_callback,
                     unknown_world_callback=online_unknown_callback_handoff,
+                    unknown_world_callback_failure=(unknown_callback_handoff_failure is not None),
                     playerdata_force_crash=online_durable_inventory_callback_after_playerdata_force_crash,
                     vanilla_playerdata_backup_crash=online_durable_inventory_callback_after_vanilla_backup_crash,
                 )
@@ -4729,24 +4918,33 @@ def main():
                 environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE", None)
                 environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE", None)
                 reload_environment = environment
+                if (
+                    online_fabric_callback_after_write_crash
+                    or online_durable_inventory_callback_after_playerdata_force_crash
+                    or online_durable_inventory_callback_after_vanilla_backup_crash
+                ):
+                    reload_command = "--m3-player-action-online-glass-smoke-reload"
+                elif online_inventory_callback_and_reload:
+                    reload_command = "--m3-player-inventory-callback-online-smoke-reload"
+                elif online_durable_inventory_callback_and_reload:
+                    reload_command = (
+                        "--m3-player-inventory-callback-online-durable-recovery-smoke-reload"
+                    )
+                elif online_unknown_callback_handoff and unknown_callback_handoff_failure is None:
+                    reload_command = (
+                        "--m3-player-action-online-gold-durable-recovery-smoke-reload"
+                    )
+                elif online_unknown_callback_handoff:
+                    reload_command = "--m3-player-action-online-air-durable-recovery-smoke-reload"
+                elif online_fabric_callback_and_reload:
+                    reload_command = "--m3-player-action-online-gold-smoke-reload"
+                else:
+                    reload_command = "--m3-player-action-online-smoke-reload"
                 with reload_runtime_log.open("wb") as log:
                     process = subprocess.Popen(
                         [
                             runtime,
-                            (
-                                "--m3-player-action-online-glass-smoke-reload"
-                                if online_fabric_callback_after_write_crash
-                                or online_durable_inventory_callback_after_playerdata_force_crash
-                or online_durable_inventory_callback_after_vanilla_backup_crash
-                            else "--m3-player-inventory-callback-online-smoke-reload"
-                            if online_inventory_callback_and_reload
-                            else "--m3-player-inventory-callback-online-durable-recovery-smoke-reload"
-                            if online_durable_inventory_callback_and_reload
-                                else "--m3-player-action-online-gold-smoke-reload"
-                            if online_fabric_callback_and_reload
-                            or (online_unknown_callback_handoff and unknown_callback_handoff_failure is None)
-                                else "--m3-player-action-online-smoke-reload"
-                            ),
+                            reload_command,
                             str(fixture),
                             ",".join(map(str, action_evidence["position"])),
                         ],
@@ -4993,8 +5191,10 @@ def main():
                     if online_inventory_callback_and_reload
                     else "--m3-player-action-online-gold-smoke-reload"
                     if online_fabric_callback_and_reload
-                    else "--m3-player-action-online-gold-smoke-reload"
+                    else "--m3-player-action-online-gold-durable-recovery-smoke-reload"
                     if online_unknown_callback_handoff and unknown_callback_handoff_failure is None
+                    else "--m3-player-action-online-air-durable-recovery-smoke-reload"
+                    if online_unknown_callback_handoff
                     else "--m3-player-action-online-smoke-reload"
                     if online_unknown_callback_handoff
                     else "--m3-player-action-online-smoke-reload"
