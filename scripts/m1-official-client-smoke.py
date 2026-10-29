@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import signal
 import shutil
 import socket
 import subprocess
@@ -19,6 +18,9 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_GUI_CLIENT_BLOCK_OBSERVED"
@@ -26,6 +28,16 @@ PLAYERDATA_PROBE_ITEM_ID = "minecraft:emerald"
 PLAYERDATA_PROBE_ITEM_COUNT = 3
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
+
+from prism_test_isolation import (
+    prepare_prism_ipc_isolated_data_root,
+    private_display_environment,
+    prism_launch_command,
+    remove_prism_ipc_isolated_data_root,
+    start_private_xvfb,
+    stop_launcher_process_group,
+    stop_private_xvfb,
+)
 
 
 def parse_instance_general_settings(contents):
@@ -73,10 +85,22 @@ BLOCK_POSITION = smoke.BLOCK_POSITION
 SERVER_BLOCK_CHANGE_TEXT = f"Changed the block at {', '.join(BLOCK_POSITION.split())}"
 
 
-def find_minecraft_window(display):
+def isolated_display_environment(display, environment=None):
+    result = dict(os.environ if environment is None else environment)
+    result["DISPLAY"] = display
+    result.pop("XAUTHORITY", None)
+    result.pop("WAYLAND_DISPLAY", None)
+    result.pop("WAYLAND_SOCKET", None)
+    result.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    result.pop("DESKTOP_STARTUP_ID", None)
+    result.pop("XDG_ACTIVATION_TOKEN", None)
+    return result
+
+
+def find_minecraft_window(display, environment=None):
     result = subprocess.run(
         ["xdotool", "search", "--onlyvisible", "--name", "Minecraft"],
-        env={**os.environ, "DISPLAY": display},
+        env=isolated_display_environment(display, environment),
         check=False,
         capture_output=True,
         text=True,
@@ -87,14 +111,14 @@ def find_minecraft_window(display):
     return windows[-1] if windows else None
 
 
-def wait_for_minecraft_window(display, timeout=180):
+def wait_for_minecraft_window(display, timeout=180, environment=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        window = find_minecraft_window(display)
+        window = find_minecraft_window(display, environment)
         if window:
             title = subprocess.run(
                 ["xdotool", "getwindowname", window],
-                env={**os.environ, "DISPLAY": display},
+                env=isolated_display_environment(display, environment),
                 check=True,
                 capture_output=True,
                 text=True,
@@ -106,11 +130,11 @@ def wait_for_minecraft_window(display, timeout=180):
     raise TimeoutError("the Prism-launched Minecraft GUI window did not appear")
 
 
-def send_client_command(display, command):
-    window = find_minecraft_window(display)
+def send_client_command(display, command, environment=None):
+    window = find_minecraft_window(display, environment)
     if window is None:
         raise RuntimeError("cannot send a Minecraft command because its GUI window is absent")
-    env = {**os.environ, "DISPLAY": display}
+    env = isolated_display_environment(display, environment)
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=True)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "t"], env=env, check=True)
     time.sleep(0.25)
@@ -125,12 +149,12 @@ def send_client_command(display, command):
     time.sleep(0.5)
 
 
-def capture_gui_screenshot(display, screenshot_tool, path):
+def capture_gui_screenshot(display, screenshot_tool, path, environment=None):
     if not screenshot_tool:
         return None
     subprocess.run(
         [screenshot_tool, "-root", "-silent", "-out", str(path)],
-        env={**os.environ, "DISPLAY": display},
+        env=isolated_display_environment(display, environment),
         check=True,
     )
     return str(path)
@@ -147,27 +171,27 @@ def wait_for_server_line(server, marker, timeout=20):
     raise TimeoutError(f"Minecraft server did not emit client evidence {marker!r}")
 
 
-def close_minecraft_window(display, timeout=30):
-    env = {**os.environ, "DISPLAY": display}
-    window = find_minecraft_window(display)
+def close_minecraft_window(display, timeout=30, environment=None):
+    env = isolated_display_environment(display, environment)
+    window = find_minecraft_window(display, environment)
     if window is None:
         return
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=False)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "alt+F4"], env=env, check=False)
     deadline = time.monotonic() + min(timeout, 3)
     while time.monotonic() < deadline:
-        if find_minecraft_window(display) is None:
+        if find_minecraft_window(display, environment) is None:
             return
         time.sleep(0.25)
     # Xvfb smoke runs have no window manager to translate Alt+F4 into a close
     # request. Send the X11 WM_DELETE_WINDOW request directly as the GUI fallback.
-    window = find_minecraft_window(display)
+    window = find_minecraft_window(display, environment)
     if window is None:
         return
     subprocess.run(["xdotool", "windowclose", window], env=env, check=False)
     deadline = time.monotonic() + max(timeout - 3, 1)
     while time.monotonic() < deadline:
-        if find_minecraft_window(display) is None:
+        if find_minecraft_window(display, environment) is None:
             return
         time.sleep(0.25)
     raise TimeoutError("Minecraft GUI client did not close after the server stopped")
@@ -231,21 +255,7 @@ def playerdata_inventory_probe_commands(cycle):
 
 def stop_launcher_processes(processes):
     for process in processes:
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-    for process in processes:
-        if process.poll() is None:
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                process.wait(timeout=5)
+        stop_launcher_process_group(process)
 
 
 def main():
@@ -281,10 +291,7 @@ def main():
 
     if os.name != "posix" or not Path("/proc").is_dir():
         raise RuntimeError("this installed-server GUI integration smoke currently requires Linux")
-    display = os.environ.get("DISPLAY")
-    if not display:
-        raise RuntimeError("a graphical X11 display is required; xvfb-run is supported")
-    for executable in ("xdotool", args.flatpak):
+    for executable in ("xdotool", args.flatpak, "Xvfb"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required client-test executable is not on PATH: {executable}")
     if args.screenshot_tool and shutil.which(args.screenshot_tool) is None:
@@ -298,6 +305,10 @@ def main():
     temp_directory.mkdir(parents=True, exist_ok=True)
     if temp_directory == Path("/tmp") or Path("/tmp") in temp_directory.parents:
         raise RuntimeError("test temporary files must stay on persistent storage, not /tmp")
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    report_directory = args.report.parent.resolve()
+    if report_directory == Path("/tmp") or Path("/tmp") in report_directory.parents:
+        raise RuntimeError("GUI reports and private Xvfb logs must stay on persistent storage, not /tmp")
     prism_root = args.prism_root.resolve(strict=True)
     prism_player_name, prism_profile_uuid = active_prism_minecraft_profile_identity(prism_root)
     if args.prism_player_name is not None and args.prism_player_name != prism_player_name:
@@ -402,14 +413,25 @@ def main():
     server_environment["RS_FABRIC_JDK17_HOME"] = str(jdk17_home)
     server_environment["TMPDIR"] = str(temp_directory)
     server_command = [str(runtime), "--select-launch", str(game_directory)]
-    launcher_environment = os.environ.copy()
-    launcher_environment["TMPDIR"] = str(temp_directory)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
 
     launcher_processes = []
     runs = []
     active_server = None
+    xvfb = None
+    display = None
+    xvfb_log_path = None
+    launcher_environment = None
+    isolated_prism_root = None
     try:
+        run_id = uuid.uuid4().hex[:12]
+        xvfb_log_path = report_directory / f"m1-private-xvfb-{run_id}.log"
+        xvfb, display = start_private_xvfb(
+            xvfb_log_path
+        )
+        isolated_prism_root = prepare_prism_ipc_isolated_data_root(
+            prism_root, report_directory / f"prism-data-{run_id}"
+        )
+        launcher_environment = private_display_environment(os.environ, display, temp_directory)
         for cycle in range(1, 4):
             server = smoke.ServerRun(
                 server_command,
@@ -433,28 +455,15 @@ def main():
             if status.get("version", {}).get("protocol") != 763:
                 raise RuntimeError(f"server did not report Minecraft protocol 763: {status}")
 
-            command = [
+            command = prism_launch_command(
                 args.flatpak,
-                "run",
-                f"--filesystem={jdk17_home}",
-                f"--filesystem={prism_root}",
-                f"--filesystem={temp_directory}",
-            ]
-            if launcher_environment.get("XAUTHORITY"):
-                command.append(f"--filesystem={launcher_environment['XAUTHORITY']}")
-            command.extend(
-                [
-                    args.prism_app_id,
-                    "--dir",
-                    str(prism_root),
-                    "--launch",
-                    args.prism_instance,
-                    "--server",
-                    f"127.0.0.1:{port}",
-                    "--profile",
-                    prism_player_name,
-                    "--show-window",
-                ]
+                args.prism_app_id,
+                (jdk17_home, prism_root, isolated_prism_root, temp_directory),
+                isolated_prism_root,
+                args.prism_instance,
+                "127.0.0.1",
+                port,
+                prism_player_name,
             )
             launcher = subprocess.Popen(
                 command,
@@ -464,7 +473,9 @@ def main():
                 start_new_session=True,
             )
             launcher_processes.append(launcher)
-            window, title = wait_for_minecraft_window(display, timeout=300)
+            window, title = wait_for_minecraft_window(
+                display, timeout=300, environment=launcher_environment
+            )
             wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
             if args.java_online_auth:
                 wait_for_server_line(
@@ -477,11 +488,12 @@ def main():
                 display,
                 args.screenshot_tool,
                 args.report.parent / f"m1-prism-client-cycle-{cycle}-joined.xwd",
+                environment=launcher_environment,
             )
             print(f"M1_GUI_CLIENT_JOINED cycle={cycle} screenshot={joined_screenshot}")
 
             chat_marker = f"RS_FABRIC_M1_GUI_INPUT_READY_{cycle}"
-            send_client_command(display, chat_marker)
+            send_client_command(display, chat_marker, environment=launcher_environment)
             wait_for_server_line(server, chat_marker)
             time.sleep(1)
 
@@ -491,6 +503,7 @@ def main():
                 send_client_command(
                     display,
                     f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {restart_observation}",
+                    environment=launcher_environment,
                 )
                 wait_for_server_line(server, restart_observation)
             playerdata_probe_marker = None
@@ -498,29 +511,30 @@ def main():
             if args.verify_playerdata_reload:
                 playerdata_probe_commands, playerdata_probe_marker = playerdata_inventory_probe_commands(cycle)
                 for probe_command in playerdata_probe_commands:
-                    send_client_command(display, probe_command)
+                    send_client_command(display, probe_command, environment=launcher_environment)
                 wait_for_server_line(server, playerdata_probe_marker)
             client_commands = [
                 f"/setblock {BLOCK_POSITION} {BLOCK_RESET_ID}",
                 f"/setblock {BLOCK_POSITION} {BLOCK_ID}",
                 f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {BLOCK_OBSERVATION}",
             ]
-            send_client_command(display, client_commands[0])
+            send_client_command(display, client_commands[0], environment=launcher_environment)
             wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
-            send_client_command(display, client_commands[1])
+            send_client_command(display, client_commands[1], environment=launcher_environment)
             wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
-            send_client_command(display, client_commands[2])
+            send_client_command(display, client_commands[2], environment=launcher_environment)
             wait_for_server_line(server, BLOCK_OBSERVATION)
 
             screenshot = capture_gui_screenshot(
                 display,
                 args.screenshot_tool,
                 args.report.parent / f"m1-prism-client-cycle-{cycle}.xwd",
+                environment=launcher_environment,
             )
 
             log_text = server.stop()
             active_server = None
-            close_minecraft_window(display)
+            close_minecraft_window(display, environment=launcher_environment)
             if eula_path.read_bytes() != eula_before:
                 raise RuntimeError("RS-Fabric changed the explicitly accepted eula.txt")
             observer_report_path, observer_report = smoke.verify_mixin_observer_report(log_text)
@@ -589,6 +603,14 @@ def main():
             "probeChunkResetBeforeForceLoad": True,
             "probeChunkForceLoaded": True,
             "eulaPreservedByteForByte": True,
+            "guiIsolation": {
+                "display": "private Xvfb",
+                "hostDisplayForwarded": False,
+                "waylandAndDesktopSessionBusForwarded": False,
+                "audioOutput": "disabled",
+                "prismIpcDataRoot": "isolated from the user's running launcher",
+                "privateDisplayLog": xvfb_log_path.name,
+            },
             "threeRealGuiClientSaveRestartReconnectCycles": runs,
         }
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -596,23 +618,35 @@ def main():
     except BaseException:
         if active_server is not None:
             active_server.cleanup()
-        if args.screenshot_tool:
+        if args.screenshot_tool and display is not None:
             try:
                 capture_gui_screenshot(
                     display,
                     args.screenshot_tool,
                     args.report.parent / "m1-prism-client-failure.xwd",
+                    environment=launcher_environment,
                 )
             except Exception as screenshot_error:
                 print(f"GUI failure screenshot could not be captured: {type(screenshot_error).__name__}")
-        try:
-            close_minecraft_window(display, timeout=10)
-        except Exception as cleanup_error:
-            print(f"GUI close during failure cleanup did not complete: {type(cleanup_error).__name__}")
+        if display is not None:
+            try:
+                close_minecraft_window(
+                    display, timeout=10, environment=launcher_environment
+                )
+            except Exception as cleanup_error:
+                print(f"GUI close during failure cleanup did not complete: {type(cleanup_error).__name__}")
         print("M1 official GUI client smoke failed; logs retained under", args.report.parent)
         raise
     finally:
-        stop_launcher_processes(launcher_processes)
+        try:
+            stop_launcher_processes(launcher_processes)
+        finally:
+            try:
+                if isolated_prism_root is not None:
+                    remove_prism_ipc_isolated_data_root(isolated_prism_root)
+            finally:
+                if xvfb is not None:
+                    stop_private_xvfb(xvfb)
 
 
 if __name__ == "__main__":

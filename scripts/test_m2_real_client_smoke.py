@@ -141,6 +141,25 @@ class RealClientIsolationTest(unittest.TestCase):
             with self.assertRaisesRegex(FileExistsError, "refusing to reuse"):
                 client.prepare_prism_ipc_isolated_data_root(source, isolated)
 
+    def test_prism_data_root_cleanup_requires_its_generated_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "user-prism"
+            source.mkdir()
+            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (source / "instances").mkdir()
+            isolated = client.prepare_prism_ipc_isolated_data_root(source, root / "private")
+
+            client.remove_prism_ipc_isolated_data_root(isolated)
+            self.assertFalse(isolated.exists())
+
+            unrelated = root / "unrelated"
+            unrelated.mkdir()
+            (unrelated / "keep.txt").write_text("user data", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "unmarked Prism IPC isolation root"):
+                client.remove_prism_ipc_isolated_data_root(unrelated)
+            self.assertEqual("user data", (unrelated / "keep.txt").read_text(encoding="utf-8"))
+
     def test_old_client_connection_log_does_not_count_as_current_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
             log_path = Path(directory) / "latest.log"

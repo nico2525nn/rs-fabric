@@ -129,6 +129,62 @@ class SharedProbePositionTest(unittest.TestCase):
         )
 
 
+class PrismDesktopIsolationTest(unittest.TestCase):
+    def test_window_tools_cannot_reuse_the_desktop_display_or_authority(self):
+        source = {
+            "DISPLAY": ":0",
+            "XAUTHORITY": "/home/user/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "WAYLAND_SOCKET": "42",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DESKTOP_STARTUP_ID": "desktop-startup-token",
+            "XDG_ACTIVATION_TOKEN": "activation-token",
+        }
+
+        environment = script_module.isolated_display_environment(":99", source)
+
+        self.assertEqual(":0", source["DISPLAY"])
+        self.assertEqual("/home/user/.Xauthority", source["XAUTHORITY"])
+        self.assertEqual(":99", environment["DISPLAY"])
+        for name in (
+            "XAUTHORITY",
+            "WAYLAND_DISPLAY",
+            "WAYLAND_SOCKET",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "DESKTOP_STARTUP_ID",
+            "XDG_ACTIVATION_TOKEN",
+        ):
+            self.assertNotIn(name, environment)
+
+    def test_client_uses_a_private_display_and_private_prism_ipc_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_root = root / "user-prism"
+            source_root.mkdir()
+            (source_root / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (source_root / "instances").mkdir()
+            isolated_root = script_module.prepare_prism_ipc_isolated_data_root(
+                source_root, root / "private-prism-data"
+            )
+            command = script_module.prism_launch_command(
+                "flatpak",
+                "org.prismlauncher.PrismLauncher",
+                (Path("/persistent/jdk17"), source_root, isolated_root, root / "tmp"),
+                isolated_root,
+                "marked-client",
+                "127.0.0.1",
+                25565,
+                "LicensedPlayer",
+            )
+
+            self.assertNotIn("--show-window", command)
+            self.assertEqual(str(isolated_root), command[command.index("--dir") + 1])
+            self.assertNotIn(str(source_root), command[command.index("--dir") + 1])
+            self.assertIn("--no-session-bus", command)
+            self.assertIn("--nosocket=wayland", command)
+            self.assertIn("--nosocket=pulseaudio", command)
+
+
 class PlayerDataInventoryProbeTest(unittest.TestCase):
     def test_first_cycle_seeds_and_confirms_known_inventory_state(self):
         commands, marker = script_module.playerdata_inventory_probe_commands(1)
