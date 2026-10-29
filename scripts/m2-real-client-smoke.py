@@ -330,6 +330,7 @@ def main(runtime_process=None):
     run_id = uuid.uuid4().hex[:12]
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
+    launcher_log_path = report_path.parent / f"m2-real-client-flatpak-{run_id}.log"
     launcher_data_root = prepare_prism_ipc_isolated_data_root(
         prism_root, report_path.parent / f"prism-data-{run_id}"
     )
@@ -369,22 +370,23 @@ def main(runtime_process=None):
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
-        if process_group_manifest is None:
-            launcher = subprocess.Popen(
-                command,
-                env=launcher_environment,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-        else:
-            launcher = spawn_registered_process_group(
-                command,
-                process_group_manifest,
-                env=launcher_environment,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+        with launcher_log_path.open("wb") as launcher_log:
+            if process_group_manifest is None:
+                launcher = subprocess.Popen(
+                    command,
+                    env=launcher_environment,
+                    stdout=launcher_log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            else:
+                launcher = spawn_registered_process_group(
+                    command,
+                    process_group_manifest,
+                    env=launcher_environment,
+                    stdout=launcher_log,
+                    stderr=subprocess.STDOUT,
+                )
         _window, window_title = client_helpers.wait_for_minecraft_window(
             display, timeout=args.timeout
         )
@@ -491,6 +493,9 @@ def main(runtime_process=None):
         "screenshotSha256": sha256_file(screenshot_path) if screenshot_path.is_file() else None,
         "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
         "clientLogPath": str(log_path),
+        "flatpakLauncherLogPath": str(launcher_log_path),
+        "flatpakLauncherLogBytes": launcher_log_path.stat().st_size if launcher_log_path.is_file() else 0,
+        "flatpakLauncherLogSha256": sha256_file(launcher_log_path) if launcher_log_path.is_file() else None,
         "privateDisplay": display,
         "flatpakDisplay": flatpak_display,
         "flatpakX11SocketAccess": "denied; loopback TCP proxy to private Xvfb",
