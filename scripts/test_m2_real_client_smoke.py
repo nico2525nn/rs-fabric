@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,13 @@ class RealClientIsolationTest(unittest.TestCase):
             "Tester",
             pulse_sink="rsfabric_silent_test",
             xauthority_path=Path("/run/user/1000/rs-fabric-prism-test/private.xauthority"),
+            host_desktop_paths=(
+                Path("/home/user/.Xauthority"),
+                Path("/run/user/1000/at-spi/bus"),
+                Path("/run/user/1000/bus"),
+                Path("/run/user/1000/wayland-0"),
+                Path("/tmp/.X11-unix/X0"),
+            ),
         )
 
         self.assertEqual(
@@ -73,16 +81,34 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--filesystem=/run/user/1000/rs-fabric-prism-test",
                 "--filesystem=/persistent/tmp",
                 "--filesystem=/run/user/1000/rs-fabric-prism-test/private.xauthority:ro",
+                "--nofilesystem=/home/user/.Xauthority",
+                "--nofilesystem=/run/user/1000/at-spi/bus",
+                "--nofilesystem=/run/user/1000/bus",
+                "--nofilesystem=/run/user/1000/wayland-0",
+                "--nofilesystem=/tmp/.X11-unix/X0",
                 "--command=sh",
                 "org.prismlauncher.PrismLauncher",
                 "-c",
-                'private_display=$1; private_xauthority=$2; shift 2; '
+                'private_display=$1; private_xauthority=$2; private_socket=$3; shift 3; '
+                'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do '
+                'if [ -e "$1" ] || [ -S "$1" ]; then '
+                'echo "host desktop endpoint remained visible in Prism sandbox" >&2; exit 125; '
+                'fi; shift; done; '
+                '[ "$#" -gt 0 ] || exit 126; shift; '
+                '[ -S "$private_socket" ] || { echo "private Xvfb socket is unavailable in Prism sandbox" >&2; exit 126; }; '
                 'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
                 'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
                 'exec "$@"',
                 "rs-fabric-private-display",
                 ":99",
                 "/run/user/1000/rs-fabric-prism-test/private.xauthority",
+                "/tmp/.X11-unix/X99",
+                "/home/user/.Xauthority",
+                "/run/user/1000/at-spi/bus",
+                "/run/user/1000/bus",
+                "/run/user/1000/wayland-0",
+                "/tmp/.X11-unix/X0",
+                "--",
                 "prismlauncher",
                 "--dir",
                 "/run/user/1000/rs-fabric-prism-test",
@@ -112,6 +138,7 @@ class RealClientIsolationTest(unittest.TestCase):
             "Tester",
             pulse_sink="rsfabric_silent_test",
             xauthority_path=Path("/run/user/1000/rs-fabric-prism-test/private.xauthority"),
+            host_desktop_paths=(),
         )
 
         self.assertIn("--command=sh", command)
@@ -123,7 +150,9 @@ class RealClientIsolationTest(unittest.TestCase):
             "/run/user/1000/rs-fabric-prism-test/private.xauthority",
             command[command_index + 6],
         )
-        self.assertEqual("prismlauncher", command[command_index + 7])
+        self.assertEqual("/tmp/.X11-unix/X99", command[command_index + 7])
+        self.assertEqual("--", command[command_index + 8])
+        self.assertEqual("prismlauncher", command[command_index + 9])
 
     def test_sigterm_during_main_cleans_real_launch_resources(self):
         repository_root = SCRIPT.resolve().parents[1]
@@ -391,6 +420,49 @@ class RealClientIsolationTest(unittest.TestCase):
         for value in (b"", b"9", b"9\n10\n", b"-1\n", b"65536\n", b"x\n"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 client.parse_display_number(value)
+
+    def test_flatpak_denies_host_desktop_endpoints_but_keeps_private_xvfb(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            (runtime / "at-spi").mkdir()
+            for path in (runtime / "bus", runtime / "at-spi/bus", runtime / "wayland-0"):
+                path.touch()
+            host_xauthority = root / "host.Xauthority"
+            host_xauthority.write_bytes(b"host cookie")
+            sockets = root / "x11"
+            sockets.mkdir()
+            live_sockets = []
+            try:
+                for name in ("X0", "X2", "X3"):
+                    client_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    client_socket.bind(str(sockets / name))
+                    live_sockets.append(client_socket)
+                environment = {
+                    "XDG_RUNTIME_DIR": str(runtime),
+                    "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime / 'bus'}",
+                    "AT_SPI_BUS_ADDRESS": f"unix:path={runtime / 'at-spi/bus'}",
+                    "WAYLAND_DISPLAY": "wayland-0",
+                    "XAUTHORITY": str(host_xauthority),
+                }
+                with mock.patch.object(client, "X11_SOCKET_DIRECTORY", sockets):
+                    denied = client.host_desktop_paths_to_deny(environment, ":2")
+            finally:
+                for client_socket in live_sockets:
+                    client_socket.close()
+
+            self.assertEqual(
+                {
+                    runtime / "bus",
+                    runtime / "at-spi/bus",
+                    runtime / "wayland-0",
+                    host_xauthority,
+                    sockets / "X0",
+                    sockets / "X3",
+                },
+                set(denied),
+            )
 
     def test_private_launcher_environment_cannot_reach_host_display_or_wayland(self):
         source = {
