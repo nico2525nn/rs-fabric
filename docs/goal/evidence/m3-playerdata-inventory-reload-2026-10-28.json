@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric-goal-evidence/v1",
-  "capturedAtUtc": "2026-10-29T00:05:25Z",
+  "capturedAtUtc": "2026-10-29T00:14:23Z",
   "goal": "RS-Fabric M0-M12 completion; remains active",
   "pullRequest": {
     "number": 248,
@@ -85,17 +85,31 @@
     },
     "evidenceFileAudit": {
       "result": "PASS",
-      "completedAtUtc": "2026-10-29T00:04:51Z",
-      "references": 42,
-      "filesChecked": 42,
+      "completedAtUtc": "2026-10-29T00:14:23Z",
+      "references": 43,
+      "filesChecked": 43,
       "missing": 0,
       "mismatched": 0,
-      "note": "All 42 references, including the timestamped post-clarification full-PR diff-check log, were checked for existence, size, and SHA-256."
+      "note": "All existing run artifacts and local gate records, including the exact-head PR diff-check log, were checked for existence, size, and SHA-256."
     },
     "gateRunRecord": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/local-gate-run-final.json",
       "bytes": 2860,
       "sha256": "f6d3824319de65133b66ee4de2565bb13adac6b290fc7d6a8fc96c69ac63ed20"
+    },
+    "finalExactHeadDiffCheck": {
+      "command": "git diff --check 06d61b70bb074e6357c7878eb54217bd33cfaebd...HEAD",
+      "checkedHead": "8673dc015183215f900d3db94cd18a309733c24a",
+      "checkedTree": "1c9f32b72c204d1d0657fcb855399d73db9946a5",
+      "baseCommit": "06d61b70bb074e6357c7878eb54217bd33cfaebd",
+      "result": "passed",
+      "startedAtUtc": "2026-10-29T00:05:59.254688Z",
+      "completedAtUtc": "2026-10-29T00:05:59.272570Z",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-diff-check-final-head.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
     }
   },
   "minecraftIntegration": {
