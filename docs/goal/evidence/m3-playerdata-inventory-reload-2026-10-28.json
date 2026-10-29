@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric-goal-evidence/v1",
-  "capturedAtUtc": "2026-10-29T00:00:32Z",
+  "capturedAtUtc": "2026-10-29T00:05:25Z",
   "goal": "RS-Fabric M0-M12 completion; remains active",
   "pullRequest": {
     "number": 248,
@@ -59,11 +59,12 @@
       "completedAtUtc": "2026-10-28T23:59:30.038652Z"
     },
     "diffCheck": {
-      "command": "git diff --check",
-      "result": "passed",
-      "completedAtUtc": "2026-10-28T23:59:30.085240Z",
+      "command": "git diff --check 06d61b70bb074e6357c7878eb54217bd33cfaebd",
+      "result": "passed after committing and updating the timestamp clarification; checks full PR change against its base",
+      "startedAtUtc": "2026-10-29T00:05:15.775783Z",
+      "completedAtUtc": "2026-10-29T00:05:15.796643Z",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-diff-check.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-diff-check-post-timestamp.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
@@ -84,11 +85,12 @@
     },
     "evidenceFileAudit": {
       "result": "PASS",
-      "completedAtUtc": "2026-10-29T00:00:32Z",
+      "completedAtUtc": "2026-10-29T00:04:51Z",
       "references": 42,
       "filesChecked": 42,
       "missing": 0,
-      "mismatched": 0
+      "mismatched": 0,
+      "note": "All 42 references, including the timestamped post-clarification full-PR diff-check log, were checked for existence, size, and SHA-256."
     },
     "gateRunRecord": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/local-gate-run-final.json",
