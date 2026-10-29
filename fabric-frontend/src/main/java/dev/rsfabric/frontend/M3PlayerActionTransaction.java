@@ -141,7 +141,6 @@ record M3PlayerActionTransaction(
                 && x == other.x
                 && y == other.y
                 && z == other.z
-                && direction.equals(other.direction)
                 && startPacketSequence == other.startPacketSequence
                 && expectedBlock.equals(other.expectedBlock)
                 && resultBlock.equals(other.resultBlock)

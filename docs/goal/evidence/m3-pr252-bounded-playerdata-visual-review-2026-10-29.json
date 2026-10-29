@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "reviewedAtUtc": "2026-10-29T03:42:18.420129Z",
+  "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
+  "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
+  "reviewMethod": "Manual visual inspection of retained XWD screenshots converted locally to PNG.",
+  "screenshots": [
+    {
+      "phase": "callback-action",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-752bd3606274.xwd",
+      "bytes": 3689579,
+      "sha256": "f021640c1202c8d353a5079c16679df967d8814d0b815242028ebf0279153f75",
+      "observed": [
+        "Rendered first-person Minecraft world is visible.",
+        "A Diamond icon is visible in selected hotbar slot zero."
+      ],
+      "notEstablishedVisually": [
+        "Stack count, identity continuity, login path, clicked target/action correlation, and saved block state are established by server-side evidence rather than the screenshot."
+      ]
+    },
+    {
+      "phase": "same-world-reload",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-bb1de0957c8a.xwd",
+      "bytes": 3689579,
+      "sha256": "04a9460682e13a96a444b3fa12cecfa908792bc71e47ff0c260f4c8963d7a4d5",
+      "observed": [
+        "Rendered first-person Minecraft world is visible after the same-world restart.",
+        "A Diamond icon is visible in selected hotbar slot zero."
+      ],
+      "notEstablishedVisually": [
+        "Stack count, identity continuity, login path, clicked target/action correlation, and saved block state are established by server-side evidence rather than the screenshot."
+      ]
+    }
+  ],
+  "authoritativeChecks": "The exact UUID/NBT marker and same-world runtime report establish the Diamond\u00d71 inventory, same identity, saved Air block, and write=false; screenshots are not the source of those claims.",
+  "automatedVisualVerdict": "UNVERIFIED_BY_AUTOMATION"
+}

@@ -30,7 +30,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // readiness identity to the reviewed runtime implementation. Update them only with a reviewed
 // frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3";
+    "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -786,7 +786,7 @@ mod tests {
 
     use super::{
         parse_manifest, parse_properties, validate_server_jar_setting,
-        MINECRAFT_1_20_1_SERVER_SHA256,
+        MINECRAFT_1_20_1_SERVER_SHA256, PINNED_M3_FRONTEND_MOD_SHA256,
     };
 
     #[test]
@@ -828,6 +828,14 @@ mod tests {
         assert!(MINECRAFT_1_20_1_SERVER_SHA256
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+    }
+
+    #[test]
+    fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
+        assert_eq!(
+            PINNED_M3_FRONTEND_MOD_SHA256,
+            "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d"
+        );
     }
 
     #[test]

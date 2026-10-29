@@ -704,6 +704,7 @@ def verify_online_authenticated_player_action(
         INVENTORY_CALLBACK_COMMITTED,
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
         "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER ",
+        "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
         INVENTORY_CALLBACK_MOD_LOADED,
     )
     if inventory_callback:
@@ -713,6 +714,9 @@ def verify_online_authenticated_player_action(
         )
         persistence_rows = _marker_lines(
             runtime_output, "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER "
+        )
+        playerdata_rows = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK "
         )
         mod_rows = _marker_lines(runtime_output, INVENTORY_CALLBACK_MOD_LOADED)
         callback = re.fullmatch(
@@ -731,6 +735,15 @@ def verify_online_authenticated_player_action(
             r"uuid=([0-9a-fA-F-]{36}) packet_id=(\d+) inventory_slot=0 screen_slot=36 "
             r"item=minecraft:diamond item_id=(\d+) count=1 empty_other_slots=true exact_player=true",
             persistence_rows[0] if len(persistence_rows) == 1 else "",
+        )
+        playerdata = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id=([^ ]+) "
+            r"epoch=([^ ]+) operation_sequence=(\d+) idempotency_key=([^ ]+) "
+            r"generation=(\d+) uuid=([0-9a-fA-F-]{36}) "
+            r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            r"slot=0 item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+            r"normal_save_readback=true file_bytes=(\d+) sha256=([0-9a-f]{64})",
+            playerdata_rows[0] if len(playerdata_rows) == 1 else "",
         )
         mod = re.fullmatch(
             r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
@@ -755,6 +768,14 @@ def verify_online_authenticated_player_action(
             or callback.group(6).lower() != snapshot.group(6).lower()
             or callback.group(6).lower() != committed.group(6).lower()
             or persistence.group(1).lower() != callback.group(6).lower()
+            or playerdata is None
+            or playerdata.group(1) != callback.group(1)
+            or playerdata.group(2) != callback.group(2)
+            or int(playerdata.group(3)) != int(callback.group(3))
+            or playerdata.group(4) != callback.group(4)
+            or int(playerdata.group(5)) != int(callback.group(5))
+            or playerdata.group(6).lower() != callback.group(6).lower()
+            or int(playerdata.group(7)) <= 0
             or callback.group(7) != persistence.group(2)
             or callback.group(7) != mod.group(2)
             or callback.group(8) != persistence.group(3)
@@ -767,9 +788,11 @@ def verify_online_authenticated_player_action(
             runtime_output.index(INVENTORY_CALLBACK_COMMITTED)
             < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
             < runtime_output.index(PLAYER_ACTION_WORLD_SNAPSHOT)
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
         ):
             raise RuntimeError(
-                "online inventory callback must precede its Java action commit and accepted Rust snapshot"
+                "online inventory callback must precede its Java action commit, accepted Rust snapshot, "
+                "and vanilla playerdata file readback"
             )
         inventory_callback_evidence = {
             "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
@@ -782,6 +805,13 @@ def verify_online_authenticated_player_action(
             "serverObservedInventoryPacketId": int(callback.group(7)),
             "serverObservedDiamondItemId": int(callback.group(8)),
             "otherSlotsUnchanged": True,
+            "playerDataFileReadback": {
+                "normalSaveReadback": True,
+                "playerUuidMatch": True,
+                "inventoryEntries": 1,
+                "fileBytes": int(playerdata.group(7)),
+                "sha256": playerdata.group(8),
+            },
         }
     elif any(marker in runtime_output for marker in inventory_callback_markers):
         raise RuntimeError(

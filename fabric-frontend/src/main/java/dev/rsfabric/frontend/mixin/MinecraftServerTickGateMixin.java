@@ -197,6 +197,7 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
+        M3PlayerSessionBridge.savePendingInventoryCallbackPlayerDataAfterAcknowledgedTick(server);
         try {
             M3TickTransactionApplier.afterAcknowledgedServerTick(server);
         } catch (RuntimeException error) {
