@@ -477,37 +477,13 @@
     "minecraftLaunched": false,
     "prismRelaunched": false,
     "eventRecord": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-host-wayland-focus-stolen-and-stopped-2026-10-30.json",
+      "path": "docs/goal/evidence/pr257-host-wayland-focus-stolen-and-stopped-2026-10-30.json",
       "bytes": 1013,
-      "sha256": "848c72d44c831bc246a8ed0897b96a4079036ebb36086af4cbda03014103add0"
+      "sha256": "848c72d44c831bc246a8ed0897b96a4079036ebb36086af4cbda03014103add0",
+      "localPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-host-wayland-focus-stolen-and-stopped-2026-10-30.json",
+      "repositoryPath": "docs/goal/evidence/pr257-host-wayland-focus-stolen-and-stopped-2026-10-30.json"
     },
     "limitation": "Mutter native-window enumeration was denied; the focus theft is recorded as the user's observation, not compositor telemetry. Do not claim the failed launch path is focus-safe."
-  },
-  "latestIndependentReview": {
-    "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "c1e78571983c781a2e646f071d2fe65026c3ae19",
-    "reviewedTree": "3e66f6f8592998dc38cf78b9f4b2fcf5da543334",
-    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
-    "scoreOutOf10": 4,
-    "recommendation": "Do not merge; keep Draft",
-    "findings": [
-      {
-        "severity": "P1",
-        "status": "open",
-        "summary": "Host native Wayland focus behavior is unverified; private-Xvfb isolation does not prove desktop focus."
-      },
-      {
-        "severity": "P1",
-        "status": "open",
-        "summary": "The c946 save-delay root cause remains unresolved."
-      },
-      {
-        "severity": "P2",
-        "status": "documented_after_review",
-        "summary": "The captured 287,647,056-byte Rust runtime artifact is absent after deleting the task Cargo target; its previous hash and size are now labeled historical and not rehashable."
-      }
-    ],
-    "action": "A documentation update marks the runtime artifact removed after capture; exact-head re-review is pending."
   },
   "cleanup": {
     "taskCargoTarget": {
@@ -523,5 +499,131 @@
         "status": "hash and size were captured before removing the target; artifact is intentionally not retained"
       }
     }
+  },
+  "reviewHistory": [
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "c1e78571983c781a2e646f071d2fe65026c3ae19",
+      "reviewedTree": "3e66f6f8592998dc38cf78b9f4b2fcf5da543334",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 4,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Host native Wayland focus behavior is unverified; private-Xvfb isolation does not prove desktop focus."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        },
+        {
+          "severity": "P2",
+          "status": "documented_after_review",
+          "summary": "The captured 287,647,056-byte Rust runtime artifact is absent after deleting the task Cargo target; its previous hash and size are now labeled historical and not rehashable."
+        }
+      ],
+      "action": "A documentation update marks the runtime artifact removed after capture; exact-head re-review is pending."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "b59747a30c8282d88f8ab59336007e21f86e3dca",
+      "reviewedTree": "e92f7eab4282217f849aa2e9ad2092d730ebc707",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 4,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Native Wayland focus was not verifiable from the available compositor API; the user reported focus theft."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        },
+        {
+          "severity": "P2",
+          "status": "documented_after_review",
+          "summary": "The captured Rust runtime artifact was absent after task-target cleanup; its size and hash are marked historical and not rehashable."
+        }
+      ],
+      "action": "No new actionable findings on this docs-only head; retain both P1 blockers."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "43f22c2c202970e17701c34ecc5c0fe07c3c1a72",
+      "reviewedTree": "0d398e5bf69a0c0faa474d9a071a2e7bda0112a5",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The user confirmed the host-Wayland Prism launch still stole focus; no safe host GUI launch method is established."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_followup_pending_review",
+          "summary": "PR body current-head identity omitted a closing Markdown backtick."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_followup_pending_review",
+          "summary": "PR body and STATUS linked to a local stop-record path not reviewable from GitHub; the exact JSON is now committed under docs/goal/evidence."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_followup_pending_review",
+          "summary": "latestIndependentReview was stale at c1e7857 despite the later b59747a exact-head review."
+        }
+      ],
+      "action": "P2 documentation/evidence corrections are being recorded in a follow-up commit; obtain another independent exact-head review. Keep both P1 blockers open."
+    }
+  ],
+  "latestIndependentReview": {
+    "reviewer": "/root/pr257_strict_review",
+    "reviewedHead": "43f22c2c202970e17701c34ecc5c0fe07c3c1a72",
+    "reviewedTree": "0d398e5bf69a0c0faa474d9a071a2e7bda0112a5",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 3,
+    "recommendation": "Do not merge; keep Draft",
+    "findings": [
+      {
+        "severity": "P1",
+        "status": "open",
+        "summary": "The user confirmed the host-Wayland Prism launch still stole focus; no safe host GUI launch method is established."
+      },
+      {
+        "severity": "P1",
+        "status": "open",
+        "summary": "The c946 save-delay root cause remains unresolved."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_followup_pending_review",
+        "summary": "PR body current-head identity omitted a closing Markdown backtick."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_followup_pending_review",
+        "summary": "PR body and STATUS linked to a local stop-record path not reviewable from GitHub; the exact JSON is now committed under docs/goal/evidence."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_followup_pending_review",
+        "summary": "latestIndependentReview was stale at c1e7857 despite the later b59747a exact-head review."
+      }
+    ],
+    "action": "P2 documentation/evidence corrections are being recorded in a follow-up commit; obtain another independent exact-head review. Keep both P1 blockers open."
   }
 }

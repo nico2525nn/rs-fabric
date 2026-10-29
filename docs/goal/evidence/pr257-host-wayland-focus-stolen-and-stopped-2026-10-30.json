@@ -1,0 +1,31 @@
+{
+  "capturedAtUtc": "2026-10-29T23:41:14+00:00",
+  "event": "user reports the isolated host-Wayland Prism launch still stole desktop focus; agent terminated that Prism instance and will not relaunch it",
+  "userReport": "いやめちゃくちゃフォーカス奪ってくるよ",
+  "termination": {
+    "command": "flatpak kill org.prismlauncher.PrismLauncher",
+    "result": "success; Flatpak instance was no longer listed immediately afterward"
+  },
+  "postTermination": {
+    "flatpakPs": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "desktopSettings": {
+    "focusNewWindows": {
+      "exitCode": 0,
+      "stdout": "'smart'",
+      "stderr": ""
+    }
+  },
+  "repository": {
+    "gitHead": {
+      "exitCode": 0,
+      "stdout": "b59747a30c8282d88f8ab59336007e21f86e3dca",
+      "stderr": ""
+    }
+  },
+  "limitation": "No compositor-authorized native Wayland focused-window observation is available in this session; the focus theft itself is the user-reported observation."
+}
