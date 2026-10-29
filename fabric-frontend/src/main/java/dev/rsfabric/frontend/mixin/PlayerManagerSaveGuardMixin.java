@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import dev.rsfabric.frontend.M3PlayerManagerSaveInvoker;
 import dev.rsfabric.frontend.M3PlayerManagerRemoveInvoker;
@@ -40,6 +41,17 @@ public abstract class PlayerManagerSaveGuardMixin
     private void rsfabric$guardM3SavePlayerData(ServerPlayerEntity player, CallbackInfo callbackInfo) {
         PlayerManager manager = (PlayerManager) (Object) this;
         rsfabric$cancelM3PlayerSave(manager, "single:" + player.getUuid(), player, callbackInfo);
+    }
+
+    @Inject(
+            method = "savePlayerData(Lnet/minecraft/server/network/ServerPlayerEntity;)V",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$verifyM3InventoryCallbackPlayerDataReadback(
+            ServerPlayerEntity player, CallbackInfo callbackInfo) {
+        PlayerManager manager = (PlayerManager) (Object) this;
+        M3PlayerSessionBridge.afterPlayerDataSave(manager.getServer(), player);
     }
 
     @Inject(
