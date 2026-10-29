@@ -88,5 +88,29 @@
     ],
     "automatedLoginAndWorldLoadVerdict": "unverified",
     "limits": "Screenshots do not independently establish coordinates, stack count, player identity, callback acceptance, or recovered block/playerdata state."
+  },
+  "partialTemporaryReviewFollowUp": {
+    "sourceProductCommit": "5637e2238886c59625af54e01463a407742f901e",
+    "runId": "024ba12c34884192a618e1c21fbaf5fe",
+    "resultSha256": "0ecbbf5d7760355bda9cc4200a02f062f65f93ac5669e7321a1e277f033a2004",
+    "reviewMethod": "Converted the retained XWD files to PNG in the task-local temporary directory, visually inspected them, then removed the PNG conversions. Server/runtime records remain authoritative for operation, identity, world and inventory state.",
+    "captures": [
+      {
+        "phase": "playerdata-force crash action",
+        "xwdFile": "m2-real-client-ed21d56f645d.xwd",
+        "xwdSha256": "c066f4232c93a79014a381fb1196052f147a7402193c28433e7d614f27be9e38",
+        "observation": "Rendered Minecraft scene is visible. This capture does not show the injected process halt, action result, target correlation, player identity, or inventory state."
+      },
+      {
+        "phase": "same-world partial-temp recovery reload",
+        "xwdFile": "m2-real-client-b6b7fff0868f.xwd",
+        "xwdSha256": "480083780144a12e1f145e792f187d890e5c1095640e238a66c0f3928c43a960",
+        "observation": "Rendered first-person Minecraft scene with a glass-like foreground and empty hotbar. The image alone does not prove the saved block, player identity, callback, or recovery outcome."
+      }
+    ],
+    "automatedLoginAndWorldLoadVerdict": "unverified",
+    "limitations": "The visual review does not establish target coordinates, action acceptance, authenticated player identity, stack count, WAL outcome, or recovered block/playerdata state; use the exact server/runtime report.",
+    "temporaryConversionsRemoved": true,
+    "capturedAt": "2026-10-29T07:47:22Z"
   }
 }
