@@ -129,7 +129,7 @@ def launcher_command(flatpak, app_id, paths, prism_data, display, tmpdir):
 
 
 def persistent_path(value):
-    path = Path(value).expanduser().absolute()
+    path = Path(value).expanduser().resolve(strict=False)
     if path == Path("/tmp") or Path("/tmp") in path.parents:
         raise ValueError(f"use persistent storage, not /tmp: {path}")
     return path

@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -48,6 +49,13 @@ class PrismIsolatedFocusProbeTest(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode)
         self.assertIn("PRIVATE_DBUS_DISTINCT_FROM_DESKTOP=1", result.stdout)
+
+    def test_persistent_path_rejects_a_symlink_into_tmp(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tmp_alias = Path(temporary) / "tmp-alias"
+            tmp_alias.symlink_to("/tmp", target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "not /tmp"):
+                probe.persistent_path(tmp_alias / "prism-evidence")
 
     def test_launcher_command_uses_only_loopback_xvfb_and_does_not_launch_minecraft(self):
         command = probe.launcher_command(
