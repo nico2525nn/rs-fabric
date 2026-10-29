@@ -14,9 +14,11 @@ import select
 import secrets
 import signal
 import shutil
+import socket
 import subprocess
 import sys
 import struct
+import threading
 import time
 import uuid
 
@@ -252,6 +254,119 @@ def stop_private_xvfb(process, *, timeout=5):
         except ProcessLookupError:
             pass
         process.wait(timeout=timeout)
+
+
+class PrivateX11TcpProxy:
+    """Expose only a private Xvfb stream to Flatpak over host loopback TCP."""
+
+    def __init__(self, unix_socket_path, port):
+        self.unix_socket_path = Path(unix_socket_path)
+        if not isinstance(port, int) or not 0 <= port <= 65535:
+            raise ValueError(f"loopback proxy port is out of range: {port!r}")
+        self.requested_port = port
+        self.listener = None
+        self.accept_thread = None
+        self.stop_event = threading.Event()
+        self.lock = threading.Lock()
+        self.connections = set()
+        self.workers = set()
+        self.failure = None
+
+    def start(self):
+        if not self.unix_socket_path.is_socket():
+            raise RuntimeError(f"private Xvfb socket is unavailable: {self.unix_socket_path}")
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", self.requested_port))
+        listener.listen(16)
+        listener.settimeout(0.25)
+        self.listener = listener
+        self.port = listener.getsockname()[1]
+        self.accept_thread = threading.Thread(target=self._accept_connections, daemon=True)
+        self.accept_thread.start()
+        return self
+
+    def _accept_connections(self):
+        try:
+            while not self.stop_event.is_set():
+                try:
+                    client, _address = self.listener.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    if not self.stop_event.is_set():
+                        self.failure = "loopback listener stopped unexpectedly"
+                    return
+                worker = threading.Thread(
+                    target=self._forward_connection,
+                    args=(client,),
+                    daemon=True,
+                )
+                with self.lock:
+                    if self.stop_event.is_set():
+                        client.close()
+                        return
+                    self.connections.add(client)
+                    self.workers.add(worker)
+                worker.start()
+        except Exception as error:
+            if not self.stop_event.is_set():
+                self.failure = f"{type(error).__name__}: {error}"
+
+    def _forward_connection(self, client):
+        upstream = None
+        try:
+            upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            with self.lock:
+                self.connections.add(upstream)
+            upstream.connect(str(self.unix_socket_path))
+            peers = {client: upstream, upstream: client}
+            while not self.stop_event.is_set():
+                readable, _writable, _exceptional = select.select(
+                    [client, upstream], [], [], 0.25
+                )
+                for source in readable:
+                    payload = source.recv(65536)
+                    if not payload:
+                        return
+                    peers[source].sendall(payload)
+        except (OSError, ValueError):
+            return
+        finally:
+            for connection in (client, upstream):
+                if connection is None:
+                    continue
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+            with self.lock:
+                self.connections.discard(client)
+                self.connections.discard(upstream)
+                self.workers.discard(threading.current_thread())
+
+    def stop(self, *, timeout=5):
+        self.stop_event.set()
+        if self.listener is not None:
+            self.listener.close()
+        with self.lock:
+            connections = tuple(self.connections)
+            workers = tuple(self.workers)
+        for connection in connections:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                connection.close()
+            except OSError:
+                pass
+        deadline = time.monotonic() + timeout
+        if self.accept_thread is not None:
+            self.accept_thread.join(max(0, deadline - time.monotonic()))
+        for worker in workers:
+            worker.join(max(0, deadline - time.monotonic()))
+        return self.failure
 
 
 def process_group_members(process_group_id):
@@ -581,7 +696,9 @@ def prism_launch_command(
         "--nosocket=session-bus",
         "--no-a11y-bus",
         "--nosocket=wayland",
-        "--socket=x11",
+        "--nosocket=x11",
+        "--nosocket=fallback-x11",
+        "--unset-env=DISPLAY",
         "--unset-env=WAYLAND_DISPLAY",
         "--unset-env=WAYLAND_SOCKET",
         "--unset-env=XDG_SESSION_TYPE",
@@ -597,26 +714,24 @@ def prism_launch_command(
         f"--filesystem={temp_directory}",
         f"--filesystem={xauthority_path}:ro",
         *(f"--nofilesystem={path}" for path in host_desktop_paths),
-        # Flatpak regenerates DISPLAY for --socket=x11 after processing --env.
-        # Set the private Xvfb display from inside the sandbox, after that
-        # initialization, before exec replaces the shell with Prism.
+        # Flatpak's shared network can reach abstract host X11 sockets despite
+        # filesystem masks. Revoke X11 and point DISPLAY only at this run's
+        # loopback TCP proxy to private Xvfb.
         "--command=sh",
         prism_app_id,
         "-c",
-        'private_display=$1; private_xauthority=$2; private_socket=$3; shift 3; '
+        'private_display=$1; private_xauthority=$2; shift 2; '
         'while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do '
         'if [ -e "$1" ] || [ -S "$1" ]; then '
         'echo "host desktop endpoint remained visible in Prism sandbox" >&2; exit 125; '
         'fi; shift; done; '
         '[ "$#" -gt 0 ] || exit 126; shift; '
-        '[ -S "$private_socket" ] || { echo "private Xvfb socket is unavailable in Prism sandbox" >&2; exit 126; }; '
         'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
         'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
         'exec "$@"',
         "rs-fabric-private-display",
         display,
         str(xauthority_path),
-        str(X11_SOCKET_DIRECTORY / f"X{display[1:].split('.', 1)[0]}"),
         *(str(path) for path in host_desktop_paths),
         "--",
         "prismlauncher",
@@ -898,6 +1013,9 @@ def main(runtime_process=None):
     launcher = None
     xvfb = None
     display = None
+    sandbox_display = None
+    display_proxy = None
+    display_proxy_stopped = False
     silent_sink = None
     prism_data_root = None
     private_xauthority = None
@@ -934,12 +1052,18 @@ def main(runtime_process=None):
             xauthority_path=private_xauthority,
             manifest_path=process_group_manifest,
         )
+        display_number = int(display[1:].split(".", 1)[0])
+        display_proxy = PrivateX11TcpProxy(
+            X11_SOCKET_DIRECTORY / f"X{display_number}",
+            6000 + display_number,
+        ).start()
+        sandbox_display = f"127.0.0.1:{display_number}"
         host_desktop_paths = host_desktop_paths_to_deny(original_environment, display)
         os.environ["DISPLAY"] = display
         os.environ["XAUTHORITY"] = str(private_xauthority)
         launcher_environment = private_display_environment(
             os.environ,
-            display,
+            sandbox_display,
             temp_directory,
             pulse_sink=silent_sink["sinkName"],
             xauthority_path=private_xauthority,
@@ -950,7 +1074,7 @@ def main(runtime_process=None):
             jdk17_home,
             prism_root,
             prism_data_root,
-            display,
+            sandbox_display,
             temp_directory,
             args.prism_instance,
             args.host,
@@ -1033,6 +1157,15 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"launcher cleanup failed: {type(error).__name__}: {error}"
+        if display_proxy is not None:
+            try:
+                proxy_failure = display_proxy.stop()
+                display_proxy_stopped = proxy_failure is None
+                if proxy_failure is not None and failure is None:
+                    failure = f"private X11 TCP proxy failed: {proxy_failure}"
+            except Exception as error:
+                if failure is None:
+                    failure = f"private X11 TCP proxy cleanup failed: {type(error).__name__}: {error}"
         if xvfb is not None:
             try:
                 stop_private_xvfb(xvfb)
@@ -1100,7 +1233,10 @@ def main(runtime_process=None):
             "privateXauthorityRemovedWithRunRoot": prism_data_root is not None
             and not (prism_data_root / "private.xauthority").exists(),
             "flatpakWaylandSocketDenied": True,
-            "flatpakX11SocketBoundToPrivateDisplay": True,
+            "flatpakX11SocketPermissionDenied": True,
+            "privateDisplayTcpEndpoint": sandbox_display,
+            "privateDisplayTcpProxyBoundToLoopback": display_proxy is not None,
+            "privateDisplayTcpProxyStopped": display_proxy_stopped,
             "hostDesktopFilesystemEndpointsMasked": True,
             "hostX11SocketCountMasked": sum(
                 path.parent == X11_SOCKET_DIRECTORY for path in host_desktop_paths
