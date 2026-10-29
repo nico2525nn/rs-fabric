@@ -2,6 +2,35 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr257-final-isolation-verification-2026-10-30"></a>
+## M3 PR #257 final display and D-Bus isolation verification — 2026-10-30
+
+The latest product source is commit `17913a36a6d5b8dfd8443c7fb806e97b56d1638e` / tree `5aeedc092f8dd52b58f008af369803a88c75c779` on `goal/m3-offline-durable-probe`. The shared `prism_launch_command` now always wraps the host Flatpak invocation in `dbus-run-session --`; the new bus was verified distinct from the logged-in GNOME bus without retaining either address. Flatpak's sandbox removes that bus, and Prism receives no desktop activation variables. The sandbox denies X11, fallback-X11, Wayland, and PulseAudio sockets; only Prism receives the loopback X11 proxy to the run-private Xvfb. Audio remains disabled. No `PLAN.md`, world-authority, or protocol change was made.
+
+### Local checks
+
+All logs, caches, and TMPDIR remained on `/home/nico/dev/rs-fabric-cache`. GitHub Actions were not used.
+
+| Gate | Command and result | Persistent evidence |
+|---|---|---|
+| Rust `jvm-callback` tests | `cargo test --locked --features jvm-callback -p rs-fabric-runtime`, `CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target`, `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp`, `CARGO_BUILD_JOBS=2`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0` — **384 library passed / 1 existing ignored, 45 runtime binary, 1 integration, 1 doctest**. The Rust source did not change after this run. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-current-head-rust-tests.log`, SHA-256 `90b9ec15ab55d5d4f3e63f5cf3332b11a0555fc3ebcccfebb00ee1f2df44989e`. |
+| Gradle/JUnit | From `fabric-frontend/`: `./gradlew --offline --no-daemon --max-workers=2 test --rerun-tasks --console=plain`, host JDK 25, game toolchain JDK 17, task-local persistent TMPDIR — **439 tests / 59 XML reports**, zero failures, errors, or skips; `M3SaveTimingProbeContextTest` ran both tests. Java source did not change after this run. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-current-head-gradle-tests-rerun.log`, SHA-256 `98ea85be3fbeb3102db6dca07ec718beb1ca5305e11c411295623d2e882f8ed1`. |
+| Focused M1/M2 isolation tests | `PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest scripts.test_m1_official_client_smoke scripts.test_m2_real_client_smoke` — **37 passed**. | Captured by full suite log below. |
+| Full Python discovery | `PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py'` — **387 passed**, zero failures. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-dbus-full-python-tests.log`, SHA-256 `24db7ab8a3592ac1fd01b56e95471beb2c05a54631effefc9810c8cabd859518`. |
+| Private-host-D-Bus Flatpak no-GUI probe | `dbus-run-session -- flatpak run ... --command=env org.prismlauncher.PrismLauncher`; the host bus address was compared against GNOME's session address and only the boolean result was retained. Flatpak's `env` child received `DISPLAY=127.0.0.1:599`, persistent TMPDIR, dummy/null audio, and no display credentials, desktop session bus, D-Bus starter, or activation variables. No Prism/Minecraft GUI was started. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-private-dbus-flatpak-no-gui-probe.log`, SHA-256 `3858388207acd091fc901aea017ca6bebdb383da1cc62b4bb94ed1eafc5a43dd`. |
+
+### Real-client isolation retry and limit
+
+The most recent real-client retry used product commit `60ba8c324a8b0c4eda23d410bd3175784a4ad5b4`, before the private host D-Bus wrapper was added. It ran Prism on Xvfb `:2` through loopback display `127.0.0.1:27931` with host display sockets denied, TMPDIR persistent, and audio disabled. The host had no `DISPLAY`, so its active window could not be observed. No Prism or Minecraft GUI was launched after commit `17913a36` while validating the new D-Bus boundary.
+
+Prism logged the Microsoft account refresh start but did not open a Minecraft window or start Java before the 180-second client-window timeout. The attempt failed with `TimeoutError: the Prism-launched Minecraft GUI window did not appear`; the isolated Xvfb screenshot is black, and `online-real-client.json` records no connection attempt or client connection. The run log SHA-256 is `bdad2c3e22d9e93877a987599a08267a7a6696e9c86f194302c65ba423601e21`; the structured client report is `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/7957a45d7c0e472aa5c11bd62a411bac/online-real-client.json`, SHA-256 `62621fac933708622163753758e09618c8666b92479879f3601a0891e51aa858`. Prism, Xvfb, and the runtime were reaped. The new revision removes the remaining host-session-bus activation route, but no actual focus comparison has been captured after the change; the user's focus report remains open, as does the failed real-client integration.
+
+### Correlated save-timing integration evidence
+
+The current verifier passes for the saved licensed-client run from product commit `cbea3abce902199809890df86980d96477ba492f` / tree `268454a272847be19927de9088c09b7d7e82f716`, completed at `2026-10-29T21:51:37Z`. It correlates one Glass-to-Air action at tick 841 / operation 1 with one server-save sample, one `saveAll` sample, three chunk-batch samples, and three worker-completion samples; the durable receipt was accepted before client packets were released. Result SHA-256 `c86eada2dc7de34eb6cb32d0c02289e0033ffb1f97f5f18a6e626130c2fe11af`; runtime log SHA-256 `f07d5f24f17ada56ddc8b159e6f74a5497132c94ddc28259fa05b5aac0311d58`. Its artifact hashes and scope are in [the structured record](evidence/pr257-final-isolation-verification-2026-10-30.json). This run predates the final displayless/D-Bus changes and is not focus evidence or a c946 root-cause reproduction.
+
+Keep the focus report and c946 delay unresolved. PR #257 remains Draft and unmerged. Full structured test, client-attempt, and timing-correlation details are in [the evidence record](evidence/pr257-final-isolation-verification-2026-10-30.json).
+
 <a id="m3-pr257-displayless-flatpak-focus-isolation-2026-10-30"></a>
 ## M3 PR #257 displayless Flatpak host launch — 2026-10-30
 
