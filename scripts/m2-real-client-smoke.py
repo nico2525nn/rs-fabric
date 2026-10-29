@@ -36,6 +36,12 @@ FOCUS_ACTIVATION_ENVIRONMENT = (
     "GIO_LAUNCHED_DESKTOP_FILE",
     "GIO_LAUNCHED_DESKTOP_FILE_PID",
 )
+HOST_DESKTOP_BUS_ENVIRONMENT = (
+    "DBUS_SESSION_BUS_ADDRESS",
+    "DBUS_STARTER_ADDRESS",
+    "DBUS_STARTER_BUS_TYPE",
+    "AT_SPI_BUS_ADDRESS",
+)
 
 
 def raise_on_sigterm(_signum, _frame):
@@ -475,6 +481,8 @@ def private_display_environment(source, display, temp_directory, *, pulse_sink, 
     environment.pop("XDG_SESSION_TYPE", None)
     for name in FOCUS_ACTIVATION_ENVIRONMENT:
         environment.pop(name, None)
+    for name in HOST_DESKTOP_BUS_ENVIRONMENT:
+        environment.pop(name, None)
     environment["QT_QPA_PLATFORM"] = "offscreen"
     environment["PULSE_SINK"] = pulse_sink
     environment["ALSOFT_DRIVERS"] = "null"
@@ -504,6 +512,7 @@ def prism_launch_command(
         # Block host portals and session-bus activation paths. The Prism and
         # Minecraft processes use the private Xvfb and need no desktop bus.
         "--no-session-bus",
+        "--nosocket=session-bus",
         "--no-a11y-bus",
         "--nosocket=wayland",
         "--socket=x11",
@@ -512,6 +521,7 @@ def prism_launch_command(
         "--unset-env=XDG_SESSION_TYPE",
         "--unset-env=XAUTHORITY",
         *(f"--unset-env={name}" for name in FOCUS_ACTIVATION_ENVIRONMENT),
+        *(f"--unset-env={name}" for name in HOST_DESKTOP_BUS_ENVIRONMENT),
         "--env=QT_QPA_PLATFORM=offscreen",
         f"--env=PULSE_SINK={pulse_sink}",
         "--env=ALSOFT_DRIVERS=null",
@@ -527,7 +537,9 @@ def prism_launch_command(
         prism_app_id,
         "-c",
         'private_display=$1; private_xauthority=$2; shift 2; '
-        'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; exec "$@"',
+        'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
+        'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
+        'exec "$@"',
         "rs-fabric-private-display",
         display,
         str(xauthority_path),

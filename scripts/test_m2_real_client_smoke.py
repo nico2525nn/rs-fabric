@@ -49,6 +49,7 @@ class RealClientIsolationTest(unittest.TestCase):
                 "flatpak",
                 "run",
                 "--no-session-bus",
+                "--nosocket=session-bus",
                 "--no-a11y-bus",
                 "--nosocket=wayland",
                 "--socket=x11",
@@ -60,6 +61,10 @@ class RealClientIsolationTest(unittest.TestCase):
                 "--unset-env=DESKTOP_STARTUP_ID",
                 "--unset-env=GIO_LAUNCHED_DESKTOP_FILE",
                 "--unset-env=GIO_LAUNCHED_DESKTOP_FILE_PID",
+                "--unset-env=DBUS_SESSION_BUS_ADDRESS",
+                "--unset-env=DBUS_STARTER_ADDRESS",
+                "--unset-env=DBUS_STARTER_BUS_TYPE",
+                "--unset-env=AT_SPI_BUS_ADDRESS",
                 "--env=QT_QPA_PLATFORM=offscreen",
                 "--env=PULSE_SINK=rsfabric_silent_test",
                 "--env=ALSOFT_DRIVERS=null",
@@ -72,7 +77,9 @@ class RealClientIsolationTest(unittest.TestCase):
                 "org.prismlauncher.PrismLauncher",
                 "-c",
                 'private_display=$1; private_xauthority=$2; shift 2; '
-                'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; exec "$@"',
+                'export DISPLAY="$private_display" XAUTHORITY="$private_xauthority"; '
+                'unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE AT_SPI_BUS_ADDRESS; '
+                'exec "$@"',
                 "rs-fabric-private-display",
                 ":99",
                 "/run/user/1000/rs-fabric-prism-test/private.xauthority",
@@ -398,6 +405,10 @@ class RealClientIsolationTest(unittest.TestCase):
             "DESKTOP_STARTUP_ID": "host-startup-id",
             "GIO_LAUNCHED_DESKTOP_FILE": "/usr/share/applications/prism.desktop",
             "GIO_LAUNCHED_DESKTOP_FILE_PID": "1234",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_BUS_TYPE": "session",
+            "AT_SPI_BUS_ADDRESS": "unix:path=/run/user/1000/at-spi/bus",
             "PATH": "/bin",
         }
         environment = client.private_display_environment(
@@ -418,6 +429,8 @@ class RealClientIsolationTest(unittest.TestCase):
         self.assertNotIn("WAYLAND_SOCKET", environment)
         self.assertNotIn("XDG_SESSION_TYPE", environment)
         for name in client.FOCUS_ACTIVATION_ENVIRONMENT:
+            self.assertNotIn(name, environment)
+        for name in client.HOST_DESKTOP_BUS_ENVIRONMENT:
             self.assertNotIn(name, environment)
         self.assertEqual("offscreen", environment["QT_QPA_PLATFORM"])
         self.assertEqual("rsfabric_silent_test", environment["PULSE_SINK"])
