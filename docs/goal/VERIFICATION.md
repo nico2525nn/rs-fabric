@@ -64,18 +64,21 @@ Cycle 1 clears the client's inventory, gives three emeralds, and asks the server
 
 The exact tested source was verified locally. GitHub Actions were not used; the Python-only harness change does not require a Rust/Gradle/runtime rebuild, and the real client matrix used unchanged artifacts pinned below.
 
+The evidence manifest's top-level `capturedAtUtc` records when the ledger was assembled. The two Minecraft matrix completion times and the later final local gate completion time are recorded separately; they are not inferred from that assembly timestamp.
+
 | Gate | Result |
 |---|---|
-| M1 Python tests | `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke` — **17 passed** on final harness source. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-help-fix.log`, 3,336 bytes, SHA-256 `80503063b41bbad4ebe9f17fda6d7cefc2e223c16327738aff2d200e3089f281`. |
-| Python syntax | `PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py` — passed; private bytecode cache removed afterward. |
-| CLI surface | `python3 -B scripts/m1-official-client-smoke.py --help` — passed; the option help explicitly describes a matching emerald `Count:3b` stack. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-final.log`, 2,132 bytes, SHA-256 `6cb1a4c8b98a28a53dc869effa457e90bdb41f1a8ae3af2233e854b308ce685d`. |
-| Patch hygiene | `git diff --check` — passed. |
+| M1 Python tests | `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke` — **17 passed**, completed `2026-10-28T23:59:29.771785Z` on final harness source. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-timestamped-final.log`, 3,336 bytes, SHA-256 `b48d32f5105c5b44873db6c85f96a1ae2229d83caea2333e580b7af33da85b91`. |
+| Python syntax | `PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py` — passed at `2026-10-28T23:59:29.966683Z`; private bytecode cache removed afterward. The captured compile log is empty (0 bytes), SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. |
+| CLI surface | `python3 -B scripts/m1-official-client-smoke.py --help` — passed at `2026-10-28T23:59:30.038652Z`; the option help explicitly describes a matching emerald `Count:3b` stack. Log `/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-timestamped-final.log`, 2,132 bytes, SHA-256 `6cb1a4c8b98a28a53dc869effa457e90bdb41f1a8ae3af2233e854b308ce685d`. |
+| Manifest and evidence references | JSON validation passed at `2026-10-28T23:59:30.080985Z`; the follow-up audit at `2026-10-29T00:00:32Z` checked all 42 referenced local files for existence, size, and SHA-256 with zero mismatches. |
+| Patch hygiene | `git diff --check` passed at `2026-10-28T23:59:30.085240Z`; it is rerun after the timestamp clarification below. |
 
 The existing runtime and installed Mod set were built from product/test source `07addbeec92e62bd482dbcb360ac3986ed2a8748` and reused byte-for-byte. Runtime SHA-256 is `2e80be0c7da4f1c45b51feea9575786b75dc2508d5cc5276ee00bd8099c4c985`; Minecraft server bundle SHA-256 `3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0`; Fabric API SHA-256 `4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e`; frontend probe Mod SHA-256 `de49805bde86678b67995a41180ff08f4fd1e05ac389efcaf348eb34a01347d3`. The complete runtime/bridge/agent artifact hash list is in the [structured evidence](evidence/m3-playerdata-inventory-reload-2026-10-28.json).
 
 ### Real Minecraft matrix
 
-Both local runs used the licensed Prism GUI client, Xvfb, the ordinary `--select-launch` path, Minecraft 1.20.1 / Protocol 763 / Fabric Loader 0.19.5, and exited 0. Each run retained its world for all three process save/shutdown/restart/reconnect cycles. The online login UUID marker SHA-256 matches the profile UUID hash in the report on all three online cycles. The report stores only hashes; the existing Prism `accounts.json` is read in place and not copied; Prism launcher stdout/stderr were suppressed.
+Both local runs used the licensed Prism GUI client, Xvfb, the ordinary `--select-launch` path, Minecraft 1.20.1 / Protocol 763 / Fabric Loader 0.19.5, and exited 0. The final runner summary logs were completed at `2026-10-28T23:26:14.117417Z` (offline) and `2026-10-28T23:29:17.681853Z` (direct Java online); the structured manifest notes these completion times come from each summary log's filesystem mtime. Each run retained its world for all three process save/shutdown/restart/reconnect cycles. The online login UUID marker SHA-256 matches the profile UUID hash in the report on all three online cycles. The report stores only hashes; the existing Prism `accounts.json` is read in place and not copied; Prism launcher stdout/stderr were suppressed.
 
 | Java authentication | Result | Report / runner log |
 |---|---|---|

@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric-goal-evidence/v1",
-  "capturedAtUtc": "2026-10-28T23:55:30Z",
+  "capturedAtUtc": "2026-10-29T00:00:32Z",
   "goal": "RS-Fabric M0-M12 completion; remains active",
   "pullRequest": {
     "number": 248,
@@ -32,26 +32,69 @@
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts.test_m1_full_java_smoke scripts.test_m1_official_client_smoke",
       "result": "17 tests passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-help-fix.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-m1-timestamped-final.log",
         "bytes": 3336,
-        "sha256": "80503063b41bbad4ebe9f17fda6d7cefc2e223c16327738aff2d200e3089f281"
-      }
+        "sha256": "b48d32f5105c5b44873db6c85f96a1ae2229d83caea2335e580b7af33da85b91"
+      },
+      "completedAtUtc": "2026-10-28T23:59:29.771785Z"
     },
     "pythonCompile": {
       "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/pycache python3 -m py_compile scripts/m1-official-client-smoke.py scripts/test_m1_official_client_smoke.py",
-      "result": "passed; private bytecode cache removed after verification"
+      "result": "passed; private bytecode cache removed after verification",
+      "completedAtUtc": "2026-10-28T23:59:29.966683Z",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-compile-timestamped-final.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
     },
     "cliHelp": {
       "command": "python3 -B scripts/m1-official-client-smoke.py --help",
-      "result": "passed; output explicitly states an emerald stack matching Count:3b",
+      "result": "passed at the recorded UTC time; normalized help output explicitly names an emerald stack matching Count:3b",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-final.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/python-help-timestamped-final.log",
         "bytes": 2132,
         "sha256": "6cb1a4c8b98a28a53dc869effa457e90bdb41f1a8ae3af2233e854b308ce685d"
+      },
+      "completedAtUtc": "2026-10-28T23:59:30.038652Z"
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "result": "passed",
+      "completedAtUtc": "2026-10-28T23:59:30.085240Z",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/git-diff-check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "diffCheck": "git diff --check passed",
-    "runtimeBuild": "Not repeated for this Python-only slice. It reuses the hash-pinned runtime and artifacts built from product source 07addbeec92e62bd482dbcb360ac3986ed2a8748; the server client integration exercised those exact artifacts."
+    "runtimeBuild": "Not repeated for this Python-only slice. It reuses the hash-pinned runtime and artifacts built from product source 07addbeec92e62bd482dbcb360ac3986ed2a8748; the server client integration exercised those exact artifacts.",
+    "startedAtUtc": "2026-10-28T23:59:29.145568Z",
+    "completedAtUtc": "2026-10-28T23:59:30.216292Z",
+    "timestampSource": "UTC timestamps captured around each subprocess by the final local gate runner; no hosted Actions were used.",
+    "jsonValidation": {
+      "command": "/usr/bin/python3 -m json.tool /home/nico/dev/rs-fabric-m3-online-playerdata-reload/docs/goal/evidence/m3-playerdata-inventory-reload-2026-10-28.json",
+      "result": "passed",
+      "completedAtUtc": "2026-10-28T23:59:30.080985Z",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/evidence-json-validation.log",
+        "bytes": 31420,
+        "sha256": "c2173661d4351e0c4bf4bd7b80d87fe1caed46cc41d55f765dc33a702e8e29ae"
+      }
+    },
+    "evidenceFileAudit": {
+      "result": "PASS",
+      "completedAtUtc": "2026-10-29T00:00:32Z",
+      "references": 42,
+      "filesChecked": 42,
+      "missing": 0,
+      "mismatched": 0
+    },
+    "gateRunRecord": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/local-gate-run-final.json",
+      "bytes": 2860,
+      "sha256": "f6d3824319de65133b66ee4de2565bb13adac6b290fc7d6a8fc96c69ac63ed20"
+    }
   },
   "minecraftIntegration": {
     "execution": "Local Xvfb, Prism Launcher GUI, pinned Java 17.0.15, task-owned marked fixture copy; both runner commands exited 0.",
@@ -191,7 +234,8 @@
           "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/minecraft-offline-playerdata-reload.log",
           "bytes": 2163,
           "sha256": "15245d6c5b99b900dadb7bed62c794c69f0039c63aa3eaab30b5aca65e1c6ac3"
-        }
+        },
+        "completedAtUtc": "2026-10-28T23:26:14.117417Z"
       },
       "online": {
         "report": {
@@ -325,7 +369,8 @@
           "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-playerdata-reload/test-logs/minecraft-online-playerdata-reload.log",
           "bytes": 2158,
           "sha256": "31d087b9d868c90c904ed05d3d03f9f2108b1d22a10a5a6668110ec4ecfd69c3"
-        }
+        },
+        "completedAtUtc": "2026-10-28T23:29:17.681853Z"
       }
     },
     "visualReview": {
@@ -336,7 +381,9 @@
       },
       "reviewed": "Six real Prism/Minecraft screenshots show the game client in each cycle, seed/restored marker text, and the emerald in the hotbar. The server-side live inventory predicate and saved-world server markers remain the authoritative assertions."
     },
-    "workingDirectory": "/home/nico/dev/rs-fabric-m3-online-playerdata-reload"
+    "workingDirectory": "/home/nico/dev/rs-fabric-m3-online-playerdata-reload",
+    "completionTimestampSource": "Filesystem mtime of each final runner summary log, converted to UTC; the times mark completion of the respective three-cycle GUI matrix.",
+    "completedAtUtc": "2026-10-28T23:29:17.681853Z"
   },
   "pinnedRuntimeArtifacts": {
     "productSourceCommit": "07addbeec92e62bd482dbcb360ac3986ed2a8748",
@@ -410,5 +457,6 @@
   "planHashes": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
-  }
+  },
+  "captureScope": "Evidence manifest assembly time. Minecraft integration and local gate execution completion timestamps are recorded separately under minecraftIntegration and localVerification."
 }
