@@ -30,6 +30,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_DEFERRED_SAVE_RESTART_PROBE_PROPERTY =
+            "rsfabric.m3.deferredSaveRestartProbe";
+    private static final long M3_DEFERRED_SAVE_RESTART_PROBE_END_TICK = 120L;
     private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
     private static final String M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY =
             "rsfabric.m3.testStartupLiveCheckpointMismatch";
@@ -64,6 +67,8 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final AtomicLong M3_START_TICKS = new AtomicLong();
     private static final AtomicLong M3_END_TICKS = new AtomicLong();
     private static final AtomicBoolean M3_WORLD_TIME_CALLBACK_WRITE_ATTEMPTED = new AtomicBoolean();
+    private static final AtomicBoolean M3_DEFERRED_SAVE_RESTART_PROBE_CLIENT_CONNECTED = new AtomicBoolean();
+    private static final AtomicBoolean M3_DEFERRED_SAVE_RESTART_PROBE_ATTEMPTED = new AtomicBoolean();
     private static final long M3_WORLD_TIME_CALLBACK_WRITE_SEQUENCE = 320L;
     private static volatile boolean serverCaptured;
 
@@ -117,6 +122,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 }
                 M3_END_TICKS.incrementAndGet();
             });
+            if (Boolean.getBoolean(M3_DEFERRED_SAVE_RESTART_PROBE_PROPERTY)) {
+                ServerTickEvents.END_SERVER_TICK.register(Phase4EventProbeMod::requestDeferredWorldSave);
+            }
             System.out.println("RS_FABRIC_M3_TICK_OBSERVER_REGISTERED");
         }
 
@@ -142,6 +150,38 @@ public final class Phase4EventProbeMod implements ModInitializer {
             throw new IllegalStateException("Rust Fabric event dispatcher method is unavailable", error);
         }
         System.out.println("RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED");
+    }
+
+    private static void requestDeferredWorldSave(MinecraftServer server) {
+        long endTick = M3_END_TICKS.get();
+        if (!server.getPlayerManager().getPlayerList().isEmpty()) {
+            M3_DEFERRED_SAVE_RESTART_PROBE_CLIENT_CONNECTED.set(true);
+            return;
+        }
+        if (endTick < M3_DEFERRED_SAVE_RESTART_PROBE_END_TICK
+                || M3_DEFERRED_SAVE_RESTART_PROBE_ATTEMPTED.get()
+                || !M3_DEFERRED_SAVE_RESTART_PROBE_CLIENT_CONNECTED.get()
+                || !M3_DEFERRED_SAVE_RESTART_PROBE_ATTEMPTED.compareAndSet(false, true)) {
+            return;
+        }
+        long sequence = M3TickTransactionApplier.stagedSequenceForTest(server);
+        if (sequence <= 0 || !M3WorldCommitPersistentState.hasPendingSnapshotForTest(server, sequence)) {
+            throw new IllegalStateException("M3 deferred-save restart probe has no exact pending world commit");
+        }
+        boolean saveReturned = server.saveAll(true, false, false);
+        if (!saveReturned || !M3WorldCommitPersistentState.hasPendingSnapshotForTest(server, sequence)) {
+            throw new IllegalStateException("M3 deferred-save restart probe did not preserve its pending commit");
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=%d flush=false result=true "
+                        + "deferred=true pending=true end_tick=%d client_disconnected=true%n",
+                sequence,
+                endTick);
+        System.err.printf(
+                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=%d after_end_tick=true "
+                        + "client_disconnected=true%n",
+                sequence);
+        server.stop(false);
     }
 
     private static void captureServer(MinecraftServer server) {

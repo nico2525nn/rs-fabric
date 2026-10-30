@@ -3081,6 +3081,13 @@ public final class M3TickTransactionApplier {
         return true;
     }
 
+    static long stagedSequenceForTest(MinecraftServer server) {
+        PendingTickInput pending = PENDING_TICK.get();
+        return pending != null && pending.server == server && server != null && server.isOnThread()
+                ? pending.sequence
+                : 0;
+    }
+
     public static boolean completeServerTick(MinecraftServer server) {
         PendingTickInput pending = PENDING_TICK.get();
         if (pending == null) {

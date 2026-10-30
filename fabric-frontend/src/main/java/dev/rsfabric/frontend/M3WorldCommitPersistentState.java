@@ -639,8 +639,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
-        // Once Rust accepts the exact world snapshot, immediately replay a full save. Durable
-        // player packets remain gated until that save is forced and its receipt is accepted.
+        // Once Rust accepts the exact world snapshot, replay the deferred vanilla save. Durable
+        // player packets remain gated until the exact participant is forced and its receipt accepted.
         M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
         AuthorityOwner pendingOwner = rustAuthorityMutation ? AuthorityOwner.RUST : AuthorityOwner.JAVA;
         Snapshot staged = stageSnapshot(server, snapshot, pendingOwner);
@@ -2450,6 +2450,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static boolean hasSnapshot(MinecraftServer server) {
         requireServerThread(server, "inspect the M3 commit participant");
         return state(server).latestSnapshot() != null;
+    }
+
+    static boolean hasPendingSnapshotForTest(MinecraftServer server, long sequence) {
+        requireServerThread(server, "verify a pending M3 commit in a test fixture");
+        Snapshot pending = state(server).pendingSnapshot();
+        return pending != null && pending.sequence() == sequence;
     }
 
     static Snapshot committedSnapshotForTest(MinecraftServer server) {
