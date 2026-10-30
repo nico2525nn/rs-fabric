@@ -26,6 +26,7 @@ from private_xvfb import (
     isolated_flatpak_display_options,
     parse_display_number,
     private_display_environment,
+    private_x11_environment,
     prism_background_launch_options,
     start_private_xvfb,
     stop_private_xvfb,
@@ -208,7 +209,7 @@ def wait_for_runtime_exit(runtime_process, expected_exit_code, timeout):
 def break_target_block_with_minecraft_window(display, window, hold_seconds):
     if not math.isfinite(hold_seconds) or not 0.1 <= hold_seconds <= 5.0:
         raise ValueError("Minecraft target-block attack hold must be between 0.1 and 5 seconds")
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     geometry = subprocess.run(
         ["xdotool", "getwindowgeometry", "--shell", window],
         env=env,

@@ -22,6 +22,34 @@ M1_SPEC.loader.exec_module(m1_client)
 
 
 class RealClientIsolationTest(unittest.TestCase):
+    def test_target_attack_uses_only_private_x11_endpoints(self):
+        environments = []
+
+        def run(command, **kwargs):
+            environments.append(kwargs["env"])
+            if command[1] == "getwindowgeometry":
+                return subprocess.CompletedProcess(command, 0, stdout="WIDTH=800\nHEIGHT=600\n")
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        with mock.patch.dict(
+            client.os.environ,
+            {
+                "DISPLAY": ":0",
+                "XAUTHORITY": "/home/example/.Xauthority",
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            },
+        ), mock.patch.object(client.subprocess, "run", side_effect=run), mock.patch.object(
+            client.time, "sleep"
+        ):
+            client.break_target_block_with_minecraft_window(":42", "window", 1.0)
+
+        self.assertGreaterEqual(len(environments), 4)
+        for environment in environments:
+            self.assertEqual(environment["DISPLAY"], ":42")
+            for variable in ("XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+                self.assertNotIn(variable, environment)
+
     def test_displayfd_parser_accepts_one_bounded_numeric_line(self):
         self.assertEqual(99, client.parse_display_number(b"99\n"))
         self.assertEqual(0, client.parse_display_number(b"0\n"))

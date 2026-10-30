@@ -25,6 +25,39 @@ class ParseDisplayNumberTest(unittest.TestCase):
 
 
 class PrivateDisplayEnvironmentTest(unittest.TestCase):
+    def test_private_x11_helpers_drop_host_credentials_and_service_endpoints(self):
+        source = {
+            "DISPLAY": ":0",
+            "XAUTHORITY": "/home/example/.Xauthority",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
+            "PIPEWIRE_REMOTE": "pipewire-0",
+            "PIPEWIRE_RUNTIME_DIR": "/run/user/1000",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_BUS_TYPE": "session",
+            "KEEP_ME": "value",
+        }
+
+        environment = script_module.private_x11_environment(source, ":42")
+
+        self.assertEqual(environment["DISPLAY"], ":42")
+        self.assertEqual(environment["KEEP_ME"], "value")
+        for variable in (
+            "XAUTHORITY",
+            "WAYLAND_DISPLAY",
+            "PULSE_SERVER",
+            "PIPEWIRE_REMOTE",
+            "PIPEWIRE_RUNTIME_DIR",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "DBUS_STARTER_ADDRESS",
+            "DBUS_STARTER_BUS_TYPE",
+        ):
+            with self.subTest(variable=variable):
+                self.assertNotIn(variable, environment)
+        self.assertEqual(source["DISPLAY"], ":0")
+        self.assertEqual(source["XAUTHORITY"], "/home/example/.Xauthority")
+
     def test_drops_host_display_and_audio_routes_and_preserves_the_source(self):
         source = {
             "DISPLAY": ":0",

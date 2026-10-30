@@ -126,12 +126,9 @@ def stop_private_xvfb(process, *, timeout=5):
         process.wait(timeout=timeout)
 
 
-def private_display_environment(source, display, temp_directory):
+def private_x11_environment(source, display):
     environment = dict(source)
     environment["DISPLAY"] = display
-    environment["TMPDIR"] = str(temp_directory)
-    environment["QT_QPA_PLATFORM"] = "xcb"
-    environment["LIBGL_ALWAYS_SOFTWARE"] = "1"
     environment.pop("XAUTHORITY", None)
     environment.pop("WAYLAND_DISPLAY", None)
     environment.pop("PULSE_SERVER", None)
@@ -140,6 +137,14 @@ def private_display_environment(source, display, temp_directory):
     environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
     environment.pop("DBUS_STARTER_ADDRESS", None)
     environment.pop("DBUS_STARTER_BUS_TYPE", None)
+    return environment
+
+
+def private_display_environment(source, display, temp_directory):
+    environment = private_x11_environment(source, display)
+    environment["TMPDIR"] = str(temp_directory)
+    environment["QT_QPA_PLATFORM"] = "xcb"
+    environment["LIBGL_ALWAYS_SOFTWARE"] = "1"
     environment.pop("MESA_LOADER_DRIVER_OVERRIDE", None)
     environment.pop("GALLIUM_DRIVER", None)
     environment.pop("DRI_PRIME", None)

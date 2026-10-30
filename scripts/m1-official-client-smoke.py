@@ -25,6 +25,7 @@ if str(SCRIPT_DIRECTORY) not in sys.path:
 from private_xvfb import (
     isolated_flatpak_display_options,
     private_display_environment,
+    private_x11_environment,
     prism_background_launch_options,
     start_private_xvfb,
     stop_private_xvfb,
@@ -87,7 +88,7 @@ SERVER_BLOCK_CHANGE_TEXT = f"Changed the block at {', '.join(BLOCK_POSITION.spli
 def find_minecraft_window(display):
     result = subprocess.run(
         ["xdotool", "search", "--onlyvisible", "--name", "Minecraft"],
-        env={**os.environ, "DISPLAY": display},
+        env=private_x11_environment(os.environ, display),
         check=False,
         capture_output=True,
         text=True,
@@ -106,7 +107,7 @@ def wait_for_minecraft_window(display, timeout=180, launcher_process=None):
         if window:
             title = subprocess.run(
                 ["xdotool", "getwindowname", window],
-                env={**os.environ, "DISPLAY": display},
+                env=private_x11_environment(os.environ, display),
                 check=True,
                 capture_output=True,
                 text=True,
@@ -136,7 +137,7 @@ def send_client_command(display, command):
     window = find_minecraft_window(display)
     if window is None:
         raise RuntimeError("cannot send a Minecraft command because its GUI window is absent")
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=True)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "t"], env=env, check=True)
     time.sleep(0.25)
@@ -156,7 +157,7 @@ def capture_gui_screenshot(display, screenshot_tool, path):
         return None
     subprocess.run(
         [screenshot_tool, "-root", "-silent", "-out", str(path)],
-        env={**os.environ, "DISPLAY": display},
+        env=private_x11_environment(os.environ, display),
         check=True,
     )
     return str(path)
@@ -174,7 +175,7 @@ def wait_for_server_line(server, marker, timeout=20):
 
 
 def close_minecraft_window(display, timeout=30):
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     window = find_minecraft_window(display)
     if window is None:
         return

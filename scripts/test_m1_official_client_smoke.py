@@ -131,6 +131,26 @@ class SharedProbePositionTest(unittest.TestCase):
 
 
 class LauncherExitDetectionTest(unittest.TestCase):
+    def test_window_discovery_does_not_pass_host_xauthority_to_xdotool(self):
+        completed = script_module.subprocess.CompletedProcess(
+            ["xdotool"], 1, stdout="", stderr=""
+        )
+        with patch.dict(
+            script_module.os.environ,
+            {
+                "DISPLAY": ":0",
+                "XAUTHORITY": "/home/example/.Xauthority",
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            },
+        ), patch.object(script_module.subprocess, "run", return_value=completed) as run:
+            self.assertIsNone(script_module.find_minecraft_window(":42"))
+
+        environment = run.call_args.kwargs["env"]
+        self.assertEqual(environment["DISPLAY"], ":42")
+        for variable in ("XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+            self.assertNotIn(variable, environment)
+
     def test_does_not_wait_for_a_window_after_flatpak_exits(self):
         class ExitedLauncher:
             returncode = 1
