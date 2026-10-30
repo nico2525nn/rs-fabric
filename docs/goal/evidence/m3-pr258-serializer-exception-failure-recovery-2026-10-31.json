@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "recorded_at_local": "2026-10-31T00:03:59+09:00",
+  "goal_phase": "M3",
+  "pr": {
+    "number": 258,
+    "state": "OPEN",
+    "draft": true,
+    "branch": "goal/m3-exact-world-durability",
+    "base_branch": "goal/m3-unknown-callback-handoff",
+    "reviewed_merge": false
+  },
+  "tested_code": {
+    "commit": "cb97fa3239ffa5a9733b24dc2db2a50f9c660542",
+    "tree": "fe16254352464e52c8a948234be2ebe13c8588aa",
+    "parent": "514d689aff8adc44c2477c808723500f1f144c69",
+    "source_changes": [
+      "Use scoped saveAll(true, false, false) in the opt-in serializer failure and recovery probe.",
+      "Filter durable receipts by exact sequence, revision, dimension, and target chunk.",
+      "Filter durable acknowledgements by sequence while preserving conflicting same-sequence acknowledgements for rejection."
+    ]
+  },
+  "architecture_inputs": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "protocol": 763,
+    "runtime_java": "17",
+    "gradle_java": "25",
+    "gui_started": false,
+    "github_actions_used": false,
+    "workspace_and_cache_root": "/home/nico/dev/rs-fabric-cache"
+  },
+  "integration": {
+    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-chunk-serializer-failure",
+    "exit_code": 0,
+    "success_marker": "M3_CHUNK_SERIALIZER_FAILURE_AND_RECOVERY_PROTOCOL_OK",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-chunk-serializer-failure-fixed-run4.log",
+    "log_sha256": "4459ad7efe1e271dd500dc55fa03e4806c85a91b1613c25c67309dc4353dcfe9",
+    "tick_grants": 245,
+    "java_acknowledgements": 245,
+    "serializer_failure": {
+      "injected_count": 1,
+      "exception_count": 1,
+      "dimension": "minecraft:overworld",
+      "chunk": [-1, -3],
+      "vanilla_failed_chunk_save_logged": true,
+      "probe_result": {
+        "saved": false,
+        "dirty_after": true,
+        "awaiting": true,
+        "failure_recorded": true,
+        "marker_unchanged": true,
+        "server_save_returned": true
+      },
+      "durable_receipt": {
+        "sequence": 1,
+        "revision": 1,
+        "position": [-16, 80, -48],
+        "after": "minecraft:gold_block",
+        "global_flush": false,
+        "exact_chunk_worker_joined": true,
+        "participant_readback": true,
+        "participant_wal_cleared": true,
+        "participant_file_force": true,
+        "participant_directory_force": true,
+        "region_file_force": true,
+        "region_directory_force": true
+      },
+      "recovery_result": {
+        "saved": true,
+        "dirty_after": false,
+        "awaiting": false,
+        "failure_recorded": false,
+        "marker_unchanged": true,
+        "server_save_returned": true
+      }
+    }
+  },
+  "build_and_test": {
+    "junit": {
+      "reports": 58,
+      "tests": 438,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rust_jvm_callback": {
+      "library_passed": 383,
+      "library_ignored": 1,
+      "binary_passed": 45,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "rust_default": {
+      "library_passed": 327,
+      "library_ignored": 1,
+      "binary_passed": 22,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "phase4_python": {
+      "command": "PYTHONPATH=scripts PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode python3 -B -m unittest scripts/test_phase4_smoke.py -v",
+      "passed": 175,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-m3-serializer-verifier-tests-final.log",
+      "log_sha256": "9ebcda7fb65e26bc8d1b18aa5ac7fbca4e3f34acc988c61fe5e0e85aa9c5e8f7"
+    },
+    "git_diff_check": "passed"
+  },
+  "github": {
+    "commit_message_contains_skip_ci": true,
+    "new_workflow_run_after_41071382137": false,
+    "latest_workflow_run_sha": "e53133f1ee9618343efb9b002af004ddf4f08a27"
+  },
+  "cleanup": {
+    "cargo_target_path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target",
+    "cargo_files_removed": 4821,
+    "cargo_bytes_reported_removed": "5.7 GiB",
+    "gradle_clean": "passed",
+    "frontend_build_directory_absent": true,
+    "internal_filesystem_bytes_free": 113361031168
+  },
+  "limits": [
+    "This verifies one opt-in exact-chunk serializer exception and recovery cut only.",
+    "Region-force/readback fault cuts remain open.",
+    "The historical c946 52-second shutdown-save interval remains unexplained and unbounded.",
+    "The inventory callback still lacks an accepted durable Rust receipt.",
+    "Focus-safe Prism launch behavior was not tested; no display session was available and no GUI was started.",
+    "M3 Exit and M4-M12 acceptance remain incomplete."
+  ]
+}
