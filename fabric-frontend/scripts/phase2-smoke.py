@@ -123,12 +123,54 @@ def generated_run_server_pids(run_directory):
     return tuple(sorted(pids))
 
 
-def stop_generated_run_servers(run_directory, signum):
-    for pid in generated_run_server_pids(run_directory):
+def wait_for_generated_run_servers(run_directory, timeout_seconds):
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        pids = generated_run_server_pids(run_directory)
+        if not pids or time.monotonic() >= deadline:
+            return pids
+        time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+
+
+def stop_phase2_processes(process, run_directory):
+    try:
+        if process.poll() is None:
+            stop_process_group(process, signal.SIGINT)
         try:
-            os.kill(pid, signum)
-        except ProcessLookupError:
-            pass
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            if process.poll() is None:
+                stop_process_group(process, signal.SIGTERM)
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                if process.poll() is None:
+                    stop_process_group(process, signal.SIGKILL)
+                process.wait(timeout=15)
+    finally:
+        stop_generated_run_servers(run_directory)
+
+
+def stop_generated_run_servers(run_directory):
+    # Gradle can exit after SIGINT while its generated Minecraft JVM survives.
+    # Reap that JVM independently of Gradle's return code.
+    pids = generated_run_server_pids(run_directory)
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+        if not pids:
+            break
+        for pid in pids:
+            try:
+                os.kill(pid, signum)
+            except ProcessLookupError:
+                pass
+        pids = wait_for_generated_run_servers(run_directory, timeout_seconds=15)
+    if pids:
+        pids = generated_run_server_pids(run_directory)
+    if pids:
+        raise RuntimeError(
+            "generated Minecraft server JVMs survived SIGKILL: "
+            f"run_directory={run_directory} pids={pids}"
+        )
 
 
 def validate_report(report_path):
@@ -478,24 +520,10 @@ def run_smoke(capture_runtime_origins=False, definition_admission_live_test=Fals
             f"mixin_marker={EXPECTED_MIXIN_MARKER}"
         )
         print("PHASE4_STANDALONE_LOOM_OK embedded_probe=disabled jni_errors=0")
+        stop_phase2_processes(process, run_directory)
         remove_successful_run_directory(project, run_directory)
     finally:
-        if process.poll() is None:
-            stop_process_group(process, signal.SIGINT)
-        stop_generated_run_servers(run_directory, signal.SIGINT)
-        try:
-            process.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            if process.poll() is None:
-                stop_process_group(process, signal.SIGTERM)
-            stop_generated_run_servers(run_directory, signal.SIGTERM)
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                if process.poll() is None:
-                    stop_process_group(process, signal.SIGKILL)
-                stop_generated_run_servers(run_directory, signal.SIGKILL)
-                process.wait(timeout=15)
+        stop_phase2_processes(process, run_directory)
 
 
 if __name__ == "__main__":
