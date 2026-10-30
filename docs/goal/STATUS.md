@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-30T14:32:35Z
+
+The corrected documentation/evidence head `4bb3f682c63d6e886be6ab250f62e7a5ae1ec731` / tree `06a1a9ceff10da3c4e962dbb86be94f590383a43` is pushed to private Draft PR #258. Independent exact-head review scored **6/10 with no findings**; it verified the automatic zero-step Actions failure record, local-only test claims, manifest/report totals, and retained integration log hashes. PR #258 remains unmerged because serializer/force/readback fault cuts, the unexplained c946 outlier, and M3 Exit remain open. The follow-up commit skipped CI; GitHub shows no new workflow run after `41071382137`.
+
+The user's Prism focus-stealing report remains unresolved. No GUI was launched; this headless runtime verification provides no focus-safe launch evidence. Keep Prism/Minecraft GUI use stopped until the launch can be controlled and observed without taking focus.
+
 ## Ledger snapshot — 2026-10-30T14:26:22Z
 
 Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains open on `goal/m3-exact-world-durability`. The documentation/evidence commit `e53133f1ee9618343efb9b002af004ddf4f08a27` is pushed and matches the reviewed head. An automatic `pull_request` workflow record was created on push (`phase4-smoke-selection`, run [41071382137](https://github.com/nico2525nn/rs-fabric/actions/runs/41071382137)); its `smoke-mode-selection` job failed with zero steps executed because the GitHub account spending limit prevented workflow execution. All build/test/Minecraft results in the evidence were produced locally; no GitHub Actions test steps ran.
