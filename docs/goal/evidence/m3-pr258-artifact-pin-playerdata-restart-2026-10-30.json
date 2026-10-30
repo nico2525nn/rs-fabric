@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-30T13:56:06Z",
+  "capturedAtUtc": "2026-10-30T13:58:55Z",
   "repository": "nico2525nn/rs-fabric",
   "pullRequest": 258,
   "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/258",
@@ -403,7 +403,8 @@
     "previousReviewedHead": "03930f3cc2ae9c4498a611d47968e9000179df92",
     "previousScoreOutOf10": 6,
     "previousActionableCodeFindings": 0,
-    "newCodeHeadReview": "pending"
+    "newCodeHeadReview": "completed at 14ce51ff022c872e7090ad8ad3db960907942dad: 6/10, no actionable findings; merge blocked by M3 Exit gates.",
+    "newCodeHeadReviewState": "complete"
   },
   "cleanup": {
     "taskLocalCargoTarget": "cargo clean removed 2524 files / 2.2 GiB from review-p2-fault-profiles/cargo-target after all three integrations.",
@@ -438,7 +439,7 @@
         {
           "severity": "P2",
           "summary": "Reload marker validation accepted enabled=false.",
-          "status": "fixed by c312ffde23419fa402e9f0b7cd9a17b955b55574"
+          "status": "initially fixed by c312ffde; refined in e19d47b0 after the follow-up fault-profile review; final correction confirmed at 14ce51ff."
         },
         {
           "severity": "P3",
@@ -446,7 +447,7 @@
           "status": "addressed with three per-build log digest records and a manifest"
         }
       ],
-      "freshReviewOfCorrectedHead": "pending"
+      "freshReviewOfCorrectedHead": "follow-up review at 069c4bac found the fault-profile enabled-state regression; final correction was reviewed at 14ce51ff with no actionable findings."
     },
     {
       "reviewedHead": "069c4bac93b9571e9bd45f013793c659cce4f11d",
