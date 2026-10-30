@@ -132,7 +132,7 @@ def wait_for_generated_run_servers(run_directory, timeout_seconds):
         time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
 
 
-def stop_phase2_processes(process, run_directory):
+def stop_phase2_processes(process, run_directory, server_stop_timeout_seconds=15):
     try:
         if process.poll() is None:
             stop_process_group(process, signal.SIGINT)
@@ -148,10 +148,10 @@ def stop_phase2_processes(process, run_directory):
                     stop_process_group(process, signal.SIGKILL)
                 process.wait(timeout=15)
     finally:
-        stop_generated_run_servers(run_directory)
+        stop_generated_run_servers(run_directory, server_stop_timeout_seconds)
 
 
-def stop_generated_run_servers(run_directory):
+def stop_generated_run_servers(run_directory, timeout_seconds=15):
     # Gradle can exit after SIGINT while its generated Minecraft JVM survives.
     # Reap that JVM independently of Gradle's return code.
     pids = generated_run_server_pids(run_directory)
@@ -163,7 +163,7 @@ def stop_generated_run_servers(run_directory):
                 os.kill(pid, signum)
             except ProcessLookupError:
                 pass
-        pids = wait_for_generated_run_servers(run_directory, timeout_seconds=15)
+        pids = wait_for_generated_run_servers(run_directory, timeout_seconds=timeout_seconds)
     if pids:
         pids = generated_run_server_pids(run_directory)
     if pids:
