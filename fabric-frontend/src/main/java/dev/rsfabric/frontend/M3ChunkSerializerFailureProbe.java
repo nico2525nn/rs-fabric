@@ -40,7 +40,7 @@ public final class M3ChunkSerializerFailureProbe {
         return true;
     }
 
-    /** Runs one normal full save that must fail the exact serializer, then a second that must recover. */
+    /** Runs one normal scoped save that must fail the exact serializer, then a second that must recover. */
     public static void afterAcknowledgedTick(MinecraftServer server) {
         if (!Boolean.getBoolean(PROPERTY) || TERMINAL.get()) {
             return;
@@ -82,7 +82,7 @@ public final class M3ChunkSerializerFailureProbe {
                 return;
             }
 
-            boolean firstServerSaveReturned = server.saveAll(true, true, false);
+            boolean firstServerSaveReturned = server.saveAll(true, false, false);
             if (!firstServerSaveReturned) {
                 fail(server, "first-server-save-returned-false");
                 return;
@@ -127,7 +127,7 @@ public final class M3ChunkSerializerFailureProbe {
                 return;
             }
 
-            boolean recoveryServerSaveReturned = server.saveAll(true, true, false);
+            boolean recoveryServerSaveReturned = server.saveAll(true, false, false);
             if (!recoveryServerSaveReturned) {
                 fail(server, "recovery-server-save-returned-false");
                 return;

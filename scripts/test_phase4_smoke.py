@@ -27,6 +27,8 @@ write_m3_participant_fixture = smoke_module.write_m3_participant_fixture
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
 m3_world_durable_receipt_markers = smoke_module.m3_world_durable_receipt_markers
+m3_world_durable_receipts_for_exact_chunk = smoke_module.m3_world_durable_receipts_for_exact_chunk
+m3_world_durable_accepts_for_sequence = smoke_module.m3_world_durable_accepts_for_sequence
 m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
 m3_requires_pristine_no_receipt_startup_assertion = (
     smoke_module.m3_requires_pristine_no_receipt_startup_assertion
@@ -497,6 +499,22 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class M3PersistedReceiptTest(unittest.TestCase):
+    def test_exact_sequence_durable_ack_filter_ignores_later_commits(self):
+        def line(sequence, revision):
+            return (
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
+                f"sequence={sequence} revision={revision} durable_revision={revision}"
+            )
+
+        lines = [line(1, 1), line(243, 243)]
+        exact = m3_world_durable_accepts_for_sequence(lines, sequence=1)
+
+        self.assertEqual([("1", "1", "1")], exact)
+        self.assertEqual(
+            [("1", "1", "1"), ("1", "2", "2")],
+            m3_world_durable_accepts_for_sequence(lines + [line(1, 2)], sequence=1),
+        )
+
     def test_world_durable_receipt_parser_preserves_global_flush_value(self):
         prefix = (
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
@@ -521,6 +539,61 @@ class M3PersistedReceiptTest(unittest.TestCase):
         self.assertEqual(["false", "true"], [receipt[9] for receipt in receipts])
         self.assertEqual("a" * 64, receipts[0][10])
         self.assertEqual([], m3_world_durable_receipt_markers([prefix + "unknown" + suffix]))
+
+    def test_exact_chunk_receipt_filter_ignores_later_flush_receipts(self):
+        def line(sequence, revision, x, z, global_flush):
+            return (
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+                f"sequence={sequence} revision={revision} dimension=minecraft:overworld "
+                f"position={x},80,{z} after=minecraft:gold_block after_state_id=2091 "
+                f"global_flush={global_flush} exact_chunk_worker_joined=true participant_readback=true "
+                "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+                "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+                "receipt_participant_directory_force=true receipt_region_file_force=true "
+                "receipt_region_directory_force=true chunk_clean_at_region_save=true digest="
+                + "b" * 64
+                + " durable=true"
+            )
+
+        lines = [
+            line(1, 1, 40, 664, "false"),
+            line(236, 236, 40, 664, "true"),
+        ]
+        exact = m3_world_durable_receipts_for_exact_chunk(
+            lines,
+            sequence=1,
+            revision=1,
+            dimension="minecraft:overworld",
+            chunk_x=2,
+            chunk_z=41,
+        )
+
+        self.assertEqual(1, len(exact))
+        self.assertEqual("false", exact[0][9])
+        self.assertEqual(
+            [],
+            m3_world_durable_receipts_for_exact_chunk(
+                lines,
+                sequence=1,
+                revision=1,
+                dimension="minecraft:overworld",
+                chunk_x=3,
+                chunk_z=41,
+            ),
+        )
+        self.assertEqual(
+            2,
+            len(
+                m3_world_durable_receipts_for_exact_chunk(
+                    lines + [lines[0]],
+                    sequence=1,
+                    revision=1,
+                    dimension="minecraft:overworld",
+                    chunk_x=2,
+                    chunk_z=41,
+                )
+            ),
+        )
 
     def test_decodes_checksummed_receipt_fields(self):
         payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"

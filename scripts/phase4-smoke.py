@@ -749,6 +749,35 @@ def m3_world_durable_receipt_markers(lines):
     ]
 
 
+def m3_world_durable_receipts_for_exact_chunk(
+    lines, *, sequence, revision, dimension, chunk_x, chunk_z
+):
+    """Select receipts for one exact commit instead of later saves in the same server run."""
+    expected_chunk = (int(chunk_x), int(chunk_z))
+    return [
+        receipt
+        for receipt in m3_world_durable_receipt_markers(lines)
+        if receipt[1] == str(sequence)
+        and receipt[2] == str(revision)
+        and receipt[3] == dimension
+        and (int(receipt[4]) // 16, int(receipt[6]) // 16) == expected_chunk
+    ]
+
+
+def m3_world_durable_accepts_for_sequence(lines, *, sequence):
+    """Select durable acknowledgements for one commit sequence from a server run."""
+    expected_sequence = str(sequence)
+    pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
+        r"durable_revision=(\d+)"
+    )
+    return [
+        match.groups()
+        for line in m3_normalize_marker_lines(lines)
+        if (match := pattern.fullmatch(line)) and match.group(1) == expected_sequence
+    ]
+
+
 def m3_rust_player_session_closed_match(text, expected_reason):
     matches = list(re.finditer(
         r"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=(\d+) players=(\d+) reason=([^\s]+)",
@@ -13352,12 +13381,17 @@ def launch_scenario(
                     r"reason=exact-chunk-save-incomplete",
                     combined,
                 )
-                durable_accepts = re.findall(
-                    r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
-                    r"durable_revision=(\d+)",
-                    combined,
+                durable_accepts = m3_world_durable_accepts_for_sequence(
+                    combined.splitlines(), sequence=1
                 )
-                durable_receipts = m3_world_durable_receipt_markers(combined.splitlines())
+                durable_receipts = m3_world_durable_receipts_for_exact_chunk(
+                    combined.splitlines(),
+                    sequence=1,
+                    revision=1,
+                    dimension="minecraft:overworld",
+                    chunk_x=failure_result.group(2) if failure_result else 0,
+                    chunk_z=failure_result.group(3) if failure_result else 0,
+                )
                 if (
                     injection_count != 1
                     or serializer_exception_count != 1
