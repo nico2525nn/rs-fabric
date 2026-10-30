@@ -28,6 +28,7 @@ from prism_test_isolation import (
     private_dbus_session_command,
     private_flatpak_launcher_environment,
     private_display_flatpak_arguments,
+    prism_shared_read_only_data_paths,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
     start_private_x11_tcp_proxy,
@@ -339,10 +340,16 @@ def main(runtime_process=None):
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
     launcher_log_path = report_path.parent / f"m2-real-client-flatpak-{run_id}.log"
     launcher_data_root = prepare_prism_ipc_isolated_data_root(
-        prism_root, report_path.parent / f"prism-data-{run_id}"
+        prism_root,
+        report_path.parent / f"prism-data-{run_id}",
+        private_instances=(args.prism_instance,),
     )
-    log_path = prism_instance / "minecraft" / "logs" / "latest.log"
+    isolated_instance = launcher_data_root / "instances" / args.prism_instance
+    log_path = isolated_instance / "minecraft" / "logs" / "latest.log"
+    log_path.unlink(missing_ok=True)
     connection_log_checkpoint = log_checkpoint(log_path)
+    retained_client_log_path = report_path.parent / f"m2-real-client-{run_id}.latest.log"
+    retained_client_log = None
     launcher = None
     xvfb = None
     display = None
@@ -363,7 +370,7 @@ def main(runtime_process=None):
         command = prism_launch_command(
             args.flatpak,
             args.prism_app_id,
-            (jdk17_home, prism_root, launcher_data_root, temp_directory),
+            (launcher_data_root, temp_directory),
             launcher_data_root,
             args.prism_instance,
             args.host,
@@ -371,6 +378,10 @@ def main(runtime_process=None):
             player_name,
             display=flatpak_display,
             temp_directory=temp_directory,
+            read_only_filesystem_paths=(
+                jdk17_home,
+                *prism_shared_read_only_data_paths(prism_root),
+            ),
         )
         flatpak_environment = private_flatpak_launcher_environment(os.environ, temp_directory)
         with launcher_log_path.open("wb") as launcher_log:
@@ -444,6 +455,16 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"launcher cleanup failed: {type(error).__name__}: {error}"
+        if log_path.is_file():
+            try:
+                if log_path.is_symlink():
+                    raise RuntimeError("private Prism client log unexpectedly became a symlink")
+                retained_client_log_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(log_path, retained_client_log_path)
+                retained_client_log = retained_client_log_path
+            except Exception as error:
+                if failure is None:
+                    failure = f"client log retention failed: {type(error).__name__}: {error}"
         if xvfb is not None:
             try:
                 if x11_proxy is not None:
@@ -482,8 +503,9 @@ def main(runtime_process=None):
         "realClientLoginAndWorldLoadPassed": False,
         "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
         "screenshotSha256": sha256_file(screenshot_path) if screenshot_path.is_file() else None,
-        "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
-        "clientLogPath": str(log_path),
+        "clientLogSha256": sha256_file(retained_client_log) if retained_client_log is not None else None,
+        "clientLogPath": str(retained_client_log) if retained_client_log is not None else None,
+        "clientLogFresh": retained_client_log is not None,
         "flatpakLauncherLogPath": str(launcher_log_path),
         "flatpakLauncherLogBytes": launcher_log_path.stat().st_size if launcher_log_path.is_file() else 0,
         "flatpakLauncherLogSha256": sha256_file(launcher_log_path) if launcher_log_path.is_file() else None,

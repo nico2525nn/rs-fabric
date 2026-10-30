@@ -163,13 +163,16 @@ class PrismDesktopIsolationTest(unittest.TestCase):
             source_root.mkdir()
             (source_root / "accounts.json").write_text("{}\n", encoding="utf-8")
             (source_root / "instances").mkdir()
+            (source_root / "instances" / "marked-client").mkdir()
             isolated_root = script_module.prepare_prism_ipc_isolated_data_root(
-                source_root, root / "private-prism-data"
+                source_root,
+                root / "private-prism-data",
+                private_instances=("marked-client",),
             )
             command = script_module.prism_launch_command(
                 "flatpak",
                 "org.prismlauncher.PrismLauncher",
-                (Path("/persistent/jdk17"), source_root, isolated_root, root / "tmp"),
+                (isolated_root, root / "tmp"),
                 isolated_root,
                 "marked-client",
                 "127.0.0.1",
@@ -177,11 +180,14 @@ class PrismDesktopIsolationTest(unittest.TestCase):
                 "LicensedPlayer",
                 display="127.0.0.1:10",
                 temp_directory=root / "tmp",
+                read_only_filesystem_paths=(Path("/persistent/jdk17"),),
             )
 
             self.assertNotIn("--show-window", command)
             self.assertEqual(str(isolated_root), command[command.index("--dir") + 1])
             self.assertNotIn(str(source_root), command[command.index("--dir") + 1])
+            self.assertIn("--filesystem=/persistent/jdk17:ro", command)
+            self.assertIn(f"--filesystem={isolated_root}", command)
             self.assertIn("--no-session-bus", command)
             self.assertIn("--nosocket=x11", command)
             self.assertIn("--nosocket=fallback-x11", command)

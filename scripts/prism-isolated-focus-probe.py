@@ -24,6 +24,7 @@ from prism_test_isolation import (  # noqa: E402
     private_dbus_session_command,
     private_flatpak_launcher_environment,
     prepare_prism_ipc_isolated_data_root,
+    prism_shared_read_only_data_paths,
     process_group_members,
     remove_prism_ipc_isolated_data_root,
     start_private_x11_tcp_proxy,
@@ -115,9 +116,11 @@ def prism_windows(display, tmpdir):
     return ids, matches
 
 
-def launcher_command(flatpak, app_id, paths, prism_data, display, tmpdir):
+def launcher_command(flatpak, app_id, read_only_paths, writable_paths, prism_data, display, tmpdir):
     app = [
-        flatpak, "run", *(f"--filesystem={path}" for path in paths),
+        flatpak, "run",
+        *(f"--filesystem={path}:ro" for path in read_only_paths),
+        *(f"--filesystem={path}" for path in writable_paths),
         *private_display_flatpak_arguments(display), "--command=env", app_id,
         "-u", "DISPLAY", "-u", "XAUTHORITY", "-u", "WAYLAND_DISPLAY", "-u", "WAYLAND_SOCKET",
         "-u", "DBUS_SESSION_BUS_ADDRESS", "-u", "DBUS_STARTER_ADDRESS", "-u", "DBUS_STARTER_BUS_TYPE",
@@ -188,7 +191,8 @@ def main(argv=None):
         data_root = prepare_prism_ipc_isolated_data_root(root, data_root)
         command = launcher_command(
             args.flatpak, PRISM_APP_ID,
-            (java.parent.parent, root, data_root, tmpdir),
+            (java.parent.parent, *prism_shared_read_only_data_paths(root)),
+            (data_root, tmpdir),
             data_root, flatpak_display, tmpdir,
         )
         env = private_flatpak_launcher_environment(os.environ, tmpdir)

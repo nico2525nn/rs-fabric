@@ -33,6 +33,7 @@ from prism_test_isolation import (
     prepare_prism_ipc_isolated_data_root,
     private_display_environment,
     private_flatpak_launcher_environment,
+    prism_shared_read_only_data_paths,
     prism_launch_command,
     remove_prism_ipc_isolated_data_root,
     start_private_x11_tcp_proxy,
@@ -437,7 +438,9 @@ def main():
         )
         x11_proxy, x11_proxy_thread, flatpak_display = start_private_x11_tcp_proxy(display)
         isolated_prism_root = prepare_prism_ipc_isolated_data_root(
-            prism_root, report_directory / f"prism-data-{run_id}"
+            prism_root,
+            report_directory / f"prism-data-{run_id}",
+            private_instances=(args.prism_instance,),
         )
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
         flatpak_environment = private_flatpak_launcher_environment(os.environ, temp_directory)
@@ -467,7 +470,7 @@ def main():
             command = prism_launch_command(
                 args.flatpak,
                 args.prism_app_id,
-                (jdk17_home, prism_root, isolated_prism_root, temp_directory),
+                (isolated_prism_root, temp_directory),
                 isolated_prism_root,
                 args.prism_instance,
                 "127.0.0.1",
@@ -475,6 +478,10 @@ def main():
                 prism_player_name,
                 display=flatpak_display,
                 temp_directory=temp_directory,
+                read_only_filesystem_paths=(
+                    jdk17_home,
+                    *prism_shared_read_only_data_paths(prism_root),
+                ),
             )
             launcher = subprocess.Popen(
                 command,

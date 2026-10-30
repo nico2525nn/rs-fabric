@@ -12,18 +12,19 @@ import threading
 import time
 
 
-PRISM_DATA_LINKS = (
-    "accounts.json",
-    "instances",
-    "assets",
+PRISM_SHARED_READ_ONLY_DATA = ("assets", "libraries")
+PRISM_PRIVATE_DATA_COPIES = (
     "cache",
     "catpacks",
     "icons",
     "iconthemes",
-    "libraries",
+    "logs",
     "meta",
     "metacache",
     "translations",
+)
+PRISM_INSTANCE_IGNORED_DIRECTORIES = frozenset(
+    {"crash-reports", "logs", "saves", "screenshots", "server-resource-packs", "shaderpacks"}
 )
 ISOLATION_MARKER = ".rs-fabric-prism-ipc-isolation"
 ISOLATION_MARKER_CONTENT = "rs-fabric-prism-ipc-isolation-v1\n"
@@ -329,8 +330,38 @@ def private_display_flatpak_arguments(display):
     )
 
 
-def prepare_prism_ipc_isolated_data_root(source_root, isolated_root):
-    """Share game/account files while giving this Prism process a private IPC root."""
+def _reject_symlinks_in_tree(root, label):
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError(f"refusing to copy {label} containing a symlink: {path}")
+
+
+def _copy_private_prism_path(source, destination, *, ignore=None):
+    if source.is_symlink():
+        raise RuntimeError(f"refusing to copy Prism data through a symlink: {source}")
+    if source.is_dir():
+        _reject_symlinks_in_tree(source, "Prism data")
+        shutil.copytree(source, destination, ignore=ignore)
+    elif source.is_file():
+        shutil.copy2(source, destination)
+
+
+def prism_shared_read_only_data_paths(source_root):
+    """Return canonical asset/library roots that a smoke client may read but never mutate."""
+    source_root = Path(source_root).resolve(strict=True)
+    paths = []
+    for name in PRISM_SHARED_READ_ONLY_DATA:
+        source = source_root / name
+        if source.exists() or source.is_symlink():
+            resolved = source.resolve(strict=True)
+            if not resolved.is_dir():
+                raise RuntimeError(f"shared Prism data path is not a directory: {resolved}")
+            paths.append(resolved)
+    return tuple(paths)
+
+
+def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_instances=()):
+    """Create a private launcher/profile tree and share only immutable game data."""
     source_root = Path(source_root).resolve(strict=True)
     isolated_root = Path(isolated_root).absolute()
     if isolated_root.exists() or isolated_root.is_symlink():
@@ -338,12 +369,51 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root):
     if not (source_root / "accounts.json").is_file() or not (source_root / "instances").is_dir():
         raise RuntimeError("Prism IPC isolation requires accounts.json and instances")
 
+    if isinstance(private_instances, (str, bytes)):
+        raise ValueError("private Prism instances must be an iterable of instance IDs")
+    instance_ids = tuple(private_instances)
+    for instance_id in instance_ids:
+        if (
+            not isinstance(instance_id, str)
+            or not instance_id
+            or instance_id in {".", ".."}
+            or Path(instance_id).name != instance_id
+            or "/" in instance_id
+            or "\\" in instance_id
+        ):
+            raise ValueError(f"invalid private Prism instance ID: {instance_id!r}")
+    if len(set(instance_ids)) != len(instance_ids):
+        raise ValueError("private Prism instance IDs must be unique")
+
     isolated_root.mkdir(parents=True)
     try:
-        for name in PRISM_DATA_LINKS:
+        shutil.copy2(source_root / "accounts.json", isolated_root / "accounts.json")
+        isolated_instances = isolated_root / "instances"
+        isolated_instances.mkdir()
+        for instance_id in instance_ids:
+            source_instance = source_root / "instances" / instance_id
+            if source_instance.is_symlink() or not source_instance.is_dir():
+                raise RuntimeError(f"private Prism instance is missing or not a directory: {source_instance}")
+            destination_instance = isolated_instances / instance_id
+            _copy_private_prism_path(
+                source_instance,
+                destination_instance,
+                ignore=shutil.ignore_patterns(*PRISM_INSTANCE_IGNORED_DIRECTORIES),
+            )
+
+        for name in PRISM_PRIVATE_DATA_COPIES:
             source = source_root / name
             if source.exists():
-                (isolated_root / name).symlink_to(source, target_is_directory=source.is_dir())
+                _copy_private_prism_path(source, isolated_root / name)
+
+        for name in PRISM_SHARED_READ_ONLY_DATA:
+            source = source_root / name
+            if source.exists() or source.is_symlink():
+                resolved = source.resolve(strict=True)
+                if not resolved.is_dir():
+                    raise RuntimeError(f"shared Prism data path is not a directory: {resolved}")
+                (isolated_root / name).symlink_to(resolved, target_is_directory=True)
+
         settings = source_root / "prismlauncher.cfg"
         if settings.is_file():
             shutil.copy2(settings, isolated_root / settings.name)
@@ -376,8 +446,14 @@ def prism_launch_command(
     *,
     display,
     temp_directory,
+    read_only_filesystem_paths=(),
 ):
-    command = [flatpak, "run", *(f"--filesystem={path}" for path in filesystem_paths)]
+    command = [
+        flatpak,
+        "run",
+        *(f"--filesystem={path}:ro" for path in read_only_filesystem_paths),
+        *(f"--filesystem={path}" for path in filesystem_paths),
+    ]
     command.extend(private_display_flatpak_arguments(display))
     command.extend(
         [

@@ -190,8 +190,6 @@ class RealClientIsolationTest(unittest.TestCase):
             "flatpak",
             "org.prismlauncher.PrismLauncher",
             (
-                Path("/persistent/jdk17"),
-                Path("/persistent/prism"),
                 Path("/persistent/prism-data-isolated"),
                 Path("/persistent/tmp"),
             ),
@@ -202,11 +200,21 @@ class RealClientIsolationTest(unittest.TestCase):
             "TestPlayer",
             display="127.0.0.1:10",
             temp_directory=Path("/persistent/tmp"),
+            read_only_filesystem_paths=(
+                Path("/persistent/jdk17"),
+                Path("/persistent/prism/assets"),
+                Path("/persistent/prism/libraries"),
+            ),
         )
 
         self.assertIn("--launch", command)
         self.assertIn("rs-fabric-m1-client", command)
         self.assertNotIn("--show-window", command)
+        self.assertIn("--filesystem=/persistent/jdk17:ro", command)
+        self.assertIn("--filesystem=/persistent/prism/assets:ro", command)
+        self.assertIn("--filesystem=/persistent/prism/libraries:ro", command)
+        self.assertNotIn("--filesystem=/persistent/prism", command)
+        self.assertIn("--filesystem=/persistent/prism-data-isolated", command)
         self.assertIn("--nosocket=x11", command)
         self.assertIn("--nosocket=fallback-x11", command)
         self.assertIn("--command=env", command)
@@ -218,31 +226,72 @@ class RealClientIsolationTest(unittest.TestCase):
             "/persistent/prism-data-isolated", command[command.index("--dir") + 1]
         )
 
-    def test_prism_data_root_uses_shared_data_symlinks_without_sharing_launcher_ipc(self):
+    def test_prism_data_root_copies_user_data_and_shares_only_read_only_game_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "user-prism"
             source.mkdir()
-            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            accounts = source / "accounts.json"
+            accounts.write_text("{\"token\":\"private\"}\n", encoding="utf-8")
             (source / "instances").mkdir()
-            (source / "instances" / "marked-instance").mkdir()
+            instance = source / "instances" / "marked-instance"
+            (instance / "minecraft" / "logs").mkdir(parents=True)
+            (instance / "minecraft" / "saves" / "private-world").mkdir(parents=True)
+            (instance / "instance.cfg").write_text("instance settings", encoding="utf-8")
+            (instance / "minecraft" / "logs" / "latest.log").write_text(
+                "old user log", encoding="utf-8"
+            )
+            (instance / "minecraft" / "saves" / "private-world" / "level.dat").write_text(
+                "world data", encoding="utf-8"
+            )
             (source / "assets").mkdir()
             (source / "libraries").mkdir()
+            (source / "cache").mkdir()
+            (source / "cache" / "cache.db").write_text("private cache", encoding="utf-8")
             (source / "prismlauncher.cfg").write_text("user settings", encoding="utf-8")
             (source / "logs").mkdir()
+            (source / "logs" / "PrismLauncher-old.log").write_text(
+                "old user launcher log", encoding="utf-8"
+            )
             isolated = client.prepare_prism_ipc_isolated_data_root(
-                source, root / "private-prism-data"
+                source, root / "private-prism-data", private_instances=("marked-instance",)
             )
 
-            self.assertEqual(source / "accounts.json", (isolated / "accounts.json").resolve())
-            self.assertEqual(source / "instances", (isolated / "instances").resolve())
+            self.assertTrue((isolated / "accounts.json").is_file())
+            self.assertFalse((isolated / "accounts.json").is_symlink())
+            self.assertEqual(accounts.read_bytes(), (isolated / "accounts.json").read_bytes())
+            (isolated / "accounts.json").write_text("changed", encoding="utf-8")
+            self.assertIn(b"private", accounts.read_bytes())
+            self.assertFalse((isolated / "instances").is_symlink())
+            self.assertFalse((isolated / "instances" / "marked-instance").is_symlink())
+            self.assertTrue((isolated / "instances" / "marked-instance" / "instance.cfg").is_file())
+            self.assertFalse(
+                (isolated / "instances" / "marked-instance" / "minecraft" / "logs").exists()
+            )
+            self.assertFalse(
+                (isolated / "instances" / "marked-instance" / "minecraft" / "saves").exists()
+            )
             self.assertEqual(source / "assets", (isolated / "assets").resolve())
             self.assertEqual(source / "libraries", (isolated / "libraries").resolve())
+            self.assertTrue((isolated / "assets").is_symlink())
+            self.assertTrue((isolated / "libraries").is_symlink())
+            self.assertFalse((isolated / "cache").is_symlink())
+            self.assertEqual("private cache", (isolated / "cache" / "cache.db").read_text())
+            private_launcher_log = isolated / "logs" / "PrismLauncher-old.log"
+            self.assertEqual("old user launcher log", private_launcher_log.read_text())
+            private_launcher_log.write_text("changed private log", encoding="utf-8")
+            self.assertEqual(
+                "old user launcher log",
+                (source / "logs" / "PrismLauncher-old.log").read_text(encoding="utf-8"),
+            )
+            self.assertEqual(
+                (source / "assets", source / "libraries"),
+                client.prism_shared_read_only_data_paths(source),
+            )
             self.assertEqual(
                 "user settings", (isolated / "prismlauncher.cfg").read_text(encoding="utf-8")
             )
             self.assertFalse((isolated / "prismlauncher.cfg").is_symlink())
-            self.assertFalse((isolated / "logs").exists())
             with self.assertRaisesRegex(FileExistsError, "refusing to reuse"):
                 client.prepare_prism_ipc_isolated_data_root(source, isolated)
 

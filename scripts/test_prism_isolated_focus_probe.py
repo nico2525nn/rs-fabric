@@ -63,7 +63,8 @@ class PrismIsolatedFocusProbeTest(unittest.TestCase):
             "org.prismlauncher.PrismLauncher",
             (
                 Path("/persistent/jdk17"),
-                Path("/persistent/prism"),
+            ),
+            (
                 Path("/persistent/prism-data-isolated"),
                 Path("/persistent/tmp"),
             ),
@@ -82,6 +83,9 @@ class PrismIsolatedFocusProbeTest(unittest.TestCase):
         self.assertIn("DISPLAY=127.0.0.1:599", command)
         self.assertIn("SDL_AUDIODRIVER=dummy", command)
         self.assertIn("ALSOFT_DRIVERS=null", command)
+        self.assertIn("--filesystem=/persistent/jdk17:ro", command)
+        self.assertIn("--filesystem=/persistent/prism-data-isolated", command)
+        self.assertNotIn("--filesystem=/persistent/prism", command)
         self.assertNotIn("--launch", command)
         self.assertNotIn("--show-window", command)
         self.assertEqual(
