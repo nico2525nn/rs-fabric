@@ -43,6 +43,10 @@ class PrivatePrismDataRootTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        (self.source / "prismlauncher.cfg").write_text(
+            "[General]\nLanguage=ja\nProxyPass=private-source-secret\n",
+            encoding="utf-8",
+        )
         (self.instance / "instance.cfg").write_text("[General]\nName=fixture\n", encoding="utf-8")
         (self.instance / ".rs-fabric-goal-m1-instance").write_text("marked\n", encoding="utf-8")
         self.minecraft_data = self.instance / "minecraft"
@@ -68,6 +72,15 @@ class PrivatePrismDataRootTest(unittest.TestCase):
             cache = self.source / name
             cache.mkdir()
             (cache / "cache-fixture").write_text(name, encoding="utf-8")
+        asset_indexes = self.source / "assets" / "indexes"
+        asset_indexes.mkdir()
+        (asset_indexes / "5.json").write_text("source-index", encoding="utf-8")
+        asset_object = self.source / "assets" / "objects" / "ab"
+        asset_object.mkdir(parents=True)
+        (asset_object / "asset-hash").write_text("source-asset", encoding="utf-8")
+        library = self.source / "libraries" / "org" / "example"
+        library.mkdir(parents=True)
+        (library / "fixture.jar").write_text("source-library", encoding="utf-8")
         (self.source / "metacache").write_text("metacache", encoding="utf-8")
         self.destination = self.root / "persistent-cache" / "prism-data"
 
@@ -88,6 +101,11 @@ class PrivatePrismDataRootTest(unittest.TestCase):
         self.assertEqual(len(staged_accounts["accounts"]), 1)
         self.assertEqual(staged_accounts["accounts"][0]["profile"]["name"], "LicensedPlayer")
         self.assertNotIn("inactive-token-must-not-be-copied", staged_accounts_path.read_text(encoding="utf-8"))
+        settings_path = staged / "prismlauncher.cfg"
+        self.assertEqual(settings_path.stat().st_mode & 0o777, 0o600)
+        settings = settings_path.read_text(encoding="utf-8")
+        self.assertEqual(settings, private_prism.PRIVATE_LAUNCHER_SETTINGS)
+        self.assertNotIn("private-source-secret", settings)
         staged_instance = staged / "instances" / self.instance_id
         self.assertTrue((staged_instance / ".rs-fabric-goal-m1-instance").is_file())
         self.assertFalse(staged_instance.is_symlink())
@@ -117,8 +135,37 @@ class PrivatePrismDataRootTest(unittest.TestCase):
                 self.assertFalse((staged_instance / "minecraft" / name).exists())
         for name in ("assets", "libraries"):
             with self.subTest(name=name):
-                self.assertTrue((staged / name).is_symlink())
-                self.assertEqual((staged / name).resolve(), (self.source / name).resolve())
+                self.assertTrue((staged / name).is_dir())
+                self.assertFalse((staged / name).is_symlink())
+                self.assertTrue((staged / name / "cache-fixture").is_symlink())
+                self.assertEqual(
+                    (staged / name / "cache-fixture").resolve(),
+                    (self.source / name / "cache-fixture").resolve(),
+                )
+        staged_index = staged / "assets" / "indexes" / "5.json"
+        self.assertFalse(staged_index.is_symlink())
+        staged_index.write_text("private-index-update", encoding="utf-8")
+        self.assertEqual((self.source / "assets" / "indexes" / "5.json").read_text(), "source-index")
+        staged_asset = staged / "assets" / "objects" / "ab" / "asset-hash"
+        self.assertTrue(staged_asset.is_symlink())
+        staged_asset.unlink()
+        staged_asset.write_text("private-asset-update", encoding="utf-8")
+        self.assertEqual(
+            (self.source / "assets" / "objects" / "ab" / "asset-hash").read_text(),
+            "source-asset",
+        )
+        (staged / "assets" / "objects" / "ab" / "new-asset").write_text(
+            "private-new-asset", encoding="utf-8"
+        )
+        self.assertFalse((self.source / "assets" / "objects" / "ab" / "new-asset").exists())
+        staged_library = staged / "libraries" / "org" / "example" / "fixture.jar"
+        self.assertTrue(staged_library.is_symlink())
+        staged_library.unlink()
+        staged_library.write_text("private-library-update", encoding="utf-8")
+        self.assertEqual(
+            (self.source / "libraries" / "org" / "example" / "fixture.jar").read_text(),
+            "source-library",
+        )
         for name in ("meta", "cache"):
             with self.subTest(name=name):
                 self.assertFalse((staged / name).is_symlink())

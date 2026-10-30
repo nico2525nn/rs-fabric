@@ -24,6 +24,17 @@ USER_GAME_DATA = frozenset(
         "usernamecache.json",
     }
 )
+PRIVATE_LAUNCHER_SETTINGS = (
+    "[General]\n"
+    "ApplicationTheme=system\n"
+    "AutomaticJavaDownload=false\n"
+    "AutomaticJavaSwitch=false\n"
+    "IconTheme=pe_colored\n"
+    "IgnoreJavaWizard=true\n"
+    "Language=en_US\n"
+    "PastebinURL=\n"
+    "UserAskedAboutAutomaticJavaDownload=true\n"
+)
 
 
 def _is_within(path, parent):
@@ -48,14 +59,54 @@ def _ignore_user_game_data(instance_source, directory, names):
     return [name for name in names if name in USER_GAME_DATA]
 
 
+def _write_private_launcher_settings(target_root):
+    settings_path = target_root / "prismlauncher.cfg"
+    descriptor = os.open(settings_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+        output.write(PRIVATE_LAUNCHER_SETTINGS)
+    os.chmod(settings_path, 0o600)
+
+
+def _stage_shared_cache_view(source, target, *, writable_subdirectory=None):
+    """Link immutable cache files into private directories and copy mutable metadata."""
+    source = Path(source)
+    target = Path(target)
+    target.mkdir(mode=0o700)
+    for directory, subdirectories, filenames in os.walk(source, followlinks=False):
+        current = Path(directory)
+        relative = current.relative_to(source)
+        destination_directory = target / relative
+        destination_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        subdirectories.sort()
+        filenames.sort()
+        for name in subdirectories:
+            source_directory = current / name
+            if source_directory.is_symlink():
+                raise RuntimeError(f"shared Prism cache contains a symlink: {source_directory}")
+            (destination_directory / name).mkdir(mode=0o700, exist_ok=True)
+        for name in filenames:
+            source_file = current / name
+            if source_file.is_symlink() or not source_file.is_file():
+                raise RuntimeError(f"shared Prism cache contains an unsafe file: {source_file}")
+            destination_file = destination_directory / name
+            if writable_subdirectory is not None and writable_subdirectory in relative.parts:
+                shutil.copy2(source_file, destination_file)
+                os.chmod(destination_file, source_file.stat().st_mode & 0o777 | 0o200)
+            else:
+                destination_file.symlink_to(source_file)
+    if writable_subdirectory is not None:
+        (target / writable_subdirectory).mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
 def stage_private_prism_root(source_root, instance_id, target_root, expected_profile_name):
     """Copy only the active account and marked test instance into a new data root.
 
     Prism forwards CLI launch requests to an existing process when both use the
     same data path. A distinct root gives the private-display test its own
-    Prism process. Large launcher assets and libraries remain shared read-only.
-    Small, mutable metadata caches are copied so Prism can refresh them without
-    touching the user's data root. Existing worlds, backups, screenshots, logs,
+    Prism process. Launcher cache files are linked into private writable directory
+    trees while their source paths remain read-only in Flatpak. Asset indexes are
+    copied so Prism can update them without touching the user's data root. Existing
+    worlds, backups, screenshots, logs,
     server lists, resource packs, shader packs, and window options are not copied.
     """
     source_root = Path(source_root).resolve(strict=True)
@@ -129,6 +180,7 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
             json.dump(isolated_accounts, output, separators=(",", ":"))
             output.write("\n")
         os.chmod(accounts_output, 0o600)
+        _write_private_launcher_settings(target_root)
 
         instances_directory = target_root / "instances"
         instances_directory.mkdir(mode=0o700)
@@ -144,7 +196,11 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
         if _copied_instance_has_symlink(instance_target):
             raise RuntimeError("copied Prism test instance unexpectedly contains symlinks")
         for name, cache in shared_caches.items():
-            (target_root / name).symlink_to(cache, target_is_directory=True)
+            _stage_shared_cache_view(
+                cache,
+                target_root / name,
+                writable_subdirectory="indexes" if name == "assets" else None,
+            )
         for name, cache in writable_caches.items():
             if cache is None:
                 if name == "metacache":
@@ -164,7 +220,7 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
 
 
 def prism_filesystem_options(source_root, private_root):
-    """Expose shared read-only caches and the isolated launch root to Flatpak."""
+    """Expose read-only cache backing paths and the private writable cache view."""
     source_root = Path(source_root).resolve(strict=True)
     return (
         f"--filesystem={source_root / 'assets'}:ro",

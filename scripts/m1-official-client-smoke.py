@@ -626,9 +626,12 @@ def main():
             "prismLaunchIsolation": {
                 "separatePerRunDataRoot": True,
                 "onlyActiveAccountCopied": True,
-                "sharedAssetsAndLibrariesReadOnly": True,
+                "sharedCacheBackingReadOnly": True,
+                "cacheFilesLinkedIntoPrivateWritableTree": True,
+                "assetIndexesCopiedWritable": True,
                 "metadataAndSmallCachesCopied": True,
                 "preexistingMinecraftUserDataCopied": False,
+                "firstRunWizardSuppressedInPrivateConfig": True,
                 "temporaryRootRemovedAfterRun": True,
             },
             "fabricLoader": "0.19.5",
