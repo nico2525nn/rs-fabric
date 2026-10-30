@@ -22,6 +22,15 @@ Persistent artifacts: integration log `/home/nico/dev/rs-fabric-cache/m3-bounded
 
 This proves one opt-in Fabric block-break callback's durable world-block receipt/reload and four bounded failure cuts. It explicitly reports `inventory_callback_receipt=none`; it does not prove an inventory callback's durable receipt, official-client authentication, Java ceasing to be the physical writer, arbitrary Fabric/Mixin/Create compatibility, c946's 52-second I/O delay, a bounded slow-I/O shutdown, power-loss behavior, complete M3 Exit, or M4–M12. No Prism or graphical Minecraft process was launched for this run. Focus-safe Prism startup remains unresolved and is not accepted.
 
+
+## M3 PR #258 corrected-evidence exact-head independent review — 2026-10-31
+
+The independent strict reviewer audited exact PR head `edd5d09e56e636960907d1e0a564442fb79ebac7` / tree `4192ce30669b30e1fa2281d3e22edb63335c6370` and scored **8/10 with no actionable findings**. The review confirmed that `M3_AUTHORITY.md` links the passing exact-source persisted-region readback/restart run while keeping c946's 52-second delay and bounded slow-I/O shutdown unresolved. The earlier force/worker checkpoint now scopes its “readback not yet run” statement historically and links the later evidence.
+
+The reviewer opened the committed JUnit archive and matched all **58 XML reports** against the per-report manifest: **439 tests, zero failures, zero errors, zero skips**. Archive SHA-256 `8d3b9707ea7507c191a788e6ddf9b6c03e50710d97f1de2c9990803ce3ff04e2`; manifest SHA-256 `e90974d0f4713ad476db5b176dafa397479dffbb5d58f966a9d89a55ca21a2c8`. The current body named the exact head/tree/base; API confirmed the repository private, PR OPEN / Draft / unmerged. The exact head had no Actions runs/checks; branch history contains only the older failed run on `e53133f`.
+
+The only source/test changes remain at product/test commit `d990e9fa113512fee7b4efddfc6cfb718de585b6`; the PR head is documentation/evidence-only after that source. `git diff --check` is clean and the worktree is clean. The reviewer verified `PLAN.md`, `MASTER_PLAN.md`, and `PLAN2.md` hashes. No tests, GUI/Prism, Actions, or merge were performed during the review. A following commit records this review and synchronizes the PR body; it does not change product/test source or verification evidence. Keep PR #258 Draft and unmerged while the open M3 and M4–M12 criteria remain.
+
 <a id="m3-pr258-region-readback-failure-recovery-2026-10-31"></a>
 ## M3 PR #258 persisted-region readback failure and restart recovery — 2026-10-31
 
