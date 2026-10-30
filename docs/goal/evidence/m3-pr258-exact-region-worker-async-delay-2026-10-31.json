@@ -21,7 +21,7 @@
     "verificationHarnessCommit": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
     "verificationHarnessTree": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
   },
-  "capturedAt": "2026-10-31T08:16:38+09:00",
+  "capturedAt": "2026-10-31T08:22:10+09:00",
   "verification": {
     "environment": {
       "minecraft": "1.20.1",
@@ -91,7 +91,7 @@
       "ioWorkerStackLines": "2184-2201",
       "provesLiveTickResponsiveness": false,
       "provesBoundedSlowIoShutdown": false,
-      "interpretationCorrection": "An earlier report incorrectly said the Server thread was RUNNABLE in codec serialization. The captured Server thread was TIMED_WAITING during shutdown; the I/O worker was RUNNABLE writing the region."
+      "interpretationCorrection": "For the newer world 4e80cde8-0b5e-40b7-9498-287817975893 run only, the Server thread was TIMED_WAITING during shutdown. The older world 5e5b5fcb-8a2b-4f55-88ce-985639082ae8 run had an in-window RUNNABLE codec stack, also during shutdown."
     },
     "localGates": {
       "phase4Python": {
@@ -153,6 +153,38 @@
         "SIGQUIT signal failure"
       ],
       "result": "all assertions passed in Phase 4 Python suite"
+    },
+    "historicalDelayRunBeforeStrictVerifier": {
+      "testedProductCommit": "55ea0be39157f6c355bb9b39e4d2401e76d59378",
+      "testedProductTree": "8c7964a290a6a6f5888cc0dbf5e1ae3b3d1d7545",
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-delay-restart",
+      "exitCode": 0,
+      "worldId": "5e5b5fcb-8a2b-4f55-88ce-985639082ae8",
+      "baselineRevision": 237,
+      "finalDurableRevision": 477,
+      "regionWriteApi": "pwrite64",
+      "injectedDelayMilliseconds": 52000,
+      "delayStartedLine": 1874,
+      "serverThreadHeaderLine": 2120,
+      "serverThreadStateLine": 2121,
+      "serverThreadState": "RUNNABLE in codec serialization",
+      "delayCompletedLine": 2438,
+      "threadDumpManuallyCorrelatedToInterval": true,
+      "clientDisconnectedBeforeDelay": true,
+      "shutdownRequestedBeforeDelay": true,
+      "serverShutdownStartedBeforeDelay": true,
+      "liveTickResponsivenessProven": false,
+      "priorVerifierRequiredDump": true,
+      "priorVerifierRequiredTemporalCorrelation": false,
+      "priorVerifierRejectedSignalFailure": false,
+      "signalFailureMarkerPresent": false,
+      "historicalVerifierFinding": "The verifier gap was insufficient temporal correlation and missing rejection of SIGQUIT failure; the raw run itself contains a valid in-window dump.",
+      "successMarker": "M3_REGION_WORKER_DELAY_DURABLE_RECEIPT_AND_RESTART_READBACK_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-delay-real-thread-dump.log",
+        "bytes": 213661,
+        "sha256": "bb84600020cde1a1f56572f07115a4973b15336467b0008a54d406606e3bd1a2"
+      }
     }
   },
   "cleanup": {
@@ -167,7 +199,8 @@
     "Java remains the physical Minecraft world writer; this does not establish production Rust-only or Hybrid readiness.",
     "Machine power-loss behavior, complete M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12 and public release remain open.",
     "The delayed pwrite run began after client disconnect and server shutdown request. It verifies durable receipt and same-world reload, but does not establish live-tick responsiveness during slow I/O or bounded slow-I/O shutdown.",
-    "No Prism or Minecraft GUI was launched. The user reports severe focus theft; focus-safe Prism startup remains unverified and GUI launch stays disabled."
+    "No Prism or Minecraft GUI was launched. The user reports severe focus theft; focus-safe Prism startup remains unverified and GUI launch stays disabled.",
+    "Both delayed-write runs began after client disconnect and shutdown request. Their thread dumps differ by run; neither establishes active-tick responsiveness or bounded slow-I/O shutdown."
   ],
   "review": {
     "reviews": [
@@ -183,9 +216,16 @@
         "scoreOutOf10": 7,
         "finding": "P2: documented Server-thread state contradicted the exact delay-run stack",
         "correctedBy": "this documentation and evidence update"
+      },
+      {
+        "head": "3c6dfa810d31288a3d27137734bf8852800fc8ff",
+        "tree": "ba7abd5748192fc926b4de771c20b31e350dc210",
+        "scoreOutOf10": 8,
+        "finding": "P3: the correction incorrectly said the older raw log lacked a valid in-window Server-thread dump",
+        "correction": "This update distinguishes the two shutdown runs and records the historical verifier gap separately."
       }
     ],
-    "latestActionableFinding": "Corrected exact log interpretation; no current review closure yet",
+    "latestActionableFinding": "Historical-run wording corrected; fresh exact-head review pending",
     "finalExactHeadStrictReview": "pending",
     "mergeAuthorizedByEvidence": false
   }
