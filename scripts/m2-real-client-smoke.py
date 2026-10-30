@@ -31,7 +31,7 @@ from prism_test_isolation import (
     prism_shared_read_only_data_paths,
     prism_launch_command,
     private_prism_runtime_path,
-    ignore_sigterm_during_cleanup,
+    ignore_terminal_interrupts_during_cleanup,
     remove_prism_ipc_isolated_data_root,
     sigterm_as_keyboard_interrupt,
     start_private_x11_tcp_proxy,
@@ -452,7 +452,7 @@ def _main(runtime_process=None):
         except Exception:
             pass
     finally:
-        ignore_sigterm_during_cleanup()
+        ignore_terminal_interrupts_during_cleanup()
         if display is not None:
             try:
                 client_helpers.close_minecraft_window(display, timeout=20)

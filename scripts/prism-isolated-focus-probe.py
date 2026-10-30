@@ -24,7 +24,7 @@ from prism_test_isolation import (  # noqa: E402
     private_dbus_session_command,
     private_flatpak_launcher_environment,
     private_prism_runtime_path,
-    ignore_sigterm_during_cleanup,
+    ignore_terminal_interrupts_during_cleanup,
     prepare_prism_ipc_isolated_data_root,
     prism_shared_read_only_data_paths,
     process_group_members,
@@ -230,7 +230,7 @@ def _main(argv=None):
                 time.sleep(args.observe_seconds)
             host_display_after, host_window_after = host_xwayland_focus()
     finally:
-        ignore_sigterm_during_cleanup()
+        ignore_terminal_interrupts_during_cleanup()
         safe_remove = True
         if launcher is not None:
             try:

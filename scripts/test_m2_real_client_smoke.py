@@ -428,7 +428,7 @@ class RealClientIsolationTest(unittest.TestCase):
                     process.kill()
                     process.wait(timeout=5)
 
-    def test_sigterm_during_cleanup_does_not_skip_later_cleanup_steps(self):
+    def assert_terminal_signal_during_cleanup_does_not_skip_later_steps(self, signum):
         with tempfile.TemporaryDirectory() as directory:
             cleanup_started = Path(directory) / "cleanup-started"
             cleanup_completed = Path(directory) / "cleanup-completed"
@@ -436,13 +436,13 @@ class RealClientIsolationTest(unittest.TestCase):
             code = (
                 "import pathlib,sys,time;"
                 f"sys.path.insert(0, {str(helper_path)!r});"
-                "from prism_test_isolation import ignore_sigterm_during_cleanup,sigterm_as_keyboard_interrupt\n"
+                "from prism_test_isolation import ignore_terminal_interrupts_during_cleanup,sigterm_as_keyboard_interrupt\n"
                 "try:\n"
                 "  with sigterm_as_keyboard_interrupt():\n"
                 "    try:\n"
                 "      raise RuntimeError('start cleanup')\n"
                 "    finally:\n"
-                "      ignore_sigterm_during_cleanup()\n"
+                "      ignore_terminal_interrupts_during_cleanup()\n"
                 f"      pathlib.Path({str(cleanup_started)!r}).write_text('started')\n"
                 "      time.sleep(0.5)\n"
                 f"      pathlib.Path({str(cleanup_completed)!r}).write_text('completed')\n"
@@ -458,14 +458,24 @@ class RealClientIsolationTest(unittest.TestCase):
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.01)
-                self.assertTrue(cleanup_started.is_file(), "SIGTERM test child did not enter cleanup")
-                process.send_signal(signal.SIGTERM)
+                signal_name = signal.Signals(signum).name
+                self.assertTrue(
+                    cleanup_started.is_file(),
+                    f"{signal_name} test child did not enter cleanup",
+                )
+                process.send_signal(signum)
                 self.assertEqual(0, process.wait(timeout=5))
                 self.assertEqual("completed", cleanup_completed.read_text(encoding="utf-8"))
             finally:
                 if process.poll() is None:
                     process.kill()
                     process.wait(timeout=5)
+
+    def test_sigterm_during_cleanup_does_not_skip_later_cleanup_steps(self):
+        self.assert_terminal_signal_during_cleanup_does_not_skip_later_steps(signal.SIGTERM)
+
+    def test_sigint_during_cleanup_does_not_skip_later_cleanup_steps(self):
+        self.assert_terminal_signal_during_cleanup_does_not_skip_later_steps(signal.SIGINT)
 
     def test_prism_data_root_cleanup_requires_its_generated_marker(self):
         with tempfile.TemporaryDirectory() as directory:

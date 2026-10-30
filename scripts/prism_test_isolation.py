@@ -408,22 +408,26 @@ def private_prism_runtime_path(name, *, runtime_directory=None, mountinfo=None):
 
 @contextmanager
 def sigterm_as_keyboard_interrupt():
-    """Turn SIGTERM into normal Python unwinding so caller finally blocks can clean up."""
-    previous_handler = signal.getsignal(signal.SIGTERM)
+    """Turn terminal interrupts into normal Python unwinding before cleanup starts."""
+    signals = (signal.SIGINT, signal.SIGTERM)
+    previous_handlers = {signum: signal.getsignal(signum) for signum in signals}
 
     def raise_keyboard_interrupt(signum, _frame):
         signal.signal(signum, signal.SIG_IGN)
         raise KeyboardInterrupt(f"received {signal.Signals(signum).name}")
 
-    signal.signal(signal.SIGTERM, raise_keyboard_interrupt)
+    for signum in signals:
+        signal.signal(signum, raise_keyboard_interrupt)
     try:
         yield
     finally:
-        signal.signal(signal.SIGTERM, previous_handler)
+        for signum, handler in previous_handlers.items():
+            signal.signal(signum, handler)
 
 
-def ignore_sigterm_during_cleanup():
-    """Prevent a later SIGTERM from interrupting sequential resource cleanup."""
+def ignore_terminal_interrupts_during_cleanup():
+    """Prevent SIGINT or SIGTERM from interrupting sequential resource cleanup."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 
