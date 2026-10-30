@@ -1,5 +1,9 @@
 import importlib.util
+import select
 import signal
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -61,6 +65,54 @@ class Phase2CleanupTests(unittest.TestCase):
             ]
         )
         self.assertEqual(kill.call_count, 3)
+
+    def test_reaps_real_orphan_server_after_gradle_has_exited(self):
+        child_code = (
+            "import signal,time; "
+            "signal.signal(signal.SIGINT, signal.SIG_IGN); "
+            "print('READY', flush=True); time.sleep(60)"
+        )
+        with tempfile.TemporaryDirectory() as run_directory:
+            server = subprocess.Popen(
+                [
+                    "java",
+                    "-u",
+                    "-c",
+                    child_code,
+                    "net.fabricmc.devlaunchinjector.Main",
+                    "--nogui",
+                ],
+                executable=sys.executable,
+                cwd=run_directory,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                start_new_session=True,
+            )
+            try:
+                ready, _, _ = select.select([server.stdout], [], [], 5)
+                self.assertTrue(ready, "orphan-server fixture did not become ready")
+                self.assertEqual(server.stdout.readline().strip(), "READY")
+                self.assertEqual(
+                    phase2.generated_run_server_pids(Path(run_directory)),
+                    (server.pid,),
+                )
+
+                phase2.stop_phase2_processes(
+                    self.finished_gradle_process(),
+                    Path(run_directory),
+                    server_stop_timeout_seconds=0.05,
+                )
+
+                self.assertIsNotNone(server.poll())
+                self.assertEqual(
+                    phase2.generated_run_server_pids(Path(run_directory)), ()
+                )
+            finally:
+                if server.poll() is None:
+                    server.kill()
+                server.wait(timeout=5)
+                server.stdout.close()
 
 
 if __name__ == "__main__":
