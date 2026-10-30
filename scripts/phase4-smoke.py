@@ -4354,7 +4354,7 @@ def m3_player_action_durable_commit_evidence(
         raise AssertionError("M3 durable player-action receipt lacks exact-participant file and chunk readback")
     receipt_scope = re.fullmatch(
         rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
-        r"flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+        r"flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
         r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         r"persisted_state_readback=true",
         receipt_scopes[0],

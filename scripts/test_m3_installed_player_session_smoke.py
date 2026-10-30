@@ -168,7 +168,7 @@ def durable_action_evidence():
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
@@ -894,7 +894,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
@@ -2869,13 +2869,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
     def test_online_authenticated_durable_action_rejects_global_flush_scope(self):
         runtime_output, _, client_report, auth_evidence = durable_action_evidence()
-        wrong_scope = runtime_output.replace(
-            "whole_world_flush_required=false", "whole_world_flush_required=true", 1
-        )
-        with self.assertRaisesRegex(RuntimeError, "malformed WAL, receipt"):
-            smoke.verify_online_authenticated_player_action(
-                wrong_scope, client_report, auth_evidence, durable=True
-            )
+        for wrong_scope in (
+            runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+            runtime_output.replace("global_flush=false", "global_flush=true", 1),
+        ):
+            with self.subTest(scope=wrong_scope.splitlines()[0]):
+                with self.assertRaisesRegex(RuntimeError, "malformed WAL, receipt"):
+                    smoke.verify_online_authenticated_player_action(
+                        wrong_scope, client_report, auth_evidence, durable=True
+                    )
 
     def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
         client_report = {

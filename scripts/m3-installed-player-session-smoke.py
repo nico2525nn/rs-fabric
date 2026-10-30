@@ -768,7 +768,7 @@ def verify_online_authenticated_player_action(
         )
         receipt_scope = re.fullmatch(
             r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-            r"whole_world_flush_required=false exact_chunk_worker_joined=true "
+            r"whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
             r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             r"persisted_state_readback=true",
             receipt_scopes[0].strip(),
@@ -2489,7 +2489,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
     receipt_scope_match = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-        + r"whole_world_flush_required=false exact_chunk_worker_joined=true "
+        + r"whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
         + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         receipt_scopes[0] if len(receipt_scopes) == 1 else "",

@@ -33,7 +33,10 @@ def main() -> None:
         "shouldAcknowledgeDurableReceiptAfterVanillaSave(" in ack_handler and "|| !flush" not in ack_handler,
         "receipt acknowledgment does not depend on Minecraft's global flush flag",
     )
-    require("acknowledgeAfterSuccessfulExactSave(server)" in ack_handler, "receipt uses exact-save acknowledgment")
+    require(
+        "acknowledgeAfterSuccessfulExactSave(server, flush)" in ack_handler,
+        "receipt records the save invocation's actual global-flush scope",
+    )
 
     persistence = (
         ROOT / "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java"
@@ -58,6 +61,7 @@ def main() -> None:
             "hasExactCommittedReceipt(persisted, expected)",
             '"recordM3WorldDurableReceipt"',
             "flush_scope=exact_participants whole_world_flush_required=false",
+            "global_flush=%s exact_chunk_worker_joined=true",
             '"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s',
         ),
         "exact-participant durable receipt boundary",
@@ -66,11 +70,18 @@ def main() -> None:
     durable_marker_end = receipt.index('%n",', durable_marker_start)
     durable_marker = receipt[durable_marker_start:durable_marker_end]
     require(
-        "global_flush=false" in durable_marker
+        "global_flush=%s" in durable_marker
+        and "global_flush=false" not in durable_marker
         and "participant_wal_cleared=true" in durable_marker
         and "participant_pending_wal=true" not in durable_marker
         and "flush=true" not in durable_marker,
         "durable receipt log describes the actual exact-participant boundary and cleared WAL",
+    )
+    require(
+        "public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)"
+        in receipt
+        and receipt.count("globalFlush") == 3,
+        "both durable receipt markers report the save's actual global-flush flag",
     )
 
     chunk_save = (
