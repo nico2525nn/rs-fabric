@@ -5701,20 +5701,14 @@ def main():
                 and any(line.startswith(INVENTORY_SYNC_RECEIVED) for line in reload_client_output.splitlines())
             )
             if inventory_callback_profile:
-                reload_mod_loaded = [
-                    line for line in reload_output.splitlines()
-                    if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)
-                ]
-                reload_mod = re.fullmatch(
-                    r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
-                    r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
-                    r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+)",
-                    reload_mod_loaded[0] if len(reload_mod_loaded) == 1 else "",
+                reload_mod_ids = inventory_probe_ids(
+                    reload_output,
+                    expected_off_thread_fault=False,
                 )
                 if (
-                    reload_mod is None
-                    or (int(reload_mod.group(2)), int(reload_mod.group(1))) != inventory_packet_ids
-                ):
+                    reload_mod_ids["packetId"],
+                    reload_mod_ids["itemId"],
+                ) != inventory_packet_ids:
                     raise RuntimeError(
                         "saved-world reload did not load the same enabled inventory callback Mod and Protocol 763 IDs"
                     )

@@ -34,7 +34,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // world commit and Java-owned revision-only same-world startup recovery, to the reviewed runtime
 // implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff";
+    "63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -838,7 +838,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff"
+            "63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde"
         );
     }
 
