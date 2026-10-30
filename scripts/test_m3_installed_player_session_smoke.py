@@ -878,6 +878,8 @@ def offline_durable_inventory_callback_after_receipt_crash_evidence():
     runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
     removed_markers = (
         smoke.SESSION_COMPLETE,
+        smoke.PROFILE_COMPLETE,
+        "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
         smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
@@ -935,7 +937,7 @@ def offline_durable_inventory_callback_after_receipt_crash_evidence():
     crash_client_line = (
         f"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
         "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_sent=True stop_sent=True "
-        "start_ack=True stop_ack=True packets=3"
+        "start_ack=True stop_ack=False packets=3"
     )
     client_output = "\n".join(
         crash_client_line if line == action_line
@@ -952,6 +954,9 @@ def offline_durable_inventory_callback_after_receipt_crash_evidence():
                 "finalStateId": None,
                 "expectedFinalStateId": 0,
                 "postStopBlockUpdates": [],
+                "acknowledgedSequences": [2],
+                "startSequence": 2,
+                "stopSequence": 3,
                 "stopSent": True,
                 "unpairedAbortSent": True,
                 "expectedInitialStateId": 519,
@@ -2506,6 +2511,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(88, action["durableCommit"]["crashExitCode"])
         self.assertTrue(action["durableCommit"]["receiptAcceptedBeforeCrash"])
         self.assertFalse(action["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
+        self.assertTrue(action["clientDisconnect"]["startAcknowledged"])
+        self.assertFalse(action["clientDisconnect"]["stopAcknowledged"])
+        self.assertEqual(
+            [action["clientDisconnect"]["startSequence"]],
+            action["clientDisconnect"]["acknowledgedSequences"],
+        )
         self.assertFalse(action["clientDisconnect"]["inventoryPackets"])
         self.assertEqual(0, action["clientDisconnect"]["postStopBlockUpdates"])
 
@@ -2537,6 +2548,52 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(RuntimeError, "observed an inventory packet"):
             smoke.verify_offline_durable_inventory_crash_client_report(bad_report, action)
+
+        escaped_stop_ack = {
+            **client_report,
+            "login": {
+                **client_report["login"],
+                "playerAction": {
+                    **client_report["login"]["playerAction"],
+                    "acknowledgedSequences": [2, 3],
+                },
+            },
+        }
+        with self.assertRaisesRegex(RuntimeError, "acknowledged the STOP response"):
+            smoke.verify_offline_durable_inventory_crash_client_report(escaped_stop_ack, action)
+
+        mismatched_stop_sequence = {
+            **client_report,
+            "login": {
+                **client_report["login"],
+                "playerAction": {
+                    **client_report["login"]["playerAction"],
+                    "stopSequence": 4,
+                },
+            },
+        }
+        with self.assertRaisesRegex(RuntimeError, "sequences differ from the action receipt"):
+            smoke.verify_offline_durable_inventory_crash_client_report(
+                mismatched_stop_sequence,
+                action,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "STOP acknowledgement escaped the packet gate"):
+            smoke.verify_player_action_identity_after_durable_receipt_crash(
+                runtime_output,
+                client_output.replace("stop_ack=False", "stop_ack=True", 1),
+            )
+
+        for completion_marker in (
+            smoke.PROFILE_COMPLETE,
+            "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
+        ):
+            with self.subTest(completion_marker=completion_marker):
+                with self.assertRaisesRegex(RuntimeError, "before graceful completion marker"):
+                    smoke.verify_player_action_identity_after_durable_receipt_crash(
+                        runtime_output + f"\n{completion_marker} injected=true\n",
+                        client_output,
+                    )
 
         released = runtime_output + (
             f"\n{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "

@@ -3137,8 +3137,11 @@ def verify_player_action_identity_after_durable_receipt_crash(runtime_output, cl
             raise RuntimeError(f"post-receipt crash requires exactly one {label}; got {len(rows)}")
         return rows[0]
 
-    if any(line.startswith(SESSION_COMPLETE) for line in runtime_output.splitlines()):
-        raise RuntimeError("post-receipt process halt must occur before a graceful player-session completion")
+    for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
+        if any(line.startswith(marker) for line in runtime_output.splitlines()):
+            raise RuntimeError(
+                f"post-receipt hard halt must occur before graceful completion marker {marker}"
+            )
     snapshot = re.fullmatch(
         re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
         + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
@@ -3185,10 +3188,14 @@ def verify_player_action_identity_after_durable_receipt_crash(runtime_output, cl
         or tuple(map(int, committed.groups()[6:9])) != tuple(map(int, snapshot.groups()[6:9]))
         or tuple(map(int, client_action.groups()[0:3])) != tuple(map(int, snapshot.groups()[6:9]))
         or int(client_action.group(4)) != int(action_receipt.group(5))
+        or client_action.group(5) != "True"
+        or client_action.group(6) != "False"
         or "M3_PLAYER_BLOCK_BREAK_OK " in client_output
         or "INVENTORY_SYNC_RECEIVED " in client_output
     ):
-        raise RuntimeError("post-receipt crash action, snapshot, and abrupt client disconnect identities differ")
+        raise RuntimeError(
+            "post-receipt crash action identities differ or the STOP acknowledgement escaped the packet gate"
+        )
     return {
         "worldId": action_world_id,
         "worldName": action_level,
@@ -3233,6 +3240,30 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
     inventory_updates = login.get("inventoryUpdates") if isinstance(login, dict) else None
     if not isinstance(inventory_updates, list) or inventory_updates:
         raise RuntimeError("post-receipt crash client report observed an inventory packet")
+    receipt = re.fullmatch(
+        r"v1:(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)",
+        action_evidence.get("worldReceipt", ""),
+    )
+    start_sequence = action.get("startSequence")
+    stop_sequence = action.get("stopSequence")
+    acknowledged_sequences = action.get("acknowledgedSequences")
+    client_disconnect = action_evidence.get("clientDisconnect")
+    if (
+        receipt is None
+        or type(start_sequence) is not int
+        or type(stop_sequence) is not int
+        or type(acknowledged_sequences) is not list
+        or start_sequence != int(receipt.group(3))
+        or stop_sequence != int(receipt.group(4))
+        or start_sequence == stop_sequence
+        or acknowledged_sequences != [start_sequence]
+        or not isinstance(client_disconnect, dict)
+        or client_disconnect.get("startAcknowledged") is not True
+        or client_disconnect.get("stopAcknowledged") is not False
+    ):
+        raise RuntimeError(
+            "post-receipt crash client acknowledged the STOP response or sequences differ from the action receipt"
+        )
     initial_updates = action.get("initialBlockUpdates")
     if not isinstance(initial_updates, list) or not any(
         isinstance(update, dict)
@@ -3260,6 +3291,11 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         "abruptDisconnect": True,
         "position": action["position"],
         "initialGlassStateId": action["expectedInitialStateId"],
+        "startSequence": start_sequence,
+        "stopSequence": stop_sequence,
+        "acknowledgedSequences": acknowledged_sequences,
+        "startAcknowledged": True,
+        "stopAcknowledged": False,
         "postStopBlockUpdates": 0,
         "inventoryPackets": 0,
         "packetsObservedBeforeDisconnect": action["packetsObserved"],
