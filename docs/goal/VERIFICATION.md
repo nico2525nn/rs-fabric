@@ -2,6 +2,13 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr258-final-exact-head-review-two-delay-runs-2026-10-31"></a>
+## M3 PR #258 final exact-head review — distinct delayed-write runs — 2026-10-31
+
+Independent ultra-strict review of private PR #258 head `7690db37e2b62fa740267e72783367c74cf610fd` / tree `790c00779ddefcf861a73e16fc2eac6f21ba6e21` scored **9/10 with no actionable findings**. The reviewer checked both retained raw logs, the corrected ledger/evidence/PR body, exact GitHub head/tree/base, and unchanged `PLAN.md`. The older `5e5b5fcb` run has its in-window Server-thread RUNNABLE codec stack, but its old verifier did not enforce temporal correlation. The newer strict-verifier `4e80cde8` run has a TIMED_WAITING Server thread during shutdown and a RUNNABLE region I/O worker. Both runs began after disconnect and shutdown request; neither establishes live-tick responsiveness or bounded slow-I/O shutdown. Those limits remain open rather than being inferred from the dumps.
+
+The reviewer confirmed the PR is private, OPEN / Draft / unmerged and has no Actions run or check run at that exact head. It made no file changes and did not rerun tests. The corrected documentation/evidence is the current update in this ledger; this review record is a snapshot of the reviewed head. Do not merge based on this M3 slice: M3 Exit and M4–M12 remain incomplete. No Prism or Minecraft GUI was launched.
+
 <a id="m3-pr258-historical-delay-run-dump-correlation-2026-10-31"></a>
 ## M3 PR #258 historical delay-run dump correlation clarification — 2026-10-31
 

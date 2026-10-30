@@ -8,8 +8,8 @@
     "stateAtCapture": "OPEN_DRAFT_UNMERGED",
     "branch": "goal/m3-exact-world-durability",
     "baseBranch": "goal/m3-unknown-callback-handoff",
-    "headAtCapture": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
-    "treeAtCapture": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
+    "headAtCapture": "7690db37e2b62fa740267e72783367c74cf610fd",
+    "treeAtCapture": "790c00779ddefcf861a73e16fc2eac6f21ba6e21"
   },
   "source": {
     "commit": "55ea0be39157f6c355bb9b39e4d2401e76d59378",
@@ -21,7 +21,7 @@
     "verificationHarnessCommit": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
     "verificationHarnessTree": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
   },
-  "capturedAt": "2026-10-31T08:22:10+09:00",
+  "capturedAt": "2026-10-31T08:24:09+09:00",
   "verification": {
     "environment": {
       "minecraft": "1.20.1",
@@ -223,10 +223,19 @@
         "scoreOutOf10": 8,
         "finding": "P3: the correction incorrectly said the older raw log lacked a valid in-window Server-thread dump",
         "correction": "This update distinguishes the two shutdown runs and records the historical verifier gap separately."
+      },
+      {
+        "head": "7690db37e2b62fa740267e72783367c74cf610fd",
+        "tree": "790c00779ddefcf861a73e16fc2eac6f21ba6e21",
+        "scoreOutOf10": 9,
+        "actionableFindings": [],
+        "result": "two delayed-write runs and their shutdown-phase limits verified against raw logs; PR metadata and PLAN.md consistent"
       }
     ],
-    "latestActionableFinding": "Historical-run wording corrected; fresh exact-head review pending",
-    "finalExactHeadStrictReview": "pending",
-    "mergeAuthorizedByEvidence": false
+    "latestActionableFinding": "none on reviewed head 7690db37e2b62fa740267e72783367c74cf610fd",
+    "finalExactHeadStrictReview": "score 9/10 with no actionable findings on 7690db37; this docs-only update creates a new head whose review is pending",
+    "mergeAuthorizedByEvidence": false,
+    "reviewedHead": "7690db37e2b62fa740267e72783367c74cf610fd",
+    "reviewedTree": "790c00779ddefcf861a73e16fc2eac6f21ba6e21"
   }
 }
