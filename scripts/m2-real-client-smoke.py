@@ -9,7 +9,6 @@ import json
 import math
 import os
 from pathlib import Path
-import select
 import signal
 import shutil
 import subprocess
@@ -23,6 +22,13 @@ SCRIPT_DIRECTORY = ROOT / "scripts"
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from process_group_registry import spawn_registered_process_group
+from private_xvfb import (
+    isolated_flatpak_display_options,
+    parse_display_number,
+    private_display_environment,
+    start_private_xvfb,
+    stop_private_xvfb,
+)
 
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
@@ -54,95 +60,6 @@ def assert_persistent(path, label):
         raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved
-
-
-def parse_display_number(output):
-    if not output.endswith(b"\n") or output.count(b"\n") != 1:
-        raise ValueError(f"Xvfb returned an invalid -displayfd value: {output!r}")
-    value = output[:-1]
-    if not value.isdigit():
-        raise ValueError(f"Xvfb returned a nonnumeric -displayfd value: {output!r}")
-    display_number = int(value)
-    if not 0 <= display_number <= 65535:
-        raise ValueError(f"Xvfb returned an out-of-range display number: {display_number}")
-    return display_number
-
-
-def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
-    executable = shutil.which("Xvfb")
-    if executable is None:
-        raise RuntimeError("Xvfb is required for an isolated real-client display")
-    read_fd, write_fd = os.pipe()
-    process = None
-    try:
-        command = [
-            executable,
-            "-displayfd",
-            str(write_fd),
-            "-screen",
-            "0",
-            "1280x720x24",
-            "-nolisten",
-            "tcp",
-        ]
-        with log_path.open("wb") as output:
-            if manifest_path is None:
-                process = subprocess.Popen(
-                    command,
-                    pass_fds=(write_fd,),
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-            else:
-                process = spawn_registered_process_group(
-                    command,
-                    manifest_path,
-                    pass_fds=(write_fd,),
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                )
-        os.close(write_fd)
-        write_fd = -1
-        deadline = time.monotonic() + startup_timeout
-        received = bytearray()
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError(f"Xvfb exited during startup; inspect {log_path}")
-            ready, _, _ = select.select([read_fd], [], [], min(0.1, deadline - time.monotonic()))
-            if ready:
-                block = os.read(read_fd, 32 - len(received))
-                if not block:
-                    raise RuntimeError(f"Xvfb closed its display number pipe; inspect {log_path}")
-                received.extend(block)
-                if b"\n" in received:
-                    display_number = parse_display_number(bytes(received))
-                    return process, f":{display_number}"
-        raise TimeoutError(f"Xvfb did not allocate a private display within {startup_timeout}s")
-    except BaseException:
-        if process is not None:
-            stop_private_xvfb(process)
-        raise
-    finally:
-        os.close(read_fd)
-        if write_fd >= 0:
-            os.close(write_fd)
-
-
-def stop_private_xvfb(process, *, timeout=5):
-    if process.poll() is None:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-    try:
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait(timeout=timeout)
 
 
 def process_group_members(process_group_id):
@@ -198,14 +115,6 @@ def stop_launcher_process_group(process, *, timeout=10):
             f"Prism launcher process group {process_group_id} remains active: {remaining}"
         )
     process.wait(timeout=timeout)
-
-
-def private_display_environment(source, display, temp_directory):
-    environment = dict(source)
-    environment["DISPLAY"] = display
-    environment["TMPDIR"] = str(temp_directory)
-    environment.pop("XAUTHORITY", None)
-    return environment
 
 
 def log_checkpoint(path):
@@ -475,6 +384,7 @@ def main(runtime_process=None):
     command = [
         args.flatpak,
         "run",
+        *isolated_flatpak_display_options(),
         f"--filesystem={jdk17_home}",
         f"--filesystem={prism_root}",
         f"--filesystem={temp_directory}",
@@ -529,7 +439,7 @@ def main(runtime_process=None):
                 stderr=subprocess.DEVNULL,
             )
         _window, window_title = client_helpers.wait_for_minecraft_window(
-            display, timeout=args.timeout
+            display, timeout=args.timeout, launcher_process=launcher
         )
         connection_marker = wait_for_connection_log(
             log_path, args.host, args.port, args.timeout, connection_log_checkpoint

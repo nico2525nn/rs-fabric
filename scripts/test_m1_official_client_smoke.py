@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 script_path = Path(__file__).with_name("m1-official-client-smoke.py")
@@ -127,6 +128,43 @@ class SharedProbePositionTest(unittest.TestCase):
             "Changed the block at 512, 90, -768",
             script_module.SERVER_BLOCK_CHANGE_TEXT,
         )
+
+
+class LauncherExitDetectionTest(unittest.TestCase):
+    def test_does_not_wait_for_a_window_after_flatpak_exits(self):
+        class ExitedLauncher:
+            returncode = 1
+
+            def poll(self):
+                return self.returncode
+
+        with patch.object(script_module, "find_minecraft_window", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "exited with status 1"):
+                script_module.wait_for_minecraft_window(
+                    ":42", timeout=30, launcher_process=ExitedLauncher()
+                )
+
+    def test_accepts_successful_flatpak_single_instance_handoff(self):
+        class HandedOffLauncher:
+            returncode = 0
+
+            def poll(self):
+                return self.returncode
+
+        with (
+            patch.object(script_module, "find_minecraft_window", side_effect=[None, "42"]),
+            patch.object(
+                script_module.subprocess,
+                "run",
+                return_value=type("Completed", (), {"stdout": "Minecraft"})(),
+            ),
+        ):
+            self.assertEqual(
+                script_module.wait_for_minecraft_window(
+                    ":42", timeout=30, launcher_process=HandedOffLauncher()
+                ),
+                ("42", "Minecraft"),
+            )
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):

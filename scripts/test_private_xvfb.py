@@ -1,0 +1,101 @@
+import importlib.util
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+script_path = Path(__file__).with_name("private_xvfb.py")
+script_spec = importlib.util.spec_from_file_location("private_xvfb", script_path)
+script_module = importlib.util.module_from_spec(script_spec)
+script_spec.loader.exec_module(script_module)
+
+
+class ParseDisplayNumberTest(unittest.TestCase):
+    def test_accepts_one_display_number(self):
+        self.assertEqual(script_module.parse_display_number(b"42\n"), 42)
+
+    def test_rejects_malformed_or_out_of_range_output(self):
+        for output in (b"", b"1", b"1\n2\n", b"nope\n", b"65536\n"):
+            with self.subTest(output=output):
+                with self.assertRaises(ValueError):
+                    script_module.parse_display_number(output)
+
+
+class PrivateDisplayEnvironmentTest(unittest.TestCase):
+    def test_drops_host_display_and_audio_routes_and_preserves_the_source(self):
+        source = {
+            "DISPLAY": ":0",
+            "WAYLAND_DISPLAY": "wayland-0",
+            "XAUTHORITY": "/home/example/.Xauthority",
+            "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
+            "PIPEWIRE_REMOTE": "pipewire-0",
+            "PIPEWIRE_RUNTIME_DIR": "/run/user/1000",
+            "MESA_LOADER_DRIVER_OVERRIDE": "amdgpu",
+            "GALLIUM_DRIVER": "radeonsi",
+            "DRI_PRIME": "1",
+            "TMPDIR": "/tmp",
+            "KEEP_ME": "value",
+        }
+
+        environment = script_module.private_display_environment(
+            source, ":42", Path("/persistent/test-tmp")
+        )
+
+        self.assertEqual(environment["DISPLAY"], ":42")
+        self.assertNotIn("WAYLAND_DISPLAY", environment)
+        self.assertNotIn("XAUTHORITY", environment)
+        self.assertNotIn("PULSE_SERVER", environment)
+        self.assertNotIn("PIPEWIRE_REMOTE", environment)
+        self.assertNotIn("PIPEWIRE_RUNTIME_DIR", environment)
+        self.assertNotIn("MESA_LOADER_DRIVER_OVERRIDE", environment)
+        self.assertNotIn("GALLIUM_DRIVER", environment)
+        self.assertNotIn("DRI_PRIME", environment)
+        self.assertEqual(environment["TMPDIR"], "/persistent/test-tmp")
+        self.assertEqual(environment["QT_QPA_PLATFORM"], "xcb")
+        self.assertEqual(environment["LIBGL_ALWAYS_SOFTWARE"], "1")
+        self.assertEqual(environment["KEEP_ME"], "value")
+        self.assertEqual(source["DISPLAY"], ":0")
+        self.assertEqual(source["WAYLAND_DISPLAY"], "wayland-0")
+
+    def test_flatpak_uses_private_x11_and_denies_wayland_and_audio(self):
+        self.assertEqual(
+            script_module.isolated_flatpak_display_options(),
+            (
+                "--socket=x11",
+                "--nosocket=wayland",
+                "--nosocket=pulseaudio",
+                "--no-documents-portal",
+            ),
+        )
+
+
+@unittest.skipUnless(shutil.which("Xvfb") and shutil.which("xdotool"), "Xvfb and xdotool are required")
+class PrivateXvfbLifecycleTest(unittest.TestCase):
+    def test_allocates_a_private_display_and_stops_it(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            log_path = Path(temporary_directory) / "xvfb.log"
+            process, display = script_module.start_private_xvfb(log_path)
+            try:
+                environment = script_module.private_display_environment(
+                    os.environ, display, Path(temporary_directory)
+                )
+                result = subprocess.run(
+                    ["xdotool", "getdisplaygeometry"],
+                    env=environment,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.stdout.strip(), "1280 720")
+                self.assertIsNone(process.poll())
+            finally:
+                script_module.stop_private_xvfb(process)
+
+            self.assertIsNotNone(process.poll())
+
+
+if __name__ == "__main__":
+    unittest.main()
