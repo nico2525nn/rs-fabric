@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
@@ -1068,5 +1069,29 @@ final class M3WorldCommitPersistentStateTest {
         nbt.putString("committed_authority_owner", committedAuthorityOwner);
         nbt.putString("pending_authority_owner", pendingAuthorityOwner);
         return nbt;
+    }
+
+    @Test
+    void regionFailureMarkersDistinguishForceAndReadbackStages() {
+        M3WorldCommitPersistentState.RegionWriteFailure forceFailure =
+                new M3WorldCommitPersistentState.RegionWriteFailure(
+                        M3WorldCommitPersistentState.RegionWriteFailureStage.FORCE,
+                        "force failed",
+                        new IOException("force I/O"));
+        M3WorldCommitPersistentState.RegionWriteFailure readbackFailure =
+                new M3WorldCommitPersistentState.RegionWriteFailure(
+                        M3WorldCommitPersistentState.RegionWriteFailureStage.READBACK,
+                        "readback failed",
+                        new IOException("readback I/O"));
+
+        assertEquals(
+                "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED",
+                M3WorldCommitPersistentState.regionWriteFailureMarker(forceFailure));
+        assertEquals(
+                "RS_FABRIC_M3_REGION_READBACK_FAILED",
+                M3WorldCommitPersistentState.regionWriteFailureMarker(readbackFailure));
+        assertEquals(
+                "RS_FABRIC_M3_REGION_WRITE_FAILED",
+                M3WorldCommitPersistentState.regionWriteFailureMarker(new IllegalStateException("unclassified")));
     }
 }

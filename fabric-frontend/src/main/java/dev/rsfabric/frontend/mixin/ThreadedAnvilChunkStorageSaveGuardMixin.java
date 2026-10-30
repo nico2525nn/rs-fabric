@@ -238,8 +238,10 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             } catch (RuntimeException latchError) {
                 error.addSuppressed(latchError);
             }
+            String failureMarker = M3WorldCommitPersistentState.regionWriteFailureMarker(error);
             System.err.printf(
-                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED chunk_x=%d chunk_z=%d error=%s message=%s cause=%s%n",
+                    "%s chunk_x=%d chunk_z=%d error=%s message=%s cause=%s%n",
+                    failureMarker,
                     chunk.getPos().x,
                     chunk.getPos().z,
                     error.getClass().getName(),
