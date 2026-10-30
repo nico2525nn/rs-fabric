@@ -1,3 +1,11 @@
+## Ledger snapshot — 2026-10-30T02:51:37Z
+
+The M0–M12 Goal remains active and M3 Exit remains open. I did not launch Prism or Minecraft; the user's focus report remains confirmed, and no host-display launch is considered safe.
+
+Independent exact-head review of PR #257 at `6fcc60313057ffcdbbb008349dd192cffe397c6e` / tree `88434113681ce0eae21c4eab536e5e8d18919982` scored **2/10**. It verified that the SIGINT/SIGTERM fix, 32/400 test counts, and hashes match, then found a stale active summary in `BLOCKERS.md` and incomplete historical Actions accounting. Commit `a9102d45f84d390e835e89ef5600deebd2a306c7` corrected the stale blocker summary. This follow-up records both earlier superseded-head workflow runs (three failed zero-step jobs on each); no Actions/checks exist on the current PR head, and the follow-up commits use `[skip ci]`.
+
+The implementation remains commit `7fecb8b6cc17fdbf5b466b767b01a425e18d3339` / tree `32bbeb61b1fd6f0a2455e42c505881cd02c06670`. Focused local verification passed 32 tests and the full Python suite passed 400. A fresh exact-head review is required after the evidence and PR body update. PR #257 remains private, OPEN/Draft, and unmerged. Host focus theft, c946 root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open.
+
 ## Ledger snapshot — 2026-10-30T02:45:40Z
 
 The M0–M12 Goal remains active and M3 Exit remains open. I did not launch Prism or Minecraft in response to the user's focus report; the prior host-Wayland launch did steal focus, and private Xvfb does not establish that host launch is safe.

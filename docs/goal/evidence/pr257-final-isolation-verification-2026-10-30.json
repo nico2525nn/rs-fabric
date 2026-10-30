@@ -182,7 +182,50 @@
       "verifiedBy": "scripts/prism-isolated-focus-probe.py PRIVATE_BUS_GUARD and env-only Flatpak child; raw addresses were not retained"
     }
   },
-  "githubActions": "not used",
+  "githubActions": {
+    "currentHead": {
+      "head": "a9102d45f84d390e835e89ef5600deebd2a306c7",
+      "statusChecks": [],
+      "followupCommitsUseSkipCi": true
+    },
+    "historicalSupersededRuns": [
+      {
+        "runId": 40962147346,
+        "workflow": "world-authority-platform",
+        "createdAtUtc": "2026-10-29T21:58:15Z",
+        "headSha": "2a3c949136f2731db16cda979dbd2e46a81e6284",
+        "conclusion": "failure",
+        "jobs": [
+          "path-backend (windows-latest)",
+          "path-backend (ubuntu-latest)",
+          "path-backend (macos-latest)"
+        ],
+        "jobStepCounts": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "runId": 40974934716,
+        "workflow": "world-authority-platform",
+        "createdAtUtc": "2026-10-29T23:42:19Z",
+        "headSha": "1e76e233fb55acf21317871d0d32425b55efe6c6",
+        "conclusion": "failure",
+        "jobs": [
+          "path-backend (ubuntu-latest)",
+          "path-backend (windows-latest)",
+          "path-backend (macos-latest)"
+        ],
+        "jobStepCounts": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "summary": "Two automatic Actions runs occurred on superseded heads before later commits used [skip ci]. Both runs failed with three jobs each and zero workflow steps. No checks or runs exist for the current follow-up head."
+  },
   "localTests": {
     "gradle": {
       "command": "./gradlew --offline --no-daemon --max-workers=2 test --rerun-tasks --console=plain",
@@ -244,7 +287,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of b1eac886 scored 3/10 and found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. The 32 focused and 400 full Python tests pass. Fresh exact-head review of the evidence-inclusive update is pending. Host focus theft, c946 root cause, M3 integration/failure/exit gates, and M4-M12 acceptance remain open.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 6fcc6031 scored 2/10; it confirmed the SIGINT/SIGTERM code/tests but found stale BLOCKERS wording and incomplete historical Actions accounting. The BLOCKERS summary was corrected in a9102d45; this follow-up records both superseded-head runs, each with three failed jobs and no steps. Fresh exact-head review of the current evidence/body update is pending. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -299,7 +342,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-29T23:37:04Z",
+  "recordedAtUtc": "2026-10-30T02:51:37Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -695,33 +738,59 @@
         }
       ],
       "action": "The reviewer confirmed the earlier five findings and the SIGTERM cleanup fix, then found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. Review the exact pushed evidence head next; keep PR #257 Draft and unmerged while the two P1 blockers and M3/M4-M12 acceptance remain open."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "6fcc60313057ffcdbbb008349dd192cffe397c6e",
+      "reviewedTree": "88434113681ce0eae21c4eab536e5e8d18919982",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 2,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Host-focus theft remains user-confirmed; c946 save-delay cause and M3/M4-M12 acceptance gates remain unresolved."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_a9102d45_pending_exact_head_review",
+          "summary": "BLOCKERS.md still called the SIGTERM-only 2af220a checkpoint latest and reported 49/399 tests; commit a9102d45 updates it to the SIGINT/SIGTERM fix and 32/400 tests."
+        },
+        {
+          "severity": "P3",
+          "status": "recorded_in_current_followup_pending_exact_head_review",
+          "summary": "The PR body omitted earlier Actions run 40962147346 on superseded head 2a3c949; it also had run 40974934716 on superseded head 1e76e233. Each run had three failed jobs with empty step lists."
+        }
+      ],
+      "action": "The reviewer confirmed the signal fix and retained 32/400 test evidence. The stale BLOCKERS summary was corrected in a9102d45; this follow-up records both historical zero-step Actions runs in the evidence and PR body. Request a fresh exact-head review. Keep PR #257 Draft and unmerged because P1 M3/M4-M12 gates remain open."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "b1eac8861c8e85e2a3f543c78414f299bed6b12e",
-    "reviewedTree": "223660eca3274ea31a10eab16ec01e75d466158f",
+    "reviewedHead": "6fcc60313057ffcdbbb008349dd192cffe397c6e",
+    "reviewedTree": "88434113681ce0eae21c4eab536e5e8d18919982",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
-    "scoreOutOf10": 3,
+    "scoreOutOf10": 2,
     "recommendation": "Do not merge; keep Draft",
     "findings": [
       {
         "severity": "P1",
         "status": "open",
-        "summary": "The user-confirmed host-focus theft remains unresolved; private-Xvfb does not establish host focus safety."
+        "summary": "Host-focus theft remains user-confirmed; c946 save-delay cause and M3/M4-M12 acceptance gates remain unresolved."
       },
       {
-        "severity": "P1",
-        "status": "open",
-        "summary": "The c946 save-delay root cause remains unresolved."
+        "severity": "P2",
+        "status": "fixed_in_a9102d45_pending_exact_head_review",
+        "summary": "BLOCKERS.md still called the SIGTERM-only 2af220a checkpoint latest and reported 49/399 tests; commit a9102d45 updates it to the SIGINT/SIGTERM fix and 32/400 tests."
       },
       {
         "severity": "P3",
-        "status": "fixed_in_7fecb8b6_pending_exact_head_review",
-        "summary": "SIGINT during sequential cleanup could interrupt later process reaping and private-root removal; SIGINT and SIGTERM are now ignored during cleanup, with subprocess regressions for both."
+        "status": "recorded_in_current_followup_pending_exact_head_review",
+        "summary": "The PR body omitted earlier Actions run 40962147346 on superseded head 2a3c949; it also had run 40974934716 on superseded head 1e76e233. Each run had three failed jobs with empty step lists."
       }
     ],
-    "action": "The reviewer confirmed the earlier five findings and the SIGTERM cleanup fix, then found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. Review the exact pushed evidence head next; keep PR #257 Draft and unmerged while the two P1 blockers and M3/M4-M12 acceptance remain open."
+    "action": "The reviewer confirmed the signal fix and retained 32/400 test evidence. The stale BLOCKERS summary was corrected in a9102d45; this follow-up records both historical zero-step Actions runs in the evidence and PR body. Request a fresh exact-head review. Keep PR #257 Draft and unmerged because P1 M3/M4-M12 gates remain open."
   },
   "prismIsolationHardening": {
     "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
@@ -783,7 +852,7 @@
       "largeArtifactsOrCachesPlacedInTmp": false,
       "externalStorageUsed": false
     },
-    "pullRequestState": "private OPEN Draft; implementation commit 7fecb8b and the evidence update are pushed; fresh exact-head review pending",
-    "recordedAtUtc": "2026-10-30T02:45:40Z"
+    "pullRequestState": "private OPEN Draft; no current-head checks; fresh exact-head review pending after blocker-summary and Actions-history corrections",
+    "recordedAtUtc": "2026-10-30T02:51:37Z"
   }
 }
