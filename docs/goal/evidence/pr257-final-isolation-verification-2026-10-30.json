@@ -244,7 +244,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. The Prism isolation hardening passed 47 focused and 397 full Python tests, but real-client integration was not run because the user confirmed focus theft and no safe host GUI route is established. The c946 delay root cause and M3 integration/failure/exit gates remain open; M4-M12 acceptance is incomplete. Require exact-head independent review after evidence updates.",
+  "mergeStatus": "Keep PR Draft and unmerged. The reviewed c48 head scored 3/10 and identified SIGTERM interrupting sequential cleanup; implementation commit 2af220a fixes this and adds a regression. The 49 focused and 399 full Python tests pass. A fresh exact-head review of the evidence-inclusive update is pending. Host focus theft, c946 root cause, M3 integration/failure/exit gates, and M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -608,27 +608,27 @@
       "findings": [
         {
           "severity": "P2",
-          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "status": "confirmed_fixed_by_c48_exact_review",
           "summary": "assets/libraries symlinks could resolve outside the Prism root and be granted read-only access to arbitrary external paths."
         },
         {
           "severity": "P2",
-          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "status": "confirmed_fixed_by_c48_exact_review",
           "summary": "accounts.json and prismlauncher.cfg symlinks bypassed guarded copy logic, and account/instance metadata could be read before symlink rejection."
         },
         {
           "severity": "P2",
-          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "status": "confirmed_fixed_by_c48_exact_review",
           "summary": "Credential-bearing private profile roots were stored under the persistent report directory and could survive abrupt termination; root permissions were not constrained."
         },
         {
           "severity": "P2",
-          "status": "fixed_in_evidence_update_pending_exact_head_review",
+          "status": "confirmed_fixed_by_c48_exact_review",
           "summary": "The recorded host-Wayland launcher-log size and hash described only a 23,912-byte prefix, while the file had a 38-byte D-Bus shutdown suffix."
         },
         {
           "severity": "P3",
-          "status": "fixed_in_pr_body_pending_exact_head_review",
+          "status": "confirmed_fixed_by_c48_exact_review",
           "summary": "The PR body current exact-source line named the stale b5b1c8f head despite newer appended identity sections."
         },
         {
@@ -642,82 +642,89 @@
           "summary": "The c946 save-delay root cause remains unresolved."
         }
       ],
-      "action": "The symlink and credential-root findings are fixed by pushed code commit 5a5bad0; all 397 Python tests pass. The log identity and PR body are being corrected in this evidence update. Re-review the final pushed head; retain the P1 blockers and keep PR #257 Draft."
+      "action": "The five actionable findings are confirmed fixed in c48 review; the review found a separate SIGTERM cleanup P3, fixed by 2af220a. Re-review the current evidence-inclusive head."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "c48f822959204878055cca88d18977ee2acd9298",
+      "reviewedTree": "cb07ab882d0017f6f8e1657f2f599fb7e8684659",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The user-confirmed host-focus theft remains unresolved; private-Xvfb does not establish host focus safety."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_2af220a_pending_exact_head_review",
+          "summary": "A SIGTERM delivered during sequential cleanup could interrupt later process-reaping and private-root-removal steps; cleanup now ignores SIGTERM and a subprocess regression sends SIGTERM during a blocked cleanup step."
+        }
+      ],
+      "action": "The five findings from bccd4779 are corrected and the retained 47/397 logs match. This head scored 3/10 and identified the SIGTERM-during-cleanup P3, fixed in pushed commit 2af220a with a new regression. Re-review the final pushed evidence head. Keep the two P1 blockers open and PR #257 Draft."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "bccd4779b09a5343f48475d1963c4accb1c8ffdd",
-    "reviewedTree": "996e6433e434eca342a6bb62f38ecb08030ed715",
+    "reviewedHead": "c48f822959204878055cca88d18977ee2acd9298",
+    "reviewedTree": "cb07ab882d0017f6f8e1657f2f599fb7e8684659",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
-    "scoreOutOf10": 2,
+    "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
     "findings": [
       {
-        "severity": "P2",
-        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
-        "summary": "assets/libraries symlinks could resolve outside the Prism root and be granted read-only access to arbitrary external paths."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
-        "summary": "accounts.json and prismlauncher.cfg symlinks bypassed guarded copy logic, and account/instance metadata could be read before symlink rejection."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
-        "summary": "Credential-bearing private profile roots were stored under the persistent report directory and could survive abrupt termination; root permissions were not constrained."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
-        "summary": "The recorded host-Wayland launcher-log size and hash described only a 23,912-byte prefix, while the file had a 38-byte D-Bus shutdown suffix."
-      },
-      {
-        "severity": "P3",
-        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
-        "summary": "The PR body current exact-source line named the stale b5b1c8f head despite newer appended identity sections."
-      },
-      {
         "severity": "P1",
         "status": "open",
-        "summary": "The user confirmed the host-Wayland Prism launch still stole focus; no safe host GUI launch method is established."
+        "summary": "The user-confirmed host-focus theft remains unresolved; private-Xvfb does not establish host focus safety."
       },
       {
         "severity": "P1",
         "status": "open",
         "summary": "The c946 save-delay root cause remains unresolved."
+      },
+      {
+        "severity": "P3",
+        "status": "fixed_in_2af220a_pending_exact_head_review",
+        "summary": "A SIGTERM delivered during sequential cleanup could interrupt later process-reaping and private-root-removal steps; cleanup now ignores SIGTERM and a subprocess regression sends SIGTERM during a blocked cleanup step."
       }
     ],
-    "action": "The symlink and credential-root defects are fixed in pushed code commit 5a5bad0; log-hash and PR-body identity corrections are included in the current evidence/body follow-up. Re-review the final pushed head. The host-focus and c946 P1 blockers remain open; keep PR #257 Draft."
+    "action": "The five findings from bccd4779 are corrected and the retained 47/397 logs match. This head scored 3/10 and identified the SIGTERM-during-cleanup P3, fixed in pushed commit 2af220a with a new regression. Re-review the final pushed evidence head. Keep the two P1 blockers open and PR #257 Draft."
   },
   "prismIsolationHardening": {
-    "sourceCommit": "5a5bad0a9f238a2ffe90966a1eed46db0853d9f4",
-    "sourceTree": "1d6a63ef06dfc3c88c08ac603fe1c15fc3efba1d",
+    "sourceCommit": "2af220aab72608500c387522cb1ec887e6815042",
+    "sourceTree": "d2287dd2efd8e85992dad092342807fe2bfc9ab1",
     "changes": [
       "Reject symlinked accounts.json, prismlauncher.cfg, the instances root, the selected instance, and symlinks within copied selected-instance data before reading or copying them.",
       "Reject assets/libraries root symlinks before granting Flatpak read-only access to their canonical paths.",
       "Create credential-bearing private Prism IPC roots only under the current user-owned mode-0700 XDG_RUNTIME_DIR after verifying that it is on tmpfs; set the root mode to 0700.",
       "Convert SIGTERM to Python unwinding so M1, M2, and the focus harness run their existing process and private-root cleanup paths. SIGKILL can only leave data in the volatile runtime filesystem, not a persistent report directory.",
-      "Remove generated private roots only after validating their marker and non-symlinked parent."
+      "Reject shared assets/libraries symlinks in both path resolution and private-root creation. Ignore SIGTERM from the first cleanup instruction through process reaping and private-root removal.",
+      "Remove generated private roots only after validating the isolation marker and non-symlinked parent path."
     ],
     "focusedPython": {
-      "passed": 47,
+      "passed": 49,
       "failed": 0,
       "log": {
-        "bytes": 8801,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-security-fix-focused-tests-2026-10-30.log",
-        "sha256": "b7220fe35821d98ae4fa51643dbc190593d5a6809917de50bb9044386e2eadee"
+        "bytes": 9161,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-focused-python-2026-10-30.log",
+        "sha256": "9aca37949f420bd92cb850016c19fd1a53ced4099d6963cc967be0f582ff29ff"
       }
     },
     "fullPython": {
-      "passed": 397,
+      "passed": 399,
       "failed": 0,
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v",
       "log": {
-        "bytes": 79405,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-security-fix-python-tests-2026-10-30.log",
-        "sha256": "f9198ca7dbbd95e5a753227ccc77d69d4292b3f4456b4344c200083dd38e09f5"
+        "bytes": 79765,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-full-python-2026-10-30.log",
+        "sha256": "5afd49c18b1648cbbdb51164513ab4554488fc4592367c935bebf60a2c273d75"
       }
     },
     "staticChecks": {
@@ -750,6 +757,7 @@
       "largeArtifactsOrCachesPlacedInTmp": false,
       "externalStorageUsed": false
     },
-    "pullRequestState": "private OPEN Draft; unmerged"
+    "pullRequestState": "private OPEN Draft; implementation commit 2af220a and this evidence update are pushed; final exact-head review pending",
+    "recordedAtUtc": "2026-10-30T02:38:37Z"
   }
 }

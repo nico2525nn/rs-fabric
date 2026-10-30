@@ -5919,3 +5919,15 @@ The harness now rejects symlinked `accounts.json`, `prismlauncher.cfg`, the Pris
 - The generated `scripts/__pycache__` directory was removed after compilation checks. The PR worktree has no `target`, `build`, `.gradle`, or `__pycache__` directory. Temporary test fixtures were small and automatically removed; no large artifact/cache was put in `/tmp` and no external disk was used.
 
 The current structured record is [`pr257-final-isolation-verification-2026-10-30.json`](evidence/pr257-final-isolation-verification-2026-10-30.json). PR #257 remains private, OPEN/Draft, and unmerged. The focus theft, c946 save-delay root cause, M3 integration/failure/exit criteria, and M4–M12 acceptance remain open; this harness hardening is not real-client acceptance or a focus-safety pass. Require independent exact-head review of the final pushed evidence update before considering any PR state change.
+
+### Follow-up after review of the prior evidence head — 2026-10-30
+
+Independent strict review of the prior exact head `c48f822959204878055cca88d18977ee2acd9298` / tree `cb07ab882d0017f6f8e1657f2f599fb7e8684659` scored **3/10**. It verified the earlier P2/P3 fixes and found one remaining P3: SIGTERM arriving after a `finally` cleanup block began could interrupt later process reaping and isolated-root removal. Commit `2af220aab72608500c387522cb1ec887e6815042` fixes this by ignoring SIGTERM as the first instruction in all three harness cleanup blocks. The same commit makes `prepare_prism_ipc_isolated_data_root` itself reject symlinked shared data roots, and tests both `assets` and `libraries` escape attempts.
+
+The new `test_sigterm_during_cleanup_does_not_skip_later_cleanup_steps` starts a Python subprocess, blocks during its cleanup path, sends it SIGTERM, and requires the later cleanup marker to be written. This is separate from the existing regression that sends SIGTERM during the work body and requires Python `finally` unwinding.
+
+- Focused M1/M2/isolation suite: **49 passed**, zero failures. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-focused-python-2026-10-30.log`, 9,161 bytes, SHA-256 `9aca37949f420bd92cb850016c19fd1a53ced4099d6963cc967be0f582ff29ff`.
+- Full Python discovery: **399 passed**, zero failures. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-full-python-2026-10-30.log`, 79,765 bytes, SHA-256 `5afd49c18b1648cbbdb51164513ab4554488fc4592367c935bebf60a2c273d75`.
+- All six changed Python files passed syntax compilation; `git diff --check` passed. Rust/Java product sources remain unchanged, so no Cargo/Gradle rebuild was needed for this harness-only follow-up.
+
+Commit `2af220a` is pushed. Prism and Minecraft were not launched because the user-confirmed focus theft remains unresolved. The current PR body and evidence ledger are being updated to this source; the final pushed head requires a fresh independent exact-head review. Keep PR #257 Draft and unmerged until the P1 blockers and the M3/M4–M12 acceptance gates are resolved.

@@ -1,3 +1,11 @@
+## Ledger snapshot — 2026-10-30T02:38:37Z
+
+The M0–M12 Goal remains active and M3 Exit remains open. The user again reports that Prism strongly steals focus. No Prism/Minecraft GUI was launched during this follow-up, and the host focus issue remains unresolved. `flatpak ps`, matching process checks, and the private runtime-root scan are empty; the original account file remains 11,347 bytes with its recorded modification time unchanged.
+
+Independent review of prior PR head `c48f822959204878055cca88d18977ee2acd9298` / tree `cb07ab882d0017f6f8e1657f2f599fb7e8684659` scored **3/10**. It confirmed the five earlier findings were corrected and identified one P3: SIGTERM during a sequential cleanup block could interrupt later cleanup steps. Commit `2af220aab72608500c387522cb1ec887e6815042` / tree `d2287dd2efd8e85992dad092342807fe2bfc9ab1` now ignores SIGTERM from each cleanup block's first instruction; a subprocess regression sends SIGTERM while cleanup is blocked and requires the following cleanup step to complete. It also rejects shared-data root symlinks during private-profile creation itself.
+
+The 49 focused M1/M2/isolation tests and all **399 Python tests** pass locally. `git diff --check` and syntax compilation of all six changed Python files pass. Rust/Java product sources are unchanged, so no Cargo/Gradle rebuild or GUI integration was run. The exact final verification and log hashes are recorded in [`VERIFICATION.md`](VERIFICATION.md#m3-pr257-prism-ipc-isolation-hardening-2026-10-30). PR #257 remains private OPEN/Draft and unmerged; the updated evidence head needs independent exact-head review. Host focus, c946 delay root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open.
+
 ## Ledger snapshot — 2026-10-30T02:28:36Z
 
 The M0–M12 Goal remains active and M3 Exit remains open. The user again stated that Prism strongly takes focus. I acknowledged that the prior launch route does steal focus in actual use; the current follow-up did not launch Prism or Minecraft. After the local checks, `flatpak ps`, exact-name Prism/Minecraft/Xvfb process matching, and the run's private `XDG_RUNTIME_DIR` profile-root check were empty. The original Prism `accounts.json` remains 11,347 bytes with its recorded modification time unchanged. Do not launch Prism on the host display; private Xvfb evidence does not prove host focus safety.
