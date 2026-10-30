@@ -177,5 +177,111 @@
       "m1-gui-201d0ea96dcd",
       "m1-gui-9a9dda95626f"
     ]
+  },
+  "currentFollowUp": {
+    "recordedAt": "2026-10-30T06:48:03Z",
+    "pullRequest": {
+      "number": 259,
+      "visibility": "private",
+      "state": "draft",
+      "merged": false
+    },
+    "testedHarnessSource": {
+      "branch": "fix/m1-prism-private-display",
+      "commit": "8f16abe17bc0f7b475997bf4248a57a46a3dfad8",
+      "tree": "15d8e99eb97bc58723519ea82e935517e251c0bb",
+      "parent": "2859ba9ecaa587ec405bb38c787675aafb78792c",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "privateBranchPushed": true
+    },
+    "rootCauseAndCorrection": {
+      "observedFailure": "A whole-directory read-only assets link prevented Prism from refreshing assets/indexes/5.json; authentication completed but Minecraft did not start. A fresh Prism data root also needed allowlisted first-run launcher settings to avoid a blocking setup wizard.",
+      "correction": "Use a private writable directory tree with per-file links to asset/library cache backing paths mounted read-only by Flatpak; copy asset indexes into the private tree with owner-write permission; write allowlisted first-run settings only to the private launcher root.",
+      "sourceCacheWritesAllowed": false,
+      "planChanged": false
+    },
+    "focusedTests": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts python3 -B -m unittest -v test_private_prism test_private_xvfb test_m1_official_client_smoke test_m2_real_client_smoke",
+      "result": "passed: 50 tests, zero failures",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-cache-view-tests-exact-8f16abe1.log",
+      "logSha256": "c86e3493fb441af5782b1c2c2ee46a25f60b5240d728da75cf68cab11365dc61",
+      "pythonCompile": "passed for private_prism.py, private_xvfb.py, M1/M2 runners",
+      "gitDiffCheck": "passed"
+    },
+    "realMinecraftRun": {
+      "harnessCommit": "8f16abe17bc0f7b475997bf4248a57a46a3dfad8",
+      "harnessTree": "15d8e99eb97bc58723519ea82e935517e251c0bb",
+      "mode": "FULL_JAVA",
+      "minecraft": "1.20.1",
+      "protocol": 763,
+      "fabricLoader": "0.19.5",
+      "privateX11Display": ":2",
+      "cyclesPassed": 3,
+      "clientLoginObservedEveryCycle": true,
+      "chatInputObservedEveryCycle": true,
+      "worldOperationObservedEveryCycle": true,
+      "persistedBlockObservedAfterRestarts": [
+        2,
+        3
+      ],
+      "postMixinProbeObservedEveryCycle": true,
+      "eulaPreservedByteForByte": true,
+      "report": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/gui-report-private-root-cache-view-exact-8f16abe1.json",
+      "reportSha256": "b74987fd900ab3819440cc8f0d9738956e4607dfbfa598b144f072273de83823",
+      "childLog": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-client-run-exact-8f16abe1.log",
+      "childLogSha256": "a60936512d912394b01817e0b15aa7bab3796d2a0fe41d199cabf2951bad33bf",
+      "serverRunLogs": [
+        {
+          "cycle": 1,
+          "path": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/m1-gui-server-run-1.log",
+          "sha256": "e5b7960fad32bc139c22e00ddbaeb95b2b713b0862dfd15c11ef45628e9b2df5"
+        },
+        {
+          "cycle": 2,
+          "path": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/m1-gui-server-run-2.log",
+          "sha256": "33392946be6ea09fddb8b77baf09f59769b2e8782c672980d1af004a37a9bec4"
+        },
+        {
+          "cycle": 3,
+          "path": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/m1-gui-server-run-3.log",
+          "sha256": "f9fd837c3b8d9afaf9b8500a468550b13086bec2f0d475eb381376489b0304b2"
+        }
+      ],
+      "screenshotCaptured": false
+    },
+    "focusObservation": {
+      "hostDisplay": ":0",
+      "hostXauthority": "/run/user/1000/.mutter-Xwaylandauth.53LAY3",
+      "samplingIntervalSeconds": 0.5,
+      "samples": 522,
+      "baselineSamples": 5,
+      "childSamples": 512,
+      "postSamples": 5,
+      "durationMilliseconds": 265672,
+      "activeWindowStable": true,
+      "queryFailures": 0,
+      "visibleHostPrismOrMinecraftWindowsMax": 0,
+      "windowIdsAndTitlesRecorded": false,
+      "hostInputSent": false,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-host-focus-exact-8f16abe1.jsonl",
+      "logSha256": "2ae3cb02c5831619c238bb705b078bf1edfc9d624cb428b097a202e649766b7b",
+      "observerChildExitCode": 0,
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts DISPLAY=:0 XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.53LAY3 python3 -B scripts/observe_host_focus.py --host-display :0 --host-xauthority /run/user/1000/.mutter-Xwaylandauth.53LAY3 --observation-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-host-focus-exact-8f16abe1.jsonl --child-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-client-run-exact-8f16abe1.log --interval-seconds 0.5 --baseline-samples 5 --post-samples 5 -- python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/m1-server-fixture --runtime-artifacts /home/nico/dev/rs-fabric-m3-exact-world-durability/fabric-frontend/build/libs --fabric-api-jar /home/nico/.cache/rs-fabric-goal-m1/downloads/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --temp-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --report /home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/gui-report-private-root-cache-view-exact-8f16abe1.json"
+    },
+    "cleanup": {
+      "generatedMarkedServerFixtureRemoved": true,
+      "removedFixtureBytes": 188826681,
+      "diagnosticScreenshotsRemoved": true,
+      "prismMinecraftAndXvfbProcessesRemaining": false,
+      "perRunPrismDataRootRemoved": true,
+      "externalDiskUsed": false,
+      "githubActionsUsed": false,
+      "largeTmpOutputCreated": false
+    },
+    "limits": [
+      "The M1 test used an offline Java server; Java online-mode was not validated.",
+      "No screenshot was captured. The read-only observer records only baseline-match booleans and visible-window counts, stores no host window IDs or titles, and sends no host input.",
+      "This bounded run does not establish a full M2 live-client run, M3 Exit, or M4-M12 acceptance."
+    ]
   }
 }
