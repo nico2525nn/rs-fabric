@@ -749,11 +749,11 @@ def m3_world_durable_receipt_markers(lines):
     ]
 
 
-def m3_world_durable_receipts_for_exact_chunk(
-    lines, *, world_id, sequence, revision, dimension, chunk_x, chunk_z
+def m3_world_durable_receipts_for_exact_commit(
+    lines, *, world_id, sequence, revision, dimension, position, after, after_state_id, digest
 ):
-    """Select receipts for one world, commit, and chunk instead of later server-run saves."""
-    expected_chunk = (int(chunk_x), int(chunk_z))
+    """Select one world-bound durable receipt for the exact committed cell and contents."""
+    expected_position = tuple(map(int, position))
     return [
         receipt
         for receipt in m3_world_durable_receipt_markers(lines)
@@ -761,7 +761,10 @@ def m3_world_durable_receipts_for_exact_chunk(
         and receipt[1] == str(sequence)
         and receipt[2] == str(revision)
         and receipt[3] == dimension
-        and (int(receipt[4]) // 16, int(receipt[6]) // 16) == expected_chunk
+        and tuple(map(int, receipt[4:7])) == expected_position
+        and receipt[7] == after
+        and receipt[8] == str(after_state_id)
+        and receipt[10] == digest
     ]
 
 
@@ -13390,14 +13393,29 @@ def launch_scenario(
                     r"world_id=([0-9a-f-]{36}) checkpoint_preflight=true",
                     combined,
                 )
-                durable_receipts = m3_world_durable_receipts_for_exact_chunk(
+                first_tick_receipts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=(\S+) epoch=(\S+) "
+                    r"idempotency_key=(\S+) sequence=1 revision=1 dimension=(\S+) "
+                    r"position=(-?\d+),(-?\d+),(-?\d+) before=(\S+) before_state_id=(\d+) "
+                    r"after=(\S+) after_state_id=(\d+) live_applied=true physical_writer=java durable=false",
+                    combined,
+                )
+                receipt_artifact_digests = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
+                    r"participant_file_force=true participant_directory_force=true "
+                    r"region_file_force=true region_directory_force=true digest=([0-9a-f]{64})",
+                    combined,
+                )
+                durable_receipts = m3_world_durable_receipts_for_exact_commit(
                     combined.splitlines(),
                     world_id=serializer_world_ids[0] if len(serializer_world_ids) == 1 else "",
                     sequence=1,
                     revision=1,
                     dimension="minecraft:overworld",
-                    chunk_x=failure_result.group(2) if failure_result else 0,
-                    chunk_z=failure_result.group(3) if failure_result else 0,
+                    position=expected_marker_position,
+                    after=first_tick_receipts[0][9] if len(first_tick_receipts) == 1 else "",
+                    after_state_id=first_tick_receipts[0][10] if len(first_tick_receipts) == 1 else "",
+                    digest=receipt_artifact_digests[0] if len(receipt_artifact_digests) == 1 else "",
                 )
                 if (
                     injection_count != 1
@@ -13405,6 +13423,13 @@ def launch_scenario(
                     or not vanilla_failed_save
                     or not failure_observed
                     or len(serializer_world_ids) != 1
+                    or len(first_tick_receipts) != 1
+                    or len(receipt_artifact_digests) != 1
+                    or first_tick_receipts[0][0] != serializer_world_ids[0]
+                    or first_tick_receipts[0][3] != "minecraft:overworld"
+                    or tuple(map(int, first_tick_receipts[0][4:7])) != expected_marker_position
+                    or first_tick_receipts[0][9] != "minecraft:gold_block"
+                    or int(first_tick_receipts[0][10]) <= 0
                     or not failure_result
                     or not recovered_result
                     or failure_result.groups() != recovered_result.groups()
