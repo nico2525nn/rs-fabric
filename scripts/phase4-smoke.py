@@ -600,9 +600,13 @@ def m3_delay_server_thread_joined_region_worker(text):
 
 
 def m3_delay_server_thread_dump_captured(text):
-    """Require a real JVM thread dump containing the Minecraft server thread."""
+    """Require the real server-thread stack captured during the exact delayed region write."""
+    started = list(re.finditer(r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ", text))
+    completed = list(re.finditer(r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ", text))
     headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
-    if len(headers) != 1:
+    if len(started) != 1 or len(completed) != 1 or len(headers) != 1:
+        return False
+    if not started[0].end() <= headers[0].start() < completed[0].start():
         return False
     next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
     end = headers[0].end() + next_header.start() if next_header is not None else len(text)
@@ -666,6 +670,7 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
         and not m3_delay_server_thread_joined_region_worker(text)
         and "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" not in text
         and "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" not in text
+        and "M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED" not in text
         and "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED" not in text
         and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED" not in text
         and markers_are_ordered(
@@ -995,10 +1000,12 @@ def stream_output(process, lines):
                     raise RuntimeError("the live JVM thread-dump signal is unavailable on this platform")
                 process.send_signal(signal.SIGQUIT)
             except (OSError, RuntimeError, ValueError) as error:
-                sys.stderr.write(
+                failure_marker = (
                     "M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED "
                     f"pid={process.pid} error={type(error).__name__}: {error}\n"
                 )
+                lines.put(failure_marker)
+                sys.stderr.write(failure_marker)
                 sys.stderr.flush()
 
 
