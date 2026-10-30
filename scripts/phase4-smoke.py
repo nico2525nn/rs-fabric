@@ -750,14 +750,15 @@ def m3_world_durable_receipt_markers(lines):
 
 
 def m3_world_durable_receipts_for_exact_chunk(
-    lines, *, sequence, revision, dimension, chunk_x, chunk_z
+    lines, *, world_id, sequence, revision, dimension, chunk_x, chunk_z
 ):
-    """Select receipts for one exact commit instead of later saves in the same server run."""
+    """Select receipts for one world, commit, and chunk instead of later server-run saves."""
     expected_chunk = (int(chunk_x), int(chunk_z))
     return [
         receipt
         for receipt in m3_world_durable_receipt_markers(lines)
-        if receipt[1] == str(sequence)
+        if receipt[0] == world_id
+        and receipt[1] == str(sequence)
         and receipt[2] == str(revision)
         and receipt[3] == dimension
         and (int(receipt[4]) // 16, int(receipt[6]) // 16) == expected_chunk
@@ -13384,8 +13385,14 @@ def launch_scenario(
                 durable_accepts = m3_world_durable_accepts_for_sequence(
                     combined.splitlines(), sequence=1
                 )
+                serializer_world_ids = re.findall(
+                    r"RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_VALIDATED before_world_load=true "
+                    r"world_id=([0-9a-f-]{36}) checkpoint_preflight=true",
+                    combined,
+                )
                 durable_receipts = m3_world_durable_receipts_for_exact_chunk(
                     combined.splitlines(),
+                    world_id=serializer_world_ids[0] if len(serializer_world_ids) == 1 else "",
                     sequence=1,
                     revision=1,
                     dimension="minecraft:overworld",
@@ -13397,6 +13404,7 @@ def launch_scenario(
                     or serializer_exception_count != 1
                     or not vanilla_failed_save
                     or not failure_observed
+                    or len(serializer_world_ids) != 1
                     or not failure_result
                     or not recovered_result
                     or failure_result.groups() != recovered_result.groups()

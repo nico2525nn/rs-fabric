@@ -541,9 +541,9 @@ class M3PersistedReceiptTest(unittest.TestCase):
         self.assertEqual([], m3_world_durable_receipt_markers([prefix + "unknown" + suffix]))
 
     def test_exact_chunk_receipt_filter_ignores_later_flush_receipts(self):
-        def line(sequence, revision, x, z, global_flush):
+        def line(world_id, sequence, revision, x, z, global_flush):
             return (
-                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} "
                 f"sequence={sequence} revision={revision} dimension=minecraft:overworld "
                 f"position={x},80,{z} after=minecraft:gold_block after_state_id=2091 "
                 f"global_flush={global_flush} exact_chunk_worker_joined=true participant_readback=true "
@@ -556,11 +556,13 @@ class M3PersistedReceiptTest(unittest.TestCase):
             )
 
         lines = [
-            line(1, 1, 40, 664, "false"),
-            line(236, 236, 40, 664, "true"),
+            line("00000000-0000-0000-0000-000000000001", 1, 1, 40, 664, "false"),
+            line("00000000-0000-0000-0000-000000000002", 1, 1, 40, 664, "false"),
+            line("00000000-0000-0000-0000-000000000001", 236, 236, 40, 664, "true"),
         ]
         exact = m3_world_durable_receipts_for_exact_chunk(
             lines,
+            world_id="00000000-0000-0000-0000-000000000001",
             sequence=1,
             revision=1,
             dimension="minecraft:overworld",
@@ -574,6 +576,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
             [],
             m3_world_durable_receipts_for_exact_chunk(
                 lines,
+                world_id="00000000-0000-0000-0000-000000000001",
                 sequence=1,
                 revision=1,
                 dimension="minecraft:overworld",
@@ -586,6 +589,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
             len(
                 m3_world_durable_receipts_for_exact_chunk(
                     lines + [lines[0]],
+                    world_id="00000000-0000-0000-0000-000000000001",
                     sequence=1,
                     revision=1,
                     dimension="minecraft:overworld",
