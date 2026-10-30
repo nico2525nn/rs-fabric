@@ -7,7 +7,9 @@
     "visibility": "private",
     "stateAtCapture": "OPEN_DRAFT_UNMERGED",
     "branch": "goal/m3-exact-world-durability",
-    "baseBranch": "goal/m3-unknown-callback-handoff"
+    "baseBranch": "goal/m3-unknown-callback-handoff",
+    "headAtCapture": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
+    "treeAtCapture": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
   },
   "source": {
     "commit": "55ea0be39157f6c355bb9b39e4d2401e76d59378",
@@ -15,9 +17,11 @@
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanCopySha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "architectureChanged": false,
-    "physicalMinecraftWorldWriter": "Java"
+    "physicalMinecraftWorldWriter": "Java",
+    "verificationHarnessCommit": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
+    "verificationHarnessTree": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
   },
-  "capturedAt": "2026-10-31T07:53:35+09:00",
+  "capturedAt": "2026-10-31T08:10:47+09:00",
   "verification": {
     "environment": {
       "minecraft": "1.20.1",
@@ -54,29 +58,33 @@
     "delayedRegionWriteAndSameWorldRestart": {
       "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-delay-restart",
       "exitCode": 0,
+      "testedHarnessCommit": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
+      "testedHarnessTree": "3a22632ab9c3bd730234582fd346a5f9a0e7175a",
       "successMarker": "M3_REGION_WORKER_DELAY_DURABLE_RECEIPT_AND_RESTART_READBACK_OK",
-      "worldId": "5e5b5fcb-8a2b-4f55-88ce-985639082ae8",
+      "worldId": "4e80cde8-0b5e-40b7-9498-287817975893",
       "baselineRevision": 237,
       "finalDurableRevision": 477,
       "regionWriteApi": "pwrite64",
       "injectedDelayMilliseconds": 52000,
-      "threadDumpCapture": "SIGQUIT sent to the task-owned embedded JVM when the delay-start marker was read",
-      "serverThreadState": "RUNNABLE",
+      "threadDumpCapture": "SIGQUIT sent to the embedded headless JVM on delay start; revised verifier requires the unique Server thread dump strictly between delay start and completion and rejects signal failures",
+      "serverThreadState": "RUNNABLE in codec serialization",
       "serverThreadStorageWorkerJoin": false,
       "dumpRequiredByVerifier": true,
+      "threadDumpWithinDelayInterval": true,
+      "signalFailureMarkerPresent": false,
       "sameWorldReload": true,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-delay-real-thread-dump.log",
-        "bytes": 213661,
-        "sha256": "bb84600020cde1a1f56572f07115a4973b15336467b0008a54d406606e3bd1a2"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-delay-strictdump-p3-fix.log",
+        "bytes": 210549,
+        "sha256": "f64e5287b2012c141aa4cd2211008e83576231d255a2f4073d50e0b01935e699"
       }
     },
     "localGates": {
       "phase4Python": {
-        "tests": 176,
+        "tests": 177,
         "result": "passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/python-phase4-176.log",
-        "sha256": "ed214374ef2e96860a32ee9d4bfd50e425453a87353014b5a5fbf76d3ac1478e"
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/phase4-python-177-rerun.log",
+        "sha256": "c1e0cdf8f7caecbca1cb62f841df8031cf96b535d1609181cb0f6df829fa7dad"
       },
       "installedPlayerSessionPython": {
         "tests": 86,
@@ -111,10 +119,26 @@
       },
       "staticExactParticipantContract": {
         "result": "passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/static-m3-exact-participant-contract.log",
-        "sha256": "2d0339f84b600a81e1353330a39ce46ff2bc93bd370a8e3f48f06fe41feafee4"
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/static-contract-exact-verifier-rerun.log",
+        "sha256": "cbfb2e9e399f1e0fe67931e39fbf4d948aa63910ff9bdedfb0fb1632e76a43be"
       },
-      "diffCheck": "passed"
+      "diffCheck": "passed",
+      "pythonSyntaxAndDiffCheck": {
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/python-syntax-diff-check-rerun.log",
+        "sha256": "9a4fc169502dc733572188f0eee661bb7e1b3c2b6b6e84357faa56b6ad5f5250"
+      }
+    },
+    "verifierRegression": {
+      "reviewFinding": "The prior verifier could accept an unrelated or stale Server thread dump and did not fail closed if SIGQUIT signaling failed.",
+      "correction": "Requires exactly one Server thread dump in the exact delay interval, Java thread state, and rejects the propagated signal-failure marker.",
+      "coveredCases": [
+        "missing dump",
+        "dump before delay",
+        "dump after delay",
+        "SIGQUIT signal failure"
+      ],
+      "result": "all assertions passed in Phase 4 Python suite"
     }
   },
   "cleanup": {
@@ -128,10 +152,14 @@
     "This proves the tested exact marker-chunk M3 worker, receipt, retry, tick-fence and same-world restart path only.",
     "Java remains the physical Minecraft world writer; this does not establish production Rust-only or Hybrid readiness.",
     "Machine power-loss behavior, complete M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12 and public release remain open.",
-    "No Prism or Minecraft GUI was launched; compositor focus behavior remains unverified."
+    "No Prism or Minecraft GUI was launched. The user reports severe focus theft; focus-safe Prism startup remains unverified and GUI launch stays disabled."
   ],
   "review": {
-    "exactHeadIndependentStrictReview": "pending",
+    "priorExactHead": "762e49c7e22f0e3f5676ad55993fd313b16d2d61",
+    "priorScoreOutOf10": 8,
+    "priorActionableFinding": "P3 stale/out-of-window dump acceptance and SIGQUIT failure not reaching verifier",
+    "findingFixedIn": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
+    "finalDocumentationHeadStrictReview": "pending",
     "mergeAuthorizedByEvidence": false
   }
 }
