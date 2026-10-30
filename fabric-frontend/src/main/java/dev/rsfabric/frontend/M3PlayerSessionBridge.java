@@ -58,6 +58,8 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.crashAfterFabricGoldCallbackWrite";
     private static final String PLAYERDATA_FORCE_BEFORE_REGION_CRASH_PROPERTY =
             "rsfabric.m3.crashAfterPlayerDataForceBeforeRegionForce";
+    private static final String PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_PROPERTY =
+            "rsfabric.m3.crashAfterPlayerActionDurableReceiptBeforePacketRelease";
     private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
             "rsfabric.m3.rustPlayerActionMutation";
     private static final String PLAYER_BLOCK_BREAK_CALLBACK_ID =
@@ -1970,6 +1972,27 @@ public final class M3PlayerSessionBridge {
                 server.stop(false);
             }
             throw new IllegalStateException("M3 durable receipt does not match the pending player-action packet gate");
+        }
+        if (Boolean.getBoolean(PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_PROPERTY)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED exit=88 "
+                            + "tick_sequence=%d operation_sequence=%d generation=%d "
+                            + "position=%d,%d,%d world_id=%s epoch=%s action_idempotency_key=%s "
+                            + "tick_idempotency_key=%s digest=%s "
+                            + "durable_receipt_accepted=true packet_gate_released=false%n",
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.sessionGeneration(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    receipt.worldId(),
+                    receipt.epoch(),
+                    transaction.idempotencyKey(),
+                    receipt.idempotencyKey(),
+                    receipt.digest());
+            System.err.flush();
+            Runtime.getRuntime().halt(88);
         }
         try {
             if (!Boolean.TRUE.equals(invoke(

@@ -308,6 +308,7 @@ enum M3InstalledPlayerSessionMode {
     OnlineInventoryCallback,
     OnlineDurableInventoryCallback,
     OfflineDurableInventoryCallback,
+    OfflineDurableInventoryCallbackAfterReceiptCrash,
     OnlineDurableInventoryCallbackAfterPlayerDataForceCrash,
     OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash,
     OnlineVerifySavedAir { position: (i32, i32, i32) },
@@ -477,6 +478,7 @@ fn parse_runtime_command(
         | Some("--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke")
         | Some("--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-smoke")
+        | Some("--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke")
         | Some("--m3-player-inventory-callback-online-smoke")
         | Some("--m3-player-action-online-smoke-reload")
         | Some("--m3-player-action-online-air-durable-recovery-smoke-reload")
@@ -527,6 +529,9 @@ fn parse_runtime_command(
                 }
                 Some("--m3-player-action-offline-durable-inventory-callback-smoke") => {
                     M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                }
+                Some("--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke") => {
+                    M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                 }
                 Some("--m3-player-action-online-smoke-reload") => {
                     let server_directory = arguments.next().ok_or_else(|| {
@@ -797,7 +802,7 @@ fn parse_runtime_command(
             })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -886,6 +891,7 @@ fn start_optional_java_runtime(
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                 | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
                 | M3InstalledPlayerSessionMode::InventoryCallback
                 | M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
@@ -901,6 +907,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                 | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. }
                 | M3InstalledPlayerSessionMode::OnlineVerifySavedAirAndInventory { .. }
                 | M3InstalledPlayerSessionMode::OnlineVerifySavedAirAndInventoryDurableRecovery { .. }
@@ -964,6 +971,10 @@ fn start_optional_java_runtime(
             *mode,
             M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
         );
+        let player_action_after_durable_receipt_crash = matches!(
+            *mode,
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
+        );
         let java_online_mode = m3_installed_profile_java_online_mode(*mode);
         let reload_position = match *mode {
             M3InstalledPlayerSessionMode::VerifySavedAir { position }
@@ -1010,6 +1021,9 @@ fn start_optional_java_runtime(
             }
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback => {
                 "offline-durable-fabric-inventory-callback-with-rust-receipt"
+            }
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash => {
+                "offline-durable-fabric-inventory-callback-after-rust-receipt-crash"
             }
             M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery { .. } => {
                 "offline-durable-callback-recovery"
@@ -1082,6 +1096,7 @@ fn start_optional_java_runtime(
                     M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 ) || player_fabric_mod_mutation_probe,
@@ -1090,6 +1105,7 @@ fn start_optional_java_runtime(
                 playerdata_after_force_before_region_crash,
                 playerdata_after_vanilla_backup_crash,
                 durable_player_action_startup_recovery,
+                player_action_after_durable_receipt_crash,
             )?;
         println!(
             "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller authority=one-leased-world owner=java transport=Rust profile={profile_name}"
@@ -2861,7 +2877,8 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
-            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback => {
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
                     rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
                     1,
@@ -3115,6 +3132,7 @@ mod tests {
             M3InstalledPlayerSessionMode::TransportOnly,
             M3InstalledPlayerSessionMode::GlassBreak,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash,
             M3InstalledPlayerSessionMode::PrepareSavedGlass,
             M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery {
                 position: (1, 2, 3),
@@ -3816,6 +3834,36 @@ mod tests {
             offline_durable_mode
         ));
         assert!(super::m3_installed_profile_offline_auth(offline_durable_mode, Some("1")).unwrap());
+
+        let offline_durable_receipt_crash_action = parse_runtime_command(
+            [
+                "--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke"
+                    .into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        let offline_durable_receipt_crash_mode =
+            super::M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash;
+        assert!(matches!(
+            offline_durable_receipt_crash_action,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+        assert!(!super::m3_installed_profile_uses_online_auth(
+            offline_durable_receipt_crash_mode
+        ));
+        assert!(!super::m3_installed_profile_java_online_mode(
+            offline_durable_receipt_crash_mode
+        ));
+        assert!(super::m3_installed_profile_offline_auth(
+            offline_durable_receipt_crash_mode,
+            Some("1")
+        )
+        .unwrap());
         assert!(
             super::m3_installed_profile_requires_durable_player_action_startup_recovery(
                 super::M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery {

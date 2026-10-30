@@ -4,6 +4,7 @@
 import importlib.util
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -873,6 +874,98 @@ def offline_durable_inventory_callback_action_evidence():
     return runtime_output, client_output
 
 
+def offline_durable_inventory_callback_after_receipt_crash_evidence():
+    runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+    removed_markers = (
+        smoke.SESSION_COMPLETE,
+        smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
+        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
+        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
+        smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+        "RS_FABRIC_M3_TICK_GATE_COMPLETE ",
+    )
+    lines = [
+        line for line in runtime_output.splitlines()
+        if not any(marker in line for marker in removed_markers)
+    ]
+    runtime_output = "\n".join(lines) + "\n"
+    runtime_output = runtime_output.replace(
+        "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
+        "profile=offline-durable-fabric-inventory-callback-after-rust-receipt-crash",
+        1,
+    ).replace(
+        "profile=OfflineDurableInventoryCallback mode=OFFLINE",
+        "profile=OfflineDurableInventoryCallbackAfterReceiptCrash mode=OFFLINE",
+        1,
+    )
+    # Mirror merged Rust/Java output where the Rust acknowledgement may be
+    # observed after Java has staged the correlated commit.
+    runtime_output = smoke_test_move_marker_after(
+        runtime_output,
+        smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
+        smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+    )
+    intent_rows = smoke._marker_lines(runtime_output, smoke.PLAYER_ACTION_DURABLE_INTENT)
+    if len(intent_rows) != 1:
+        raise AssertionError("post-receipt crash fixture requires one durable intent")
+    intent = re.search(
+        r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
+        r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        r".* digest=([0-9a-f]{64})$",
+        intent_rows[0],
+    )
+    if intent is None:
+        raise AssertionError("post-receipt crash fixture durable intent is malformed")
+    crash_marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED "
+        f"exit=88 tick_sequence={intent.group(1)} operation_sequence={intent.group(3)} generation=1 "
+        f"position={intent.group(6)},{intent.group(7)},{intent.group(8)} "
+        f"world_id={WORLD_ID} epoch={EPOCH} action_idempotency_key={intent.group(4)} "
+        f"tick_idempotency_key={intent.group(5)} digest={intent.group(10)} "
+        "durable_receipt_accepted=true packet_gate_released=false"
+    )
+    runtime_output += crash_marker + "\n"
+
+    action_line = next(
+        line for line in client_output.splitlines()
+        if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+    )
+    crash_client_line = (
+        f"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+        "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_sent=True stop_sent=True "
+        "start_ack=True stop_ack=True packets=3"
+    )
+    client_output = "\n".join(
+        crash_client_line if line == action_line
+        else line for line in client_output.splitlines()
+        if not line.startswith(smoke.INVENTORY_SYNC_RECEIVED)
+    ) + "\n"
+    client_report = {
+        "status": {"version": {"protocol": 763}},
+        "login": {
+            "inventoryUpdates": [],
+            "playerAction": {
+                "abruptDisconnect": True,
+                "glassUpdateObserved": True,
+                "finalStateId": None,
+                "expectedFinalStateId": 0,
+                "postStopBlockUpdates": [],
+                "stopSent": True,
+                "unpairedAbortSent": True,
+                "expectedInitialStateId": 519,
+                "initialBlockUpdates": [
+                    {"position": list(POSITION), "stateId": 519},
+                ],
+                "position": list(POSITION),
+                "packetsObserved": 3,
+            },
+        },
+    }
+    return runtime_output, client_output, client_report
+
+
 def offline_durable_inventory_callback_recovery_evidence(action):
     intent = action["durableCommit"]["durableIntent"]
     world_id = action["worldId"]
@@ -902,23 +995,23 @@ def offline_durable_inventory_callback_recovery_evidence(action):
             f"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
             f"exact_player=true player_uuid={player_uuid}",
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
-            f"uuid={player_uuid} packet_id={callback['clientObservedPacketId']} "
+            f"uuid={player_uuid} packet_id={callback.get('expectedInventoryPacketId', callback.get('clientObservedPacketId'))} "
             f"inventory_slot=0 screen_slot=36 item=minecraft:diamond "
-            f"item_id={callback['clientObservedItemId']} count=1 "
+            f"item_id={callback.get('expectedInventoryItemId', callback.get('clientObservedItemId'))} count=1 "
             "empty_other_slots=true exact_player=true",
             f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
             "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
             "domain=player_inventory slot=0 "
-            f"item_id={callback['clientObservedItemId']} "
-            f"inventory_packet_id={callback['clientObservedPacketId']} off_thread_fault=false",
+            f"item_id={callback.get('expectedInventoryItemId', callback.get('clientObservedItemId'))} "
+            f"inventory_packet_id={callback.get('expectedInventoryPacketId', callback.get('clientObservedPacketId'))} off_thread_fault=false",
         )
     )
     client_output = "\n".join(
         (
             f"BLOCK_UPDATE_RECEIVED position=({position[0]}, {position[1]}, {position[2]}) state_id=0",
-            f"INVENTORY_SYNC_RECEIVED packet_id={callback['clientObservedPacketId']} "
+            f"INVENTORY_SYNC_RECEIVED packet_id={callback.get('expectedInventoryPacketId', callback.get('clientObservedPacketId'))} "
             "window_id=0 revision=4 slot_count=46 slot=36 "
-            f"item_id={callback['clientObservedItemId']} count=1 observations=1",
+            f"item_id={callback.get('expectedInventoryItemId', callback.get('clientObservedItemId'))} count=1 observations=1",
         )
     )
     return runtime_output, client_output
@@ -962,11 +1055,11 @@ def rust_time_world_ownership_evidence(ticks=5):
 def smoke_test_move_marker_after(output, marker, after_marker):
     lines = output.splitlines()
     source = [index for index, line in enumerate(lines) if line.startswith(marker)]
-    target = [index for index, line in enumerate(lines) if line.startswith(after_marker)]
+    target = [index for index, line in enumerate(lines) if line.startswith(after_marker) or after_marker in line]
     if len(source) != 1 or len(target) != 1:
-        raise AssertionError("durable inventory fixture must contain one snapshot and one action commit")
+        raise AssertionError("durable inventory fixture must contain one snapshot and one target marker")
     line = lines.pop(source[0])
-    target = [index for index, item in enumerate(lines) if item.startswith(after_marker)]
+    target = [index for index, item in enumerate(lines) if item.startswith(after_marker) or after_marker in item]
     lines.insert(target[0] + 1, line)
     return "\n".join(lines) + "\n"
 
@@ -2393,6 +2486,70 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
+    def test_offline_durable_inventory_post_receipt_crash_recovers_same_world_and_player(self):
+        runtime_output, client_output, client_report = (
+            offline_durable_inventory_callback_after_receipt_crash_evidence()
+        )
+        action = smoke.verify_player_action_identity_after_durable_receipt_crash(
+            runtime_output,
+            client_output,
+        )
+        action["clientDisconnect"].update(
+            smoke.verify_offline_durable_inventory_crash_client_report(client_report, action)
+        )
+        action = smoke.verify_offline_durable_inventory_callback(
+            runtime_output,
+            action,
+            after_receipt_crash=True,
+        )
+
+        self.assertEqual(88, action["durableCommit"]["crashExitCode"])
+        self.assertTrue(action["durableCommit"]["receiptAcceptedBeforeCrash"])
+        self.assertFalse(action["durableCommit"]["clientPacketsReleasedAfterDurableReceipt"])
+        self.assertFalse(action["clientDisconnect"]["inventoryPackets"])
+        self.assertEqual(0, action["clientDisconnect"]["postStopBlockUpdates"])
+
+        recovery_runtime, recovery_client = offline_durable_inventory_callback_recovery_evidence(action)
+        recovery = smoke.verify_offline_durable_inventory_callback_recovery(
+            recovery_runtime,
+            recovery_client,
+            action,
+        )
+        self.assertTrue(recovery["sameWorld"])
+        self.assertTrue(recovery["samePlayerUuid"])
+        self.assertTrue(recovery["savedAirReadbackWithoutWrite"])
+        self.assertTrue(recovery["savedDiamondReadbackWithoutWrite"])
+
+    def test_offline_durable_inventory_post_receipt_crash_rejects_gate_release_and_client_packets(self):
+        runtime_output, client_output, client_report = (
+            offline_durable_inventory_callback_after_receipt_crash_evidence()
+        )
+        action = smoke.verify_player_action_identity_after_durable_receipt_crash(
+            runtime_output,
+            client_output,
+        )
+        bad_report = {
+            **client_report,
+            "login": {
+                **client_report["login"],
+                "inventoryUpdates": [{"itemId": 977}],
+            },
+        }
+        with self.assertRaisesRegex(RuntimeError, "observed an inventory packet"):
+            smoke.verify_offline_durable_inventory_crash_client_report(bad_report, action)
+
+        released = runtime_output + (
+            f"\n{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "
+            f"operation_sequence=1 generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "durable_receipt=true\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "released the outbound packet gate"):
+            smoke.verify_offline_durable_inventory_callback(
+                released,
+                action,
+                after_receipt_crash=True,
+            )
+
     def test_offline_durable_inventory_callback_requires_matching_loopback_auth_and_transport(self):
         for auth_mode, transport_address in (
             ("mode=ONLINE", "address=127.0.0.1:25565"),
@@ -2514,6 +2671,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertNotEqual(0, result.returncode)
         self.assertIn("profiles are mutually exclusive", result.stderr)
+
+        crash_and_success = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--server-directory",
+                "/fixture-not-read",
+                "--player-durable-inventory-callback-and-reload",
+                "--player-durable-inventory-callback-after-receipt-crash-and-reload",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(0, crash_and_success.returncode)
+        self.assertIn("profiles are mutually exclusive", crash_and_success.stderr)
 
     def test_rejects_a_client_inventory_packet_with_a_different_item_id(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)
