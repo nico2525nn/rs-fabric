@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "capturedAtUtc": "2026-10-29T17:13:00Z",
-  "updatedAtUtc": "2026-10-29T18:05:53Z",
+  "updatedAtUtc": "2026-10-30T03:11:52Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
@@ -23,11 +23,12 @@
     "laterRootCause": "Exact-run namespace inspection showed that QT_QPA_PLATFORM=offscreen, a private DISPLAY, and --no-session-bus alone did not remove all host desktop endpoints. The Flatpak process could still see host X11 sockets, the host Xauthority file, and runtime-directory D-Bus/Wayland sockets. Commit dc41f2c4 masks these exact host endpoints and makes the in-sandbox wrapper abort unless they are absent and the private Xvfb socket is present."
   },
   "latestUserReport": {
-    "reportedAtUtc": "2026-10-29T18:04:56Z",
-    "result": "The user reiterates that Prism still takes desktop focus heavily after the private-display change.",
+    "reportedAtUtc": "2026-10-30T03:11:52Z",
+    "result": "The user again states that Prism aggressively steals desktop focus.",
     "acceptedAsContradictoryEvidence": true,
+    "sourceHeadBeforeEvidenceCommit": "202878205740d677111c4b3a5c0f0e7f02a013e3",
     "prismRelaunchedAfterReport": false,
-    "interpretation": "The exact-head private-display and process-endpoint evidence does not prove the user-visible Wayland focus outcome. Focus remains unproven and is not accepted as fixed."
+    "interpretation": "Previous private-display and sandbox endpoint evidence does not prove the requested user-visible focus behavior. Focus remains unresolved and is not accepted as fixed."
   },
   "nonGuiProbeAfterReport": {
     "flatpakVersion": "1.16.6",
@@ -246,7 +247,7 @@
   },
   "acceptance": {
     "focusIsolationProven": false,
-    "focusIsolationScope": "Unresolved. The user reiterates that focus is stolen. Private Xvfb and sandbox endpoint checks do not prove the user-visible GNOME Wayland focus outcome; GNOME Shell Eval failed and GetWindows was denied. No Prism relaunch occurred after the latest report.",
+    "focusIsolationScope": "Unresolved. The latest user report says Prism aggressively steals desktop focus. No GUI was launched for the current process check, and no compositor-global focus measurement was made.",
     "m3ExitProven": false,
     "mergeAllowed": false,
     "remainingBlockers": [
@@ -414,5 +415,14 @@
     "inspectionLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-repeat-inspection-2026-10-30.log",
     "inspectionLogSha256": "0c25856e9fcf408b644b3c810a7a7f6d3e9601397a53d8ec501e1b40afa9060d",
     "result": "No compositor-global focus telemetry was available in this session; the user report remains unresolved."
+  },
+  "currentResponseProcessCheck": {
+    "capturedAtUtc": "2026-10-30T03:11:52Z",
+    "command": "pgrep -af '([P]rismLauncher|[p]rismlauncher|[Mm]inecraft)'",
+    "result": "No matching Prism or Minecraft process.",
+    "guiLaunched": false,
+    "compositorFocusMeasured": false,
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-report-2026-10-30T031152Z.log",
+    "logSha256": "553bd59563c13835ad318790d505aef9a2f8c3320d20a362a90ddc2033a8967d"
   }
 }
