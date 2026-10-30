@@ -76,6 +76,14 @@ The test generated no screenshot or large /tmp output. Cleanup removed 3,015 Car
 
 This attempt does not pass M1 integration or prove focus behavior on a user's desktop. Keep PR #259 Draft/unmerged; the normal-desktop focus report and exact-head live-client acceptance remain open.
 
+### Exact-head review and PR-body correction — 2026-10-30T23:51:15Z
+
+Independent strict review of exact private PR #259 head `a2667dadbf622dfbeb821d9dd02b0dd8891a1d7a` / tree `268b33e0f9dbf269331abaac4cb749ace39fc29d`, based on `c231d648c922742c20bbaa4ed90a32aa11d6c856`, scored **5/10; do not merge**. The reviewer found **P2**: the live PR description still identified `18a0885087d53d6c5b461b4aba11cfbd36775375` / tree `7f57fb817cce3b2ce52d688f6b25093b630193eb` as the current head and linked only to older ledger snapshots, omitting the later private-display launch and incomplete M1 integration. The PR body must be synchronized to the actual pushed head before another review.
+
+The reviewer also noted that the X11 active-window observer samples periodically and could miss a short focus change between samples. The current ledger makes no normal-desktop focus claim, so this is a limit on any future acceptance method rather than evidence of a passing focus test. A future focus acceptance needs compositor-aware evidence; Xwayland polling alone is insufficient. The user's latest report confirms Prism still takes focus heavily. Do not launch Prism on the host desktop.
+
+The M1 attempt remains incomplete for the recorded reason: the isolated Prism launch passed Xbox and launcher login but timed out during entitlement verification before the Minecraft JVM started; zero cycles passed and no report was produced. The previous exact-head verification remains valid only for the focused tests/builds and the isolated process environment described above. The PR remains private, OPEN / Draft / unmerged. This review did not run tests, launch GUI/Prism, or modify files. After correcting the PR body, obtain a fresh strict review of the new exact pushed head.
+
 <a id="m3-player-action-and-durable-world-receipt-deadline-pr-255-2026-10-29"></a>
 ## M3 player-action and durable world-receipt deadline — PR #255 — 2026-10-29
 

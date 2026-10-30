@@ -529,5 +529,36 @@
       "githubActionsUsed": false
     },
     "focusConclusion": "private-display/audio isolation was observed for this launch on a headless runner; no user's compositor focus was measured and the reported normal-desktop behavior remains open"
+  },
+  "strictReviewA266": {
+    "capturedAtUtc": "2026-10-30T23:51:15Z",
+    "reviewedHead": "a2667dadbf622dfbeb821d9dd02b0dd8891a1d7a",
+    "reviewedTree": "268b33e0f9dbf269331abaac4cb749ace39fc29d",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 5,
+    "mergeRecommendation": "keep private PR #259 Draft and unmerged",
+    "findings": [
+      {
+        "severity": "P2",
+        "finding": "The live PR body identified superseded head 18a0885087d53d6c5b461b4aba11cfbd36775375 and omitted the latest isolated launch attempt and incomplete M1 integration.",
+        "resolutionAtReview": "open; synchronize the PR body to the pushed head, then request fresh exact-head review"
+      },
+      {
+        "severity": "P3",
+        "finding": "The X11 observer samples periodically and could miss a transient focus change between samples.",
+        "resolutionAtReview": "no focus-pass claim is made; future focus acceptance must use compositor-aware evidence"
+      }
+    ],
+    "userReport": "The user confirms Prism still steals focus heavily.",
+    "m1Integration": {
+      "result": "incomplete; entitlement request timed out before the Minecraft JVM started",
+      "cyclesPassed": 0,
+      "rawPrismLogRetained": false
+    },
+    "reviewActions": {
+      "testsRun": false,
+      "guiOrPrismLaunched": false,
+      "filesModified": false
+    }
   }
 }
