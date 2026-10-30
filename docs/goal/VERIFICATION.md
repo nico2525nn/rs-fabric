@@ -27,6 +27,8 @@ After verification, `cargo clean` removed 2,639 task-target files / 3.4 GiB. The
 
 This verifies the opt-in region-directory-force and asynchronous worker-failure cuts only. A dedicated persisted-region readback failure remains untested; the historical c946 52-second save is still unexplained and no bounded slow-I/O shutdown is proven. Java remains the physical world/playerdata writer, and the inventory callback still lacks an accepted durable Rust receipt. The user reports Prism steals focus; these no-GUI runs do not establish focus-safe Prism startup. M3 Exit and M4–M12 remain incomplete. Keep PR #258 Draft and unmerged.
 
+The independent docs audit of exact PR head `0142d6dd` / tree `778e5442` scored 7/10 and confirmed the run logs, JUnit manifest and XML hashes, plan hashes, private Draft metadata, and unchanged product source. It found stale current-head/run7 wording in the PR body and noted that the older `M3_AUTHORITY.md` serializer/force/readback sentence was checkpoint-specific but not labeled. The PR body was corrected; this follow-up labels that sentence as the `53af0bb` evidence checkpoint and links the newer tests. No product or test source changed. A fresh exact-head review of this documentation-only correction is pending.
+
 <a id="m3-pr258-serializer-exception-failure-recovery-2026-10-31"></a>
 ## M3 PR #258 exact serializer exception, cell, and digest recovery — 2026-10-31
 
