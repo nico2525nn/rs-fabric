@@ -2,6 +2,38 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+## M3 PR #258 post-receipt hard-halt verifier correction and exact-source rerun — 2026-10-31
+
+At 2026-10-31T06:02:21+09:00, private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) is OPEN and unmerged at source/test commit `70daa77ca40f7c588e9248bdaedd10f375f53605` / tree `abc4c13ae929661e23fe7a018539aa8fce17196b`, based on `goal/m3-unknown-callback-handoff`. This exact-source follow-up supersedes the earlier sequence-370 report below. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); Java remains the physical world, region, and playerdata writer.
+
+Independent review found that the previous hard-halt verifier did not bind client START/STOP acknowledgements to the durable receipt sequence and did not reject all session/tick completion markers. The fix requires START acknowledged, STOP unacknowledged, `acknowledgedSequences == [startSequence]`, and exact equality between client packet sequences and the receipt's start/stop sequence fields. It rejects `SESSION_COMPLETE`, `PROFILE_COMPLETE`, and `RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED` in a hard-halt trace. Regression tests cover an escaped STOP ACK, both true STOP-ACK evidence and receipt/client sequence mismatch, and injected completion markers. The exact-head Python verifier suite passed 86/86; log `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/python-tests-after-review-fixes.log`, SHA-256 `ce1b012c7bc7807f342d2e9fb76508062943dfa3af318e7a2ea7a243a681f662`.
+
+The exact 70daa77 harness then passed a second headless real-Minecraft crash/recovery run (run ID `d464f2faa6ee4962b0aa5899b4fa1fbb`) on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Temurin 17 / offline loopback Protocol 763. Rust accepted the exact revision-1 world/playerdata receipt at sequence 371 for position `(34,73,-191)`; the process halted with exit 88 before the packet gate release. The action client saw Glass state 519, acknowledged START sequence 2, did not acknowledge STOP sequence 3, reported only `[2]` in `acknowledgedSequences`, and received no post-action block or inventory update before abrupt disconnect. The fresh recovery-only process exited 0 after 340 world ticks, reopened the same world `a45a79d1-b5c4-436c-90f1-9e65d25109c4` and synthetic player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`, and read back Air and one Diamond without a durable write; the same client observed both. The complete structured report is [the exact-source evidence record](evidence/m3-pr258-post-durable-receipt-crash-reload-2026-10-31.json); the run's `result.json` SHA-256 is `f6d19f450255fdcd568875ca529a6eae59c530a6daf215578df1e1a27c4ee496`. A separate reparse using the exact 70daa77 verifier code passed the action runtime, client-report sequence binding, and recovery validators against the retained raw logs; log `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/exact-source-reparse-d464.log`, SHA-256 `3efe059d93a37600ce31841e0a909797d044d7ea08beda18af89863d0b49f890`. The independent reviewer also confirmed these receipt/ACK/recovery facts directly from the raw artifacts.
+
+Exact command:
+
+```text
+TMPDIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp \
+PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/pycache \
+CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/cargo-target \
+python3 -B -u scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --skip-build \
+  --player-durable-inventory-callback-after-receipt-crash-and-reload
+```
+
+This verifier-only commit changes two Python paths; all Rust/Java product paths and built artifacts are unchanged from `37b04f7b3c7a186ce5e86ea9ef1333a51f7103b9`. The full Rust build/tests/format and clean Gradle/JUnit 439/439 gates recorded in the historical checkpoint therefore remain applicable to the product sources; they were not rerun after this Python-only commit. The exact 70daa77 Python suite and live integration were rerun. The final live report has `buildLogs: null` because it intentionally used `--skip-build`; this distinction is preserved in the structured evidence. No GitHub Actions run was started.
+
+The user again reports that Prism steals focus heavily. This run did not launch Prism or a visible Minecraft GUI. The contemporaneous process check found no Prism, Minecraft, Xvfb, or Java process; both `DISPLAY` and `WAYLAND_DISPLAY` were unset, so compositor focus could not be inspected and the source of the user's report is unresolved. The persistent check is `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/logs/prism-focus-user-report-2026-10-31.log`, SHA-256 `b10d6010e8f475ac508e800d92dcfe846740be4cb33ef483eff8cbe8f50755fd`. Do not claim focus-safe Prism startup; keep all remaining verification headless and do not launch Prism.
+
+The follow-up cleanup removed 3,166 Cargo target files / 2.6 GiB (log SHA-256 `1f26a78f4c216e2f740539d4ea864c5435b4b67504ef7618a64a3e9c01d3fe43`) and ran Gradle `clean` successfully (log SHA-256 `35b7fdbe3c4692566ccbdc851cce62254a05ab6149239f0b209373894a15175e`). The 14 MiB frontend build, 58 MiB project `.gradle`, task temporary directory, and Python cache were removed. The evidence cache is 14 MiB; the shared 777 MiB Gradle dependency cache was retained for other worktrees; internal storage has 112 GiB free. The active PR worktree remains; no duplicate worktree was created.
+
+Fresh independent strict review of the final pushed source/docs head is pending. Keep PR #258 OPEN / Draft / unmerged. This run proves one synthetic offline crash cut and saved-state recovery only; it does not close the `c946` slow-save cause, bounded slow-I/O shutdown, production owner-boundary integration, physical power-loss behavior, performance, soak stability, M3 Exit, or any M4–M12 acceptance condition.
+
 ## M3 PR #258 post-receipt/pre-release hard halt and same-world recovery — 2026-10-31
 
 Source/test commit `37b04f7b3c7a186ce5e86ea9ef1333a51f7103b9` / tree `0823fc788fe4eea9939d2c016b1e296e4ff159cc` adds an opt-in fault profile that halts the real installed Fabric JVM immediately after Rust accepts the exact durable world/playerdata receipt and before the player-action outbound packet gate releases. It is pushed to private PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258), which remains OPEN / Draft / unmerged. `PLAN.md` and the single-world-authority architecture are unchanged; Java remains the physical world, region, and playerdata writer.
