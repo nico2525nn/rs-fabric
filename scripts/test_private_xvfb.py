@@ -33,6 +33,9 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
             "PIPEWIRE_REMOTE": "pipewire-0",
             "PIPEWIRE_RUNTIME_DIR": "/run/user/1000",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
+            "DBUS_STARTER_BUS_TYPE": "session",
             "MESA_LOADER_DRIVER_OVERRIDE": "amdgpu",
             "GALLIUM_DRIVER": "radeonsi",
             "DRI_PRIME": "1",
@@ -50,6 +53,9 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertNotIn("PULSE_SERVER", environment)
         self.assertNotIn("PIPEWIRE_REMOTE", environment)
         self.assertNotIn("PIPEWIRE_RUNTIME_DIR", environment)
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
+        self.assertNotIn("DBUS_STARTER_ADDRESS", environment)
+        self.assertNotIn("DBUS_STARTER_BUS_TYPE", environment)
         self.assertNotIn("MESA_LOADER_DRIVER_OVERRIDE", environment)
         self.assertNotIn("GALLIUM_DRIVER", environment)
         self.assertNotIn("DRI_PRIME", environment)
@@ -60,14 +66,33 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertEqual(source["DISPLAY"], ":0")
         self.assertEqual(source["WAYLAND_DISPLAY"], "wayland-0")
 
-    def test_flatpak_uses_private_x11_and_denies_wayland_and_audio(self):
+    def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_and_portals(self):
         self.assertEqual(
             script_module.isolated_flatpak_display_options(),
             (
+                "--no-session-bus",
+                "--no-a11y-bus",
                 "--socket=x11",
                 "--nosocket=wayland",
                 "--nosocket=pulseaudio",
                 "--no-documents-portal",
+            ),
+        )
+
+    def test_prism_launch_does_not_request_its_window(self):
+        self.assertEqual(
+            script_module.prism_background_launch_options(
+                Path("/private/prism"), "m1-test", "127.0.0.1:25565", "LicensedPlayer"
+            ),
+            (
+                "--dir",
+                "/private/prism",
+                "--launch",
+                "m1-test",
+                "--server",
+                "127.0.0.1:25565",
+                "--profile",
+                "LicensedPlayer",
             ),
         )
 

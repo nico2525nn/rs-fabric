@@ -26,6 +26,7 @@ from private_xvfb import (
     isolated_flatpak_display_options,
     parse_display_number,
     private_display_environment,
+    prism_background_launch_options,
     start_private_xvfb,
     stop_private_xvfb,
 )
@@ -390,18 +391,15 @@ def main(runtime_process=None):
         f"--filesystem={temp_directory}",
     ]
     command.extend(
-        [
-            args.prism_app_id,
-            "--dir",
-            str(prism_root),
-            "--launch",
-            args.prism_instance,
-            "--server",
-            f"{args.host}:{args.port}",
-            "--profile",
-            player_name,
-            "--show-window",
-        ]
+        [args.prism_app_id]
+        + list(
+            prism_background_launch_options(
+                prism_root,
+                args.prism_instance,
+                f"{args.host}:{args.port}",
+                player_name,
+            )
+        )
     )
 
     launcher = None

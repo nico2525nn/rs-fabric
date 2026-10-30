@@ -11,10 +11,26 @@ import time
 
 def isolated_flatpak_display_options():
     return (
+        "--no-session-bus",
+        "--no-a11y-bus",
         "--socket=x11",
         "--nosocket=wayland",
         "--nosocket=pulseaudio",
         "--no-documents-portal",
+    )
+
+
+def prism_background_launch_options(prism_root, prism_instance, server_address, player_name):
+    """Launch a test instance without asking Prism to show its launcher window."""
+    return (
+        "--dir",
+        str(prism_root),
+        "--launch",
+        prism_instance,
+        "--server",
+        server_address,
+        "--profile",
+        player_name,
     )
 
 
@@ -121,6 +137,9 @@ def private_display_environment(source, display, temp_directory):
     environment.pop("PULSE_SERVER", None)
     environment.pop("PIPEWIRE_REMOTE", None)
     environment.pop("PIPEWIRE_RUNTIME_DIR", None)
+    environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    environment.pop("DBUS_STARTER_ADDRESS", None)
+    environment.pop("DBUS_STARTER_BUS_TYPE", None)
     environment.pop("MESA_LOADER_DRIVER_OVERRIDE", None)
     environment.pop("GALLIUM_DRIVER", None)
     environment.pop("DRI_PRIME", None)

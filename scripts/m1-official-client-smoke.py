@@ -25,6 +25,7 @@ if str(SCRIPT_DIRECTORY) not in sys.path:
 from private_xvfb import (
     isolated_flatpak_display_options,
     private_display_environment,
+    prism_background_launch_options,
     start_private_xvfb,
     stop_private_xvfb,
 )
@@ -474,18 +475,15 @@ def main():
             if launcher_environment.get("XAUTHORITY"):
                 command.append(f"--filesystem={launcher_environment['XAUTHORITY']}")
             command.extend(
-                [
-                    args.prism_app_id,
-                    "--dir",
-                    str(prism_root),
-                    "--launch",
-                    args.prism_instance,
-                    "--server",
-                    f"127.0.0.1:{port}",
-                    "--profile",
-                    prism_player_name,
-                    "--show-window",
-                ]
+                [args.prism_app_id]
+                + list(
+                    prism_background_launch_options(
+                        prism_root,
+                        args.prism_instance,
+                        f"127.0.0.1:{port}",
+                        prism_player_name,
+                    )
+                )
             )
             launcher = subprocess.Popen(
                 command,
