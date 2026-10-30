@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recorded_at_local": "2026-10-31T02:43:26+09:00",
+  "recorded_at_local": "2026-10-31T02:58:32+09:00",
   "goal_phase": "M3",
   "pr": {
     "number": 258,
@@ -10,7 +10,7 @@
     "branch": "goal/m3-exact-world-durability",
     "base_branch": "goal/m3-unknown-callback-handoff",
     "reviewed_merge": false,
-    "latest_head_review_status": "the prior exact head passed 8/10 with zero findings; a fresh exact-head review is pending after this docs-only scope correction"
+    "latest_head_review_status": "review of prior docs head 8728c717 found P2 provenance conflation between PR #253 candidate and final product sources; cross-PR claims corrected here and fresh exact-head review pending"
   },
   "tested_source": {
     "product_and_test_commit": "d990e9fa113512fee7b4efddfc6cfb718de585b6",
@@ -188,7 +188,7 @@
     "internal_free_bytes_after_cleanup": 118600691712,
     "external_storage_used": false
   },
-  "scope_limit": "This PR #258 cut closes the exact injected persisted-region readback failure only. The bounded durable inventory callback receipt and one process-halt recovery boundary are already proven by merged PR #253; they do not establish Rust physical writes, the production single-authority boundary, or broad callback compatibility. The c946 52-second save, bounded slow-I/O shutdown, focus acceptance, M3 Exit, and M4-M12 remain open.",
+  "scope_limit": "This PR #258 cut closes the exact injected persisted-region readback failure only. PR #253 receipt/reload and crash evidence spans distinct sources: candidate a1cb9d91 includes normal receipt/reload and an after-receipt-before-region halt; final product bea67f54 includes a .dat-to-.dat_old recovery halt before playerdata readback/receipt. The combined after-receipt crash boundary is not proven on the final merged source. Java remains the physical writer; c946, bounded shutdown, production ownership, focus acceptance, M3 Exit, and M4-M12 remain open.",
   "review_finding_and_resolution": {
     "reviewed_head": "b5615d88bf4a7bc64f027cf29a937d896e25bbd2",
     "score_out_of_10": 7,
@@ -284,29 +284,62 @@
   },
   "bounded_durable_inventory_receipt_reference": {
     "pull_request": 253,
-    "merge_commit": "5c764465352619bc35afe148d596d9010f1522f4",
     "reviewed_head": "3b21c6f09396abce43d4c66d2eaf47bcdaa0911f",
     "reviewed_tree": "bbfe79062534f00915a7ac647147b70a6c46376b",
+    "merge_commit": "5c764465352619bc35afe148d596d9010f1522f4",
+    "merge_tree": "bbfe79062534f00915a7ac647147b70a6c46376b",
     "independent_reviews": {
       "count": 2,
       "score_each_out_of_10": 7,
       "actionable_findings_each": 0
     },
-    "normal_callback": {
-      "action": "slot 0 Air x0 to Diamond x1",
-      "playerdata_file_force": true,
-      "playerdata_directory_force": true,
-      "exact_uuid_and_inventory_readback": true,
-      "rust_receipt_accepted": true,
-      "same_world_reload": true
+    "pre_final_candidate_source": {
+      "product_commit": "a1cb9d919345c2b7fad0912678a333bba1d5c69b",
+      "product_tree": "826254c57639c40d2824baeec08713b69c64fc90",
+      "normal_receipt_and_same_world_reload": {
+        "run_id": "9c1a091731404836b23af970ce0d9fc1",
+        "slot_zero_transition": "Air x0 to Diamond x1",
+        "playerdata_file_and_directory_forced": true,
+        "exact_uuid_inventory_readback": true,
+        "rust_receipt_accepted": true,
+        "same_world_same_identity_reload": true
+      },
+      "after_receipt_before_region_halt": {
+        "run_id": "c275c272e9244286b4f1bc969d3435be",
+        "boundary": "process halt after exact playerdata file/directory force, readback, and Rust receipt acceptance; before region force, world durable receipt, or packet-gate release",
+        "recovery": "same world and authenticated identity returned to the Glass/empty-inventory before-state",
+        "credit_limit": "candidate source only; later playerdata recovery, probe, and harness changes landed before final PR product source"
+      }
     },
-    "process_halt_boundary": "halted after exact playerdata force/readback and matching Rust receipt, before region force/world durable receipt/packet gate release; restart discarded the WAL to the before-state for the same world and identity",
+    "final_merged_product_source": {
+      "product_commit": "bea67f5465cf0fa121c8b750cf04b173fe559313",
+      "product_tree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
+      "exact_source_process_halt": {
+        "run_id": "27fa9a67362940a396d36d9e22499576",
+        "boundary": "process halt after vanilla moved the canonical player .dat to .dat_old and before installing the incoming temporary; WAL remained pending",
+        "durable_rust_receipt_at_halt": false,
+        "playerdata_file_readback_at_halt": null,
+        "forced_playerdata_readback_at_halt": false,
+        "recovery": "same world and identity recovered from .dat_old to Glass/empty inventory and forced/read back participants"
+      }
+    },
+    "unproven_on_final_merged_product": "The combined post-playerdata-receipt/pre-region-force halt boundary is not evidenced on the final product source. The successful receipt/reload and final-source .dat-to-.dat_old recovery are separate runs on different source revisions.",
     "limits": [
-      "one fixed callback allowlist",
+      "one fixed authenticated callback allowlist",
       "Java remains the physical world/playerdata writer",
       "process halt is not hardware power-loss proof",
       "does not close production single-authority or broad Mod compatibility"
     ],
     "verification_anchor": "VERIFICATION.md#m3-durable-playerdata-callback-wal-and-process-halt-recovery-pr-253-2026-10-29"
+  },
+  "cross_pr_provenance_review": {
+    "reviewed_pr258_head": "8728c717f7587670d8b1ae88b9143bd14191f7b2",
+    "reviewed_pr258_tree": "138b2f7ec68baf3ae7cb940713cf5a79d9b3fbbd",
+    "reviewer_result": {
+      "score_out_of_10": 5,
+      "actionable_findings": 1,
+      "severity": "P2"
+    },
+    "finding": "The after-playerdata-force/readback/Rust-receipt before-region-force crash boundary was run on pre-final PR #253 candidate a1cb9d91, while the exact final product source bea67f54 was exercised at a different .dat-to-.dat_old boundary before playerdata readback or receipt. Do not attribute the candidate crash boundary to the final merged product."
   }
 }
