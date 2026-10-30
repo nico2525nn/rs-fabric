@@ -2,6 +2,36 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+## M3 PR #258 post-receipt/pre-release hard halt and same-world recovery — 2026-10-31
+
+Source/test commit `37b04f7b3c7a186ce5e86ea9ef1333a51f7103b9` / tree `0823fc788fe4eea9939d2c016b1e296e4ff159cc` adds an opt-in fault profile that halts the real installed Fabric JVM immediately after Rust accepts the exact durable world/playerdata receipt and before the player-action outbound packet gate releases. It is pushed to private PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258), which remains OPEN / Draft / unmerged. `PLAN.md` and the single-world-authority architecture are unchanged; Java remains the physical world, region, and playerdata writer.
+
+The local headless integration ran Minecraft 1.20.1 / Fabric Loader 0.19.5 / Temurin 17.0.20.1+1 with an offline loopback Protocol 763 client. The action process exited intentionally with code 88 after a durable revision-1 receipt for sequence 370 at `(26,82,10)`. Its receipt, world, epoch, player UUID, action key, tick key, and digest match the forced intent. The marker records `durable_receipt_accepted=true packet_gate_released=false`. The client saw the initial Glass state (519), then disconnected abruptly: no post-stop block update, no inventory update, and no STOP acknowledgement. A fresh recovery-only process exited 0, reopened the same world and synthetic player UUID, read Air and one Diamond from the saved world/playerdata without another write, and the Protocol 763 client observed both.
+
+The first post-receipt run reached the intended halt but the verifier rejected it because it treated merged Java/Rust log line order as causal. The root correction binds the Rust snapshot, Java action, callback, durable receipt, and crash marker by exact identities and sequences while not imposing a cross-runtime stdout order; a regression fixture reorders that acknowledgement to match the live interleaving. The fresh end-to-end run then passed. This changes evidence parsing only and does not relax the durable receipt or packet-gate conditions.
+
+The exact local integration command was:
+
+```text
+TMPDIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp \
+PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/pycache \
+CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/cargo-target \
+python3 -B -u scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --skip-build \
+  --player-durable-inventory-callback-after-receipt-crash-and-reload
+```
+
+Local gates passed on the same product/test source: Python smoke suite 86/86; Rust format check; Rust `jvm-callback` suite (383 library passed / one existing ignored, 45 binary, one M3 pre-bind integration, one doctest); Rust build; and clean Gradle build/test plus `bridgeJar`, `observerAgentJar`, `compileWorldAuthorityFdNativeAgent`, `remapJar`, and `m3InventoryCallbackProbeModJar` (59 tasks, all executed). The 58 JUnit reports contain 439 tests with zero failures, errors, or skips. The checked frontend artifact hash is `4b6f39a097378afcc46d8be5a89fe71c57949aa1787a740391c499975170f2ec`, matching the Rust pre-bind pin; bridge and probe Mod hashes are `28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6` and `3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7`.
+
+The [structured exact-source record](evidence/m3-pr258-post-durable-receipt-crash-reload-2026-10-31.json) includes the complete result report, command, artifact digests, test summaries, and log hashes. Its original result JSON is retained under `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/30b77ea77f234e06b36e5dc905ca2bbf/` (SHA-256 `7f7c265743e2c25f35dc31e2dfb3f78bff82930efa244697428960c9f0123a4a`). All build/test and runtime files are under `/home/nico/dev/rs-fabric-cache`; no large temporary output was written to `/tmp`, and no GitHub Actions run was started. No Prism or GUI was launched. The user reports Prism steals focus, so this run does not claim focus-safe startup.
+
+This proves one opt-in offline player-action/inventory transaction and its process-crash recovery cut. It does not prove official account authentication, arbitrary Mod/Mixin or Create compatibility, power-loss recovery, performance or soak stability, the `c946` slow-save cause, bounded slow-I/O shutdown, complete M3 Exit, or M4–M12 acceptance. Keep PR #258 Draft and unmerged while those gates remain open.
+
 ## M3 PR #258 offline durable inventory callback and same-world restart — 2026-10-31
 
 On PR branch `goal/m3-exact-world-durability`, the four-file product/test diff `60df575e8f9613bb2fe12dcea53e395eed8066058f3660891da8b0dc93a42a48` (88,585 bytes) over parent `95b9e77611cca5f4f2fb8cc8167e8210633500d6` / tree `f42e9ddc84bae6a63877182df30f9b1241c762f5` passed a local real-Minecraft run. The runner exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`. The private PR remains OPEN / Draft / unmerged. No GitHub Actions, Prism, or GUI ran.
