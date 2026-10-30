@@ -872,6 +872,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 marker.replace(" off_thread_fault=false", ""),
                 expected_off_thread_fault=False,
             )
+        with self.assertRaisesRegex(RuntimeError, "startup evidence is malformed"):
+            smoke.inventory_probe_ids(
+                marker.replace("enabled=true", "enabled=false"),
+                expected_off_thread_fault=False,
+            )
 
     def test_non_inventory_profile_allows_only_a_registered_but_disabled_inventory_probe(self):
         disabled = (
