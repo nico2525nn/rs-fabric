@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import signal
@@ -9,7 +10,9 @@ import subprocess
 import time
 
 
-def isolated_flatpak_display_options():
+def isolated_flatpak_display_options(display):
+    if not isinstance(display, str) or re.fullmatch(r":[0-9]+", display) is None:
+        raise ValueError("private Flatpak display must be an allocated local X11 display")
     return (
         "--no-session-bus",
         "--no-a11y-bus",
@@ -17,14 +20,28 @@ def isolated_flatpak_display_options():
         "--nosocket=wayland",
         "--nosocket=pulseaudio",
         "--no-documents-portal",
+        f"--env=DISPLAY={display}",
+        "--env=QT_QPA_PLATFORM=xcb",
     )
 
 
-def prism_background_launch_options(prism_root, prism_instance, server_address, player_name):
-    """Launch a test instance without asking Prism to show its launcher window."""
+def assert_private_display(display, host_display):
+    if not isinstance(display, str) or re.fullmatch(r":[0-9]+", display) is None:
+        raise ValueError("private display must be an allocated local X11 display")
+    if host_display is None:
+        return
+    host_match = re.fullmatch(r":([0-9]+)(?:\.[0-9]+)?", host_display)
+    if host_match is None:
+        raise RuntimeError("cannot prove the allocated X11 display is separate from the host display")
+    if int(host_match.group(1)) == int(display[1:]):
+        raise RuntimeError("refusing to launch Prism on the host X11 display")
+
+
+def prism_background_launch_options(prism_data_root, prism_instance, server_address, player_name):
+    """Launch from an isolated data root without requesting Prism's main window."""
     return (
         "--dir",
-        str(prism_root),
+        str(prism_data_root),
         "--launch",
         prism_instance,
         "--server",

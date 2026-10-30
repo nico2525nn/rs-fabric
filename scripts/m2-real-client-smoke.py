@@ -13,6 +13,7 @@ import signal
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -23,6 +24,7 @@ if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from process_group_registry import spawn_registered_process_group
 from private_xvfb import (
+    assert_private_display,
     isolated_flatpak_display_options,
     parse_display_number,
     private_display_environment,
@@ -31,6 +33,7 @@ from private_xvfb import (
     start_private_xvfb,
     stop_private_xvfb,
 )
+from private_prism import prism_filesystem_options, stage_private_prism_root
 
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
@@ -381,28 +384,9 @@ def main(runtime_process=None):
     run_id = uuid.uuid4().hex[:12]
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
-    log_path = prism_instance / "minecraft" / "logs" / "latest.log"
-    connection_log_checkpoint = log_checkpoint(log_path)
-    command = [
-        args.flatpak,
-        "run",
-        *isolated_flatpak_display_options(),
-        f"--filesystem={jdk17_home}",
-        f"--filesystem={prism_root}",
-        f"--filesystem={temp_directory}",
-    ]
-    command.extend(
-        [args.prism_app_id]
-        + list(
-            prism_background_launch_options(
-                prism_root,
-                args.prism_instance,
-                f"{args.host}:{args.port}",
-                player_name,
-            )
-        )
-    )
-
+    prism_data_temporary_directory = None
+    log_path = None
+    connection_log_checkpoint = None
     launcher = None
     xvfb = None
     display = None
@@ -413,14 +397,47 @@ def main(runtime_process=None):
     runtime_exit_code = None
     connection_marker = None
     failure = None
+    client_log_sha256 = None
     try:
+        prism_data_temporary_directory = tempfile.TemporaryDirectory(
+            prefix="m2-prism-data-", dir=temp_directory
+        )
+        private_prism_root = stage_private_prism_root(
+            prism_root,
+            args.prism_instance,
+            Path(prism_data_temporary_directory.name) / "data",
+            player_name,
+        )
+        private_prism_instance = private_prism_root / "instances" / args.prism_instance
+        log_path = private_prism_instance / "minecraft" / "logs" / "latest.log"
+        connection_log_checkpoint = log_checkpoint(log_path)
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
         )
+        assert_private_display(display, original_display)
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        command = [
+            args.flatpak,
+            "run",
+            *isolated_flatpak_display_options(display),
+            f"--filesystem={jdk17_home}",
+            *prism_filesystem_options(prism_root, private_prism_root),
+            f"--filesystem={temp_directory}",
+        ]
+        command.extend(
+            [args.prism_app_id]
+            + list(
+                prism_background_launch_options(
+                    private_prism_root,
+                    args.prism_instance,
+                    f"{args.host}:{args.port}",
+                    player_name,
+                )
+            )
+        )
         if process_group_manifest is None:
             launcher = subprocess.Popen(
                 command,
@@ -498,6 +515,16 @@ def main(runtime_process=None):
                 if failure is None:
                     failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
         try:
+            client_log_sha256 = (
+                sha256_file(log_path) if log_path is not None and log_path.is_file() else None
+            )
+        except Exception as error:
+            if failure is None:
+                failure = f"client log hashing failed: {type(error).__name__}: {error}"
+        finally:
+            if prism_data_temporary_directory is not None:
+                prism_data_temporary_directory.cleanup()
+        try:
             if original_display is None:
                 os.environ.pop("DISPLAY", None)
             else:
@@ -527,8 +554,17 @@ def main(runtime_process=None):
         "realClientLoginAndWorldLoadPassed": False,
         "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
         "screenshotSha256": sha256_file(screenshot_path) if screenshot_path.is_file() else None,
-        "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
-        "clientLogPath": str(log_path),
+        "clientLogSha256": client_log_sha256,
+        "clientLogPath": None,
+        "clientLogRetention": "removed-with-the-private-Prism-root-after-hashing",
+        "prismLaunchIsolation": {
+            "separatePerRunDataRoot": True,
+            "onlyActiveAccountCopied": True,
+            "sharedAssetsAndLibrariesReadOnly": True,
+            "metadataAndSmallCachesCopied": True,
+            "preexistingMinecraftUserDataCopied": False,
+            "temporaryRootRemovedAfterRun": True,
+        },
         "privateDisplay": display,
         "privateDisplayLogPath": str(xvfb_log_path),
         "failure": failure,

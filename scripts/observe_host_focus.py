@@ -29,6 +29,14 @@ def visible_window_count(output):
     return sum(bool(line.strip()) for line in output.splitlines())
 
 
+def visible_window_count_from_result(result):
+    if result.returncode == 0:
+        return visible_window_count(result.stdout)
+    if result.returncode == 1 and not result.stdout.strip() and not result.stderr.strip():
+        return 0
+    return None
+
+
 def persistent_log_path(path, label):
     resolved = Path(path).resolve()
     if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
@@ -59,10 +67,7 @@ def observe_sample(host_environment, pattern, baseline, started_at):
         text=True,
         timeout=3,
     )
-    if client_result.returncode not in (0, 1):
-        client_count = None
-    else:
-        client_count = visible_window_count(client_result.stdout)
+    client_count = visible_window_count_from_result(client_result)
     record = {
         "elapsedMilliseconds": round((time.monotonic() - started_at) * 1000),
         "activeWindowQuerySucceeded": active_window is not None,
@@ -234,10 +239,9 @@ def main():
                     max_visible_windows = max(
                         max_visible_windows, record["visiblePrismMinecraftWindowCount"]
                     )
-        except KeyboardInterrupt:
+        finally:
             if process is not None:
                 terminate_child(process)
-            raise
 
         focus_stable = baseline_stable and query_failures == 0 and all(
             record["activeWindowMatchesBaseline"] is True

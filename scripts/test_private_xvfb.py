@@ -103,7 +103,7 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
 
     def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_and_portals(self):
         self.assertEqual(
-            script_module.isolated_flatpak_display_options(),
+            script_module.isolated_flatpak_display_options(":42"),
             (
                 "--no-session-bus",
                 "--no-a11y-bus",
@@ -111,8 +111,23 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
                 "--nosocket=wayland",
                 "--nosocket=pulseaudio",
                 "--no-documents-portal",
+                "--env=DISPLAY=:42",
+                "--env=QT_QPA_PLATFORM=xcb",
             ),
         )
+
+    def test_flatpak_display_option_rejects_non_allocated_display_values(self):
+        for display in (None, "", ":0.0", "wayland-0", "--socket=x11"):
+            with self.subTest(display=display):
+                with self.assertRaises(ValueError):
+                    script_module.isolated_flatpak_display_options(display)
+
+    def test_refuses_to_launch_on_the_host_x11_display(self):
+        script_module.assert_private_display(":42", ":0.0")
+        with self.assertRaisesRegex(RuntimeError, "separate from the host"):
+            script_module.assert_private_display(":42", "localhost:0")
+        with self.assertRaisesRegex(RuntimeError, "host X11 display"):
+            script_module.assert_private_display(":0", ":0.0")
 
     def test_prism_launch_does_not_request_its_window(self):
         self.assertEqual(

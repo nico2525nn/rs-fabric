@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import zipfile
@@ -23,6 +24,7 @@ SCRIPT_DIRECTORY = ROOT / "scripts"
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from private_xvfb import (
+    assert_private_display,
     isolated_flatpak_display_options,
     private_display_environment,
     private_x11_environment,
@@ -30,6 +32,7 @@ from private_xvfb import (
     start_private_xvfb,
     stop_private_xvfb,
 )
+from private_prism import prism_filesystem_options, stage_private_prism_root
 
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
@@ -439,8 +442,21 @@ def main():
     launcher_processes = []
     runs = []
     active_server = None
+    prism_data_temporary_directory = None
+    private_prism_root = None
     try:
+        prism_data_temporary_directory = tempfile.TemporaryDirectory(
+            prefix="m1-prism-data-", dir=temp_directory
+        )
+        private_prism_root = stage_private_prism_root(
+            prism_root,
+            args.prism_instance,
+            Path(prism_data_temporary_directory.name) / "data",
+            prism_player_name,
+        )
+        host_display = os.environ.get("DISPLAY")
         xvfb, display = start_private_xvfb(xvfb_log_path)
+        assert_private_display(display, host_display)
         launcher_environment = private_display_environment(launcher_environment, display, temp_directory)
         for cycle in range(1, 4):
             server = smoke.ServerRun(
@@ -468,9 +484,9 @@ def main():
             command = [
                 args.flatpak,
                 "run",
-                *isolated_flatpak_display_options(),
+                *isolated_flatpak_display_options(display),
                 f"--filesystem={jdk17_home}",
-                f"--filesystem={prism_root}",
+                *prism_filesystem_options(prism_root, private_prism_root),
                 f"--filesystem={temp_directory}",
             ]
             if launcher_environment.get("XAUTHORITY"):
@@ -479,7 +495,7 @@ def main():
                 [args.prism_app_id]
                 + list(
                     prism_background_launch_options(
-                        prism_root,
+                        private_prism_root,
                         args.prism_instance,
                         f"127.0.0.1:{port}",
                         prism_player_name,
@@ -607,6 +623,14 @@ def main():
             "protocol": 763,
             "privateX11Display": display,
             "privateX11DisplayLogPath": str(xvfb_log_path),
+            "prismLaunchIsolation": {
+                "separatePerRunDataRoot": True,
+                "onlyActiveAccountCopied": True,
+                "sharedAssetsAndLibrariesReadOnly": True,
+                "metadataAndSmallCachesCopied": True,
+                "preexistingMinecraftUserDataCopied": False,
+                "temporaryRootRemovedAfterRun": True,
+            },
             "fabricLoader": "0.19.5",
             "mods": [
                 {"id": "fabric-api", "version": smoke.FABRIC_API_VERSION, "sha256": fabric_api_sha256},
@@ -648,8 +672,12 @@ def main():
         try:
             stop_launcher_processes(launcher_processes)
         finally:
-            if xvfb is not None:
-                stop_private_xvfb(xvfb)
+            try:
+                if xvfb is not None:
+                    stop_private_xvfb(xvfb)
+            finally:
+                if prism_data_temporary_directory is not None:
+                    prism_data_temporary_directory.cleanup()
 
 
 if __name__ == "__main__":
