@@ -749,22 +749,13 @@ def m3_world_durable_receipt_markers(lines):
     ]
 
 
-def m3_world_durable_receipts_for_exact_commit(
-    lines, *, world_id, sequence, revision, dimension, position, after, after_state_id, digest
-):
-    """Select one world-bound durable receipt for the exact committed cell and contents."""
-    expected_position = tuple(map(int, position))
+def m3_world_durable_receipts_for_world_sequence(lines, *, world_id, sequence):
+    """Keep every durable receipt for a world sequence visible for uniqueness checks."""
     return [
         receipt
         for receipt in m3_world_durable_receipt_markers(lines)
         if receipt[0] == world_id
         and receipt[1] == str(sequence)
-        and receipt[2] == str(revision)
-        and receipt[3] == dimension
-        and tuple(map(int, receipt[4:7])) == expected_position
-        and receipt[7] == after
-        and receipt[8] == str(after_state_id)
-        and receipt[10] == digest
     ]
 
 
@@ -13406,16 +13397,10 @@ def launch_scenario(
                     r"region_file_force=true region_directory_force=true digest=([0-9a-f]{64})",
                     combined,
                 )
-                durable_receipts = m3_world_durable_receipts_for_exact_commit(
+                durable_receipts = m3_world_durable_receipts_for_world_sequence(
                     combined.splitlines(),
                     world_id=serializer_world_ids[0] if len(serializer_world_ids) == 1 else "",
                     sequence=1,
-                    revision=1,
-                    dimension="minecraft:overworld",
-                    position=expected_marker_position,
-                    after=first_tick_receipts[0][9] if len(first_tick_receipts) == 1 else "",
-                    after_state_id=first_tick_receipts[0][10] if len(first_tick_receipts) == 1 else "",
-                    digest=receipt_artifact_digests[0] if len(receipt_artifact_digests) == 1 else "",
                 )
                 if (
                     injection_count != 1
@@ -13436,10 +13421,13 @@ def launch_scenario(
                     or deferred_durability != ["1"]
                     or durable_accepts != [("1", "1", "1")]
                     or len(durable_receipts) != 1
-                    or durable_receipts[0][9] != "false"
-                    or tuple(durable_receipts[0][1:3]) != ("1", "1")
+                    or durable_receipts[0][2] != "1"
                     or durable_receipts[0][3] != "minecraft:overworld"
-                    or int(durable_receipts[0][5]) != 80
+                    or tuple(map(int, durable_receipts[0][4:7])) != expected_marker_position
+                    or durable_receipts[0][7] != first_tick_receipts[0][9]
+                    or durable_receipts[0][8] != first_tick_receipts[0][10]
+                    or durable_receipts[0][9] != "false"
+                    or durable_receipts[0][10] != receipt_artifact_digests[0]
                     or (int(durable_receipts[0][4]) // 16, int(durable_receipts[0][6]) // 16)
                     != (int(failure_result.group(2)), int(failure_result.group(3)))
                     or not markers_are_ordered(

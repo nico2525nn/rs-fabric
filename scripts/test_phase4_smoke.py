@@ -27,7 +27,7 @@ write_m3_participant_fixture = smoke_module.write_m3_participant_fixture
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
 m3_world_durable_receipt_markers = smoke_module.m3_world_durable_receipt_markers
-m3_world_durable_receipts_for_exact_commit = smoke_module.m3_world_durable_receipts_for_exact_commit
+m3_world_durable_receipts_for_world_sequence = smoke_module.m3_world_durable_receipts_for_world_sequence
 m3_world_durable_accepts_for_sequence = smoke_module.m3_world_durable_accepts_for_sequence
 m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
 m3_requires_pristine_no_receipt_startup_assertion = (
@@ -540,7 +540,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
         self.assertEqual("a" * 64, receipts[0][10])
         self.assertEqual([], m3_world_durable_receipt_markers([prefix + "unknown" + suffix]))
 
-    def test_exact_commit_receipt_filter_checks_world_cell_contents_and_digest(self):
+    def test_world_sequence_receipt_filter_preserves_conflicting_receipts(self):
         def line(world_id, sequence, revision, x, y, z, after, state_id, digest, global_flush):
             return (
                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} "
@@ -564,50 +564,27 @@ class M3PersistedReceiptTest(unittest.TestCase):
             line(world_id, 1, 1, 41, 80, 664, "minecraft:gold_block", 2091, exact_digest, "false"),
             line(world_id, 1, 1, 40, 80, 664, "minecraft:iron_block", 2092, exact_digest, "false"),
             line(world_id, 1, 1, 40, 80, 664, "minecraft:gold_block", 2091, "c" * 64, "false"),
+            line(world_id, 1, 2, 40, 80, 664, "minecraft:gold_block", 2091, exact_digest, "false"),
             line(world_id, 236, 236, 40, 80, 664, "minecraft:gold_block", 2091, exact_digest, "true"),
         ]
-        exact = m3_world_durable_receipts_for_exact_commit(
+        candidates = m3_world_durable_receipts_for_world_sequence(
             lines,
             world_id=world_id,
             sequence=1,
-            revision=1,
-            dimension="minecraft:overworld",
-            position=(40, 80, 664),
-            after="minecraft:gold_block",
-            after_state_id=2091,
-            digest=exact_digest,
         )
 
-        self.assertEqual(1, len(exact))
-        self.assertEqual("false", exact[0][9])
+        self.assertEqual(5, len(candidates))
+        self.assertEqual({"1", "2"}, {receipt[2] for receipt in candidates})
         self.assertEqual(
-            [],
-            m3_world_durable_receipts_for_exact_commit(
-                lines,
-                world_id=world_id,
-                sequence=1,
-                revision=1,
-                dimension="minecraft:overworld",
-                position=(42, 80, 664),
-                after="minecraft:gold_block",
-                after_state_id=2091,
-                digest=exact_digest,
-            ),
+            6,
+            len(m3_world_durable_receipts_for_world_sequence(
+                lines + [lines[0]], world_id=world_id, sequence=1
+            )),
         )
         self.assertEqual(
-            2,
-            len(
-                m3_world_durable_receipts_for_exact_commit(
-                    lines + [lines[0]],
-                    world_id=world_id,
-                    sequence=1,
-                    revision=1,
-                    dimension="minecraft:overworld",
-                    position=(40, 80, 664),
-                    after="minecraft:gold_block",
-                    after_state_id=2091,
-                    digest=exact_digest,
-                )
+            [],
+            m3_world_durable_receipts_for_world_sequence(
+                lines, world_id=other_world_id, sequence=236
             ),
         )
 
