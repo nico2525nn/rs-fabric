@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T11:22:12Z",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": {
+    "number": 258,
+    "state": "open",
+    "draft": true,
+    "headBranch": "goal/m3-exact-world-durability",
+    "headCommit": "83f8c523c6762c2da4c577625a4f2de7d49b5c99",
+    "headTree": "9fbb12cb2b4f1f89d15a14cb5d817f652df95fda",
+    "baseBranch": "goal/m3-unknown-callback-handoff",
+    "baseCommit": "39bb645bac2abe1a057d29c9e8a1833750f9b937"
+  },
+  "sourcePatch": {
+    "baseCommit": "1a56c1ee9eb7751ed3f7a9662970be29055da399",
+    "sha256": "ef7e3ba9d6045af2ede303d9c29f22086cf0e1a2d50eedaac5635aa4c659b0f7",
+    "files": [
+      "fabric-frontend/scripts/phase2-smoke.py",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3ChunkSerializerRegionWriteCrashProbe.java",
+      "scripts/phase4-smoke.py"
+    ]
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "runtimeJdk": "17.0.20.1",
+    "buildJdk": "25.0.4.1",
+    "protocol": 763,
+    "minecraftGui": false,
+    "prismLaunched": false,
+    "githubActionsRun": false,
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability"
+  },
+  "verification": [
+    {
+      "name": "Gradle clean test build",
+      "exitCode": 0,
+      "tests": 438,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "reportManifestSha256": "01650ae4ee30fa69853887af3de51eaee30dca1d3fcc5f414e81fd67a87ff3d5",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gradle-clean-test-build-final-r2.log",
+      "logSha256": "b05df64440d298ecdda23f9a1e9c5633df1832f270420668966f9bf3ae54eb8f"
+    },
+    {
+      "name": "Python unittest discovery",
+      "exitCode": 0,
+      "tests": 395,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-full-final-r2.log",
+      "logSha256": "f4a1d986dbfdca443037f210da717383adba5a57c3b46105da7e853cfcb0d231"
+    },
+    {
+      "name": "Headless M3 chunk serializer crash/restart integration",
+      "exitCode": 0,
+      "finalMarker": "M3_CHUNK_SERIALIZER_CRASH_RESTART_JOURNAL_RECOVERY_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-chunk-serializer-crash-restart-final-r2.log",
+      "logSha256": "0474468f7d7bbf6d14ea6c9ae5821c12b2ab100e8fdaee762baa124d98b393d5",
+      "rustTests": {
+        "jvmCallbackLibraryPassed": 383,
+        "jvmCallbackLibraryIgnored": 1,
+        "jvmCallbackRuntimeBinaryPassed": 45,
+        "jvmCallbackM3PrebindIntegrationPassed": 1,
+        "defaultLibraryPassed": 327,
+        "defaultLibraryIgnored": 1,
+        "defaultRuntimeBinaryPassed": 22,
+        "defaultPhase8CliIntegrationPassed": 1
+      },
+      "crashRecovery": {
+        "exitCode": 76,
+        "worldId": "41cc2d8f-3187-48f8-ab07-9e928fdb3d80",
+        "sequence": 2,
+        "revision": 2,
+        "dimension": "minecraft:overworld",
+        "position": [32, 80, -160],
+        "beforeBlock": "minecraft:gold_block",
+        "afterBlock": "minecraft:iron_block",
+        "deferredSave": true,
+        "awaitingPersistenceBeforeForcedSave": true,
+        "regionFileForce": true,
+        "regionDirectoryForce": true,
+        "participantCommitRecordedBeforeCrash": false,
+        "restartResolution": "promoted-completed-write",
+        "participantReadback": true
+      }
+    }
+  ],
+  "cleanup": {
+    "cargoTargetFilesRemoved": 4716,
+    "cargoTargetBytesRemovedApprox": 4617089843,
+    "externalDiskUsed": false,
+    "largeTmpArtifactsUsed": false
+  },
+  "limitations": [
+    "Java remained the physical Minecraft world writer in this opt-in fixture.",
+    "The test proves process crash plus file/directory force and readback, not power-loss or storage-device failure.",
+    "Remaining serializer/force/readback fault cuts and the c946 synchronous-save stall are unresolved.",
+    "No GUI or focus-preservation conclusion is supported by this run.",
+    "M3 Exit and M4-M12 are incomplete."
+  ]
+}
