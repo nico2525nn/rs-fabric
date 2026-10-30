@@ -473,5 +473,61 @@
         "state": "unresolved; no Prism/Minecraft relaunch was performed; no no-focus completion claim is made"
       }
     ]
+  },
+  "followUp20261031IsolatedLaunchAttempt": {
+    "recordedAtUtc": "2026-10-30T23:41:48Z",
+    "sourceHead": "18a0885087d53d6c5b461b4aba11cfbd36775375",
+    "sourceTree": "7f57fb817cce3b2ce52d688f6b25093b630193eb",
+    "tests": {
+      "focusedTestCount": 65,
+      "focusedFailures": 0,
+      "focusedLog": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/focused-pr259-current-head.log",
+      "focusedLogSha256": "fb1374fe5d02acd1fd94bbb93c0c45df766f541595c4613cc4d25adb31a8d4ba",
+      "gradle": "clean build passed, 56 of 56 tasks, Java 25",
+      "gradleLog": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/gradle-pr259-clean-build-java25.log",
+      "gradleLogSha256": "bd0b2d7e8d5fe7f07a40707800331b5e35aa5ad7d326ab9dff26d9fb0ad911d1",
+      "cargoBuild": "offline locked runtime build passed",
+      "runtimeBinarySha256": "5660da0189df2d49519c90642176796c595a2177ce7f2c11ce47263ca2715df6",
+      "cargoLog": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/cargo-pr259-runtime-build.log",
+      "cargoLogSha256": "5ce044895d046d14deb38bd12951899fa6570294c16421a4d64001e955eb1273"
+    },
+    "privateDisplayAttempt": {
+      "runnerHostDisplay": "unset",
+      "runnerHostWaylandDisplay": "unset",
+      "privateXvfbDisplay": ":2",
+      "observedExecutable": "/app/bin/prismrun",
+      "observedEnvironmentCapture": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-private-display-pr259/prism-process-environment-capture.json",
+      "observedEnvironmentSha256": "e38ab3adad99712b7a15d2fded35c586357f8f39331fe962cd46e7ef65f51be3",
+      "hostWaylandBusAudioAndActivationVariables": "unset in prismrun",
+      "login": "Xbox authentication and Mojang launcher login succeeded",
+      "blocker": "Minecraft entitlement request timed out after approximately 60 seconds",
+      "minecraftJvmStarted": false,
+      "m1CyclesPassed": 0,
+      "m1ReportCreated": false,
+      "attemptStoppedAfterObservedTimeout": true,
+      "rawPrismLogRetained": false,
+      "runnerLog": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m1-private-display-pr259.log",
+      "runnerLogSha256": "aa15bcfc9e8a7bf4d3894baf6ffe47e38e6e49d54da43dc8901175984503b85b",
+      "warning": "This is an incomplete external-service-dependent attempt, not an M1 acceptance pass or compositor-focus measurement."
+    },
+    "fixtureCorrection": {
+      "reason": "generated disposable server copy contained a stale frontend JAR that conflicted with the exact-head build",
+      "action": "removed only the stale JAR from the generated copy before retry",
+      "originalFixtureModified": false,
+      "eulaSha256": "25dc88ddb4caa5c04badd68ade38eeaeaffb85059664799d79b5701c3da8a5fb"
+    },
+    "cleanup": {
+      "cargoClean": "3015 files, 2.4 GiB removed",
+      "projectGradleCache": "58 MiB removed",
+      "frontendBuild": "9.5 MiB removed",
+      "generatedServerFixture": "185 MiB removed",
+      "runtimeLaunchSnapshot": "53 MiB removed",
+      "pythonBytecode": "92 KiB removed",
+      "prismMinecraftAndXvfbProcessesRemain": false,
+      "largeTmpOutputCreated": false,
+      "externalDiskUsed": false,
+      "githubActionsUsed": false
+    },
+    "focusConclusion": "private-display/audio isolation was observed for this launch on a headless runner; no user's compositor focus was measured and the reported normal-desktop behavior remains open"
   }
 }
