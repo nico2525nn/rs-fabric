@@ -28,14 +28,26 @@
       "sha256": "8aa5795c7bb9fc73f34113ba10922c7d809fb6e54b0e094a4c2eef4cc618b5ff"
     },
     "junitManifest": {
-      "bytes": 15344,
+      "bytes": 16135,
       "path": "/home/nico/dev/rs-fabric-m3-exact-world-durability/docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.json",
-      "sha256": "1dc8b9c2222b88f6257c099b6a6a5c8ff3ede95b1b9d09c555e2d05d5415a7bb"
+      "sha256": "e90974d0f4713ad476db5b176dafa397479dffbb5d58f966a9d89a55ca21a2c8"
     },
     "pythonTestsLog": {
       "bytes": 767,
       "path": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/python-phase4-tests.log",
       "sha256": "fa0ef50a0ad58f9d979f1c1edf7525c02bc69d459bf90c23be0c90a5212c7ae5"
+    },
+    "junitReportArchive": {
+      "path": "docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.tar.gz",
+      "localCachePath": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/evidence/m3-pr258-fabric-callback-junit-2026-10-31.tar.gz",
+      "bytes": 18431,
+      "sha256": "8d3b9707ea7507c191a788e6ddf9b6c03e50710d97f1de2c9990803ce3ff04e2",
+      "contents": "58 XML reports"
+    },
+    "junitRerunLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/pr258-junit-replay.log",
+      "bytes": 7294,
+      "sha256": "3457630391df9739c84cf7208c2d6bb870083591667b0ba04284d3302fbdcb61"
     }
   },
   "capturedAt": "2026-10-31T03:34:51+09:00",
@@ -83,7 +95,7 @@
     "The durable callback here is PlayerBlockBreakEvents.AFTER for the world block result; the exact Rust snapshot explicitly has inventory_callback_receipt=none.",
     "This was an offline scripted Protocol 763 client, not the official Mojang account client or online authentication.",
     "Java remains the physical Minecraft block/region/playerdata writer; this is an opt-in bounded M3 path, not the planned production single World Authority boundary.",
-    "This run does not reproduce c946\u2019s 52-second I/O delay or prove bounded shutdown, storage-device failure, or power-loss recovery.",
+    "This run does not reproduce c946’s 52-second I/O delay or prove bounded shutdown, storage-device failure, or power-loss recovery.",
     "Prism focus behavior is unresolved; no GUI was launched.",
     "M3 Exit and M4-M12 acceptance remain open."
   ],
@@ -156,10 +168,38 @@
       "failures": 0,
       "junitReports": 58,
       "manifest": "docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.json",
-      "manifestSha256": "1dc8b9c2222b88f6257c099b6a6a5c8ff3ede95b1b9d09c555e2d05d5415a7bb",
+      "manifestSha256": "e90974d0f4713ad476db5b176dafa397479dffbb5d58f966a9d89a55ca21a2c8",
       "result": "pass",
       "skipped": 0,
-      "tests": 439
+      "tests": 439,
+      "retainedXmlArchive": {
+        "path": "docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.tar.gz",
+        "localCachePath": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/evidence/m3-pr258-fabric-callback-junit-2026-10-31.tar.gz",
+        "bytes": 18431,
+        "sha256": "8d3b9707ea7507c191a788e6ddf9b6c03e50710d97f1de2c9990803ce3ff04e2",
+        "contents": "58 XML reports"
+      },
+      "rerun": {
+        "capturedAt": "2026-10-31T03:50:14+09:00",
+        "runnerHead": "d8f71b69587a8e8e96d68c989e8ff110811b862a",
+        "runnerTree": "b67bbe639840cd147fe46e39ed347e5e969ebc7b",
+        "sourceCommit": "d990e9fa113512fee7b4efddfc6cfb718de585b6",
+        "sourceTree": "89f7509de8308231e98ff4ac926d86c941449151",
+        "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test",
+        "buildResult": "BUILD SUCCESSFUL in 53s; 42 actionable Gradle tasks executed",
+        "reports": 58,
+        "totals": {
+          "tests": 439,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/pr258-junit-replay.log",
+          "bytes": 7294,
+          "sha256": "3457630391df9739c84cf7208c2d6bb870083591667b0ba04284d3302fbdcb61"
+        }
+      }
     },
     "pythonPhase4": {
       "command": "python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
