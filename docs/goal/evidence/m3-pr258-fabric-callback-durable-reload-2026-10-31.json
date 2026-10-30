@@ -1,0 +1,222 @@
+{
+  "artifacts": {
+    "builtArtifacts": [
+      {
+        "path": "fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "sha256": "453c00a39f2e48d5302cbe02fa9b429a40e2a9aa0c804fa77ba7e8b045bd0050"
+      },
+      {
+        "path": "fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "sha256": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6"
+      },
+      {
+        "path": "fabric-frontend/build/libs/rs-fabric-noop-mod.jar",
+        "sha256": "51dd27adef776dff46c4f599d395c8fea3e4223c8922d5ad1f5fdc4682c417c1"
+      },
+      {
+        "path": "fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      {
+        "path": "fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    ],
+    "integrationLog": {
+      "bytes": 632815,
+      "path": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/minecraft-fabric-callback-current-head.log",
+      "sha256": "8aa5795c7bb9fc73f34113ba10922c7d809fb6e54b0e094a4c2eef4cc618b5ff"
+    },
+    "junitManifest": {
+      "bytes": 15344,
+      "path": "/home/nico/dev/rs-fabric-m3-exact-world-durability/docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.json",
+      "sha256": "1dc8b9c2222b88f6257c099b6a6a5c8ff3ede95b1b9d09c555e2d05d5415a7bb"
+    },
+    "pythonTestsLog": {
+      "bytes": 767,
+      "path": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/python-phase4-tests.log",
+      "sha256": "fa0ef50a0ad58f9d979f1c1edf7525c02bc69d459bf90c23be0c90a5212c7ae5"
+    }
+  },
+  "capturedAt": "2026-10-31T03:34:51+09:00",
+  "command": {
+    "argv": [
+      "python3",
+      "-B",
+      "-u",
+      "scripts/phase4-smoke.py",
+      "--m3-rust-player-action-durable-fabric-mod-commit"
+    ],
+    "environment": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/phase4-cargo-target",
+      "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
+      "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/tmp",
+      "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/pycache",
+      "RS_FABRIC_CACHE_ROOT": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown",
+      "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+      "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "TMPDIR": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/tmp"
+    }
+  },
+  "environment": {
+    "allLargeBuildAndTemporaryOutputsUnder": "/home/nico/dev/rs-fabric-cache",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown",
+    "cargo": "1.98.1",
+    "client": "scripted offline Protocol 763 Valence client (Phase1Smoke fixture identity)",
+    "fabricApi": "0.92.12+1.20.1",
+    "fabricLoader": "0.19.5",
+    "githubActionsUsed": false,
+    "gradleHostJava": "OpenJDK 25.0.4.1",
+    "guiLaunched": false,
+    "kernel": "7.0.0-38-generic",
+    "minecraft": "1.20.1",
+    "os": "Linux x86_64",
+    "prismOrMinecraftGuiUsed": false,
+    "protocol": 763,
+    "rustc": "1.98.1",
+    "serverRuntimeJava": "OpenJDK 17.0.20.1",
+    "tmpRoot": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/tmp"
+  },
+  "goal": "RS-Fabric M0-M12",
+  "knownLimits": [
+    "The durable callback here is PlayerBlockBreakEvents.AFTER for the world block result; the exact Rust snapshot explicitly has inventory_callback_receipt=none.",
+    "This was an offline scripted Protocol 763 client, not the official Mojang account client or online authentication.",
+    "Java remains the physical Minecraft block/region/playerdata writer; this is an opt-in bounded M3 path, not the planned production single World Authority boundary.",
+    "This run does not reproduce c946\u2019s 52-second I/O delay or prove bounded shutdown, storage-device failure, or power-loss recovery.",
+    "Prism focus behavior is unresolved; no GUI was launched.",
+    "M3 Exit and M4-M12 acceptance remain open."
+  ],
+  "liveMinecraft": {
+    "exitCode": 0,
+    "faultRecoveryCuts": [
+      {
+        "cut": "Fabric callback world-write rejection",
+        "recovery": "same-world restart discarded pending participant; Glass/state 519 persisted"
+      },
+      {
+        "cut": "durable commit property revoked after Rust intent",
+        "recovery": "setter body remained unentered; same-world restart discarded pending participant; Glass/state 519 persisted"
+      },
+      {
+        "cut": "abrupt halt after callback setter and before region write",
+        "recovery": "same-world restart discarded pending participant; Glass/state 519 persisted"
+      },
+      {
+        "cut": "abrupt halt after region write/force and before participant receipt promotion",
+        "recovery": "same-world restart promoted the exact participant and read Gold/state 2091"
+      }
+    ],
+    "finalCrashRecoveryDigest": "b7fb5f8ab8cf99b9f4a21e85086618bafe8d022ad94e9b4f3056f403f2673539",
+    "finalCrashRecoveryPosition": [
+      66,
+      70,
+      -359
+    ],
+    "finalCrashRecoveryWorldId": "f6df5ba2-6ebc-421a-88e9-4998aa1c5ba7",
+    "finalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+    "finalRecoveryParticipantSha256": "2af73685ca5b2b3163cf898cc5ecdb6cee22560d31c6b0d2fdb062d41196b657",
+    "normalCommit": {
+      "callback": "net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER",
+      "durableReceipt": {
+        "digest": "48551ab39d9755afbe4cfdd0592655d7e52532ad120c60e33a21a9f92ac44340",
+        "participantDirectoryForce": true,
+        "participantFileForce": true,
+        "readbackVerified": true,
+        "regionDirectoryForce": true,
+        "regionFileForce": true,
+        "revision": 1,
+        "sequence": 370
+      },
+      "inventoryCallbackReceipt": "none",
+      "persistedBlock": "minecraft:gold_block",
+      "persistedRegion": "r.0.-1.mca",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "position": [
+        5,
+        78,
+        -1
+      ],
+      "restartClientObservedStateId": 2091,
+      "transition": [
+        "minecraft:glass state 519",
+        "minecraft:air state 0",
+        "minecraft:gold_block state 2091"
+      ],
+      "worldId": "e5ccd06a-be97-44ed-8e29-cffd78e22ce4",
+      "worldIdentitySha256": "d66e0b54972822d6cdee00ad79534798e2125b819138a112d6a24a439ec4b4cf"
+    },
+    "result": "pass",
+    "scenario": "Fabric PlayerBlockBreakEvents.AFTER callback durable block mutation and same-world restart/reload, plus the integrated callback failure/recovery cuts"
+  },
+  "localGates": {
+    "gradle": {
+      "buildInvocations": 2,
+      "errors": 0,
+      "failures": 0,
+      "junitReports": 58,
+      "manifest": "docs/goal/evidence/m3-pr258-fabric-callback-junit-2026-10-31.json",
+      "manifestSha256": "1dc8b9c2222b88f6257c099b6a6a5c8ff3ede95b1b9d09c555e2d05d5415a7bb",
+      "result": "pass",
+      "skipped": 0,
+      "tests": 439
+    },
+    "pythonPhase4": {
+      "command": "python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "errors": 0,
+      "failures": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-bounded-save-shutdown/logs/python-phase4-tests.log",
+      "logSha256": "fa0ef50a0ad58f9d979f1c1edf7525c02bc69d459bf90c23be0c90a5212c7ae5",
+      "result": "pass",
+      "testsPassed": 175
+    },
+    "rustDefault": {
+      "binaryPassed": 45,
+      "doctestPassed": 1,
+      "failed": 0,
+      "integrationPassed": 1,
+      "libraryIgnored": 1,
+      "libraryPassed": 383,
+      "result": "pass"
+    },
+    "rustFormat": {
+      "command": "cargo fmt --all -- --check",
+      "result": "pass"
+    },
+    "rustJvmCallback": {
+      "binaryPassed": 22,
+      "doctestPassed": 1,
+      "failed": 0,
+      "integrationOrFeatureGatePassed": 1,
+      "libraryIgnored": 1,
+      "libraryPassed": 327,
+      "result": "pass"
+    },
+    "sourceDiffCheck": {
+      "command": "git diff --check",
+      "result": "pass"
+    }
+  },
+  "phase": "M3",
+  "pullRequest": {
+    "baseRefName": "goal/m3-unknown-callback-handoff",
+    "isDraft": true,
+    "number": 258,
+    "state": "OPEN",
+    "testedHead": "ab2e5149af5d3173196c098676b70ea504ef0528",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
+    "visibility": "private"
+  },
+  "schemaVersion": 1,
+  "source": {
+    "branch": "goal/m3-exact-world-durability",
+    "copiedMasterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "plan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "productTestPathsChangedSinceThatCommit": [],
+    "productTestSourceCommit": "d990e9fa113512fee7b4efddfc6cfb718de585b6",
+    "testedHead": "ab2e5149af5d3173196c098676b70ea504ef0528",
+    "testedTree": "2d0327eeaead15d1fa86a5f2a907c4033b41a05b",
+    "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability"
+  }
+}
