@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-30T03:05:58Z (pre-exact-head body resync)
+
+The M0–M12 Goal remains active and M3 Exit remains open. Independent strict review of PR #257 head `1edf2ff751fab5a2388b8ba579e704c86fc0efd4` / tree `1313065a5ea0f35c8f4c62d551ca4f1f45d52bf8` scored **3/10**. It verified the timestamp's pre-resync label, exact PR body/head/tree, private OPEN/Draft/no-check state, both historical Actions runs, and the 32/400 test logs. It found no new P2/P3; existing P1 acceptance blockers remain open.
+
+The prior timestamp-scope finding is resolved. This snapshot records that review before the next docs-only commit and exact-head-only PR body resync. No Prism or Minecraft GUI was launched; no Actions run or test was started during the review. Keep PR #257 private, OPEN/Draft, and unmerged while host-focus theft, c946 root cause, M3 integration/failure/exit, and M4–M12 acceptance remain unresolved.
+
 ## Ledger snapshot — 2026-10-30T03:00:28Z (pre-exact-head body resync)
 
 The M0–M12 Goal remains active and M3 Exit remains open. Independent exact-head review of PR #257 at `791b2028c31de07b3645e4e504655dff8988e0e0` / tree `55800a65175f3bd01b42b6ff0b30cac301667e89` scored **3/10**. It verified the private OPEN/Draft state, exact body/head/tree, no checks, both superseded-head Actions runs, clean worktree, and the 32/400 test hashes. Its only new finding was a P3: this ledger entry's earlier timestamp preceded the completed body and snapshot corrections.
