@@ -186,6 +186,28 @@ def main():
         output.write(json.dumps(metadata, sort_keys=True) + "\n")
         output.flush()
 
+        if host_session_type != "x11":
+            summary = {
+                "type": "summary",
+                "result": "inconclusive: refusing to launch child because X11-only observation cannot establish host compositor focus",
+                "hostSessionType": host_session_type,
+                "declaredHostSessionType": args.host_session_type,
+                "hostSessionTypeSource": host_session_type_source,
+                "focusMeasurementSource": "xprop-and-xdotool-x11-only",
+                "focusObservationComplete": False,
+                "activeWindowStable": None,
+                "x11ActiveWindowStable": None,
+                "childStarted": False,
+                "childExitCode": None,
+                "sampleCount": 0,
+                "queryFailures": 0,
+                "maxVisiblePrismMinecraftWindowCount": 0,
+                "durationMilliseconds": round((time.monotonic() - started_at) * 1000),
+            }
+            output.write(json.dumps(summary, sort_keys=True) + "\n")
+            output.flush()
+            return 3
+
         for index in range(args.baseline_samples):
             active, record = observe_sample(
                 host_environment, args.window_pattern, baseline, started_at
@@ -215,6 +237,7 @@ def main():
                 "type": "summary",
                 "result": "host active-window query failed before child launch",
                 "focusObservationComplete": False,
+                "childStarted": False,
                 "sampleCount": len(records),
                 "queryFailures": query_failures,
             }
@@ -285,16 +308,15 @@ def main():
             for record in records
             if record["phase"] != "baseline" or record["sample"] > 1
         )
-        focus_observation_complete = host_session_type == "x11"
-        if not focus_observation_complete:
-            result = "inconclusive: X11-only observation cannot establish host compositor focus"
-        elif x11_focus_stable:
+        focus_observation_complete = True
+        if x11_focus_stable:
             result = "pass"
         else:
             result = "fail: X11 active window changed or a focus query failed"
         summary = {
             "type": "summary",
             "childExitCode": child_exit,
+            "childStarted": process is not None,
             "sampleCount": len(records),
             "result": result,
             "hostSessionType": host_session_type,
@@ -311,8 +333,6 @@ def main():
         output.write(json.dumps(summary, sort_keys=True) + "\n")
         output.flush()
 
-    if not focus_observation_complete:
-        return 3
     if not x11_focus_stable:
         return 4
     return child_exit if child_exit is not None else 1

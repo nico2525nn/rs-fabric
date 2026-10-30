@@ -196,53 +196,62 @@ class HostFocusObserverTest(unittest.TestCase):
             self.assertFalse(summary["activeWindowStable"])
             self.assertEqual(summary["result"], "fail: X11 active window changed or a focus query failed")
 
-    def test_wayland_session_is_inconclusive_even_when_x11_samples_are_stable(self):
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            directory = Path(temporary_directory)
-            observation_log = directory / "observation.jsonl"
-            child_log = directory / "child.log"
-            record = {
-                "elapsedMilliseconds": 0,
-                "activeWindowQuerySucceeded": True,
-                "activeWindowMatchesBaseline": True,
-                "visiblePrismMinecraftWindowCount": 0,
-            }
-            argv = [
-                "observe_host_focus.py",
-                "--host-display",
-                ":0",
-                "--host-session-type",
-                "wayland",
-                "--observation-log",
-                str(observation_log),
-                "--child-log",
-                str(child_log),
-                "--baseline-samples",
-                "1",
-                "--post-samples",
-                "0",
-                "--",
-                sys.executable,
-                "-c",
-                "pass",
-            ]
-            with patch.object(observer.sys, "argv", argv), patch.object(
-                observer, "observe_sample", return_value=("0x400003", record.copy())
-            ), patch.object(
-                observer,
-                "persistent_log_path",
-                side_effect=lambda path, _label: Path(path),
-            ), patch.object(observer.time, "sleep"):
-                exit_code = observer.main()
+    def test_unobservable_session_refuses_child_before_launch(self):
+        scenarios = (
+            ("x11", {"WAYLAND_DISPLAY": "wayland-0"}, "wayland", "WAYLAND_DISPLAY"),
+            ("unknown", {}, "unknown", "explicit"),
+        )
+        for declared_type, environment, effective_type, type_source in scenarios:
+            with self.subTest(declared_type=declared_type, environment=environment):
+                with tempfile.TemporaryDirectory() as temporary_directory:
+                    directory = Path(temporary_directory)
+                    observation_log = directory / "observation.jsonl"
+                    child_log = directory / "child.log"
+                    argv = [
+                        "observe_host_focus.py",
+                        "--host-display",
+                        ":0",
+                        "--host-session-type",
+                        declared_type,
+                        "--observation-log",
+                        str(observation_log),
+                        "--child-log",
+                        str(child_log),
+                        "--",
+                        sys.executable,
+                        "-c",
+                        "pass",
+                    ]
+                    with patch.dict(observer.os.environ, environment, clear=True), patch.object(
+                        observer.sys, "argv", argv
+                    ), patch.object(
+                        observer,
+                        "observe_sample",
+                        side_effect=AssertionError("must not query X11 when focus cannot be proven"),
+                    ), patch.object(
+                        observer.subprocess,
+                        "Popen",
+                        side_effect=AssertionError("must not launch a child when focus is unobservable"),
+                    ), patch.object(
+                        observer,
+                        "persistent_log_path",
+                        side_effect=lambda path, _label: Path(path),
+                    ):
+                        exit_code = observer.main()
 
-            self.assertEqual(exit_code, 3)
-            summary = json.loads(
-                observation_log.read_text(encoding="utf-8").splitlines()[-1]
-            )
-            self.assertFalse(summary["focusObservationComplete"])
-            self.assertIsNone(summary["activeWindowStable"])
-            self.assertTrue(summary["x11ActiveWindowStable"])
-            self.assertIn("inconclusive", summary["result"])
+                    self.assertEqual(exit_code, 3)
+                    summary = json.loads(
+                        observation_log.read_text(encoding="utf-8").splitlines()[-1]
+                    )
+                    self.assertEqual(summary["hostSessionType"], effective_type)
+                    self.assertEqual(summary["hostSessionTypeSource"], type_source)
+                    self.assertFalse(summary["focusObservationComplete"])
+                    self.assertIsNone(summary["activeWindowStable"])
+                    self.assertIsNone(summary["x11ActiveWindowStable"])
+                    self.assertEqual(summary["sampleCount"], 0)
+                    self.assertFalse(summary["childStarted"])
+                    self.assertIn("refusing to launch child", summary["result"])
+                    self.assertFalse(child_log.exists())
 
     def test_sigterm_to_observer_stops_and_reaps_the_child_process(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

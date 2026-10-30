@@ -116,10 +116,10 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
 
     Prism forwards CLI launch requests to an existing process when both use the
     same data path. A distinct root gives the private-display test its own
-    Prism process. Launcher cache files are linked into private writable directory
-    trees while their source paths remain read-only in Flatpak. Asset indexes are
-    copied so Prism can update them without touching the user's data root. Existing
-    worlds, backups, screenshots, logs,
+    Prism process. Asset and library cache files are linked individually into
+    private writable directory trees while their source paths remain read-only in
+    Flatpak. Asset indexes are copied writable, and the smaller meta, cache, and
+    metacache entries are copied separately. Existing worlds, backups, screenshots, logs,
     server lists, resource packs, shader packs, and window options are not copied.
     """
     source_root = Path(source_root).resolve(strict=True)
