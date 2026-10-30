@@ -159,7 +159,7 @@
   },
   "limits": [
     "No screenshot was captured; all Prism/Minecraft client windows and xdotool input stayed inside private Xvfb.",
-    "The read-only observer records only baseline-match booleans and visible-window counts; it stores no host window IDs or titles. It observed no focus change or host-visible Prism/Minecraft window during this exact M1 invocation; unrelated user-initiated desktop activity is outside this measurement.",
+    "The read-only Xwayland observer recorded baseline-match booleans and visible-window counts without IDs or titles; its stable Xwayland values do not establish GNOME Wayland compositor focus, and the user reported Prism still stole focus.",
     "M2 registered-Xvfb lifecycle was covered by a focused test; no full M2 real-client run was performed. This bounded evidence does not establish M3 Exit or M4-M12 acceptance.",
     "The host-focus readings were Xwayland-only on a GNOME Wayland desktop and do not prove compositor focus; the user reported that Prism still stole focus."
   ],
@@ -375,5 +375,52 @@
       "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-observer-live-readonly-probe-final.jsonl",
       "logSha256": "15c80c01f149475cfac83bae4ecb1caf33ec69af5857120e8ae2bdef756f6263"
     }
+  },
+  "latestStrictReview": {
+    "reviewedHead": "d94a11022b6f64a61105ae85c2efb4f9d95b0382",
+    "reviewedTree": "51a7b7dd96e929c97709e4440c6ae46ec800aa15",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 4,
+    "mergeRecommendation": "do not approve or merge",
+    "findings": [
+      {
+        "severity": "P2",
+        "finding": "The observer launched a child before returning an inconclusive result on Wayland/unknown sessions.",
+        "resolution": "Fixed in 7e640bc578b5490c5c04c3c3066fe4849c7c74a4 by refusing before any X11 query or Popen; regression asserts no child."
+      },
+      {
+        "severity": "P2",
+        "finding": "The user-reported Wayland focus theft was not verified after launch changes.",
+        "resolution": "Unresolved. No Prism launch was performed; focus acceptance remains open and PR remains Draft/unmerged."
+      },
+      {
+        "severity": "P3",
+        "finding": "Cache wording implied every cache was linked.",
+        "resolution": "Corrected the Prism staging docstring and verification ledger: asset/library files link individually, asset indexes and small metadata caches are copied."
+      }
+    ]
+  },
+  "waylandPreflightFollowUp": {
+    "recordedAt": "2026-10-30T07:33:55Z",
+    "sourceCommit": "7e640bc578b5490c5c04c3c3066fe4849c7c74a4",
+    "sourceTree": "213eb58c590caa677f9d796c0d8471b23316c953",
+    "observerBehavior": "on Wayland/unknown, writes an inconclusive summary and returns exit 3 before X11 sampling and child launch; X11 focus change/query failure returns exit 4",
+    "fullFocusedTests": {
+      "result": "65 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-wayland-preflight-tests.log",
+      "logSha256": "85dd84d619a86aefc44e6f66bf6ccb6727e6694abe155f5b3703c74c471773cf"
+    },
+    "observerTests": {
+      "result": "13 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-focus-observer-preflight-tests.log",
+      "logSha256": "d5a7cb2d8fc901989651388a211ef83d89597e4a923413ae991096384a1ef792"
+    },
+    "livePreflightProbe": {
+      "result": "declared x11 with WAYLAND_DISPLAY; classified wayland; exit 3; zero samples; childStarted=false; no child log created",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-preflight-live-probe.jsonl",
+      "logSha256": "3c1e39356ea338b1ef8ae644b12a2e74cddb009548e1543bbadcd3ee1a073ad1"
+    },
+    "prismOrMinecraftLaunched": false,
+    "compositorFocusAcceptance": "open; no no-focus claim is made"
   }
 }
