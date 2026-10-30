@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "goal": "RS-Fabric M0-M12; M3 remains active",
   "phase": "M3",
-  "capturedAt": "2026-10-31T05:37:35+09:00",
+  "capturedAt": "2026-10-31T05:42:04+09:00",
   "pullRequest": {
     "number": 258,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
@@ -108,6 +108,14 @@
         "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/gradle-clean-test-build-final.log",
         "sha256": "8d8c48adbf0ba1bf185f7ae2478b122831ecf7e1ab026a88f5f4868d4da285ab",
         "exitCode": 0
+      },
+      "rawJunitReports": {
+        "archivePath": "docs/goal/evidence/m3-pr258-post-receipt-crash-junit-2026-10-31.tar.gz",
+        "archiveBytes": 16985,
+        "archiveSha256": "166ca734216ef3a03191e0110e2148374a2c8ef4792acc1d56a47ae15eab0d8e",
+        "manifestPath": "docs/goal/evidence/m3-pr258-post-receipt-crash-junit-2026-10-31.json",
+        "manifestSha256": "4cdb154ee939f18a10b4665e06433576729a33449a527b9563dd894726ac6bce",
+        "manifestCountsReconciledAgainstArchive": true
       }
     },
     "diffCheck": {
