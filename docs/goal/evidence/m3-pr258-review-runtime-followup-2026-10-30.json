@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T12:22:48Z",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 258,
+  "branch": "goal/m3-exact-world-durability",
+  "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+  "testedHead": "03930f3cc2ae9c4498a611d47968e9000179df92",
+  "testedTree": "2c65e324322b0ce3d455ec5a84ab3149277ff731",
+  "base": "39bb645bac2abe1a057d29c9e8a1833750f9b937",
+  "productSourceCommit": "30955dc39c75997f7bad9cd331770b4fb8b3be4f",
+  "productSourceTree": "c8a619101276670f3cbbf984578bdc1ddb03925d",
+  "planUnchanged": true,
+  "independentReview": {
+    "reviewedHead": "03930f3cc2ae9c4498a611d47968e9000179df92",
+    "reviewedTree": "2c65e324322b0ce3d455ec5a84ab3149277ff731",
+    "scoreOutOf10": 6,
+    "actionableCodeFindings": 0,
+    "priorPhase2CleanupP2": "confirmed fixed",
+    "runtimeCoverageGapNoted": "The review record lacked exact-head evidence for durable player-action persistence and the Java-owned non-durable restart negative. Both were rerun below against the same exact head after review.",
+    "remainingMergeBlockers": [
+      "Additional M3 serializer/force/readback failure cuts remain unverified.",
+      "The c946 synchronous full-world save and later shutdown-save stall remain unexplained and lack a server-thread stack."
+    ],
+    "recommendation": "Keep PR Draft and unmerged; M3 Exit is not satisfied."
+  },
+  "verification": [
+    {
+      "name": "M3 durable player action and same-world restart",
+      "capturedAtUtc": "2026-10-30T12:17:26Z",
+      "exitCode": 0,
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
+      "result": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "java": "17.0.20.1",
+        "protocol": 763,
+        "mode": "headless Protocol 763 integration; no Prism or GUI",
+        "worldId": "c7778b93-e4f5-4c69-a68b-16932007897a",
+        "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+        "position": [
+          10,
+          72,
+          9
+        ],
+        "sequence": 372,
+        "revision": 1,
+        "globalFlush": false,
+        "participantRegionDirectoryForces": true,
+        "persistedParticipantReadbackAndWalCleared": true,
+        "exactChunkWorkerJoined": true,
+        "receiptAcceptedBeforeMatchingPacketGateRelease": true,
+        "restartSameWorldAndPlayer": true,
+        "reloadedBlock": "minecraft:air",
+        "clientObservedReloadedBlock": true
+      },
+      "rustSuites": {
+        "jvmCallbackLibraryPassed": 383,
+        "jvmCallbackLibraryIgnored": 1,
+        "jvmCallbackBinaryPassed": 45,
+        "jvmCallbackIntegrationPassed": 1,
+        "defaultLibraryPassed": 327,
+        "defaultLibraryIgnored": 1,
+        "defaultBinaryPassed": 22,
+        "defaultIntegrationPassed": 1
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-player-action-durable-current-head.log",
+        "bytes": 235849,
+        "sha256": "fad69ea570ce69eb203d127940093ae5760839ce0b476185d24b4c75254b22b2"
+      }
+    },
+    {
+      "name": "M3 Java-owner non-durable restart negative",
+      "capturedAtUtc": "2026-10-30T12:21:04Z",
+      "exitCode": 0,
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-world-time-nondurable-java-owner-restart",
+      "result": "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "java": "17.0.20.1",
+        "protocol": 763,
+        "mode": "headless Protocol 763 integration; no Prism or GUI",
+        "worldId": "8fa9cec4-4c58-4064-804d-0b3d5423eb68",
+        "revision": 239,
+        "position": [
+          0,
+          80,
+          -32
+        ],
+        "reloadedBlock": "minecraft:gold_block",
+        "durableReceiptUnchanged": true,
+        "rustCheckpointEmpty": true,
+        "owner": "java",
+        "baselineRestore": "skipped",
+        "rustTickGrants": 219,
+        "javaAcknowledgedTicks": 219
+      },
+      "rustSuites": {
+        "jvmCallbackLibraryPassed": 383,
+        "jvmCallbackLibraryIgnored": 1,
+        "jvmCallbackBinaryPassed": 45,
+        "jvmCallbackIntegrationPassed": 1,
+        "defaultLibraryPassed": 327,
+        "defaultLibraryIgnored": 1,
+        "defaultBinaryPassed": 22,
+        "defaultIntegrationPassed": 1
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-nondurable-java-owner-current-head.log",
+        "bytes": 174240,
+        "sha256": "0014c5928b15340352b583d38f3fe3bf3862b8b127d84e9a59818ff5d6a75d0f"
+      }
+    }
+  ],
+  "cleanup": {
+    "cargoCleanLog": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/cargo-clean-review-followup.log",
+    "cargoCleanLogSha256": "f7d7da278d19ceae8b3b3e6528d1a2e8efd98f1dee9917ef6b9458ca05c4da1b",
+    "cargoRemovedFiles": 2639,
+    "cargoRemovedSize": "3.4 GiB",
+    "gradleCleanPassed": true,
+    "generatedFrontendBuildRemoved": true,
+    "prismMinecraftGradleRustcProcessesAfterRun": 0,
+    "internalDiskFreeAfterCleanup": "83 GiB"
+  },
+  "focusAcceptance": false,
+  "hostedActionsRun": false,
+  "limitations": [
+    "The user reports Prism aggressively steals focus; no GUI was launched and these headless runs do not prove focus preservation.",
+    "Additional M3 serializer/force/readback failure cuts and the c946 save/shutdown stall remain unresolved.",
+    "M3 Exit and M4-M12 acceptance remain open."
+  ]
+}

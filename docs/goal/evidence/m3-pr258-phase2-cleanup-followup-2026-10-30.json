@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-30T12:03:10Z",
+  "capturedAtUtc": "2026-10-30T12:22:48Z",
   "repository": "nico2525nn/rs-fabric",
   "pullRequest": 258,
   "branch": "goal/m3-exact-world-durability",
@@ -19,7 +19,19 @@
     ],
     "fix": "Generated server cleanup runs independently in a finally path after Gradle wait. It polls and escalates SIGINT, SIGTERM, then SIGKILL, and fails closed if a generated server remains. Successful smoke cleanup stops/checks the server before deleting its owned run directory.",
     "regressionCoverage": "Mocked escalation and fail-closed tests plus a real child-process test where the Gradle stand-in is already exited and the generated-server stand-in ignores SIGINT, then is reaped by SIGTERM.",
-    "freshExactHeadReview": "pending"
+    "freshExactHeadReview": {
+      "reviewedHead": "03930f3cc2ae9c4498a611d47968e9000179df92",
+      "reviewedTree": "2c65e324322b0ce3d455ec5a84ab3149277ff731",
+      "reviewedBase": "39bb645bac2abe1a057d29c9e8a1833750f9b937",
+      "scoreOutOf10": 6,
+      "actionableCodeFindings": 0,
+      "priorCleanupP2": "confirmed fixed",
+      "remainingMergeGates": [
+        "Additional M3 serializer/force/readback failure cuts",
+        "Reproduce the c946 synchronous save/shutdown stall with a server-thread stack"
+      ],
+      "followupEvidence": "m3-pr258-review-runtime-followup-2026-10-30.json"
+    }
   },
   "verification": [
     {

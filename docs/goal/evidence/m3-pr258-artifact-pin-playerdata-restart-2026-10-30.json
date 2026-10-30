@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T13:11:42Z",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 258,
+  "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/258",
+  "state": "open-draft",
+  "branch": "goal/m3-exact-world-durability",
+  "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+  "testedProductCommit": "ec53a2ea037bef9c32508c8c8da08eae41102beb",
+  "testedProductTree": "2f887878d989d1053508c2f82a6e27163b15fe86",
+  "testedAgainstBase": "39bb645bac2abe1a057d29c9e8a1833750f9b937",
+  "planUnchanged": true,
+  "architectureChange": false,
+  "rootCauses": [
+    {
+      "issue": "The runtime rejected the current frontend Mod before Minecraft startup.",
+      "cause": "PINNED_M3_FRONTEND_MOD_SHA256 still referred to artifact 38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff from commit 97d3e526. Later frontend changes in 8dfebfa7, 68c54c2d, 53af0bb5, and 83f8c523 changed shipped class bytes without refreshing the Rust pin.",
+      "oldExpectedSha256": "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff",
+      "newExpectedSha256": "63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde",
+      "newJarBytes": 414291,
+      "cleanRebuildsWithSameSha256": 3,
+      "independentArtifactsUnchanged": {
+        "bridgeJar": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6",
+        "inventoryCallbackProbeMod": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+        "observerAgent": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "fix": "Update the runtime trust pin and its literal regression assertion to the reproducible current frontend build. The fail-closed artifact comparison remains enabled."
+    },
+    {
+      "issue": "The dedicated inventory smoke rejected a correctly loaded callback Mod after restart.",
+      "cause": "Its duplicate reload-marker regex omitted the required trailing off_thread_fault=false field, while startup and the runtime marker both included it.",
+      "fix": "Use the existing shared inventory_probe_ids validator for reload startup and add a regression test requiring the complete marker, including off_thread_fault=false."
+    }
+  ],
+  "diagnosticAttempts": [
+    {
+      "name": "Inventory smoke blocked by stale frontend artifact pin",
+      "exitCode": 1,
+      "runtimeLaunched": false,
+      "expectedSha256": "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff",
+      "foundSha256": "63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-installed-player-inventory-callback-current-head.log",
+        "sha256": "8e4366f00f8f99d9f58d690f866c74bceba16022170b3d29c1567b3365aa9d3b"
+      }
+    },
+    {
+      "name": "First post-pin inventory smoke reached restart but the smoke parser rejected its valid Mod marker",
+      "exitCode": 1,
+      "firstRunActionLogSha256": "ad5143277451e62a3af190ca4e350188de7c81eb6e8cbfe2d5a3d1e226137bc1",
+      "reloadRuntimeLogSha256": "790a42fb5ef2325c9b5fa0913ec0939f3406304d7ff684f93967e689d0e086ab",
+      "reloadClientLogSha256": "666d93800c01afc336db096529c6c186be0d7c16fd8dc9915c00ab8f7e23678d",
+      "resolution": "Corrected the production smoke validator and reran the complete same-world inventory restart successfully."
+    },
+    {
+      "name": "One transient first-run Rust observer-report temporary cleanup test failure",
+      "initialJvmCallbackSuiteExitCode": 101,
+      "initialLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-jvm-callback-tests.log",
+        "sha256": "9c92da1d89efe856dd8a70026702d5b228fb827be0b761f7108455cb98034597"
+      },
+      "reproduction": "The isolated test passed; a full-suite rerun and five consecutive full-suite reruns passed. No code change was made for this unreproduced failure.",
+      "followupFullSuiteLogs": [
+        "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-jvm-callback-tests-rerun.log",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-jvm-flake-audit.log"
+      ]
+    }
+  ],
+  "verification": [
+    {
+      "name": "M3 durable player action and same-world restart on the tested product commit",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
+      "exitCode": 0,
+      "result": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "java": "17.0.20.1",
+        "protocol": 763,
+        "headless": true,
+        "prismOrGuiLaunched": false,
+        "sequence": 370,
+        "revision": 1,
+        "globalFlush": false,
+        "exactChunkWorkerJoined": true,
+        "participantAndRegionForces": true,
+        "participantReadbackWalCleared": true,
+        "receiptAcceptedBeforeMatchingPacketGateRelease": true,
+        "sameWorldAndPlayerRestart": true,
+        "reloadedBlock": "minecraft:air",
+        "clientObservedReloadedBlock": true
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-player-action-durable-ec53-head.log",
+        "bytes": 225234,
+        "sha256": "399e0a37f3d7943d0e41b04aa218c61dc4ef2cea5c9068716971b57731ac9277"
+      }
+    },
+    {
+      "name": "M3 Java-owned non-durable restart negative on the tested product commit",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-world-time-nondurable-java-owner-restart",
+      "exitCode": 0,
+      "result": "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "java": "17.0.20.1",
+        "protocol": 763,
+        "headless": true,
+        "prismOrGuiLaunched": false,
+        "worldId": "cd1d05ea-9fe2-41e5-93c3-dc2b49a5b3ea",
+        "revision": 239,
+        "savedBlock": "minecraft:gold_block",
+        "durableReceiptUnchanged": true,
+        "rustCheckpointEmpty": true,
+        "worldOwner": "java",
+        "baselineRestore": "skipped",
+        "rustTickGrants": 228,
+        "javaAcknowledgedTicks": 228
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-nondurable-java-owner-ec53-head.log",
+        "bytes": 174913,
+        "sha256": "1476550826b01ef2c3552cc701cc3f923b01c72fd5b76728273ab7bdaa6f8356"
+      }
+    },
+    {
+      "name": "Fabric player inventory callback, playerdata force/readback, and same-world/player restart",
+      "command": "env PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-inventory-callback-and-reload",
+      "exitCode": 0,
+      "finalMarker": "M3_INSTALLED_PLAYER_SESSION_OK",
+      "resultJson": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/evidence/1a832da175f64a64addb226b12692021/result.json",
+        "sha256": "e9494fcd94d322065f28374785b1375ba2b720e510d53784d3c82e91c09f8ce7"
+      },
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "protocol": 763,
+        "authentication": "offline loopback test only",
+        "worldId": "6ae09f59-c39a-4610-af16-03cfd4e6fa98",
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+        "callback": "rsfabric_m3_inventory_probe:player_block_break_after",
+        "inventoryChange": "minecraft:air:0 -> minecraft:diamond:1",
+        "clientObservedPacketId": 18,
+        "clientObservedItemId": 764,
+        "playerdataPlayerUuidMatch": true,
+        "playerdataNormalSaveReadback": true,
+        "playerdataFileForce": true,
+        "playerdataDirectoryForce": true,
+        "sameWorldAndPlayerRestart": true,
+        "serverReadDiamondAfterRestart": true,
+        "sameClientSawDiamondAfterRestart": true,
+        "durableRustReceiptAcceptedForInventoryCallback": false
+      },
+      "logs": {
+        "actionRuntime": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/evidence/1a832da175f64a64addb226b12692021/action-runtime.log",
+          "sha256": "c768ba080b2c18598f1df94b5a2a86828617043b9ce5fc9a70dede8fd4e45b13"
+        },
+        "actionClient": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/evidence/1a832da175f64a64addb226b12692021/action-client.log",
+          "sha256": "589788a98a8fab7e99376d6d3d02aed32c08fa53f9d60a5d799e785ed8d68e4c"
+        },
+        "reloadRuntime": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/evidence/1a832da175f64a64addb226b12692021/reload-runtime.log",
+          "sha256": "700bb4e51635a27de7552e427369d5539ab52753c4a91163495a8c195fab5798"
+        },
+        "reloadClient": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/evidence/1a832da175f64a64addb226b12692021/reload-client.log",
+          "sha256": "9fb3bb0cf48b6606a5ed8b041b465544d58d386ccf59bd0eaa72ae79d47fed32"
+        }
+      }
+    },
+    {
+      "name": "Gradle clean artifact build",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent m3InventoryCallbackProbeModJar remapJar",
+      "result": "BUILD SUCCESSFUL; 24 actionable tasks executed; three clean builds produced identical frontend Jar hashes.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-gradle-clean-build.log",
+        "sha256": "7b407b1d4e409b2118b5beb946854360572c928e02b260209aeb3df5dac4c431"
+      },
+      "artifactSha256": "63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde"
+    },
+    {
+      "name": "Gradle Java/JNI test and live-test tasks",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test",
+      "result": "BUILD SUCCESSFUL; 42 actionable tasks (33 executed, 9 up-to-date), including Java/JNI live checks.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-gradle-tests.log",
+        "sha256": "6bff8c7df75fa204154ce99c3e92cca4a9293a81db3c5014526cbfad3b8c97d2"
+      }
+    },
+    {
+      "name": "Rust jvm-callback suite",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/cargo-target CARGO_INCREMENTAL=0 cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "383 library passed, 1 pre-existing ignored; 45 binary passed; 1 M3 integration passed; doc-test passed. After one initial unreproduced observer-report cleanup test failure, six consecutive full-suite invocations passed.",
+      "rerunLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-jvm-callback-tests-rerun.log",
+        "sha256": "f8bb94c2012efcd2afcb15a2b768ed028c0f87c5814ce6580f13554f40456e39"
+      },
+      "fiveRunAuditLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-jvm-flake-audit.log",
+        "sha256": "6c9c350067a6912572dd7cf6258b17b5ac1339763a15f7bde229d80e1806420e"
+      }
+    },
+    {
+      "name": "Rust default suite",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/installed-player-session/cargo-target CARGO_INCREMENTAL=0 cargo test --locked -p rs-fabric-runtime",
+      "result": "327 library passed, 1 pre-existing ignored; 22 binary passed; Phase 8 CLI integration and doc-test passed.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-pin-fix-default-tests.log",
+        "sha256": "db9275d910bfceceb2f33d283028629743d34144a9d636588b83117d76c09115"
+      }
+    },
+    {
+      "name": "Installed M3 smoke Python tests",
+      "command": "env PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "73 tests passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-inventory-reload-python-tests.log",
+        "sha256": "6ea92db8b749c408e84c5bbc1a7fddf51fd087bdf885f6453d727df64169f230"
+      }
+    },
+    {
+      "name": "Rust formatting",
+      "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-cargo-fmt-check.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ],
+  "independentReview": {
+    "previousReviewedHead": "03930f3cc2ae9c4498a611d47968e9000179df92",
+    "previousScoreOutOf10": 6,
+    "previousActionableCodeFindings": 0,
+    "newCodeHeadReview": "pending"
+  },
+  "cleanup": {
+    "taskLocalInstalledPlayerCargoTargetRemoved": "3.4 GiB",
+    "taskLocalPhase4CargoTargetRemoved": "3.4 GiB",
+    "taskLocalFrontendBuildRemoved": true,
+    "taskLocalPythonBytecodeCacheRemoved": true,
+    "noPrismMinecraftGradleDaemonRuntimeOrRustcProcessesAfterCleanup": true,
+    "internalDiskFreeAfterCleanup": "83 GiB",
+    "cargoCleanLogSha256": "f7d7da278d19ceae8b3b3e6528d1a2e8efd98f1dee9917ef6b9458ca05c4da1b",
+    "gradleCleanLogSha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd"
+  },
+  "focusAcceptance": false,
+  "hostedActionsRun": false,
+  "limitations": [
+    "The durable player-action receipt/gate and playerdata callback force/readback/restart were verified in separate profiles; the inventory callback profile reported durableRustReceiptAcceptedForInventoryCallback=false and does not prove an atomic durable inventory callback receipt.",
+    "Additional M3 serializer/force/readback fault cuts and the c946 full-world save/shutdown stall remain open.",
+    "No Prism or Minecraft GUI was launched; focus acceptance remains unproven.",
+    "M3 Exit and M4-M12 acceptance remain open."
+  ]
+}
