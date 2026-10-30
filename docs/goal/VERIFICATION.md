@@ -2,6 +2,34 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+## M3 PR #258 offline durable inventory callback and same-world restart — 2026-10-31
+
+On PR branch `goal/m3-exact-world-durability`, the four-file product/test diff `60df575e8f9613bb2fe12dcea53e395eed8066058f3660891da8b0dc93a42a48` (88,585 bytes) over parent `95b9e77611cca5f4f2fb8cc8167e8210633500d6` / tree `f42e9ddc84bae6a63877182df30f9b1241c762f5` passed a local real-Minecraft run. The runner exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`. The private PR remains OPEN / Draft / unmerged. No GitHub Actions, Prism, or GUI ran.
+
+The exact command used the persistent internal cache and `TMPDIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp`:
+
+```text
+python3 -B scripts/m3-installed-player-session-smoke.py --skip-build \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --gradle-home /home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gradle-home \
+  --player-durable-inventory-callback-and-reload
+```
+
+Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API `0.92.12+1.20.1` / Java 17 / scripted offline Protocol 763 client completed 372 matching Rust tick grants and Java acknowledgements. The Rust owner map assigned only the Overworld `time` domain to Rust (`rust_mask=4`, Java `2043`); all other listed domains, all End/Nether domains, block state, and inventory stayed Java-owned. Each dimension dispatched 372 world ticks. The End and Nether entity and block-entity counters stop at 300 because vanilla skips those optional calls after the idle timeout; other domain counters matched the 372 ticks. No marker block writes occurred.
+
+The separately registered `PlayerBlockBreakEvents.AFTER` Mod changed the exact player's slot 0 from Air to one Diamond (Protocol 763 inventory packet `18`, item ID `764`). Rust accepted one callback receipt with the same world, epoch, operation sequence, idempotency key, player UUID, and generation as the Glass-to-Air action. Java forced and read back that player's `playerdata`, forced its directory, and Rust accepted the exact file length and SHA-256. The exact participant/region receipt then passed at sequence `370`, revision `1`, digest `e42684a7a604f82d24690b59879ccfb880092ccc40024ac67e7d10de7048eec4`, with `global_flush=false`; queued client frames were released only after receipt acceptance.
+
+A fresh recovery-only runtime reopened the same world and the same synthetic player UUID. With durable writes disabled, server and client both observed Air at the saved target and Diamond in slot 0. The restart session completed 335 matching tick grants/ACKs. This is normal process restart evidence for this bounded offline profile; it does not prove licensed account authentication or physical power-loss behavior.
+
+Local gates on this diff passed: Rust build; Rust `jvm-callback` tests (383 library passed / one existing ignored, 45 binary, one integration, one doctest); `cargo fmt --all -- --check`; M3 runner Python tests (84); `git diff --check`; clean Gradle `test build` (56 actionable tasks, all executed; 58 XML reports, 439 tests, zero failures/errors/skips); and explicit `m3InventoryCallbackProbeModJar` build. The clean frontend JAR SHA-256 `453c00a39f2e48d5302cbe02fa9b429a40e2a9aa0c804fa77ba7e8b045bd0050` matches the updated Rust pre-bind pin. Bridge, inventory probe, and observer agent hashes are `28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6`, `3daa83e732e28dccaccd44b361a461d6c4c844b51b88456403d64a0af2ffb7`, and `49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda` respectively. The pin update fixes a pre-bind failure caused by the old digest no longer matching the checked-in frontend artifact.
+
+The [structured evidence](evidence/m3-pr258-offline-durable-inventory-callback-restart-2026-10-31.json) records exact artifact, run, and gate-log hashes. The final run's persistent raw logs and result are under `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/`; its `result.json` is 8,421 bytes with SHA-256 `8f4ee3bd59c9bae0d13c7cb9dd247df7a2b7bb55b574729285c0e415394a0c65`. The local test logs are under `/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/`. The final validator was rerun on the final action and restart logs and passed; its 179-byte log has SHA-256 `6448c68285e33e84868319ffa54d2a617e8dcdee9bc0af0de38c64c5d97f4997`. The validator was corrected against the live output for vanilla's 300-tick idle entity skip, the explicit offline auth marker, Minecraft's `[STDOUT]` log prefix, and the session marker's separating whitespace; regression tests cover these cases.
+
+Java remains the physical world, region, and playerdata writer. This run proves one opt-in callback and its same-action durable receipt/restart only. It does not prove general Mod/Create compatibility, a production Rust world-writer boundary, c946's slow-save cause, bounded slow-I/O shutdown, post-receipt process-halt recovery on this exact source, M3 Exit, or M4–M12. The user reports that Prism steals focus; this verification stayed headless and observed no Prism/Minecraft GUI process. Focus-safe Prism startup remains unverified, and no GUI was launched.
+
 ## M3 exact-head Fabric block callback durable commit and fault recovery — 2026-10-31
 
 The exact PR #258 head `ab2e5149af5d3173196c098676b70ea504ef0528` / tree `2d0327eeaead15d1fa86f5a2f907c4033b41a05b` passed a local headless Minecraft integration captured at `2026-10-31T03:34:51+09:00`. The command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit`. The product/test source was `d990e9fa113512fee7b4efddfc6cfb718de585b6` / tree `89f7509de8308231e98ff4ac926d86c941449151`; no product or test path changed after that source commit. Runtime was Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API `0.92.12+1.20.1`, server Java 17.0.20.1, and the scripted offline Protocol 763 Valence client. The process exited 0 with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`.

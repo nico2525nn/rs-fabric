@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -842,6 +843,122 @@ def durable_inventory_callback_action_evidence(
     return runtime_output, "", client_report, auth_evidence
 
 
+def offline_durable_inventory_callback_action_evidence():
+    runtime_output, _, _, _ = durable_inventory_callback_action_evidence()
+    runtime_output = "\n".join(
+        "[04:00:00] [Server thread/INFO]: [STDOUT]: " + line
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        else line
+        for line in runtime_output.splitlines()
+    )
+    runtime_output = runtime_output.replace("M3Online", "M3Installed")
+    runtime_output = runtime_output.replace(
+        "profile=online-authenticated-durable-fabric-inventory-callback-with-rust-receipt",
+        "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
+    )
+    runtime_output = "\n".join(
+        line for line in runtime_output.splitlines()
+        if not line.startswith(smoke.ONLINE_AUTH_MODE)
+    ) + "\n" + "\n".join(
+        (
+            "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OfflineDurableInventoryCallback "
+            "mode=OFFLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:25565 protocol=763 "
+            "authentication=valence active_java_players=1 authenticated_client_limit=1 "
+            "required_sessions=1 inbound_queue_max_frames=128 inbound_queue_max_bytes=8388608 "
+            "queue_probe_book_update_packet_id=14 compression=disabled",
+        )
+    ) + "\n"
+    _, client_output = action_evidence(with_inventory_callback=True)
+    return runtime_output, client_output
+
+
+def offline_durable_inventory_callback_recovery_evidence(action):
+    intent = action["durableCommit"]["durableIntent"]
+    world_id = action["worldId"]
+    world_name = action["worldName"]
+    player_uuid = action["playerUuid"]
+    position = action["position"]
+    callback = action["inventoryCallback"]
+    runtime_output = "\n".join(
+        (
+            f"{smoke.WORLD_READY} world_id={world_id} level={world_name} "
+            "marker_prepared=false marker_registered=false owner=java",
+            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+            "authority=one-leased-world owner=java transport=Rust "
+            "profile=offline-durable-callback-recovery",
+            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+            "java_policy_enabled=false recovery_only=true",
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            f"world_id={world_id} sequence={intent['sequence']} revision={intent['revision']} "
+            f"dimension=minecraft:overworld position={position[0]},{position[1]},{position[2]} "
+            "after=minecraft:air after_state_id=0 checkpoint_present=true "
+            f"digest={intent['digest']}",
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={player_uuid} username=M3Installed "
+            "rust_packets_to_java=20 java_packets_to_rust=12 java_outbound_bytes=1024 "
+            "rust_disconnect=true java_close=true",
+            f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
+            f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
+            f"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+            f"exact_player=true player_uuid={player_uuid}",
+            "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
+            f"uuid={player_uuid} packet_id={callback['clientObservedPacketId']} "
+            f"inventory_slot=0 screen_slot=36 item=minecraft:diamond "
+            f"item_id={callback['clientObservedItemId']} count=1 "
+            "empty_other_slots=true exact_player=true",
+            f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
+            "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            "domain=player_inventory slot=0 "
+            f"item_id={callback['clientObservedItemId']} "
+            f"inventory_packet_id={callback['clientObservedPacketId']} off_thread_fault=false",
+        )
+    )
+    client_output = "\n".join(
+        (
+            f"BLOCK_UPDATE_RECEIVED position=({position[0]}, {position[1]}, {position[2]}) state_id=0",
+            f"INVENTORY_SYNC_RECEIVED packet_id={callback['clientObservedPacketId']} "
+            "window_id=0 revision=4 slot_count=46 slot=36 "
+            f"item_id={callback['clientObservedItemId']} count=1 observations=1",
+        )
+    )
+    return runtime_output, client_output
+
+
+def rust_time_world_ownership_evidence(ticks=5):
+    dimensions = ("minecraft:overworld", "minecraft:the_end", "minecraft:the_nether")
+    domains = (
+        "world_border", "weather", "time", "block_ticks", "fluid_ticks", "raids",
+        "chunk_management", "block_events", "entities", "block_entities", "entity_management",
+    )
+    domain_counts = "|".join(
+        f"{dimension}/{domain}={min(ticks, 300) if dimension != 'minecraft:overworld' and domain in {'entities', 'block_entities'} else ticks}"
+        for dimension in dimensions
+        for domain in domains
+    )
+    dimension_counts = "|".join(f"{dimension}={ticks}" for dimension in dimensions)
+    return "\n".join(
+        (
+            f"{smoke.WORLD_READY} world_id={WORLD_ID} level=m3-domain-owner-test "
+            "marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+            f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={ticks} "
+            f"domain_world_ticks={ticks * 3} domain_server_ticks={ticks} "
+            "all_other_domain_masks=java marker_block_writes=0 "
+            f"java_time_fallback_ticks=minecraft:the_end={ticks}|minecraft:the_nether={ticks}",
+            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            f"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks={ticks} "
+            f"world_ticks={ticks * 3} dimension_domain_counts={domain_counts}",
+            f"RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks={ticks} "
+            f"world_ticks={ticks * 3} dimension_counts={dimension_counts}",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments="
+            "minecraft:overworld,4,2043|minecraft:the_end,0,2047|minecraft:the_nether,0,2047",
+            "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+            f"rust_grants={ticks} java_acks={ticks} failure=None driver=rust-tick-permit-scheduler",
+        )
+    )
+
+
 def smoke_test_move_marker_after(output, marker, after_marker):
     lines = output.splitlines()
     source = [index for index, line in enumerate(lines) if line.startswith(marker)]
@@ -855,6 +972,56 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_world_domain_authority_correlates_rust_time_and_java_fallbacks(self):
+        output = rust_time_world_ownership_evidence()
+
+        evidence = smoke.verify_m3_world_domain_ownership(output, label="test world")
+
+        self.assertEqual("java-per-domain", evidence["worldAuthority"])
+        self.assertEqual("rust-overworld-java-other-dimensions", evidence["worldTimeAuthority"])
+        self.assertEqual(5, evidence["ticks"])
+        self.assertEqual(15, evidence["worldTicks"])
+        self.assertTrue(evidence["otherDimensionsUseJavaTimeFallback"])
+
+    def test_world_domain_authority_rejects_mask_or_tick_divergence(self):
+        valid = rust_time_world_ownership_evidence()
+        wrong_owner = valid.replace(
+            "dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+        )
+        wrong_ticks = valid.replace("domain_world_ticks=15", "domain_world_ticks=14")
+        for output in (wrong_owner, wrong_ticks):
+            with self.assertRaisesRegex(RuntimeError, "diverged"):
+                smoke.verify_m3_world_domain_ownership(output, label="test world")
+
+    def test_world_domain_authority_accounts_for_vanilla_idle_entity_skip(self):
+        output = rust_time_world_ownership_evidence(ticks=375)
+
+        evidence = smoke.verify_m3_world_domain_ownership(output, label="test world")
+
+        self.assertEqual(375, evidence["ticks"])
+        wrong_idle_count = output.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=299")
+        with self.assertRaisesRegex(RuntimeError, "diverged"):
+            smoke.verify_m3_world_domain_ownership(wrong_idle_count, label="test world")
+
+    def test_world_domain_authority_preserves_explicit_java_owned_profile(self):
+        output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=m3-java-domain-owner-test "
+                "marker_prepared=false marker_registered=false owner=java world_time_owner=java",
+                "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=5 "
+                "rust_owned_domain_mask=0 java_owned_domain_mask=2047",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                "rust_grants=5 java_acks=5 failure=None driver=rust-tick-permit-scheduler",
+            )
+        )
+
+        evidence = smoke.verify_m3_world_domain_ownership(output, label="test Java world")
+
+        self.assertEqual("java", evidence["worldAuthority"])
+        self.assertEqual("java", evidence["worldTimeAuthority"])
+        self.assertEqual(5, evidence["ticks"])
+
     def test_inventory_probe_id_validation_checks_state_and_complete_marker(self):
         enabled_marker = (
             f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
@@ -2210,6 +2377,143 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(0, result["inventoryCallback"]["slot"])
         self.assertEqual(19, result["inventoryCallback"]["clientObservedPacketId"])
         self.assertEqual(977, result["inventoryCallback"]["clientObservedItemId"])
+
+    def test_offline_durable_inventory_callback_requires_playerdata_and_world_receipt(self):
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+        )
+
+        result = smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+
+        self.assertTrue(result["durableReceipt"])
+        self.assertEqual(1, result["durableCommit"]["durableRevision"])
+        self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
+        self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+
+    def test_offline_durable_inventory_callback_requires_matching_loopback_auth_and_transport(self):
+        for auth_mode, transport_address in (
+            ("mode=ONLINE", "address=127.0.0.1:25565"),
+            ("mode=OFFLINE", "address=127.0.0.1:25566"),
+            ("mode=OFFLINE", "address=0.0.0.0:25565"),
+        ):
+            runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+            runtime_output = runtime_output.replace("mode=OFFLINE", auth_mode, 1)
+            runtime_output = runtime_output.replace("address=127.0.0.1:25565", transport_address, 1)
+            action = smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                require_inventory_callback=True,
+            )
+            with self.subTest(auth_mode=auth_mode, transport_address=transport_address):
+                with self.assertRaisesRegex(RuntimeError, "explicit loopback profile"):
+                    smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+
+    def test_offline_durable_inventory_callback_rejects_cross_player_playerdata(self):
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        runtime_output = runtime_output.replace(
+            f"player_uuid={PLAYER_UUID} file_bytes=256",
+            f"player_uuid={WORLD_ID} file_bytes=256",
+            1,
+        )
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "do not share one ordered Rust/Java action"):
+            smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+
+    def test_offline_durable_inventory_callback_rejects_global_flush_or_mismatched_digest(self):
+        for old, new in (
+            ("global_flush=false", "global_flush=true"),
+            (f"digest={'a' * 64} durable=true", f"digest={'b' * 64} durable=true"),
+        ):
+            runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+            runtime_output = runtime_output.replace(old, new, 1)
+            action = smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                require_inventory_callback=True,
+            )
+            with self.assertRaisesRegex(RuntimeError, "malformed|ordered Rust/Java action"):
+                smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+
+    def test_offline_durable_inventory_reload_requires_same_world_player_and_recovery_only_mode(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+
+        result = smoke.verify_offline_durable_inventory_callback_recovery(
+            reload_runtime,
+            reload_client,
+            action,
+        )
+
+        self.assertTrue(result["recoveryOnlyCapability"])
+        self.assertTrue(result["sameWorld"])
+        self.assertTrue(result["savedAirReadbackWithoutWrite"])
+        self.assertTrue(result["savedDiamondReadbackWithoutWrite"])
+
+    def test_offline_durable_inventory_reload_rejects_wrong_revision_or_new_write(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+        wrong_revision = reload_runtime.replace("sequence=374 revision=1", "sequence=374 revision=2")
+        with self.assertRaisesRegex(RuntimeError, "recovery-only|same world"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                wrong_revision,
+                reload_client,
+                action,
+            )
+        with self.assertRaisesRegex(RuntimeError, "recovery-only|same world"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                reload_runtime + f"\n{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}unexpected\n",
+                reload_client,
+                action,
+            )
+        malformed_session = reload_runtime.replace(
+            f"{smoke.SESSION_COMPLETE} generation=",
+            f"{smoke.SESSION_COMPLETE}generation=",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "same world and player read-only"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                malformed_session,
+                reload_client,
+                action,
+            )
+
+    def test_offline_durable_inventory_cli_profiles_are_mutually_exclusive(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--server-directory",
+                "/fixture-not-read",
+                "--player-inventory-callback-and-reload",
+                "--player-durable-inventory-callback-and-reload",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("profiles are mutually exclusive", result.stderr)
 
     def test_rejects_a_client_inventory_packet_with_a_different_item_id(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

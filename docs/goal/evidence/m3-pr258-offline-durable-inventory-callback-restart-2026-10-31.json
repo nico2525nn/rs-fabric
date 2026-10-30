@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "goal": "RS-Fabric M0–M12; M3 remains active",
+  "phase": "M3",
+  "capturedAt": "2026-10-31T04:59:49+09:00",
+  "source": {
+    "parentCommit": "95b9e77611cca5f4f2fb8cc8167e8210633500d6",
+    "parentTree": "f42e9ddc84bae6a63877182df30f9b1241c762f5",
+    "branch": "goal/m3-exact-world-durability",
+    "sourceDiffSha256": "60df575e8f9613bb2fe12dcea53e395eed8066058f3660891da8b0dc93a42a48",
+    "sourceDiffBytes": 88585,
+    "changedFileSha256": {
+      "runtime-rust/src/execution_profile/fabric_install.rs": "73bddab1dd35d15630dd4d23a0b2c9a757e990a7993117a1a1b844799ab51ec2",
+      "runtime-rust/src/main.rs": "2ef6dd6e653f02cfc757f9ef74b02da7e6cefaaa7ec4151be47c327ec889b753",
+      "scripts/m3-installed-player-session-smoke.py": "6f302650ca4d163cc2094356737378ede1e6e51e8e5eb2dc17f91d902d68249c",
+      "scripts/test_m3_installed_player_session_smoke.py": "06de90e4cecb6cdb0ad8038c8fce45ddf207686a908c8f43222ae044d62d7927"
+    },
+    "artifactSha256": {
+      "frontend": "453c00a39f2e48d5302cbe02fa9b429a40e2a9aa0c804fa77ba7e8b045bd0050",
+      "bridge": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6",
+      "inventoryCallbackProbe": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "observerAgent": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+    }
+  },
+  "environment": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "serverJava": "17",
+    "gradleHostJava": "25",
+    "protocol": 763,
+    "client": "scripted offline Protocol 763 client",
+    "network": "127.0.0.1 loopback only",
+    "guiLaunched": false,
+    "prismLaunched": false,
+    "githubActionsUsed": false,
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory",
+    "tmpRoot": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp"
+  },
+  "localGates": {
+    "rustBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/rust-build.log",
+        "bytes": 72,
+        "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a",
+        "exitCode": 0
+      }
+    },
+    "rustTests": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass",
+      "libraryPassed": 383,
+      "libraryIgnored": 1,
+      "binaryPassed": 45,
+      "integrationPassed": 1,
+      "doctestPassed": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/rust-tests.log",
+        "bytes": 46399,
+        "sha256": "e44384f87d835c42e23a75447fa6bc487faf18a549477869345d1444169b3e80",
+        "exitCode": 0
+      }
+    },
+    "rustFormat": {
+      "command": "cargo fmt --all -- --check",
+      "result": "pass",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/rust-format.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exitCode": 0
+      }
+    },
+    "pythonM3": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "pass",
+      "tests": 84,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/python-tests.log",
+        "bytes": 183,
+        "sha256": "4346a8abd10026fcc29db5b77a8728df94d543ae380343043188fe4fbe31c669",
+        "exitCode": 0
+      }
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "result": "pass",
+      "buildResult": "BUILD SUCCESSFUL in 40s\n56 actionable tasks: 56 executed",
+      "junitReports": 58,
+      "junitTotals": {
+        "tests": 439,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/gradle-clean-test-build.log",
+        "bytes": 8025,
+        "sha256": "c54dfbc8c2d12e43f1ac0dc6394cfca64a15c8dba41ce1b7c03ac690eb616c79",
+        "exitCode": 0
+      }
+    },
+    "inventoryProbeModJar": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 m3InventoryCallbackProbeModJar",
+      "result": "pass",
+      "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/gradle-inventory-mod.log",
+        "bytes": 1514,
+        "sha256": "5aa8f9dfcf825eeba1af3b90d9fa00346f2ad7ed34a9999c39114bb8559e9a6f",
+        "exitCode": 0
+      }
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "result": "pass",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/diff-check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exitCode": 0
+      }
+    },
+    "finalLiveEvidenceVerifier": {
+      "command": "python3 -B scripts/m3-installed-player-session-smoke.py --verify-live-evidence <final action and reload logs>",
+      "result": "pass",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/live-evidence-verifier.log",
+        "bytes": 179,
+        "sha256": "6448c68285e33e84868319ffa54d2a617e8dcdee9bc0af0de38c64c5d97f4997"
+      }
+    }
+  },
+  "liveMinecraft": {
+    "command": [
+      "python3",
+      "-B",
+      "scripts/m3-installed-player-session-smoke.py",
+      "--skip-build",
+      "--server-directory",
+      "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+      "--cache-root",
+      "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory",
+      "--jdk17-home",
+      "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "--gradle-jdk-home",
+      "/usr/lib/jvm/java-25-openjdk-amd64",
+      "--gradle-home",
+      "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gradle-home",
+      "--player-durable-inventory-callback-and-reload"
+    ],
+    "exitCode": 0,
+    "runtimeExitCode": 0,
+    "javaServerOnlineMode": false,
+    "javaServerBind": "127.0.0.1:40315",
+    "javaServerListener": {
+      "bind": "127.0.0.1:40315",
+      "serverPropertiesSha256": "fa6819591441218363adc13292a5b953be231383eb90495c20137b3fb0356902",
+      "verifiedByJavaRuntime": true,
+      "onlineMode": false,
+      "sessionAuthenticationOwner": "loopback-offline-test-only",
+      "rconListener": "disabled",
+      "queryListener": "disabled"
+    },
+    "rustBind": "127.0.0.1:52437",
+    "worldId": "e63281ca-d7fc-4aa0-be9d-deaa5bfe0f29",
+    "worldName": "rs-fabric-m3-d9d820623a564bef97be49d9e0f96a40",
+    "completedSessions": 1,
+    "worldDomainOwnership": {
+      "worldAuthority": "java-per-domain",
+      "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+      "ticks": 372,
+      "worldTicks": 1116,
+      "owners": {
+        "minecraft:overworld": [
+          4,
+          2043
+        ],
+        "minecraft:the_end": [
+          0,
+          2047
+        ],
+        "minecraft:the_nether": [
+          0,
+          2047
+        ]
+      },
+      "otherDimensionsUseJavaTimeFallback": true,
+      "markerBlockWrites": 0
+    },
+    "rustGrants": 372,
+    "javaAcknowledgements": 372,
+    "playerAction": {
+      "worldId": "e63281ca-d7fc-4aa0-be9d-deaa5bfe0f29",
+      "worldName": "rs-fabric-m3-d9d820623a564bef97be49d9e0f96a40",
+      "epoch": "1d17e0db-7cbb-4068-a9bc-660efe505cf5",
+      "snapshotIdempotencyKey": "3cfca88e-48e4-4b85-8389-6c57c4835090",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "sessionGenerations": [
+        1
+      ],
+      "completedSessions": 1,
+      "position": [
+        -4,
+        72,
+        -2
+      ],
+      "worldReceipt": "v1:1:ac186d9b-e50a-4671-bc75-b3d299b90fa3:2:3:minecraft:glass:519",
+      "clientSawAirAfterBreak": true,
+      "acceptedReceiptCount": 1,
+      "inventoryCallback": {
+        "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+        "domain": "player_inventory",
+        "slot": 0,
+        "before": {
+          "item": "minecraft:air",
+          "count": 0
+        },
+        "after": {
+          "item": "minecraft:diamond",
+          "count": 1
+        },
+        "sameActionIdentity": true,
+        "clientObservedPacketId": 18,
+        "clientObservedItemId": 764,
+        "playerDataFileReadback": {
+          "normalSaveReadback": true,
+          "playerUuidMatch": true,
+          "inventoryEntries": 1,
+          "fileBytes": 874,
+          "sha256": "a65f77474bcec70a2938b05d1898695ac053089bba84f089cef630bb57199c2b",
+          "fileForce": true,
+          "directoryForce": true,
+          "rustReceiptAccepted": true
+        }
+      },
+      "durableReceipt": true,
+      "durableCommit": {
+        "initialBaselineForcedAndReadBack": true,
+        "durableReceipt": true,
+        "durableRevision": 1,
+        "regionAndParticipantReadback": true,
+        "clientPacketsReleasedAfterDurableReceipt": true,
+        "intentBeforeVanillaMutation": true,
+        "durableIntent": {
+          "sequence": 370,
+          "revision": 1,
+          "operationSequence": 1,
+          "actionIdempotencyKey": "ac186d9b-e50a-4671-bc75-b3d299b90fa3",
+          "tickIdempotencyKey": "3cfca88e-48e4-4b85-8389-6c57c4835090",
+          "dimension": "minecraft:overworld",
+          "position": [
+            -4,
+            72,
+            -2
+          ],
+          "beforeBlock": "minecraft:glass",
+          "beforeStateId": 519,
+          "afterBlock": "minecraft:air",
+          "afterStateId": 0,
+          "digest": "f6ffa9c567ac0a7168dc0aff73a8f895c53b8d0b18fc83e8c39143ebd813dabc"
+        }
+      }
+    },
+    "savedWorldReload": {
+      "runtimeCommand": "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload",
+      "runtimeExitCode": 0,
+      "worldId": "e63281ca-d7fc-4aa0-be9d-deaa5bfe0f29",
+      "worldName": "rs-fabric-m3-d9d820623a564bef97be49d9e0f96a40",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "worldDomainOwnership": {
+        "worldAuthority": "java-per-domain",
+        "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+        "ticks": 335,
+        "worldTicks": 1005,
+        "owners": {
+          "minecraft:overworld": [
+            4,
+            2043
+          ],
+          "minecraft:the_end": [
+            0,
+            2047
+          ],
+          "minecraft:the_nether": [
+            0,
+            2047
+          ]
+        },
+        "otherDimensionsUseJavaTimeFallback": true,
+        "markerBlockWrites": 0
+      },
+      "rustBind": "127.0.0.1:58957",
+      "sameWorld": true,
+      "position": [
+        -4,
+        72,
+        -2
+      ],
+      "serverReadAirFromSavedWorld": true,
+      "sameClientIdentitySawAir": true,
+      "chunkStateFromChunkData": null,
+      "serverReadDiamondFromSavedPlayerdata": true,
+      "sameClientIdentitySawDiamond": true,
+      "durableStartupRecovery": {
+        "recoveryOnlyCapability": true,
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "baselineSequence": 370,
+        "baselineRevision": 1,
+        "savedAirReadbackWithoutWrite": true,
+        "savedDiamondReadbackWithoutWrite": true,
+        "clientSawAir": true,
+        "clientSawDiamond": true,
+        "inventoryPacketId": 18,
+        "diamondItemId": 764
+      },
+      "logs": {
+        "runtime": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-runtime.log",
+          "bytes": 25474,
+          "sha256": "2ebe6f962dec9b1fe183c61cfde340626f9537686117c8d18d9c40c02f68ee8a"
+        },
+        "client": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-client.log",
+          "bytes": 409,
+          "sha256": "1f168e30d32b66a205a9d1ea23433d182accbac0bd3dc71aa3677fda5e409a85"
+        },
+        "observerReport": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-observer-report.json",
+          "bytes": 1356855,
+          "sha256": "34e0a295cab976ee0484758d37466a6eb6947a41efc71f3282cfc2250d2ec5dd"
+        }
+      }
+    },
+    "observer": {
+      "capturedClassCount": 4102,
+      "observedMixinMethodCount": 607,
+      "mixinMethodObservationsComplete": true,
+      "probeMarkerObserved": true
+    },
+    "logs": {
+      "actionRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/action-runtime.log",
+        "bytes": 39399,
+        "sha256": "15b7382996fd955606a662d3c9aaf1f0b4ac1da1e1d76b0d616391a29f48487e"
+      },
+      "actionClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/action-client.log",
+        "bytes": 535,
+        "sha256": "f540760a5e1894d0b09c091a3f02361a042e53c3c3db1ecac5fd5875b43b4f85"
+      },
+      "actionObserver": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/observer-report.json",
+        "bytes": 1419741,
+        "sha256": "f74a7f94b5f989a750437ba4053416a3f721683259dfca2e2e23f965c6bd0545"
+      },
+      "reloadRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-runtime.log",
+        "bytes": 25474,
+        "sha256": "2ebe6f962dec9b1fe183c61cfde340626f9537686117c8d18d9c40c02f68ee8a"
+      },
+      "reloadClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-client.log",
+        "bytes": 409,
+        "sha256": "1f168e30d32b66a205a9d1ea23433d182accbac0bd3dc71aa3677fda5e409a85"
+      },
+      "reloadObserver": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/reload-observer-report.json",
+        "bytes": 1356855,
+        "sha256": "34e0a295cab976ee0484758d37466a6eb6947a41efc71f3282cfc2250d2ec5dd"
+      },
+      "runnerResult": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/evidence/d9d820623a564bef97be49d9e0f96a40/result.json",
+        "bytes": 8421,
+        "sha256": "8f4ee3bd59c9bae0d13c7cb9dd247df7a2b7bb55b574729285c0e415394a0c65"
+      }
+    },
+    "focusCheck": {
+      "prismOrMinecraftGuiProcessPresent": false,
+      "guiLaunchedForRun": false,
+      "focusSafePrismStartupVerified": false,
+      "note": "The user reports Prism steals focus. No Prism or Minecraft GUI was launched; this headless run does not validate focus behavior."
+    }
+  },
+  "knownLimits": [
+    "This is a scripted offline loopback Protocol 763 client, not official Mojang account authentication.",
+    "Java remains the physical Minecraft world, region, and playerdata writer; the run proves only this opt-in transaction and its bounded receipt.",
+    "Unknown or arbitrary third-party Mod behavior, general Create compatibility, broad gameplay parity, and production Hybrid/Rust Only selection are not established.",
+    "No GUI or Prism was launched; this run does not prove focus-safe Prism startup. The user reports Prism steals focus.",
+    "This does not prove storage-device failure, machine power-loss recovery, the c946 slow-write cause, bounded slow-I/O shutdown, final-source post-receipt crash coverage, or M3 Exit.",
+    "M4–M12 acceptance remains incomplete."
+  ],
+  "result": "pass"
+}
