@@ -523,6 +523,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String forcedRegionReadbackReceipt = "";
     /** Exact pending receipt armed by the deferred-save probe for a deterministic readback failure cut. */
     private String armedRegionReadbackFailureReceipt = "";
+    /** Save return that succeeded while the exact marker-region worker future was still pending. */
+    private String deferredAsyncRegionSaveReceipt = "";
+    private boolean deferredAsyncRegionSaveGlobalFlush;
+    /** Transient tick fence while the exact marker region write is still owned by StorageIoWorker. */
+    private transient boolean exactRegionWriteFuturePending;
+    private transient boolean exactRegionWriteTickDeferralReported;
 
     private M3WorldCommitPersistentState() {}
 
@@ -892,6 +898,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         state.encodedPendingReceipt = snapshot.encode();
         state.pendingAuthorityOwner = pendingOwner;
+        state.deferredAsyncRegionSaveReceipt = "";
+        state.deferredAsyncRegionSaveGlobalFlush = false;
         state.forcedIntentReceipt = "";
         state.forcedRegionReceipt = "";
         state.forcedRegionReadbackReceipt = "";
@@ -1110,7 +1118,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    /** Identifies the exact queued marker chunk whose storage worker must be joined. */
+    /** Identifies the exact queued marker chunk whose storage worker future must complete. */
     public static boolean hasPendingChunkSave(MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "inspect a queued M3 chunk save");
         if (world == null || chunk == null || world != server.getOverworld()) {
@@ -1122,6 +1130,38 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         requireSnapshotChunk(world, chunk, pending);
         return true;
+    }
+
+    /**
+     * Keeps the next M3 tick from advancing the Rust world revision while its exact chunk write
+     * is still in flight. The server thread remains free to run the completion task and unrelated
+     * server work; only the next authoritative world tick waits for this write boundary.
+     */
+    public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server) {
+        requireServerThread(server, "check the M3 exact-region-write tick fence");
+        M3WorldCommitPersistentState participant = state(server);
+        if (!participant.exactRegionWriteFuturePending) {
+            return false;
+        }
+        if (!participant.exactRegionWriteTickDeferralReported) {
+            participant.exactRegionWriteTickDeferralReported = true;
+            Snapshot pending = participant.pendingSnapshot();
+            Snapshot latest = pending == null ? participant.committedSnapshot() : pending;
+            System.out.printf(
+                    "RS_FABRIC_M3_TICK_DEFERRED reason=exact-region-write-future-pending revision=%d%n",
+                    latest == null ? 0 : latest.revision());
+        }
+        return true;
+    }
+
+    /** Marks or releases the process-local fence owned by one exact marker-region worker future. */
+    public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending) {
+        requireServerThread(server, "update the M3 exact-region-write tick fence");
+        M3WorldCommitPersistentState participant = state(server);
+        participant.exactRegionWriteFuturePending = pending;
+        if (!pending) {
+            participant.exactRegionWriteTickDeferralReported = false;
+        }
     }
 
     /**
@@ -2172,10 +2212,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     /**
-     * Called after Vanilla's save loop returns. The exact marker chunk's storage worker is joined and
-     * its region file, directory, and participant file are forced and read back by the guarded save
-     * path. This final exact-artifact force closes the receipt without waiting for every dimension's
-     * unrelated storage workers.
+     * Called after Vanilla's save loop returns. The exact marker chunk's storage-worker future is
+     * complete and its region file, directory, and participant file are forced and read back by the
+     * guarded save path. This final exact-artifact force closes the receipt without waiting for
+     * every dimension's unrelated storage workers.
      */
     public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
@@ -2183,8 +2223,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         Snapshot expected = participant.committedSnapshot();
         if (participant.pendingSnapshot() != null) {
             Snapshot pending = participant.pendingSnapshot();
+            participant.deferredAsyncRegionSaveReceipt = pending.encode();
+            participant.deferredAsyncRegionSaveGlobalFlush = globalFlush;
             System.out.printf(
-                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d reason=exact-chunk-save-incomplete%n",
+                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d "
+                            + "reason=exact-chunk-write-future-pending%n",
                     pending.revision());
             return;
         }
@@ -2269,7 +2312,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
                         + "flush_scope=exact_participants whole_world_flush_required=false "
-                        + "global_flush=%s exact_chunk_worker_joined=true "
+                        + "global_flush=%s exact_chunk_worker_future_completed=true "
                         + "world_commit_participant_and_region_forced=true "
                         + "playerdata_forced_if_transition=true persisted_state_readback=true%n",
                 expected.sequence(),
@@ -2278,7 +2321,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
-                        + "global_flush=%s exact_chunk_worker_joined=true participant_readback=true "
+                        + "global_flush=%s exact_chunk_worker_future_completed=true participant_readback=true "
                         + "participant_wal_cleared=true "
                         + "participant_file_force=true "
                         + "participant_directory_force=true region_file_force=true region_directory_force=true "
@@ -2301,6 +2344,30 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && Boolean.getBoolean(PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_PROBE_PROPERTY)) {
             exerciseRuntimeDisableJavaOwnershipHandoffForTest(server, world, position, expected);
         }
+    }
+
+    /**
+     * Completes a save whose server-level save returned successfully before the exact region write
+     * future completed. The marker is process-local: the durable WAL remains authoritative until
+     * this callback verifies and records the matching region write.
+     */
+    public static void acknowledgeAfterAsynchronousExactChunkWrite(MinecraftServer server) {
+        requireServerThread(server, "acknowledge an asynchronously completed M3 chunk save");
+        M3WorldCommitPersistentState participant = state(server);
+        String deferredReceipt = participant.deferredAsyncRegionSaveReceipt;
+        if (deferredReceipt.isEmpty() || participant.pendingSnapshot() != null) {
+            return;
+        }
+        Snapshot committed = participant.committedSnapshot();
+        if (committed == null || !deferredReceipt.equals(committed.encode())) {
+            participant.deferredAsyncRegionSaveReceipt = "";
+            participant.deferredAsyncRegionSaveGlobalFlush = false;
+            return;
+        }
+        boolean globalFlush = participant.deferredAsyncRegionSaveGlobalFlush;
+        participant.deferredAsyncRegionSaveReceipt = "";
+        participant.deferredAsyncRegionSaveGlobalFlush = false;
+        acknowledgeAfterSuccessfulExactSave(server, globalFlush);
     }
 
     private static void exerciseRuntimeDisableJavaOwnershipHandoffForTest(

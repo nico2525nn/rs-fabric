@@ -20,9 +20,13 @@ public final class M3RegionWriteFaultProbe {
 
     private M3RegionWriteFaultProbe() {}
 
+    private static boolean enabled() {
+        String mode = System.getenv(FAILURE_ENV);
+        return "once".equals(mode) || "delay".equals(mode);
+    }
+
     public static void armBeforePendingRegionWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {
-        if (!"once".equals(System.getenv(FAILURE_ENV))
-                || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
+        if (!enabled() || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
             return;
         }
         String armFileValue = System.getenv(ARM_FILE_ENV);
@@ -68,7 +72,7 @@ public final class M3RegionWriteFaultProbe {
     }
 
     public static void activateExactChunkWrite(ChunkPos position) {
-        if (!"once".equals(System.getenv(FAILURE_ENV)) || position == null) {
+        if (!enabled() || position == null) {
             return;
         }
         String armFileValue = System.getenv(ARM_FILE_ENV);

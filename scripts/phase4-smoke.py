@@ -581,6 +581,109 @@ def markers_are_ordered(text, markers):
     return all(position >= 0 for position in positions) and positions == sorted(positions)
 
 
+def m3_delay_server_thread_joined_region_worker(text):
+    """Detect the old server-thread join of the StorageIoWorker during a delayed write."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if not headers:
+        return False
+    for header in headers:
+        next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(text)
+        stack = text[header.end():end]
+        if "CompletableFuture.join" in stack and (
+            "VersionedChunkStorage.completeAll" in stack
+            or "StorageIoWorker.completeAll" in stack
+            or "rsfabric$waitForM3MarkerRegionWrite" in stack
+        ):
+            return True
+    return False
+
+
+def m3_delay_server_thread_dump_captured(text):
+    """Require a real JVM thread dump containing the Minecraft server thread."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    return "java.lang.Thread.State:" in text[headers[0].end():end]
+
+
+def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, expected_delay_ms=52000):
+    """Bind one injected delay and its completion to the exact pending M3 region file."""
+    armed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)", text
+    )
+    active = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)",
+        text,
+    )
+    started = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+)",
+        text,
+    )
+    completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+)",
+        text,
+    )
+    async_queued = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false",
+        text,
+    )
+    async_completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false",
+        text,
+    )
+    marker_counts = (
+        text.count("RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED"),
+    )
+    if not (
+        len(armed) == len(active) == len(started) == len(completed) == 1
+        and len(async_queued) == len(async_completed) == 1
+        and marker_counts == (1, 1, 1, 1)
+    ):
+        return False
+    chunk_x, chunk_z = armed[0][:2]
+    expected_chunk_coordinates = tuple(str(value) for value in expected_chunk)
+    expected_delay_target = (str(expected_delay_ms), str(expected_region))
+    return (
+        armed[0] == (chunk_x, chunk_z, str(expected_region))
+        and (chunk_x, chunk_z) == expected_chunk_coordinates
+        and active[0] == armed[0]
+        and async_queued[0] == async_completed[0] == expected_chunk_coordinates
+        and started[0][1:] == completed[0][1:] == expected_delay_target
+        and started[0][0] == completed[0][0]
+        and m3_delay_server_thread_dump_captured(text)
+        and not m3_delay_server_thread_joined_region_worker(text)
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED" not in text
+        and markers_are_ordered(
+            text,
+            (
+                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED ",
+                "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED ",
+                "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE ",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ",
+                "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED ",
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+            ),
+        )
+    )
+
+
 def m3_deferred_save_probe_matches(text, expected_sequence):
     """Tie the post-client pre-ACK false-flush probe and stop to one committed tick."""
     attempt_sequences = re.findall(
@@ -737,7 +840,7 @@ def m3_world_durable_receipt_markers(lines):
     pattern = re.compile(
         r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
         r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-        r"global_flush=(true|false) exact_chunk_worker_joined=true participant_readback=true "
+        r"global_flush=(true|false) exact_chunk_worker_future_completed=true participant_readback=true "
         r"participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
         r"region_file_force=true region_directory_force=true receipt_participant_file_force=true "
         r"receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -880,10 +983,23 @@ def m3_missing_region_discard_evidence_matches(text, revision, before_block):
 
 
 def stream_output(process, lines):
+    thread_dump_requested = False
     for line in process.stdout:
         sys.stdout.write(line)
         sys.stdout.flush()
         lines.put(line)
+        if not thread_dump_requested and "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED " in line:
+            thread_dump_requested = True
+            try:
+                if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
+                    raise RuntimeError("the live JVM thread-dump signal is unavailable on this platform")
+                process.send_signal(signal.SIGQUIT)
+            except (OSError, RuntimeError, ValueError) as error:
+                sys.stderr.write(
+                    "M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED "
+                    f"pid={process.pid} error={type(error).__name__}: {error}\n"
+                )
+                sys.stderr.flush()
 
 
 def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
@@ -4406,7 +4522,7 @@ def m3_player_action_durable_commit_evidence(
         and f"revision={revision} " in line
     ]
     required_durability = (
-        "global_flush=false exact_chunk_worker_joined=true participant_readback=true participant_wal_cleared=true "
+        "global_flush=false exact_chunk_worker_future_completed=true participant_readback=true participant_wal_cleared=true "
         "participant_file_force=true participant_directory_force=true region_file_force=true "
         "region_directory_force=true receipt_participant_file_force=true "
         "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -4419,7 +4535,7 @@ def m3_player_action_durable_commit_evidence(
         raise AssertionError("M3 durable player-action receipt lacks exact-participant file and chunk readback")
     receipt_scope = re.fullmatch(
         rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
-        r"flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
+        r"flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
         r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         r"persisted_state_readback=true",
         receipt_scopes[0],
@@ -7746,6 +7862,7 @@ def launch_scenario(
     m3_chunk_region_write_crash=False,
     m3_region_force_failure=False,
     m3_region_worker_failure=False,
+    m3_region_worker_delay=False,
     m3_region_readback_failure=False,
     m3_world_commit_restart_phase=None,
     m3_rust_world_time_disconnect_reload=False,
@@ -8744,7 +8861,7 @@ def launch_scenario(
                 "-Drsfabric.m3.playerActionDurableCommit=false",
             )
         )
-    if m3_region_worker_failure:
+    if m3_region_worker_failure or m3_region_worker_delay:
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
@@ -9031,6 +9148,23 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "once"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
+    if mode == "m3-tick-gate" and m3_region_worker_delay:
+        if m3_world_commit_restart_phase != "seed":
+            raise RuntimeError("M3 region-write delay simulation is only valid for a successful seed commit")
+        preload = build_m3_region_write_fault_preload(repository, cache_root)
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write delay arm file: {region_fault_arm_file}")
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write delay active file: {region_fault_active_file}")
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
     if m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
         startup_rejection_kind = "foreign-world-identity"
@@ -9152,7 +9286,7 @@ def launch_scenario(
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
     for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
-        if variable == "LD_PRELOAD" and m3_region_worker_failure:
+        if variable == "LD_PRELOAD" and (m3_region_worker_failure or m3_region_worker_delay):
             continue
         environment.pop(variable, None)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
@@ -12910,6 +13044,18 @@ def launch_scenario(
                         "after_state_id": int(final_commit.group("after_state_id")),
                     }
                 elif m3_world_commit_restart_phase == "seed":
+                    if m3_region_worker_delay:
+                        delayed_region = run_directory / "phase8-custom-world" / "region" / (
+                            f"r.{expected_marker_position[0] >> 9}.{expected_marker_position[2] >> 9}.mca"
+                        )
+                        if not m3_region_worker_delay_probe_matches(
+                            combined,
+                            delayed_region,
+                            (expected_marker_position[0] >> 4, expected_marker_position[2] >> 4),
+                        ):
+                            raise AssertionError(
+                                "M3 delayed region write did not complete exactly once for the pending marker chunk"
+                            )
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     final_durable_receipts = [
@@ -13049,6 +13195,11 @@ def launch_scenario(
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
                         or java_acks < 120
+                        or (
+                            m3_world_commit_restart_phase == "region-worker-failure-reload"
+                            and "RS_FABRIC_M3_TICK_DEFERRED "
+                                    "reason=exact-region-write-future-pending" not in combined
+                        )
                         or len(final_durable_receipts) != 1
                         or final_durable_accepts != [
                             (str(durable_sequence), str(durable_revision), str(durable_revision))
@@ -13121,6 +13272,8 @@ def launch_scenario(
                                 "M3 failed region-force restart did not promote the exact pending candidate "
                                 f"revision={manifest['revision']} evidence={promotion and promotion.group(0)}"
                             )
+                    if m3_world_commit_restart_phase == "region-worker-failure-reload":
+                        print("M3_REGION_WORKER_FAILURE_TICK_FENCE_VERIFIED")
                 elif m3_world_commit_restart_phase in (
                     "cross-target-queued-crash-reload",
                     "cross-target-region-write-crash-reload",
@@ -13463,7 +13616,7 @@ def launch_scenario(
                 )
                 deferred_durability = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=(\d+) "
-                    r"reason=exact-chunk-save-incomplete",
+                    r"reason=exact-chunk-write-future-pending",
                     combined,
                 )
                 durable_accepts = m3_world_durable_accepts_for_sequence(
@@ -17081,6 +17234,7 @@ def selected_smoke_modes(
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
+    m3_region_worker_delay_restart=False,
     m3_region_readback_failure_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_callback_write=False,
@@ -17200,6 +17354,7 @@ def selected_smoke_modes(
         m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
+        m3_region_worker_delay_restart,
         m3_region_readback_failure_restart,
     )):
         raise ValueError("Rust world-time persistence is an isolated M3 success/reload probe")
@@ -17226,6 +17381,7 @@ def selected_smoke_modes(
         or m3_chunk_serializer_crash_restart
         or m3_region_force_failure_restart
         or m3_region_worker_failure_restart
+        or m3_region_worker_delay_restart
         or m3_region_readback_failure_restart
         or m3_player_session_failure
         or m3_player_session_setup_failure
@@ -17257,7 +17413,18 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_world_commit_cross_target_crash_recovery:
+        if m3_region_worker_delay_restart:
+            conflicts = sorted(
+                name
+                for name, enabled in locals().items()
+                if name.startswith("m3_") and name != "m3_region_worker_delay_restart" and enabled
+            )
+            if conflicts:
+                raise ValueError(
+                    "M3 region-worker delay diagnostic is isolated from " + ", ".join(conflicts)
+                )
+            modes.extend((M3_WORLD_COMMIT_RESTART_SEED_MODE, M3_WORLD_COMMIT_RESTART_RELOAD_MODE))
+        elif m3_world_commit_cross_target_crash_recovery:
             modes.extend((
                 M3_WORLD_COMMIT_RESTART_SEED_MODE,
                 M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
@@ -17483,6 +17650,7 @@ def run_smoke(
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
+    m3_region_worker_delay_restart=False,
     m3_region_readback_failure_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_domain=False,
@@ -17607,6 +17775,7 @@ def run_smoke(
         m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
+        m3_region_worker_delay_restart,
         m3_region_readback_failure_restart,
         m3_player_action_persistence,
         m3_rust_world_time_callback_write,
@@ -18156,6 +18325,9 @@ def run_smoke(
             ),
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
             m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
+            m3_region_worker_delay=(
+                m3_region_worker_delay_restart and mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
+            ),
             m3_region_readback_failure=(mode == M3_WORLD_COMMIT_READBACK_FAILURE_MODE),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
             m3_rust_world_time_disconnect_reload=(mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
@@ -18378,6 +18550,8 @@ def run_smoke(
         print("M3_REGION_FORCE_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK")
     elif m3_region_worker_failure_restart:
         print("M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK")
+    elif m3_region_worker_delay_restart:
+        print("M3_REGION_WORKER_DELAY_DURABLE_RECEIPT_AND_RESTART_READBACK_OK")
     elif m3_region_readback_failure_restart:
         print("M3_REGION_READBACK_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK")
     elif m3_player_queue_recovery:
@@ -18467,6 +18641,11 @@ if __name__ == "__main__":
         "--m3-region-worker-failure-retry-restart",
         action="store_true",
         help="simulate one ENOSPC at the exact marker-region libc write API boundary with an LD_PRELOAD shim, verify bounded reserialization retry and pending-WAL recovery after same-world restart",
+    )
+    parser.add_argument(
+        "--m3-region-worker-delay-restart",
+        action="store_true",
+        help="delay the exact successful marker-region write by 52 seconds, capture the live JVM thread dump, then verify the durable receipt and same-world reload",
     )
     parser.add_argument(
         "--m3-region-readback-failure-restart",
@@ -18887,5 +19066,6 @@ if __name__ == "__main__":
         m3_chunk_serializer_crash_restart=arguments.m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart=arguments.m3_region_force_failure_restart,
         m3_region_worker_failure_restart=arguments.m3_region_worker_failure_retry_restart,
+        m3_region_worker_delay_restart=arguments.m3_region_worker_delay_restart,
         m3_region_readback_failure_restart=arguments.m3_region_readback_failure_restart,
     )

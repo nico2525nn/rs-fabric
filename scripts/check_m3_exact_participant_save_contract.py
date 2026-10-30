@@ -24,6 +24,16 @@ def main() -> None:
     ).read_text(encoding="utf-8")
     require(tick_gate.count("server.saveAll(true, false, false)") == 1, "one non-global-flush post-commit save")
     require("requiresDurablePlayerActionFlush" not in tick_gate, "no packet-gated whole-world flush request")
+    admit_start = tick_gate.index("private void rsfabric$admitM3Tick(")
+    admit_end = tick_gate.index("\n    @Inject", admit_start + 1)
+    require_ordered(
+        tick_gate[admit_start:admit_end],
+        (
+            "shouldDeferM3TickForExactRegionWrite(server)",
+            '"requestM3Tick"',
+        ),
+        "an exact region worker future fences the next M3 tick before another Rust permit",
+    )
 
     ack_start = tick_gate.index("private void rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave(")
     ack_end = tick_gate.find("\n    @Unique", ack_start + 1)
@@ -61,7 +71,7 @@ def main() -> None:
             "hasExactCommittedReceipt(persisted, expected)",
             '"recordM3WorldDurableReceipt"',
             "flush_scope=exact_participants whole_world_flush_required=false",
-            "global_flush=%s exact_chunk_worker_joined=true",
+            "global_flush=%s exact_chunk_worker_future_completed=true",
             '"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s',
         ),
         "exact-participant durable receipt boundary",
@@ -80,25 +90,55 @@ def main() -> None:
     require(
         "public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)"
         in receipt
-        and receipt.count("globalFlush") == 3,
-        "both durable receipt markers report the save's actual global-flush flag",
+        and "participant.deferredAsyncRegionSaveGlobalFlush = globalFlush" in receipt
+        and "boolean globalFlush = participant.deferredAsyncRegionSaveGlobalFlush" in receipt
+        and "acknowledgeAfterSuccessfulExactSave(server, globalFlush)" in receipt,
+        "durable receipt markers preserve the actual global-flush flag across asynchronous worker completion",
+    )
+    require(
+        "private transient boolean exactRegionWriteFuturePending" in persistence
+        and "public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server)" in persistence
+        and "public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending)" in persistence,
+        "the process-local exact-region future fence is owned by the durable participant state",
     )
 
     chunk_save = (
         ROOT
         / "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java"
     ).read_text(encoding="utf-8")
+    track_start = chunk_save.index("private void rsfabric$trackM3MarkerRegionWrite(")
+    track_end = chunk_save.index("\n    @Unique", track_start + 1)
     require_ordered(
-        chunk_save[
-            chunk_save.index("private void rsfabric$waitForM3MarkerRegionWrite(") : chunk_save.index(
-                "\n    @Redirect", chunk_save.index("private void rsfabric$waitForM3MarkerRegionWrite(")
-            )
-        ],
+        chunk_save[track_start:track_end],
         (
-            "((ThreadedAnvilChunkStorage) (Object) this).completeAll();",
-            "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
+            "((StorageIoWorker) ((ThreadedAnvilChunkStorage) (Object) this).getWorker())",
+            ".completeAll(true);",
+            "rsfabric$watchMarkerWorkerFuture(chunk, future);",
         ),
-        "exact marker chunk worker join and region force",
+        "exact marker chunk worker future is observed without a server-thread join",
+    )
+    require(
+        "if (!rsfabric$m3PendingMarkerSkipReported)" in chunk_save
+        and "repeated_attempts_suppressed=true" in chunk_save
+        and "rsfabric$m3PendingMarkerSkipReported = false;" in chunk_save,
+        "retries of the pending exact chunk keep it dirty without flooding the log",
+    )
+    require(
+        "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), true)" in chunk_save
+        and "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false)" in chunk_save,
+        "the exact storage future opens and releases the M3 tick fence",
+    )
+    completion_start = chunk_save.index("private void rsfabric$completeMarkerWriteOnServerThread(")
+    completion_end = chunk_save.index("\n    @Unique", completion_start + 1)
+    completion = chunk_save[completion_start:completion_end]
+    require_ordered(
+        completion,
+        (
+            "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
+            "M3WorldCommitPersistentState.recordSuccessfulChunkSave(server, world, chunk)",
+            "M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server)",
+        ),
+        "exact marker completion forces and verifies the region before receipt acknowledgment",
     )
     record_start = chunk_save.index("private void rsfabric$recordGuardedChunkSaveResult(")
     record_end = chunk_save.index("\n    @Inject", record_start + 1)
