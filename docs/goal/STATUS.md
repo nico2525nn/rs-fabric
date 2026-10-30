@@ -1,6 +1,12 @@
+## Ledger snapshot — 2026-10-31T08:23:50+09:00
+
+Fresh independent strict review of private PR #258 exact head `7690db37e2b62fa740267e72783367c74cf610fd` / tree `790c00779ddefcf861a73e16fc2eac6f21ba6e21` scored **9/10 with no actionable findings**. It confirmed the older `5e5b5fcb` shutdown run has an in-window RUNNABLE codec dump, the newer `4e80cde8` shutdown run has a TIMED_WAITING Server thread and RUNNABLE I/O worker, and neither is evidence of live-tick responsiveness or bounded shutdown. The P3 verifier gap and subsequent P2/P3 evidence-description fixes are now accurately distinguished. The reviewer found the exact PR head/tree/body and `PLAN.md` consistent; no Actions/check runs exist on the head.
+
+PR #258 remains private, OPEN / Draft / unmerged. This review did not run tests or change files; the implementation and 177 Python verifier tests remain as previously recorded. No Prism or Minecraft GUI was launched; focus theft remains unresolved and GUI validation stays disabled. M3 Exit and M4–M12 remain open, so the Goal stays active.
+
 ## Ledger snapshot — 2026-10-31T08:21:42+09:00
 
-Independent review of PR #258 head `3c6dfa810d31288a3d27137734bf8852800fc8ff` / tree `ba7abd5748192fc926b4de771c20b31e350dc210` scored **8/10**. It confirms the P2 correction for the newer `4e80cde8` run, but found a P3 in my correction: I had wrongly said the older `5e5b5fcb` log lacked a valid dump. The old raw log does show `Server thread` RUNNABLE in codec serialization between delay markers; its verifier did not require the dump be correlated, which was the original P3. Both old and new dumps were captured during shutdown after disconnect, so neither proves active-tick responsiveness. I corrected the history, preserved both run-specific states, and requested another exact-head review.
+Independent review of PR #258 head `3c6dfa810d31288a3d27137734bf8852800fc8ff` / tree `ba7abd5748192fc926b4de771c20b31e350dc210` scored **8/10**. It confirmed the P2 correction for the newer `4e80cde8` run, but found a P3 in the wording that wrongly said the older `5e5b5fcb` log lacked a valid dump. The old raw log shows `Server thread` RUNNABLE in codec serialization between delay markers; its verifier did not require the dump be correlated, which was the original P3. Both dumps were during shutdown after disconnect, so neither proves active-tick responsiveness. A documentation correction and fresh exact-head review were still pending at this snapshot.
 
 PR #258 remains private, OPEN / Draft / unmerged. No Prism or Minecraft GUI was launched; focus theft remains unresolved and GUI validation stays disabled. No new Actions run or external disk was used. The long-term Goal remains active; M3 Exit and M4–M12 remain open.
 
