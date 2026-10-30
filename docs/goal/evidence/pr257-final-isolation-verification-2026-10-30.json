@@ -288,7 +288,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 791b2028 scored 3/10 and verified the exact PR identity/body, private OPEN/Draft/no-check state, both superseded-head Actions runs, clean worktree, and 32/400 test evidence. It found one P3: the top STATUS timestamp predated completion of the body/snapshot corrections. This update refreshes the timestamp; fresh exact-head review is pending. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of f64e9456 scored 3/10 and verified the exact PR body/head/tree, private OPEN/Draft/no-check state, both historical Actions runs, and 32/400 test evidence. It found one P3: the 03:00:28Z ledger timestamp did not explicitly state it preceded the later exact-head-only PR-body resync. The STATUS heading and JSON now label this as a pre-resync evidence snapshot. Fresh exact-head review is pending. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -812,12 +812,33 @@
         }
       ],
       "action": "The reviewer verified the exact PR identity/body, private OPEN/Draft/no-check state, both historical runs, clean worktree, and 32/400 log hashes. This update refreshes the ledger snapshot time. Request fresh exact-head review; keep the PR Draft and unmerged while the P1 acceptance gates remain open."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "f64e94565754d40ef67abe8d128a131bba7675fc",
+      "reviewedTree": "8e617a93c52904d6a2e294114af6c2e985261ea6",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Host-focus theft, c946 delay root cause, and M3/M4-M12 acceptance gates remain unresolved."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_pre_resync_snapshot_label_pending_exact_head_review",
+          "summary": "The 03:00:28Z ledger/evidence timestamp followed the substantive body rewrite but preceded the later exact-head-only body resync; it is now explicitly labeled as a pre-resync snapshot."
+        }
+      ],
+      "action": "The reviewer verified exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 test hashes. This update labels the ledger timestamp as a pre-resync snapshot and records that temporal scope. Request fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "791b2028c31de07b3645e4e504655dff8988e0e0",
-    "reviewedTree": "55800a65175f3bd01b42b6ff0b30cac301667e89",
+    "reviewedHead": "f64e94565754d40ef67abe8d128a131bba7675fc",
+    "reviewedTree": "8e617a93c52904d6a2e294114af6c2e985261ea6",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
@@ -829,11 +850,11 @@
       },
       {
         "severity": "P3",
-        "status": "fixed_in_current_status_snapshot_pending_exact_head_review",
-        "summary": "STATUS.md top snapshot timestamp preceded the completed PR body and Actions-snapshot corrections; the refreshed timestamp now follows those changes."
+        "status": "fixed_in_pre_resync_snapshot_label_pending_exact_head_review",
+        "summary": "The 03:00:28Z ledger/evidence timestamp followed the substantive body rewrite but preceded the later exact-head-only body resync; it is now explicitly labeled as a pre-resync snapshot."
       }
     ],
-    "action": "The reviewer verified the exact PR identity/body, private OPEN/Draft/no-check state, both historical runs, clean worktree, and 32/400 log hashes. This update refreshes the ledger snapshot time. Request fresh exact-head review; keep the PR Draft and unmerged while the P1 acceptance gates remain open."
+    "action": "The reviewer verified exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 test hashes. This update labels the ledger timestamp as a pre-resync snapshot and records that temporal scope. Request fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
   },
   "prismIsolationHardening": {
     "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
@@ -896,6 +917,8 @@
       "externalStorageUsed": false
     },
     "pullRequestState": "Historical snapshot at 2026-10-30T02:51:37Z: private OPEN Draft at head a9102d45 with zero status checks; later docs commits use [skip ci], and the be2d03e2 review separately verified zero checks.",
-    "recordedAtUtc": "2026-10-30T03:00:28Z"
-  }
+    "recordedAtUtc": "2026-10-30T03:00:28Z",
+    "recordedAtScope": "This 2026-10-30T03:00:28Z timestamp is the ledger/evidence snapshot after the substantive PR-body rewrite and before the subsequent exact-head-only PR-body resync. It is not the capture time of the later f64e945 body/head state."
+  },
+  "recordedAtScope": "This 2026-10-30T03:00:28Z timestamp is the ledger/evidence snapshot after the substantive PR-body rewrite and before the subsequent exact-head-only PR-body resync. It is not the capture time of the later f64e945 body/head state."
 }
