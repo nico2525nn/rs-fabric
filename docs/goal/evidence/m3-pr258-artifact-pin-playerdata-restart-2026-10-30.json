@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-30T13:31:26Z",
+  "capturedAtUtc": "2026-10-30T13:49:51Z",
   "repository": "nico2525nn/rs-fabric",
   "pullRequest": 258,
   "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/258",
   "state": "open-draft",
   "branch": "goal/m3-exact-world-durability",
   "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
-  "testedProductCommit": "c312ffde23419fa402e9f0b7cd9a17b955b55574",
-  "testedProductTree": "866e42b7a1b7bb13e0c0d902b70622c0e40da485",
+  "testedProductCommit": "e4ee166749d191a73dd04e7aeec653b8478084d9",
+  "testedProductTree": "779f771240c5feba5bfe36c5964e4cc1a0c97c2c",
   "testedAgainstBase": "39bb645bac2abe1a057d29c9e8a1833750f9b937",
   "planUnchanged": true,
   "architectureChange": false,
@@ -40,6 +40,16 @@
       "fixCommit": "c312ffde23419fa402e9f0b7cd9a17b955b55574",
       "fix": "Require the literal enabled=true marker in the shared validator and add a regression test proving enabled=false is rejected. Keep full off_thread_fault marker validation.",
       "verification": "73 focused tests passed; headless inventory callback and same-world/player reload passed with the strict parser."
+    },
+    {
+      "issue": "Independent review found the enabled=true correction broke intentional disabled-marker checks in the two inventory fault profiles.",
+      "reviewedHead": "069c4bac93b9571e9bd45f013793c659cce4f11d",
+      "severity": "P2",
+      "cause": "The baseline and same-world recovery modes use PrepareSavedGlass / ReloadGlass and intentionally leave the inventory callback probe disabled; the first review correction enforced enabled=true in the shared helper without accounting for these callers.",
+      "fixCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "fix": "Require an explicit expected_enabled value at every parser call site. Normal action/reload and fault injection require true; fault-profile baseline/recovery require false. Continue checking off_thread_fault independently.",
+      "verification": "73 focused tests passed; normal inventory reload, off-thread-fault, and post-ACK-replay-fault headless Protocol 763 integrations all passed. The two fault results show disabled baseline/recovery markers and enabled=true/off_thread_fault=true fault markers.",
+      "regressionTestCommit": "e4ee166749d191a73dd04e7aeec653b8478084d9"
     }
   ],
   "diagnosticAttempts": [
@@ -309,6 +319,84 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-runtime-build.log",
         "sha256": "11ca14aa57bde2e62b46511a831ca32f92c2c7b0ed8e99f927cc18a235161a72"
       }
+    },
+    {
+      "name": "Final installed-player smoke parser tests after explicit expected-enabled call-site correction",
+      "sourceCommit": "e4ee166749d191a73dd04e7aeec653b8478084d9",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "exitCode": 0,
+      "result": "73 tests passed, including enabled=true normal/fault markers, enabled=false baseline/reload markers, off-thread fault marker validation, mismatched expectations and incomplete marker rejection.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-callsite-python-tests-final.log",
+        "sha256": "395d17f0ce592b9cef441c102024ae1bd2e6c21cb155989a88a892283aa7cb4a"
+      }
+    },
+    {
+      "name": "Offline runtime executable build for all final parser integrations",
+      "sourceCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/cargo-target CARGO_INCREMENTAL=0 cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+      "exitCode": 0,
+      "result": "Finished dev profile in 1m03s.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-fault-profiles-runtime-build.log",
+        "sha256": "c05f5017057a1c85d6b6de64644a0b52167fb8484942332b35384453c01d4ed5"
+      }
+    },
+    {
+      "name": "Final Gradle frontend artifact build for parser integrations",
+      "sourceCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent m3InventoryCallbackProbeModJar remapJar",
+      "exitCode": 0,
+      "result": "24 actionable tasks succeeded; frontend artifact SHA-256 63e78f7d20d7524c5253b66825c49621eaba20fe7de31ec8db27374c771a4cde.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-fault-profiles-gradle-build.log",
+        "sha256": "6e3f3326c5d0d9927e5f9ad64447740f8d7b760829e64478bc074014578fd7b0"
+      }
+    },
+    {
+      "name": "Headless off-thread inventory callback fault and same-world recovery",
+      "sourceCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "command": "env PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-inventory-callback-off-thread-fault",
+      "exitCode": 0,
+      "result": "M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK; Baseline and recovery markers are enabled=false; injected fault is enabled=true/off_thread_fault=true; InvalidWorldSnapshot rejects the uncommitted Rust snapshot, client disconnects, playerdata remains unchanged, and same-world recovery succeeds.",
+      "resultJson": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/evidence/abadde9e7b7e43cc981d646efd7cf34f/result.json",
+        "sha256": "16d0fbe6509c1b93b59fd66a4691322ab97b73c36519897ab644c958c7122184"
+      },
+      "summaryLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-off-thread-fault-smoke.log",
+        "sha256": "b387b6f089212de6435c0010bfb41b937a71a53a47e596dd9916830443115577"
+      }
+    },
+    {
+      "name": "Headless post-ACK replay fault and same-world recovery",
+      "sourceCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "command": "env PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-inventory-callback-post-ack-replay-fault",
+      "exitCode": 0,
+      "result": "M3_INVENTORY_CALLBACK_POST_ACK_REPLAY_FAULT_OK; Baseline and recovery markers are enabled=false; injected fault is enabled=true/off_thread_fault=true; Rust accepted the preceding snapshot, deferred save was queued then blocked at post-ack-before-deferred-replay-start, playerdata stayed unchanged, and same-world recovery succeeds.",
+      "resultJson": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/evidence/9a265028906d41129bca2ac6a74b7127/result.json",
+        "sha256": "d21022ba651be5e6c3a0c63f79ae82b43f0bccc0463e00b22f7cd0199da499e3"
+      },
+      "summaryLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-post-ack-replay-fault-smoke.log",
+        "sha256": "959e16dacc2daa0050677c25ab0ce09348b01cb3cf414a6d2df87d1b351a0d5a"
+      }
+    },
+    {
+      "name": "Headless normal player inventory callback and same-world/player reload",
+      "sourceCommit": "e19d47b0aa86726dddad987615ad6463b0d7495f",
+      "command": "env PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-inventory-callback-and-reload",
+      "exitCode": 0,
+      "result": "M3_INSTALLED_PLAYER_SESSION_OK; Normal action and reload markers are enabled=true; world c9fad361-8295-4f9f-ae51-d45427e904c6 and offline player UUID 39cb45fa-4e1c-3a4a-af8b-f1ae57570e91 reload one Diamond visible to server and same client; durable Rust receipt for this inventory callback remains false.",
+      "resultJson": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/review-p2-fault-profiles/evidence/a0f91431716b4fd0b41a4cd80ac69489/result.json",
+        "sha256": "999766b5af90593093aa76e27186ce2b8cadf6df11ed3266b82174169d5e7d70"
+      },
+      "summaryLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-normal-inventory-smoke.log",
+        "sha256": "7dce6e323512a9692a3637879b0ba46a2620da34b3de4a3394a0a021018a87b0"
+      }
     }
   ],
   "independentReview": {
@@ -318,9 +406,17 @@
     "newCodeHeadReview": "pending"
   },
   "cleanup": {
-    "taskLocalCargoTarget": "cargo clean removed 2524 files / 2.2 GiB from review-p2-inventory-smoke/cargo-target after verification.",
-    "frontendBuildOutput": "Gradle clean succeeded after the three artifact builds.",
+    "taskLocalCargoTarget": "cargo clean removed 2524 files / 2.2 GiB from review-p2-fault-profiles/cargo-target after all three integrations.",
+    "frontendBuildOutput": "Gradle clean succeeded after the final artifact build.",
     "internalDiskFreeAfterCleanup": "106 GiB on /dev/nvme0n1p2",
+    "cargoCleanLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-callsite-cargo-clean.log",
+      "sha256": "dfb9e76734fd09db45282cbd3af2af96a1c52abafaf256ee0d96b3110ef87c3e"
+    },
+    "gradleCleanLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-pr258-review-p2-callsite-gradle-clean.log",
+      "sha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd"
+    },
     "externalDiskUsed": false,
     "largeTmpArtifactsUsed": false
   },
@@ -351,6 +447,18 @@
         }
       ],
       "freshReviewOfCorrectedHead": "pending"
+    },
+    {
+      "reviewedHead": "069c4bac93b9571e9bd45f013793c659cce4f11d",
+      "reviewedTree": "860e49ebe616d4b6f7c39c7bc264a55e9c0af8a1",
+      "scoreOutOf10": 5,
+      "finding": {
+        "severity": "P2",
+        "summary": "The global enabled=true parser requirement rejected intentional disabled markers in fault-profile baseline and recovery modes."
+      },
+      "status": "fixed by e19d47b0aa86726dddad987615ad6463b0d7495f; normal and both fault-profile integrations pass",
+      "freshReviewOfCorrectedHead": "pending",
+      "testOnlyCommit": "e4ee166749d191a73dd04e7aeec653b8478084d9"
     }
   ]
 }

@@ -1,3 +1,23 @@
+## Ledger snapshot — 2026-10-30T13:49:51Z
+
+Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on dedicated branch `goal/m3-exact-world-durability`, stacked on #256. Code commit `e19d47b0` now passes the inventory parser's expected enabled state per call site; test commit `e4ee166749d191a73dd04e7aeec653b8478084d9` / tree `779f771240c5feba5bfe36c5964e4cc1a0c97c2c` adds the strict off-thread-fault mismatch assertion. The 73-test suite passes, and normal inventory reload plus both off-thread and post-ACK fault/recovery Protocol 763 integrations pass headlessly. `PLAN.md` and single-World-Authority are unchanged.
+
+Independent review of previous exact head `069c4bac` scored **5/10** and found that a global `enabled=true` requirement broke intentional disabled-marker checks in fault-profile baseline/recovery. The correction now requires false in those modes, true for normal/fault starts, and validates `off_thread_fault` independently. A fresh exact-head review of the pushed `e4ee1667` source is pending. The prior P3 build-evidence finding remains closed with three per-build hash logs and a manifest.
+
+No PrismLauncher, Minecraft GUI, hosted Actions, or desktop-focus operation was used. After verification, the 2.2 GiB task-local Rust target and frontend outputs were cleaned; internal disk reported 106 GiB free.
+
+Keep PR #258 Draft/unmerged. M3 serializer/force/readback failure cuts and `c946` full-world flush/shutdown stall remain open; focus acceptance, broad Fabric/Mixin/Create behavior, power-loss durability, performance, soak, M3 Exit, and M4–M12 remain open. See [the latest parser correction and evidence](VERIFICATION.md#m3-pr258-expected-enabled-callsite-correction-2026-10-30).
+
+## Ledger snapshot — 2026-10-30T13:48:37Z
+
+Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on dedicated branch `goal/m3-exact-world-durability`, stacked on #256. Product/test commit `e19d47b0aa86726dddad987615ad6463b0d7495f` / tree `85ee4b0c88cbd86d80124fbbde855fdc244f62cc` fixes a second parser P2: inventory marker validation now takes the expected enabled state per call site. Unit tests pass 73 cases, and headless normal, off-thread-fault, and post-ACK-replay-fault Protocol 763 integrations all pass, including same-world recovery. `PLAN.md` and single-World-Authority are unchanged.
+
+Independent review of prior exact head `069c4bac` scored **5/10** and found that the preceding `enabled=true` fix broke intentional disabled Mod checks in fault-profile baseline/recovery. The current call sites now require disabled for those modes, enabled for normal/fault starts, and the exact off-thread-fault marker for injected faults. Fresh strict review of the corrected pushed head is pending. The earlier P3 reproducibility evidence gap is also closed by three per-build digest logs and a manifest.
+
+No PrismLauncher, Minecraft GUI, hosted Actions, or desktop-focus operation was used. After the three integrations, `cargo clean` removed the task-local 2.2 GiB target and Gradle build output was cleaned; internal disk reported 106 GiB free.
+
+Keep PR #258 Draft/unmerged. M3 serializer/force/readback fault cuts and the unexplained `c946` full-world flush/shutdown stall remain open; focus acceptance, broad Fabric/Mixin/Create behavior, power-loss durability, performance, soak, M3 Exit, and M4–M12 remain open. See [the latest parser correction and exact evidence](VERIFICATION.md#m3-pr258-expected-enabled-callsite-correction-2026-10-30).
+
 ## Ledger snapshot — 2026-10-30T13:31:26Z
 
 Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on dedicated branch `goal/m3-exact-world-durability`, stacked on #256. Product/test commit `c312ffde23419fa402e9f0b7cd9a17b955b55574` / tree `866e42b7a1b7bb13e0c0d902b70622c0e40da485` fixes the independent review's reload-marker P2: inventory smoke evidence now requires `enabled=true`, with a regression test rejecting `enabled=false`. The same exact head also has 73 passing targeted Python tests and a headless Protocol 763 player-inventory/playerdata same-world restart. `PLAN.md` and single-World-Authority are unchanged.
