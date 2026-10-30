@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recorded_at_local": "2026-10-31T02:34:07+09:00",
+  "recorded_at_local": "2026-10-31T02:43:26+09:00",
   "goal_phase": "M3",
   "pr": {
     "number": 258,
@@ -10,7 +10,7 @@
     "branch": "goal/m3-exact-world-durability",
     "base_branch": "goal/m3-unknown-callback-handoff",
     "reviewed_merge": false,
-    "latest_head_review_status": "pending fresh independent review of the current published PR head"
+    "latest_head_review_status": "the prior exact head passed 8/10 with zero findings; a fresh exact-head review is pending after this docs-only scope correction"
   },
   "tested_source": {
     "product_and_test_commit": "d990e9fa113512fee7b4efddfc6cfb718de585b6",
@@ -188,7 +188,7 @@
     "internal_free_bytes_after_cleanup": 118600691712,
     "external_storage_used": false
   },
-  "scope_limit": "This closes the exact injected persisted-region readback cut only. Java remains the physical world and playerdata writer; the c946 52-second save, bounded slow-I/O shutdown, accepted durable Rust inventory receipt, focus acceptance, M3 Exit, and M4-M12 remain open.",
+  "scope_limit": "This PR #258 cut closes the exact injected persisted-region readback failure only. The bounded durable inventory callback receipt and one process-halt recovery boundary are already proven by merged PR #253; they do not establish Rust physical writes, the production single-authority boundary, or broad callback compatibility. The c946 52-second save, bounded slow-I/O shutdown, focus acceptance, M3 Exit, and M4-M12 remain open.",
   "review_finding_and_resolution": {
     "reviewed_head": "b5615d88bf4a7bc64f027cf29a937d896e25bbd2",
     "score_out_of_10": 7,
@@ -274,5 +274,39 @@
     "internal_free_bytes_after_cleanup": 118610436096,
     "external_storage_used": false,
     "internal_free_measured_at_local": "2026-10-31T02:34:07+09:00"
+  },
+  "previous_exact_head_review": {
+    "head": "1e938df3bd820bb19e9d48276fc814f811783964",
+    "tree": "6a7cfc882a5ed8591f38158f9434fd89e9d5ec3b",
+    "score_out_of_10": 8,
+    "actionable_findings": 0,
+    "review_result": "prior P3 cleared; final free-space mismatch reconciled; no findings"
+  },
+  "bounded_durable_inventory_receipt_reference": {
+    "pull_request": 253,
+    "merge_commit": "5c764465352619bc35afe148d596d9010f1522f4",
+    "reviewed_head": "3b21c6f09396abce43d4c66d2eaf47bcdaa0911f",
+    "reviewed_tree": "bbfe79062534f00915a7ac647147b70a6c46376b",
+    "independent_reviews": {
+      "count": 2,
+      "score_each_out_of_10": 7,
+      "actionable_findings_each": 0
+    },
+    "normal_callback": {
+      "action": "slot 0 Air x0 to Diamond x1",
+      "playerdata_file_force": true,
+      "playerdata_directory_force": true,
+      "exact_uuid_and_inventory_readback": true,
+      "rust_receipt_accepted": true,
+      "same_world_reload": true
+    },
+    "process_halt_boundary": "halted after exact playerdata force/readback and matching Rust receipt, before region force/world durable receipt/packet gate release; restart discarded the WAL to the before-state for the same world and identity",
+    "limits": [
+      "one fixed callback allowlist",
+      "Java remains the physical world/playerdata writer",
+      "process halt is not hardware power-loss proof",
+      "does not close production single-authority or broad Mod compatibility"
+    ],
+    "verification_anchor": "VERIFICATION.md#m3-durable-playerdata-callback-wal-and-process-halt-recovery-pr-253-2026-10-29"
   }
 }
