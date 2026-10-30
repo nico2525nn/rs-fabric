@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "goal": "RS-Fabric M0-M12; M3 remains active",
   "phase": "M3",
-  "capturedAt": "2026-10-31T05:42:04+09:00",
+  "capturedAt": "2026-10-31T05:44:23+09:00",
   "pullRequest": {
     "number": 258,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
@@ -447,5 +447,33 @@
     "This does not establish storage-device or machine power-loss recovery, performance, soak stability, the c946 slow-save cause, bounded slow-I/O shutdown, M3 Exit, or M4-M12 acceptance.",
     "No Prism or GUI was launched, so focus-safe Prism startup remains unverified; the user reports that Prism steals focus."
   ],
-  "result": "pass"
+  "result": "pass",
+  "postRunCleanup": {
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/cargo-target",
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/cargo-target cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/cargo-target",
+      "result": "pass",
+      "filesRemoved": 4461,
+      "bytesReported": "3.5 GiB",
+      "targetAbsent": true
+    },
+    "gradleBuildOutput": {
+      "path": "/home/nico/dev/rs-fabric-m3-exact-world-durability/fabric-frontend/build",
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean",
+      "result": "BUILD SUCCESSFUL",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/gates/gradle-clean-final.log",
+        "sha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd",
+        "exitCode": 0
+      },
+      "projectGradleCacheRemoved": "58 MiB"
+    },
+    "taskTemporaryDirectoriesRemoved": [
+      "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/tmp",
+      "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory/pycache"
+    ],
+    "evidenceAndSmallLogsRetained": "/home/nico/dev/rs-fabric-cache/m3-offline-durable-inventory (11 MiB)",
+    "sharedGradleDependencyCacheRetained": "/home/nico/dev/rs-fabric-cache/gradle-home (776 MiB; shared by worktrees)",
+    "internalFilesystemFreeAfterCleanup": "112 GiB"
+  }
 }
