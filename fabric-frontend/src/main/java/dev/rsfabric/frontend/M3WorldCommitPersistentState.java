@@ -104,6 +104,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final String PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY =
             "rsfabric.m3.playerActionDurableCommitRecovery";
 
+    public enum RegionWriteFailureStage {
+        FORCE,
+        READBACK
+    }
+
+    public static final class RegionWriteFailure extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        private final RegionWriteFailureStage stage;
+
+        RegionWriteFailure(RegionWriteFailureStage stage, String message, Throwable cause) {
+            super(message, cause);
+            this.stage = stage;
+        }
+
+        public RegionWriteFailureStage stage() {
+            return stage;
+        }
+    }
+
     private record SerializerUnloadedMapProbe(WorldView world, BlockPos position) {}
 
     private record AuthorityCell(String dimension, BlockPos position, String blockId, int blockStateId) {}
@@ -946,6 +966,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         try {
             forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+        } catch (IOException | RuntimeException error) {
+            throw new RegionWriteFailure(
+                    RegionWriteFailureStage.FORCE,
+                    "could not force the exact M3 marker region file and directory",
+                    error);
+        }
+        try {
             verifyRegionChunkState(
                     server,
                     world,
@@ -954,13 +981,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     expectedBlockId,
                     expectedBlockStateId,
                     startupRollback ? "startup-rollback" : "pending-commit");
-            state.forcedRegionReadbackReceipt = pending.encode();
-            if (startupRollback) {
-                M3ChunkSerializerRegionWriteCrashProbe.haltAfterStartupRollbackRegionForce(
-                        server, world, chunk, pending);
-            }
-        } catch (IOException error) {
-            throw new IllegalStateException("could not force the exact M3 marker region file and directory", error);
+        } catch (IOException | RuntimeException error) {
+            throw new RegionWriteFailure(
+                    RegionWriteFailureStage.READBACK,
+                    "could not read back the exact M3 marker region chunk state",
+                    error);
+        }
+        state.forcedRegionReadbackReceipt = pending.encode();
+        if (startupRollback) {
+            M3ChunkSerializerRegionWriteCrashProbe.haltAfterStartupRollbackRegionForce(server, world, chunk, pending);
         }
         state.forcedRegionReceipt = pending.encode();
         System.out.printf(
@@ -3774,6 +3803,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         throw new IOException("injected M3 durability force failure at " + point);
                     }
                 });
+    }
+
+    public static String regionWriteFailureMarker(Throwable error) {
+        if (error instanceof RegionWriteFailure failure) {
+            return switch (failure.stage()) {
+                case FORCE -> "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED";
+                case READBACK -> "RS_FABRIC_M3_REGION_READBACK_FAILED";
+            };
+        }
+        return "RS_FABRIC_M3_REGION_WRITE_FAILED";
     }
 
     /** Arms the readback fault only for the exact pending save exercised by the restart probe. */

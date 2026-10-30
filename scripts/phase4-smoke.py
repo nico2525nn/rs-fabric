@@ -12812,7 +12812,8 @@ def launch_scenario(
                         )
                         failure_evidence = (
                             exact_readback_cut
-                            and "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED " in combined
+                            and "RS_FABRIC_M3_REGION_READBACK_FAILED " in combined
+                            and "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED " not in combined
                             and re.search(
                                 rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ", combined
                             ) is None
@@ -12843,7 +12844,7 @@ def launch_scenario(
                                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
                                     "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED sequence=",
                                     f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
-                                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED ",
+                                    "RS_FABRIC_M3_REGION_READBACK_FAILED ",
                                     "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED ",
                                 ),
                             )
