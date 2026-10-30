@@ -501,6 +501,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String startupRollbackReceipt = "";
     /** Transient proof that the forced region chunk was read back with the exact pending state. */
     private String forcedRegionReadbackReceipt = "";
+    /** Exact pending receipt armed by the deferred-save probe for a deterministic readback failure cut. */
+    private String armedRegionReadbackFailureReceipt = "";
 
     private M3WorldCommitPersistentState() {}
 
@@ -3774,6 +3776,27 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 });
     }
 
+    /** Arms the readback fault only for the exact pending save exercised by the restart probe. */
+    public static void armRegionReadbackFailureForTest(MinecraftServer server, long expectedSequence) {
+        requireServerThread(server, "arm an M3 region readback failure probe");
+        if (!"pending-commit".equals(System.getenv(REGION_READBACK_FAILURE_INJECTION_ENV))) {
+            return;
+        }
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot pending = participant.pendingSnapshot();
+        if (pending == null || pending.sequence() != expectedSequence) {
+            throw new IllegalStateException(
+                    "M3 region readback failure probe does not identify the exact pending save sequence");
+        }
+        participant.armedRegionReadbackFailureReceipt = pending.encode();
+        System.err.printf(
+                "RS_FABRIC_M3_REGION_READBACK_FAILURE_ARMED sequence=%d revision=%d chunk_x=%d chunk_z=%d%n",
+                pending.sequence(),
+                pending.revision(),
+                pending.x() >> 4,
+                pending.z() >> 4);
+    }
+
     private static void verifyRegionChunkState(
             MinecraftServer server,
             ServerWorld world,
@@ -3793,14 +3816,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             try (input) {
                 if ("pending-commit".equals(purpose)
                         && "pending-commit".equals(System.getenv(REGION_READBACK_FAILURE_INJECTION_ENV))) {
-                    System.err.printf(
-                            "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED purpose=%s region_file=%s "
-                                    + "chunk_x=%d chunk_z=%d%n",
-                            purpose,
-                            regionPath.getFileName(),
-                            chunk.getPos().x,
-                            chunk.getPos().z);
-                    throw new IOException("injected M3 exact pending region chunk readback failure");
+                    M3WorldCommitPersistentState participant = state(server);
+                    Snapshot pending = participant.pendingSnapshot();
+                    if (pending != null
+                            && pending.encode().equals(participant.armedRegionReadbackFailureReceipt)
+                            && position.getX() == pending.x()
+                            && position.getY() == pending.y()
+                            && position.getZ() == pending.z()
+                            && isSnapshotChunk(chunk, pending)) {
+                        participant.armedRegionReadbackFailureReceipt = "";
+                        System.err.printf(
+                                "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED sequence=%d revision=%d "
+                                        + "purpose=%s region_file=%s chunk_x=%d chunk_z=%d%n",
+                                pending.sequence(),
+                                pending.revision(),
+                                purpose,
+                                regionPath.getFileName(),
+                                chunk.getPos().x,
+                                chunk.getPos().z);
+                        throw new IOException("injected M3 exact pending region chunk readback failure");
+                    }
                 }
                 chunkNbt = NbtIo.read(input, new NbtTagSizeTracker(16L * 1024 * 1024));
             }
