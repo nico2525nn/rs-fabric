@@ -90,9 +90,9 @@
     "pipewireRemote": "unset",
     "flatpakNoSessionBusProbePassed": true,
     "runnerHostDisplayEnvironment": "child DISPLAY unset; read-only observer queried DISPLAY=:0 with an explicit host Xauthority path",
-    "directHostActiveWindowRead": "scripts/observe_host_focus.py sampled xprop -root _NET_ACTIVE_WINDOW and xdotool search --onlyvisible --name Minecraft|Prism; focus matched the pre-launch baseline for every sample",
+    "directHostActiveWindowRead": "xprop -root _NET_ACTIVE_WINDOW and xdotool queried Xwayland only; stable readings do not establish GNOME Wayland compositor focus",
     "hostActiveWindowSamples": 367,
-    "hostActiveWindowStable": true,
+    "hostActiveWindowStable": null,
     "visibleHostPrismOrMinecraftWindowsMax": 0,
     "privateProcessObservations": 1,
     "privateProcessOnlyPrivateDisplay": true,
@@ -140,7 +140,11 @@
         "window titles"
       ]
     },
-    "dbusStarterBusType": "unset"
+    "dbusStarterBusType": "unset",
+    "hostSessionType": "wayland",
+    "focusObservationComplete": false,
+    "xwaylandActiveWindowStable": true,
+    "focusInterpretation": "inconclusive: Xwayland diagnostics do not establish GNOME Wayland compositor focus"
   },
   "prismTestInstance": {
     "markedInstance": "rs-fabric-m1-client",
@@ -156,7 +160,8 @@
   "limits": [
     "No screenshot was captured; all Prism/Minecraft client windows and xdotool input stayed inside private Xvfb.",
     "The read-only observer records only baseline-match booleans and visible-window counts; it stores no host window IDs or titles. It observed no focus change or host-visible Prism/Minecraft window during this exact M1 invocation; unrelated user-initiated desktop activity is outside this measurement.",
-    "M2 registered-Xvfb lifecycle was covered by a focused test; no full M2 real-client run was performed. This bounded evidence does not establish M3 Exit or M4-M12 acceptance."
+    "M2 registered-Xvfb lifecycle was covered by a focused test; no full M2 real-client run was performed. This bounded evidence does not establish M3 Exit or M4-M12 acceptance.",
+    "The host-focus readings were Xwayland-only on a GNOME Wayland desktop and do not prove compositor focus; the user reported that Prism still stole focus."
   ],
   "rootCauseAndCorrection": {
     "focusReport": "M1 and M2 explicitly requested --show-window and left the Flatpak host session bus available; a single-instance activation could reach an already-running desktop Prism.",
@@ -258,7 +263,7 @@
       "childSamples": 512,
       "postSamples": 5,
       "durationMilliseconds": 265672,
-      "activeWindowStable": true,
+      "activeWindowStable": null,
       "queryFailures": 0,
       "visibleHostPrismOrMinecraftWindowsMax": 0,
       "windowIdsAndTitlesRecorded": false,
@@ -266,7 +271,11 @@
       "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-host-focus-exact-8f16abe1.jsonl",
       "logSha256": "2ae3cb02c5831619c238bb705b078bf1edfc9d624cb428b097a202e649766b7b",
       "observerChildExitCode": 0,
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts DISPLAY=:0 XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.53LAY3 python3 -B scripts/observe_host_focus.py --host-display :0 --host-xauthority /run/user/1000/.mutter-Xwaylandauth.53LAY3 --observation-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-host-focus-exact-8f16abe1.jsonl --child-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-client-run-exact-8f16abe1.log --interval-seconds 0.5 --baseline-samples 5 --post-samples 5 -- python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/m1-server-fixture --runtime-artifacts /home/nico/dev/rs-fabric-m3-exact-world-durability/fabric-frontend/build/libs --fabric-api-jar /home/nico/.cache/rs-fabric-goal-m1/downloads/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --temp-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --report /home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/gui-report-private-root-cache-view-exact-8f16abe1.json"
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts DISPLAY=:0 XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.53LAY3 python3 -B scripts/observe_host_focus.py --host-display :0 --host-xauthority /run/user/1000/.mutter-Xwaylandauth.53LAY3 --observation-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-host-focus-exact-8f16abe1.jsonl --child-log /home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m1-current-client-run-exact-8f16abe1.log --interval-seconds 0.5 --baseline-samples 5 --post-samples 5 -- python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/m1-server-fixture --runtime-artifacts /home/nico/dev/rs-fabric-m3-exact-world-durability/fabric-frontend/build/libs --fabric-api-jar /home/nico/.cache/rs-fabric-goal-m1/downloads/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --temp-directory /home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --report /home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/gui-report-private-root-cache-view-exact-8f16abe1.json",
+      "hostSessionType": "wayland",
+      "focusObservationComplete": false,
+      "xwaylandActiveWindowStable": true,
+      "focusInterpretation": "inconclusive: Xwayland diagnostics do not establish GNOME Wayland compositor focus"
     },
     "cleanup": {
       "generatedMarkedServerFixtureRemoved": true,
@@ -281,7 +290,90 @@
     "limits": [
       "The M1 test used an offline Java server; Java online-mode was not validated.",
       "No screenshot was captured. The read-only observer records only baseline-match booleans and visible-window counts, stores no host window IDs or titles, and sends no host input.",
-      "This bounded run does not establish a full M2 live-client run, M3 Exit, or M4-M12 acceptance."
+      "This bounded run does not establish a full M2 live-client run, M3 Exit, or M4-M12 acceptance.",
+      "The 522 focus samples queried Xwayland on a GNOME Wayland desktop; they do not prove that Prism avoided compositor focus."
     ]
+  },
+  "strictReviewFollowUp": {
+    "recordedAt": "2026-10-30T07:12:46Z",
+    "pullRequest": {
+      "number": 259,
+      "visibility": "private",
+      "state": "draft",
+      "merged": false
+    },
+    "testedHarnessSource": {
+      "branch": "fix/m1-prism-private-display",
+      "commit": "784605f239bd6062de4e026be0314f532e244d08",
+      "tree": "e319548b1f5b89697d251ca538ba74438a95e920",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856"
+    },
+    "focusedTests": {
+      "result": "passed: 61 focused M1/M2/Prism/Xvfb/observer tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-cache-view-observer-symlink-signal-tests-784605f2.log",
+      "logSha256": "28b597f886d8f7a5d974ed35448856bc49bb88b30ba57948087a30de1961a8f3"
+    },
+    "m2RealClientRun": {
+      "result": "passed: three Java baseline and three Rust candidate Protocol 763 cycles; real Minecraft 1.20.1 client connected to Rust; screenshot visually reviewed in-world",
+      "report": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m2-focus-pr259/matrix-report.json",
+      "reportSha256": "ef87990f9ccfc9a094c457e43f15f37db8681806a173313550309e88ab88de7c",
+      "screenshot": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m2-focus-pr259/m2-run-2a34727754f2/m2-real-client-cf7703561764.xwd",
+      "screenshotSha256": "da491f122b03603a315a56213d904bb52da8bf15e39a56c9e363c82529af1502",
+      "screenshotVisualReview": "in-world terrain, HUD, and hotbar visible; review bound to exact screenshot hash"
+    },
+    "focusObservation": {
+      "hostSessionType": "wayland",
+      "hostDisplay": ":0",
+      "samples": 740,
+      "durationMilliseconds": 373713,
+      "xwaylandActiveWindowStable": true,
+      "hostActiveWindowStable": null,
+      "focusObservationComplete": false,
+      "queryFailures": 0,
+      "visibleHostPrismOrMinecraftWindowsMax": 0,
+      "interpretation": "inconclusive: Xwayland readings cannot establish GNOME Wayland compositor focus; user reported focus theft",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/m2-current-host-focus-784605f2.jsonl",
+      "logSha256": "6a9df24e7c1de739753e63013187d8803755397eb348bcfdc89ca52e1c346101"
+    },
+    "cleanup": {
+      "m1FixtureRemovedBytes": 188826681,
+      "m2FixtureRemovedBytes": 141222493,
+      "prismMinecraftAndXvfbProcessesRemaining": false,
+      "externalDiskUsed": false,
+      "githubActionsUsed": false,
+      "largeTmpOutputCreated": false
+    },
+    "limits": [
+      "No no-focus claim is supported by the Xwayland-only measurements.",
+      "No Prism or Minecraft relaunch was performed after the user reported that focus was still being stolen.",
+      "The Wayland-aware observer correction is commit 918d8d92180d5d1a771c72aa31c3e61ef8408a38 and is pending push and strict PR review."
+    ]
+  },
+  "waylandFocusCorrection": {
+    "recordedAt": "2026-10-30T07:25:18Z",
+    "desktop": "ubuntu:GNOME",
+    "sessionType": "wayland",
+    "determinedFrom": "running GNOME Shell environment (XDG_SESSION_TYPE=wayland)",
+    "userReportedFocusTheft": true,
+    "prismMinecraftOrXvfbProcessesCurrentlyRunning": false,
+    "prismRelaunchedAfterReport": false,
+    "observerBehavior": "requires --host-session-type; XDG_SESSION_TYPE=wayland or WAYLAND_DISPLAY overrides an x11 declaration; Wayland/unknown yields inconclusive, null activeWindowStable, and exit 3; observed X11 focus changes/query failures yield exit 4",
+    "observerTests": {
+      "result": "13 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-focus-observer-tests-final.log",
+      "logSha256": "b151b834ca9c0bb4ac18e395bc30c929de44148d3ea5482d50a3e74d2175dbc3"
+    },
+    "observerCommit": "e0c70d3b33c279fecd8af6478a156de974bd1774",
+    "observerTree": "a956e8ba07eb4640d03b55bd8a512bc834f415a3",
+    "focusedM1M2Tests": {
+      "result": "65 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-wayland-x11-observer-tests.log",
+      "logSha256": "35e9565eb06f16f3ed496204a7e26c33c706b0694b465f35e90f2f8266909e28"
+    },
+    "liveReadOnlyProbe": {
+      "result": "declared x11 with WAYLAND_DISPLAY=wayland-0; classified as wayland; exit 3; focusObservationComplete=false; activeWindowStable=null",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-observer-live-readonly-probe-final.jsonl",
+      "logSha256": "15c80c01f149475cfac83bae4ecb1caf33ec69af5857120e8ae2bdef756f6263"
+    }
   }
 }
