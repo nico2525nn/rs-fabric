@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import signal
@@ -29,6 +30,20 @@ class HostFocusObserverTest(unittest.TestCase):
     def test_visible_window_parser_counts_nonempty_lines(self):
         self.assertEqual(observer.visible_window_count("4194307\n4194308\n"), 2)
         self.assertEqual(observer.visible_window_count(""), 0)
+
+    def test_wayland_environment_overrides_an_x11_declaration(self):
+        self.assertEqual(
+            observer.resolve_host_session_type(
+                "x11", {"XDG_SESSION_TYPE": "wayland", "WAYLAND_DISPLAY": "wayland-0"}
+            ),
+            ("wayland", "XDG_SESSION_TYPE"),
+        )
+
+    def test_unknown_session_uses_explicit_x11_environment_evidence(self):
+        self.assertEqual(
+            observer.resolve_host_session_type("unknown", {"XDG_SESSION_TYPE": "x11"}),
+            ("x11", "XDG_SESSION_TYPE"),
+        )
 
     def test_search_exit_one_without_output_means_no_matches(self):
         result = subprocess.CompletedProcess(
@@ -81,6 +96,8 @@ class HostFocusObserverTest(unittest.TestCase):
                 "observe_host_focus.py",
                 "--host-display",
                 ":0",
+                "--host-session-type",
+                "x11",
                 "--observation-log",
                 str(directory / "observation.jsonl"),
                 "--child-log",
@@ -130,6 +147,103 @@ class HostFocusObserverTest(unittest.TestCase):
                     if process.poll() is None:
                         observer.terminate_child(process)
 
+    def test_x11_focus_change_fails_even_when_the_child_succeeds(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            observation_log = directory / "observation.jsonl"
+            child_log = directory / "child.log"
+            record = {
+                "elapsedMilliseconds": 0,
+                "activeWindowQuerySucceeded": True,
+                "activeWindowMatchesBaseline": False,
+                "visiblePrismMinecraftWindowCount": 0,
+            }
+            argv = [
+                "observe_host_focus.py",
+                "--host-display",
+                ":0",
+                "--host-session-type",
+                "x11",
+                "--observation-log",
+                str(observation_log),
+                "--child-log",
+                str(child_log),
+                "--baseline-samples",
+                "1",
+                "--post-samples",
+                "0",
+                "--",
+                sys.executable,
+                "-c",
+                "pass",
+            ]
+            with patch.object(observer.sys, "argv", argv), patch.object(
+                observer, "observe_sample", return_value=("0x400003", record.copy())
+            ), patch.object(
+                observer, "resolve_host_session_type", return_value=("x11", "explicit")
+            ), patch.object(
+                observer,
+                "persistent_log_path",
+                side_effect=lambda path, _label: Path(path),
+            ), patch.object(observer.time, "sleep"):
+                exit_code = observer.main()
+
+            self.assertEqual(exit_code, 4)
+            summary = json.loads(
+                observation_log.read_text(encoding="utf-8").splitlines()[-1]
+            )
+            self.assertTrue(summary["focusObservationComplete"])
+            self.assertFalse(summary["activeWindowStable"])
+            self.assertEqual(summary["result"], "fail: X11 active window changed or a focus query failed")
+
+    def test_wayland_session_is_inconclusive_even_when_x11_samples_are_stable(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            observation_log = directory / "observation.jsonl"
+            child_log = directory / "child.log"
+            record = {
+                "elapsedMilliseconds": 0,
+                "activeWindowQuerySucceeded": True,
+                "activeWindowMatchesBaseline": True,
+                "visiblePrismMinecraftWindowCount": 0,
+            }
+            argv = [
+                "observe_host_focus.py",
+                "--host-display",
+                ":0",
+                "--host-session-type",
+                "wayland",
+                "--observation-log",
+                str(observation_log),
+                "--child-log",
+                str(child_log),
+                "--baseline-samples",
+                "1",
+                "--post-samples",
+                "0",
+                "--",
+                sys.executable,
+                "-c",
+                "pass",
+            ]
+            with patch.object(observer.sys, "argv", argv), patch.object(
+                observer, "observe_sample", return_value=("0x400003", record.copy())
+            ), patch.object(
+                observer,
+                "persistent_log_path",
+                side_effect=lambda path, _label: Path(path),
+            ), patch.object(observer.time, "sleep"):
+                exit_code = observer.main()
+
+            self.assertEqual(exit_code, 3)
+            summary = json.loads(
+                observation_log.read_text(encoding="utf-8").splitlines()[-1]
+            )
+            self.assertFalse(summary["focusObservationComplete"])
+            self.assertIsNone(summary["activeWindowStable"])
+            self.assertTrue(summary["x11ActiveWindowStable"])
+            self.assertIn("inconclusive", summary["result"])
+
     def test_sigterm_to_observer_stops_and_reaps_the_child_process(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
@@ -154,6 +268,7 @@ module.observe_sample = lambda *_args, **_kwargs: (
 sys.argv = [
     script_path,
     "--host-display", ":99",
+    "--host-session-type", "x11",
     "--observation-log", observation_log,
     "--child-log", child_log,
     "--interval-seconds", "0.05",

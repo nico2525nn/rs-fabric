@@ -1,8 +1,8 @@
-"""Observe host focus without changing it while running a child test command.
+"""Observe X11 window focus without changing it while running a child command.
 
-The observer records only whether the active X11 window stays equal to the
-pre-launch window and how many visible Prism/Minecraft windows match. It never
-records window IDs, titles, or sends input to the host display.
+This observer only reads X11 properties. It cannot establish compositor focus
+on a Wayland session, so it refuses to report a focus pass for Wayland or an
+unknown host session type. It never records window IDs or titles or sends input.
 """
 
 import argparse
@@ -43,6 +43,18 @@ def persistent_log_path(path, label):
         raise ValueError(f"{label} must be on persistent storage, not /tmp")
     resolved.parent.mkdir(parents=True, exist_ok=True)
     return resolved
+
+
+def resolve_host_session_type(declared, environment):
+    """Prefer explicit Wayland evidence over a caller's X11 declaration."""
+    session_type = environment.get("XDG_SESSION_TYPE", "").lower()
+    if session_type == "wayland":
+        return "wayland", "XDG_SESSION_TYPE"
+    if environment.get("WAYLAND_DISPLAY"):
+        return "wayland", "WAYLAND_DISPLAY"
+    if declared == "unknown" and session_type == "x11":
+        return "x11", "XDG_SESSION_TYPE"
+    return declared, "explicit"
 
 
 def observe_sample(host_environment, pattern, baseline, started_at):
@@ -110,6 +122,12 @@ def interrupt_on_sigterm(signum, _frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host-display", required=True)
+    parser.add_argument(
+        "--host-session-type",
+        required=True,
+        choices=("x11", "wayland", "unknown"),
+        help="desktop session owning --host-display; only x11 can be fully observed here",
+    )
     parser.add_argument("--host-xauthority", type=Path)
     parser.add_argument("--observation-log", type=Path, required=True)
     parser.add_argument("--child-log", type=Path, required=True)
@@ -137,6 +155,9 @@ def main():
     host_environment["DISPLAY"] = args.host_display
     if args.host_xauthority is not None:
         host_environment["XAUTHORITY"] = str(args.host_xauthority)
+    host_session_type, host_session_type_source = resolve_host_session_type(
+        args.host_session_type, host_environment
+    )
 
     started_at = time.monotonic()
     records = []
@@ -149,6 +170,11 @@ def main():
         metadata = {
             "type": "metadata",
             "hostDisplay": args.host_display,
+            "hostSessionType": host_session_type,
+            "declaredHostSessionType": args.host_session_type,
+            "hostSessionTypeSource": host_session_type_source,
+            "focusMeasurementSource": "xprop-and-xdotool-x11-only",
+            "focusObservationComplete": host_session_type == "x11",
             "hostXauthorityOverrideProvided": args.host_xauthority is not None,
             "intervalSeconds": args.interval_seconds,
             "baselineSamples": args.baseline_samples,
@@ -188,6 +214,7 @@ def main():
             summary = {
                 "type": "summary",
                 "result": "host active-window query failed before child launch",
+                "focusObservationComplete": False,
                 "sampleCount": len(records),
                 "queryFailures": query_failures,
             }
@@ -253,16 +280,30 @@ def main():
             finally:
                 signal.signal(signal.SIGTERM, previous_sigterm_handler)
 
-        focus_stable = baseline_stable and query_failures == 0 and all(
+        x11_focus_stable = baseline_stable and query_failures == 0 and all(
             record["activeWindowMatchesBaseline"] is True
             for record in records
             if record["phase"] != "baseline" or record["sample"] > 1
         )
+        focus_observation_complete = host_session_type == "x11"
+        if not focus_observation_complete:
+            result = "inconclusive: X11-only observation cannot establish host compositor focus"
+        elif x11_focus_stable:
+            result = "pass"
+        else:
+            result = "fail: X11 active window changed or a focus query failed"
         summary = {
             "type": "summary",
             "childExitCode": child_exit,
             "sampleCount": len(records),
-            "activeWindowStable": focus_stable,
+            "result": result,
+            "hostSessionType": host_session_type,
+            "declaredHostSessionType": args.host_session_type,
+            "hostSessionTypeSource": host_session_type_source,
+            "focusMeasurementSource": "xprop-and-xdotool-x11-only",
+            "focusObservationComplete": focus_observation_complete,
+            "activeWindowStable": x11_focus_stable if focus_observation_complete else None,
+            "x11ActiveWindowStable": x11_focus_stable,
             "queryFailures": query_failures,
             "maxVisiblePrismMinecraftWindowCount": max_visible_windows,
             "durationMilliseconds": round((time.monotonic() - started_at) * 1000),
@@ -270,6 +311,10 @@ def main():
         output.write(json.dumps(summary, sort_keys=True) + "\n")
         output.flush()
 
+    if not focus_observation_complete:
+        return 3
+    if not x11_focus_stable:
+        return 4
     return child_exit if child_exit is not None else 1
 
 
