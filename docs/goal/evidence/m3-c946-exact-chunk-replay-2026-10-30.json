@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-10-30T00:44:08Z",
+  "capturedAtUtc": "2026-10-30T00:55:50Z",
   "branch": "goal/m3-offline-durable-probe",
   "productSource": {
     "commit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
@@ -304,6 +304,19 @@
       ],
       "gitignored": true,
       "removedAfterMeasurement": true
+    },
+    "gradleProjectCache": {
+      "path": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/fabric-frontend/.gradle",
+      "kind": "generated Gradle project cache created during the 2026-10-30 offline artifact build",
+      "fileCount": 183,
+      "allocatedBytesBeforeRemoval": 59916288,
+      "apparentBytesBeforeRemoval": 58957932,
+      "gitIgnored": true,
+      "removed": true,
+      "dfAvailableBytesBefore": 109393092608,
+      "dfAvailableBytesImmediatelyAfter": 109453201408,
+      "dfAvailableBytesDelta": 60108800,
+      "dfDeltaDifferenceFromMeasuredPathAllocationBytes": 192512
     }
   },
   "conclusion": "An exact-position offline synthetic-client replay against a manifest of the c946 post-run world completed one durable Glass-to-Air action with 371/371 Rust grants/Java ACKs and a 3.339-second saveAll. This does not reproduce the original approximately 52-second interval and, because authentication/session and M3 state differ, does not identify its cause. The user again reports that Prism steals desktop focus; no host-display Prism launch was performed and no Prism/Minecraft/Xvfb task process remains. Keep focus and c946 latency unresolved, keep PR #257 Draft/unmerged, and do not claim M3 Exit.",
@@ -332,7 +345,6 @@
         "bytes": 10864,
         "sha256": "a8a556c92a941aac81e6876a5af3fdb43297b8cb7d2d6d54627af4be53963d1e"
       },
-      "rustRuntimeSha256": "0645ab5916663ea0f387c8a596e331f7003d1a8112279bd4ae5cf354eceb095b",
       "gradleCommand": "./gradlew --offline --no-daemon --max-workers=2 -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar --console=plain",
       "gradleLog": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-postrun-world-gradle-artifacts.log",
@@ -340,11 +352,74 @@
         "sha256": "95f4c3ac8c3eeb48d4f8c819090226eed5fbd92325433318251e9e9c1f8e84b6",
         "result": "BUILD SUCCESSFUL; 20 tasks executed"
       },
-      "artifacts": {
-        "frontendJarSha256": "0035d44325078f7f67f61009c2ca4fac19a8e0ba8100d2db4de0e275df2e56e8",
-        "bridgeJarSha256": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
-        "observerAgentJarSha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
-        "worldAuthorityNativeAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      "artifacts": [
+        {
+          "name": "rs-fabric-frontend-0.1.0.jar",
+          "buildOutputPath": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+          "bytes": 418533,
+          "sha256": "0035d44325078f7f67f61009c2ca4fac19a8e0ba8100d2db4de0e275df2e56e8",
+          "buildOutputRetained": false,
+          "retainedByteIdenticalCopy": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/39ea0134b6384b37a255aae1ce2508b8/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
+            "bytes": 418533,
+            "sha256": "0035d44325078f7f67f61009c2ca4fac19a8e0ba8100d2db4de0e275df2e56e8",
+            "retained": true,
+            "byteIdenticalToBuildOutput": true,
+            "matchedExistingCopyPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/fixtures/c18712c4935b41248e6cc15d5c79f8ab/mods/rs-fabric-frontend-0.1.0.jar"
+          }
+        },
+        {
+          "name": "rs-fabric-bridge.jar",
+          "buildOutputPath": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+          "bytes": 105108,
+          "sha256": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
+          "buildOutputRetained": false,
+          "retainedByteIdenticalCopy": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/39ea0134b6384b37a255aae1ce2508b8/runtime-artifacts/rs-fabric-bridge.jar",
+            "bytes": 105108,
+            "sha256": "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d",
+            "retained": true,
+            "byteIdenticalToBuildOutput": true,
+            "matchedExistingCopyPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/artifacts/rs-fabric-bridge.jar"
+          }
+        },
+        {
+          "name": "rs-fabric-frontend-agent.jar",
+          "buildOutputPath": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+          "bytes": 314015,
+          "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+          "buildOutputRetained": false,
+          "retainedByteIdenticalCopy": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/39ea0134b6384b37a255aae1ce2508b8/runtime-artifacts/rs-fabric-frontend-agent.jar",
+            "bytes": 314015,
+            "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+            "retained": true,
+            "byteIdenticalToBuildOutput": true,
+            "matchedExistingCopyPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/artifacts/rs-fabric-frontend-agent.jar"
+          }
+        },
+        {
+          "name": "librs-fabric-world-authority.so",
+          "buildOutputPath": "/home/nico/dev/rs-fabric-m3-offline-durable-probe/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+          "bytes": 48328,
+          "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+          "buildOutputRetained": false,
+          "retainedByteIdenticalCopy": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/39ea0134b6384b37a255aae1ce2508b8/runtime-artifacts/librs-fabric-world-authority.so",
+            "bytes": 48328,
+            "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+            "retained": true,
+            "byteIdenticalToBuildOutput": true,
+            "matchedExistingCopyPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/artifacts/librs-fabric-world-authority.so"
+          }
+        }
+      ],
+      "rustRuntime": {
+        "buildOutputPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 75017112,
+        "sha256": "0645ab5916663ea0f387c8a596e331f7003d1a8112279bd4ae5cf354eceb095b",
+        "retained": false,
+        "buildOutputRemovedAfterVerification": true
       }
     },
     "invocationLog": {
