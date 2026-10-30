@@ -38,6 +38,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
+            "XDG_ACTIVATION_TOKEN": "private-session-token",
+            "DESKTOP_STARTUP_ID": "private-session-startup-id",
             "KEEP_ME": "value",
         }
 
@@ -54,6 +56,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS",
             "DBUS_STARTER_ADDRESS",
             "DBUS_STARTER_BUS_TYPE",
+            "XDG_ACTIVATION_TOKEN",
+            "DESKTOP_STARTUP_ID",
         ):
             with self.subTest(variable=variable):
                 self.assertNotIn(variable, environment)
@@ -71,6 +75,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
+            "XDG_ACTIVATION_TOKEN": "private-session-token",
+            "DESKTOP_STARTUP_ID": "private-session-startup-id",
             "MESA_LOADER_DRIVER_OVERRIDE": "amdgpu",
             "GALLIUM_DRIVER": "radeonsi",
             "DRI_PRIME": "1",
@@ -91,6 +97,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_BUS_TYPE", environment)
+        self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
+        self.assertNotIn("DESKTOP_STARTUP_ID", environment)
         self.assertNotIn("MESA_LOADER_DRIVER_OVERRIDE", environment)
         self.assertNotIn("GALLIUM_DRIVER", environment)
         self.assertNotIn("DRI_PRIME", environment)

@@ -154,6 +154,8 @@ def private_x11_environment(source, display):
     environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
     environment.pop("DBUS_STARTER_ADDRESS", None)
     environment.pop("DBUS_STARTER_BUS_TYPE", None)
+    environment.pop("XDG_ACTIVATION_TOKEN", None)
+    environment.pop("DESKTOP_STARTUP_ID", None)
     return environment
 
 
