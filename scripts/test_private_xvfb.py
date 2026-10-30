@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from process_group_registry import read_process_group_entries
+
 
 script_path = Path(__file__).with_name("private_xvfb.py")
 script_spec = importlib.util.spec_from_file_location("private_xvfb", script_path)
@@ -153,6 +155,39 @@ class PrivateXvfbLifecycleTest(unittest.TestCase):
                 script_module.stop_private_xvfb(process)
 
             self.assertIsNotNone(process.poll())
+
+    def test_allocates_registers_and_stops_a_manifest_tracked_display(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            log_path = directory / "registered-xvfb.log"
+            manifest_path = directory / "process-groups.manifest"
+            manifest_path.touch(mode=0o600)
+            process, display = script_module.start_private_xvfb(
+                log_path, manifest_path=manifest_path
+            )
+            try:
+                entries = read_process_group_entries(manifest_path)
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0][0], process.pid)
+                self.assertGreater(entries[0][1], 0)
+
+                environment = script_module.private_display_environment(
+                    os.environ, display, directory
+                )
+                result = subprocess.run(
+                    ["xdotool", "getdisplaygeometry"],
+                    env=environment,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.stdout.strip(), "1280 720")
+                self.assertIsNone(process.poll())
+            finally:
+                script_module.stop_private_xvfb(process)
+
+            self.assertIsNotNone(process.poll())
+            self.assertEqual(read_process_group_entries(manifest_path), entries)
 
 
 if __name__ == "__main__":

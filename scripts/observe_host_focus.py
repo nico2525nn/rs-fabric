@@ -1,0 +1,263 @@
+"""Observe host focus without changing it while running a child test command.
+
+The observer records only whether the active X11 window stays equal to the
+pre-launch window and how many visible Prism/Minecraft windows match. It never
+records window IDs, titles, or sends input to the host display.
+"""
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+
+ACTIVE_WINDOW_PATTERN = re.compile(r"window id # (0x[0-9a-fA-F]+)")
+
+
+def parse_active_window(output):
+    match = ACTIVE_WINDOW_PATTERN.search(output)
+    return match.group(1).lower() if match else None
+
+
+def visible_window_count(output):
+    return sum(bool(line.strip()) for line in output.splitlines())
+
+
+def persistent_log_path(path, label):
+    resolved = Path(path).resolve()
+    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
+        raise ValueError(f"{label} must be on persistent storage, not /tmp")
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def observe_sample(host_environment, pattern, baseline, started_at):
+    active_result = subprocess.run(
+        ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+        env=host_environment,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    active_window = (
+        parse_active_window(active_result.stdout)
+        if active_result.returncode == 0
+        else None
+    )
+    client_result = subprocess.run(
+        ["xdotool", "search", "--onlyvisible", "--name", pattern],
+        env=host_environment,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=3,
+    )
+    if client_result.returncode not in (0, 1):
+        client_count = None
+    else:
+        client_count = visible_window_count(client_result.stdout)
+    record = {
+        "elapsedMilliseconds": round((time.monotonic() - started_at) * 1000),
+        "activeWindowQuerySucceeded": active_window is not None,
+        "activeWindowMatchesBaseline": (
+            active_window == baseline if active_window is not None and baseline is not None else None
+        ),
+        "visiblePrismMinecraftWindowCount": client_count,
+    }
+    return active_window, record
+
+
+def terminate_child(process):
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGINT)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=5)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host-display", required=True)
+    parser.add_argument("--host-xauthority", type=Path)
+    parser.add_argument("--observation-log", type=Path, required=True)
+    parser.add_argument("--child-log", type=Path, required=True)
+    parser.add_argument("--interval-seconds", type=float, default=0.5)
+    parser.add_argument("--baseline-samples", type=int, default=5)
+    parser.add_argument("--post-samples", type=int, default=5)
+    parser.add_argument("--window-pattern", default="Minecraft|Prism")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+
+    if not args.command:
+        parser.error("provide the child command after --")
+    if args.command[0] == "--":
+        args.command = args.command[1:]
+    if not args.command:
+        parser.error("child command is empty")
+    if args.interval_seconds <= 0 or args.baseline_samples < 1 or args.post_samples < 0:
+        parser.error("sample interval must be positive; baseline must be >=1; post must be >=0")
+
+    observation_log = persistent_log_path(args.observation_log, "observation log")
+    child_log = persistent_log_path(args.child_log, "child log")
+    if observation_log == child_log:
+        parser.error("observation log and child log must be different files")
+    host_environment = os.environ.copy()
+    host_environment["DISPLAY"] = args.host_display
+    if args.host_xauthority is not None:
+        host_environment["XAUTHORITY"] = str(args.host_xauthority)
+
+    started_at = time.monotonic()
+    records = []
+    baseline = None
+    baseline_stable = True
+    max_visible_windows = 0
+    query_failures = 0
+
+    with observation_log.open("w", encoding="utf-8") as output:
+        metadata = {
+            "type": "metadata",
+            "hostDisplay": args.host_display,
+            "hostXauthorityOverrideProvided": args.host_xauthority is not None,
+            "intervalSeconds": args.interval_seconds,
+            "baselineSamples": args.baseline_samples,
+            "postSamples": args.post_samples,
+            "windowPattern": args.window_pattern,
+            "windowIdsAndTitlesRecorded": False,
+            "hostInputSent": False,
+        }
+        output.write(json.dumps(metadata, sort_keys=True) + "\n")
+        output.flush()
+
+        for index in range(args.baseline_samples):
+            active, record = observe_sample(
+                host_environment, args.window_pattern, baseline, started_at
+            )
+            if baseline is None:
+                baseline = active
+            elif active is None or active != baseline:
+                baseline_stable = False
+            record["phase"] = "baseline"
+            record["sample"] = index + 1
+            records.append(record)
+            output.write(json.dumps(record, sort_keys=True) + "\n")
+            output.flush()
+            if active is None:
+                query_failures += 1
+            if record["visiblePrismMinecraftWindowCount"] is None:
+                query_failures += 1
+            else:
+                max_visible_windows = max(
+                    max_visible_windows, record["visiblePrismMinecraftWindowCount"]
+                )
+            if index + 1 < args.baseline_samples:
+                time.sleep(min(args.interval_seconds, 0.1))
+
+        if baseline is None:
+            summary = {
+                "type": "summary",
+                "result": "host active-window query failed before child launch",
+                "sampleCount": len(records),
+                "queryFailures": query_failures,
+            }
+            output.write(json.dumps(summary, sort_keys=True) + "\n")
+            output.flush()
+            return 2
+
+        sample_number = 0
+        process = None
+        child_exit = None
+        try:
+            with child_log.open("wb") as child_output:
+                process = subprocess.Popen(
+                    args.command,
+                    env=os.environ.copy(),
+                    stdout=child_output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                while process.poll() is None:
+                    active, record = observe_sample(
+                        host_environment, args.window_pattern, baseline, started_at
+                    )
+                    sample_number += 1
+                    record["phase"] = "child"
+                    record["sample"] = sample_number
+                    records.append(record)
+                    output.write(json.dumps(record, sort_keys=True) + "\n")
+                    output.flush()
+                    if active is None or record["visiblePrismMinecraftWindowCount"] is None:
+                        query_failures += 1
+                    if record["visiblePrismMinecraftWindowCount"] is not None:
+                        max_visible_windows = max(
+                            max_visible_windows,
+                            record["visiblePrismMinecraftWindowCount"],
+                        )
+                    time.sleep(args.interval_seconds)
+                child_exit = process.wait()
+
+            for index in range(args.post_samples):
+                time.sleep(min(args.interval_seconds, 0.1))
+                active, record = observe_sample(
+                    host_environment, args.window_pattern, baseline, started_at
+                )
+                record["phase"] = "post"
+                record["sample"] = index + 1
+                records.append(record)
+                output.write(json.dumps(record, sort_keys=True) + "\n")
+                output.flush()
+                if active is None or record["visiblePrismMinecraftWindowCount"] is None:
+                    query_failures += 1
+                if record["visiblePrismMinecraftWindowCount"] is not None:
+                    max_visible_windows = max(
+                        max_visible_windows, record["visiblePrismMinecraftWindowCount"]
+                    )
+        except KeyboardInterrupt:
+            if process is not None:
+                terminate_child(process)
+            raise
+
+        focus_stable = baseline_stable and query_failures == 0 and all(
+            record["activeWindowMatchesBaseline"] is True
+            for record in records
+            if record["phase"] != "baseline" or record["sample"] > 1
+        )
+        summary = {
+            "type": "summary",
+            "childExitCode": child_exit,
+            "sampleCount": len(records),
+            "activeWindowStable": focus_stable,
+            "queryFailures": query_failures,
+            "maxVisiblePrismMinecraftWindowCount": max_visible_windows,
+            "durationMilliseconds": round((time.monotonic() - started_at) * 1000),
+        }
+        output.write(json.dumps(summary, sort_keys=True) + "\n")
+        output.flush()
+
+    return child_exit if child_exit is not None else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
