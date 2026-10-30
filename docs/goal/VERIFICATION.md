@@ -56,6 +56,8 @@ The Wayland preflight writes an inconclusive record with `sampleCount=0`, `child
 
 No Prism or Minecraft process was launched for this follow-up. The user's report of focus theft has not been disproven, and no no-focus claim is made. PR #259 remains private, Draft, and unmerged; a fresh exact-head strict review is required, and the focus acceptance cannot close until a safe compositor-aware verification is available.
 
+The independent review of exact head `0972f4fc33bd0c8cbd94869ca81058936eb13459` scored **5/10** and found no new code or cache-wording defects; it retained the P2 focus-theft acceptance as unresolved. Commit `210f18ba993feadbc0d4a4e8e897e1b2d9f491a0` adds defense-in-depth by removing `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID` from the private X11/Flatpak process environment. This blocks inherited desktop activation metadata; the change is not evidence that either token caused the user's focus theft. On that exact code source, the focused **65-test** suite passed, log `/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-activation-token-isolation-tests.log`, SHA-256 `d6181dbff55007ea02bd99429dfe65fa8364ce4dd15c50c177950fa1a071bff6`; the six private-display environment tests passed, log `/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/private-xvfb-activation-token-tests.log`, SHA-256 `357bad77e254be44bd61243b1752c5324dfb382268d2d25341a5b817e3022537`. Python compilation and `git diff --check` passed. No Prism or Minecraft process was launched. The no-focus acceptance remains open.
+
 <a id="m3-player-action-and-durable-world-receipt-deadline-pr-255-2026-10-29"></a>
 ## M3 player-action and durable world-receipt deadline — PR #255 — 2026-10-29
 

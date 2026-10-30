@@ -377,6 +377,44 @@
     }
   },
   "latestStrictReview": {
+    "reviewedHead": "0972f4fc33bd0c8cbd94869ca81058936eb13459",
+    "reviewedTree": "3fb4d2440978028e7165bce7694fae44bc238e70",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 5,
+    "mergeRecommendation": "do not approve or merge; keep focus acceptance open",
+    "newCodeOrCacheWordingFindings": 0,
+    "remainingFindings": [
+      {
+        "severity": "P2",
+        "finding": "The user-reported focus theft has not been verified after launch changes with a safe compositor-aware method.",
+        "state": "unresolved; no Prism/Minecraft relaunch was performed; no no-focus completion claim is made"
+      }
+    ]
+  },
+  "waylandPreflightFollowUp": {
+    "recordedAt": "2026-10-30T07:33:55Z",
+    "sourceCommit": "7e640bc578b5490c5c04c3c3066fe4849c7c74a4",
+    "sourceTree": "213eb58c590caa677f9d796c0d8471b23316c953",
+    "observerBehavior": "on Wayland/unknown, writes an inconclusive summary and returns exit 3 before X11 sampling and child launch; X11 focus change/query failure returns exit 4",
+    "fullFocusedTests": {
+      "result": "65 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-wayland-preflight-tests.log",
+      "logSha256": "85dd84d619a86aefc44e6f66bf6ccb6727e6694abe155f5b3703c74c471773cf"
+    },
+    "observerTests": {
+      "result": "13 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-focus-observer-preflight-tests.log",
+      "logSha256": "d5a7cb2d8fc901989651388a211ef83d89597e4a923413ae991096384a1ef792"
+    },
+    "livePreflightProbe": {
+      "result": "declared x11 with WAYLAND_DISPLAY; classified wayland; exit 3; zero samples; childStarted=false; no child log created",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-preflight-live-probe.jsonl",
+      "logSha256": "3c1e39356ea338b1ef8ae644b12a2e74cddb009548e1543bbadcd3ee1a073ad1"
+    },
+    "prismOrMinecraftLaunched": false,
+    "compositorFocusAcceptance": "open; no no-focus claim is made"
+  },
+  "strictReviewD94": {
     "reviewedHead": "d94a11022b6f64a61105ae85c2efb4f9d95b0382",
     "reviewedTree": "51a7b7dd96e929c97709e4440c6ae46ec800aa15",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
@@ -400,25 +438,21 @@
       }
     ]
   },
-  "waylandPreflightFollowUp": {
-    "recordedAt": "2026-10-30T07:33:55Z",
-    "sourceCommit": "7e640bc578b5490c5c04c3c3066fe4849c7c74a4",
-    "sourceTree": "213eb58c590caa677f9d796c0d8471b23316c953",
-    "observerBehavior": "on Wayland/unknown, writes an inconclusive summary and returns exit 3 before X11 sampling and child launch; X11 focus change/query failure returns exit 4",
+  "desktopActivationIsolationFollowUp": {
+    "recordedAt": "2026-10-30T07:38:14Z",
+    "sourceCommit": "210f18ba993feadbc0d4a4e8e897e1b2d9f491a0",
+    "sourceTree": "2f4994dbc668e3aba72ba095a9994c9ee3dc0c8a",
+    "change": "private_x11_environment removes inherited XDG_ACTIVATION_TOKEN and DESKTOP_STARTUP_ID before launching private X11/Flatpak processes",
+    "interpretation": "defense-in-depth only; does not establish that either token caused the user-reported focus theft",
     "fullFocusedTests": {
       "result": "65 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-wayland-preflight-tests.log",
-      "logSha256": "85dd84d619a86aefc44e6f66bf6ccb6727e6694abe155f5b3703c74c471773cf"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-activation-token-isolation-tests.log",
+      "logSha256": "d6181dbff55007ea02bd99429dfe65fa8364ce4dd15c50c177950fa1a071bff6"
     },
-    "observerTests": {
-      "result": "13 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-focus-observer-preflight-tests.log",
-      "logSha256": "d5a7cb2d8fc901989651388a211ef83d89597e4a923413ae991096384a1ef792"
-    },
-    "livePreflightProbe": {
-      "result": "declared x11 with WAYLAND_DISPLAY; classified wayland; exit 3; zero samples; childStarted=false; no child log created",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/wayland-preflight-live-probe.jsonl",
-      "logSha256": "3c1e39356ea338b1ef8ae644b12a2e74cddb009548e1543bbadcd3ee1a073ad1"
+    "privateDisplayEnvironmentTests": {
+      "result": "6 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/private-xvfb-activation-token-tests.log",
+      "logSha256": "357bad77e254be44bd61243b1752c5324dfb382268d2d25341a5b817e3022537"
     },
     "prismOrMinecraftLaunched": false,
     "compositorFocusAcceptance": "open; no no-focus claim is made"
