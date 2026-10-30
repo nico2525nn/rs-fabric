@@ -422,6 +422,11 @@ def sigterm_as_keyboard_interrupt():
         signal.signal(signal.SIGTERM, previous_handler)
 
 
+def ignore_sigterm_during_cleanup():
+    """Prevent a later SIGTERM from interrupting sequential resource cleanup."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
 def prism_shared_read_only_data_paths(source_root):
     """Return canonical asset/library roots that a smoke client may read but never mutate."""
     source_root = Path(source_root).resolve(strict=True)
@@ -500,6 +505,8 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_
         for name in PRISM_SHARED_READ_ONLY_DATA:
             source = source_root / name
             if source.exists() or source.is_symlink():
+                if source.is_symlink():
+                    raise RuntimeError(f"refusing to share Prism data through a symlink: {source}")
                 resolved = source.resolve(strict=True)
                 if not resolved.is_dir():
                     raise RuntimeError(f"shared Prism data path is not a directory: {resolved}")

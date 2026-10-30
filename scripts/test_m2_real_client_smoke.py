@@ -342,6 +342,25 @@ class RealClientIsolationTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "share Prism data through a symlink"):
                 client.prism_shared_read_only_data_paths(source)
 
+    def test_prism_data_root_creation_rejects_shared_data_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "user-prism"
+            source.mkdir()
+            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (source / "instances").mkdir()
+            outside = root / "outside-shared-data"
+            outside.mkdir()
+
+            for name in ("assets", "libraries"):
+                with self.subTest(name=name):
+                    (source / name).symlink_to(outside, target_is_directory=True)
+                    isolated = root / f"private-{name}"
+                    with self.assertRaisesRegex(RuntimeError, "share Prism data through a symlink"):
+                        client.prepare_prism_ipc_isolated_data_root(source, isolated)
+                    self.assertFalse(isolated.exists())
+                    (source / name).unlink()
+
     def test_prism_data_root_rejects_a_symlinked_instance_root(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -404,6 +423,45 @@ class RealClientIsolationTest(unittest.TestCase):
                 process.send_signal(signal.SIGTERM)
                 self.assertEqual(0, process.wait(timeout=5))
                 self.assertEqual("cleaned", marker.read_text(encoding="utf-8"))
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+
+    def test_sigterm_during_cleanup_does_not_skip_later_cleanup_steps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cleanup_started = Path(directory) / "cleanup-started"
+            cleanup_completed = Path(directory) / "cleanup-completed"
+            helper_path = Path(__file__).with_name("prism_test_isolation.py").parent
+            code = (
+                "import pathlib,sys,time;"
+                f"sys.path.insert(0, {str(helper_path)!r});"
+                "from prism_test_isolation import ignore_sigterm_during_cleanup,sigterm_as_keyboard_interrupt\n"
+                "try:\n"
+                "  with sigterm_as_keyboard_interrupt():\n"
+                "    try:\n"
+                "      raise RuntimeError('start cleanup')\n"
+                "    finally:\n"
+                "      ignore_sigterm_during_cleanup()\n"
+                f"      pathlib.Path({str(cleanup_started)!r}).write_text('started')\n"
+                "      time.sleep(0.5)\n"
+                f"      pathlib.Path({str(cleanup_completed)!r}).write_text('completed')\n"
+                "except RuntimeError:\n"
+                "  pass\n"
+            )
+            process = subprocess.Popen([sys.executable, "-c", code])
+            try:
+                deadline = time.monotonic() + 5
+                while (
+                    not cleanup_started.exists()
+                    and process.poll() is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                self.assertTrue(cleanup_started.is_file(), "SIGTERM test child did not enter cleanup")
+                process.send_signal(signal.SIGTERM)
+                self.assertEqual(0, process.wait(timeout=5))
+                self.assertEqual("completed", cleanup_completed.read_text(encoding="utf-8"))
             finally:
                 if process.poll() is None:
                     process.kill()
