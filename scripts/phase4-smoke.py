@@ -9722,11 +9722,52 @@ def launch_scenario(
                 seen,
                 lambda line: "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76" in line,
                 120,
-                "M3 halt after the pending marker region write and before receipt promotion",
+                "M3 halt after the probe-requested pending marker region write and before receipt promotion",
             )
             status = process.wait(timeout=15)
             if status != 76:
                 raise AssertionError(f"M3 completed region-write crash should exit 76, got {status}")
+            probe_save_lines = [
+                line for line in seen
+                if "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_REQUESTED " in line
+            ]
+            deferred_save_lines = [
+                line for line in seen
+                if "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_DEFERRED " in line
+            ]
+            region_write_halt_indexes = [
+                index for index, line in enumerate(seen)
+                if "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76" in line
+            ]
+            deferred_save_indexes = [
+                index for index, line in enumerate(seen)
+                if "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_DEFERRED " in line
+            ]
+            probe_save_indexes = [
+                index for index, line in enumerate(seen)
+                if "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_REQUESTED " in line
+            ]
+            if (
+                len(deferred_save_lines) != 1
+                or "until_acknowledgement=true" not in deferred_save_lines[0]
+                or len(probe_save_lines) != 1
+                or "flush=true" not in probe_save_lines[0]
+                or "awaiting_before=true" not in probe_save_lines[0]
+                or len(region_write_halt_indexes) != 1
+                or len(deferred_save_indexes) != 1
+                or len(probe_save_indexes) != 1
+                or not (
+                    deferred_save_indexes[0]
+                    < probe_save_indexes[0]
+                    < region_write_halt_indexes[0]
+                )
+            ):
+                raise AssertionError(
+                    "M3 region-write crash probe must defer one post-ACK save and request exactly one "
+                    "explicit save while the exact chunk still awaits persistence, then halt once "
+                    f"after the forced region write in that order: deferred={deferred_save_lines} "
+                    f"requested={probe_save_lines} halt_count={len(region_write_halt_indexes)}"
+                )
         elif m3_player_action_durable_crash_phase == "callback-after-write-crash":
             run_durable_player_action_crash_client()
             completion = read_until(
@@ -13133,14 +13174,70 @@ def launch_scenario(
                         r"live_matches=pending",
                         combined,
                     )
-                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    recovered_receipt = re.search(
+                        r"RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=2 "
+                        r"block=(\S+) region_file_force=true region_directory_force=true "
+                        r"participant_readback=true participant_file_force=true participant_directory_force=true "
+                        r"region_file_absent=false digest=([0-9a-f]{64}) world_id=(\S+) sequence=(\d+) "
+                        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) before=(\S+) "
+                        r"before_state_id=(\d+) after=(\S+) after_state_id=(\d+)",
+                        combined,
+                    )
+                    restored_count = len(baseline_restored) + len(java_owner_baseline_restored)
+                    restored = (
+                        baseline_restored[0]
+                        if len(baseline_restored) == 1 and not java_owner_baseline_restored
+                        else java_owner_baseline_restored[0]
+                        if len(java_owner_baseline_restored) == 1 and not baseline_restored
+                        else None
+                    )
+                    restored_digest = (
+                        restored[10]
+                        if restored is not None and java_owner_baseline_restored
+                        else restored[9]
+                        if restored is not None
+                        else None
+                    )
+                    restored_marker = (
+                        "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                        if java_owner_baseline_restored
+                        else "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+                    )
+                    java_owner_authority = re.findall(
+                        r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
+                        r"revision_baseline_restored=true rust_cells_restored=false "
+                        r"rust_map_invalidated=true live_receipt_match_required=false",
+                        combined,
+                    )
                     if (
                         manifest is None
                         or not recovered_promotion
+                        or recovered_receipt is None
+                        or recovered_receipt.group(1) != "minecraft:iron_block"
+                        or recovered_receipt.group(3) != manifest["world_id"]
+                        or int(recovered_receipt.group(4)) != 2
+                        or recovered_receipt.group(5) != "minecraft:overworld"
+                        or tuple(map(int, recovered_receipt.groups()[5:8])) != tuple(manifest["position"])
+                        or recovered_receipt.group(9) != "minecraft:gold_block"
+                        or int(recovered_receipt.group(10)) <= 0
+                        or recovered_receipt.group(11) != "minecraft:iron_block"
+                        or int(recovered_receipt.group(12)) <= 0
                         or restored is None
-                        or len(baseline_restored) != 1
+                        or restored_count != 1
                         or len(baseline_accepted) != 1
                         or int(baseline_accepted[0]) != 2
+                        or (
+                            len(java_owner_baseline_restored) == 1
+                            and (
+                                java_owner_baseline_restored[0][9] != "rust-world-commit"
+                                or len(java_owner_authority) != 1
+                                or int(java_owner_authority[0]) != 2
+                            )
+                        )
+                        or (
+                            not java_owner_baseline_restored
+                            and java_owner_authority
+                        )
                         or restored[0] != manifest["world_id"]
                         or int(restored[1]) != 2
                         or int(restored[2]) != 2
@@ -13148,6 +13245,7 @@ def launch_scenario(
                         or tuple(map(int, restored[4:7])) != tuple(manifest["position"])
                         or restored[7] != "minecraft:iron_block"
                         or int(restored[8]) <= 0
+                        or restored_digest != recovered_receipt.group(2)
                         or first_receipt[0] != manifest["world_id"]
                         or int(first_receipt[3]) != 3
                         or first_receipt[4] != "minecraft:overworld"
@@ -13161,8 +13259,9 @@ def launch_scenario(
                             (
                                 "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted revision=2 "
                                 "live_matches=pending",
+                                "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=2",
                                 "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=2",
-                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED",
+                                restored_marker,
                                 "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
                             ),
                         )

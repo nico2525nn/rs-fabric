@@ -57,6 +57,8 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
             System.out.println(
                     "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks="
                             + acknowledged + " required_ticks=" + requiredTicks);
+            M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, server.getOverworld());
+            System.out.println("RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_DEFERRED until_acknowledgement=true");
         }
     }
 
@@ -76,14 +78,22 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         }
         ChunkPos chunkPos = new ChunkPos(commitPosition);
         Chunk chunk = world.getChunk(chunkPos.x, chunkPos.z);
-        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)
-                || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos.toLong())
-                || !chunk.needsSaving()) {
+        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
             return;
         }
         if (!SAVE_STARTED.compareAndSet(false, true)) {
             return;
         }
+        boolean needsSavingBefore = chunk.needsSaving();
+        chunk.setNeedsSaving(true);
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_SAVE_REQUESTED position=%d,%d,%d "
+                        + "needs_saving_before=%s awaiting_before=%s flush=true%n",
+                commitPosition.getX(),
+                commitPosition.getY(),
+                commitPosition.getZ(),
+                needsSavingBefore,
+                M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos.toLong()));
         boolean saveReturned = server.saveAll(true, true, false);
         fail("exact-pending-region-write-returned-without-forced-halt save_returned=" + saveReturned);
     }

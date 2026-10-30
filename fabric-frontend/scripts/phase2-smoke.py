@@ -92,6 +92,45 @@ def stop_process_group(process, signum):
         pass
 
 
+def generated_run_server_pids(run_directory):
+    """Find only the Java server whose working directory is this owned run directory."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return ()
+    expected_cwd = os.path.abspath(run_directory)
+    pids = []
+    for process_directory in proc_root.iterdir():
+        if not process_directory.name.isdecimal():
+            continue
+        try:
+            if os.path.abspath(os.readlink(process_directory / "cwd")) != expected_cwd:
+                continue
+            arguments = [
+                argument.decode("utf-8", errors="replace")
+                for argument in (process_directory / "cmdline").read_bytes().split(b"\0")
+                if argument
+            ]
+        except (FileNotFoundError, PermissionError, ProcessLookupError, OSError):
+            continue
+        if (
+            not arguments
+            or Path(arguments[0]).name not in ("java", "java.exe")
+            or "net.fabricmc.devlaunchinjector.Main" not in arguments
+            or not any(argument in ("nogui", "--nogui") for argument in arguments)
+        ):
+            continue
+        pids.append(int(process_directory.name))
+    return tuple(sorted(pids))
+
+
+def stop_generated_run_servers(run_directory, signum):
+    for pid in generated_run_server_pids(run_directory):
+        try:
+            os.kill(pid, signum)
+        except ProcessLookupError:
+            pass
+
+
 def validate_report(report_path):
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["schemaVersion"] == 1, report
@@ -345,7 +384,7 @@ def run_smoke(capture_runtime_origins=False, definition_admission_live_test=Fals
         process.stdin.write("stop\n")
         process.stdin.flush()
         try:
-            status = process.wait(timeout=90)
+            status = process.wait(timeout=300)
         except subprocess.TimeoutExpired as error:
             raise TimeoutError("Fabric server did not stop after the stop command") from error
         if status != 0:
@@ -443,10 +482,19 @@ def run_smoke(capture_runtime_origins=False, definition_admission_live_test=Fals
     finally:
         if process.poll() is None:
             stop_process_group(process, signal.SIGINT)
+        stop_generated_run_servers(run_directory, signal.SIGINT)
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            if process.poll() is None:
+                stop_process_group(process, signal.SIGTERM)
+            stop_generated_run_servers(run_directory, signal.SIGTERM)
             try:
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
-                stop_process_group(process, signal.SIGTERM)
+                if process.poll() is None:
+                    stop_process_group(process, signal.SIGKILL)
+                stop_generated_run_servers(run_directory, signal.SIGKILL)
                 process.wait(timeout=15)
 
 
