@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "recorded_at_local": "2026-10-31T01:07:26+09:00",
+  "goal_phase": "M3",
+  "pr": {
+    "number": 258,
+    "state": "OPEN",
+    "draft": true,
+    "private_repository": true,
+    "branch": "goal/m3-exact-world-durability",
+    "base_branch": "goal/m3-unknown-callback-handoff",
+    "reviewed_merge": false
+  },
+  "tested_source": {
+    "product_and_test_commit": "83f8ca9b1001007e250a30e96c2877f099f5f0cf",
+    "product_and_test_tree": "296f2b9c3a217020b525d1ed042dcf8609517e70",
+    "integration_head_before_this_ledger_update": "dde7e9564a02fbb3f5604192d365ff72e989fece",
+    "integration_head_tree": "9a685f4038010c2cadc03a8bab088d62d7ba7847",
+    "product_sources_unchanged_since_test_commit": true
+  },
+  "architecture_inputs": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md": {
+      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "ownership": "user-owned untracked file in the primary workspace; read for hash verification and left untouched"
+    },
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_change": false
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "fabric_api": "0.92.12+1.20.1",
+    "protocol": 763,
+    "runtime_java": "17.0.20.1",
+    "gradle_java": "25",
+    "test_mode": "headless dedicated server runServer --nogui and scripted loopback Protocol 763 client",
+    "prism_process_found_during_check": false,
+    "gui_started": false,
+    "github_actions_used": false,
+    "workspace_root": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+    "cache_root": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability",
+    "filesystem": "/dev/nvme0n1p2",
+    "external_storage_used": false
+  },
+  "integrations": [
+    {
+      "name": "region directory force failure, containment, restart reconciliation, and reload",
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-region-force-failure-restart",
+      "exit_code": 0,
+      "success_marker": "M3_REGION_FORCE_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-region-force-failure-restart-pr258-head-2026-10-31.log",
+      "log_bytes": 182390,
+      "log_sha256": "5e5c30b8e2f3be5835382960e3f36fe5d2f4ce02c18d229f5f640189befccd2e",
+      "injected_failure": {
+        "artifact": "region",
+        "boundary": "directory force",
+        "revision": 238,
+        "chunk": [
+          0,
+          2
+        ],
+        "durable_receipt_before_restart": false,
+        "failure_latched": true,
+        "vanilla_save_returned": true,
+        "restart_reconciliation_required": true
+      },
+      "restart_reconciliation": {
+        "outcome": "promoted",
+        "revision": 238,
+        "live_matches_pending": true
+      },
+      "tick_gate": {
+        "before_restart_grants": 238,
+        "before_restart_java_acks": 238,
+        "after_restart_grants": 242,
+        "after_restart_java_acks": 242,
+        "protocol_763_client_observed_updates": true
+      },
+      "reload_verification": {
+        "world_id": "54a00c6c-1985-4b08-b618-917152498d73",
+        "baseline_revision": 238,
+        "final_revision": 480,
+        "position": [
+          0,
+          80,
+          32
+        ],
+        "participant_sha256_before": "8f30e0a524c6aef18b77293dcd9910e7fb3688101108d99317f46d834be94248",
+        "participant_sha256_after": "1a09118faa934e5eb68209a33cf5efd9448c23e5965dbbd9927d13590c1d2f08",
+        "region_sha256": "2280142f7d1fcae1531aaf2e862d7f8a830c1470c6b5473813bacb3441a4efdf"
+      }
+    },
+    {
+      "name": "region worker ENOSPC, bounded reserialization retry, restart reconciliation, and reload",
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart",
+      "exit_code": 0,
+      "success_marker": "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-region-worker-failure-retry-restart-pr258-head-2026-10-31.log",
+      "log_bytes": 176438,
+      "log_sha256": "c24597fc13122b6d9b8808eabee10f8f25941e4c5d99402f565ce835490cfe30",
+      "injected_failure": {
+        "artifact": "region",
+        "boundary": "asynchronous region worker",
+        "message": "No space left on device",
+        "revision": 242,
+        "chunk": [
+          -38,
+          17
+        ],
+        "retry": {
+          "attempt": 1,
+          "reserialized": true,
+          "durable_receipt": false
+        },
+        "durable_receipt_before_restart": false,
+        "restart_reconciliation_required": true
+      },
+      "restart_reconciliation": {
+        "outcome": "promoted",
+        "revision": 242,
+        "live_matches_pending": true
+      },
+      "tick_gate": {
+        "before_restart_grants": 242,
+        "before_restart_java_acks": 242,
+        "after_restart_grants": 226,
+        "after_restart_java_acks": 226,
+        "protocol_763_client_observed_updates": true
+      },
+      "reload_verification": {
+        "world_id": "89c2d8aa-c483-4524-8ccf-3520213c9413",
+        "baseline_revision": 242,
+        "final_revision": 468,
+        "position": [
+          -608,
+          80,
+          272
+        ],
+        "participant_sha256_before": "b65031cbd85816c3d3bc4533493c60ae5ec05934ef5c1cc5e34e357fe0338b0d",
+        "participant_sha256_after": "2df30bf797ba16d102db8b5c3e80a073ea497cd8c2af06792a6c4b7a8d079eb6",
+        "region_sha256": "ffd81799c2f6ac79a8f96e0b41cee2215bce224387f788acbc5595bf5e62eaa6"
+      }
+    }
+  ],
+  "build_and_test": {
+    "gradle_junit": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 test",
+      "exit_code": 0,
+      "tests": 438,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "build_log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/junit-pr258-head-final-2026-10-31.log",
+      "build_log_sha256": "f36db7e2acae20e2de2c6c146f52795e1f57155a205a7e561ae9f6d81ca94fe2",
+      "report_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/junit-manifest-pr258-head-2026-10-31.json",
+      "report_manifest_sha256": "cb59327661386941edbbd6464478da6c243e86f6b5dce752cd2a39fbbd8f59ac",
+      "retained_xml_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/junit-reports-pr258-head-2026-10-31"
+    },
+    "rust_jvm_callback": {
+      "library_passed": 383,
+      "library_ignored": 1,
+      "binary_passed": 45,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "rust_default": {
+      "library_passed": 327,
+      "library_ignored": 1,
+      "binary_passed": 22,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "python_full_suite": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode PYTHONPATH=scripts python3 -B -u -m unittest discover -s scripts -p 'test_*.py'",
+      "tests": 401,
+      "failures": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-unittest-pr258-head-2026-10-31.log",
+      "log_bytes": 2885,
+      "log_sha256": "a9b08f7befaaebb52ea3eaa5182927c008c6fc4ec1c9592d0a56991bef6d5fa3"
+    }
+  },
+  "cleanup": {
+    "cargo_target_path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target",
+    "cargo_files_removed": 2639,
+    "cargo_bytes_reported_removed": "3.4 GiB",
+    "frontend_build_directory_absent": true,
+    "python_bytecode_directory_absent": true,
+    "task_tmp_directory_absent": true,
+    "empty_generated_server_log_removed": true,
+    "retained_junit_report_copies": 58,
+    "retained_junit_report_copy_bytes": 98363,
+    "retained_gradle_dependency_cache": "521 MiB",
+    "internal_filesystem_bytes_free_after_cleanup": 113601564672
+  },
+  "limits": [
+    "The two new integrations close only the opt-in region-directory-force and asynchronous region-worker ENOSPC recovery cuts; they do not prove a physical device failure or power-loss boundary.",
+    "An independently injected persisted-region readback failure remains unverified.",
+    "The historical c946 52-second save remains unexplained; no controlled slow-I/O duration or bounded-shutdown proof is recorded here.",
+    "Java remains the physical world and playerdata writer; the inventory callback still has no accepted durable Rust receipt.",
+    "The user reports that Prism steals focus. These headless tests do not establish focus-safe Prism startup or desktop focus acceptance.",
+    "M3 Exit and M4-M12 remain incomplete; keep PR #258 Draft and unmerged."
+  ]
+}
