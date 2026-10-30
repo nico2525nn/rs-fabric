@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "recorded_at_local": "2026-10-31T02:05:05+09:00",
+  "goal_phase": "M3",
+  "pr": {
+    "number": 258,
+    "state": "OPEN",
+    "draft": true,
+    "private_repository": true,
+    "branch": "goal/m3-exact-world-durability",
+    "base_branch": "goal/m3-unknown-callback-handoff",
+    "reviewed_merge": false
+  },
+  "tested_source": {
+    "product_and_test_commit": "ba4f4b26c5a5b5985421c3ca43e661070ed6feb0",
+    "product_and_test_tree": "939a444a35caeaa1c164d4f64d600f834a94754f",
+    "fix_commit": "ba4f4b26c5a5b5985421c3ca43e661070ed6feb0",
+    "prior_remote_pr_head_before_push": "52b7a715182dd179a02023c13cdb75bc3e45e964"
+  },
+  "architecture_inputs": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md": {
+      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "ownership": "user-owned file; read for hash verification and left untouched"
+    },
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_change": false
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "fabric_api": "0.92.12+1.20.1",
+    "protocol": 763,
+    "runtime_java": "17.0.20.1",
+    "gradle_java": "25",
+    "test_mode": "headless dedicated server runServer --nogui with scripted loopback Protocol 763 client",
+    "prism_process_found_during_check": false,
+    "gui_started": false,
+    "github_actions_used": false,
+    "workspace_root": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+    "cache_root": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability",
+    "filesystem": "/dev/nvme0n1p2",
+    "external_storage_used": false
+  },
+  "superseded_failed_repeat": {
+    "source_commit": "cfc02749eec1fa0918dc4c175ce56c7b2a618dd7",
+    "exit_code": 1,
+    "root_cause": "The test arm was too broad and injected during early Protocol 763 spawn-chunk streaming before the intended deferred-save probe, disconnecting the client during chunk receive.",
+    "resolution": "The failure is now armed only by the deferred-save probe and matches the exact pending snapshot, sequence, revision, block position, and chunk.",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-region-readback-failure-restart-cfc02749-2026-10-31.log",
+    "log_bytes": 154965,
+    "log_sha256": "e830a72fd5ae8c90619eb0ce80a63561e25e1d54af16a78c313bfc6c4c113279"
+  },
+  "integration": {
+    "name": "exact persisted-region readback failure containment, pending-intent restart recovery, and same-world reload",
+    "command": "env RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_INCREMENTAL=0 JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONDONTWRITEBYTECODE=1 python3 -u scripts/phase4-smoke.py --m3-region-readback-failure-restart",
+    "exit_code": 0,
+    "success_marker": "M3_REGION_READBACK_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-region-readback-failure-restart-ba4f4b26-2026-10-31.log",
+    "log_bytes": 175221,
+    "log_sha256": "fb8339ce0d0ec5971d1a414abc23faec292bbde6c9ab78ab0cafe19dfc959c70",
+    "injected_failure": {
+      "sequence": 227,
+      "revision": 227,
+      "dimension": "minecraft:overworld",
+      "position": [-16, 80, -240],
+      "chunk": [-1, -15],
+      "region_file": "r.-1.-1.mca",
+      "purpose": "pending-commit",
+      "matching_arm_count": 1,
+      "matching_injection_count": 1,
+      "durable_receipt_at_failed_revision": false,
+      "pending_intent_retained": true,
+      "save_released": true
+    },
+    "restart_reconciliation": {
+      "world_id": "a3b803b7-7ebc-4a51-840e-19b30d01845b",
+      "outcome": "promoted",
+      "revision": 227,
+      "live_matches_pending": true
+    },
+    "protocol_763_tick_gate": {
+      "before_restart_grants": 227,
+      "before_restart_java_acks": 227,
+      "after_restart_grants": 245,
+      "after_restart_java_acks": 245,
+      "client_observed_block_updates": true
+    },
+    "reload_verification": {
+      "world_id": "a3b803b7-7ebc-4a51-840e-19b30d01845b",
+      "baseline_revision": 227,
+      "final_revision": 472,
+      "position": [-16, 80, -240],
+      "block": "minecraft:gold_block",
+      "participant_sha256_before": "3eedd9b2a50c8f04eac900da7737d5bef1789a492f51418ce2c91bcf009e0842",
+      "participant_sha256_after": "c655bd177e30698aa35d8b26c3cf5132e4b908c4d7f53ad3e00cb55549f130b5",
+      "region_sha256": "ca36d0f5c04584bba55db3aa0372859871fa4f8b5706a1a5fb812c15f79ded8a"
+    }
+  },
+  "build_and_test": {
+    "gradle_junit": {
+      "exit_code": 0,
+      "tests": 438,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "report_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/junit-manifest-pr258-readback-ba4f4b26-2026-10-31.json",
+      "report_manifest_sha256": "74a38e86143aa0c03565f5402d8eaf53a8c462327bee4c72efd690bcd09afa7e",
+      "report_xml_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/junit-reports-pr258-readback-ba4f4b26-2026-10-31",
+      "report_xml_bytes": 98362
+    },
+    "rust_jvm_callback": {
+      "library_passed": 383,
+      "library_ignored": 1,
+      "binary_passed": 45,
+      "integration_passed": 1,
+      "doctest_passed": 1
+    },
+    "rust_default": {
+      "library_passed": 327,
+      "library_ignored": 1,
+      "binary_passed": 22,
+      "integration_passed": 1,
+      "doctest_passed": 1
+    },
+    "python_discovery": {
+      "tests": 401,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-unittest-pr258-readback-exact-arm-2026-10-31.log",
+      "log_bytes": 2885,
+      "log_sha256": "46ca9dabeda51d8462346f01d4a42caa294be5ba5a2cecbf173fc2a4948f6ff0"
+    }
+  },
+  "cleanup": {
+    "cargo_target": {
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "files_removed": 2639,
+      "bytes_reported_removed": "3.4 GiB"
+    },
+    "gradle_clean": "completed successfully; generated frontend build output removed",
+    "project_gradle_cache_bytes_removed": 59853791,
+    "completed_scenario_directory": {
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-tick-gate-7b852dd0794f475d8128363bcaa1a75a",
+      "bytes_removed": 12042784
+    },
+    "ignored_python_bytecode_cache": {
+      "path": "/home/nico/dev/rs-fabric-prism-private-display/scripts/__pycache__",
+      "bytes_removed": 197590
+    },
+    "empty_generated_server_log_removed": true,
+    "retained_internal_caches": {
+      "cargo_home": "326 MiB",
+      "gradle_dependency_cache": "521 MiB"
+    },
+    "dedicated_worktree_has_target_build_project_gradle_or_pycache": false,
+    "workspace_worktree_count": 17,
+    "prunable_worktrees": 0,
+    "preexisting_dirty_worktrees_preserved": true,
+    "internal_free_bytes_after_cleanup": 118600691712,
+    "external_storage_used": false
+  },
+  "scope_limit": "This closes the exact injected persisted-region readback cut only. Java remains the physical world and playerdata writer; the c946 52-second save, bounded slow-I/O shutdown, accepted durable Rust inventory receipt, focus acceptance, M3 Exit, and M4-M12 remain open."
+}
