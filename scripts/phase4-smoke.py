@@ -710,6 +710,25 @@ def m3_normalize_marker_lines(lines):
     return normalized
 
 
+def m3_world_durable_receipt_markers(lines):
+    """Parse exact-participant receipts while preserving the actual save-call flush flag."""
+    pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+        r"global_flush=(true|false) exact_chunk_worker_joined=true participant_readback=true "
+        r"participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+        r"region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+        r"receipt_participant_directory_force=true receipt_region_file_force=true "
+        r"receipt_region_directory_force=true chunk_clean_at_region_save=true "
+        r"digest=([0-9a-f]{64}) durable=true"
+    )
+    return [
+        match.groups()
+        for line in m3_normalize_marker_lines(lines)
+        if (match := pattern.fullmatch(line))
+    ]
+
+
 def m3_rust_player_session_closed_match(text, expected_reason):
     matches = list(re.finditer(
         r"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=(\d+) players=(\d+) reason=([^\s]+)",
@@ -12540,17 +12559,7 @@ def launch_scenario(
                     r"after=(\S+) after_state_id=(\d+) live_applied=true physical_writer=java durable=false",
                     combined,
                 )
-                durable_receipts = re.findall(
-                    r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
-                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"global_flush=false exact_chunk_worker_joined=true participant_readback=true "
-                    r"participant_wal_cleared=true participant_file_force=true "
-                    r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
-                    r"receipt_region_file_force=true receipt_region_directory_force=true "
-                    r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
-                    combined,
-                )
+                durable_receipts = m3_world_durable_receipt_markers(combined.splitlines())
                 durable_accepts = re.findall(
                     r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
                     r"durable_revision=(\d+)",
@@ -12685,6 +12694,7 @@ def launch_scenario(
                         or tuple(map(int, durable_receipt[4:7])) != expected_marker_position
                         or durable_receipt[7] != final_commit.group("after")
                         or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
+                        or durable_receipt[9] != "true"
                         or not markers_are_ordered(
                             combined,
                             (
@@ -12772,6 +12782,7 @@ def launch_scenario(
                         or tuple(map(int, durable_receipt[4:7])) != tuple(manifest["position"])
                         or durable_receipt[7] != final_commit.group("after")
                         or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
+                        or durable_receipt[9] != "true"
                     ):
                         raise AssertionError(
                             "M3 process restart did not restore the exact persisted marker receipt and advance "
@@ -13097,18 +13108,7 @@ def launch_scenario(
                     r"durable_revision=(\d+)",
                     combined,
                 )
-                durable_receipts = re.findall(
-                    r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
-                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"global_flush=false exact_chunk_worker_joined=true participant_readback=true "
-                    r"participant_wal_cleared=true "
-                    r"participant_file_force=true "
-                    r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
-                    r"receipt_region_file_force=true receipt_region_directory_force=true "
-                    r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
-                    combined,
-                )
+                durable_receipts = m3_world_durable_receipt_markers(combined.splitlines())
                 if (
                     injection_count != 1
                     or serializer_exception_count != 1
@@ -13120,6 +13120,7 @@ def launch_scenario(
                     or deferred_durability != ["1"]
                     or durable_accepts != [("1", "1", "1")]
                     or len(durable_receipts) != 1
+                    or durable_receipts[0][9] != "false"
                     or tuple(durable_receipts[0][1:3]) != ("1", "1")
                     or durable_receipts[0][3] != "minecraft:overworld"
                     or int(durable_receipts[0][5]) != 80

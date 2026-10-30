@@ -26,6 +26,7 @@ read_compressed_nbt = smoke_module.read_compressed_nbt
 write_m3_participant_fixture = smoke_module.write_m3_participant_fixture
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
+m3_world_durable_receipt_markers = smoke_module.m3_world_durable_receipt_markers
 m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
 m3_requires_pristine_no_receipt_startup_assertion = (
     smoke_module.m3_requires_pristine_no_receipt_startup_assertion
@@ -495,6 +496,31 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class M3PersistedReceiptTest(unittest.TestCase):
+    def test_world_durable_receipt_parser_preserves_global_flush_value(self):
+        prefix = (
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+            "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
+            "after=minecraft:air after_state_id=0 global_flush="
+        )
+        suffix = (
+            " exact_chunk_worker_joined=true participant_readback=true participant_wal_cleared=true "
+            "participant_file_force=true participant_directory_force=true region_file_force=true "
+            "region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            "receipt_region_directory_force=true chunk_clean_at_region_save=true digest="
+            + "a" * 64
+            + " durable=true"
+        )
+
+        receipts = m3_world_durable_receipt_markers(
+            [prefix + "false" + suffix, prefix + "true" + suffix]
+        )
+
+        self.assertEqual(2, len(receipts))
+        self.assertEqual(["false", "true"], [receipt[9] for receipt in receipts])
+        self.assertEqual("a" * 64, receipts[0][10])
+        self.assertEqual([], m3_world_durable_receipt_markers([prefix + "unknown" + suffix]))
+
     def test_decodes_checksummed_receipt_fields(self):
         payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"
         payload += "|00000000-0000-0000-0000-000000000003|1|1|minecraft:overworld|1|80|0"
