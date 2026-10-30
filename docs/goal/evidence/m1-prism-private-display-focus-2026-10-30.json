@@ -179,7 +179,7 @@
     ]
   },
   "currentFollowUp": {
-    "recordedAt": "2026-10-30T06:48:03Z",
+    "recordedAt": "2026-10-30T06:51:10Z",
     "pullRequest": {
       "number": 259,
       "visibility": "private",
@@ -201,10 +201,10 @@
       "planChanged": false
     },
     "focusedTests": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts python3 -B -m unittest -v test_private_prism test_private_xvfb test_m1_official_client_smoke test_m2_real_client_smoke",
-      "result": "passed: 50 tests, zero failures",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-cache-view-tests-exact-8f16abe1.log",
-      "logSha256": "c86e3493fb441af5782b1c2c2ee46a25f60b5240d728da75cf68cab11365dc61",
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts python3 -B -m unittest -v test_private_prism test_private_xvfb test_m1_official_client_smoke test_m2_real_client_smoke test_host_focus_observer",
+      "result": "passed: 58 tests, zero failures; includes X11 query-error and child cleanup regression tests for the read-only host-focus observer",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-private-root-cache-view-and-observer-tests-final.log",
+      "logSha256": "51192df62292befa632f74611a3bc81aec2851416ee68f3bdb6fbebca6b463b9",
       "pythonCompile": "passed for private_prism.py, private_xvfb.py, M1/M2 runners",
       "gitDiffCheck": "passed"
     },
