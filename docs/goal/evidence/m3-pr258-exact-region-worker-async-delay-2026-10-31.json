@@ -21,7 +21,7 @@
     "verificationHarnessCommit": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
     "verificationHarnessTree": "3a22632ab9c3bd730234582fd346a5f9a0e7175a"
   },
-  "capturedAt": "2026-10-31T08:10:47+09:00",
+  "capturedAt": "2026-10-31T08:16:38+09:00",
   "verification": {
     "environment": {
       "minecraft": "1.20.1",
@@ -67,8 +67,7 @@
       "regionWriteApi": "pwrite64",
       "injectedDelayMilliseconds": 52000,
       "threadDumpCapture": "SIGQUIT sent to the embedded headless JVM on delay start; revised verifier requires the unique Server thread dump strictly between delay start and completion and rejects signal failures",
-      "serverThreadState": "RUNNABLE in codec serialization",
-      "serverThreadStorageWorkerJoin": false,
+      "serverThreadState": "TIMED_WAITING (parking)",
       "dumpRequiredByVerifier": true,
       "threadDumpWithinDelayInterval": true,
       "signalFailureMarkerPresent": false,
@@ -77,7 +76,22 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-delay-strictdump-p3-fix.log",
         "bytes": 210549,
         "sha256": "f64e5287b2012c141aa4cd2211008e83576231d255a2f4073d50e0b01935e699"
-      }
+      },
+      "runPhase": "server shutdown after the client disconnected and stop was requested",
+      "clientDisconnectedBeforeDelay": true,
+      "shutdownRequestedBeforeDelay": true,
+      "serverShutdownStartedBeforeDelay": true,
+      "serverThreadStack": "ThreadExecutor.waitForTasks -> ThreadExecutor.runTasks -> MinecraftServer.runTasksTillTickEnd -> MinecraftServer.shutdown",
+      "serverThreadDirectCompletableFutureJoinFrame": false,
+      "ioWorkerName": "IO-Worker-17",
+      "ioWorkerState": "RUNNABLE in RegionFile.writeChunk / StorageIoWorker.write at FileDispatcherImpl.pwrite0",
+      "threadDumpLine": 2128,
+      "serverThreadStateLine": 2129,
+      "ioWorkerHeaderLine": 2184,
+      "ioWorkerStackLines": "2184-2201",
+      "provesLiveTickResponsiveness": false,
+      "provesBoundedSlowIoShutdown": false,
+      "interpretationCorrection": "An earlier report incorrectly said the Server thread was RUNNABLE in codec serialization. The captured Server thread was TIMED_WAITING during shutdown; the I/O worker was RUNNABLE writing the region."
     },
     "localGates": {
       "phase4Python": {
@@ -152,14 +166,27 @@
     "This proves the tested exact marker-chunk M3 worker, receipt, retry, tick-fence and same-world restart path only.",
     "Java remains the physical Minecraft world writer; this does not establish production Rust-only or Hybrid readiness.",
     "Machine power-loss behavior, complete M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12 and public release remain open.",
+    "The delayed pwrite run began after client disconnect and server shutdown request. It verifies durable receipt and same-world reload, but does not establish live-tick responsiveness during slow I/O or bounded slow-I/O shutdown.",
     "No Prism or Minecraft GUI was launched. The user reports severe focus theft; focus-safe Prism startup remains unverified and GUI launch stays disabled."
   ],
   "review": {
-    "priorExactHead": "762e49c7e22f0e3f5676ad55993fd313b16d2d61",
-    "priorScoreOutOf10": 8,
-    "priorActionableFinding": "P3 stale/out-of-window dump acceptance and SIGQUIT failure not reaching verifier",
-    "findingFixedIn": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66",
-    "finalDocumentationHeadStrictReview": "pending",
+    "reviews": [
+      {
+        "head": "762e49c7e22f0e3f5676ad55993fd313b16d2d61",
+        "scoreOutOf10": 8,
+        "finding": "P3: stale/out-of-window dump acceptance and SIGQUIT failure not reaching verifier",
+        "fixedIn": "634b894c0a11d86793b6d92f0bf25fabb0d7ab66"
+      },
+      {
+        "head": "0c84476d0fbe3069a4f1c3e8e4aa1b0f3d51c51b",
+        "tree": "3d13375e2056ca3a95ba6953062ec7eb7c8c5740",
+        "scoreOutOf10": 7,
+        "finding": "P2: documented Server-thread state contradicted the exact delay-run stack",
+        "correctedBy": "this documentation and evidence update"
+      }
+    ],
+    "latestActionableFinding": "Corrected exact log interpretation; no current review closure yet",
+    "finalExactHeadStrictReview": "pending",
     "mergeAuthorizedByEvidence": false
   }
 }
