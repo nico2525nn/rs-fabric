@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-30T02:55:34Z
+
+The M0–M12 Goal remains active and M3 Exit remains open. Independent exact-head review of PR #257 at `be2d03e2c374e917510f185eb7c7737b6f4af3a4` / tree `de21e66810951eb146bca92071f1f197144ed487` scored **3/10**. It verified the private OPEN/Draft state, head/body identity, no current checks, accurate run history, clean worktree, and the 32/400 test hashes. It found two P3 documentation defects: an Actions field named `currentHead` referred to the earlier `a9102d45` snapshot, and the PR body retained older “Final” 49/399/SIGTERM-only wording alongside the current 32/400 update.
+
+This follow-up relabels the Actions metadata as a timestamped snapshot and rewrites the PR body around the current implementation, verification, historical run accounting, and open gates. No code or architecture changes are part of this documentation correction. Keep PR #257 private, OPEN/Draft, and unmerged; host focus theft, c946 root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open. Request fresh exact-head review after the update.
+
 ## Ledger snapshot — 2026-10-30T02:51:37Z
 
 The M0–M12 Goal remains active and M3 Exit remains open. I did not launch Prism or Minecraft; the user's focus report remains confirmed, and no host-display launch is considered safe.

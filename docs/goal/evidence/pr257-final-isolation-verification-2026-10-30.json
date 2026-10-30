@@ -183,11 +183,6 @@
     }
   },
   "githubActions": {
-    "currentHead": {
-      "head": "a9102d45f84d390e835e89ef5600deebd2a306c7",
-      "statusChecks": [],
-      "followupCommitsUseSkipCi": true
-    },
     "historicalSupersededRuns": [
       {
         "runId": 40962147346,
@@ -224,7 +219,13 @@
         ]
       }
     ],
-    "summary": "Two automatic Actions runs occurred on superseded heads before later commits used [skip ci]. Both runs failed with three jobs each and zero workflow steps. No checks or runs exist for the current follow-up head."
+    "summary": "This is an explicitly historical no-check snapshot from head a9102d45 at 2026-10-30T02:51:37Z. Two automatic Actions runs occurred on superseded heads before later commits used [skip ci]. Both runs failed with three jobs each and zero workflow steps. The reviewed be2d03e2 head was separately verified to have no status checks.",
+    "statusCheckSnapshotBeforeLatestDocsUpdate": {
+      "headAtCapture": "a9102d45f84d390e835e89ef5600deebd2a306c7",
+      "capturedAtUtc": "2026-10-30T02:51:37Z",
+      "statusChecks": [],
+      "followupCommitsUseSkipCi": true
+    }
   },
   "localTests": {
     "gradle": {
@@ -287,7 +288,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 6fcc6031 scored 2/10; it confirmed the SIGINT/SIGTERM code/tests but found stale BLOCKERS wording and incomplete historical Actions accounting. The BLOCKERS summary was corrected in a9102d45; this follow-up records both superseded-head runs, each with three failed jobs and no steps. Fresh exact-head review of the current evidence/body update is pending. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of be2d03e2 scored 3/10 and confirmed the private PR identity, no-check state, run history, clean scope, and 32/400 evidence. It found two P3 documentation issues: a prior Actions snapshot was labeled current, and the PR body retained an unqualified superseded 49/399/SIGTERM-only checkpoint. This documentation update relabels the snapshot; the PR body is rewritten to one current update. Fresh exact-head review is required. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -342,7 +343,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-30T02:51:37Z",
+  "recordedAtUtc": "2026-10-30T02:55:34Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -764,33 +765,59 @@
         }
       ],
       "action": "The reviewer confirmed the signal fix and retained 32/400 test evidence. The stale BLOCKERS summary was corrected in a9102d45; this follow-up records both historical zero-step Actions runs in the evidence and PR body. Request a fresh exact-head review. Keep PR #257 Draft and unmerged because P1 M3/M4-M12 gates remain open."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "be2d03e2c374e917510f185eb7c7737b6f4af3a4",
+      "reviewedTree": "de21e66810951eb146bca92071f1f197144ed487",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The user-confirmed host-focus theft, unexplained c946 delay, and M3/M4-M12 acceptance gates remain unresolved."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_current_docs_and_body_refresh_pending_exact_head_review",
+          "summary": "githubActions.currentHead named the earlier a9102d45 status snapshot; the JSON now labels it as a timestamped captured snapshot."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_pr_body_refresh_pending_exact_head_review",
+          "summary": "The PR body retained an unqualified earlier Final checkpoint with 49/399 tests and SIGTERM-only handling, and an obsolete evidence-only-head status sentence; the body is rewritten to a single current update."
+        }
+      ],
+      "action": "The reviewer verified the current PR identity, private OPEN/Draft/no-check state, Actions history, clean worktree, and matching 32/400 test evidence. This update relabels the historical no-check snapshot and rewrites the PR body to remove stale checkpoints. Request a fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "6fcc60313057ffcdbbb008349dd192cffe397c6e",
-    "reviewedTree": "88434113681ce0eae21c4eab536e5e8d18919982",
+    "reviewedHead": "be2d03e2c374e917510f185eb7c7737b6f4af3a4",
+    "reviewedTree": "de21e66810951eb146bca92071f1f197144ed487",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
-    "scoreOutOf10": 2,
+    "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
     "findings": [
       {
         "severity": "P1",
         "status": "open",
-        "summary": "Host-focus theft remains user-confirmed; c946 save-delay cause and M3/M4-M12 acceptance gates remain unresolved."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_a9102d45_pending_exact_head_review",
-        "summary": "BLOCKERS.md still called the SIGTERM-only 2af220a checkpoint latest and reported 49/399 tests; commit a9102d45 updates it to the SIGINT/SIGTERM fix and 32/400 tests."
+        "summary": "The user-confirmed host-focus theft, unexplained c946 delay, and M3/M4-M12 acceptance gates remain unresolved."
       },
       {
         "severity": "P3",
-        "status": "recorded_in_current_followup_pending_exact_head_review",
-        "summary": "The PR body omitted earlier Actions run 40962147346 on superseded head 2a3c949; it also had run 40974934716 on superseded head 1e76e233. Each run had three failed jobs with empty step lists."
+        "status": "fixed_in_current_docs_and_body_refresh_pending_exact_head_review",
+        "summary": "githubActions.currentHead named the earlier a9102d45 status snapshot; the JSON now labels it as a timestamped captured snapshot."
+      },
+      {
+        "severity": "P3",
+        "status": "fixed_in_pr_body_refresh_pending_exact_head_review",
+        "summary": "The PR body retained an unqualified earlier Final checkpoint with 49/399 tests and SIGTERM-only handling, and an obsolete evidence-only-head status sentence; the body is rewritten to a single current update."
       }
     ],
-    "action": "The reviewer confirmed the signal fix and retained 32/400 test evidence. The stale BLOCKERS summary was corrected in a9102d45; this follow-up records both historical zero-step Actions runs in the evidence and PR body. Request a fresh exact-head review. Keep PR #257 Draft and unmerged because P1 M3/M4-M12 gates remain open."
+    "action": "The reviewer verified the current PR identity, private OPEN/Draft/no-check state, Actions history, clean worktree, and matching 32/400 test evidence. This update relabels the historical no-check snapshot and rewrites the PR body to remove stale checkpoints. Request a fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
   },
   "prismIsolationHardening": {
     "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
@@ -852,7 +879,7 @@
       "largeArtifactsOrCachesPlacedInTmp": false,
       "externalStorageUsed": false
     },
-    "pullRequestState": "private OPEN Draft; no current-head checks; fresh exact-head review pending after blocker-summary and Actions-history corrections",
-    "recordedAtUtc": "2026-10-30T02:51:37Z"
+    "pullRequestState": "Historical snapshot at 2026-10-30T02:51:37Z: private OPEN Draft at head a9102d45 with zero status checks; later docs commits use [skip ci], and the be2d03e2 review separately verified zero checks.",
+    "recordedAtUtc": "2026-10-30T02:55:34Z"
   }
 }
