@@ -2869,14 +2869,28 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
     def test_online_authenticated_durable_action_rejects_global_flush_scope(self):
         runtime_output, _, client_report, auth_evidence = durable_action_evidence()
-        for wrong_scope in (
-            runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
-            runtime_output.replace("global_flush=false", "global_flush=true", 1),
+        durable_receipt_start = runtime_output.index(smoke.WORLD_DURABLE_RECEIPT + "world_id=")
+        receipt_flush_offset = runtime_output.index("global_flush=false", durable_receipt_start)
+        wrong_receipt_marker = (
+            runtime_output[:receipt_flush_offset]
+            + "global_flush=true"
+            + runtime_output[receipt_flush_offset + len("global_flush=false") :]
+        )
+        for marker, malformed_output in (
+            (
+                "receipt_scope",
+                runtime_output.replace("global_flush=false", "global_flush=true", 1),
+            ),
+            ("durable_receipt", wrong_receipt_marker),
+            (
+                "whole_world_flush_required",
+                runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+            ),
         ):
-            with self.subTest(scope=wrong_scope.splitlines()[0]):
+            with self.subTest(marker=marker):
                 with self.assertRaisesRegex(RuntimeError, "malformed WAL, receipt"):
                     smoke.verify_online_authenticated_player_action(
-                        wrong_scope, client_report, auth_evidence, durable=True
+                        malformed_output, client_report, auth_evidence, durable=True
                     )
 
     def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
