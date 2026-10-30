@@ -47,6 +47,24 @@
       "playerActionPerformed": true,
       "expectedRuntimeExitCode": 1,
       "failure": "TimeoutError: the M3 runtime did not exit with 1 within 180.0s"
+    },
+    "posthocScreenshotReview": {
+      "reviewedAtUtc": "2026-10-30T00:32:48Z",
+      "sourceScreenshot": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/m2-real-client-e48dfde8eb59.xwd",
+        "bytes": 3689579,
+        "sha256": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f",
+        "capturedAtUtc": "2026-10-29T14:40:28.580410Z",
+        "matchesClientReportSha256": true
+      },
+      "renderedInspectionImage": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/inspection.png",
+        "bytes": 10299,
+        "sha256": "8750ea4584521a1c1187941ccae3283e88da5a3bd582c5aa6792797fe8d7ad27",
+        "pixelDifferenceFromSourceScreenshot": 0
+      },
+      "visibleScreen": ["Connection Lost", "Timed out"],
+      "interpretation": "The client displayed a timeout/disconnect screen at screenshot capture. This is a client symptom and not a root-cause finding for the server delay."
     }
   },
   "sourceFixture": {
