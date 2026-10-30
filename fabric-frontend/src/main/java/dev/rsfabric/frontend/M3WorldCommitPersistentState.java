@@ -488,9 +488,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String forcedIntentReceipt = "";
     /** In-memory proof that the current pending marker region file and directory were forced after chunk I/O. */
     private String forcedRegionReceipt = "";
-    /** In-memory proof that both durable artifacts were forced again after Minecraft's complete world flush. */
-    private String forcedFlushParticipantReceipt = "";
-    private String forcedFlushRegionReceipt = "";
+    /** In-memory proof that the exact participant and region artifacts were forced for the receipt. */
+    private String forcedReceiptParticipantFile = "";
+    private String forcedReceiptRegionFile = "";
     /** In-memory proof that this WAL's exact callback playerdata participant was forced and read back. */
     private String forcedPlayerDataReadbackReceipt = "";
     /** Keeps an ambiguous region write frozen until process restart can reconcile the WAL. */
@@ -871,8 +871,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         state.forcedIntentReceipt = "";
         state.forcedRegionReceipt = "";
         state.forcedRegionReadbackReceipt = "";
-        state.forcedFlushParticipantReceipt = "";
-        state.forcedFlushRegionReceipt = "";
+        state.forcedReceiptParticipantFile = "";
+        state.forcedReceiptRegionFile = "";
         state.failedRegionWriteReceipt = "";
         state.markDirty();
         return snapshot;
@@ -1329,8 +1329,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         state.forcedIntentReceipt,
                         state.forcedRegionReceipt,
                         state.forcedRegionReadbackReceipt,
-                        state.forcedFlushParticipantReceipt,
-                        state.forcedFlushRegionReceipt)) {
+                        state.forcedReceiptParticipantFile,
+                        state.forcedReceiptRegionFile)) {
                     throw new IllegalStateException(
                             "M3 non-durable Rust-world-time startup has unresolved authority without a receipt");
                 }
@@ -2138,8 +2138,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 setterResult);
     }
 
-    /** Called after a successful world flush; re-forced artifacts and exact readback gate durability. */
-    public static void acknowledgeAfterSuccessfulFlush(MinecraftServer server) {
+    /**
+     * Called after Vanilla's save loop returns. The exact marker chunk's storage worker is joined and
+     * its region file, directory, and participant file are forced and read back by the guarded save
+     * path. This final exact-artifact force closes the receipt without waiting for every dimension's
+     * unrelated storage workers.
+     */
+    public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server) {
         requireServerThread(server, "acknowledge an M3 durable commit");
         M3WorldCommitPersistentState participant = state(server);
         Snapshot expected = participant.committedSnapshot();
@@ -2186,7 +2191,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         // recordSuccessfulChunkSave already validated this exact live chunk after its completed,
-        // forced region write. Vanilla may unload it during the surrounding world flush, so only
+        // forced region write. Vanilla may unload it during the surrounding world save, so only
         // repeat the live-state check while the chunk remains resident; never reload an unloaded
         // chunk solely to acknowledge the proof already recorded above.
         if (world.isChunkLoaded(position)) {
@@ -2199,10 +2204,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             requireLiveWorldMatches(server, position, expected);
         }
-        forceWorldCommitArtifactsAfterFlush(server, participant, expected);
-        if (!expected.encode().equals(participant.forcedFlushParticipantReceipt)
-                || !expected.encode().equals(participant.forcedFlushRegionReceipt)) {
-            throw new IllegalStateException("M3 participant and region lack matching post-flush force proofs");
+        forceWorldCommitArtifactsForReceipt(server, participant, expected);
+        if (!expected.encode().equals(participant.forcedReceiptParticipantFile)
+                || !expected.encode().equals(participant.forcedReceiptRegionFile)) {
+            throw new IllegalStateException("M3 participant and region lack matching final force proofs");
         }
         M3WorldCommitPersistentState persisted = readPersistedState(server);
         if (!hasExactCommittedReceipt(persisted, expected)
@@ -2217,7 +2222,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 server,
                 expected.toRustWorldCommitReceipt().encode()));
         if (!acknowledged) {
-            throw new IllegalStateException("Rust rejected the flushed M3 world commit receipt");
+            throw new IllegalStateException("Rust rejected the exact-participant M3 world commit receipt");
         }
         // Rust has durably accepted this exact revision. Consume its process-local force
         // proofs so later ordinary Minecraft saves do not replay the same durable receipt;
@@ -2225,17 +2230,25 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         participant.forcedIntentReceipt = "";
         participant.forcedRegionReceipt = "";
         participant.forcedRegionReadbackReceipt = "";
-        participant.forcedFlushParticipantReceipt = "";
-        participant.forcedFlushRegionReceipt = "";
+        participant.forcedReceiptParticipantFile = "";
+        participant.forcedReceiptRegionFile = "";
         participant.forcedPlayerDataReadbackReceipt = "";
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
+                        + "flush_scope=exact_participants whole_world_flush_required=false "
+                        + "exact_chunk_worker_joined=true world_commit_participant_and_region_forced=true "
+                        + "playerdata_forced_if_transition=true persisted_state_readback=true%n",
+                expected.sequence(),
+                expected.revision());
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
-                        + "flush=true participant_readback=true participant_pending_wal=true "
+                        + "global_flush=false exact_chunk_worker_joined=true participant_readback=true "
+                        + "participant_wal_cleared=true "
                         + "participant_file_force=true "
                         + "participant_directory_force=true region_file_force=true region_directory_force=true "
-                        + "flush_participant_file_force=true flush_participant_directory_force=true "
-                        + "flush_region_file_force=true flush_region_directory_force=true "
+                        + "receipt_participant_file_force=true receipt_participant_directory_force=true "
+                        + "receipt_region_file_force=true receipt_region_directory_force=true "
                         + "chunk_clean_at_region_save=true digest=%s durable=true%n",
                 expected.worldId(),
                 expected.sequence(),
@@ -3794,11 +3807,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    private static void forceWorldCommitArtifactsAfterFlush(
+    private static void forceWorldCommitArtifactsForReceipt(
             MinecraftServer server, M3WorldCommitPersistentState participant, Snapshot snapshot) {
         String encoded = snapshot.encode();
-        participant.forcedFlushParticipantReceipt = "";
-        participant.forcedFlushRegionReceipt = "";
+        participant.forcedReceiptParticipantFile = "";
+        participant.forcedReceiptRegionFile = "";
         try {
             M3FileSystemDurability.forceFileAndParent(
                     participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT);
@@ -3806,12 +3819,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     markerRegionPath(server, snapshot), M3FileSystemDurability.Artifact.REGION);
         } catch (IOException error) {
             throw new IllegalStateException(
-                    "could not force the M3 participant and exact marker region after the complete world flush", error);
+                    "could not force the M3 participant and exact marker region before receipt acceptance", error);
         }
-        participant.forcedFlushParticipantReceipt = encoded;
-        participant.forcedFlushRegionReceipt = encoded;
+        participant.forcedReceiptParticipantFile = encoded;
+        participant.forcedReceiptRegionFile = encoded;
         System.out.printf(
-                "RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED revision=%d "
+                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=%d "
                         + "participant_file_force=true participant_directory_force=true "
                         + "region_file_force=true region_directory_force=true digest=%s%n",
                 snapshot.revision(), snapshot.digest());
@@ -4208,6 +4221,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return receipt != null && worldAuthorityCheckpointRevision(encoded) == receipt.revision();
     }
 
+    public static boolean shouldAcknowledgeDurableReceiptAfterVanillaSave(
+            boolean tickGateEnabled, boolean javaWorldAuthorityEnabled, boolean durablePlayerActionEnabled) {
+        return tickGateEnabled && (!javaWorldAuthorityEnabled || durablePlayerActionEnabled);
+    }
+
     static boolean shouldRestoreRustWorldCommitBaseline(
             boolean durablePlayerActionAuthority, boolean durableCommitRecoveryCapability, String owner) {
         if (!durablePlayerActionAuthority && !durableCommitRecoveryCapability) {
@@ -4325,8 +4343,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 participant.forcedIntentReceipt,
                 participant.forcedRegionReceipt,
                 participant.forcedRegionReadbackReceipt,
-                participant.forcedFlushParticipantReceipt,
-                participant.forcedFlushRegionReceipt);
+                participant.forcedReceiptParticipantFile,
+                participant.forcedReceiptRegionFile);
     }
 
     static boolean nonDurableStartupWithoutReceiptIsPristine(
@@ -4359,8 +4377,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         participant.forcedIntentReceipt,
                         participant.forcedRegionReceipt,
                         participant.forcedRegionReadbackReceipt,
-                        participant.forcedFlushParticipantReceipt,
-                        participant.forcedFlushRegionReceipt)) {
+                        participant.forcedReceiptParticipantFile,
+                        participant.forcedReceiptRegionFile)) {
             System.err.println(
                     "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED before_reconciliation=true");
             throw new IllegalStateException(

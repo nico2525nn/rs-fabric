@@ -167,13 +167,18 @@ def durable_action_evidence():
             "before_state_id=519 after=minecraft:air after_state_id=0 "
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
+            f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
+            "flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+            "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
+            "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
-            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
-            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
-            "flush_participant_directory_force=true flush_region_file_force=true "
-            f"flush_region_directory_force=true chunk_clean_at_region_save=true digest={digest} durable=true",
+            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+            "participant_readback=true "
+            "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            f"receipt_region_directory_force=true chunk_clean_at_region_save=true digest={digest} durable=true",
             f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "
             f"operation_sequence=1 generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "durable_receipt=true",
@@ -714,6 +719,7 @@ def durable_inventory_callback_action_evidence(
         forbidden = {
             smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
             smoke.WORLD_DURABLE_RECEIPT,
+            smoke.WORLD_DURABLE_RECEIPT_SCOPE,
             smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED,
             smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
             smoke.PROFILE_COMPLETE,
@@ -756,6 +762,7 @@ def durable_inventory_callback_action_evidence(
         forbidden = {
             smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
             smoke.WORLD_DURABLE_RECEIPT,
+            smoke.WORLD_DURABLE_RECEIPT_SCOPE,
             smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED,
             smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
             smoke.PROFILE_COMPLETE,
@@ -886,13 +893,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"event=PlayerBlockBreakEvents.AFTER position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
+            f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
+            "flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+            "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
+            "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
-            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
-            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
-            "flush_participant_directory_force=true flush_region_file_force=true "
-            "flush_region_directory_force=true chunk_clean_at_region_save=true "
+            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+            "participant_readback=true "
+            "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            "receipt_region_directory_force=true chunk_clean_at_region_save=true "
             f"digest={'a' * 64} durable=true",
             f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 operation_sequence=2 "
             f"generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
@@ -978,6 +990,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     1,
                 ),
                 self.unknown_callback_action_evidence(),
+            )
+
+        scope = next(
+            line for line in output.splitlines() if line.startswith(smoke.WORLD_DURABLE_RECEIPT_SCOPE)
+        )
+        without_scope = output.replace(f"{scope}\n", "", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact one-cell Rust checkpoint, receipt"):
+            smoke.verify_unknown_callback_world_handoff(
+                without_scope, self.unknown_callback_action_evidence()
             )
 
     def test_unknown_callback_world_handoff_requires_checkpoint_transfer_before_write(self):
@@ -2830,11 +2851,30 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         receipt = next(
             line for line in runtime_output.splitlines() if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
         )
-        reordered = runtime_output.replace(f"{accepted}\n{receipt}", f"{receipt}\n{accepted}", 1)
+        receipt_scope = next(
+            line
+            for line in runtime_output.splitlines()
+            if line.startswith(smoke.WORLD_DURABLE_RECEIPT_SCOPE)
+        )
+        reordered = runtime_output.replace(
+            f"{accepted}\n{receipt_scope}\n{receipt}",
+            f"{receipt}\n{accepted}\n{receipt_scope}",
+            1,
+        )
 
         with self.assertRaisesRegex(RuntimeError, "out of order"):
             smoke.verify_online_authenticated_player_action(
                 reordered, client_report, auth_evidence, durable=True
+            )
+
+    def test_online_authenticated_durable_action_rejects_global_flush_scope(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        wrong_scope = runtime_output.replace(
+            "whole_world_flush_required=false", "whole_world_flush_required=true", 1
+        )
+        with self.assertRaisesRegex(RuntimeError, "malformed WAL, receipt"):
+            smoke.verify_online_authenticated_player_action(
+                wrong_scope, client_report, auth_evidence, durable=True
             )
 
     def test_online_auth_fails_closed_on_identity_auth_mode_tick_or_client_evidence_mismatch(self):
