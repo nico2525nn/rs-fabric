@@ -2,6 +2,61 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr257-prism-profile-isolation-and-real-client-follow-up-2026-10-30"></a>
+## M3 PR #257 Prism profile isolation and real-client follow-up — 2026-10-30
+
+### Source and focus boundary
+
+The test-harness implementation tree is `5d32e9a3de8e3ca3ca4488f1bcffca118c622624`. Its tested commit before the final message-only `[skip ci]` amend was `ae3ed142588b4f214b9c15b423fd5cd16b3e4ea1`; the current implementation commit is `e3856e1af0aca8b120f8d97766934ca952754ed5` with the same tree. All changes are confined to the Prism M1/M2 smoke harness and tests. No Rust/Java product source, `PLAN.md`, protocol, or World Authority design changed. The exact plan hashes are `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` for root `PLAN.md` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70` for root `PLAN2.md` and tracked `docs/goal/MASTER_PLAN.md`.
+
+`prepare_prism_ipc_isolated_data_root` now copies the Prism accounts file and only the explicitly selected marked client instance into a fresh run directory. It copies mutable profile state and launcher logs privately, excludes per-instance logs/worlds/screenshots/shaderpacks/crash reports/server resource packs, and shares only the large asset and library trees via read-only mounts. The original user instance and account are never the launcher's writable paths. M2 deletes any copied client `latest.log` before launch and retains a log only from the private instance after the process group is stopped. If no client log was created, the report stores `clientLogFresh=false`, with null path and digest. This prevents a stale profile log from being mistaken for evidence of the current attempt.
+
+The Prism-only runtime probe opened Prism Launcher 11.1.1 in private Xvfb `:2` through loopback display `127.0.0.1:31797`. It used a distinct private D-Bus session; Flatpak denied X11, fallback-X11, Wayland, and PulseAudio sockets; desktop activation variables were removed; SDL/OpenAL output was dummy/null. Host Xwayland `:0` active-window ID `4194307` was unchanged before and after. The launcher process group stopped without cleanup errors, and the private data root was removed. Native GNOME/Wayland focus telemetry was unavailable in this run. Because the process had no host display route, this proves that this automated test path cannot focus the host display; it does not establish that a visible Prism launch on the user's Wayland desktop avoids focus theft. The earlier user-confirmed focus theft remains open, and no further host-display Prism launch is allowed. The structured report is [the profile-isolation evidence](evidence/prism-profile-isolation-2026-10-30.json); raw GUI report SHA-256 `217e273312b2c4f6cdc9371faeaee4469b8fe1981690d7f6ac828879569dd56b`, launcher-log SHA-256 `110232c0ecc70b9f5da0df767a0084af1e284542ad53682f6376d2df92bc858a`, and Xvfb-log SHA-256 `826178c6c563c6e959441735f849767535f292fbdb23e4b159c5d50d717715f9`.
+
+### User's focus re-confirmation — no new launch
+
+At `2026-10-30T01:57:55Z`, the user reiterated that Prism strongly steals focus (`いやめちゃくちゃフォーカス奪ってくるよ`). The earlier isolated-Xvfb result demonstrates only display isolation, not a solution for the normal host-display launch the user experienced. No Prism or Minecraft client was launched in response. `flatpak ps --columns=application,pid`, exact-name Prism process checks, and a Minecraft-client process check returned no running app. This user report remains the authoritative evidence for the host focus problem; do not run Prism on the host display.
+
+### Local tests and build
+
+All test output, Gradle/Cargo targets, screenshots, temporary files, and task logs were kept on internal `/home/nico/dev`; GitHub Actions were not used.
+
+| Gate | Command and result | Persistent evidence |
+|---|---|---|
+| Focused Prism tests | `scripts/test_m1_official_client_smoke.py` — 13 passed; `scripts/test_m2_real_client_smoke.py` — 24 passed; `scripts/test_prism_isolated_focus_probe.py` — 4 passed. | The full-discovery log below includes these tests. |
+| Full Python discovery | `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'` — **391 passed**, zero failures. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/python-full-391-ae3ed142.log`, 2,875 bytes, SHA-256 `963a46f2ef9f0d04fb6be57efbf1f2272eded2bcbe684e0c25124d216a078468`. |
+| Gradle build | The M3 runner executed `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar` with Gradle 9.8.1, host JDK 25, game JDK 17. **20 tasks passed in 40 seconds.** | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/413fc607c6ba43d1abcd5ab56afe7664/gradle.log`, 1,698 bytes, SHA-256 `9a8b005e786c91e1a690f8fc8058e1a0cb12f6b42819d04f85f0aa9842f9521a`. |
+| Rust runtime build | `CARGO_NET_OFFLINE=true cargo build --locked --features jvm-callback -p rs-fabric-runtime` — passed in 58.56 seconds. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/413fc607c6ba43d1abcd5ab56afe7664/cargo.log`, 10,876 bytes, SHA-256 `7eaedfa8a495ae82eba16ac804361788a4468b4ab14db42700d4ac8e49454751`. |
+| Diff whitespace | `git diff --check` — passed. | No output. |
+
+A preliminary `--skip-build` invocation stopped before starting a process because the task-local Rust runtime binary was absent. The subsequent local builds supplied it. A first full-run attempt had `JAVA_TOOL_OPTIONS` set and was rejected before JVM startup by the runtime's intentional ambient-option guard. The runtime derives the verified `-Djava.io.tmpdir` from persistent `TMPDIR`; the actual retry omitted `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS`.
+
+### Online-authenticated Minecraft 1.20.1 integration attempt
+
+The exact command was:
+
+```bash
+TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp \
+PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CARGO_NET_OFFLINE=true \
+python3 -B -u scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --skip-build --online-auth-durable-player-action
+```
+
+The server reached `RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY` and `RS_FABRIC_M3_RUST_TRANSPORT_READY` for Minecraft 1.20.1 / Fabric Loader 0.19.5. The licensed Prism process ran on private Xvfb `:2` through `127.0.0.1:31829`; the sandbox was denied host display/audio sockets. The client window never appeared; there was no connection, no block action, and no durable receipt. The retained XWD screenshot (3,689,579 bytes, SHA-256 `e88e6f73eb9f697077fe1f35b243cbd49c6f10e69b592434ee7f7ecaaa5317fe`) is a black Xvfb frame. The report correctly marks `clientLogFresh=false` and stores null client-log path/digest. The separate zero-byte `action-client.log` is only empty harness output (SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`), not a Minecraft client log. Prism's launcher log shows the Microsoft account refresh queued/processing and the `--launch` request, but no refresh completion/failure or Java client startup. This failure does not identify the cause and does not count as real-client M3 evidence.
+
+Exact report: `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/2a266b72f2fd45e698d8c9e367966921/online-real-client.json`, 1,503 bytes, SHA-256 `54ee83d41473bb526c81d37724aeeeee64d2ef1a82475b0949ba411279853738`. Runtime-log SHA-256 `f22e58d4124f8c57a871fc5a8b1bd7662fc2534511e15032c32cc46ae3d5ebbe`; Prism Flatpak-log SHA-256 `334470cdd3d2d353ffc33f5aa08101e294a41f1276b605ff3cfb2e75d104cdf4`; Xvfb-log SHA-256 `d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850`. Before/after file sizes and mtimes matched for the original `accounts.json` (11,347 bytes), marked instance `instance.cfg` (1,854 bytes), and source `latest.log` (2,362 bytes). The private Prism root was removed and the post-run process scan and `flatpak ps` were empty.
+
+### Generated-output cleanup and remaining gates
+
+The task Cargo target measured 2.1 GiB before cleanup; `cargo clean` reported **3,166 files / 2.6 GiB removed**. The generated `fabric-frontend/build` (14 MiB) and `fabric-frontend/.gradle` (58 MiB) were removed after hashing the build logs and retaining four small byte-identical artifacts (total 885,984 bytes) under `evidence/2a266b72f2fd45e698d8c9e367966921/artifacts/`. Task TMPDIR entries and the temporary black-frame preview were removed. Internal NVMe had 103 GiB free after cleanup. No external disk or large `/tmp` output was used.
+
+This is a profile-isolation and diagnostic update, not M3 Exit. The authenticated real client did not run; the c946 approximately 52-second save delay still has no established root cause; the user's host-focus report remains unresolved for a visible host launch. Keep PR #257 private, Draft, and unmerged. M3's single-authority, reload, and fault gates, plus M4–M12, remain open.
+
 <a id="m3-pr257-final-isolation-verification-2026-10-30"></a>
 ## M3 PR #257 final display and D-Bus isolation verification — 2026-10-30
 

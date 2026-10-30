@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T01:50:06Z",
+  "pr": 257,
+  "branch": "goal/m3-offline-durable-probe",
+  "implementation": {
+    "commit": "e3856e1af0aca8b120f8d97766934ca952754ed5",
+    "validationRunCommit": "ae3ed142588b4f214b9c15b423fd5cd16b3e4ea1",
+    "tree": "5d32e9a3de8e3ca3ca4488f1bcffca118c622624",
+    "commitMessageOnlyAmend": true,
+    "change": "Prism smoke runs copy the account file, selected marked instance, and mutable profile data into a run-private root. Instance logs, worlds, screenshots, shaderpacks, crash reports, and server resource packs are excluded from the copy. Only shared assets and libraries are symlinked and mounted read-only. Each run retains only a client log created under its private instance root; missing logs are represented as null.",
+    "productRustOrJavaSourceChanged": false
+  },
+  "plan": {
+    "rootPLANmdSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "rootPLAN2mdSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "trackedMasterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "unchanged": true
+  },
+  "localVerification": {
+    "focusedPython": {
+      "m1Isolation": 13,
+      "m2IsolationAndFreshLog": 24,
+      "prismFocusProbe": 4,
+      "result": "passed"
+    },
+    "fullPythonDiscovery": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "tests": 391,
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/python-full-391-ae3ed142.log",
+        "bytes": 2875,
+        "sha256": "963a46f2ef9f0d04fb6be57efbf1f2272eded2bcbe684e0c25124d216a078468"
+      }
+    },
+    "gradleBuild": {
+      "tasks": [
+        "bridgeJar",
+        "observerAgentJar",
+        "compileWorldAuthorityFdNativeAgent",
+        "remapJar"
+      ],
+      "result": "passed",
+      "elapsedSeconds": 40,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/413fc607c6ba43d1abcd5ab56afe7664/gradle.log",
+        "bytes": 1698,
+        "sha256": "9a8b005e786c91e1a690f8fc8058e1a0cb12f6b42819d04f85f0aa9842f9521a"
+      }
+    },
+    "rustRuntimeBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "cargoNetOffline": true,
+      "result": "passed",
+      "elapsedSeconds": 58.56,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/413fc607c6ba43d1abcd5ab56afe7664/cargo.log",
+        "bytes": 10876,
+        "sha256": "7eaedfa8a495ae82eba16ac804361788a4468b4ab14db42700d4ac8e49454751"
+      },
+      "runtimeArtifact": {
+        "bytes": 287647056,
+        "sha256": "d1746edb172a42ca5b08338ce7d1949b119e57047e56737920b47c0f15850d4f",
+        "retained": false
+      }
+    },
+    "gitDiffCheck": "passed"
+  },
+  "isolatedPrismGuiProbe": {
+    "capturedAtLocal": "2026-10-30T10:37:07.909655717+09:00",
+    "scope": "Prism launcher UI only; Minecraft and authentication were not launched",
+    "prismWindowFound": true,
+    "privateXvfbDisplay": ":2",
+    "flatpakDisplay": "127.0.0.1:31797",
+    "privateDbusDistinctFromDesktop": true,
+    "flatpakHostSocketsDenied": [
+      "x11",
+      "fallback-x11",
+      "wayland",
+      "pulseaudio"
+    ],
+    "audio": {
+      "SDL_AUDIODRIVER": "dummy",
+      "ALSOFT_DRIVERS": "null"
+    },
+    "hostXwayland": {
+      "display": ":0",
+      "activeWindowBefore": "4194307",
+      "activeWindowAfter": "4194307",
+      "unchanged": true
+    },
+    "nativeWaylandFocusTelemetry": "unavailable; the test process had no host display route",
+    "cleanupErrors": [],
+    "remainingProcessGroupMembers": [],
+    "evidence": {
+      "report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolation-final/prism-focus-2c2bfb3adca3/focus-probe.json",
+        "bytes": 3582,
+        "sha256": "217e273312b2c4f6cdc9371faeaee4469b8fe1981690d7f6ac828879569dd56b"
+      },
+      "launcherLogSha256": "110232c0ecc70b9f5da0df767a0084af1e284542ad53682f6376d2df92bc858a",
+      "xvfbLogSha256": "826178c6c563c6e959441735f849767535f292fbdb23e4b159c5d50d717715f9"
+    },
+    "conclusion": "The automated GUI path is confined to private Xvfb and cannot focus a host display. This does not resolve or erase the user's confirmed focus theft from an earlier host-display launch."
+  },
+  "realMinecraftM3Attempt": {
+    "runId": "2a266b72f2fd45e698d8c9e367966921",
+    "capturedAtUtc": "2026-10-30T01:44:30.043030+00:00",
+    "mode": "online-authenticated durable player action",
+    "server": {
+      "minecraft": "1.20.1",
+      "protocol": 763,
+      "fabricLoader": "0.19.5",
+      "worldReady": true,
+      "rustTransportReady": true
+    },
+    "prism": {
+      "privateXvfbDisplay": ":2",
+      "flatpakDisplay": "127.0.0.1:31829",
+      "hostDisplaySocketsDenied": true,
+      "audioDisabled": true
+    },
+    "result": {
+      "clientWindowObserved": false,
+      "connectionAttemptObserved": false,
+      "clientConnectionObserved": false,
+      "durableActionObserved": false,
+      "clientLogFresh": false,
+      "clientLogPath": null,
+      "clientLogSha256": null,
+      "failure": "TimeoutError: the Prism-launched Minecraft GUI window did not appear",
+      "screenshotVisuallyReviewed": "black Xvfb frame; no Minecraft window"
+    },
+    "userProfileUnchanged": {
+      "accountsJson": {
+        "bytes": 11347,
+        "mtimeEpochSecondsBeforeAndAfter": 1793310635
+      },
+      "instanceCfg": {
+        "bytes": 1854,
+        "mtimeEpochSecondsBeforeAndAfter": 1793310635
+      },
+      "sourceLatestLog": {
+        "bytes": 2362,
+        "mtimeEpochSecondsBeforeAndAfter": 1793310650
+      },
+      "verified": true
+    },
+    "cleanup": {
+      "privatePrismDataRootRemoved": true,
+      "remainingPrismMinecraftXvfbProcesses": false,
+      "flatpakInstancesRemaining": false
+    },
+    "evidence": {
+      "report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/2a266b72f2fd45e698d8c9e367966921/online-real-client.json",
+        "bytes": 1503,
+        "sha256": "54ee83d41473bb526c81d37724aeeeee64d2ef1a82475b0949ba411279853738"
+      },
+      "runtimeLogSha256": "f22e58d4124f8c57a871fc5a8b1bd7662fc2534511e15032c32cc46ae3d5ebbe",
+      "flatpakLogSha256": "334470cdd3d2d353ffc33f5aa08101e294a41f1276b605ff3cfb2e75d104cdf4",
+      "xvfbLogSha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850",
+      "screenshotSha256": "e88e6f73eb9f697077fe1f35b243cbd49c6f10e69b592434ee7f7ecaaa5317fe",
+      "actionHarnessLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/2a266b72f2fd45e698d8c9e367966921/action-client.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "interpretation": "No Minecraft connection or durable action occurred. Prism logged account refresh queue/processing but no result before timeout; this run does not identify the launch delay's root cause and is not M3 acceptance evidence."
+  },
+  "generatedOutputCleanup": {
+    "cargoClean": "Removed 3166 files, 2.6GiB total",
+    "cargoTargetDirectoryRemoved": true,
+    "gradleBuildDirectoryRemoved": true,
+    "gradleProjectCacheRemoved": true,
+    "retainedSmallFrontendArtifacts": {
+      "bytes": 885984,
+      "under": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/2a266b72f2fd45e698d8c9e367966921/artifacts"
+    },
+    "javaTmpDirectoryCleared": true,
+    "largeOutputInTmp": false,
+    "externalDiskUsed": false,
+    "internalDiskFreeAfterCleanupGiB": 103
+  },
+  "openGates": [
+    "Interactive Prism launch on the user's host Wayland desktop still steals focus per user report; no further host-display launch is allowed. Private-Xvfb test runs are isolated, but visible host-launch behavior is unresolved.",
+    "The authenticated real Minecraft M3 client did not start; no real client action was verified in this run.",
+    "The original c946 approximately 52-second save delay still has no established root cause.",
+    "M3 Exit and M4-M12 remain incomplete."
+  ]
+}
