@@ -50,9 +50,9 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
-    void durableReceiptHookRunsAtTheActualMinecraftSaveReturnUsedByShutdown() {
+    void durableReceiptHookRunsAtTheMinecraftSaveReturnAfterExactParticipantSave() {
         var hook = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
-                .filter(method -> method.getName().equals("rsfabric$acknowledgeM3DurableCommitAfterFlush"))
+                .filter(method -> method.getName().equals("rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave"))
                 .findFirst()
                 .orElseThrow();
         Inject injection = hook.getAnnotation(Inject.class);

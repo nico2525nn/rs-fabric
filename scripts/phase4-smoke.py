@@ -3770,9 +3770,9 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
             "durable Fabric mutation needs one Rust-computed result and exact Rust and Java grants for both writes"
         )
     if require_durable and len(receipts) != 1:
-        raise AssertionError("durable Fabric mutation needs one flushed Rust receipt")
+        raise AssertionError("durable Fabric mutation needs one Rust durable receipt")
     if not require_durable and receipts:
-        raise AssertionError("crash-injected Fabric mutation unexpectedly completed a durable flush")
+        raise AssertionError("crash-injected Fabric mutation unexpectedly completed a durable receipt")
 
     begun_match = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(?P<seq>\d+) "
@@ -3982,7 +3982,7 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
             receipts[0],
         )
         if receipt is None or lines.index(receipts[0]) <= staged_index:
-            raise AssertionError("durable Fabric callback receipt does not match its flushed Gold candidate")
+            raise AssertionError("durable Fabric callback receipt does not match its exact Gold candidate")
 
     state_id = identity["after"]
     normalized = []
@@ -4304,10 +4304,11 @@ def m3_player_action_durable_commit_evidence(
             line.startswith((
                 "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
             ))
             for line in lines
         ):
-            raise AssertionError("M3 crash-injected player-action unexpectedly completed a durable flush")
+            raise AssertionError("M3 crash-injected player-action unexpectedly completed a durable receipt")
         return sequence, revision, commit_digest
     durable_accepts = [
         tuple(map(int, match.groups()))
@@ -4332,18 +4333,34 @@ def m3_player_action_durable_commit_evidence(
         and f"sequence={sequence} " in line
         and f"revision={revision} " in line
     ]
+    receipt_scopes = [
+        line
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ")
+        and f"sequence={sequence} " in line
+        and f"revision={revision} " in line
+    ]
     required_durability = (
-        "flush=true participant_readback=true participant_pending_wal=true "
+        "global_flush=false exact_chunk_worker_joined=true participant_readback=true participant_wal_cleared=true "
         "participant_file_force=true participant_directory_force=true region_file_force=true "
-        "region_directory_force=true flush_participant_file_force=true "
-        "flush_participant_directory_force=true flush_region_file_force=true "
-        "flush_region_directory_force=true chunk_clean_at_region_save=true"
+        "region_directory_force=true receipt_participant_file_force=true "
+        "receipt_participant_directory_force=true receipt_region_file_force=true "
+        "receipt_region_directory_force=true chunk_clean_at_region_save=true"
     )
-    if len(durable_receipts) != 1 or any(
+    if len(durable_receipts) != 1 or len(receipt_scopes) != 1 or any(
         required_durability not in line or not line.endswith("durable=true")
         for line in durable_receipts
     ):
-        raise AssertionError("M3 durable player-action receipt lacks exact post-flush file and chunk readback")
+        raise AssertionError("M3 durable player-action receipt lacks exact-participant file and chunk readback")
+    receipt_scope = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+        r"flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+        r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
+        r"persisted_state_readback=true",
+        receipt_scopes[0],
+    )
+    if receipt_scope is None:
+        raise AssertionError("M3 durable player-action receipt lacks an exact-participant scope proof")
     durable_receipt = re.fullmatch(
         r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=[0-9a-f-]{36} sequence=(\d+) revision=(\d+) "
         r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
@@ -4379,7 +4396,15 @@ def m3_player_action_durable_commit_evidence(
         for line in lines
         if line.startswith("RS_FABRIC_M3_REGION_WRITE_FORCED ")
     ]
-    if len(chunk_saved) != 1 or chunk_saved[0] is None or len(region_forced) != 1 or region_forced[0] is None:
+    scope_index = lines.index(receipt_scopes[0])
+    receipt_index = lines.index(durable_receipts[0])
+    if (
+        len(chunk_saved) != 1
+        or chunk_saved[0] is None
+        or len(region_forced) != 1
+        or region_forced[0] is None
+        or scope_index >= receipt_index
+    ):
         raise AssertionError("M3 durable receipt lacks its exact chunk-save and forced-region boundaries")
     return sequence, revision, commit_digest
 
@@ -4439,6 +4464,10 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
                 ))
                 and f"sequence={sequence} revision={revision} " in line
             )
+            has_receipt_scope = (
+                line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ")
+                and f"sequence={sequence} revision={revision} " in line
+            )
             has_chunk_force = (
                 line.startswith((
                     "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ",
@@ -4446,7 +4475,7 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
                 ))
                 and f"revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} " in line
             )
-            if has_position or has_receipt_identity or has_chunk_force:
+            if has_position or has_receipt_identity or has_receipt_scope or has_chunk_force:
                 target_lines.append(line)
         parsed_sequence, parsed_revision, digest = m3_player_action_durable_commit_evidence(
             target_lines,
@@ -12514,10 +12543,11 @@ def launch_scenario(
                 durable_receipts = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
                     r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"flush=true participant_readback=true participant_pending_wal=true participant_file_force=true "
+                    r"global_flush=false exact_chunk_worker_joined=true participant_readback=true "
+                    r"participant_wal_cleared=true participant_file_force=true "
                     r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"flush_participant_file_force=true flush_participant_directory_force=true "
-                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+                    r"receipt_region_file_force=true receipt_region_directory_force=true "
                     r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
                     combined,
                 )
@@ -12661,9 +12691,11 @@ def launch_scenario(
                                 f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={durable_revision}",
                                 f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={durable_revision}",
-                                f"RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={durable_sequence} "
                                 f"revision={durable_revision} durable_revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={durable_sequence} "
+                                f"revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={first_receipt[0]} "
                                 f"sequence={durable_sequence} revision={durable_revision}",
                             ),
@@ -13068,11 +13100,12 @@ def launch_scenario(
                 durable_receipts = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
                     r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"flush=true participant_readback=true participant_pending_wal=true "
+                    r"global_flush=false exact_chunk_worker_joined=true participant_readback=true "
+                    r"participant_wal_cleared=true "
                     r"participant_file_force=true "
                     r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"flush_participant_file_force=true flush_participant_directory_force=true "
-                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+                    r"receipt_region_file_force=true receipt_region_directory_force=true "
                     r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
                     combined,
                 )
