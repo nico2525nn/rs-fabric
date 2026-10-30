@@ -20,6 +20,20 @@
     "baseRefName": "goal/m3-unknown-callback-handoff",
     "headRefOid": "68739997adaccb99e9681aa44a793945613cb945"
   },
+  "githubActionsAfterPush": {
+    "observedAtUtc": "2026-10-30T14:26:22Z",
+    "automaticPullRequestRun": true,
+    "workflow": "phase4-smoke-selection",
+    "runId": 41071382137,
+    "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/41071382137",
+    "event": "pull_request",
+    "conclusion": "failure",
+    "job": "smoke-mode-selection",
+    "jobConclusion": "failure",
+    "stepsExecuted": 0,
+    "reportedCause": "GitHub account billing/spending limit prevented workflow execution",
+    "interpretation": "The PR push created an automatic workflow record, but no workflow steps ran. All recorded build, test, and Minecraft results were produced locally."
+  },
   "environment": {
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
@@ -28,7 +42,7 @@
     "client": "scripted offline Valence Protocol 763 client",
     "guiLaunched": false,
     "prismOrMinecraftGuiUsed": false,
-    "actionsUsed": false,
+    "actionsUsedForRecordedVerification": false,
     "cacheAndTmpRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability"
   },
   "command": {

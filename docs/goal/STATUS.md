@@ -1,3 +1,11 @@
+## Ledger snapshot — 2026-10-30T14:26:22Z
+
+Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains open on `goal/m3-exact-world-durability`. The documentation/evidence commit `e53133f1ee9618343efb9b002af004ddf4f08a27` is pushed and matches the reviewed head. An automatic `pull_request` workflow record was created on push (`phase4-smoke-selection`, run [41071382137](https://github.com/nico2525nn/rs-fabric/actions/runs/41071382137)); its `smoke-mode-selection` job failed with zero steps executed because the GitHub account spending limit prevented workflow execution. All build/test/Minecraft results in the evidence were produced locally; no GitHub Actions test steps ran.
+
+Independent exact-head evidence review scored **5/10** and found no discrepancy in the new logs, hashes, test counts, durable receipt, or shutdown stack. It found one P3 wording issue about Actions; this ledger records the automatic pre-execution failure separately from local verification. Keep the PR Draft/unmerged: M3 serializer/force/readback fault cuts, the unexplained c946 52-second outlier, and M3 Exit remain open.
+
+The user reports that a Prism launch stole focus. This run stayed headless, the current shell has no desktop connection, and focus-safe Prism launch is unresolved. Do not launch Prism or Minecraft GUI for these checks. `PLAN.md`, `PLAN2.md`, and `docs/goal/MASTER_PLAN.md` are unchanged.
+
 ## Ledger snapshot — 2026-10-30T14:18:32Z
 
 Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on `goal/m3-exact-world-durability`, stacked on PR #256. Exact product/test head `68739997adaccb99e9681aa44a793945613cb945` / tree `0adcae9787ab16abb6fa060fc76fc29739ed4f6f` passed the local M3 durable player-action path: 438 JUnit tests, default/JNI Rust suites, 173 Phase 4 Python tests, and real headless Minecraft 1.20.1 / Fabric / Protocol 763 Glass-to-Air, exact-participant durable receipt, and same-world reload. The receipt records `global_flush=false`; the client observed Air after restart.
