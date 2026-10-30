@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "goal": "RS-Fabric M0-M12 long-term completion",
+  "pr": {
+    "number": 258,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
+    "visibility": "private",
+    "stateAtCapture": "OPEN_DRAFT_UNMERGED",
+    "branch": "goal/m3-exact-world-durability",
+    "baseBranch": "goal/m3-unknown-callback-handoff"
+  },
+  "source": {
+    "commit": "55ea0be39157f6c355bb9b39e4d2401e76d59378",
+    "tree": "8c7964a290a6a6f5888cc0dbf5e1ae3b3d1d7545",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanCopySha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureChanged": false,
+    "physicalMinecraftWorldWriter": "Java"
+  },
+  "capturedAt": "2026-10-31T07:53:35+09:00",
+  "verification": {
+    "environment": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "serverJava": "17.0.20.1",
+      "clientProtocol": 763,
+      "displayGuiLaunched": false,
+      "prismLaunched": false,
+      "githubActionsStarted": false,
+      "externalDiskUsed": false
+    },
+    "workerFailureRetryAndRestart": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart",
+      "exitCode": 0,
+      "successMarkers": [
+        "M3_REGION_WORKER_FAILURE_TICK_FENCE_VERIFIED",
+        "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK"
+      ],
+      "worldId": "cc483ae3-2066-4089-833c-ab8459e242b7",
+      "initialFailedRevision": 240,
+      "tickDeferredWhileExactStorageFuturePendingAtRevision": 414,
+      "recoveredBaselineRevision": 240,
+      "finalDurableRevision": 468,
+      "protocol763TickGrants": 228,
+      "javaTickAcks": 228,
+      "regionWorkerFailure": "injected ENOSPC",
+      "recovery": "bounded reserialization retry; same-world restart reconciled pending WAL and completed exact durable receipt",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-retry-head-fence-required.log",
+        "bytes": 196284,
+        "sha256": "a8fdfca19db8793b186fbf9e6cca3f0d0c81850d6ef844542cd43d89a067643f"
+      }
+    },
+    "delayedRegionWriteAndSameWorldRestart": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-delay-restart",
+      "exitCode": 0,
+      "successMarker": "M3_REGION_WORKER_DELAY_DURABLE_RECEIPT_AND_RESTART_READBACK_OK",
+      "worldId": "5e5b5fcb-8a2b-4f55-88ce-985639082ae8",
+      "baselineRevision": 237,
+      "finalDurableRevision": 477,
+      "regionWriteApi": "pwrite64",
+      "injectedDelayMilliseconds": 52000,
+      "threadDumpCapture": "SIGQUIT sent to the task-owned embedded JVM when the delay-start marker was read",
+      "serverThreadState": "RUNNABLE",
+      "serverThreadStorageWorkerJoin": false,
+      "dumpRequiredByVerifier": true,
+      "sameWorldReload": true,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-m3-worker-delay-real-thread-dump.log",
+        "bytes": 213661,
+        "sha256": "bb84600020cde1a1f56572f07115a4973b15336467b0008a54d406606e3bd1a2"
+      }
+    },
+    "localGates": {
+      "phase4Python": {
+        "tests": 176,
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/python-phase4-176.log",
+        "sha256": "ed214374ef2e96860a32ee9d4bfd50e425453a87353014b5a5fbf76d3ac1478e"
+      },
+      "installedPlayerSessionPython": {
+        "tests": 86,
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/python-m3-player-session-86.log",
+        "sha256": "5a6edbdff8e53bfcf8d6d788986cccd5ca0f4388e92626605033e36f3ff5cfd6"
+      },
+      "gradleJUnit": {
+        "xmlReports": 58,
+        "tests": 440,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "result": "BUILD SUCCESSFUL; 42 actionable tasks executed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/gradle-junit-test-rerun.log",
+        "sha256": "21c47ff67a19a33f45877b9bc3a901ca4b395c6a579fedc29190c923fa295cb9",
+        "reportArchive": {
+          "path": "m3-pr258-exact-region-worker-junit-2026-10-31.tar.gz",
+          "bytes": 17090,
+          "sha256": "700e80e273b5e6d754fe795e3115da258e3f3503cf05a426ccafbfb0b1be3eee"
+        },
+        "perReportManifest": {
+          "path": "m3-pr258-exact-region-worker-junit-2026-10-31.json",
+          "bytes": 16367,
+          "sha256": "cceccbc21d06e899136810fc66d2d822d438b33825c8dfa78746261746246ed1"
+        }
+      },
+      "rust": {
+        "default": "327 library passed, 1 ignored; 22 binary passed; integration and doctest passed",
+        "jvmCallback": "383 library passed, 1 ignored; 45 binary passed; integration and doctest passed",
+        "source": "The local Phase 4 integration builds and test-runs the runtime before each headless server run"
+      },
+      "staticExactParticipantContract": {
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gates/static-m3-exact-participant-contract.log",
+        "sha256": "2d0339f84b600a81e1353330a39ce46ff2bc93bd370a8e3f48f06fe41feafee4"
+      },
+      "diffCheck": "passed"
+    }
+  },
+  "cleanup": {
+    "cargoTargetRemoved": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/slow-io-probe/cargo-target",
+    "cargoFilesRemoved": 4716,
+    "cargoBytesReportedRemoved": "4.3 GiB",
+    "internalFreeSpaceAfterCleanup": "109 GiB",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp"
+  },
+  "limits": [
+    "This proves the tested exact marker-chunk M3 worker, receipt, retry, tick-fence and same-world restart path only.",
+    "Java remains the physical Minecraft world writer; this does not establish production Rust-only or Hybrid readiness.",
+    "Machine power-loss behavior, complete M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12 and public release remain open.",
+    "No Prism or Minecraft GUI was launched; compositor focus behavior remains unverified."
+  ],
+  "review": {
+    "exactHeadIndependentStrictReview": "pending",
+    "mergeAuthorizedByEvidence": false
+  }
+}
