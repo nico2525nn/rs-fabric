@@ -8,9 +8,11 @@ import shutil
 USER_GAME_DATA = frozenset(
     {
         "saves",
+        "backups",
         "screenshots",
         "logs",
         "crash-reports",
+        "server-resource-packs",
         "resourcepacks",
         "shaderpacks",
         "options.txt",
@@ -53,8 +55,8 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
     same data path. A distinct root gives the private-display test its own
     Prism process. Large launcher assets and libraries remain shared read-only.
     Small, mutable metadata caches are copied so Prism can refresh them without
-    touching the user's data root. Existing worlds, screenshots, logs, server
-    lists, resource packs, shader packs, and window options are not copied.
+    touching the user's data root. Existing worlds, backups, screenshots, logs,
+    server lists, resource packs, shader packs, and window options are not copied.
     """
     source_root = Path(source_root).resolve(strict=True)
     target_root = Path(target_root).resolve()
@@ -68,8 +70,16 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
         raise ValueError("Prism instance ID must be one directory name")
 
     accounts_path = source_root / "accounts.json"
-    instance_source = source_root / "instances" / instance_id
-    if not accounts_path.is_file() or not instance_source.is_dir() or instance_source.is_symlink():
+    source_instances = source_root / "instances"
+    instance_source = source_instances / instance_id
+    if (
+        not accounts_path.is_file()
+        or accounts_path.is_symlink()
+        or not source_instances.is_dir()
+        or source_instances.is_symlink()
+        or not instance_source.is_dir()
+        or instance_source.is_symlink()
+    ):
         raise RuntimeError("source Prism root is missing accounts or the dedicated test instance")
     if _copied_instance_has_symlink(instance_source):
         raise RuntimeError("dedicated Prism test instance must not contain symlinks")
@@ -122,13 +132,17 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
 
         instances_directory = target_root / "instances"
         instances_directory.mkdir(mode=0o700)
+        instance_target = instances_directory / instance_id
         shutil.copytree(
             instance_source,
-            instances_directory / instance_id,
+            instance_target,
             ignore=lambda directory, names: _ignore_user_game_data(
                 instance_source, directory, names
             ),
+            symlinks=True,
         )
+        if _copied_instance_has_symlink(instance_target):
+            raise RuntimeError("copied Prism test instance unexpectedly contains symlinks")
         for name, cache in shared_caches.items():
             (target_root / name).symlink_to(cache, target_is_directory=True)
         for name, cache in writable_caches.items():

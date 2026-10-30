@@ -49,7 +49,16 @@ class PrivatePrismDataRootTest(unittest.TestCase):
         self.minecraft_data.mkdir()
         (self.minecraft_data / "config").mkdir()
         (self.minecraft_data / "config" / "required-mod-config.toml").write_text("keep", encoding="utf-8")
-        for name in ("saves", "screenshots", "logs", "crash-reports", "resourcepacks", "shaderpacks"):
+        for name in (
+            "saves",
+            "backups",
+            "screenshots",
+            "logs",
+            "crash-reports",
+            "server-resource-packs",
+            "resourcepacks",
+            "shaderpacks",
+        ):
             excluded = self.minecraft_data / name
             excluded.mkdir()
             (excluded / "user-data-marker").write_text("exclude", encoding="utf-8")
@@ -91,9 +100,11 @@ class PrivatePrismDataRootTest(unittest.TestCase):
         )
         for name in (
             "saves",
+            "backups",
             "screenshots",
             "logs",
             "crash-reports",
+            "server-resource-packs",
             "resourcepacks",
             "shaderpacks",
             "options.txt",
@@ -143,6 +154,28 @@ class PrivatePrismDataRootTest(unittest.TestCase):
         outside.write_text("must not be copied", encoding="utf-8")
         (self.instance / "outside-link").symlink_to(outside)
         with self.assertRaisesRegex(RuntimeError, "must not contain symlinks"):
+            private_prism.stage_private_prism_root(
+                self.source, self.instance_id, self.destination, "LicensedPlayer"
+            )
+        self.assertFalse(self.destination.exists())
+
+    def test_rejects_a_symlinked_account_file(self):
+        real_accounts = self.root / "accounts-real.json"
+        real_accounts.write_bytes(self.accounts.read_bytes())
+        self.accounts.unlink()
+        self.accounts.symlink_to(real_accounts)
+        with self.assertRaisesRegex(RuntimeError, "source Prism root"):
+            private_prism.stage_private_prism_root(
+                self.source, self.instance_id, self.destination, "LicensedPlayer"
+            )
+        self.assertFalse(self.destination.exists())
+
+    def test_rejects_a_symlinked_instance_directory(self):
+        instances = self.source / "instances"
+        moved_instances = self.source / "instances-real"
+        instances.rename(moved_instances)
+        instances.symlink_to(moved_instances, target_is_directory=True)
+        with self.assertRaisesRegex(RuntimeError, "source Prism root"):
             private_prism.stage_private_prism_root(
                 self.source, self.instance_id, self.destination, "LicensedPlayer"
             )
