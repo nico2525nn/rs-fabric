@@ -527,5 +527,13 @@
     "internalFilesystemFreeAfterCleanup": "112 GiB",
     "runId": "30b77ea77f234e06b36e5dc905ca2bbf",
     "scope": "Historical cleanup after the earlier sequence-370 evidence run; it does not describe the current d464f2faa6ee4962b0aa5899b4fa1fbb run."
+  },
+  "independentReview": {
+    "reviewedPullRequestHead": "ed2f611cbe13968683fd0c89451bd2d3c380592b",
+    "reviewedTree": "64a2a96853e91000f740c25cd14b9a52068b6958",
+    "reviewedProductTestSource": "70daa77ca40f7c588e9248bdaedd10f375f53605",
+    "scoreOutOf10": 8,
+    "actionableFindings": [],
+    "result": "pass for this narrowly scoped crash-cut candidate; remaining M3 and M4-M12 gates still prohibit merging/completion"
   }
 }
