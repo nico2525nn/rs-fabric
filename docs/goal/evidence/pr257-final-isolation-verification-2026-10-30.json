@@ -288,7 +288,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of be2d03e2 scored 3/10 and confirmed the private PR identity, no-check state, run history, clean scope, and 32/400 evidence. It found two P3 documentation issues: a prior Actions snapshot was labeled current, and the PR body retained an unqualified superseded 49/399/SIGTERM-only checkpoint. This documentation update relabels the snapshot; the PR body is rewritten to one current update. Fresh exact-head review is required. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 791b2028 scored 3/10 and verified the exact PR identity/body, private OPEN/Draft/no-check state, both superseded-head Actions runs, clean worktree, and 32/400 test evidence. It found one P3: the top STATUS timestamp predated completion of the body/snapshot corrections. This update refreshes the timestamp; fresh exact-head review is pending. Host focus theft, c946 root cause, and M3/M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -343,7 +343,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-30T02:55:34Z",
+  "recordedAtUtc": "2026-10-30T03:00:28Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -791,12 +791,33 @@
         }
       ],
       "action": "The reviewer verified the current PR identity, private OPEN/Draft/no-check state, Actions history, clean worktree, and matching 32/400 test evidence. This update relabels the historical no-check snapshot and rewrites the PR body to remove stale checkpoints. Request a fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "791b2028c31de07b3645e4e504655dff8988e0e0",
+      "reviewedTree": "55800a65175f3bd01b42b6ff0b30cac301667e89",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Host-focus theft, c946 delay root cause, and M3/M4-M12 acceptance gates remain unresolved."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_current_status_snapshot_pending_exact_head_review",
+          "summary": "STATUS.md top snapshot timestamp preceded the completed PR body and Actions-snapshot corrections; the refreshed timestamp now follows those changes."
+        }
+      ],
+      "action": "The reviewer verified the exact PR identity/body, private OPEN/Draft/no-check state, both historical runs, clean worktree, and 32/400 log hashes. This update refreshes the ledger snapshot time. Request fresh exact-head review; keep the PR Draft and unmerged while the P1 acceptance gates remain open."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "be2d03e2c374e917510f185eb7c7737b6f4af3a4",
-    "reviewedTree": "de21e66810951eb146bca92071f1f197144ed487",
+    "reviewedHead": "791b2028c31de07b3645e4e504655dff8988e0e0",
+    "reviewedTree": "55800a65175f3bd01b42b6ff0b30cac301667e89",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
@@ -804,20 +825,15 @@
       {
         "severity": "P1",
         "status": "open",
-        "summary": "The user-confirmed host-focus theft, unexplained c946 delay, and M3/M4-M12 acceptance gates remain unresolved."
+        "summary": "Host-focus theft, c946 delay root cause, and M3/M4-M12 acceptance gates remain unresolved."
       },
       {
         "severity": "P3",
-        "status": "fixed_in_current_docs_and_body_refresh_pending_exact_head_review",
-        "summary": "githubActions.currentHead named the earlier a9102d45 status snapshot; the JSON now labels it as a timestamped captured snapshot."
-      },
-      {
-        "severity": "P3",
-        "status": "fixed_in_pr_body_refresh_pending_exact_head_review",
-        "summary": "The PR body retained an unqualified earlier Final checkpoint with 49/399 tests and SIGTERM-only handling, and an obsolete evidence-only-head status sentence; the body is rewritten to a single current update."
+        "status": "fixed_in_current_status_snapshot_pending_exact_head_review",
+        "summary": "STATUS.md top snapshot timestamp preceded the completed PR body and Actions-snapshot corrections; the refreshed timestamp now follows those changes."
       }
     ],
-    "action": "The reviewer verified the current PR identity, private OPEN/Draft/no-check state, Actions history, clean worktree, and matching 32/400 test evidence. This update relabels the historical no-check snapshot and rewrites the PR body to remove stale checkpoints. Request a fresh exact-head review; keep the PR Draft/unmerged while P1 gates remain open."
+    "action": "The reviewer verified the exact PR identity/body, private OPEN/Draft/no-check state, both historical runs, clean worktree, and 32/400 log hashes. This update refreshes the ledger snapshot time. Request fresh exact-head review; keep the PR Draft and unmerged while the P1 acceptance gates remain open."
   },
   "prismIsolationHardening": {
     "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
@@ -880,6 +896,6 @@
       "externalStorageUsed": false
     },
     "pullRequestState": "Historical snapshot at 2026-10-30T02:51:37Z: private OPEN Draft at head a9102d45 with zero status checks; later docs commits use [skip ci], and the be2d03e2 review separately verified zero checks.",
-    "recordedAtUtc": "2026-10-30T02:55:34Z"
+    "recordedAtUtc": "2026-10-30T03:00:28Z"
   }
 }

@@ -1,8 +1,8 @@
-## Ledger snapshot — 2026-10-30T02:55:34Z
+## Ledger snapshot — 2026-10-30T03:00:28Z
 
-The M0–M12 Goal remains active and M3 Exit remains open. Independent exact-head review of PR #257 at `be2d03e2c374e917510f185eb7c7737b6f4af3a4` / tree `de21e66810951eb146bca92071f1f197144ed487` scored **3/10**. It verified the private OPEN/Draft state, head/body identity, no current checks, accurate run history, clean worktree, and the 32/400 test hashes. It found two P3 documentation defects: an Actions field named `currentHead` referred to the earlier `a9102d45` snapshot, and the PR body retained older “Final” 49/399/SIGTERM-only wording alongside the current 32/400 update.
+The M0–M12 Goal remains active and M3 Exit remains open. Independent exact-head review of PR #257 at `791b2028c31de07b3645e4e504655dff8988e0e0` / tree `55800a65175f3bd01b42b6ff0b30cac301667e89` scored **3/10**. It verified the private OPEN/Draft state, exact body/head/tree, no checks, both superseded-head Actions runs, clean worktree, and the 32/400 test hashes. Its only new finding was a P3: this ledger entry's earlier timestamp preceded the completed body and snapshot corrections.
 
-This follow-up relabeled the Actions metadata as a timestamped snapshot and replaced the PR body with one current account of the implementation, verification, historical run accounting, and open gates. No code or architecture changes are part of this documentation correction. Keep PR #257 private, OPEN/Draft, and unmerged; host focus theft, c946 root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open. Request fresh exact-head review after the update.
+The timestamp has been refreshed to reflect the completed corrections; the prior no-check snapshot is explicitly labeled with its capture time. The PR body has one current verification section with exact source identity. No code or architecture changes are part of this documentation correction. Keep PR #257 private, OPEN/Draft, and unmerged; host focus theft, c946 root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open. Request fresh exact-head review after the update.
 
 ## Ledger snapshot — 2026-10-30T02:51:37Z
 
