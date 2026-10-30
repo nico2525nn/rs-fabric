@@ -1,0 +1,119 @@
+{
+  "schema": "rs-fabric-prism-isolated-xvfb-gui-evidence-v1",
+  "startedAt": "2026-10-30T01:13:10Z",
+  "completedAt": "2026-10-30T01:13:32Z",
+  "source": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-offline-durable-probe",
+    "commit": "7f8be30831232fc1e21db833e88e42d4d681af9e",
+    "tree": "fa8ac75b6197729e74fb1c2c7122c68c1c43f874",
+    "isolationScriptCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
+    "planFilesChanged": false,
+    "productSourceChanged": false
+  },
+  "application": {
+    "flatpakId": "org.prismlauncher.PrismLauncher",
+    "version": "11.1.1",
+    "visibleWindow": {
+      "windowId": "2097159",
+      "title": "Prism Launcher Quick Setup \u2014 Prism Launcher 11.1.1",
+      "class": ""
+    },
+    "visibleOnlyInPrivateXvfb": true,
+    "minecraftStarted": false,
+    "authenticationAttempted": false
+  },
+  "isolation": {
+    "xvfbDisplay": ":2",
+    "flatpakDisplay": "127.0.0.1:26889",
+    "flatpakDisplayBoundToLoopback": true,
+    "hostDisplayEnvironmentRemoved": true,
+    "hostX11SocketDenied": true,
+    "hostFallbackX11SocketDenied": true,
+    "hostWaylandSocketDenied": true,
+    "hostPulseAudioSocketDenied": true,
+    "flatpakSessionBusDisabled": true,
+    "hostLauncherPrivateDbusSession": true,
+    "desktopActivationVariablesRemoved": true,
+    "audio": {
+      "SDL_AUDIODRIVER": "dummy",
+      "ALSOFT_DRIVERS": "null"
+    }
+  },
+  "processCleanup": {
+    "launcherProcessGroupStopped": true,
+    "flatpakPsEmptyAfterExit": true,
+    "processScanFoundPrismMinecraftOrXvfb": false
+  },
+  "generatedDataCleanup": {
+    "allGeneratedAppDataDirectoriesRemoved": true,
+    "directories": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/home",
+        "files": 0,
+        "logicalBytes": 0,
+        "allocatedBytes": 0,
+        "removed": true
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/tmp",
+        "files": 1,
+        "logicalBytes": 0,
+        "allocatedBytes": 0,
+        "removed": true
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/config",
+        "files": 0,
+        "logicalBytes": 0,
+        "allocatedBytes": 0,
+        "removed": true
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/data",
+        "files": 2,
+        "logicalBytes": 8804,
+        "allocatedBytes": 16384,
+        "removed": true
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/xdg-cache",
+        "files": 0,
+        "logicalBytes": 0,
+        "allocatedBytes": 0,
+        "removed": true
+      }
+    ],
+    "measuredAllocatedBytes": 16384,
+    "measuredLogicalBytes": 8804,
+    "filesystemFreeBytesBefore": 109477466112,
+    "filesystemFreeBytesAfter": 109477539840,
+    "filesystemFreeDeltaBytes": 73728,
+    "note": "The ephemeral HOME/TMPDIR/XDG config/data/cache used only for this GUI probe were removed. Small launcher/Xvfb logs and result.json are retained under internal storage."
+  },
+  "artifacts": {
+    "prismLauncherLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/prism-launcher.log",
+      "bytes": 11566,
+      "sha256": "b0a5667ca362772f0ad265ec7e9b276ab11c907a0cbe8c5be744f833fe17cea5",
+      "retained": true
+    },
+    "xvfbLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/xvfb.log",
+      "bytes": 1026,
+      "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850",
+      "retained": true
+    },
+    "rawRunResult": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/prism-isolated-gui-20261030/result.json",
+      "bytes": 1628,
+      "sha256": "bebb6252bd15748dce6523d9dc750d6b2c1498a80b5e9ab6f4507ec22bf9718b",
+      "retained": true
+    }
+  },
+  "focusFinding": {
+    "historicalHostFocusTheftStillUnresolved": true,
+    "thisRunCannotReachHostDisplayOrDesktopBus": true,
+    "hostActiveWindowTelemetryCaptured": false,
+    "assessment": "This proves Prism can display its launcher window on the private Xvfb path without host display, audio, activation, or session-bus access. It does not erase the user-confirmed focus theft from the earlier host-Wayland launch and does not prove host compositor focus telemetry."
+  }
+}
