@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recorded_at_local": "2026-10-31T02:29:27+09:00",
+  "recorded_at_local": "2026-10-31T02:31:57+09:00",
   "goal_phase": "M3",
   "pr": {
     "number": 258,
@@ -10,7 +10,7 @@
     "branch": "goal/m3-exact-world-durability",
     "base_branch": "goal/m3-unknown-callback-handoff",
     "reviewed_merge": false,
-    "latest_head_review_status": "pending after review-fix evidence push"
+    "latest_head_review_status": "pending fresh independent review of the current published PR head"
   },
   "tested_source": {
     "product_and_test_commit": "d990e9fa113512fee7b4efddfc6cfb718de585b6",
@@ -200,7 +200,7 @@
       "unit coverage for force/readback/unknown error mapping",
       "integration verifier requires REGION_READBACK_FAILED and forbids REGION_WRITE_FORCE_FAILED"
     ],
-    "retest_review_status": "waiting for fresh independent exact-PR-head review after push"
+    "retest_review_status": "pending fresh independent review of the published exact PR head"
   },
   "initial_correctly_armed_readback_integration": {
     "name": "exact persisted-region readback failure containment, pending-intent restart recovery, and same-world reload",
