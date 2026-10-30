@@ -54,8 +54,15 @@
     "serializer_failure": {
       "injected_count": 1,
       "dimension": "minecraft:overworld",
-      "chunk": [7, -8],
-      "block_position": [112, 80, -128],
+      "chunk": [
+        7,
+        -8
+      ],
+      "block_position": [
+        112,
+        80,
+        -128
+      ],
       "failure_state": {
         "saved": false,
         "dirty_after": true,
@@ -75,7 +82,11 @@
       "durable_receipt": {
         "sequence": 1,
         "revision": 1,
-        "position": [112, 80, -128],
+        "position": [
+          112,
+          80,
+          -128
+        ],
         "after": "minecraft:gold_block",
         "after_state_id": 2091,
         "global_flush": false,
@@ -141,13 +152,30 @@
     "internal_filesystem_bytes_free": 113439809536
   },
   "review_checkpoint": {
-    "previous_findings": [
-      "Receipt selector did not bind the unique startup world ID.",
-      "Same-world receipt for a different cell/content/digest could be selected.",
-      "A correct sequence-1 receipt could pass while a conflicting same-world/same-sequence receipt was present."
+    "reviewed_pr_head": "0c8c14fd7cbeb3cd4d5a9efebc46f9253572d1ac",
+    "reviewed_tree": "f7d3d12712225dfb5029f0fb9061fa8bcce1fc11",
+    "exact_head_review_status": "complete",
+    "score_out_of_10": 7,
+    "actionable_findings": [],
+    "findings_addressed_in_tested_source": true,
+    "review_checked": [
+      "source selector and exact receipt fields",
+      "conflicting same-sequence regression fixture",
+      "run7 and Python log hashes",
+      "JUnit and Rust counts",
+      "plan hashes",
+      "private repository and OPEN/Draft PR identity/body",
+      "Actions history"
     ],
-    "latest_finding_addressed_in_tested_source": true,
-    "exact_head_review_pending": true
+    "merge_recommended": false,
+    "remaining_gates": [
+      "region-force/readback failure cuts",
+      "c946 shutdown-delay reproduction and bounded stop",
+      "durable Rust inventory-callback receipt",
+      "focus-safe Prism acceptance",
+      "M3 Exit",
+      "M4-M12"
+    ]
   },
   "limits": [
     "This proves only the opt-in exact-chunk serializer exception and recovery cut.",
@@ -156,5 +184,14 @@
     "The inventory callback still lacks an accepted durable Rust receipt.",
     "The user reports Prism still steals focus; this headless run does not test or fix focus behavior.",
     "M3 Exit and M4-M12 acceptance remain incomplete."
-  ]
+  ],
+  "post_review_cleanup": {
+    "recorded_at_local": "2026-10-31T00:45:54+09:00",
+    "completed_owned_minecraft_scenarios_removed": 9,
+    "bytes_removed": 116910342,
+    "incomplete_owned_scenarios_preserved": 4,
+    "remaining_phase4_runs_approx": "47 MiB",
+    "task_gradle_dependency_cache_retained_approx": "521 MiB",
+    "internal_filesystem_bytes_free": 113685291008
+  }
 }
