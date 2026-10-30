@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "recorded_at_local": "2026-10-31T00:38:43+09:00",
+  "goal_phase": "M3",
+  "pr": {
+    "number": 258,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
+    "state": "OPEN",
+    "draft": true,
+    "repository_private": true,
+    "branch": "goal/m3-exact-world-durability",
+    "base_branch": "goal/m3-unknown-callback-handoff",
+    "reviewed_merge": false
+  },
+  "tested_source": {
+    "commit": "83f8ca9b1001007e250a30e96c2877f099f5f0cf",
+    "tree": "296f2b9c3a217020b525d1ed042dcf8609517e70",
+    "parent": "bda96e3886f18e587e5d28a0e97f67192d7fb098",
+    "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+    "changes": [
+      "Keep every durable receipt for the startup world ID and target sequence visible to the verifier.",
+      "Require exactly one same-world/same-sequence receipt, then compare revision, dimension, exact position, block/state, flush scope, digest, and target chunk.",
+      "Add regression coverage proving conflicting sequence receipts are preserved and duplicates are rejected."
+    ]
+  },
+  "architecture_inputs": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md": {
+      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "ownership": "user-owned untracked file in primary checkout; not in this PR worktree; untouched"
+    },
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "protocol": 763,
+    "runtime_java": "17",
+    "gradle_java": "25",
+    "gui_started": false,
+    "prism_started": false,
+    "github_actions_used": false,
+    "temp_and_task_cache_root": "/home/nico/dev/rs-fabric-cache"
+  },
+  "integration": {
+    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-chunk-serializer-failure",
+    "exit_code": 0,
+    "success_marker": "M3_CHUNK_SERIALIZER_FAILURE_AND_RECOVERY_PROTOCOL_OK",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-chunk-serializer-failure-unique-sequence-run7.log",
+    "log_sha256": "ffa08e6d01b90b09b60b3e4f3ef737663e3c68d7861ee6b6c1fb828b1954e16c",
+    "world_id": "120f4c6e-1d9a-4969-b483-7ce7667b08a2",
+    "serializer_failure": {
+      "injected_count": 1,
+      "dimension": "minecraft:overworld",
+      "chunk": [7, -8],
+      "block_position": [112, 80, -128],
+      "failure_state": {
+        "saved": false,
+        "dirty_after": true,
+        "awaiting": true,
+        "failure_recorded": true,
+        "marker_unchanged": true,
+        "server_save_returned": true
+      },
+      "recovery_state": {
+        "saved": true,
+        "dirty_after": false,
+        "awaiting": false,
+        "failure_recorded": false,
+        "marker_unchanged": true,
+        "server_save_returned": true
+      },
+      "durable_receipt": {
+        "sequence": 1,
+        "revision": 1,
+        "position": [112, 80, -128],
+        "after": "minecraft:gold_block",
+        "after_state_id": 2091,
+        "global_flush": false,
+        "exact_chunk_worker_joined": true,
+        "participant_readback": true,
+        "participant_wal_cleared": true,
+        "participant_file_force": true,
+        "participant_directory_force": true,
+        "region_file_force": true,
+        "region_directory_force": true,
+        "world_id": "120f4c6e-1d9a-4969-b483-7ce7667b08a2",
+        "digest": "18dbee08d63acda7ab5e49be88c53639821b45e6b288c0b413a53a0008bdacf8"
+      },
+      "tick_grants": 240,
+      "java_acknowledgements": 240
+    }
+  },
+  "build_and_test": {
+    "junit": {
+      "reports": 58,
+      "tests": 438,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rust_jvm_callback": {
+      "library_passed": 383,
+      "library_ignored": 1,
+      "binary_passed": 45,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "rust_default": {
+      "library_passed": 327,
+      "library_ignored": 1,
+      "binary_passed": 22,
+      "integration_passed": 1,
+      "doctest_passed": true
+    },
+    "phase4_python": {
+      "passed": 175,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-m3-serializer-verifier-unique-sequence-final.log",
+      "log_sha256": "e48a60ba12c9d95eb4686cd724159b17a70bc4ce7578abc5c0ea3effd746e2d6"
+    },
+    "git_diff_check": "passed"
+  },
+  "github": {
+    "commit_message_contains_skip_ci": true,
+    "new_workflow_run_after_41071382137": false,
+    "latest_workflow_run": "41071382137",
+    "latest_workflow_run_sha": "e53133f1ee9618343efb9b002af004ddf4f08a27"
+  },
+  "cleanup": {
+    "cargo_target_path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/phase4-cargo-target",
+    "cargo_files_removed": 2639,
+    "cargo_bytes_reported_removed": "3.4 GiB",
+    "gradle_clean": "passed",
+    "frontend_build_absent": true,
+    "frontend_project_gradle_cache_absent": true,
+    "task_tmp_absent": true,
+    "task_python_bytecode_absent": true,
+    "internal_filesystem_bytes_free": 113439809536
+  },
+  "review_checkpoint": {
+    "previous_findings": [
+      "Receipt selector did not bind the unique startup world ID.",
+      "Same-world receipt for a different cell/content/digest could be selected.",
+      "A correct sequence-1 receipt could pass while a conflicting same-world/same-sequence receipt was present."
+    ],
+    "latest_finding_addressed_in_tested_source": true,
+    "exact_head_review_pending": true
+  },
+  "limits": [
+    "This proves only the opt-in exact-chunk serializer exception and recovery cut.",
+    "Region-force/readback failure cuts remain open.",
+    "The c946 52-second shutdown-save interval remains unexplained and unbounded.",
+    "The inventory callback still lacks an accepted durable Rust receipt.",
+    "The user reports Prism still steals focus; this headless run does not test or fix focus behavior.",
+    "M3 Exit and M4-M12 acceptance remain incomplete."
+  ]
+}
