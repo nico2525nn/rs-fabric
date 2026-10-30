@@ -855,26 +855,55 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
-    def test_inventory_probe_id_validation_requires_complete_reload_marker(self):
-        marker = (
+    def test_inventory_probe_id_validation_checks_state_and_complete_marker(self):
+        enabled_marker = (
             f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
             "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
             "domain=player_inventory slot=0 item_id=764 inventory_packet_id=18 "
             "off_thread_fault=false"
         )
+        disabled_marker = enabled_marker.replace("enabled=true", "enabled=false")
 
         self.assertEqual(
             {"itemId": 764, "packetId": 18},
-            smoke.inventory_probe_ids(marker, expected_off_thread_fault=False),
+            smoke.inventory_probe_ids(
+                enabled_marker,
+                expected_enabled=True,
+                expected_off_thread_fault=False,
+            ),
+        )
+        self.assertEqual(
+            {"itemId": 764, "packetId": 18},
+            smoke.inventory_probe_ids(
+                disabled_marker,
+                expected_enabled=False,
+                expected_off_thread_fault=False,
+            ),
+        )
+        self.assertEqual(
+            {"itemId": 764, "packetId": 18},
+            smoke.inventory_probe_ids(
+                enabled_marker.replace("off_thread_fault=false", "off_thread_fault=true"),
+                expected_enabled=True,
+                expected_off_thread_fault=True,
+            ),
         )
         with self.assertRaisesRegex(RuntimeError, "startup evidence is malformed"):
             smoke.inventory_probe_ids(
-                marker.replace(" off_thread_fault=false", ""),
+                enabled_marker.replace(" off_thread_fault=false", ""),
+                expected_enabled=True,
                 expected_off_thread_fault=False,
             )
         with self.assertRaisesRegex(RuntimeError, "startup evidence is malformed"):
             smoke.inventory_probe_ids(
-                marker.replace("enabled=true", "enabled=false"),
+                disabled_marker,
+                expected_enabled=True,
+                expected_off_thread_fault=False,
+            )
+        with self.assertRaisesRegex(RuntimeError, "startup evidence is malformed"):
+            smoke.inventory_probe_ids(
+                enabled_marker,
+                expected_enabled=False,
                 expected_off_thread_fault=False,
             )
 

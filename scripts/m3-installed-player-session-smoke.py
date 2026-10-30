@@ -3428,20 +3428,24 @@ def capture_observer_report(output, evidence_directory, name):
     }
 
 
-def inventory_probe_ids(output, *, expected_off_thread_fault):
+def inventory_probe_ids(output, *, expected_enabled, expected_off_thread_fault):
     lines = [line for line in output.splitlines() if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)]
     match = (
         re.fullmatch(
-            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
+            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=(true|false) "
             r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
             r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+) "
             r"off_thread_fault=(true|false)",
             lines[0] if len(lines) == 1 else "",
         )
     )
-    if match is None or (match.group(3) == "true") != expected_off_thread_fault:
+    if (
+        match is None
+        or (match.group(1) == "true") != expected_enabled
+        or (match.group(4) == "true") != expected_off_thread_fault
+    ):
         raise RuntimeError(f"inventory callback probe Mod startup evidence is malformed: {lines}")
-    return {"itemId": int(match.group(1)), "packetId": int(match.group(2))}
+    return {"itemId": int(match.group(2)), "packetId": int(match.group(3))}
 
 
 def verify_m3_java_listener(output, *, properties_sha256, java_port, online_mode):
@@ -3746,7 +3750,14 @@ def run_off_thread_inventory_fault_profile(
     java_port = reserve_port()
     child_processes = []
 
-    def run_clean_phase(name, command, rust_port, *, target_position=None):
+    def run_clean_phase(
+        name,
+        command,
+        rust_port,
+        *,
+        expected_inventory_probe_enabled,
+        target_position=None,
+    ):
         runtime_log = evidence / f"{name}-runtime.log"
         client_log = evidence / f"{name}-client.log"
         phase_properties_hash = sha256(fixture / "server.properties")
@@ -3754,7 +3765,11 @@ def run_off_thread_inventory_fault_profile(
             runtime, fixture, environment, runtime_log, rust_port, command, child_processes
         )
         output_at_start = read_recent(runtime_log)
-        mod_ids = inventory_probe_ids(output_at_start, expected_off_thread_fault=False)
+        mod_ids = inventory_probe_ids(
+            output_at_start,
+            expected_enabled=expected_inventory_probe_enabled,
+            expected_off_thread_fault=False,
+        )
         client_arguments = ["--expect-empty-inventory-packet-id", str(mod_ids["packetId"])]
         if target_position is not None:
             client_arguments.extend(("--expect-block-update", "auto"))
@@ -3817,6 +3832,7 @@ def run_off_thread_inventory_fault_profile(
             "baseline",
             ["--m3-player-action-smoke-prepare-glass"],
             baseline_port,
+            expected_inventory_probe_enabled=False,
             target_position=True,
         )
         baseline_uuid = baseline["identity"]["playerUuid"]
@@ -3880,7 +3896,11 @@ def run_off_thread_inventory_fault_profile(
             child_processes,
         )
         fault_startup = read_recent(fault_runtime_log)
-        fault_mod_ids = inventory_probe_ids(fault_startup, expected_off_thread_fault=True)
+        fault_mod_ids = inventory_probe_ids(
+            fault_startup,
+            expected_enabled=True,
+            expected_off_thread_fault=True,
+        )
         if fault_mod_ids != {
             "itemId": baseline["identity"]["modItemId"],
             "packetId": baseline["identity"]["inventoryPacketId"],
@@ -4156,7 +4176,11 @@ def run_off_thread_inventory_fault_profile(
             child_processes,
         )
         reload_startup = read_recent(reload_runtime_log)
-        reload_mod_ids = inventory_probe_ids(reload_startup, expected_off_thread_fault=False)
+        reload_mod_ids = inventory_probe_ids(
+            reload_startup,
+            expected_enabled=False,
+            expected_off_thread_fault=False,
+        )
         if reload_mod_ids["packetId"] != baseline["identity"]["inventoryPacketId"]:
             raise RuntimeError("same-world restart changed the Protocol 763 inventory packet registry")
         with reload_client_log.open("wb") as log:
@@ -5703,6 +5727,7 @@ def main():
             if inventory_callback_profile:
                 reload_mod_ids = inventory_probe_ids(
                     reload_output,
+                    expected_enabled=True,
                     expected_off_thread_fault=False,
                 )
                 if (
