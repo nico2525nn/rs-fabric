@@ -70,6 +70,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
     private static final String FORCE_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    private static final String REGION_READBACK_FAILURE_INJECTION_ENV =
+            "RS_FABRIC_M3_TEST_INJECT_REGION_READBACK_FAILURE";
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SERVERS =
@@ -3789,6 +3791,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             NbtCompound chunkNbt;
             try (input) {
+                if ("pending-commit".equals(purpose)
+                        && "pending-commit".equals(System.getenv(REGION_READBACK_FAILURE_INJECTION_ENV))) {
+                    System.err.printf(
+                            "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED purpose=%s region_file=%s "
+                                    + "chunk_x=%d chunk_z=%d%n",
+                            purpose,
+                            regionPath.getFileName(),
+                            chunk.getPos().x,
+                            chunk.getPos().z);
+                    throw new IOException("injected M3 exact pending region chunk readback failure");
+                }
                 chunkNbt = NbtIo.read(input, new NbtTagSizeTracker(16L * 1024 * 1024));
             }
             ProtoChunk persistedChunk = ChunkSerializer.deserialize(

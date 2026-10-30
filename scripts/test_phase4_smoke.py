@@ -5558,6 +5558,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertEqual(
             (
+                smoke_module.M3_WORLD_COMMIT_READBACK_FAILURE_MODE,
+                smoke_module.M3_WORLD_COMMIT_READBACK_FAILURE_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_region_readback_failure_restart=True),
+        )
+        self.assertEqual(
+            (
                 smoke_module.M3_WORLD_COMMIT_CRASH_MODE,
                 smoke_module.M3_WORLD_COMMIT_CRASH_RELOAD_MODE,
                 smoke_module.M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
