@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recorded_at_local": "2026-10-31T02:31:57+09:00",
+  "recorded_at_local": "2026-10-31T02:34:07+09:00",
   "goal_phase": "M3",
   "pr": {
     "number": 258,
@@ -272,6 +272,7 @@
     },
     "worktree_has_target_build_project_gradle_or_pycache": false,
     "internal_free_bytes_after_cleanup": 118610436096,
-    "external_storage_used": false
+    "external_storage_used": false,
+    "internal_free_measured_at_local": "2026-10-31T02:34:07+09:00"
   }
 }

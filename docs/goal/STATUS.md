@@ -1,4 +1,4 @@
-## Ledger snapshot — 2026-10-31T02:31:57+09:00
+## Ledger snapshot — 2026-10-31T02:34:07+09:00
 
 The independent strict review of PR #258 head `b5615d88bf4a7bc64f027cf29a937d896e25bbd2` scored 7/10 and found a P3: readback exceptions were reported as region-force failures. Product/test commit `d990e9fa113512fee7b4efddfc6cfb718de585b6` / tree `89f7509de8308231e98ff4ac926d86c941449151` classifies those stages separately, and the corrected exact-source headless Minecraft integration passed. It injected one readback failure at revision 241, emitted only `RS_FABRIC_M3_REGION_READBACK_FAILED`, emitted no force-failure marker or durable receipt at the failed revision, retained the pending intent, promoted revision 241 after restart, and reloaded the same world through revision 480. Full local gates passed: JUnit 439/439 across 58 XML reports, Python 401/401, and Rust default plus `jvm-callback` suites. Evidence and hashes are in [the review-fix verification entry](VERIFICATION.md#m3-pr258-region-readback-failure-recovery-2026-10-31).
 
