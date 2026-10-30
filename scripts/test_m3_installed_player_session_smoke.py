@@ -170,12 +170,12 @@ def durable_action_evidence():
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_future_completed=true "
             "participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
@@ -1217,12 +1217,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_future_completed=true "
             "participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "

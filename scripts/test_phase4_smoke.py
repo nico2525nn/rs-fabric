@@ -46,6 +46,8 @@ m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
 m3_deferred_save_probe_matches = smoke_module.m3_deferred_save_probe_matches
+m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
+m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -522,7 +524,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
             "after=minecraft:air after_state_id=0 global_flush="
         )
         suffix = (
-            " exact_chunk_worker_joined=true participant_readback=true participant_wal_cleared=true "
+            " exact_chunk_worker_future_completed=true participant_readback=true participant_wal_cleared=true "
             "participant_file_force=true participant_directory_force=true region_file_force=true "
             "region_directory_force=true receipt_participant_file_force=true "
             "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -546,7 +548,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} "
                 f"sequence={sequence} revision={revision} dimension=minecraft:overworld "
                 f"position={x},{y},{z} after={after} after_state_id={state_id} "
-                f"global_flush={global_flush} exact_chunk_worker_joined=true participant_readback=true "
+                f"global_flush={global_flush} exact_chunk_worker_future_completed=true participant_readback=true "
                 "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
                 "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
                 "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -3491,12 +3493,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=41 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
             "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
-            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_future_completed=true "
             "participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
@@ -5558,6 +5560,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertEqual(
             (
+                smoke_module.M3_WORLD_COMMIT_RESTART_SEED_MODE,
+                smoke_module.M3_WORLD_COMMIT_RESTART_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_region_worker_delay_restart=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            selected_smoke_modes(m3_region_worker_delay_restart=True, m3_world_commit_restart=True)
+        self.assertEqual(
+            (
                 smoke_module.M3_WORLD_COMMIT_READBACK_FAILURE_MODE,
                 smoke_module.M3_WORLD_COMMIT_READBACK_FAILURE_RELOAD_MODE,
             ),
@@ -5587,6 +5598,75 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
+
+    def test_m3_region_worker_delay_probe_requires_exact_target_and_completed_ordered_write(self):
+        region = "/fixture/world/region/r.-1.0.mca"
+        text = (
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=-13 chunk_z=24 region=" + region + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=-13 chunk_z=24 region="
+            + region
+            + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite "
+            "delay_ms=52000 target=" + region + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=-13 chunk_z=24 "
+            "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false\n"
+            '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
+            "delay_ms=52000 target=" + region + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=2 revision=1 durable=true\n"
+        )
+        self.assertTrue(m3_delay_server_thread_dump_captured(text))
+        self.assertTrue(m3_region_worker_delay_probe_matches(text, region, (-13, 24)))
+        self.assertFalse(m3_region_worker_delay_probe_matches(text, "/fixture/world/region/r.0.0.mca", (-13, 24)))
+        self.assertFalse(m3_region_worker_delay_probe_matches(text, region, (0, 0)))
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(text.replace("delay_ms=52000", "delay_ms=51999"), region, (-13, 24))
+        )
+        self.assertFalse(m3_region_worker_delay_probe_matches(text.replace("DELAY_COMPLETED", "DELAY_SKIPPED"), region, (-13, 24)))
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text + "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED\n", region, (-13, 24)
+            )
+        )
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(text + "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED\n", region, (-13, 24))
+        )
+        joined = text.replace(
+            '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable',
+            '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s waiting',
+        ).replace(
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)",
+            "   java.lang.Thread.State: WAITING (parking)\n"
+            "\tat java.util.concurrent.CompletableFuture.join(CompletableFuture.java:2117)\n"
+            "\tat net.minecraft.world.storage.VersionedChunkStorage.completeAll(VersionedChunkStorage.java:107)"
+            "\n\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:856)",
+        )
+        self.assertFalse(m3_region_worker_delay_probe_matches(joined, region, (-13, 24)))
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text.replace("RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED", "RS_FABRIC_M3_REGION_WRITE_QUEUE_MISSING"),
+                region,
+                (-13, 24),
+            )
+        )
+        self.assertFalse(m3_region_worker_delay_probe_matches(
+            text.replace(
+                '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable\n'
+                "   java.lang.Thread.State: RUNNABLE\n"
+                "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n",
+                "",
+            ),
+            region,
+            (-13, 24),
+        ))
 
     def test_m3_world_time_failure_reload_manifest_requires_exact_persisted_file_identity(self):
         valid = {
