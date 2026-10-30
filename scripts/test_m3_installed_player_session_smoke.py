@@ -855,6 +855,24 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_inventory_probe_id_validation_requires_complete_reload_marker(self):
+        marker = (
+            f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=true "
+            "callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            "domain=player_inventory slot=0 item_id=764 inventory_packet_id=18 "
+            "off_thread_fault=false"
+        )
+
+        self.assertEqual(
+            {"itemId": 764, "packetId": 18},
+            smoke.inventory_probe_ids(marker, expected_off_thread_fault=False),
+        )
+        with self.assertRaisesRegex(RuntimeError, "startup evidence is malformed"):
+            smoke.inventory_probe_ids(
+                marker.replace(" off_thread_fault=false", ""),
+                expected_off_thread_fault=False,
+            )
+
     def test_non_inventory_profile_allows_only_a_registered_but_disabled_inventory_probe(self):
         disabled = (
             f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=false "
