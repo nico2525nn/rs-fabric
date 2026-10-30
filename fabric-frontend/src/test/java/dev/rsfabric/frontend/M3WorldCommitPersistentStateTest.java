@@ -202,6 +202,8 @@ final class M3WorldCommitPersistentStateTest {
                 false, false, true));
         assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
                 true, false, false));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, false, true));
         assertFalse(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
                 true, true, false));
         assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(

@@ -315,7 +315,7 @@ public abstract class MinecraftServerTickGateMixin {
                 server.stop(false);
                 return;
             }
-            M3WorldCommitPersistentState.acknowledgeAfterSuccessfulExactSave(server);
+            M3WorldCommitPersistentState.acknowledgeAfterSuccessfulExactSave(server, flush);
         } catch (RuntimeException error) {
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=participant-rejected error=%s message=%s%n",

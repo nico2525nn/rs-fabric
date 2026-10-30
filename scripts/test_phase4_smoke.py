@@ -3377,7 +3377,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=41 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false exact_chunk_worker_joined=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "

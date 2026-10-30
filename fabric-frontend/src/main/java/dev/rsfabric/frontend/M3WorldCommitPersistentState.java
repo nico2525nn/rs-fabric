@@ -2144,7 +2144,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
      * path. This final exact-artifact force closes the receipt without waiting for every dimension's
      * unrelated storage workers.
      */
-    public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server) {
+    public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
         M3WorldCommitPersistentState participant = state(server);
         Snapshot expected = participant.committedSnapshot();
@@ -2236,14 +2236,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
                         + "flush_scope=exact_participants whole_world_flush_required=false "
-                        + "exact_chunk_worker_joined=true world_commit_participant_and_region_forced=true "
+                        + "global_flush=%s exact_chunk_worker_joined=true "
+                        + "world_commit_participant_and_region_forced=true "
                         + "playerdata_forced_if_transition=true persisted_state_readback=true%n",
                 expected.sequence(),
-                expected.revision());
+                expected.revision(),
+                globalFlush);
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
-                        + "global_flush=false exact_chunk_worker_joined=true participant_readback=true "
+                        + "global_flush=%s exact_chunk_worker_joined=true participant_readback=true "
                         + "participant_wal_cleared=true "
                         + "participant_file_force=true "
                         + "participant_directory_force=true region_file_force=true region_directory_force=true "
@@ -2259,6 +2261,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 expected.z(),
                 expected.afterBlockId(),
                 expected.afterBlockStateId(),
+                globalFlush,
                 expected.digest());
         M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, expected);
         if (expected.revision() == 2
