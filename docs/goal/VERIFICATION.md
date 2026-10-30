@@ -2,6 +2,32 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m1-prism-private-display-focus-pr259-2026-10-30"></a>
+## M1/M2 Prism focus and audio isolation — PR #259 — 2026-10-30
+
+### Source identity and root cause
+
+Private Draft PR #259 is based on `c231d648c922742c20bbaa4ed90a32aa11d6c856`, on dedicated branch `fix/m1-prism-private-display` and worktree `/home/nico/dev/rs-fabric-prism-private-display`. The initial product/test commit `794d79cf7a4b0e640c6f94e2564a6358a65a620d` has tree `5b3683bae237179b4ceda38c61d811c3690a04a6`; focus-isolation follow-up product/test commit `3c2da04d26e1a19354db7558e9ed4b197bd5f6df` has tree `77ab0c3274fe4721f1e8498c0ce58225ffb7b7a5`. Both commits change only local M1/M2 GUI test runners and Python tests. `PLAN.md` and world-authority design are unchanged.
+
+The user's focus report exposed a gap in the first implementation: M1/M2 explicitly passed Prism `--show-window` and left Flatpak's host session bus available. A private Xvfb alone does not prevent a single-instance activation from reaching an already-running desktop Prism through the session bus. The follow-up removes `--show-window`, denies Flatpak session and accessibility buses, and strips inherited D-Bus endpoints from the launcher environment. Prism receives only the dedicated X11 display; Wayland, PulseAudio, document portals, and host D-Bus are unavailable. The shared launcher helper makes M1/M2 use the same no-window CLI arguments. The marked Prism test instance selects the internal JDK 17 at `/home/nico/dev/rs-fabric-cache/toolchains/jdk-17/bin/java`.
+
+M1 detects a nonzero Flatpak exit immediately. A successful same-test Prism single-instance handoff may still open Minecraft on the private display; it cannot activate the host desktop through the disabled bus.
+
+### Exact local gates
+
+All commands ran locally on the harness source commit with TMPDIR, Python bytecode, logs, reports, and generated server fixture on internal `/home/nico/dev/rs-fabric-cache`; GitHub Actions were not used.
+
+| Gate | Command/result and retained evidence |
+|---|---|
+| M1/M2 isolation and regression tests | `TMPDIR=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-prism-private-display/pycache PYTHONPATH=scripts python3 -B -m unittest -v test_m1_official_client_smoke test_m2_real_client_smoke test_private_xvfb` — **36 passed**, zero failures. Log `/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/focused-xvfb-isolation-tests-no-focus.log`, SHA-256 `f6ecd8a450a73f8843613ff8261d13af38dc11565288563065ee5b5dea9303c1`. `py_compile`, `git diff --check`, and the Flatpak probe passed. |
+| Flatpak bus/display probe | A no-UI `sh` command ran under private Xvfb with `--no-session-bus --no-a11y-bus --socket=x11 --nosocket=wayland --nosocket=pulseaudio --no-documents-portal`; it exited zero and reported `DISPLAY=:2`, `DBUS_SESSION_BUS_ADDRESS=unset`, `DBUS_STARTER_ADDRESS=unset`. Log `/home/nico/dev/rs-fabric-cache/goal-prism-private-display/logs/flatpak-private-bus-xvfb-probe.log`, SHA-256 `37898443db5320221e4e468f6c03ebfcc04d1f4be6b69b40cfc80053e2a23cb2`. |
+| Real M1 Prism/Minecraft integration | The exact harness command is recorded in the structured evidence file. On source commit `3c2da04d`, **3/3 Minecraft 1.20.1 / Protocol 763 FULL_JAVA cycles passed**. Each cycle logged in, accepted chat input, changed/queried a block, saved, and restarted; cycles 2 and 3 observed the persisted block. All cycles recorded post-Mixin evidence, and `eula.txt` was byte-identical after shutdown. Report `/home/nico/dev/rs-fabric-cache/goal-prism-private-display/reports/m1-focus-isolation/gui-report-no-focus.json`, SHA-256 `9e517332516f9ad624d076efffd7602416b7ae6e0af6650455df603eeb85657a`. Server log SHA-256 values, cycles 1–3: `c7f152b054a8c716a0f7f871f607ebfd490a99e8212f780451fd1ad5fb143592`, `32ab64e6f378bbb5551ab1f17e385bd0c8d2a0f39b99852c864ea4e9ea00c9ca`, `6d444048c14e4813c8babe32c6a09e59693bd85ef74d2f2e8984a9d6d29b3c94`. The report records private display `:2`; no screenshot was captured. |
+| Artifact identity | M1 used runtime binary SHA-256 `4f74eb0d68df6e2bbc0913fa2eed62cd6a7365696bc7b3d514ac7f10ffa63f32`, built from M3 product/test tree `af05019823f2fc26a448c9dfd277a827558e282b`; frontend mod JAR SHA-256 `01b680fbd6758098073146d55ea41a54bc2e3a383fdec69a9df0283085791ff7`; frontend agent SHA-256 `49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda`; world-authority native agent SHA-256 `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. |
+
+During the live real-Minecraft run, `/proc` showed Prism's `prismrun` process on `DISPLAY=:2`, Qt `xcb`, with no session-bus, Wayland, PulseAudio, or PipeWire environment endpoint; its argv contained no `--show-window`. The test shell itself had no host `DISPLAY` or `WAYLAND_DISPLAY`. Flatpak's no-session-bus shell probe independently reported both D-Bus variables unset. Xvfb log SHA-256: `d2426f32500b8616f87c6787749b60504a86fa695b6d70ff2c311eab0d0ffa259`. After the run, no Prism, Minecraft, or Xvfb process remained. The 90,574,365-byte generated marked server fixture, which copied installation files only and no old worlds, was removed; reports and logs remain on the internal disk. This demonstrates the real client was confined to Xvfb and could not reach the host display through the configured Flatpak sockets or D-Bus activation. A direct read of the desktop's active-window property was unavailable because this shell has no host display endpoint. Structured evidence is in [the M1 focus-isolation record](evidence/m1-prism-private-display-focus-2026-10-30.json).
+
+This is a GUI test-runner isolation correction and one bounded M1 real-client run. It is not M3 Exit evidence and does not satisfy M4-M12 acceptance. The PR remains private, Draft, unmerged, and requires an independent exact-head review.
+
 <a id="m3-player-action-and-durable-world-receipt-deadline-pr-255-2026-10-29"></a>
 ## M3 player-action and durable world-receipt deadline — PR #255 — 2026-10-29
 
