@@ -35,7 +35,9 @@ from prism_test_isolation import (
     private_flatpak_launcher_environment,
     prism_shared_read_only_data_paths,
     prism_launch_command,
+    private_prism_runtime_path,
     remove_prism_ipc_isolated_data_root,
+    sigterm_as_keyboard_interrupt,
     start_private_x11_tcp_proxy,
     start_private_xvfb,
     stop_private_x11_tcp_proxy,
@@ -203,6 +205,8 @@ def close_minecraft_window(display, timeout=30, environment=None):
 
 def active_prism_minecraft_profile_identity(prism_root):
     accounts_path = prism_root / "accounts.json"
+    if accounts_path.is_symlink() or not accounts_path.is_file():
+        raise RuntimeError("cannot read Prism account profile metadata through a missing or symlinked file")
     try:
         accounts = json.loads(accounts_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
@@ -262,7 +266,7 @@ def stop_launcher_processes(processes):
         stop_launcher_process_group(process)
 
 
-def main():
+def _main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--server-directory", type=Path, required=True)
@@ -313,18 +317,25 @@ def main():
     report_directory = args.report.parent.resolve()
     if report_directory == Path("/tmp") or Path("/tmp") in report_directory.parents:
         raise RuntimeError("GUI reports and private Xvfb logs must stay on persistent storage, not /tmp")
+    run_id = uuid.uuid4().hex[:12]
+    isolated_prism_root = private_prism_runtime_path(f"rs-fabric-m1-prism-{run_id}")
     prism_root = args.prism_root.resolve(strict=True)
     prism_player_name, prism_profile_uuid = active_prism_minecraft_profile_identity(prism_root)
     if args.prism_player_name is not None and args.prism_player_name != prism_player_name:
         raise RuntimeError("requested Prism player name does not match the active licensed profile")
-    prism_instance = prism_root / "instances" / args.prism_instance
-    if not (prism_root / "accounts.json").is_file():
+    prism_instances = prism_root / "instances"
+    if prism_instances.is_symlink() or not prism_instances.is_dir():
+        raise RuntimeError("Prism instance root is missing or symlinked")
+    prism_instance = prism_instances / args.prism_instance
+    if prism_instance.is_symlink() or not prism_instance.is_dir():
+        raise RuntimeError(f"dedicated Prism instance is missing or symlinked: {prism_instance}")
+    if (prism_root / "accounts.json").is_symlink() or not (prism_root / "accounts.json").is_file():
         raise RuntimeError("Prism root has no configured account list")
     for required in ("instance.cfg", "mmc-pack.json"):
-        if not (prism_instance / required).is_file():
+        if (prism_instance / required).is_symlink() or not (prism_instance / required).is_file():
             raise RuntimeError(f"dedicated Prism instance is missing {required}: {prism_instance}")
     marker_path = prism_instance / PRISM_INSTANCE_MARKER
-    if not marker_path.is_file() or marker_path.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
+    if marker_path.is_symlink() or not marker_path.is_file() or marker_path.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to launch a Prism instance without the disposable-test marker: {prism_instance}")
     instance_settings = parse_instance_general_settings(
         (prism_instance / "instance.cfg").read_text(encoding="utf-8")
@@ -429,17 +440,15 @@ def main():
     xvfb_log_path = None
     launcher_environment = None
     flatpak_environment = None
-    isolated_prism_root = None
     try:
-        run_id = uuid.uuid4().hex[:12]
         xvfb_log_path = report_directory / f"m1-private-xvfb-{run_id}.log"
         xvfb, display = start_private_xvfb(
             xvfb_log_path
         )
         x11_proxy, x11_proxy_thread, flatpak_display = start_private_x11_tcp_proxy(display)
-        isolated_prism_root = prepare_prism_ipc_isolated_data_root(
+        prepare_prism_ipc_isolated_data_root(
             prism_root,
-            report_directory / f"prism-data-{run_id}",
+            isolated_prism_root,
             private_instances=(args.prism_instance,),
         )
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
@@ -666,11 +675,18 @@ def main():
                     stop_private_x11_tcp_proxy(x11_proxy, x11_proxy_thread)
             finally:
                 try:
-                    if isolated_prism_root is not None:
+                    if isolated_prism_root is not None and (
+                        isolated_prism_root.exists() or isolated_prism_root.is_symlink()
+                    ):
                         remove_prism_ipc_isolated_data_root(isolated_prism_root)
                 finally:
                     if xvfb is not None:
                         stop_private_xvfb(xvfb)
+
+
+def main():
+    with sigterm_as_keyboard_interrupt():
+        return _main()
 
 
 if __name__ == "__main__":

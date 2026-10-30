@@ -23,6 +23,7 @@ from prism_test_isolation import (  # noqa: E402
     private_display_flatpak_arguments,
     private_dbus_session_command,
     private_flatpak_launcher_environment,
+    private_prism_runtime_path,
     prepare_prism_ipc_isolated_data_root,
     prism_shared_read_only_data_paths,
     process_group_members,
@@ -32,6 +33,7 @@ from prism_test_isolation import (  # noqa: E402
     stop_launcher_process_group,
     stop_private_x11_tcp_proxy,
     stop_private_xvfb,
+    sigterm_as_keyboard_interrupt,
 )
 
 
@@ -138,7 +140,7 @@ def persistent_path(value):
     return path
 
 
-def main(argv=None):
+def _main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prism-root", type=Path, default=DEFAULT_PRISM_ROOT)
     parser.add_argument("--prism-instance", default="rs-fabric-m1-client")
@@ -157,14 +159,27 @@ def main(argv=None):
             raise RuntimeError(f"required executable is missing: {name}")
 
     root = args.prism_root.resolve(strict=True)
-    instance = root / "instances" / args.prism_instance
+    instance_root = root / "instances"
+    if instance_root.is_symlink() or not instance_root.is_dir():
+        raise RuntimeError("the Prism instance root is missing or symlinked")
+    instance = instance_root / args.prism_instance
     m1 = m1_helpers()
     marker = instance / m1.PRISM_INSTANCE_MARKER
-    if not (root / "accounts.json").is_file() or not marker.is_file():
+    instance_settings_path = instance / "instance.cfg"
+    if (
+        (root / "accounts.json").is_symlink()
+        or not (root / "accounts.json").is_file()
+        or instance.is_symlink()
+        or not instance.is_dir()
+        or not marker.is_file()
+        or marker.is_symlink()
+        or instance_settings_path.is_symlink()
+        or not instance_settings_path.is_file()
+    ):
         raise RuntimeError("the Prism root or marked test instance is missing")
     if marker.read_text(encoding="utf-8") != m1.PRISM_INSTANCE_MARKER_CONTENT:
         raise RuntimeError("refusing to use an unmarked Prism test instance")
-    settings = m1.parse_instance_general_settings((instance / "instance.cfg").read_text())
+    settings = m1.parse_instance_general_settings(instance_settings_path.read_text())
     java = Path(settings.get("JavaPath", "")).resolve(strict=True)
     if java.name != "java" or java.parent.name != "bin":
         raise RuntimeError("the marked Prism instance does not pin Java")
@@ -173,9 +188,10 @@ def main(argv=None):
     out = persistent_path(args.output_directory)
     tmpdir.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    run = out / f"prism-focus-{uuid.uuid4().hex[:12]}"
+    run_id = uuid.uuid4().hex[:12]
+    data_root = private_prism_runtime_path(f"rs-fabric-focus-prism-{run_id}")
+    run = out / f"prism-focus-{run_id}"
     run.mkdir()
-    data_root = run / "prism-data"
     log = run / "prism-launcher.log"
     host_bus = gnome_session_bus()
     host_display_before, host_window_before = host_xwayland_focus()
@@ -188,7 +204,7 @@ def main(argv=None):
     try:
         xvfb, private_display = start_private_xvfb(run / "xvfb.log")
         proxy, thread, flatpak_display = start_private_x11_tcp_proxy(private_display)
-        data_root = prepare_prism_ipc_isolated_data_root(root, data_root)
+        prepare_prism_ipc_isolated_data_root(root, data_root)
         command = launcher_command(
             args.flatpak, PRISM_APP_ID,
             (java.parent.parent, *prism_shared_read_only_data_paths(root)),
@@ -230,12 +246,12 @@ def main(argv=None):
                 stop_private_xvfb(xvfb)
             except Exception as error:
                 cleanup_errors.append(f"xvfb:{type(error).__name__}:{error}")
-        if data_root.exists() and safe_remove:
+        if (data_root.exists() or data_root.is_symlink()) and safe_remove:
             try:
                 remove_prism_ipc_isolated_data_root(data_root)
             except Exception as error:
                 cleanup_errors.append(f"data-root:{type(error).__name__}:{error}")
-        elif data_root.exists():
+        elif data_root.exists() or data_root.is_symlink():
             cleanup_errors.append("data-root retained while launcher process group remains active")
 
     remaining = process_group_members(launcher.pid) if launcher is not None else []
@@ -276,6 +292,11 @@ def main(argv=None):
     print(f"HOST_XWAYLAND_WINDOW_UNCHANGED={report['hostXwayland']['unchanged']}")
     print(f"CLEANUP_ERRORS={len(cleanup_errors)} REMAINING_GROUP={remaining}")
     return 0 if report["prismWindowFound"] and report["privateBusDistinct"] and report["hostXwayland"]["unchanged"] and not cleanup_errors and not remaining else 1
+
+
+def main(argv=None):
+    with sigterm_as_keyboard_interrupt():
+        return _main(argv)
 
 
 if __name__ == "__main__":

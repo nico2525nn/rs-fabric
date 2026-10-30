@@ -3,11 +3,13 @@
 
 import importlib.util
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -259,6 +261,7 @@ class RealClientIsolationTest(unittest.TestCase):
 
             self.assertTrue((isolated / "accounts.json").is_file())
             self.assertFalse((isolated / "accounts.json").is_symlink())
+            self.assertEqual(0o700, isolated.stat().st_mode & 0o777)
             self.assertEqual(accounts.read_bytes(), (isolated / "accounts.json").read_bytes())
             (isolated / "accounts.json").write_text("changed", encoding="utf-8")
             self.assertIn(b"private", accounts.read_bytes())
@@ -294,6 +297,117 @@ class RealClientIsolationTest(unittest.TestCase):
             self.assertFalse((isolated / "prismlauncher.cfg").is_symlink())
             with self.assertRaisesRegex(FileExistsError, "refusing to reuse"):
                 client.prepare_prism_ipc_isolated_data_root(source, isolated)
+
+    def test_prism_data_root_rejects_symlinked_credentials_settings_and_instance_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside-accounts.json"
+            outside.write_text('{"access_token":"private"}\n', encoding="utf-8")
+            source = root / "user-prism"
+            source.mkdir()
+            (source / "accounts.json").symlink_to(outside)
+            (source / "instances").mkdir()
+            with self.assertRaisesRegex(RuntimeError, "requires accounts.json"):
+                client.prepare_prism_ipc_isolated_data_root(source, root / "private-accounts")
+            self.assertFalse((root / "private-accounts").exists())
+
+            (source / "accounts.json").unlink()
+            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            (source / "prismlauncher.cfg").symlink_to(outside)
+            with self.assertRaisesRegex(RuntimeError, "settings through a symlink"):
+                client.prepare_prism_ipc_isolated_data_root(source, root / "private-settings")
+            self.assertFalse((root / "private-settings").exists())
+
+            (source / "prismlauncher.cfg").unlink()
+            instance = source / "instances" / "marked-instance"
+            instance.mkdir()
+            (instance / "instance.cfg").symlink_to(outside)
+            with self.assertRaisesRegex(RuntimeError, "containing a symlink"):
+                client.prepare_prism_ipc_isolated_data_root(
+                    source,
+                    root / "private-instance",
+                    private_instances=("marked-instance",),
+                )
+            self.assertFalse((root / "private-instance").exists())
+
+    def test_shared_prism_data_rejects_external_root_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "user-prism"
+            source.mkdir()
+            outside = root / "outside-assets"
+            outside.mkdir()
+            (source / "assets").symlink_to(outside, target_is_directory=True)
+
+            with self.assertRaisesRegex(RuntimeError, "share Prism data through a symlink"):
+                client.prism_shared_read_only_data_paths(source)
+
+    def test_prism_data_root_rejects_a_symlinked_instance_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "user-prism"
+            source.mkdir()
+            (source / "accounts.json").write_text("{}\n", encoding="utf-8")
+            outside_instances = root / "outside-instances"
+            outside_instances.mkdir()
+            (source / "instances").symlink_to(outside_instances, target_is_directory=True)
+
+            with self.assertRaisesRegex(RuntimeError, "accounts.json and instances"):
+                client.prepare_prism_ipc_isolated_data_root(source, root / "private")
+            self.assertFalse((root / "private").exists())
+
+    def test_private_prism_runtime_path_requires_owned_mode_0700_tmpfs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory)
+            runtime.chmod(0o700)
+            mountinfo = f"42 1 0:1 / {runtime} rw - tmpfs tmpfs rw\n"
+
+            isolated = client.private_prism_runtime_path(
+                "rs-fabric-test-prism",
+                runtime_directory=runtime,
+                mountinfo=mountinfo,
+            )
+
+            self.assertEqual(runtime / "rs-fabric-test-prism", isolated)
+            with self.assertRaisesRegex(RuntimeError, "volatile tmpfs"):
+                client.private_prism_runtime_path(
+                    "rs-fabric-test-prism",
+                    runtime_directory=runtime,
+                    mountinfo=f"42 1 0:1 / {runtime} rw - ext4 /dev/test rw\n",
+                )
+
+    def test_sigterm_unwinds_python_finally_blocks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "cleaned"
+            ready = Path(directory) / "ready"
+            helper_path = Path(__file__).with_name("prism_test_isolation.py").parent
+            code = (
+                "import pathlib,sys,time;"
+                f"sys.path.insert(0, {str(helper_path)!r});"
+                "from prism_test_isolation import sigterm_as_keyboard_interrupt\n"
+                "try:\n"
+                "  with sigterm_as_keyboard_interrupt():\n"
+                "    try:\n"
+                f"      pathlib.Path({str(ready)!r}).write_text('ready')\n"
+                "      time.sleep(30)\n"
+                "    finally:\n"
+                f"      pathlib.Path({str(marker)!r}).write_text('cleaned')\n"
+                "except KeyboardInterrupt:\n"
+                "  pass\n"
+            )
+            process = subprocess.Popen([sys.executable, "-c", code])
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(ready.is_file(), "SIGTERM test child did not enter its handler scope")
+                process.send_signal(signal.SIGTERM)
+                self.assertEqual(0, process.wait(timeout=5))
+                self.assertEqual("cleaned", marker.read_text(encoding="utf-8"))
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
 
     def test_prism_data_root_cleanup_requires_its_generated_marker(self):
         with tempfile.TemporaryDirectory() as directory:

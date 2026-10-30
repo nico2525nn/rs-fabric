@@ -30,7 +30,9 @@ from prism_test_isolation import (
     private_display_flatpak_arguments,
     prism_shared_read_only_data_paths,
     prism_launch_command,
+    private_prism_runtime_path,
     remove_prism_ipc_isolated_data_root,
+    sigterm_as_keyboard_interrupt,
     start_private_x11_tcp_proxy,
     start_private_xvfb,
     stop_private_x11_tcp_proxy,
@@ -196,7 +198,7 @@ def break_target_block_with_minecraft_window(display, window, hold_seconds):
     }
 
 
-def main(runtime_process=None):
+def _main(runtime_process=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
@@ -292,14 +294,19 @@ def main(runtime_process=None):
             raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
 
     prism_root = args.prism_root.resolve(strict=True)
-    prism_instance = prism_root / "instances" / args.prism_instance
-    if not (prism_root / "accounts.json").is_file():
+    prism_instances = prism_root / "instances"
+    if prism_instances.is_symlink() or not prism_instances.is_dir():
+        raise RuntimeError("Prism instance root is missing or symlinked")
+    prism_instance = prism_instances / args.prism_instance
+    if prism_instance.is_symlink() or not prism_instance.is_dir():
+        raise RuntimeError(f"Prism instance is missing or symlinked: {prism_instance}")
+    if (prism_root / "accounts.json").is_symlink() or not (prism_root / "accounts.json").is_file():
         raise RuntimeError("Prism root has no configured account list")
     marker = prism_instance / PRISM_INSTANCE_MARKER
-    if not marker.is_file() or marker.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
+    if marker.is_symlink() or not marker.is_file() or marker.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to use an unmarked Prism instance: {prism_instance}")
     for required in ("instance.cfg", "mmc-pack.json"):
-        if not (prism_instance / required).is_file():
+        if (prism_instance / required).is_symlink() or not (prism_instance / required).is_file():
             raise RuntimeError(f"Prism instance is missing {required}: {prism_instance}")
 
     client_helpers = load_client_helpers()
@@ -339,11 +346,7 @@ def main(runtime_process=None):
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
     launcher_log_path = report_path.parent / f"m2-real-client-flatpak-{run_id}.log"
-    launcher_data_root = prepare_prism_ipc_isolated_data_root(
-        prism_root,
-        report_path.parent / f"prism-data-{run_id}",
-        private_instances=(args.prism_instance,),
-    )
+    launcher_data_root = private_prism_runtime_path(f"rs-fabric-m2-prism-{run_id}")
     isolated_instance = launcher_data_root / "instances" / args.prism_instance
     log_path = isolated_instance / "minecraft" / "logs" / "latest.log"
     log_path.unlink(missing_ok=True)
@@ -362,6 +365,11 @@ def main(runtime_process=None):
     connection_marker = None
     failure = None
     try:
+        prepare_prism_ipc_isolated_data_root(
+            prism_root,
+            launcher_data_root,
+            private_instances=(args.prism_instance,),
+        )
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
@@ -478,13 +486,12 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
-        try:
-            shutil.rmtree(launcher_data_root)
-        except FileNotFoundError:
-            pass
-        except Exception as error:
-            if failure is None:
-                failure = f"isolated Prism data cleanup failed: {type(error).__name__}: {error}"
+        if launcher_data_root.exists() or launcher_data_root.is_symlink():
+            try:
+                remove_prism_ipc_isolated_data_root(launcher_data_root)
+            except Exception as error:
+                if failure is None:
+                    failure = f"isolated Prism data cleanup failed: {type(error).__name__}: {error}"
 
     report = {
         "schemaVersion": 1,
@@ -520,6 +527,11 @@ def main(runtime_process=None):
     if failure is not None or not report["clientConnectionObserved"] or not report["screenshot"]:
         raise RuntimeError(f"real Minecraft client probe failed; report={report_path}; {failure}")
     print(f"M2_REAL_MINECRAFT_CLIENT_SCREENSHOT_CAPTURED report={report_path}")
+
+
+def main(runtime_process=None):
+    with sigterm_as_keyboard_interrupt():
+        return _main(runtime_process)
 
 
 if __name__ == "__main__":

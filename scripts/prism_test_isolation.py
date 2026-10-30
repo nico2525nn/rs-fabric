@@ -1,5 +1,6 @@
 """Keep licensed Prism smoke clients outside the user's desktop session."""
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import select
@@ -7,6 +8,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import threading
 import time
@@ -346,6 +348,80 @@ def _copy_private_prism_path(source, destination, *, ignore=None):
         shutil.copy2(source, destination)
 
 
+def _tmpfs_mount_for_path(path, mountinfo):
+    path = Path(path).resolve(strict=True)
+    matching_mounts = []
+    for line in mountinfo.splitlines():
+        before, separator, after = line.partition(" - ")
+        if not separator:
+            continue
+        fields = before.split()
+        filesystem_fields = after.split()
+        if len(fields) < 5 or not filesystem_fields:
+            continue
+        mountpoint = Path(fields[4])
+        for escaped, character in (("\\040", " "), ("\\011", "\t"), ("\\134", "\\")):
+            mountpoint = Path(str(mountpoint).replace(escaped, character))
+        if path == mountpoint or mountpoint in path.parents:
+            matching_mounts.append((len(mountpoint.parts), filesystem_fields[0]))
+    return max(matching_mounts, default=(0, None))[1]
+
+
+def private_prism_runtime_path(name, *, runtime_directory=None, mountinfo=None):
+    """Return a unique child path on the current user's private volatile runtime fs."""
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or Path(name).name != name
+        or "/" in name
+        or "\\" in name
+    ):
+        raise ValueError(f"invalid private Prism runtime path name: {name!r}")
+    raw_runtime_directory = runtime_directory or os.environ.get("XDG_RUNTIME_DIR")
+    if not raw_runtime_directory:
+        raise RuntimeError("XDG_RUNTIME_DIR is required for private Prism account data")
+    runtime = Path(raw_runtime_directory)
+    if not runtime.is_absolute() or runtime.is_symlink():
+        raise RuntimeError("XDG_RUNTIME_DIR must be an absolute, non-symlink directory")
+    try:
+        runtime_stat = runtime.stat()
+        resolved_runtime = runtime.resolve(strict=True)
+    except OSError as error:
+        raise RuntimeError("XDG_RUNTIME_DIR is unavailable") from error
+    if resolved_runtime != runtime.absolute() or not stat.S_ISDIR(runtime_stat.st_mode):
+        raise RuntimeError("XDG_RUNTIME_DIR must resolve directly to a directory")
+    if runtime_stat.st_uid != os.geteuid() or stat.S_IMODE(runtime_stat.st_mode) & 0o077:
+        raise RuntimeError("XDG_RUNTIME_DIR must be owned by the current user with mode 0700")
+    if mountinfo is None:
+        try:
+            mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+        except OSError as error:
+            raise RuntimeError("cannot verify the volatile XDG_RUNTIME_DIR filesystem") from error
+    if _tmpfs_mount_for_path(runtime, mountinfo) != "tmpfs":
+        raise RuntimeError("private Prism account data must stay on the volatile tmpfs runtime filesystem")
+    candidate = runtime / name
+    if candidate.exists() or candidate.is_symlink():
+        raise FileExistsError(f"refusing to reuse private Prism runtime path: {candidate}")
+    return candidate
+
+
+@contextmanager
+def sigterm_as_keyboard_interrupt():
+    """Turn SIGTERM into normal Python unwinding so caller finally blocks can clean up."""
+    previous_handler = signal.getsignal(signal.SIGTERM)
+
+    def raise_keyboard_interrupt(signum, _frame):
+        signal.signal(signum, signal.SIG_IGN)
+        raise KeyboardInterrupt(f"received {signal.Signals(signum).name}")
+
+    signal.signal(signal.SIGTERM, raise_keyboard_interrupt)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+
+
 def prism_shared_read_only_data_paths(source_root):
     """Return canonical asset/library roots that a smoke client may read but never mutate."""
     source_root = Path(source_root).resolve(strict=True)
@@ -353,6 +429,8 @@ def prism_shared_read_only_data_paths(source_root):
     for name in PRISM_SHARED_READ_ONLY_DATA:
         source = source_root / name
         if source.exists() or source.is_symlink():
+            if source.is_symlink():
+                raise RuntimeError(f"refusing to share Prism data through a symlink: {source}")
             resolved = source.resolve(strict=True)
             if not resolved.is_dir():
                 raise RuntimeError(f"shared Prism data path is not a directory: {resolved}")
@@ -364,9 +442,19 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_
     """Create a private launcher/profile tree and share only immutable game data."""
     source_root = Path(source_root).resolve(strict=True)
     isolated_root = Path(isolated_root).absolute()
+    parent = isolated_root.parent.resolve(strict=True)
+    if isolated_root.parent != parent:
+        isolated_root = parent / isolated_root.name
     if isolated_root.exists() or isolated_root.is_symlink():
         raise FileExistsError(f"refusing to reuse Prism IPC isolation root: {isolated_root}")
-    if not (source_root / "accounts.json").is_file() or not (source_root / "instances").is_dir():
+    accounts_path = source_root / "accounts.json"
+    instances_path = source_root / "instances"
+    if (
+        accounts_path.is_symlink()
+        or not accounts_path.is_file()
+        or instances_path.is_symlink()
+        or not instances_path.is_dir()
+    ):
         raise RuntimeError("Prism IPC isolation requires accounts.json and instances")
 
     if isinstance(private_instances, (str, bytes)):
@@ -385,9 +473,12 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_
     if len(set(instance_ids)) != len(instance_ids):
         raise ValueError("private Prism instance IDs must be unique")
 
-    isolated_root.mkdir(parents=True)
+    created_root = False
     try:
-        shutil.copy2(source_root / "accounts.json", isolated_root / "accounts.json")
+        isolated_root.mkdir(mode=0o700)
+        created_root = True
+        isolated_root.chmod(0o700)
+        _copy_private_prism_path(accounts_path, isolated_root / "accounts.json")
         isolated_instances = isolated_root / "instances"
         isolated_instances.mkdir()
         for instance_id in instance_ids:
@@ -403,7 +494,7 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_
 
         for name in PRISM_PRIVATE_DATA_COPIES:
             source = source_root / name
-            if source.exists():
+            if source.exists() or source.is_symlink():
                 _copy_private_prism_path(source, isolated_root / name)
 
         for name in PRISM_SHARED_READ_ONLY_DATA:
@@ -415,17 +506,22 @@ def prepare_prism_ipc_isolated_data_root(source_root, isolated_root, *, private_
                 (isolated_root / name).symlink_to(resolved, target_is_directory=True)
 
         settings = source_root / "prismlauncher.cfg"
+        if settings.is_symlink():
+            raise RuntimeError(f"refusing to copy Prism settings through a symlink: {settings}")
         if settings.is_file():
-            shutil.copy2(settings, isolated_root / settings.name)
+            _copy_private_prism_path(settings, isolated_root / settings.name)
         (isolated_root / ISOLATION_MARKER).write_text(ISOLATION_MARKER_CONTENT, encoding="utf-8")
     except BaseException:
-        shutil.rmtree(isolated_root)
+        if created_root:
+            shutil.rmtree(isolated_root)
         raise
     return isolated_root
 
 
 def remove_prism_ipc_isolated_data_root(isolated_root):
     isolated_root = Path(isolated_root).absolute()
+    if isolated_root.parent.resolve(strict=True) != isolated_root.parent:
+        raise RuntimeError(f"refusing to remove Prism data through a symlinked parent: {isolated_root}")
     marker = isolated_root / ISOLATION_MARKER
     if isolated_root.is_symlink() or not isolated_root.is_dir() or marker.is_symlink() or not marker.is_file():
         raise RuntimeError(f"refusing to remove an unmarked Prism IPC isolation root: {isolated_root}")

@@ -120,6 +120,17 @@ class ActivePrismProfileTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "invalid player name"):
             script_module.active_prism_minecraft_profile(self.root)
 
+    def test_rejects_symlinked_account_metadata_before_reading_it(self):
+        external = self.root / "external-accounts.json"
+        external.write_text(
+            json.dumps({"accounts": [{"active": True, "type": "MSA"}]}),
+            encoding="utf-8",
+        )
+        (self.root / "accounts.json").symlink_to(external)
+
+        with self.assertRaisesRegex(RuntimeError, "missing or symlinked"):
+            script_module.active_prism_minecraft_profile(self.root)
+
 
 class SharedProbePositionTest(unittest.TestCase):
     def test_server_block_acknowledgement_uses_the_shared_probe_position(self):
