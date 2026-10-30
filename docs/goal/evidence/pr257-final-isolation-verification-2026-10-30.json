@@ -244,7 +244,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. The reviewed c48 head scored 3/10 and identified SIGTERM interrupting sequential cleanup; implementation commit 2af220a fixes this and adds a regression. The 49 focused and 399 full Python tests pass. A fresh exact-head review of the evidence-inclusive update is pending. Host focus theft, c946 root cause, M3 integration/failure/exit gates, and M4-M12 acceptance remain open.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of b1eac886 scored 3/10 and found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. The 32 focused and 400 full Python tests pass. Fresh exact-head review of the evidence-inclusive update is pending. Host focus theft, c946 root cause, M3 integration/failure/exit gates, and M4-M12 acceptance remain open.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -669,12 +669,38 @@
         }
       ],
       "action": "The five findings from bccd4779 are corrected and the retained 47/397 logs match. This head scored 3/10 and identified the SIGTERM-during-cleanup P3, fixed in pushed commit 2af220a with a new regression. Re-review the final pushed evidence head. Keep the two P1 blockers open and PR #257 Draft."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "b1eac8861c8e85e2a3f543c78414f299bed6b12e",
+      "reviewedTree": "223660eca3274ea31a10eab16ec01e75d466158f",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The user-confirmed host-focus theft remains unresolved; private-Xvfb does not establish host focus safety."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_7fecb8b6_pending_exact_head_review",
+          "summary": "SIGINT during sequential cleanup could interrupt later process reaping and private-root removal; SIGINT and SIGTERM are now ignored during cleanup, with subprocess regressions for both."
+        }
+      ],
+      "action": "The reviewer confirmed the earlier five findings and the SIGTERM cleanup fix, then found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. Review the exact pushed evidence head next; keep PR #257 Draft and unmerged while the two P1 blockers and M3/M4-M12 acceptance remain open."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "c48f822959204878055cca88d18977ee2acd9298",
-    "reviewedTree": "cb07ab882d0017f6f8e1657f2f599fb7e8684659",
+    "reviewedHead": "b1eac8861c8e85e2a3f543c78414f299bed6b12e",
+    "reviewedTree": "223660eca3274ea31a10eab16ec01e75d466158f",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
@@ -691,50 +717,50 @@
       },
       {
         "severity": "P3",
-        "status": "fixed_in_2af220a_pending_exact_head_review",
-        "summary": "A SIGTERM delivered during sequential cleanup could interrupt later process-reaping and private-root-removal steps; cleanup now ignores SIGTERM and a subprocess regression sends SIGTERM during a blocked cleanup step."
+        "status": "fixed_in_7fecb8b6_pending_exact_head_review",
+        "summary": "SIGINT during sequential cleanup could interrupt later process reaping and private-root removal; SIGINT and SIGTERM are now ignored during cleanup, with subprocess regressions for both."
       }
     ],
-    "action": "The five findings from bccd4779 are corrected and the retained 47/397 logs match. This head scored 3/10 and identified the SIGTERM-during-cleanup P3, fixed in pushed commit 2af220a with a new regression. Re-review the final pushed evidence head. Keep the two P1 blockers open and PR #257 Draft."
+    "action": "The reviewer confirmed the earlier five findings and the SIGTERM cleanup fix, then found SIGINT could interrupt sequential cleanup. Commit 7fecb8b6 fixes this for both SIGINT and SIGTERM and adds subprocess regressions. Review the exact pushed evidence head next; keep PR #257 Draft and unmerged while the two P1 blockers and M3/M4-M12 acceptance remain open."
   },
   "prismIsolationHardening": {
-    "sourceCommit": "2af220aab72608500c387522cb1ec887e6815042",
-    "sourceTree": "d2287dd2efd8e85992dad092342807fe2bfc9ab1",
+    "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
+    "sourceTree": "32bbeb61b1fd6f0a2455e42c505881cd02c06670",
     "changes": [
       "Reject symlinked accounts.json, prismlauncher.cfg, the instances root, the selected instance, and symlinks within copied selected-instance data before reading or copying them.",
       "Reject assets/libraries root symlinks before granting Flatpak read-only access to their canonical paths.",
       "Create credential-bearing private Prism IPC roots only under the current user-owned mode-0700 XDG_RUNTIME_DIR after verifying that it is on tmpfs; set the root mode to 0700.",
-      "Convert SIGTERM to Python unwinding so M1, M2, and the focus harness run their existing process and private-root cleanup paths. SIGKILL can only leave data in the volatile runtime filesystem, not a persistent report directory.",
-      "Reject shared assets/libraries symlinks in both path resolution and private-root creation. Ignore SIGTERM from the first cleanup instruction through process reaping and private-root removal.",
+      "Convert SIGINT and SIGTERM to Python unwinding so M1, M2, and the focus harness run their existing process and private-root cleanup paths. Ignore both signals during sequential cleanup, then restore the previous handlers after the guarded run.",
+      "Reject shared assets/libraries symlinks in both path resolution and private-root creation.",
       "Remove generated private roots only after validating the isolation marker and non-symlinked parent path."
     ],
     "focusedPython": {
-      "passed": 49,
+      "passed": 32,
       "failed": 0,
       "log": {
-        "bytes": 9161,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-focused-python-2026-10-30.log",
-        "sha256": "9aca37949f420bd92cb850016c19fd1a53ced4099d6963cc967be0f582ff29ff"
+        "bytes": 5969,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-terminal-signal-focused-python-2026-10-30.log",
+        "sha256": "61bf263702af43f8f8f3d76db9bd8b0add128c54e476dcbc8ef4702a727bad8b"
       }
     },
     "fullPython": {
-      "passed": 399,
+      "passed": 400,
       "failed": 0,
-      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v",
+      "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/tmp python3 -B -m unittest discover -s scripts -p 'test_*.py' -v",
       "log": {
-        "bytes": 79765,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-final-full-python-2026-10-30.log",
-        "sha256": "5afd49c18b1648cbbdb51164513ab4554488fc4592367c935bebf60a2c273d75"
+        "bytes": 79946,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-terminal-signal-full-python-2026-10-30.log",
+        "sha256": "7e6de4e0d94c51832a37bdae734417403d47776ab33e8c691ac8c7a347ee6d06"
       }
     },
     "staticChecks": {
-      "pythonCompile": "passed for all six changed Python implementation/test files",
+      "pythonCompile": "passed for all five changed Python implementation/test files",
       "gitDiffCheck": "passed"
     },
     "productBuilds": "Rust and Java product sources are unchanged by this Python-only hardening; previous exact-product-source Cargo and Gradle build results remain the relevant build evidence.",
     "realClientIntegration": {
       "status": "NOT RUN",
-      "reason": "The user confirmed that host Prism steals focus, and no focus-safe GUI route is established. No Prism GUI was launched during this follow-up."
+      "reason": "The user confirmed that host Prism steals focus, and no host-display launch method is established safe. No Prism GUI was launched during this follow-up."
     },
     "hostFocus": {
       "status": "USER CONFIRMED FOCUS THEFT; unresolved",
@@ -757,7 +783,7 @@
       "largeArtifactsOrCachesPlacedInTmp": false,
       "externalStorageUsed": false
     },
-    "pullRequestState": "private OPEN Draft; implementation commit 2af220a and this evidence update are pushed; final exact-head review pending",
-    "recordedAtUtc": "2026-10-30T02:38:37Z"
+    "pullRequestState": "private OPEN Draft; implementation commit 7fecb8b and the evidence update are pushed; fresh exact-head review pending",
+    "recordedAtUtc": "2026-10-30T02:45:40Z"
   }
 }

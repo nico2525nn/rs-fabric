@@ -1,3 +1,11 @@
+## Ledger snapshot — 2026-10-30T02:45:40Z
+
+The M0–M12 Goal remains active and M3 Exit remains open. I did not launch Prism or Minecraft in response to the user's focus report; the prior host-Wayland launch did steal focus, and private Xvfb does not establish that host launch is safe.
+
+Independent exact-head review of PR #257 at `b1eac8861c8e85e2a3f543c78414f299bed6b12e` / tree `223660eca3274ea31a10eab16ec01e75d466158f` scored **3/10** and found SIGINT during sequential cleanup could interrupt later cleanup steps. Commit `7fecb8b6cc17fdbf5b466b767b01a425e18d3339` / tree `32bbeb61b1fd6f0a2455e42c505881cd02c06670` now ignores SIGINT and SIGTERM during cleanup, and the outer signal guard restores prior handlers afterward. Subprocess regressions send each signal during a blocked cleanup step and require the later cleanup marker.
+
+Focused M1/M2/isolation verification passes **32 tests**; full Python discovery passes **400 tests**. All five changed Python files compile, `git diff --check` passes, and test output is retained under `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs`. No Rust/Java product source changed, so no Cargo/Gradle rebuild was needed. No Prism/Minecraft GUI integration ran. PR #257 remains private OPEN/Draft and unmerged; its latest pushed evidence update needs fresh exact-head review. Host focus theft, the c946 delay root cause, M3 integration/failure/exit, and M4–M12 acceptance remain open.
+
 ## Ledger snapshot — 2026-10-30T02:38:37Z
 
 The M0–M12 Goal remains active and M3 Exit remains open. The user again reports that Prism strongly steals focus. No Prism/Minecraft GUI was launched during this follow-up, and the host focus issue remains unresolved. `flatpak ps`, matching process checks, and the private runtime-root scan are empty; the original account file remains 11,347 bytes with its recorded modification time unchanged.
