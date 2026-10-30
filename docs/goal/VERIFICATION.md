@@ -84,6 +84,12 @@ The reviewer also noted that the X11 active-window observer samples periodically
 
 The M1 attempt remains incomplete for the recorded reason: the isolated Prism launch passed Xbox and launcher login but timed out during entitlement verification before the Minecraft JVM started; zero cycles passed and no report was produced. The previous exact-head verification remains valid only for the focused tests/builds and the isolated process environment described above. The PR remains private, OPEN / Draft / unmerged. This review did not run tests, launch GUI/Prism, or modify files. After correcting the PR body, obtain a fresh strict review of the new exact pushed head.
 
+### Follow-up review of the body-synchronized head — 2026-10-30T23:54:31Z
+
+Independent review of PR #259 head `58ee77bb581f791a41e798eacdbb1a79675a48a6` / tree `bbff70fe8033ccead41c0ee58816b7a64f3f87d2`, base `c231d648c922742c20bbaa4ed90a32aa11d6c856`, scored **5/10**. The PR body correction from the preceding snapshot is verified: it names this exact head/tree and includes the isolated-run and incomplete M1 result. The reviewer found one **P2** in repository status: its section labeled “Current snapshot” still named parent `a2667dad` and said body synchronization was pending, although the live body had already been synchronized to `58ee77bb`. This follow-up changes that label to an explicitly historical parent-head snapshot, records the review, and requires the live body to be resynchronized after the status-only commit advances the PR head. The reviewer also repeated the P3 observation-method limit: periodic X11 polling can miss a transient focus change. The PR body and evidence correctly treat this only as a limitation; no normal-desktop focus pass is claimed.
+
+The user reports Prism still steals focus heavily. The headless private-Xvfb observation remains insufficient to evaluate the desktop compositor. The entitlement request timed out before the Minecraft JVM started; the runner log does not preserve the raw Prism response, so the exact service failure is not independently inspectable. This review ran no tests, GUI, Prism, Actions, edits, or merge. Keep the PR private, Draft, and unmerged while focus behavior and M1 real-client acceptance remain open. After the status-only correction is pushed and the PR body is resynchronized to the resulting exact head, request another strict review.
+
 <a id="m3-player-action-and-durable-world-receipt-deadline-pr-255-2026-10-29"></a>
 ## M3 player-action and durable world-receipt deadline — PR #255 — 2026-10-29
 

@@ -560,5 +560,31 @@
       "guiOrPrismLaunched": false,
       "filesModified": false
     }
+  },
+  "strictReview58ee": {
+    "capturedAtUtc": "2026-10-30T23:54:31Z",
+    "reviewedHead": "58ee77bb581f791a41e798eacdbb1a79675a48a6",
+    "reviewedTree": "bbff70fe8033ccead41c0ee58816b7a64f3f87d2",
+    "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "scoreOutOf10": 5,
+    "mergeRecommendation": "keep private PR #259 Draft and unmerged",
+    "findings": [
+      {
+        "severity": "P2",
+        "finding": "STATUS.md labeled a2667dad as the current snapshot and said the PR body was pending synchronization, while the live PR body already matched 58ee77bb.",
+        "resolution": "relabel the section as a review snapshot at parent head 58ee77bb, record that the body matched that parent, and resynchronize the body after the status-only push advances the head"
+      },
+      {
+        "severity": "P3",
+        "finding": "Periodic X11 active-window sampling could miss a transient focus change between samples.",
+        "resolution": "retain explicit non-acceptance language and require compositor-aware evidence for any future focus acceptance"
+      }
+    ],
+    "reviewActions": {
+      "testsRun": false,
+      "guiOrPrismLaunched": false,
+      "filesModified": false,
+      "mergePerformed": false
+    }
   }
 }
