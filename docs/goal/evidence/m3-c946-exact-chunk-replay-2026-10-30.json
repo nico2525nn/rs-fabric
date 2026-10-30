@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T00:09:25.422173Z",
+  "branch": "goal/m3-offline-durable-probe",
+  "productSource": {
+    "commit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
+    "tree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
+    "planUnchanged": true,
+    "protocolUnchanged": true,
+    "worldAuthorityUnchanged": true
+  },
+  "runtimeBuild": {
+    "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+    "buildLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-current-source-rust-build.log",
+      "bytes": 10864,
+      "sha256": "30440a288fd3e86688010cb30033e94b0e0a870a070d7fa60c89188a8a1bdbd6"
+    },
+    "binary": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 75017112,
+      "sha256": "0645ab5916663ea0f387c8a596e331f7003d1a8112279bd4ae5cf354eceb095b",
+      "retained": false,
+      "capturedBeforeTaskTargetCleanup": true
+    }
+  },
+  "originalC946Run": {
+    "runId": "c946ce912e4e4885a2969e1e94bad22a",
+    "durableIntentStagedAtUtc": "2026-10-29T23:37:27Z",
+    "allDimensionsSavedAtUtc": "2026-10-29T23:38:19Z",
+    "approximateDelaySeconds": 52,
+    "timingInstrumentationPresent": false,
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/action-runtime.log",
+      "sha256": "45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19"
+    }
+  },
+  "sourceFixture": {
+    "manifestPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/c946-source-fixture-manifest-2026-10-29.json",
+    "manifestSha256": "117626b9dfa21331a214f28b14dda449a8d1bea0d5726757302ed1735a1e1eb4",
+    "worldEntries": 37,
+    "worldFileBytes": 11811655,
+    "targetPosition": [186, 80, -275],
+    "targetChunk": [11, -18],
+    "targetRegion": "region/r.0.-1.mca",
+    "playerSpawnPosition": [186.5, 79.0, -275.5]
+  },
+  "exactChunkOfflineReplay": {
+    "runId": "5c4804ff81ed4825bf695794827352d4",
+    "mode": "offline synthetic Protocol 763 client; source playerdata copied into a synthetic profile; no GUI",
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/5c4804ff81ed4825bf695794827352d4/result.json",
+      "bytes": 3676,
+      "sha256": "f38aca19decad14a6a13468bb3e03d0115b601d0f7503a501899f10b29396595"
+    },
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/5c4804ff81ed4825bf695794827352d4/action-runtime.log",
+      "bytes": 41350,
+      "sha256": "ddaea66ed9b4d4532b07f5f53f707062ce454b58cbdb25840c721b597af2f1fd"
+    },
+    "invocationLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-exact-chunk-offline-replay.log",
+      "bytes": 1638,
+      "sha256": "197ba74e385146bbfedc7990eda2956d5b98a5173fb041ca96b9a1ed551d37f3"
+    },
+    "action": {
+      "position": [186, 80, -275],
+      "before": "minecraft:glass",
+      "after": "minecraft:air",
+      "tickSequence": 370,
+      "operationSequence": 1,
+      "rustGrants": 372,
+      "javaAcknowledgements": 372,
+      "durableReceiptAccepted": true,
+      "packetGateReleasedAfterReceipt": true
+    },
+    "timingSeconds": {
+      "overworldCompleteAllBeforeReceipt": 4.123886269,
+      "overworldChunkBatchSave": 4.565542371,
+      "serverSave": 5.161663726,
+      "saveAll": 5.179450828,
+      "shutdownOverworldCompleteAll": 9.778896702,
+      "shutdownServerSave": 10.319275411
+    },
+    "originalAuthenticatedDelayReproduced": false
+  },
+  "exactChunkOnlineAttempt": {
+    "runId": "17fa17e575b1484094f557c10bf6b1b5",
+    "mode": "online authenticated profile; Prism launch isolated to a harness-allocated Xvfb display",
+    "onlineMode": true,
+    "playerUuidSha256": "0a562bc839389744a537bfeb10723c53e34c0d4207524651bfc020306646cd3f",
+    "clientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/17fa17e575b1484094f557c10bf6b1b5/online-real-client.json",
+      "bytes": 1663,
+      "sha256": "ead1026561d60bc52f67f50df035b9885fa214fe9246dadc00fcefcce6d5fbbe"
+    },
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/17fa17e575b1484094f557c10bf6b1b5/action-runtime.log",
+      "bytes": 39739,
+      "sha256": "2e79ed91924cd2dab35bb6118547fd2d75f595b666d049239c915cfc6cb20c04"
+    },
+    "invocationLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-exact-chunk-online-replay.log",
+      "bytes": 2610,
+      "sha256": "cde0cf67a3c214a7115603579cd3f94432c9897bfe687a32ec46ff4d39b66277"
+    },
+    "displayIsolation": {
+      "privateXvfbDisplay": ":2",
+      "flatpakDisplay": "127.0.0.1:27803",
+      "flatpakX11SocketAccess": "denied; loopback proxy forwards only to the allocated Xvfb Unix socket",
+      "hostWaylandAndX11Variables": "removed from the host Flatpak launch environment",
+      "flatpakAudioSockets": "denied; SDL dummy and OpenAL null drivers",
+      "xvfbLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/17fa17e575b1484094f557c10bf6b1b5/m2-real-client-xvfb-d51569370387.log",
+        "bytes": 1026,
+        "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850",
+        "warnings": "X server socket-listener and AMDGPU initialization warnings were logged; the harness received display :2 and started the proxy only after the allocated Xvfb Unix socket existed."
+      }
+    },
+    "launcherLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/17fa17e575b1484094f557c10bf6b1b5/m2-real-client-flatpak-d51569370387.log",
+      "bytes": 10685,
+      "sha256": "b2861fb2efd98649474caf23120a52deecb1c8b1683035a466d199f530968204"
+    },
+    "screenshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/17fa17e575b1484094f557c10bf6b1b5/m2-real-client-d51569370387.xwd",
+      "bytes": 3689579,
+      "sha256": "000527f9f4fbb9769f2365127c9a1890e47fdf53bf2696eb8b8d2b6fb6713bd9"
+    },
+    "connectionAttemptObserved": false,
+    "clientConnectionObserved": false,
+    "minecraftWindowObserved": false,
+    "actionObserved": false,
+    "failure": "TimeoutError: the Prism-launched Minecraft GUI window did not appear",
+    "result": "failed before Minecraft connection or action; not a real-client verification"
+  },
+  "postRunHostState": {
+    "capturedAtUtc": "2026-10-30T00:11:17Z",
+    "prismFlatpakRunning": false,
+    "minecraftJavaRunning": false,
+    "xvfbRunning": false,
+    "flatpakPsEmpty": true,
+    "gnomeFocusNewWindows": "smart",
+    "hostLaunchPermittedForFollowup": false
+  },
+  "generatedOutputCleanup": {
+    "removedPaths": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/cargo-target",
+        "kind": "PR-specific Rust build target",
+        "allocatedBytesBeforeRemoval": 1019633664,
+        "apparentBytesBeforeRemoval": 1011347650
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/fixtures/5c4804ff81ed4825bf695794827352d4",
+        "kind": "exact-chunk offline replay fixture copy",
+        "allocatedBytesBeforeRemoval": 138739712,
+        "apparentBytesBeforeRemoval": 137964656
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/fixtures/17fa17e575b1484094f557c10bf6b1b5",
+        "kind": "failed authenticated retry fixture copy",
+        "allocatedBytesBeforeRemoval": 138731520,
+        "apparentBytesBeforeRemoval": 137973895
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/fixtures/f0f0a05e24844c1ea7f92589b1f86d7b",
+        "kind": "earlier offline replay fixture copy",
+        "allocatedBytesBeforeRemoval": 138756096,
+        "apparentBytesBeforeRemoval": 137976886
+      }
+    ],
+    "allocatedBytesRemoved": 1435860992,
+    "apparentBytesRemoved": 1425263087,
+    "dfAvailableBytesBefore": 107655979008,
+    "dfAvailableBytesImmediatelyAfter": 109091840000,
+    "dfAvailableBytesDelta": 1435860992,
+    "capturedBinarySha256BeforeRemoval": "0645ab5916663ea0f387c8a596e331f7003d1a8112279bd4ae5cf354eceb095b",
+    "smallDiagnosticReportsAndLogsRetained": true
+  },
+  "conclusion": "The exact-chunk offline replay exercised one durable Glass-to-Air action but did not reproduce the original approximately 52-second delay. The authenticated retry did not reach a Minecraft window, connection, or action, so it supplies no timing or gameplay evidence. The c946 delay cause remains unresolved. The prior host-Wayland Prism launch stole focus according to the user's observation; this failed retry used the allocated private Xvfb path and does not prove host focus safety. Do not relaunch Prism on the host desktop."
+}
