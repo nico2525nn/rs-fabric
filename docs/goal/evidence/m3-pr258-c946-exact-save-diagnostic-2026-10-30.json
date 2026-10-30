@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T14:18:32.417840Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "source": {
+    "branch": "goal/m3-exact-world-durability",
+    "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+    "testedHead": "68739997adaccb99e9681aa44a793945613cb945",
+    "testedTree": "0adcae9787ab16abb6fa060fc76fc29739ed4f6f",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "plan2AndMasterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pullRequest": {
+    "number": 258,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
+    "visibility": "private",
+    "state": "OPEN",
+    "isDraft": true,
+    "baseRefName": "goal/m3-unknown-callback-handoff",
+    "headRefOid": "68739997adaccb99e9681aa44a793945613cb945"
+  },
+  "environment": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "serverRuntimeJava": "OpenJDK 17.0.20.1",
+    "protocol": 763,
+    "client": "scripted offline Valence Protocol 763 client",
+    "guiLaunched": false,
+    "prismOrMinecraftGuiUsed": false,
+    "actionsUsed": false,
+    "cacheAndTmpRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability"
+  },
+  "command": {
+    "argv": [
+      "python3",
+      "-B",
+      "-u",
+      "scripts/phase4-smoke.py",
+      "--m3-rust-player-action-durable-commit"
+    ],
+    "environment": {
+      "RS_FABRIC_CACHE_ROOT": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability",
+      "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+      "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home",
+      "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp",
+      "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/python-bytecode",
+      "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp"
+    }
+  },
+  "localGates": {
+    "gradle": {
+      "result": "pass",
+      "fabricAndMixinPhase2Tasks": 20,
+      "integratedTasks": 64,
+      "junitReportCount": 58,
+      "junitTests": 438,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "junitManifest": "docs/goal/evidence/m3-pr258-c946-junit-manifest-2026-10-30.json",
+      "junitManifestSha256": "0e987f78d75d4e9ce8c32ebc73547bca3dbcd8c21d14d21fe0a9a55aa153f3a6"
+    },
+    "rustDefault": {
+      "result": "pass",
+      "libraryPassed": 383,
+      "libraryIgnored": 1,
+      "binaryPassed": 45,
+      "m3PrebindIntegrationPassed": 1,
+      "doctestsPassed": 1
+    },
+    "rustJvmCallback": {
+      "result": "pass",
+      "libraryPassed": 327,
+      "libraryIgnored": 1,
+      "binaryPassed": 22,
+      "phase8CliFeatureGatePassed": 1,
+      "doctestsPassed": 1
+    },
+    "pythonPhase4": {
+      "result": "pass",
+      "testsPassed": 173,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-phase4-python-tests.log",
+      "logSha256": "7692fc455e2b3ab36199acec349dd5831be4d17bd36bd7434bd91604f67d5bf2"
+    },
+    "exactParticipantSourceContract": {
+      "result": "pass",
+      "command": "python3 -B scripts/check_m3_exact_participant_save_contract.py"
+    }
+  },
+  "liveMinecraft": {
+    "result": "pass",
+    "exitCode": 0,
+    "marker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+    "rustGrants": 371,
+    "javaAcknowledgements": 371,
+    "sameWorldReloadGrants": 335,
+    "sameWorldReloadJavaAcknowledgements": 335,
+    "worldId": "dc5a970e-b4e5-4167-ac0b-2d75f32117c4",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+    "position": [
+      21,
+      66,
+      -9
+    ],
+    "action": "Glass 519 to Air 0",
+    "durableReceipt": {
+      "sequence": 369,
+      "revision": 1,
+      "globalFlush": false,
+      "wholeWorldFlushRequired": false,
+      "exactChunkWorkerJoined": true,
+      "participantAndRegionForced": true,
+      "persistedStateReadback": true,
+      "chunkCleanAtRegionSave": true,
+      "digest": "bdf47995ff4cae9eeb812a6b8e7c81936e65a1882cbdc41aec1a33c49c8b3d7d"
+    },
+    "clientObservedAfterRestartStateId": 0,
+    "worldIdentitySha256": "dc5534cd1f6bf2339189ad831f4289675a1e8579644e2cbe6a5f24d40a931ae8",
+    "regionFile": "r.0.-1.mca",
+    "regionSha256Before": "063bd8c7126a5cbe2f383665fbac552db7eb0fb859d29610b6c1ea97d35b382c",
+    "regionSha256After": "ad42eb7e787a4dfb643d00b5b461bd01c3175c335977610a3e18fcf36082daaa"
+  },
+  "shutdownSaveDiagnostic": {
+    "result": "same blocking path identified; c946's 52-second duration not reproduced",
+    "normalShutdownWorldSaveStartServerTime": "23:12:23",
+    "allDimensionsSavedServerTime": "23:12:36",
+    "observedDurationSeconds": 13,
+    "captureMethod": "SIGQUIT to the task-owned embedded OpenJDK 17 runtime; full dumps are retained in the integration log",
+    "captures": [
+      {
+        "capturedAtUtc": "2026-10-30T14:12:31.828414Z",
+        "pid": 781000,
+        "elapsedSinceShutdownSaveStartSeconds": 8,
+        "serverThreadState": "WAITING (parking)",
+        "serverThreadWait": "CompletableFuture.join at VersionedChunkStorage.completeAll:107",
+        "serverCallPath": [
+          "ThreadedAnvilChunkStorage.save:473",
+          "ServerChunkManager.save:309",
+          "ServerWorld.save:789",
+          "MinecraftServer.save:536",
+          "MinecraftServer.shutdown:602"
+        ],
+        "regionIoWorker": "IO-Worker-17",
+        "regionIoWorkerState": "RUNNABLE",
+        "regionIoStack": [
+          "FileDispatcherImpl.pwrite0",
+          "FileChannelImpl.writeInternal",
+          "RegionFile.writeChunk:396",
+          "StorageIoWorker.write:260"
+        ]
+      },
+      {
+        "capturedAtUtc": "2026-10-30T14:13:22.870320Z",
+        "pid": 782022,
+        "elapsedSinceShutdownSaveStartSeconds": 8,
+        "serverThreadWait": "CompletableFuture.join at VersionedChunkStorage.completeAll:107",
+        "regionIoStack": [
+          "FileDispatcherImpl.pwrite0",
+          "RegionFile.writeChunk:396",
+          "StorageIoWorker.write:260"
+        ]
+      }
+    ],
+    "interpretation": "MinecraftServer shutdown waits for StorageIoWorker region-file writes via completeAll. The exact Anvil pwrite wait path is now demonstrated for the current shutdown boundary and matches the static call path of the historical broad flush. This does not establish why c946's individual write took 52 seconds or prove power-loss behavior.",
+    "currentReceiptScope": "The current durable action completes on exact participant files/chunk with global_flush=false; the full shutdown save occurs after the action receipt and takes 13 seconds in this run."
+  },
+  "knownLimits": [
+    "The integrated client is an offline Protocol 763 test client, not an online-authenticated licensed player.",
+    "This run does not reproduce the historical 52-second c946 interval; the duration of that outlier remains unexplained.",
+    "Shutdown still synchronously joins all pending dimension region writes; this run only shows that the boundary completed in 13 seconds on this host.",
+    "This is one Linux software-process run, not storage-device failure, machine power loss, full M3 Exit, or M4-M12 acceptance.",
+    "Java remains the physical Minecraft region/playerdata writer in this opt-in path."
+  ],
+  "artifacts": {
+    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-durable-player-action-headless-thread-repro.log",
+    "integrationLogBytes": 317519,
+    "integrationLogSha256": "7b77e2b9cebe15580bef6d02b0a9b03b8509b26aa29a79dd94af68d63e36b27b",
+    "pythonTestsLog": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-phase4-python-tests.log",
+    "pythonTestsLogSha256": "7692fc455e2b3ab36199acec349dd5831be4d17bd36bd7434bd91604f67d5bf2"
+  }
+}
