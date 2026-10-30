@@ -3432,16 +3432,16 @@ def inventory_probe_ids(output, *, expected_off_thread_fault):
     lines = [line for line in output.splitlines() if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)]
     match = (
         re.fullmatch(
-            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=(true|false) "
+            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
             r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
             r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+) "
             r"off_thread_fault=(true|false)",
             lines[0] if len(lines) == 1 else "",
         )
     )
-    if match is None or (match.group(4) == "true") != expected_off_thread_fault:
+    if match is None or (match.group(3) == "true") != expected_off_thread_fault:
         raise RuntimeError(f"inventory callback probe Mod startup evidence is malformed: {lines}")
-    return {"itemId": int(match.group(2)), "packetId": int(match.group(3))}
+    return {"itemId": int(match.group(1)), "packetId": int(match.group(2))}
 
 
 def verify_m3_java_listener(output, *, properties_sha256, java_port, online_mode):
