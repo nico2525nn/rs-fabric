@@ -579,6 +579,26 @@ def markers_are_ordered(text, markers):
     return all(position >= 0 for position in positions) and positions == sorted(positions)
 
 
+def m3_deferred_save_probe_matches(text, expected_sequence):
+    """Tie the post-client pre-ACK false-flush probe and stop to one committed tick."""
+    attempt_sequences = re.findall(
+        r"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=(\d+) "
+        r"flush=false result=true deferred=true pending=true end_tick=(\d+) client_disconnected=true",
+        text,
+    )
+    stop_sequences = re.findall(
+        r"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=(\d+) after_end_tick=true "
+        r"client_disconnected=true",
+        text,
+    )
+    return (
+        len(attempt_sequences) == 1
+        and len(stop_sequences) == 1
+        and attempt_sequences[0][0] == stop_sequences[0] == str(expected_sequence)
+        and int(attempt_sequences[0][1]) >= 120
+    )
+
+
 def m3_disconnect_root_vehicle_restore_matches(text, manifest):
     """Require the relaunched JVM to restore the exact mounted vehicle tree from its manifest."""
     if not isinstance(manifest, dict):
@@ -8669,6 +8689,7 @@ def launch_scenario(
         "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure",
         "rsfabric.m3.playerActionHandoffFailureReloadProbe",
         "rsfabric.m3.testStartupLiveCheckpointMismatch",
+        "rsfabric.m3.deferredSaveRestartProbe",
     )
     if disabled_authority_startup:
         cross_target_property_names += (
@@ -8683,6 +8704,8 @@ def launch_scenario(
         for option in java_tool_options
         if not any(option.startswith(f"-D{name}=") for name in cross_target_property_names)
     ]
+    if m3_world_commit_restart_phase in ("seed", "region-force-failure"):
+        java_tool_options.append("-Drsfabric.m3.deferredSaveRestartProbe=true")
     if disabled_authority_startup:
         java_tool_options.extend(
             (
@@ -10650,6 +10673,53 @@ def launch_scenario(
                                     )
                                 )
                                 m3_player_persistence_client_output = client_result.stdout
+                if m3_world_commit_restart_phase in ("seed", "region-force-failure"):
+                    probe_stop_line = read_until(
+                        process,
+                        reader,
+                        lines,
+                        seen,
+                        lambda line: line.startswith(
+                            "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED "
+                        ),
+                        60,
+                        "the post-client deferred-save restart boundary",
+                    )
+                    probe_stop_match = re.fullmatch(
+                        r"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=(\d+) "
+                        r"after_end_tick=true client_disconnected=true",
+                        probe_stop_line,
+                    )
+                    if probe_stop_match is None:
+                        raise AssertionError(
+                            f"M3 deferred-save stop marker is malformed: {probe_stop_line}"
+                        )
+                    probe_sequence = probe_stop_match.group(1)
+                    if m3_world_commit_restart_phase == "seed":
+                        read_until(
+                            process,
+                            reader,
+                            lines,
+                            seen,
+                            lambda line: any(
+                                receipt[1] == probe_sequence and receipt[9] == "false"
+                                for receipt in m3_world_durable_receipt_markers((line,))
+                            ),
+                            60,
+                            "the exact-participant false-flush receipt before restarting the world",
+                        )
+                    else:
+                        read_until(
+                            process,
+                            reader,
+                            lines,
+                            seen,
+                            lambda line: line.startswith(
+                                "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED "
+                            ),
+                            60,
+                            "the injected region-force failure's released save boundary",
+                        )
             finally:
                 # Always release an M3 permit wait or the Phase 4 protocol gate.
                 protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
@@ -12595,9 +12665,29 @@ def launch_scenario(
                             and "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=directory"
                             in combined
                             and "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED " in combined
+                            and java_acks >= 120
+                            and len(re.findall(
+                                r"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=(\d+) "
+                                r"flush=false result=true deferred=true pending=true end_tick=(\d+) "
+                                r"client_disconnected=true",
+                                combined,
+                            )) == 1
+                            and len(re.findall(
+                                r"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=(\d+) "
+                                r"after_end_tick=true client_disconnected=true",
+                                combined,
+                            )) == 1
+                            and "RS_FABRIC_M3_WORLD_SAVE_DEFERRED reason=rust-tick-unacknowledged "
+                            "dimension=minecraft:overworld" in combined
+                            and m3_deferred_save_probe_matches(
+                                combined, final_commit.group("sequence")
+                            )
                             and markers_are_ordered(
                                 combined,
                                 (
+                                    "RS_FABRIC_M3_WORLD_SAVE_DEFERRED reason=rust-tick-unacknowledged",
+                                    "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=",
+                                    "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=",
                                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
                                     "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=directory",
                                     f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
@@ -12667,9 +12757,19 @@ def launch_scenario(
                         "after_state_id": int(final_commit.group("after_state_id")),
                     }
                 elif m3_world_commit_restart_phase == "seed":
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
+                    final_durable_receipts = [
+                        receipt for receipt in durable_receipts
+                        if receipt[0] == first_receipt[0]
+                        and int(receipt[1]) == durable_sequence
+                        and int(receipt[2]) == durable_revision
+                    ]
+                    final_durable_accepts = [
+                        accepted for accepted in durable_accepts
+                        if accepted == (str(durable_sequence), str(durable_revision), str(durable_revision))
+                    ]
+                    durable_receipt = final_durable_receipts[0] if len(final_durable_receipts) == 1 else None
                     if (
                         baseline_restored
                         or baseline_accepted
@@ -12684,8 +12784,16 @@ def launch_scenario(
                         or int(first_receipt[11]) <= 0
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or java_acks < 120
+                        or len(final_durable_receipts) != 1
+                        or final_durable_accepts != [
+                            (str(durable_sequence), str(durable_revision), str(durable_revision))
+                        ]
+                        or any(
+                            receipt[0] != first_receipt[0] or int(receipt[2]) >= durable_revision
+                            for receipt in durable_receipts
+                            if receipt not in final_durable_receipts
+                        )
                         or durable_receipt is None
                         or durable_receipt[0] != first_receipt[0]
                         or int(durable_receipt[1]) != durable_sequence
@@ -12694,10 +12802,14 @@ def launch_scenario(
                         or tuple(map(int, durable_receipt[4:7])) != expected_marker_position
                         or durable_receipt[7] != final_commit.group("after")
                         or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
-                        or durable_receipt[9] != "true"
+                        or durable_receipt[9] != "false"
+                        or not m3_deferred_save_probe_matches(combined, final_commit.group("sequence"))
                         or not markers_are_ordered(
                             combined,
                             (
+                                "RS_FABRIC_M3_WORLD_SAVE_DEFERRED reason=rust-tick-unacknowledged",
+                                f"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence={final_commit.group('sequence')} ",
+                                f"RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence={final_commit.group('sequence')} ",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={durable_revision}",
                                 f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={durable_revision}",
@@ -12742,9 +12854,19 @@ def launch_scenario(
                         if len(java_owner_baseline_restored) == 1 and not baseline_restored
                         else None
                     )
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
+                    final_durable_receipts = [
+                        receipt for receipt in durable_receipts
+                        if receipt[0] == manifest["world_id"]
+                        and int(receipt[1]) == durable_sequence
+                        and int(receipt[2]) == durable_revision
+                    ]
+                    final_durable_accepts = [
+                        accepted for accepted in durable_accepts
+                        if accepted == (str(durable_sequence), str(durable_revision), str(durable_revision))
+                    ]
+                    durable_receipt = final_durable_receipts[0] if len(final_durable_receipts) == 1 else None
                     if (
                         manifest is None
                         or restored is None
@@ -12772,8 +12894,16 @@ def launch_scenario(
                         or int(final_commit.group("revision")) != manifest["revision"] + java_acks
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or java_acks < 120
+                        or len(final_durable_receipts) != 1
+                        or final_durable_accepts != [
+                            (str(durable_sequence), str(durable_revision), str(durable_revision))
+                        ]
+                        or any(
+                            receipt[0] != manifest["world_id"] or int(receipt[2]) >= durable_revision
+                            for receipt in durable_receipts
+                            if receipt not in final_durable_receipts
+                        )
                         or durable_receipt is None
                         or durable_receipt[0] != manifest["world_id"]
                         or int(durable_receipt[1]) != durable_sequence
@@ -12782,7 +12912,27 @@ def launch_scenario(
                         or tuple(map(int, durable_receipt[4:7])) != tuple(manifest["position"])
                         or durable_receipt[7] != final_commit.group("after")
                         or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
-                        or durable_receipt[9] != "true"
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED",
+                                (
+                                    "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED"
+                                    if java_owner_baseline_restored
+                                    else "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED"
+                                ),
+                                f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={durable_revision}",
+                                f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={durable_sequence} "
+                                f"revision={durable_revision} durable_revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={durable_sequence} "
+                                f"revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={manifest['world_id']} "
+                                f"sequence={durable_sequence} revision={durable_revision}",
+                            ),
+                        )
                     ):
                         raise AssertionError(
                             "M3 process restart did not restore the exact persisted marker receipt and advance "

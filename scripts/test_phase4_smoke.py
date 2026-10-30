@@ -43,6 +43,7 @@ validate_m3_cross_target_prior_chunk = smoke_module.validate_m3_cross_target_pri
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+m3_deferred_save_probe_matches = smoke_module.m3_deferred_save_probe_matches
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -791,6 +792,27 @@ class M3DurableHotbarSelectionTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_deferred_save_probe_runs_after_client_disconnect_and_matches_stop_sequence(self):
+        text = (
+            "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=120 flush=false result=true "
+            "deferred=true pending=true end_tick=137 client_disconnected=true\n"
+            "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=120 after_end_tick=true "
+            "client_disconnected=true\n"
+        )
+        self.assertTrue(m3_deferred_save_probe_matches(text, "120"))
+        self.assertFalse(m3_deferred_save_probe_matches(text, "121"))
+        self.assertFalse(m3_deferred_save_probe_matches(text + text, "120"))
+        self.assertFalse(
+            m3_deferred_save_probe_matches(
+                text.replace("result=true", "result=false"), "120"
+            )
+        )
+        self.assertFalse(
+            m3_deferred_save_probe_matches(
+                text.replace("end_tick=137", "end_tick=119"), "120"
+            )
+        )
+
     def test_pristine_no_receipt_assertion_excludes_persisted_receipt_restarts(self):
         self.assertTrue(
             m3_requires_pristine_no_receipt_startup_assertion(
