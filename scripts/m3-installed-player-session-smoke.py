@@ -3127,7 +3127,146 @@ def verify_player_action_identity(
     return evidence
 
 
-def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
+def verify_player_action_identity_after_durable_receipt_crash(runtime_output, client_output):
+    """Correlate the forced action and client disconnect at the post-receipt crash cut."""
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+
+    def one(lines, marker, label):
+        rows = [line for line in lines.splitlines() if line.startswith(marker)]
+        if len(rows) != 1:
+            raise RuntimeError(f"post-receipt crash requires exactly one {label}; got {len(rows)}")
+        return rows[0]
+
+    if any(line.startswith(SESSION_COMPLETE) for line in runtime_output.splitlines()):
+        raise RuntimeError("post-receipt process halt must occur before a graceful player-session completion")
+    snapshot = re.fullmatch(
+        re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
+        + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
+        + rf"sequence=(\d+) generation=(\d+) player_uuid=({uuid_pattern}) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+) "
+        + r"inventory_callback_receipt=v1:([^ ]+)",
+        one(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT, "Rust world snapshot"),
+    )
+    committed = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
+        + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
+        + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"expected=minecraft:glass result=minecraft:air state_id=0 "
+        + r"vanilla_handler=true server_thread=true durable=false",
+        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java action commit"),
+    )
+    client_action = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        + r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        + r"start_sent=True stop_sent=True start_ack=(True|False) stop_ack=(True|False) packets=(\d+)",
+        one(client_output, "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT ", "abrupt client disconnect"),
+    )
+    if snapshot is None or committed is None or client_action is None:
+        raise RuntimeError("post-receipt crash evidence contains a malformed snapshot, Java action, or client disconnect")
+    action_world_id, action_level = installed_world_identity(runtime_output, "post-receipt crash")
+    action_receipt = re.fullmatch(r"(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)", snapshot.group(10))
+    inventory_receipt = (
+        "rsfabric_m3_inventory_probe:player_block_break_after:player_inventory:0:"
+        "minecraft:air:0:minecraft:diamond:1"
+    )
+    snapshot_generation = int(snapshot.group(5))
+    if (
+        action_receipt is None
+        or snapshot.group(1) != action_world_id
+        or committed.group(1) != action_world_id
+        or snapshot.group(2) != committed.group(2)
+        or snapshot.group(6) != committed.group(6)
+        or int(committed.group(5)) != snapshot_generation
+        or committed.group(4) != action_receipt.group(2)
+        or int(action_receipt.group(1)) != int(committed.group(3))
+        or snapshot.group(11) != inventory_receipt
+        or tuple(map(int, committed.groups()[6:9])) != tuple(map(int, snapshot.groups()[6:9]))
+        or tuple(map(int, client_action.groups()[0:3])) != tuple(map(int, snapshot.groups()[6:9]))
+        or int(client_action.group(4)) != int(action_receipt.group(5))
+        or "M3_PLAYER_BLOCK_BREAK_OK " in client_output
+        or "INVENTORY_SYNC_RECEIVED " in client_output
+    ):
+        raise RuntimeError("post-receipt crash action, snapshot, and abrupt client disconnect identities differ")
+    return {
+        "worldId": action_world_id,
+        "worldName": action_level,
+        "epoch": snapshot.group(2),
+        "snapshotIdempotencyKey": snapshot.group(3),
+        "playerUuid": snapshot.group(6),
+        "sessionGenerations": [snapshot_generation],
+        "completedSessions": 0,
+        "position": [int(value) for value in snapshot.groups()[6:9]],
+        "worldReceipt": f"v1:{snapshot.group(10)}",
+        "clientSawAirAfterBreak": False,
+        "acceptedReceiptCount": 1,
+        "initialGlassStateId": int(action_receipt.group(5)),
+        "inventoryCallback": {
+            "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+            "domain": "player_inventory",
+            "slot": 0,
+            "before": {"item": "minecraft:air", "count": 0},
+            "after": {"item": "minecraft:diamond", "count": 1},
+        },
+        "clientDisconnect": {
+            "abrupt": True,
+            "glassUpdateObserved": True,
+            "postStopBlockUpdates": 0,
+            "inventoryPackets": 0,
+            "startAcknowledged": client_action.group(5) == "True",
+            "stopAcknowledged": client_action.group(6) == "True",
+        },
+    }
+
+
+def verify_offline_durable_inventory_crash_client_report(client_report, action_evidence):
+    login = client_report.get("login") if isinstance(client_report, dict) else None
+    action = login.get("playerAction") if isinstance(login, dict) else None
+    protocol = (
+        client_report.get("status", {}).get("version", {}).get("protocol")
+        if isinstance(client_report, dict)
+        else None
+    )
+    if protocol != 763 or not isinstance(action, dict):
+        raise RuntimeError("post-receipt crash client report has no player action result")
+    inventory_updates = login.get("inventoryUpdates") if isinstance(login, dict) else None
+    if not isinstance(inventory_updates, list) or inventory_updates:
+        raise RuntimeError("post-receipt crash client report observed an inventory packet")
+    initial_updates = action.get("initialBlockUpdates")
+    if not isinstance(initial_updates, list) or not any(
+        isinstance(update, dict)
+        and update.get("position") == action_evidence["position"]
+        and update.get("stateId") == action_evidence["initialGlassStateId"]
+        for update in initial_updates
+    ):
+        raise RuntimeError("post-receipt crash client report lacks the exact initial Glass update")
+    if (
+        action.get("abruptDisconnect") is not True
+        or action.get("glassUpdateObserved") is not True
+        or action.get("finalStateId") is not None
+        or action.get("expectedFinalStateId") != 0
+        or action.get("postStopBlockUpdates") != []
+        or action.get("inventoryUpdates", []) != []
+        or action.get("stopSent") is not True
+        or action.get("unpairedAbortSent") is not True
+        or action.get("expectedInitialStateId") != action_evidence["initialGlassStateId"]
+        or action.get("position") != action_evidence["position"]
+        or not isinstance(action.get("packetsObserved"), int)
+        or action["packetsObserved"] < 0
+    ):
+        raise RuntimeError("post-receipt crash client observed a post-gate state update or malformed disconnect")
+    return {
+        "abruptDisconnect": True,
+        "position": action["position"],
+        "initialGlassStateId": action["expectedInitialStateId"],
+        "postStopBlockUpdates": 0,
+        "inventoryPackets": 0,
+        "packetsObservedBeforeDisconnect": action["packetsObserved"],
+    }
+
+
+def verify_offline_durable_inventory_callback(runtime_output, action_evidence, *, after_receipt_crash=False):
     """Require one loopback action, its exact inventory save, and a scoped durable receipt."""
     callback_evidence = action_evidence.get("inventoryCallback")
     if not isinstance(callback_evidence, dict) or action_evidence.get("acceptedReceiptCount") != 1:
@@ -3140,8 +3279,18 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         "",
     )
     auth_mode_rows = _marker_lines(runtime_output, ONLINE_AUTH_MODE)
+    auth_profile = (
+        "OfflineDurableInventoryCallbackAfterReceiptCrash"
+        if after_receipt_crash
+        else "OfflineDurableInventoryCallback"
+    )
+    runtime_profile_name = (
+        "offline-durable-fabric-inventory-callback-after-rust-receipt-crash"
+        if after_receipt_crash
+        else "offline-durable-fabric-inventory-callback-with-rust-receipt"
+    )
     auth_mode = re.fullmatch(
-        r"RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OfflineDurableInventoryCallback "
+        rf"RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile={auth_profile} "
         r"mode=OFFLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false",
         auth_mode_rows[0] if len(auth_mode_rows) == 1 else "",
     )
@@ -3154,7 +3303,7 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         else []
     )
     if (
-        "profile=offline-durable-fabric-inventory-callback-with-rust-receipt" not in runtime_profile
+        f"profile={runtime_profile_name}" not in runtime_profile
         or auth_mode is None
         or transport_identity
         != [
@@ -3263,12 +3412,35 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         + r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
         one(WORLD_DURABLE_RECEIPT, "scoped durable world receipt"),
     )
-    release = re.fullmatch(
-        re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
-        + r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
-        one(PLAYER_ACTION_DURABILITY_GATE_RELEASED, "post-receipt FIFO gate release"),
-    )
+    release_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+    crash = None
+    if after_receipt_crash:
+        crash = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED "
+            + r"exit=(\d+) tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+            + r"position=(-?\d+),(-?\d+),(-?\d+) "
+            + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
+            + rf"action_idempotency_key=({uuid_pattern}) tick_idempotency_key=({uuid_pattern}) "
+            + r"digest=([0-9a-f]{64}) durable_receipt_accepted=true packet_gate_released=false",
+            one(
+                "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED ",
+                "post-receipt hard-crash marker",
+            ),
+        )
+        if release_rows:
+            raise RuntimeError("post-receipt hard crash released the outbound packet gate")
+        release = None
+    else:
+        if len(release_rows) != 1:
+            raise RuntimeError(
+                f"offline durable callback requires exactly one post-receipt FIFO gate release; got {len(release_rows)}"
+            )
+        release = re.fullmatch(
+            re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+            + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+            + r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
+            release_rows[0],
+        )
     summaries = [
         line for line in runtime_output.splitlines()
         if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
@@ -3308,13 +3480,25 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
     )
 
     parsed = (capability, baseline, intent, armed, callback, action_commit, snapshot, staged,
-              accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata)
-    if any(item is None for item in parsed) or summaries != [
-        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
-        "world_change=true action_transaction_committed=true"
-    ] or callback_summaries != [
-        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
-    ]:
+              accepted, scope, durable_receipt, mod, persistence, playerdata, rust_playerdata)
+    summaries_match = (
+        summaries == []
+        and callback_summaries == []
+        if after_receipt_crash
+        else summaries == [
+            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            "world_change=true action_transaction_committed=true"
+        ]
+        and callback_summaries == [
+            "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
+        ]
+    )
+    if (
+        any(item is None for item in parsed)
+        or (release is not None if after_receipt_crash else release is None)
+        or (crash is None if after_receipt_crash else crash is not None)
+        or not summaries_match
+    ):
         raise RuntimeError("offline durable inventory action contains a malformed or duplicate receipt")
 
     expected_uuid = str(action_evidence["playerUuid"]).lower()
@@ -3371,10 +3555,27 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         and int(scope.group(2)) == int(accepted.group(2))
         and durable_receipt.group(1).lower() == expected_world
         and tuple(map(int, durable_receipt.groups()[3:6])) == expected_position
-        and int(release.group(1)) == int(intent.group(1))
-        and int(release.group(2)) == int(intent.group(3))
-        and int(release.group(3)) == int(snapshot.group(5))
-        and tuple(map(int, release.groups()[3:6])) == expected_position
+        and (
+            (
+                int(crash.group(1)) == 88
+                and int(crash.group(2)) == int(intent.group(1))
+                and int(crash.group(3)) == int(intent.group(3))
+                and int(crash.group(4)) == int(snapshot.group(5))
+                and tuple(map(int, crash.groups()[4:7])) == expected_position
+                and crash.group(8).lower() == expected_world
+                and crash.group(9).lower() == snapshot.group(2).lower()
+                and crash.group(10) == intent.group(4) == action_key
+                and crash.group(11) == intent.group(5) == snapshot_key
+                and crash.group(12) == intent.group(10) == durable_receipt.group(7)
+            )
+            if after_receipt_crash
+            else (
+                int(release.group(1)) == int(intent.group(1))
+                and int(release.group(2)) == int(intent.group(3))
+                and int(release.group(3)) == int(snapshot.group(5))
+                and tuple(map(int, release.groups()[3:6])) == expected_position
+            )
+        )
         and playerdata.group(1).lower() == expected_world
         and playerdata.group(2).lower() == snapshot.group(2).lower()
         and int(playerdata.group(3)) == int(callback.group(3))
@@ -3394,18 +3595,32 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         PLAYER_ACTION_DURABILITY_GATE_ARMED,
         INVENTORY_CALLBACK_COMMITTED,
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
-        PLAYER_ACTION_WORLD_SNAPSHOT,
         PLAYER_ACTION_DURABLE_COMMIT_STAGED,
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
         WORLD_DURABLE_RECEIPT_SCOPE,
         WORLD_DURABLE_RECEIPT,
-        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
     )
-    if not world_action_matches or any(marker not in runtime_output for marker in order) or any(
-        runtime_output.index(left) >= runtime_output.index(right)
-        for left, right in zip(order, order[1:])
+    # The Rust snapshot acknowledgement and Java commit-stage marker are written by
+    # separate runtimes into merged output, so their observed line order is not a
+    # causal guarantee. The parsed snapshot is still bound to the exact world,
+    # player, generation, receipt, and operation below.
+    terminal_marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED "
+        if after_receipt_crash
+        else PLAYER_ACTION_DURABILITY_GATE_RELEASED
+    )
+    terminal_rows = _marker_lines(runtime_output, terminal_marker)
+    ordered_markers = (*order, terminal_marker)
+    if (
+        not world_action_matches
+        or any(marker not in runtime_output for marker in order)
+        or len(terminal_rows) != 1
+        or any(
+            runtime_output.index(left) >= runtime_output.index(right)
+            for left, right in zip(ordered_markers, ordered_markers[1:])
+        )
     ):
         raise RuntimeError(
             "offline durable receipt, saved playerdata, callback, and packet gate do not share one ordered Rust/Java action"
@@ -3417,7 +3632,9 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         "durableReceipt": True,
         "durableRevision": int(accepted.group(3)),
         "regionAndParticipantReadback": True,
-        "clientPacketsReleasedAfterDurableReceipt": True,
+        "receiptAcceptedBeforeCrash": after_receipt_crash,
+        "crashExitCode": 88 if after_receipt_crash else None,
+        "clientPacketsReleasedAfterDurableReceipt": not after_receipt_crash,
         "intentBeforeVanillaMutation": True,
         "durableIntent": {
             "sequence": int(intent.group(1)),
@@ -3434,6 +3651,15 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
             "digest": intent.group(10),
         },
     }
+    action_evidence["inventoryCallback"].update({
+        "expectedInventoryPacketId": int(mod.group(2)),
+        "expectedInventoryItemId": int(mod.group(1)),
+        "clientObservedInActionSession": not after_receipt_crash,
+        **({
+            "clientObservedPacketId": int(mod.group(2)),
+            "clientObservedItemId": int(mod.group(1)),
+        } if not after_receipt_crash else {}),
+    })
     action_evidence["inventoryCallback"]["playerDataFileReadback"] = {
         "normalSaveReadback": True,
         "playerUuidMatch": True,
@@ -3464,8 +3690,8 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
     expected_uuid = str(action_evidence["playerUuid"]).lower()
     expected_position = tuple(action_evidence["position"])
     generation = action_evidence["sessionGenerations"][0]
-    expected_packet = callback["clientObservedPacketId"]
-    expected_item = callback["clientObservedItemId"]
+    expected_packet = callback.get("expectedInventoryPacketId", callback.get("clientObservedPacketId"))
+    expected_item = callback.get("expectedInventoryItemId", callback.get("clientObservedItemId"))
 
     capability_rows = [
         line for line in runtime_output.splitlines()
@@ -5169,6 +5395,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-inventory-callback-after-receipt-crash-and-reload",
+        action="store_true",
+        help=(
+            "halt immediately after Rust accepts the exact durable inventory/world receipt but before "
+            "releasing queued client packets, then recover the same world/player read-only"
+        ),
+    )
+    parser.add_argument(
         "--player-inventory-callback-off-thread-fault",
         action="store_true",
         help="inject a Fabric player inventory callback from a worker thread and prove fail-closed recovery after restart",
@@ -5197,6 +5431,7 @@ def main():
             args.player_action_reconnect_and_reload,
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
+            args.player_durable_inventory_callback_after_receipt_crash_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
             args.online_auth_real_client,
@@ -5219,6 +5454,7 @@ def main():
         or args.player_action_reconnect_and_reload
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
+        or args.player_durable_inventory_callback_after_receipt_crash_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
         or args.online_auth_player_action
@@ -5233,9 +5469,16 @@ def main():
         or args.online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload
     )
     offline_durable_inventory_callback_and_reload = args.player_durable_inventory_callback_and_reload
+    offline_durable_inventory_callback_after_receipt_crash = (
+        args.player_durable_inventory_callback_after_receipt_crash_and_reload
+    )
+    offline_durable_inventory_callback_profile = (
+        offline_durable_inventory_callback_and_reload
+        or offline_durable_inventory_callback_after_receipt_crash
+    )
     inventory_callback_profile = (
         args.player_inventory_callback_and_reload
-        or offline_durable_inventory_callback_and_reload
+        or offline_durable_inventory_callback_profile
     )
     reconnect_profile = args.player_action_reconnect_and_reload
     fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
@@ -5293,6 +5536,11 @@ def main():
     fixture.parent.mkdir(parents=True, exist_ok=True)
     runtime_log = evidence / ("action-runtime.log" if action_profile else "runtime.log")
     client_log = evidence / ("action-client.log" if action_profile else "client.log")
+    action_client_report = (
+        evidence / "action-client-report.json"
+        if offline_durable_inventory_callback_after_receipt_crash
+        else None
+    )
     gradle_log = evidence / "gradle.log"
     cargo_log = evidence / "cargo.log"
 
@@ -5381,6 +5629,7 @@ def main():
     while java_port == rust_port:
         java_port = reserve_port()
     process = None
+    observer_report_source = None
     vanilla_playerdata_backup_baseline = None
     try:
         install_fixture(
@@ -5455,6 +5704,8 @@ def main():
                         if online_durable_inventory_callback_and_reload
                         else "--m3-player-action-offline-durable-inventory-callback-smoke"
                         if offline_durable_inventory_callback_and_reload
+                        else "--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke"
+                        if offline_durable_inventory_callback_after_receipt_crash
                         else "--m3-player-inventory-callback-online-smoke"
                         if online_inventory_callback_and_reload
                         else "--m3-player-action-online-durable-fabric-callback-smoke"
@@ -6040,7 +6291,9 @@ def main():
             inventory_packet_ids = (int(mod_match.group(2)), int(mod_match.group(1)))
         if action_profile:
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
-            if inventory_callback_profile:
+            if offline_durable_inventory_callback_after_receipt_crash:
+                client_command.extend(("--m3-break-allow-abrupt-disconnect", "--report", str(action_client_report)))
+            elif inventory_callback_profile:
                 client_command.extend((
                     "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
                     "--expect-inventory-item-id", str(inventory_packet_ids[1]),
@@ -6120,26 +6373,40 @@ def main():
         status = process.wait(timeout=300)
         if not terminate_profile_runtime_group(process):
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
-        if status != 0:
-            raise RuntimeError(f"installed M3 runtime exited with {status}:\n{read_recent(runtime_log)}")
+        expected_runtime_status = 88 if offline_durable_inventory_callback_after_receipt_crash else 0
+        if status != expected_runtime_status:
+            raise RuntimeError(
+                f"installed M3 runtime exited with {status}, expected {expected_runtime_status}:\n"
+                f"{read_recent(runtime_log)}"
+            )
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
-        for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
-            if marker not in output:
-                raise RuntimeError(f"runtime evidence is missing {marker}:\n{output[-16000:]}")
+        if offline_durable_inventory_callback_after_receipt_crash:
+            if any(marker in output for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED")):
+                raise RuntimeError("post-receipt hard halt unexpectedly completed graceful runtime shutdown")
+        else:
+            for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
+                if marker not in output:
+                    raise RuntimeError(f"runtime evidence is missing {marker}:\n{output[-16000:]}")
         if "LOGIN_AND_CHUNKS_OK" not in client_output:
             raise RuntimeError(
                 "Protocol 763 client did not complete login and chunk receipt:\n"
                 f"{client_output[-8000:]}"
             )
         if action_profile:
-            if "M3_PLAYER_BLOCK_BREAK_OK" not in client_output:
+            if offline_durable_inventory_callback_after_receipt_crash:
+                if "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT" not in client_output:
+                    raise RuntimeError(
+                        "Protocol 763 client did not observe the expected post-receipt abrupt disconnect:\n"
+                        f"{client_output[-8000:]}"
+                    )
+            elif "M3_PLAYER_BLOCK_BREAK_OK" not in client_output:
                 raise RuntimeError(
                     "Protocol 763 client did not complete the real M3 block break:\n"
                     f"{client_output[-8000:]}"
                 )
             if (
-                PLAYER_ACTION_RECEIPTS_ACCEPTED not in output
+                (PLAYER_ACTION_RECEIPTS_ACCEPTED not in output and not offline_durable_inventory_callback_after_receipt_crash)
                 or PLAYER_ACTION_WORLD_SNAPSHOT not in output
                 or "action_receipt=v1:" not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
@@ -6192,23 +6459,49 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        world_domain_ownership = verify_m3_world_domain_ownership(
-            output,
-            label="installed runtime",
-        )
-        if "All dimensions are saved" not in output or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output:
+        if offline_durable_inventory_callback_after_receipt_crash:
+            runtime_world_ready_rows = _marker_lines(
+                output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
+            )
+            runtime_world_ready = re.fullmatch(
+                r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([^ ]+) level=([^ ]+) "
+                r"marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+                runtime_world_ready_rows[0] if len(runtime_world_ready_rows) == 1 else "",
+            )
+            if runtime_world_ready is None:
+                raise RuntimeError("post-receipt hard-crash runtime did not retain Java as the configured physical world writer")
+            world_domain_ownership = {
+                "worldAuthority": "java",
+                "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+                "startupConfigurationVerified": True,
+                "tickOwnershipSummaryCompleted": False,
+                "reason": "Runtime.halt intentionally prevents graceful tick and shutdown summaries",
+            }
+        else:
+            world_domain_ownership = verify_m3_world_domain_ownership(
+                output,
+                label="installed runtime",
+            )
+        if not offline_durable_inventory_callback_after_receipt_crash and (
+            "All dimensions are saved" not in output or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output
+        ):
             raise RuntimeError("installed server did not save all dimensions and finish its stop callback")
         tick_summary = re.search(
             r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
             r"rust_grants=(\d+) java_acks=(\d+) failure=None",
             output,
         )
-        if tick_summary is None or tick_summary.group(1) != tick_summary.group(2):
+        if offline_durable_inventory_callback_after_receipt_crash:
+            if tick_summary is not None:
+                raise RuntimeError("post-receipt hard halt unexpectedly emitted a completed tick summary")
+        elif tick_summary is None or tick_summary.group(1) != tick_summary.group(2):
             raise RuntimeError("installed runtime did not finish with matching Rust grants and Java ACKs")
         completed_sessions = [
             line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)
         ]
-        expected_completed_sessions = 2 if reconnect_profile else 1
+        expected_completed_sessions = (
+            0 if offline_durable_inventory_callback_after_receipt_crash else 2 if reconnect_profile else 1
+        )
         if len(completed_sessions) != expected_completed_sessions or any(
             "rust_disconnect=true java_close=true" not in line for line in completed_sessions
         ):
@@ -6221,11 +6514,14 @@ def main():
         if len(observer_report_lines) != 1:
             raise RuntimeError("runtime did not reserve exactly one observer report path")
         observer_report_source = Path(observer_report_lines[0][len(OBSERVER_REPORT_RESERVED) :])
-        if not observer_report_source.is_file():
+        if not offline_durable_inventory_callback_after_receipt_crash and not observer_report_source.is_file():
             raise RuntimeError(f"M3 observer did not publish its report: {observer_report_source}")
-        observer_report = evidence / "observer-report.json"
-        shutil.copy2(observer_report_source, observer_report)
-        observer_data = json.loads(observer_report.read_text(encoding="utf-8"))
+        observer_report = None
+        observer_data = None
+        if observer_report_source.is_file():
+            observer_report = evidence / "observer-report.json"
+            shutil.copy2(observer_report_source, observer_report)
+            observer_data = json.loads(observer_report.read_text(encoding="utf-8"))
         observer_requirements = {
             "schemaVersion": 1,
             "capturePoint": "class-definition-input",
@@ -6236,12 +6532,16 @@ def main():
             "oversizedClassFileCount": 0,
             "mixinMethodObservationsComplete": True,
         }
-        mismatched_observer_fields = {
-            key: (observer_data.get(key), expected)
-            for key, expected in observer_requirements.items()
-            if observer_data.get(key) != expected
-        }
-        if mismatched_observer_fields or observer_data.get("capturedClassCount", 0) <= 0:
+        mismatched_observer_fields = (
+            {
+                key: (observer_data.get(key), expected)
+                for key, expected in observer_requirements.items()
+                if observer_data.get(key) != expected
+            }
+            if observer_data is not None
+            else {}
+        )
+        if observer_data is not None and (mismatched_observer_fields or observer_data.get("capturedClassCount", 0) <= 0):
             raise RuntimeError(
                 f"post-Mixin observer report is incomplete: {mismatched_observer_fields}; "
                 f"capturedClassCount={observer_data.get('capturedClassCount')}"
@@ -6251,16 +6551,27 @@ def main():
         reconnect_evidence = None
         reload_evidence = None
         if action_profile:
-            action_evidence = verify_player_action_identity(
-                output,
-                client_output,
-                require_inventory_callback=inventory_callback_profile,
-                expected_completed_sessions=expected_completed_sessions,
-            )
-            if offline_durable_inventory_callback_and_reload:
+            if offline_durable_inventory_callback_after_receipt_crash:
+                action_evidence = verify_player_action_identity_after_durable_receipt_crash(
+                    output,
+                    client_output,
+                )
+                client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
+                action_evidence["clientDisconnect"].update(
+                    verify_offline_durable_inventory_crash_client_report(client_report, action_evidence)
+                )
+            else:
+                action_evidence = verify_player_action_identity(
+                    output,
+                    client_output,
+                    require_inventory_callback=inventory_callback_profile,
+                    expected_completed_sessions=expected_completed_sessions,
+                )
+            if offline_durable_inventory_callback_profile:
                 action_evidence = verify_offline_durable_inventory_callback(
                     output,
                     action_evidence,
+                    after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
                 )
             if reconnect_profile:
                 if reconnect_client_output is None:
@@ -6279,8 +6590,9 @@ def main():
             action_uuid = action_evidence["playerUuid"]
             action_position = tuple(action_evidence["position"])
 
-            observer_report_source.unlink()
-            observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
+            if observer_report_source.is_file():
+                observer_report_source.unlink()
+                observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
             process = None
 
             reload_rust_port = reserve_port()
@@ -6297,7 +6609,7 @@ def main():
                         runtime,
                         (
                             "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
-                            if offline_durable_inventory_callback_and_reload
+                            if offline_durable_inventory_callback_profile
                             else "--m3-player-inventory-callback-smoke-reload"
                             if inventory_callback_profile
                             else "--m3-player-action-smoke-reload"
@@ -6320,7 +6632,7 @@ def main():
                     JAVA_LISTENER_VERIFIED,
                     TRANSPORT_READY,
                     *([INVENTORY_CALLBACK_MOD_LOADED] if inventory_callback_profile else []),
-                    *([PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY] if offline_durable_inventory_callback_and_reload else []),
+                    *([PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY] if offline_durable_inventory_callback_profile else []),
                 ],
                 timeout=900,
             )
@@ -6415,7 +6727,7 @@ def main():
                 and any(line.startswith(INVENTORY_SYNC_RECEIVED) for line in reload_client_output.splitlines())
             )
             durable_reload_evidence = None
-            if offline_durable_inventory_callback_and_reload:
+            if offline_durable_inventory_callback_profile:
                 durable_reload_evidence = verify_offline_durable_inventory_callback_recovery(
                     reload_output,
                     reload_client_output,
@@ -6478,7 +6790,7 @@ def main():
             reload_evidence = {
                 "runtimeCommand": (
                     "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
-                    if offline_durable_inventory_callback_and_reload
+                    if offline_durable_inventory_callback_profile
                     else "--m3-player-inventory-callback-smoke-reload"
                     if inventory_callback_profile
                     else "--m3-player-action-smoke-reload"
@@ -6509,6 +6821,8 @@ def main():
             "runtimeCommand": (
                 "--m3-player-action-offline-durable-inventory-callback-smoke"
                 if offline_durable_inventory_callback_and_reload
+                else "--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke"
+                if offline_durable_inventory_callback_after_receipt_crash
                 else "--m3-player-inventory-callback-smoke"
                 if inventory_callback_profile
                 else "--m3-player-action-reconnect-smoke"
@@ -6530,11 +6844,18 @@ def main():
                 SERVER_PROPERTIES_SNAPSHOT_APPLIED,
                 JAVA_LISTENER_VERIFIED,
                 TRANSPORT_READY,
-                SESSION_COMPLETE,
-                PROFILE_COMPLETE,
+                *(
+                    []
+                    if offline_durable_inventory_callback_after_receipt_crash
+                    else [SESSION_COMPLETE, PROFILE_COMPLETE]
+                ),
                 *(
                     [
-                        PLAYER_ACTION_RECEIPTS_ACCEPTED,
+                        *(
+                            []
+                            if offline_durable_inventory_callback_after_receipt_crash
+                            else [PLAYER_ACTION_RECEIPTS_ACCEPTED]
+                        ),
                         PLAYER_ACTION_WORLD_SNAPSHOT,
                         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
                         PLAYER_ACTION_PERSISTENCE_RELOADED,
@@ -6542,7 +6863,7 @@ def main():
                     if (
                         args.player_action_and_reload
                         or reconnect_profile
-                        or offline_durable_inventory_callback_and_reload
+                        or offline_durable_inventory_callback_profile
                     )
                     else []
                 ),
@@ -6561,9 +6882,13 @@ def main():
                         WORLD_COMMIT_DURABLE_ACCEPTED,
                         WORLD_DURABLE_RECEIPT_SCOPE,
                         WORLD_DURABLE_RECEIPT,
-                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        (
+                            "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED"
+                            if offline_durable_inventory_callback_after_receipt_crash
+                            else PLAYER_ACTION_DURABILITY_GATE_RELEASED
+                        ),
                     ]
-                    if offline_durable_inventory_callback_and_reload
+                    if offline_durable_inventory_callback_profile
                     else []
                 ),
             ],
@@ -6572,23 +6897,45 @@ def main():
                 properties_sha256=expected_properties_sha256,
                 online_mode=online_auth_profile,
             ),
-            "rustGrants": int(tick_summary.group(1)),
-            "javaAcknowledgements": int(tick_summary.group(2)),
+            "rustGrants": int(tick_summary.group(1)) if tick_summary is not None else None,
+            "javaAcknowledgements": int(tick_summary.group(2)) if tick_summary is not None else None,
             "completedSessions": len(completed_sessions),
             "worldDomainOwnership": world_domain_ownership,
             "playerAction": action_evidence,
             "sameServerReconnect": reconnect_evidence,
             "savedWorldReload": reload_evidence,
-            "observer": {
-                "capturedClassCount": observer_data["capturedClassCount"],
-                "observedMixinMethodCount": observer_data["observedMixinMethodCount"],
-                "mixinMethodObservationsComplete": observer_data["mixinMethodObservationsComplete"],
-                "probeMarkerObserved": observer_data["probeMarkerObserved"],
-            },
+            "observer": (
+                {
+                    "capturedClassCount": observer_data["capturedClassCount"],
+                    "observedMixinMethodCount": observer_data["observedMixinMethodCount"],
+                    "mixinMethodObservationsComplete": observer_data["mixinMethodObservationsComplete"],
+                    "probeMarkerObserved": observer_data["probeMarkerObserved"],
+                }
+                if observer_data is not None
+                else {
+                    "complete": False,
+                    "reason": "the injected Runtime.halt bypassed the startup observer shutdown flush",
+                }
+            ),
             "logs": {
                 "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
                 "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
-                "observerReport": {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)},
+                **(
+                    {"observerReport": {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)}}
+                    if observer_report is not None
+                    else {}
+                ),
+                **(
+                    {
+                        "actionClientReport": {
+                            "path": action_client_report.name,
+                            "bytes": action_client_report.stat().st_size,
+                            "sha256": sha256(action_client_report),
+                        }
+                    }
+                    if action_client_report is not None and action_client_report.is_file()
+                    else {}
+                ),
                 **(
                     {
                         "reconnectClient": {
@@ -6622,6 +6969,9 @@ def main():
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
             "scope": (
+                "one offline loopback Protocol 763 session halted the real installed Fabric 1.20.1 process immediately after Rust accepted the exact scoped world/playerdata durability receipt and before the outbound packet gate released. The client saw no post-action block or inventory packet; a fresh recovery-only runtime then read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, tick-summary completion, or M3 Exit"
+                if offline_durable_inventory_callback_after_receipt_crash
+                else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload
                 else
@@ -6638,12 +6988,14 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"
+            "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_RECEIPT_CRASH_AND_RELOAD_OK"
+            if offline_durable_inventory_callback_after_receipt_crash
+            else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"
             if offline_durable_inventory_callback_and_reload
             else "M3_INSTALLED_PLAYER_SESSION_OK"
         )
         print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
-        if observer_report_source.exists():
+        if observer_report_source is not None and observer_report_source.exists():
             observer_report_source.unlink()
             observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
     finally:

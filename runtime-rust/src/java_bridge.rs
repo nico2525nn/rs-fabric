@@ -60,6 +60,8 @@ const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
     "-Drsfabric.m3.playerActionDurableCommitRecovery=true";
+const M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_JVM_PROPERTY: &str =
+    "-Drsfabric.m3.crashAfterPlayerActionDurableReceiptBeforePacketRelease=true";
 // 0 means a valid non-durable action; positive values are reserved revisions.
 const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
@@ -116,9 +118,11 @@ fn m3_player_session_rust_world_time_allowed(
 #[cfg(test)]
 mod m3_player_action_durable_commit_capability_tests {
     use super::{
+        m3_player_action_after_durable_receipt_crash_jvm_option,
         m3_player_action_durable_commit_capability_enabled,
         m3_player_action_durable_commit_recovery_jvm_option,
         m3_player_session_rust_world_time_allowed,
+        M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_JVM_PROPERTY,
         M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY,
     };
 
@@ -151,6 +155,14 @@ mod m3_player_action_durable_commit_capability_tests {
         );
         assert_eq!(
             m3_player_action_durable_commit_recovery_jvm_option(false, false),
+            None
+        );
+        assert_eq!(
+            m3_player_action_after_durable_receipt_crash_jvm_option(true),
+            Some(M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_JVM_PROPERTY)
+        );
+        assert_eq!(
+            m3_player_action_after_durable_receipt_crash_jvm_option(false),
             None
         );
     }
@@ -202,6 +214,10 @@ fn m3_player_action_durable_commit_recovery_jvm_option(
 ) -> Option<&'static str> {
     (durable_commit_capability_enabled && !durable_commit_policy_enabled)
         .then_some(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY)
+}
+
+fn m3_player_action_after_durable_receipt_crash_jvm_option(enabled: bool) -> Option<&'static str> {
+    enabled.then_some(M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_JVM_PROPERTY)
 }
 
 fn m3_world_time_test_injection_jvm_options(
@@ -2357,10 +2373,24 @@ impl JavaCallbackRuntime {
         playerdata_after_force_before_region_crash: bool,
         playerdata_after_vanilla_backup_crash: bool,
         durable_startup_recovery: bool,
+        player_action_after_durable_receipt_crash: bool,
     ) -> Result<Self, String> {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
                 "M3 installed durable action profile requires a player-action transaction".into(),
+            );
+        }
+        if player_action_after_durable_receipt_crash
+            && (!durable_player_action
+                || !player_action_transaction_probe
+                || !player_inventory_callback_probe
+                || java_online_mode
+                || player_inventory_callback_reload
+                || player_action_reload_position.is_some())
+        {
+            return Err(
+                "M3 post-receipt crash injection requires the isolated offline durable inventory action"
+                    .into(),
             );
         }
         if player_action_transaction_probe && player_action_reload_position.is_some() {
@@ -2507,6 +2537,11 @@ impl JavaCallbackRuntime {
             launch
                 .jvm_args
                 .push("-Drsfabric.m3.crashAfterVanillaPlayerDataBackup=true".into());
+        }
+        if let Some(property) = m3_player_action_after_durable_receipt_crash_jvm_option(
+            player_action_after_durable_receipt_crash,
+        ) {
+            launch.jvm_args.push(property.into());
         }
         let launch_lifetime = launch.lifetime;
         let observer_reports = launch
