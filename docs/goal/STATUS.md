@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-30T03:07:32Z (pre-exact-head body resync)
+
+The M0–M12 Goal remains active and M3 Exit remains open. Independent strict review of PR #257 head `6964bf6315050f1df9381142552c8f1c0b2be18e` / tree `57df524971388dbe918cb783bee6765eeb75b9e8` scored **3/10**. It verified the private OPEN/Draft/no-check state, exact PR body/head/tree, both historical Actions runs, and matching 32/400 test logs. The pre-resync timestamp labels are clear; it found no new P2/P3.
+
+The remaining P1 acceptance blockers are user-confirmed host-focus theft, the unexplained c946 save delay, and M3/M4–M12 acceptance. This snapshot records the review before the next docs-only commit and exact-head body resync. No GUI, tests, or Actions were run for the review. Keep PR #257 private, OPEN/Draft, and unmerged.
+
 ## Ledger snapshot — 2026-10-30T03:05:58Z (pre-exact-head body resync)
 
 The M0–M12 Goal remains active and M3 Exit remains open. Independent strict review of PR #257 head `1edf2ff751fab5a2388b8ba579e704c86fc0efd4` / tree `1313065a5ea0f35c8f4c62d551ca4f1f45d52bf8` scored **3/10**. It verified the timestamp's pre-resync label, exact PR body/head/tree, private OPEN/Draft/no-check state, both historical Actions runs, and the 32/400 test logs. It found no new P2/P3; existing P1 acceptance blockers remain open.

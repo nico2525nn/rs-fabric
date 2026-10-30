@@ -5965,3 +5965,7 @@ Independent review of `f64e94565754d40ef67abe8d128a131bba7675fc` / tree `8e617a9
 ### Follow-up after pre-resync timestamp label review — 2026-10-30
 
 Independent strict review of `1edf2ff751fab5a2388b8ba579e704c86fc0efd4` / tree `1313065a5ea0f35c8f4c62d551ca4f1f45d52bf8` scored **3/10**. It verified the timestamp's explicit pre-resync label, exact PR body/head/tree, private OPEN/Draft state with no checks, the two superseded-head Actions runs, and the retained 32/400 logs and hashes. It found no new P2/P3 findings; the user-confirmed focus theft, c946 save-delay cause, and M3/M4–M12 acceptance gates remain P1 blockers. No tests, Actions, Prism, or Minecraft were run for the documentation review. This snapshot records the review before the next docs-only commit and exact-head body resync; re-review that resulting head.
+
+### Follow-up after pre-resync scope review — 2026-10-30
+
+Independent strict review of `6964bf6315050f1df9381142552c8f1c0b2be18e` / tree `57df524971388dbe918cb783bee6765eeb75b9e8` scored **3/10**. It verified the timestamp labels, exact PR body/head/tree, private OPEN/Draft/no-check state, both superseded-head Actions runs, and matching 32/400 test logs. It found no new P2/P3; host-focus theft, c946 root cause, and M3/M4–M12 acceptance remain P1 blockers. No tests, Actions, GUI, or Minecraft were run during review. This snapshot is captured before the next docs-only commit and exact-head PR-body resync; review the resulting head independently.

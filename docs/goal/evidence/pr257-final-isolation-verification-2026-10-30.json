@@ -219,7 +219,7 @@
         ]
       }
     ],
-    "summary": "This is an explicitly historical no-check snapshot from head a9102d45 at 2026-10-30T02:51:37Z. Two automatic Actions runs occurred on superseded heads before later commits used [skip ci]. Both runs failed with three jobs each and zero workflow steps. The reviewed be2d03e2 head was separately verified to have no status checks.",
+    "summary": "The explicitly historical no-check snapshot is from head a9102d45 at 2026-10-30T02:51:37Z. Two automatic Actions runs occurred on superseded heads before later commits used [skip ci]. Both runs failed with three jobs each and zero workflow steps. The later reviewed heads, including 6964bf63, were separately verified with no status checks.",
     "statusCheckSnapshotBeforeLatestDocsUpdate": {
       "headAtCapture": "a9102d45f84d390e835e89ef5600deebd2a306c7",
       "capturedAtUtc": "2026-10-30T02:51:37Z",
@@ -288,7 +288,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 1edf2ff7 scored 3/10 and verified the pre-resync timestamp label, exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 evidence. It found no new P2/P3; existing P1 host focus, c946 root cause, and M3/M4-M12 acceptance blockers remain open. This snapshot records the review before the next docs-only commit and exact-head body resync.",
+  "mergeStatus": "Keep PR Draft and unmerged. Exact-head review of 6964bf63 scored 3/10 and verified the pre-resync timestamp labels, exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 evidence. It found no new P2/P3; the existing P1 host-focus, c946 root-cause, and M3/M4-M12 acceptance blockers remain open. This evidence snapshot precedes the next docs-only commit and exact-head PR-body resync.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -343,7 +343,7 @@
     },
     "sourceCommit": "60ba8c324a8b0c4eda23d410bd3175784a4ad5b4"
   },
-  "recordedAtUtc": "2026-10-30T03:05:58Z",
+  "recordedAtUtc": "2026-10-30T03:07:32Z",
   "schemaVersion": 1,
   "focusIsolationRevision": {
     "sourceCommit": "17913a36a6d5b8dfd8443c7fb806e97b56d1638e",
@@ -849,12 +849,28 @@
         }
       ],
       "action": "The reviewer verified the pre-resync timestamp label, exact private OPEN/Draft/no-check PR identity/body, both historical Actions runs, clean scope, and matching 32/400 test hashes. No new P2/P3 findings. Record the review and request a fresh exact-head review after this docs-only update."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "6964bf6315050f1df9381142552c8f1c0b2be18e",
+      "reviewedTree": "57df524971388dbe918cb783bee6765eeb75b9e8",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 3,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "Host-focus theft, the c946 save-delay root cause, and M3/M4-M12 acceptance gates remain unresolved."
+        }
+      ],
+      "action": "The reviewer verified the pre-resync timestamp labels, exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 test hashes. No new P2/P3 findings. Record the result and request fresh exact-head review after this docs-only update."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "1edf2ff751fab5a2388b8ba579e704c86fc0efd4",
-    "reviewedTree": "1313065a5ea0f35c8f4c62d551ca4f1f45d52bf8",
+    "reviewedHead": "6964bf6315050f1df9381142552c8f1c0b2be18e",
+    "reviewedTree": "57df524971388dbe918cb783bee6765eeb75b9e8",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "scoreOutOf10": 3,
     "recommendation": "Do not merge; keep Draft",
@@ -862,10 +878,10 @@
       {
         "severity": "P1",
         "status": "open",
-        "summary": "Host-focus theft, the c946 save-delay cause, and M3/M4-M12 acceptance gates remain unresolved."
+        "summary": "Host-focus theft, the c946 save-delay root cause, and M3/M4-M12 acceptance gates remain unresolved."
       }
     ],
-    "action": "The reviewer verified the pre-resync timestamp label, exact private OPEN/Draft/no-check PR identity/body, both historical Actions runs, clean scope, and matching 32/400 test hashes. No new P2/P3 findings. Record the review and request a fresh exact-head review after this docs-only update."
+    "action": "The reviewer verified the pre-resync timestamp labels, exact PR identity/body, private OPEN/Draft/no-check state, both historical Actions runs, and matching 32/400 test hashes. No new P2/P3 findings. Record the result and request fresh exact-head review after this docs-only update."
   },
   "prismIsolationHardening": {
     "sourceCommit": "7fecb8b6cc17fdbf5b466b767b01a425e18d3339",
@@ -928,8 +944,8 @@
       "externalStorageUsed": false
     },
     "pullRequestState": "Historical snapshot at 2026-10-30T02:51:37Z: private OPEN Draft at head a9102d45 with zero status checks; later docs commits use [skip ci], and the be2d03e2 review separately verified zero checks.",
-    "recordedAtUtc": "2026-10-30T03:00:28Z",
-    "recordedAtScope": "This 2026-10-30T03:00:28Z timestamp is the ledger/evidence snapshot after the substantive PR-body rewrite and before the subsequent exact-head-only PR-body resync. It is not the capture time of the later f64e945 body/head state."
+    "recordedAtUtc": "2026-10-30T03:07:32Z",
+    "recordedAtScope": "Evidence snapshot at 2026-10-30T03:07:32Z, before the subsequent docs-only commit and exact-head-only PR-body resync. The nested 03:00:28Z timestamp is a distinct earlier pre-resync snapshot."
   },
-  "recordedAtScope": "Ledger snapshot at 2026-10-30T03:05:58Z, before the subsequent docs-only commit and exact-head-only PR-body resync. The nested 03:00:28Z timestamp is a distinct, earlier pre-resync evidence snapshot."
+  "recordedAtScope": "Evidence snapshot at 2026-10-30T03:07:32Z, before the subsequent docs-only commit and exact-head-only PR-body resync. The nested 03:00:28Z timestamp is a distinct earlier pre-resync snapshot."
 }
