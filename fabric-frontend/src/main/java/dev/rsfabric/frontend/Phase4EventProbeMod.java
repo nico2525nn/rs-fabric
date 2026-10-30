@@ -168,6 +168,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         if (sequence <= 0 || !M3WorldCommitPersistentState.hasPendingSnapshotForTest(server, sequence)) {
             throw new IllegalStateException("M3 deferred-save restart probe has no exact pending world commit");
         }
+        M3WorldCommitPersistentState.armRegionReadbackFailureForTest(server, sequence);
         boolean saveReturned = server.saveAll(true, false, false);
         if (!saveReturned || !M3WorldCommitPersistentState.hasPendingSnapshotForTest(server, sequence)) {
             throw new IllegalStateException("M3 deferred-save restart probe did not preserve its pending commit");

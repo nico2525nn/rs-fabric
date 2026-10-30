@@ -12776,10 +12776,42 @@ def launch_scenario(
                         )
                         failure_description = "directory-force failure"
                     elif m3_world_commit_restart_phase == "region-readback-failure":
+                        armed_readbacks = re.findall(
+                            r"RS_FABRIC_M3_REGION_READBACK_FAILURE_ARMED sequence=(\d+) "
+                            r"revision=(\d+) chunk_x=(-?\d+) chunk_z=(-?\d+)",
+                            combined,
+                        )
+                        injected_readbacks = re.findall(
+                            r"RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED sequence=(\d+) "
+                            r"revision=(\d+) purpose=(\S+) region_file=(\S+) "
+                            r"chunk_x=(-?\d+) chunk_z=(-?\d+)",
+                            combined,
+                        )
+                        expected_region = run_directory / "phase8-custom-world" / "region" / (
+                            f"r.{expected_marker_position[0] >> 9}.{expected_marker_position[2] >> 9}.mca"
+                        )
+                        exact_readback_cut = (
+                            len(armed_readbacks) == 1
+                            and armed_readbacks[0]
+                            == (
+                                str(final_commit.group("sequence")),
+                                str(failed_revision),
+                                str(expected_marker_position[0] >> 4),
+                                str(expected_marker_position[2] >> 4),
+                            )
+                            and len(injected_readbacks) == 1
+                            and injected_readbacks[0]
+                            == (
+                                str(final_commit.group("sequence")),
+                                str(failed_revision),
+                                "pending-commit",
+                                str(expected_region.name),
+                                str(expected_marker_position[0] >> 4),
+                                str(expected_marker_position[2] >> 4),
+                            )
+                        )
                         failure_evidence = (
-                            combined.count(
-                                "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED purpose=pending-commit "
-                            ) == 1
+                            exact_readback_cut
                             and "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED " in combined
                             and re.search(
                                 rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ", combined
@@ -12804,11 +12836,12 @@ def launch_scenario(
                             and markers_are_ordered(
                                 combined,
                                 (
+                                    "RS_FABRIC_M3_REGION_READBACK_FAILURE_ARMED ",
                                     "RS_FABRIC_M3_WORLD_SAVE_DEFERRED reason=rust-tick-unacknowledged",
                                     "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_ATTEMPT sequence=",
                                     "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_STOP_REQUESTED sequence=",
                                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
-                                    "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED purpose=pending-commit ",
+                                    "RS_FABRIC_M3_REGION_READBACK_FAILURE_INJECTED sequence=",
                                     f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
                                     "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED ",
                                     "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED ",
