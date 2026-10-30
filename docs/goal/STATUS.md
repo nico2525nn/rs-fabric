@@ -1,3 +1,15 @@
+## Ledger snapshot — 2026-10-30T12:03:10Z
+
+Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on dedicated branch `goal/m3-exact-world-durability`, stacked on #256. Code/test commit `30955dc39c75997f7bad9cd331770b4fb8b3be4f` / tree `c8a619101276670f3cbbf984578bdc1ddb03925d` fixes the independent-review P2 that could leave the generated Fabric server alive after Gradle exited quickly. The cleanup now polls and escalates generated Java PIDs independently of Gradle's wait result, and the success path reaps the server before deleting its owned run directory. A real orphan-process regression test proves SIGINT→SIGTERM cleanup when the Gradle stand-in is already exited.
+
+- Full Python discovery passed **398 tests**, including three Phase 2 cleanup tests. Log SHA-256: `34437484643707fd64cd43f74e7d417d9783f732437cd0c3cd8276fdae8a2291`.
+- Exact-code Gradle `clean test build` passed **56 tasks; 438 tests / 58 reports, zero failures/errors/skips**. Log SHA-256: `b3a37dbec3dbc24c6f0fbfa9a5afc471ced3211794668234a9a7cf998c29e061`.
+- Headless Phase 2 Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 startup, Mixin verification, save, and normal shutdown passed; no generated server/run directory remained. Log SHA-256: `6f30905705c55bbe6b60775d7b6bdcf511e5d657981e54d76379b6bbf736b994`.
+- Headless M3 crash/restart test passed `M3_CHUNK_SERIALIZER_CRASH_RESTART_JOURNAL_RECOVERY_OK`, including exit-73 serializer failure, exit-74 queued-write cut, and exit-76 forced-region-before-participant-commit recovery. The same world `29b7f0fe-7e09-4df2-b886-e28a1869032b` promoted revision 2 at `(16,80,-16)`. Log SHA-256: `3f8bc944b4643c84976628e6091c426407fc8ce109cdd20bbb195f0b9991a8d6`.
+- The independent review of prior exact head `ee54df67` scored **6/10** and found the cleanup P2; the fix is pushed, and a fresh exact-head review is pending. No Prism, GUI, or hosted Actions ran. The user reports Prism aggressively steals focus; headless tests do not establish focus acceptance.
+
+The 3.4 GiB Cargo target, frontend Gradle build output, and generated empty log were cleaned after testing; 83 GiB remained free on internal storage. `PLAN.md` and single-world-authority architecture are unchanged. M3 failure cuts and the unexplained `c946` stall still block M3 Exit; ordinary Rust Only/Hybrid and M4–M12 remain open. Full evidence is in [the verification entry](VERIFICATION.md#m3-exact-participant-world-receipt-candidate-pr-258-2026-10-30) and [the structured cleanup record](evidence/m3-pr258-phase2-cleanup-followup-2026-10-30.json).
+
 ## Ledger snapshot — 2026-10-30T11:22:12Z
 
 Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) is on `goal/m3-exact-world-durability`, stacked on PR #256. Tested code/test commit `83f8c523c6762c2da4c577625a4f2de7d49b5c99` / tree `9fbb12cb2b4f1f89d15a14cb5d817f652df95fda` is pushed. This follow-up makes the region-write crash probe prove that the post-ACK save was deferred, the exact chunk still awaited persistence when the save was requested, and the forced halt happened afterward. `PLAN.md` and the single-world-authority design are unchanged.

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-30T12:03:10Z",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 258,
+  "branch": "goal/m3-exact-world-durability",
+  "worktree": "/home/nico/dev/rs-fabric-m3-exact-world-durability",
+  "codeCommit": "30955dc39c75997f7bad9cd331770b4fb8b3be4f",
+  "codeTree": "c8a619101276670f3cbbf984578bdc1ddb03925d",
+  "parentCommit": "e877b62782bb0d0e37d7bb743d6c2c878c6cfe9e",
+  "planUnchanged": true,
+  "reviewFollowup": {
+    "reviewedPriorHead": "ee54df6775cdd28c327352a711050e37c5d0c846",
+    "priorScoreOutOf10": 6,
+    "finding": "P2: Phase 2 cleanup only escalated generated Java server PIDs when Gradle.wait timed out; a quickly exited Gradle process could leave the server running.",
+    "fixedBy": [
+      "e877b62782bb0d0e37d7bb743d6c2c878c6cfe9e",
+      "30955dc39c75997f7bad9cd331770b4fb8b3be4f"
+    ],
+    "fix": "Generated server cleanup runs independently in a finally path after Gradle wait. It polls and escalates SIGINT, SIGTERM, then SIGKILL, and fails closed if a generated server remains. Successful smoke cleanup stops/checks the server before deleting its owned run directory.",
+    "regressionCoverage": "Mocked escalation and fail-closed tests plus a real child-process test where the Gradle stand-in is already exited and the generated-server stand-in ignores SIGINT, then is reaped by SIGTERM.",
+    "freshExactHeadReview": "pending"
+  },
+  "verification": [
+    {
+      "name": "Phase 2 cleanup unit tests",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_phase2_smoke.py",
+      "result": "3 passed",
+      "sourceCommit": "30955dc39c75997f7bad9cd331770b4fb8b3be4f"
+    },
+    {
+      "name": "Full Python discovery",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "result": "398 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/python-full-phase2-cleanup-orphan-final.log",
+        "bytes": 2882,
+        "sha256": "34437484643707fd64cd43f74e7d417d9783f732437cd0c3cd8276fdae8a2291"
+      }
+    },
+    {
+      "name": "Gradle clean/test/build",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --offline --no-daemon --max-workers=2 -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build --console=plain",
+      "result": "BUILD SUCCESSFUL; 56 actionable tasks",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gradle-clean-test-build-orphan-cleanup-final.log",
+        "bytes": 7028,
+        "sha256": "b3a37dbec3dbc24c6f0fbfa9a5afc471ced3211794668234a9a7cf998c29e061"
+      },
+      "junit": {
+        "reports": 58,
+        "tests": 438,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "manifestPath": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/gradle-junit-manifest-orphan-cleanup-final.json",
+        "manifestSha256": "f228490a7e657ffe8ad39133a4e3132f0d972107a987aeb4683226b96607d188"
+      }
+    },
+    {
+      "name": "Headless Phase 2 Fabric/Mixin runtime cleanup",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home PYTHONDONTWRITEBYTECODE=1 python3 -B fabric-frontend/scripts/phase2-smoke.py",
+      "result": "BUILD SUCCESSFUL; Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 reached Done on 127.0.0.1:25566, verified the Phase 2 Mixin marker, saved all dimensions, exited; the owned run directory and generated server process were absent afterward.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/phase2-smoke-cleanup-orphan-final.log",
+        "bytes": 10303,
+        "sha256": "6f30905705c55bbe6b60775d7b6bdcf511e5d657981e54d76379b6bbf736b994"
+      }
+    },
+    {
+      "name": "M3 headless serializer/region-write crash and restart",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp PYTHONDONTWRITEBYTECODE=1 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/cargo-target CARGO_INCREMENTAL=0 RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 python3 -B -u scripts/phase4-smoke.py --m3-chunk-serializer-crash-restart",
+      "result": "M3_CHUNK_SERIALIZER_CRASH_RESTART_JOURNAL_RECOVERY_OK; serializer-failure exit 73 and queued-write exit 74 are observed; post-ACK region-write probe exits 76 after exact region file/directory force but before participant commit; restart promotes revision 2 and verifies the same world.",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "java": 17,
+        "protocol": 763,
+        "mode": "headless offline loopback integration; no Prism or GUI",
+        "worldId": "29b7f0fe-7e09-4df2-b886-e28a1869032b",
+        "position": [
+          16,
+          80,
+          -16
+        ],
+        "chunk": [
+          1,
+          -1
+        ],
+        "recovery": "promoted-completed-write",
+        "revision": 2
+      },
+      "rustSuites": {
+        "jvmCallbackLibraryPassed": 383,
+        "jvmCallbackLibraryIgnored": 1,
+        "jvmCallbackBinaryPassed": 45,
+        "jvmCallbackM3IntegrationPassed": 1,
+        "defaultLibraryPassed": 327,
+        "defaultLibraryIgnored": 1,
+        "defaultBinaryPassed": 22,
+        "defaultPhase8IntegrationPassed": 1
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/m3-crash-restart-orphan-cleanup-final.log",
+        "bytes": 260834,
+        "sha256": "3f8bc944b4643c84976628e6091c426407fc8ce109cdd20bbb195f0b9991a8d6"
+      }
+    }
+  ],
+  "cleanup": {
+    "cargoClean": {
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "removedFiles": 2639,
+      "removedSize": "3.4 GiB"
+    },
+    "gradleBuildOutput": "cleaned",
+    "generatedEmptyLog": "removed",
+    "prismMinecraftAndXvfbProcessesAfterRun": 0,
+    "freeDiskAfterCleanup": "83 GiB"
+  },
+  "limitations": [
+    "This headless Protocol 763 integration does not establish official-client focus preservation; the user reports Prism steals focus, and no Prism was launched.",
+    "M3 serializer/force/readback failure cuts beyond the current tested paths, the c946 synchronous-save stall and its thread stack, M3 Exit, and M4-M12 remain open."
+  ],
+  "hostedActionsRun": false
+}
