@@ -1,3 +1,13 @@
+## Ledger snapshot — 2026-10-30T13:31:26Z
+
+Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains on dedicated branch `goal/m3-exact-world-durability`, stacked on #256. Product/test commit `c312ffde23419fa402e9f0b7cd9a17b955b55574` / tree `866e42b7a1b7bb13e0c0d902b70622c0e40da485` fixes the independent review's reload-marker P2: inventory smoke evidence now requires `enabled=true`, with a regression test rejecting `enabled=false`. The same exact head also has 73 passing targeted Python tests and a headless Protocol 763 player-inventory/playerdata same-world restart. `PLAN.md` and single-World-Authority are unchanged.
+
+Independent strict review of previous head `ec9fe2a4aa92cb1356c47286ed4e7abe229016ed` scored **5/10** and found a P2 disabled-marker acceptance defect plus P3 insufficient per-build evidence. The P2 is fixed and tested. Three clean Gradle builds were repeated and now each log records its identical 414,291-byte frontend JAR SHA-256; the per-run log hashes are in the verification ledger. A fresh exact-head review is pending.
+
+No PrismLauncher, Minecraft GUI, hosted Actions, or desktop-focus operation was used. The 2.2 GiB task-local Rust target and frontend build output were cleaned after tests; internal disk reported 106 GiB free.
+
+Keep PR #258 Draft/unmerged. Remaining M3 serializer/force/readback fault cuts and the unexplained `c946` full-world flush/shutdown stall block M3 Exit. Focus acceptance remains false. Broad Fabric/Mixin/Create behavior, power-loss durability, performance, soak, and M4–M12 remain open. See [the latest review correction and verification evidence](VERIFICATION.md#m3-pr258-review-corrections-2026-10-30).
+
 ## Ledger snapshot — 2026-10-30T13:11:42Z
 
 Private Draft PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) is on the dedicated `goal/m3-exact-world-durability` worktree, stacked on #256. Pushed product/test commit `ec53a2ea037bef9c32508c8c8da08eae41102beb` / tree `2f887878d989d1053508c2f82a6e27163b15fe86` updates the fail-closed frontend artifact pin to the exact reproducible build and fixes the inventory-restart smoke validator. `PLAN.md` and single-World-Authority are unchanged. The previous independent strict review scored 6/10 at older head `03930f3c`; independent review of the new code head is pending.
