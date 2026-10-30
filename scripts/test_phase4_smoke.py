@@ -1,3 +1,4 @@
+import io
 import gzip
 import hashlib
 import importlib.util
@@ -48,6 +49,7 @@ markers_are_ordered = smoke_module.markers_are_ordered
 m3_deferred_save_probe_matches = smoke_module.m3_deferred_save_probe_matches
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+stream_output = smoke_module.stream_output
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -5601,6 +5603,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_m3_region_worker_delay_probe_requires_exact_target_and_completed_ordered_write(self):
         region = "/fixture/world/region/r.-1.0.mca"
+        server_thread_dump = (
+            '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n"
+        )
         text = (
             "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=-13 chunk_z=24 region=" + region + "\n"
@@ -5611,10 +5618,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "delay_ms=52000 target=" + region + "\n"
             "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=-13 chunk_z=24 "
             "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false\n"
-            '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable\n'
-            "   java.lang.Thread.State: RUNNABLE\n"
-            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n"
-            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
+            + server_thread_dump
+            + "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
             "delay_ms=52000 target=" + region + "\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
@@ -5624,6 +5629,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertTrue(m3_delay_server_thread_dump_captured(text))
         self.assertTrue(m3_region_worker_delay_probe_matches(text, region, (-13, 24)))
+        no_dump = text.replace(server_thread_dump, "")
+        self.assertFalse(m3_delay_server_thread_dump_captured(no_dump))
+        dump_before_delay = no_dump.replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=",
+            server_thread_dump + "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=",
+            1,
+        )
+        self.assertFalse(m3_delay_server_thread_dump_captured(dump_before_delay))
+        dump_after_delay = no_dump.replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=",
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=\n" + server_thread_dump,
+            1,
+        )
+        self.assertFalse(m3_delay_server_thread_dump_captured(dump_after_delay))
         self.assertFalse(m3_region_worker_delay_probe_matches(text, "/fixture/world/region/r.0.0.mca", (-13, 24)))
         self.assertFalse(m3_region_worker_delay_probe_matches(text, region, (0, 0)))
         self.assertFalse(
@@ -5658,15 +5677,33 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
         self.assertFalse(m3_region_worker_delay_probe_matches(
-            text.replace(
-                '"Server thread" #82 prio=8 os_prio=0 cpu=50ms elapsed=40s runnable\n'
-                "   java.lang.Thread.State: RUNNABLE\n"
-                "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n",
-                "",
-            ),
+            no_dump,
             region,
             (-13, 24),
         ))
+        self.assertFalse(m3_region_worker_delay_probe_matches(
+            text + "M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED pid=82 error=OSError\n",
+            region,
+            (-13, 24),
+        ))
+
+    def test_m3_region_delay_signal_failure_is_forwarded_to_the_log_verifier(self):
+        class SignalFailingProcess:
+            pid = 82
+            stdout = ("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD\n",)
+
+            @staticmethod
+            def send_signal(_signal):
+                raise OSError("signal denied")
+
+        lines = queue.Queue()
+        with mock.patch("sys.stdout", new_callable=io.StringIO), mock.patch(
+            "sys.stderr", new_callable=io.StringIO
+        ):
+            stream_output(SignalFailingProcess(), lines)
+        output = lines.get_nowait() + lines.get_nowait()
+        self.assertIn("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED", output)
+        self.assertIn("M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED", output)
 
     def test_m3_world_time_failure_reload_manifest_requires_exact_persisted_file_identity(self):
         valid = {
