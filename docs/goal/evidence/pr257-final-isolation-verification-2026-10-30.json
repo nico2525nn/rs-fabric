@@ -81,14 +81,14 @@
       "ALSOFT_DRIVERS": "null",
       "SDL_AUDIODRIVER": "dummy"
     },
-    "desktopActiveWindowComparison": "The reproducible Prism GUI harness ran only on private Xvfb :2 and sampled host Xwayland :0, where the active-window ID was 4194307 before and after. That separate X server cannot establish native Wayland focus behavior. A later host Wayland launch used a temporary GNOME strict policy; Mutter GetWindows returned AccessDenied, so host focus remains unverified.",
+    "desktopActiveWindowComparison": "The reproducible Prism GUI harness ran only on private Xvfb :2 and sampled host Xwayland :0, where the active-window ID was 4194307 before and after. That separate X server cannot establish native Wayland focus behavior. The user directly reports that the host-Wayland launch strongly stole focus; Mutter GetWindows returned AccessDenied, so compositor telemetry is unavailable.",
     "flatpakDeniedSockets": [
       "x11",
       "fallback-x11",
       "wayland",
       "pulseaudio"
     ],
-    "focusStatus": "UNVERIFIED on the host desktop. The private-Xvfb Prism GUI probe passed its isolation checks, but that is not proof that a native Wayland window cannot take focus. A host Wayland Prism launch was started without desktop activation tokens while GNOME focus-new-windows was temporarily strict; the original smart policy was restored. Mutter native window enumeration returned AccessDenied, so no focus-pass claim is made.",
+    "focusStatus": "USER CONFIRMED FOCUS THEFT on the host desktop. No safe host-GUI launch method is established; private-Xvfb isolation is not evidence of host focus safety.",
     "hostFlatpakEnvironment": "Flatpak host launch uses a fresh dbus-run-session bus, verified distinct from the logged-in GNOME bus; host display/Wayland/activation routes are absent; the Flatpak sandbox and Prism child receive no session bus",
     "noGuiFlatpakProbe": {
       "exitCodes": [
@@ -244,7 +244,7 @@
       "rustSourceUnchangedSinceTest": true
     }
   },
-  "mergeStatus": "Keep PR Draft and unmerged; the /tmp symlink guard is fixed and its Python regression/full suite pass, but native focus and the c946 root cause remain unresolved. The Rust runtime binary was intentionally removed after capture; its evidence is marked historical. Exact-head re-review is pending.",
+  "mergeStatus": "Keep PR Draft and unmerged. The Prism isolation hardening passed 47 focused and 397 full Python tests, but real-client integration was not run because the user confirmed focus theft and no safe host GUI route is established. The c946 delay root cause and M3 integration/failure/exit gates remain open; M4-M12 acceptance is incomplete. Require exact-head independent review after evidence updates.",
   "productSourceCommit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
   "productSourceTree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
   "pullRequest": 257,
@@ -451,8 +451,17 @@
     },
     "launcherLog": {
       "path": "/home/nico/dev/rs-fabric-cache/prism-background-start-2026-10-30/prism-host-wayland-isolated.log",
-      "bytes": 23912,
-      "sha256": "62c9eec759feb28f30d20a7500805f5bb60da0cb9e0452b6b3b97cf8c942b903"
+      "bytes": 23950,
+      "sha256": "66988ea294b1c3f4cf7cefa2b2c6c9eb7694267cd1a710cc1c7c32243332b6b9",
+      "capturedAtLaunchReport": {
+        "bytes": 23912,
+        "sha256": "62c9eec759feb28f30d20a7500805f5bb60da0cb9e0452b6b3b97cf8c942b903"
+      },
+      "postReportSuffix": {
+        "bytes": 38,
+        "utf8Text": "A connection to the bus can't be made\n",
+        "meaning": "Flatpak D-Bus shutdown diagnostic appended after the launch report snapshot; it does not change the user's observed focus theft or the UNVERIFIED compositor telemetry."
+      }
     },
     "auditLog": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-host-wayland-focus-guard-2026-10-30.log",
@@ -588,16 +597,87 @@
         }
       ],
       "action": "P2 documentation/evidence corrections are being recorded in a follow-up commit; obtain another independent exact-head review. Keep both P1 blockers open."
+    },
+    {
+      "reviewer": "/root/pr257_strict_review",
+      "reviewedHead": "bccd4779b09a5343f48475d1963c4accb1c8ffdd",
+      "reviewedTree": "996e6433e434eca342a6bb62f38ecb08030ed715",
+      "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+      "scoreOutOf10": 2,
+      "recommendation": "Do not merge; keep Draft",
+      "findings": [
+        {
+          "severity": "P2",
+          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "summary": "assets/libraries symlinks could resolve outside the Prism root and be granted read-only access to arbitrary external paths."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "summary": "accounts.json and prismlauncher.cfg symlinks bypassed guarded copy logic, and account/instance metadata could be read before symlink rejection."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_5a5bad0_pending_exact_head_review",
+          "summary": "Credential-bearing private profile roots were stored under the persistent report directory and could survive abrupt termination; root permissions were not constrained."
+        },
+        {
+          "severity": "P2",
+          "status": "fixed_in_evidence_update_pending_exact_head_review",
+          "summary": "The recorded host-Wayland launcher-log size and hash described only a 23,912-byte prefix, while the file had a 38-byte D-Bus shutdown suffix."
+        },
+        {
+          "severity": "P3",
+          "status": "fixed_in_pr_body_pending_exact_head_review",
+          "summary": "The PR body current exact-source line named the stale b5b1c8f head despite newer appended identity sections."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The user confirmed the host-Wayland Prism launch still stole focus; no safe host GUI launch method is established."
+        },
+        {
+          "severity": "P1",
+          "status": "open",
+          "summary": "The c946 save-delay root cause remains unresolved."
+        }
+      ],
+      "action": "The symlink and credential-root findings are fixed by pushed code commit 5a5bad0; all 397 Python tests pass. The log identity and PR body are being corrected in this evidence update. Re-review the final pushed head; retain the P1 blockers and keep PR #257 Draft."
     }
   ],
   "latestIndependentReview": {
     "reviewer": "/root/pr257_strict_review",
-    "reviewedHead": "43f22c2c202970e17701c34ecc5c0fe07c3c1a72",
-    "reviewedTree": "0d398e5bf69a0c0faa474d9a071a2e7bda0112a5",
+    "reviewedHead": "bccd4779b09a5343f48475d1963c4accb1c8ffdd",
+    "reviewedTree": "996e6433e434eca342a6bb62f38ecb08030ed715",
     "base": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
-    "scoreOutOf10": 3,
+    "scoreOutOf10": 2,
     "recommendation": "Do not merge; keep Draft",
     "findings": [
+      {
+        "severity": "P2",
+        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
+        "summary": "assets/libraries symlinks could resolve outside the Prism root and be granted read-only access to arbitrary external paths."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
+        "summary": "accounts.json and prismlauncher.cfg symlinks bypassed guarded copy logic, and account/instance metadata could be read before symlink rejection."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
+        "summary": "Credential-bearing private profile roots were stored under the persistent report directory and could survive abrupt termination; root permissions were not constrained."
+      },
+      {
+        "severity": "P2",
+        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
+        "summary": "The recorded host-Wayland launcher-log size and hash described only a 23,912-byte prefix, while the file had a 38-byte D-Bus shutdown suffix."
+      },
+      {
+        "severity": "P3",
+        "status": "fixed_in_code_or_evidence_followup_pending_exact_head_review",
+        "summary": "The PR body current exact-source line named the stale b5b1c8f head despite newer appended identity sections."
+      },
       {
         "severity": "P1",
         "status": "open",
@@ -607,23 +687,69 @@
         "severity": "P1",
         "status": "open",
         "summary": "The c946 save-delay root cause remains unresolved."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_followup_pending_review",
-        "summary": "PR body current-head identity omitted a closing Markdown backtick."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_followup_pending_review",
-        "summary": "PR body and STATUS linked to a local stop-record path not reviewable from GitHub; the exact JSON is now committed under docs/goal/evidence."
-      },
-      {
-        "severity": "P2",
-        "status": "fixed_in_followup_pending_review",
-        "summary": "latestIndependentReview was stale at c1e7857 despite the later b59747a exact-head review."
       }
     ],
-    "action": "P2 documentation/evidence corrections are being recorded in a follow-up commit; obtain another independent exact-head review. Keep both P1 blockers open."
+    "action": "The symlink and credential-root defects are fixed in pushed code commit 5a5bad0; log-hash and PR-body identity corrections are included in the current evidence/body follow-up. Re-review the final pushed head. The host-focus and c946 P1 blockers remain open; keep PR #257 Draft."
+  },
+  "prismIsolationHardening": {
+    "sourceCommit": "5a5bad0a9f238a2ffe90966a1eed46db0853d9f4",
+    "sourceTree": "1d6a63ef06dfc3c88c08ac603fe1c15fc3efba1d",
+    "changes": [
+      "Reject symlinked accounts.json, prismlauncher.cfg, the instances root, the selected instance, and symlinks within copied selected-instance data before reading or copying them.",
+      "Reject assets/libraries root symlinks before granting Flatpak read-only access to their canonical paths.",
+      "Create credential-bearing private Prism IPC roots only under the current user-owned mode-0700 XDG_RUNTIME_DIR after verifying that it is on tmpfs; set the root mode to 0700.",
+      "Convert SIGTERM to Python unwinding so M1, M2, and the focus harness run their existing process and private-root cleanup paths. SIGKILL can only leave data in the volatile runtime filesystem, not a persistent report directory.",
+      "Remove generated private roots only after validating their marker and non-symlinked parent."
+    ],
+    "focusedPython": {
+      "passed": 47,
+      "failed": 0,
+      "log": {
+        "bytes": 8801,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-security-fix-focused-tests-2026-10-30.log",
+        "sha256": "b7220fe35821d98ae4fa51643dbc190593d5a6809917de50bb9044386e2eadee"
+      }
+    },
+    "fullPython": {
+      "passed": 397,
+      "failed": 0,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v",
+      "log": {
+        "bytes": 79405,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/pr257-prism-isolation-security-fix-python-tests-2026-10-30.log",
+        "sha256": "f9198ca7dbbd95e5a753227ccc77d69d4292b3f4456b4344c200083dd38e09f5"
+      }
+    },
+    "staticChecks": {
+      "pythonCompile": "passed for all six changed Python implementation/test files",
+      "gitDiffCheck": "passed"
+    },
+    "productBuilds": "Rust and Java product sources are unchanged by this Python-only hardening; previous exact-product-source Cargo and Gradle build results remain the relevant build evidence.",
+    "realClientIntegration": {
+      "status": "NOT RUN",
+      "reason": "The user confirmed that host Prism steals focus, and no focus-safe GUI route is established. No Prism GUI was launched during this follow-up."
+    },
+    "hostFocus": {
+      "status": "USER CONFIRMED FOCUS THEFT; unresolved",
+      "hostDisplayPrismLaunchMade": false,
+      "minecraftLaunched": false,
+      "audioOutputUsed": false,
+      "flatpakProcessesAfterCheck": [],
+      "matchingPrismMinecraftXvfbProcessesAfterCheck": [],
+      "privatePrismRuntimeRootsAfterCheck": []
+    },
+    "sourceAccountMetadata": {
+      "path": "/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/accounts.json",
+      "bytesAfter": 11347,
+      "mtimeEpochAfter": 1793310635,
+      "matchesRecordedPreRunMetadata": true
+    },
+    "cleanup": {
+      "generatedScriptsPycacheRemoved": true,
+      "targetBuildGradleDirectoriesInPRWorktree": [],
+      "largeArtifactsOrCachesPlacedInTmp": false,
+      "externalStorageUsed": false
+    },
+    "pullRequestState": "private OPEN Draft; unmerged"
   }
 }
