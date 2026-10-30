@@ -98,6 +98,19 @@ def _stage_shared_cache_view(source, target, *, writable_subdirectory=None):
         (target / writable_subdirectory).mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
+def _assert_cache_tree_is_regular(path):
+    """Reject links and special files before a writable cache directory is copied."""
+    with os.scandir(path) as entries:
+        for entry in entries:
+            entry_path = Path(entry.path)
+            if entry.is_symlink():
+                raise RuntimeError(f"writable Prism cache contains a symlink: {entry_path}")
+            if entry.is_dir(follow_symlinks=False):
+                _assert_cache_tree_is_regular(entry_path)
+            elif not entry.is_file(follow_symlinks=False):
+                raise RuntimeError(f"writable Prism cache contains an unsupported entry: {entry_path}")
+
+
 def stage_private_prism_root(source_root, instance_id, target_root, expected_profile_name):
     """Copy only the active account and marked test instance into a new data root.
 
@@ -167,6 +180,8 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
             raise RuntimeError(f"Prism writable cache path is unsafe: {name}")
         if cache.exists() and not (cache.is_dir() or cache.is_file()):
             raise RuntimeError(f"Prism writable cache path has an unsupported type: {name}")
+        if cache.is_dir():
+            _assert_cache_tree_is_regular(cache)
         writable_caches[name] = cache if cache.exists() else None
 
     target_root.parent.mkdir(parents=True, exist_ok=True)
@@ -208,7 +223,9 @@ def stage_private_prism_root(source_root, instance_id, target_root, expected_pro
                 else:
                     (target_root / name).mkdir(mode=0o700)
             elif cache.is_dir():
-                shutil.copytree(cache, target_root / name)
+                copied_cache = target_root / name
+                shutil.copytree(cache, copied_cache, symlinks=True)
+                _assert_cache_tree_is_regular(copied_cache)
             else:
                 shutil.copy2(cache, target_root / name)
                 os.chmod(target_root / name, 0o600)

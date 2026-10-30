@@ -206,6 +206,35 @@ class PrivatePrismDataRootTest(unittest.TestCase):
             )
         self.assertFalse(self.destination.exists())
 
+    def test_rejects_nested_file_symlink_in_writable_cache(self):
+        outside = self.root / "outside-cache-file"
+        outside.write_text("must not be copied", encoding="utf-8")
+        nested_cache = self.source / "meta" / "nested"
+        nested_cache.mkdir()
+        (nested_cache / "outside-link").symlink_to(outside)
+
+        with self.assertRaisesRegex(RuntimeError, "writable Prism cache contains a symlink"):
+            private_prism.stage_private_prism_root(
+                self.source, self.instance_id, self.destination, "LicensedPlayer"
+            )
+
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(outside.read_text(encoding="utf-8"), "must not be copied")
+
+    def test_rejects_nested_directory_symlink_in_writable_cache(self):
+        outside = self.root / "outside-cache-directory"
+        outside.mkdir()
+        (outside / "private-data").write_text("must not be copied", encoding="utf-8")
+        (self.source / "cache" / "outside-link").symlink_to(outside, target_is_directory=True)
+
+        with self.assertRaisesRegex(RuntimeError, "writable Prism cache contains a symlink"):
+            private_prism.stage_private_prism_root(
+                self.source, self.instance_id, self.destination, "LicensedPlayer"
+            )
+
+        self.assertFalse(self.destination.exists())
+        self.assertEqual((outside / "private-data").read_text(encoding="utf-8"), "must not be copied")
+
     def test_rejects_a_symlinked_account_file(self):
         real_accounts = self.root / "accounts-real.json"
         real_accounts.write_bytes(self.accounts.read_bytes())

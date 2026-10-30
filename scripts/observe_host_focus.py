@@ -103,6 +103,10 @@ def terminate_child(process):
             process.wait(timeout=5)
 
 
+def interrupt_on_sigterm(signum, _frame):
+    raise KeyboardInterrupt(f"observer received {signal.Signals(signum).name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host-display", required=True)
@@ -194,6 +198,7 @@ def main():
         sample_number = 0
         process = None
         child_exit = None
+        previous_sigterm_handler = signal.signal(signal.SIGTERM, interrupt_on_sigterm)
         try:
             with child_log.open("wb") as child_output:
                 process = subprocess.Popen(
@@ -237,11 +242,16 @@ def main():
                     query_failures += 1
                 if record["visiblePrismMinecraftWindowCount"] is not None:
                     max_visible_windows = max(
-                        max_visible_windows, record["visiblePrismMinecraftWindowCount"]
+                        max_visible_windows,
+                        record["visiblePrismMinecraftWindowCount"],
                     )
         finally:
-            if process is not None:
-                terminate_child(process)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            try:
+                if process is not None:
+                    terminate_child(process)
+            finally:
+                signal.signal(signal.SIGTERM, previous_sigterm_handler)
 
         focus_stable = baseline_stable and query_failures == 0 and all(
             record["activeWindowMatchesBaseline"] is True

@@ -1,8 +1,11 @@
 import importlib.util
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -126,6 +129,88 @@ class HostFocusObserverTest(unittest.TestCase):
                 for process in launched:
                     if process.poll() is None:
                         observer.terminate_child(process)
+
+    def test_sigterm_to_observer_stops_and_reaps_the_child_process(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            child_log = directory / "child.log"
+            observer_log = directory / "observer.jsonl"
+            helper = r"""
+import importlib.util
+import sys
+script_path, observation_log, child_log = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("observer_under_sigterm_test", script_path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.observe_sample = lambda *_args, **_kwargs: (
+    "0x400003",
+    {
+        "elapsedMilliseconds": 0,
+        "activeWindowQuerySucceeded": True,
+        "activeWindowMatchesBaseline": True,
+        "visiblePrismMinecraftWindowCount": 0,
+    },
+)
+sys.argv = [
+    script_path,
+    "--host-display", ":99",
+    "--observation-log", observation_log,
+    "--child-log", child_log,
+    "--interval-seconds", "0.05",
+    "--baseline-samples", "1",
+    "--post-samples", "0",
+    "--",
+    sys.executable,
+    "-c",
+    "import os,time; print(os.getpid(), flush=True); time.sleep(30)",
+]
+module.main()
+"""
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    helper,
+                    str(script_path),
+                    str(observer_log),
+                    str(child_log),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            child_pid = None
+            try:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if child_log.is_file():
+                        output = child_log.read_text(encoding="utf-8").strip()
+                        if output:
+                            child_pid = int(output.splitlines()[0])
+                            break
+                    if process.poll() is not None:
+                        stdout, stderr = process.communicate()
+                        self.fail(
+                            "observer exited before its child started: "
+                            f"status={process.returncode}, stdout={stdout!r}, stderr={stderr!r}"
+                        )
+                    time.sleep(0.02)
+                self.assertIsNotNone(child_pid, "observer did not start its child in time")
+
+                process.send_signal(signal.SIGTERM)
+                process.communicate(timeout=10)
+                self.assertNotEqual(process.returncode, 0)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(child_pid, 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                if child_pid is not None:
+                    try:
+                        os.killpg(child_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
 
 
 if __name__ == "__main__":
