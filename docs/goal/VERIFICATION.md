@@ -11,6 +11,17 @@ The run exited 0 with 378 matching Rust grants / Java acknowledgements. Gradle/F
 
 This evidence confirms that the historical c946 receipt path included a synchronous whole-world flush and that a 52-second region-write delay on c946-derived data is handled by the current per-dimension receipt path with KeepAlive service and packet gating. The current replay does **not** prove that the exact original c946 52-second wait was a `pwrite64`; the original stack and syscall were not captured. It also does not reproduce c946's second shutdown save hang. The libc delay is a userspace injection, not a physical-device, kernel D-state, filesystem-failure or power-loss test. Java remains the physical world/playerdata writer, M3 Exit remains open, and the long-term Goal continues. Exact artifacts, hashes, event line numbers, cleanup, and scope limits are in [the machine-readable evidence](evidence/m3-c946-delayed-write-reproduction-2026-11-01.json).
 
+<a id="m3-c946-pr271-review-merge-2026-11-01"></a>
+## c946 diagnosis PR #271 — strict review, merge, and post-merge verification — 2026-11-01
+
+Private PR [#271](https://github.com/nico2525nn/rs-fabric/pull/271) was independently reviewed on exact head `8a44741777c2058a16628b867940f3a02a704aac` / tree `e8baf6803fcb8ae0a4a455900d7346ec1b9ca998`, against parent feature head `b5bcfc4aa8c50362376aa8ea31b3c9b7f4aa0572`. The strict review scored **9/10 with zero actionable findings**. It checked the full four-file documentation/evidence change, historical fixture manifest, result and log hashes, build/test results, compressed runtime identity, and cleanup. It specifically confirmed that the 52-second `pwrite64` delay was injected by a userspace `nanosleep` before the real syscall, and that the records do not claim kernel D-state, filesystem/device failure, or power-loss evidence for that replay.
+
+The PR was squash-merged only into `goal/m3-exact-world-durability` at `cd4eea68c679f1e1dcc158a5a5e60886cf6f2d4c`; the merge tree `e8baf6803fcb8ae0a4a455900d7346ec1b9ca998` exactly matches the reviewed head. PR #271 has zero GitHub Actions runs and zero check runs. Parent PR #258 remains OPEN / Draft / unmerged, and `origin/main` remains `c231d648c922742c20bbaa4ed90a32aa11d6c856`.
+
+On the exact merged tree, `python3 -B -m unittest test_m3_installed_player_session_smoke -q` passed **104/104** from `scripts/`; log SHA-256 `34f83482a5330132694278dd1cd677ac05f48c61a0b2172d0df40ba3e97f1566`. The clean Gradle/Fabric/Mixin build, locked Rust runtime build, and real headless Protocol 763 Minecraft replay recorded above ran against the exact same product source (`b5bcfc4`); PR #271 and its squash merge changed only documentation/evidence, so the full build and world replay were not redundantly rerun after the tree-identical merge. No Prism or Minecraft GUI was launched. The old PR worktree and local branch were removed after confirming they were clean, and the merged remote source branch was deleted; the hash-verified evidence remains under `/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite`.
+
+This diagnosis still does not identify the historical c946 syscall or explain its second shutdown save. Java remains the physical world/playerdata writer. M3 Exit and M4-M12 remain open; keep PR #258 Draft and unmerged.
+
 <a id="m3-stop-deadline-supervisor-post-merge-2026-11-01"></a>
 ## M3 supervisor quarantine PR #269 merge and post-merge verification — 2026-11-01
 

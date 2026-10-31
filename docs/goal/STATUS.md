@@ -6,6 +6,11 @@ On the current M3 source head, a headless Protocol 763 replay cloned the preserv
 
 This confirms the historical whole-world flush was in the receipt path and reproduces the slow region-write call path on c946-derived data under current code. It does not prove which exact syscall consumed the historical 52 seconds or resolve the second shutdown save. No Prism or Minecraft GUI was launched; focus remains unverified. M3 Exit and M4-M12 remain open; parent PR #258 remains Draft and unmerged.
 
+
+## c946 correlation PR #271 review and branch integration — 2026-11-01
+
+Private PR [#271](https://github.com/nico2525nn/rs-fabric/pull/271) was independently reviewed at exact head `8a44741777c2058a16628b867940f3a02a704aac` / tree `e8baf6803fcb8ae0a4a455900d7346ec1b9ca998`, scored **9/10 with no actionable findings**, and squash-merged into PR #258's feature branch as `cd4eea68c679f1e1dcc158a5a5e60886cf6f2d4c`. The merge tree is identical to the reviewed head. PR #258 remains OPEN / Draft / unmerged; `main` is unchanged. PR #271 had zero Actions runs and check runs. On the merged tree, the focused M3 Python suite passed 104/104; the logged build and headless Minecraft integration already ran on the same reviewed product source, and the squash changed no product source. Exact identities and limits are in [the verification ledger](VERIFICATION.md#m3-c946-pr271-review-merge-2026-11-01).
+
 ## M3 stop-deadline supervisor quarantine — post-merge verification — 2026-11-01
 
 Private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) was independently reviewed at exact head `051f66435dd768a4a721377054910701f74d7ede` / tree `5e7ca95d299b7528a3aa8f1e98b235c02ba7aafb`, scored **9/10 with no actionable findings**, and squash-merged into PR #258's feature branch as `f9eddd4ea9c00d8cee106ea3a4d9e36175932550`. The merge tree exactly matches the reviewed and live-tested PR head. PR #258 remains OPEN / Draft / unmerged; `main` and `PLAN.md` are unchanged.
