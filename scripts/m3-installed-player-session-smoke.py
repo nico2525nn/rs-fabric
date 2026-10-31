@@ -348,7 +348,7 @@ def verify_online_authenticated_player_session(
         ]
         if any(len(matches) != 1 for matches in unique_matches):
             raise RuntimeError(
-                "unknown callback participant-readback failure did not stop and quarantine the exact world"
+                "unknown callback participant-readback mismatch did not stop and quarantine the exact world"
             )
         quarantined_sequences = {int(matches[0].group(1)) for matches in unique_matches}
         handoff_sequence = next(iter(quarantined_sequences)) if len(quarantined_sequences) == 1 else None
@@ -2504,7 +2504,13 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         raise RuntimeError("unknown callback unexpectedly received a Rust callback-write permit")
 
     injected_failures = _marker_lines(
-        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback"
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+        "stage=participant-readback-mismatch field=encoded-committed-receipt",
+    )
+    readback_mismatch_rejections = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED ",
     )
     handoff_failures = _marker_lines(runtime_output, "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED ")
     authority_handoffs = _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
@@ -2515,7 +2521,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
             + r"rust_map_invalidated=true before_write=true",
             authority_handoffs[0] if len(authority_handoffs) == 1 else "",
         )
-        if injected_failures or handoff_failures:
+        if injected_failures or readback_mismatch_rejections or handoff_failures:
             raise RuntimeError("successful unknown callback handoff unexpectedly logged a failure")
         if (
             handoff_match is None
@@ -2535,16 +2541,27 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         if (
             len(injected_failures) != 1
             or injected_failures[0]
-            != "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback"
+            != "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+            "stage=participant-readback-mismatch field=encoded-committed-receipt"
+            or len(readback_mismatch_rejections) != 1
+            or readback_mismatch_rejections[0]
+            != "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+            "field=encoded-committed-receipt"
             or authority_handoffs
             or failure_match is None
             or tuple(map(int, failure_match.groups())) != expected_position
             or not attempt_offset < runtime_output.find(
-                "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback"
+                "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+                "stage=participant-readback-mismatch field=encoded-committed-receipt"
+            ) < runtime_output.find(
+                "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
             ) < runtime_output.find("RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED ")
             < runtime_output.find(UNKNOWN_WORLD_CALLBACK_WRITE_RESULT)
         ):
-            raise RuntimeError("injected participant-readback failure did not block the exact unknown callback setter")
+            raise RuntimeError(
+                "injected participant-readback mismatch was not rejected by the exact comparison before the "
+                "unknown callback setter"
+            )
 
     return {
         "callbackId": callback_id,
@@ -4347,9 +4364,10 @@ def main():
     )
     parser.add_argument(
         "--unknown-callback-handoff-failure",
-        choices=("participant-readback",),
+        choices=("participant-readback-mismatch",),
         help=(
-            "inject a participant-readback failure in the unrecognized callback's Java ownership transfer; "
+            "inject a committed-receipt mismatch into the successfully decoded participant readback "
+            "immediately before its exact comparison during the unrecognized callback's Java ownership transfer; "
             "requires --online-auth-durable-unknown-callback-handoff-and-reload"
         ),
     )
@@ -5108,8 +5126,10 @@ def main():
                     "Rust write permit, later called the ordinary ServerWorld.setBlockState setter from "
                     "ServerTickEvents.END_SERVER_TICK on that exact Rust-tracked cell. The successful profile "
                     "persisted and read back Java ownership before setting Gold, then restarted the same world "
-                    "and verified Gold with the same licensed identity. The failure profile injected participant "
-                    "readback failure and verified the setter was rejected and Air survived restart. This bounded "
+                    "and verified Gold with the same licensed identity. The failure profile injected a committed-"
+                    "receipt mismatch into the successfully decoded in-memory participant readback immediately "
+                    "before the production exact comparison, then verified the setter was rejected and Air survived "
+                    "restart. This bounded "
                     "proof covers this one callback, setter, and handoff failure boundary; it does not prove "
                     "arbitrary Mod/Create compatibility, ordinary Hybrid, or M3 Exit."
                 )
