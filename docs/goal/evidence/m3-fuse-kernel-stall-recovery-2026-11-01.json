@@ -180,6 +180,11 @@
     ],
     "fixCommit": "b92b2f1d42b06d93c9940e13500ad1014b007045",
     "fixTree": "cc40cdaa8b164f8b927b3317f2ac3894ed29b34c",
-    "followupReview": "pending exact-head independent review"
+    "reviewedHead": "8375a7755b703ef25d402a971f6794e21ada2d18",
+    "reviewedTree": "70af06cb7bed558dd3894d22e1cd26f6e459d412",
+    "reviewBase": "568461adc8f9aacd244902c2a195b82fb015a35f",
+    "reviewScoreOutOf10": 9,
+    "actionableFindings": [],
+    "followupReview": "completed; no actionable findings"
   }
 }
