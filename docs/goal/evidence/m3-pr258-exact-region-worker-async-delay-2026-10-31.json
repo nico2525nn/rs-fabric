@@ -194,8 +194,15 @@
     "internalFreeSpaceAfterCleanup": "109 GiB",
     "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp"
   },
+  "storageBarrierScopeClarification": {
+    "minecraftVersion": "1.20.1",
+    "api": "StorageIoWorker.completeAll(true)",
+    "scope": "Waits for writes queued ahead of the barrier in the marker chunk's dimension and syncs that dimension's storage. The marker write is queued first and included; workers in other dimensions are not joined.",
+    "implication": "Older exact-marker-chunk worker/future wording identifies which write must be included in the barrier; it does not mean the awaited future is isolated to one chunk.",
+    "sameDimensionCostMeasured": false
+  },
   "limits": [
-    "This proves the tested exact marker-chunk M3 worker, receipt, retry, tick-fence and same-world restart path only.",
+    "This proves the tested M3 marker-write per-dimension barrier, receipt, retry, tick-fence and same-world restart path only.",
     "Java remains the physical Minecraft world writer; this does not establish production Rust-only or Hybrid readiness.",
     "Machine power-loss behavior, complete M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, M4-M12 and public release remain open.",
     "The delayed pwrite run began after client disconnect and server shutdown request. It verifies durable receipt and same-world reload, but does not establish live-tick responsiveness during slow I/O or bounded slow-I/O shutdown.",

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "recordedAt": "2026-10-31T10:34:41+09:00",
-  "objective": "Keep the bound Protocol 763 M3 player session alive while an exact durable region-write future defers world ticks, and verify packet release only after the actual worker/force/readback completion.",
+  "objective": "Keep the bound Protocol 763 M3 player session alive while the marker write's per-dimension StorageIoWorker barrier defers world ticks, and verify packet release only after the barrier and exact force/readback complete.",
   "repository": {
     "nameWithOwner": "nico2525nn/rs-fabric",
     "visibility": "PRIVATE",
@@ -36,10 +36,10 @@
     "mergeCommitParent": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3"
   },
   "implementation": {
-    "deferredTickControlPlane": "The server-thread bridge processes only an exact serverbound Play KeepAlive reply and runs the normal embedded ClientConnection packet path while the exact region-write future defers authoritative world ticks. This path is available whether or not a player-action packet durability gate is armed.",
+    "deferredTickControlPlane": "The server-thread bridge processes only an exact serverbound Play KeepAlive reply and runs the normal embedded ClientConnection packet path while the marker write's per-dimension StorageIoWorker barrier defers authoritative world ticks. This path is available whether or not a player-action packet durability gate is armed.",
     "packetOrdering": "All other inbound frames remain queued in order. Only an exact clientbound Play KeepAlive frame may overtake a pending player-action durability gate; the 8 MiB queue byte limit remains in place.",
     "boundedQueueFrames": 4096,
-    "delayVerifier": "Requires the exact action chunk's StorageIoWorker completion/force/readback marker after the injected sleep and before player-action packet-gate release.",
+    "delayVerifier": "Requires the marker write's per-dimension StorageIoWorker barrier and exact force/readback marker after the injected sleep and before player-action packet-gate release.",
     "ownershipChange": false
   },
   "localVerification": {

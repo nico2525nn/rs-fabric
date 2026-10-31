@@ -146,7 +146,7 @@
       "lastKeepAliveResponseMonotonicNs": 250797045136390,
       "serverThreadRunnableDuringWrite": true,
       "storageIoWorkerBlockedInRegionWrite": true,
-      "exactRegionWriteFutureCompletedBeforePacketRelease": true,
+      "dimensionWorkerBarrierCompletedBeforePacketRelease": true,
       "durabilityGateReleasedAfterWrite": true,
       "threadDumpSignalMonotonicNs": 250754051959204
     },
@@ -179,7 +179,7 @@
     "lastKeepAliveResponseMonotonicNs": 250797045136390,
     "serverThreadRunnableDuringWrite": true,
     "storageIoWorkerBlockedInRegionWrite": true,
-    "exactRegionWriteFutureCompletedBeforePacketRelease": true,
+    "dimensionWorkerBarrierCompletedBeforePacketRelease": true,
     "durabilityGateReleasedAfterWrite": true,
     "threadDumpSignalMonotonicNs": 250754051959204
   },
