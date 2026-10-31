@@ -84,7 +84,13 @@
   },
   "integration": {
     "actionsUsed": false,
-    "privatePullRequest": "pending creation",
-    "independentExactHeadReview": "pending"
+    "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/277",
+    "prStatusObservedAt": "2026-10-31T21:15:19Z",
+    "stateAtStatusObservation": "OPEN",
+    "draftAtStatusObservation": true,
+    "headCommitAtStatusObservation": "c3ec32f5f4623fa8849d480c025613fe8ff2a3c3",
+    "headTreeAtStatusObservation": "0923620ae3c6a4c959ac42673bbba42610091004",
+    "actionsRunCountAtStatusObservation": 0,
+    "independentExactHeadReviewAtStatusObservation": "pending"
   }
 }
