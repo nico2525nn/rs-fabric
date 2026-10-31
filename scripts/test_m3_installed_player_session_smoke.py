@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m3-installed-player-session-smoke.py")
@@ -1183,6 +1184,44 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_kernel_fuse_request_matches_exact_caller_tid_target_size_and_offset(self):
+        request = {
+            "callerTid": 201,
+            "target": "/fixture/world/region/r.0.0.mca",
+            "size": 8192,
+            "offset": 4096,
+        }
+
+        self.assertTrue(smoke.kernel_fuse_write_matches_waiting_thread(
+            request,
+            201,
+            expected_target="/fixture/world/region/r.0.0.mca",
+            expected_size=8192,
+            expected_offset=4096,
+        ))
+        parsed = smoke.parse_m3_fuse_write_started(
+            "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=1 "
+            "target=/fixture/world/region/r.0.0.mca size=8192 offset=4096 "
+            "wait_limit_ms=52000 caller_tid=201 monotonic_ns=123456789\n",
+            1,
+        )
+        self.assertEqual(201, parsed["callerTid"])
+        self.assertEqual(4096, parsed["offset"])
+        for wrong_request, wrong_tid in (
+            ({**request, "callerTid": 202}, 201),
+            ({**request, "target": "/fixture/world/region/r.1.0.mca"}, 201),
+            ({**request, "size": 4096}, 201),
+            ({**request, "offset": 8192}, 201),
+            (request, 202),
+        ):
+            self.assertFalse(smoke.kernel_fuse_write_matches_waiting_thread(
+                wrong_request,
+                wrong_tid,
+                expected_target="/fixture/world/region/r.0.0.mca",
+                expected_size=8192,
+                expected_offset=4096,
+            ))
+
     def test_world_domain_authority_correlates_rust_time_and_java_fallbacks(self):
         output = rust_time_world_ownership_evidence()
 
@@ -2984,6 +3023,76 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(result["startupSigquit"]["sentBeforeJVMReadiness"])
         self.assertTrue(result["startupSigquit"]["forwardedAfterJVMReadiness"])
 
+        fuse_output = output.replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            "delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns=8000000000\n",
+            "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=1 "
+            "target=/fixture/world/region/r.0.0.mca size=8192 offset=4096 "
+            "wait_limit_ms=52000 caller_tid=201 monotonic_ns=8000000000\n",
+        ).replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            "delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns=60000000000\n",
+            "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+            "target=/fixture/world/region/r.0.0.mca bytes=8192 monotonic_ns=60000000000\n",
+        ).replace(
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 ",
+            "RS_FABRIC_M3_FUSE_DIRECTORY_FSYNC path=/fixture/world/region datasync=0 "
+            "monotonic_ns=61000000000\n"
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 ",
+        ).replace(
+            '"IO-Worker-1" #2\n',
+            '"IO-Worker-1" #2 nid=0xc9\n',
+        )
+        fuse_result = smoke.verify_live_tick_region_write_delay(
+            fuse_output,
+            report,
+            startup_sigquit_sent_monotonic_ns=2_000_000_000,
+            kernel_stall_evidence={
+                "firstWriteThread": {
+                    "pid": 200,
+                    "tid": 201,
+                    "wchan": "request_wait_answer",
+                    "uninterruptible": False,
+                    "waitObject": "fuse_request_wait_answer",
+                    "requestCallerTid": 201,
+                    "requestTarget": "/fixture/world/region/r.0.0.mca",
+                    "requestSize": 8192,
+                    "requestOffset": 4096,
+                    "exactFuseRequestThread": True,
+                }
+            },
+        )
+        self.assertTrue(fuse_result["kernelFUSERequestWaitVerified"])
+        self.assertTrue(fuse_result["kernelFUSERegionDirectorySync"]["forwardedToBackingDirectory"])
+        self.assertEqual(52_000, fuse_result["delayMilliseconds"])
+        for mismatch in (
+            {"requestCallerTid": 202, "tid": 202},
+            {"requestTarget": "/fixture/world/region/r.1.0.mca"},
+            {"requestSize": 4096},
+            {"requestOffset": 8192},
+        ):
+            wrong_syscall_evidence = {
+                "firstWriteThread": {
+                    "pid": 200,
+                    "tid": 201,
+                    "wchan": "request_wait_answer",
+                    "uninterruptible": False,
+                    "requestCallerTid": 201,
+                    "requestTarget": "/fixture/world/region/r.0.0.mca",
+                    "requestSize": 8192,
+                    "requestOffset": 4096,
+                    "exactFuseRequestThread": True,
+                    **mismatch,
+                }
+            }
+            with self.assertRaisesRegex(RuntimeError, "correlated to its caller TID, path, size, and offset"):
+                smoke.verify_live_tick_region_write_delay(
+                    fuse_output,
+                    report,
+                    startup_sigquit_sent_monotonic_ns=2_000_000_000,
+                    kernel_stall_evidence=wrong_syscall_evidence,
+                )
+
         with self.assertRaisesRegex(RuntimeError, "not isolated"):
             smoke.verify_live_tick_region_write_delay(
                 output.replace("worker_pgid=200", "worker_pgid=100"), report
@@ -3369,6 +3478,186 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     "shutdownThreadDumpSignalMonotonicNs": 55,
                     "shutdownSaveStartedObserved": True,
                 },
+            )
+
+        kernel_output = output.replace(
+            f"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 delay_ms=52000 target={region} monotonic_ns=1000000000",
+            f"RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=1 target={region} size=8192 offset=4096 wait_limit_ms=52000 caller_tid=201 monotonic_ns=1000000000",
+            1,
+        ).replace(
+            f"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 delay_ms=52000 target={region} monotonic_ns=53000000000",
+            f"RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 target={region} bytes=8192 monotonic_ns=53000000000",
+            1,
+        ).replace(
+            f"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 delay_ms=52000 target={region} monotonic_ns=54000000000",
+            f"RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=2 target={region} size=8192 offset=8192 wait_limit_ms=120000 caller_tid=201 monotonic_ns=54000000000",
+            1,
+        )
+        kernel_output = kernel_output.replace(
+            '"IO-Worker-17" #89\n',
+            '"IO-Worker-17" #89 nid=0xc9\n',
+            1,
+        )
+        kernel_output = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid=200 world_id=fixture-world "
+            "worker=embedded-jvm lease=parent-and-worker\n"
+            + kernel_output
+        )
+        kernel_output += (
+            f"RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 target={region} "
+            "errno=EIO monotonic_ns=85000000000\n"
+        )
+        kernel_evidence = {
+            "workerPid": 200,
+            "worldId": "fixture-world",
+            "workerWriteThread": {
+                "pid": 200,
+                "tid": 201,
+                "state": "D (disk sleep)",
+                "wchan": "request_wait_answer",
+                "waitObject": "fuse_request_wait_answer",
+                "requestCallerTid": 201,
+                "requestTarget": region,
+                "requestSize": 8192,
+                "requestOffset": 8192,
+                "fuseRequest": 2,
+                "exactFuseRequestThread": True,
+                "uninterruptible": True,
+            },
+            "workerWasStillAliveAfterSigkill": True,
+            "supervisorAliveAtExpiredDeadline": True,
+            "worldAuthorityUnavailableWhileWorkerBlocked": True,
+            "fuseReleaseError": "EIO",
+            "releaseEioAfterDeadlineMarker": True,
+            "workerReapedBeforeSupervisorExit": True,
+            "supervisorExitCode": -signal.SIGKILL,
+            "worldAuthorityAvailableOnlyAfterSupervisorExit": True,
+            "quarantineMarkerObserved": True,
+            "secondWriteWaitLimitMilliseconds": 120000,
+            "secondWriteBlockedMilliseconds": 31000,
+        }
+        kernel_runner = {
+            "secondActiveFileArmed": True,
+            "shutdownThreadDumpSignalMonotonicNs": 55,
+            "shutdownSaveStartedObserved": True,
+            "kernelStall": kernel_evidence,
+        }
+        kernel_result = smoke.verify_m3_shutdown_deadline(
+            kernel_output,
+            {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+            "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+            kernel_runner,
+            kernel_stall=True,
+            kernel_stall_world_id="fixture-world",
+        )
+        self.assertEqual(120000, kernel_result["kernelStall"]["secondWriteWaitLimitMilliseconds"])
+        self.assertEqual(31000, kernel_result["kernelStall"]["secondWriteBlockedMilliseconds"])
+
+        with self.assertRaisesRegex(RuntimeError, "World IDs do not match"):
+            smoke.verify_m3_shutdown_deadline(
+                kernel_output.replace("world_id=fixture-world", "world_id=other-world", 1),
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+        with self.assertRaisesRegex(RuntimeError, "World IDs do not match"):
+            smoke.verify_m3_shutdown_deadline(
+                kernel_output,
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="other-world",
+            )
+        with self.assertRaisesRegex(RuntimeError, "World IDs do not match"):
+            smoke.verify_m3_shutdown_deadline(
+                kernel_output,
+                {"durableReceipt": True, "worldId": "other-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+
+        wrong_native_tid_dump = kernel_output.replace("nid=0xc9", "nid=0xca", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact second FUSE caller TID"):
+            smoke.verify_m3_shutdown_deadline(
+                wrong_native_tid_dump,
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+
+        mislabeled_wait_limit = kernel_output.replace(
+            "wait_limit_ms=120000 caller_tid=201 monotonic_ns=54000000000",
+            "wait_limit_ms=52000 caller_tid=201 monotonic_ns=54000000000",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "request-specific wait limits"):
+            smoke.verify_m3_shutdown_deadline(
+                mislabeled_wait_limit,
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+
+        released_before_deadline = kernel_output.replace(
+            "errno=EIO monotonic_ns=85000000000",
+            "errno=EIO monotonic_ns=60000000000",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "remain blocked through the measured stop deadline"):
+            smoke.verify_m3_shutdown_deadline(
+                released_before_deadline,
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+
+        eio_before_deadline_marker = kernel_output.splitlines()
+        forced_error_line = next(
+            line
+            for line in eio_before_deadline_marker
+            if line.startswith("RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 ")
+        )
+        eio_before_deadline_marker.remove(forced_error_line)
+        deadline_marker_index = next(
+            index
+            for index, line in enumerate(eio_before_deadline_marker)
+            if line.startswith("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session ")
+        )
+        eio_before_deadline_marker.insert(deadline_marker_index, forced_error_line)
+        with self.assertRaisesRegex(RuntimeError, "received EIO before the M3 stop deadline"):
+            smoke.verify_m3_shutdown_deadline(
+                "\n".join(eio_before_deadline_marker) + "\n",
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
+            )
+
+        wrong_eio_target = kernel_output.replace(
+            f"FORCED_ERROR request=2 target={region}",
+            "FORCED_ERROR request=2 target=/wrong/r.mca",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "request-specific wait limits and EIO release"):
+            smoke.verify_m3_shutdown_deadline(
+                wrong_eio_target,
+                {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                kernel_runner,
+                kernel_stall=True,
+                kernel_stall_world_id="fixture-world",
             )
 
     def test_shutdown_deadline_owner_check_pins_minimum_acknowledged_ticks(self):
@@ -5009,6 +5298,59 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_action=previous_action,
                 previous_player_identity=previous_identity,
             )
+
+
+class M3RuntimeLogFinalizationTests(unittest.TestCase):
+    def test_fuse_cleanup_finishes_before_final_runtime_log_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime_log = Path(directory) / "runtime.log"
+            runtime_log.write_bytes(b"runtime output\n")
+            mountpoint = Path(directory) / "region"
+            control_root = Path(directory) / "control"
+            fuse_process = object()
+            seed = {"regionDirectory": mountpoint}
+
+            def stop_and_append(process, stopped_mountpoint, stopped_control_root):
+                self.assertIs(process, fuse_process)
+                self.assertEqual(stopped_mountpoint, mountpoint)
+                self.assertEqual(stopped_control_root, control_root)
+                with runtime_log.open("ab") as log:
+                    log.write(b"RS_FABRIC_M3_FUSE_MOUNT_STOP result=0\n")
+
+            with mock.patch.object(
+                smoke,
+                "stop_m3_fuse_region_mount",
+                side_effect=stop_and_append,
+            ):
+                evidence = smoke.finalize_m3_runtime_log(
+                    runtime_log,
+                    fuse_process=fuse_process,
+                    fuse_stall_seed=seed,
+                    fuse_control_root=control_root,
+                )
+
+            final_bytes = runtime_log.read_bytes()
+            self.assertIn(b"RS_FABRIC_M3_FUSE_MOUNT_STOP", final_bytes)
+            self.assertEqual(evidence["path"], runtime_log.name)
+            self.assertEqual(evidence["bytes"], len(final_bytes))
+            self.assertEqual(evidence["sha256"], hashlib.sha256(final_bytes).hexdigest())
+
+    def test_fuse_cleanup_failure_does_not_return_a_partial_log_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime_log = Path(directory) / "runtime.log"
+            runtime_log.write_bytes(b"runtime output\n")
+            with mock.patch.object(
+                smoke,
+                "stop_m3_fuse_region_mount",
+                side_effect=RuntimeError("injected FUSE cleanup failure"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "injected FUSE cleanup failure"):
+                    smoke.finalize_m3_runtime_log(
+                        runtime_log,
+                        fuse_process=object(),
+                        fuse_stall_seed={"regionDirectory": Path(directory) / "region"},
+                        fuse_control_root=Path(directory) / "control",
+                    )
 
 
 if __name__ == "__main__":
