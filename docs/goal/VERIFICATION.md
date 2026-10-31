@@ -3,7 +3,7 @@
 <a id="m3-cross-dimension-flush-test-2026-10-31"></a>
 ## M3 cross-dimension flush independence test — 2026-10-31
 
-Test/harness commit `4795666fcd906e2fbbdbfe30959ae2f55fb7a98f` / tree `f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd` is on dedicated branch `goal/m3-cross-dimension-flush` and private Draft PR [#264](https://github.com/nico2525nn/rs-fabric/pull/264), stacked on PR #258's feature branch at `0851a64346c1571f25bc57aa2431219d6c23d6b7`. `main`, `PLAN.md`, and the single-World-Authority design are unchanged. The PR remains Draft/unmerged; this is one M3 test slice, not M3 Exit.
+Test/harness commit `4795666fcd906e2fbbdbfe30959ae2f55fb7a98f` / tree `f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd` was reviewed as private Draft PR [#264](https://github.com/nico2525nn/rs-fabric/pull/264), stacked on PR #258 at `0851a64346c1571f25bc57aa2431219d6c23d6b7`. Its corrected exact candidate `275afb28c1c7083f3e58dda0137de987054132a6` / tree `282016636d2f5654cf6292cc15066873ba0340ca` received independent review **9/10 with zero actionable findings** and was squash-merged into PR #258's feature branch as `a7770e2999d9f1eedc4b403471d6e3c22ce163a3`. The squash tree exactly matches the reviewed tree. Parent PR #258 is now at this merge commit and remains OPEN / Draft / unmerged. `main`, `PLAN.md`, and the single-World-Authority design are unchanged. This remains one M3 test slice, not M3 Exit.
 
 ### Local build and test matrix
 
