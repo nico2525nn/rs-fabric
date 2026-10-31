@@ -2754,6 +2754,72 @@ def m3_observed_report_markers(candidates, log_contents):
     ]
 
 
+def m3_runtime_report_markers(
+    runtime_output,
+    *,
+    include_session_completion,
+    include_player_action,
+    include_inventory_callback,
+    include_region_write_delay,
+    include_durable_inventory,
+    after_receipt_crash,
+    shutdown_deadline,
+):
+    """Summarize markers from the action runtime without conflating recovery logs."""
+    candidates = [
+        WORLD_READY,
+        SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+        JAVA_LISTENER_VERIFIED,
+        TRANSPORT_READY,
+    ]
+    if include_session_completion:
+        candidates.extend((SESSION_COMPLETE, PROFILE_COMPLETE))
+    if include_player_action:
+        if not after_receipt_crash:
+            candidates.append(PLAYER_ACTION_RECEIPTS_ACCEPTED)
+        candidates.extend(
+            (
+                PLAYER_ACTION_WORLD_SNAPSHOT,
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                PLAYER_ACTION_PERSISTENCE_RELOADED,
+            )
+        )
+    if include_inventory_callback:
+        candidates.extend(
+            (INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED)
+        )
+    if include_region_write_delay:
+        candidates.extend((M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED))
+    if include_durable_inventory:
+        candidates.extend(
+            (
+                PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                PLAYER_ACTION_BASELINE_PREPARED,
+                PLAYER_ACTION_DURABLE_INTENT,
+                PLAYER_ACTION_DURABILITY_GATE_ARMED,
+                PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                WORLD_COMMIT_DURABLE_ACCEPTED,
+                WORLD_DURABLE_RECEIPT_SCOPE,
+                WORLD_DURABLE_RECEIPT,
+                (
+                    "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED"
+                    if after_receipt_crash
+                    else PLAYER_ACTION_DURABILITY_GATE_RELEASED
+                ),
+            )
+        )
+    if shutdown_deadline:
+        candidates.extend(
+            (
+                "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+                "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ",
+                "[Server thread/INFO]: Saving chunks for level '",
+                "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED ",
+            )
+        )
+    return m3_observed_report_markers(candidates, [runtime_output])
+
+
 def inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action_evidence):
     callback = action_evidence.get("inventoryCallback") if isinstance(action_evidence, dict) else None
     player_uuid_value = callback.get("playerUuid") if isinstance(callback, dict) else None
@@ -7701,7 +7767,20 @@ def main():
             "rustBind": f"127.0.0.1:{rust_port}",
             "javaServerBind": f"127.0.0.1:{java_port}",
             "runtimeExitCode": status,
-            "markers": m3_observed_report_markers(marker_candidates, marker_logs),
+            "markers": m3_runtime_report_markers(
+                output,
+                include_session_completion=not offline_durable_inventory_callback_after_receipt_crash,
+                include_player_action=(
+                    args.player_action_and_reload
+                    or reconnect_profile
+                    or offline_durable_inventory_callback_profile
+                ),
+                include_inventory_callback=inventory_callback_profile,
+                include_region_write_delay=live_tick_save_delay_profile or shutdown_deadline_profile,
+                include_durable_inventory=offline_durable_inventory_callback_profile,
+                after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
+                shutdown_deadline=shutdown_deadline_profile,
+            ),
             **m3_java_server_listener_evidence(
                 bind=expected_java_bind,
                 properties_sha256=expected_properties_sha256,

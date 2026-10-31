@@ -1463,6 +1463,48 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual(["WORLD_READY", "SESSION_COMPLETE"], markers)
 
+    def test_shutdown_deadline_report_markers_are_bound_to_action_runtime(self):
+        action_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id=world level=test",
+                f"{smoke.SERVER_PROPERTIES_SNAPSHOT_APPLIED} sha256=properties",
+                f"{smoke.JAVA_LISTENER_VERIFIED} bind=127.0.0.1:25565",
+                f"{smoke.TRANSPORT_READY} rust_grants=40 java_acks=40",
+                f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT} world_id=world sequence=1",
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=world operation_sequence=1",
+                f"{smoke.INVENTORY_CALLBACK_COMMITTED} callback_id=test",
+                f"{smoke.WORLD_DURABLE_RECEIPT} world_id=world revision=1",
+                f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED} revision=1",
+                f"{smoke.M3_REGION_WRITE_DELAY_STARTED} source=LD_PRELOAD delay_ms=52000",
+                f"{smoke.M3_REGION_WRITE_DELAY_COMPLETED} source=LD_PRELOAD delay_ms=52000",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1",
+                "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions=1",
+                "[Server thread/INFO]: Saving chunks for level 'ServerLevel[test]'",
+                "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED elapsed_ms=30000",
+            )
+        )
+        recovery_output = f"{smoke.SESSION_COMPLETE} generation=1 recovered=true\n{smoke.PROFILE_COMPLETE}"
+
+        markers = smoke.m3_runtime_report_markers(
+            action_output,
+            include_session_completion=True,
+            include_player_action=True,
+            include_inventory_callback=True,
+            include_region_write_delay=True,
+            include_durable_inventory=True,
+            after_receipt_crash=False,
+            shutdown_deadline=True,
+        )
+
+        self.assertIn(smoke.WORLD_DURABLE_RECEIPT, markers)
+        self.assertIn(smoke.M3_REGION_WRITE_DELAY_STARTED, markers)
+        self.assertIn(smoke.M3_REGION_WRITE_DELAY_COMPLETED, markers)
+        self.assertIn("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED ", markers)
+        self.assertNotIn(smoke.SESSION_COMPLETE, markers)
+        self.assertNotIn(smoke.PROFILE_COMPLETE, markers)
+        self.assertNotIn(smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED, markers)
+        self.assertIn(smoke.SESSION_COMPLETE, recovery_output)
+
     def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
