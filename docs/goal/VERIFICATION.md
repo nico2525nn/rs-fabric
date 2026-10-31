@@ -1,5 +1,31 @@
 # Goal Verification Ledger
 
+<a id="m3-pr258-main-sync-headless-unknown-callback-2026-11-01"></a>
+## PR #258 main synchronization and exact-source headless M3 verification — 2026-11-01
+
+Private PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) remains OPEN / Draft and is now based on `main`. At synchronization, its pushed head was `261fb26e008a0beba0cc47635903758337e70785`, tree `7264b6f73793126e88fb0eaa7ee5505765518d75`, and the PR base was main commit `3988bc80d6a87e2d8add69368eaa0bd1e9ce647b`, tree `231de81094bf37064cd36e57f85912a4e4957ee2`. The synchronization merge has parents `7bdd82327f5eb8a5aa64d1c3d674b52d9fe0adf9` and `3988bc80d6a87e2d8add69368eaa0bd1e9ce647b`; `git merge-base origin/main HEAD` returned the main commit. The two old M2 Prism display scripts and their test were restored byte-for-byte from main, and neither is present in the PR diff. M3 product conflicts were resolved to the PR branch versions after verifying those paths have no product-source delta on main since the old common base. `PLAN.md` was unchanged.
+
+### Exact-source local verification
+
+The tested product source is synchronization commit `261fb26e008a0beba0cc47635903758337e70785` / tree `7264b6f73793126e88fb0eaa7ee5505765518d75`. Product files were unchanged by the subsequent evidence-ledger update. Commands and retained logs:
+
+- `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **104/104 passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/m3-python.log`, SHA-256 `11b3be3c68c56ebb7479a359117a5e1eea021c4746057149a79f9dc825f9a726`.
+- `python3 -B scripts/test_phase4_smoke.py`: **183/183 passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/phase4-python.log`, SHA-256 `5d4a86fb91fff7a60a34dd696aba865c8b0dbef854a0f9cb258e38edf1828f19`.
+- The integration's Rust `jvm-callback` run passed 391 library tests (one existing ignored), 46 binary tests, one pre-bind integration test, and one doctest. Rust default passed 330 library tests (one existing ignored), 22 binary tests, one CLI-gate integration test, and one doctest. The same run completed two successful Gradle/Fabric artifact builds in 56 s and 57 s. Their complete output is in the integration log below.
+- `git diff --check` passed. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; root `PLAN2.md` and `docs/goal/MASTER_PLAN.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. The separate user file `plan.md` was preserved at SHA-256 `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`.
+
+### Headless Minecraft 1.20.1 integration
+
+The local command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch`, with `TMPDIR`, Python bytecode, Cargo target, Gradle home, and JDK paths rooted under `/home/nico/dev/rs-fabric-cache`. It exited 0 and completed the explicit `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK` marker. Fabric Loader 0.19.5 loaded Minecraft 1.20.1; the scripted loopback Protocol 763 client completed status, login, chunks, and KeepAlive.
+
+The unrecognized `END_SERVER_TICK` callback attempted `ServerWorld.setBlockState` from Air to Gold without a Rust write permit. The injected `participant-readback-mismatch` was rejected at `encoded-committed-receipt`; the setter returned false, `applied=false`, and Air remained. During that action sequence Rust grants and Java ACKs matched at 381. The same-world persistence reload reported the same world identity, Air / state ID 0, `write=false`, a matching client observation, and 332 matched Rust grants / Java ACKs. This is one callback and readback-mismatch path, not broad Mod compatibility or M3 Exit.
+
+Integration log `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/headless-minecraft-m3-unknown-callback.log`, SHA-256 `32c565247a67694be8a09ec26f3a9aee9622cd87071f574e565210d9eb7e6a52`. Python log SHA-256 values are listed above. No Prism or Minecraft GUI was used. The user directly reports severe Prism focus theft; focus acceptance remains failed/unverified. Do not launch Prism or a Minecraft GUI.
+
+After verification, cleanup removed the task Cargo target (**4,575,678,042 bytes**), task frontend build (**14,996,828 bytes**), Python bytecode cache (**1,819,501 bytes**), temporary directory (**1,100 bytes**), empty run directory, and empty generated frontend log. Only the 256 KiB verification-log directory remains under the task cache. Internal filesystem free space was 113 GiB after cleanup; no external disk or large `/tmp` output was used. No workflow/check run was attached to synchronization head `261fb26`; historic failures were on earlier heads. The structured record is [m3-pr258-main-sync-headless-unknown-callback-2026-11-01.json](evidence/m3-pr258-main-sync-headless-unknown-callback-2026-11-01.json).
+
+M3 production owner transitions, the complete failure matrix, the original `c946` shutdown cause, physical-device failure/recovery, ordinary Hybrid/Rust Only startup, broad Fabric/Mixin/Create compatibility, comparative performance, endurance, M3 Exit, and M4-M12 remain open. Keep PR #258 Draft and unmerged until its refreshed exact head is independently reviewed and every applicable M3 exit gate passes.
+
 <a id="m3-pr256-postmerge-2026-11-01"></a>
 ## PR #256 post-merge verification — 2026-11-01
 
