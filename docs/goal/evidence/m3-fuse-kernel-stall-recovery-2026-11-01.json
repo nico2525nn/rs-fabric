@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "date": "2026-11-01",
+  "kind": "m3-fuse-kernel-stall-and-world-recovery",
+  "repository": {
+    "private": true,
+    "pullRequest": 265,
+    "pullRequestState": "OPEN_DRAFT",
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/265",
+    "branch": "goal/m3-kernel-stall-recovery",
+    "baseBranch": "goal/m3-exact-world-durability",
+    "basePullRequest": 258,
+    "baseCommit": "568461adc8f9aacd244902c2a195b82fb015a35f",
+    "productTestCommit": "814bced8dbe1619baaf3add31de9e1dd52eee9bf",
+    "productTestTree": "1ce87f8956b5d3a7bc332ae027776e611d3d2a6c",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "mainChanged": false,
+    "actionsUsed": false
+  },
+  "sourceSha256": {
+    "scripts/m3-installed-player-session-smoke.py": "ac4c737d7448ba83f9af1377e4c3afe46beda3ac26e8cd83982d1d3315a27edb",
+    "scripts/test_m3_installed_player_session_smoke.py": "0b60d8c4686b0514cacfcb64a2f0106218046b0552411c613c6fb9bc87e4382b",
+    "scripts/test/m3-region-fuse-kernel-stall.c": "c102ed63366bfdb39788e49c840317b6ad75cb2b542035cf961f754986119192"
+  },
+  "localVerification": {
+    "python": {
+      "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/pycache PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py && PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/pycache PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_m3_installed_player_session_smoke.py",
+      "passed": 102,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-post-commit.log",
+      "logSha256": "9c974b941fbe7b7006d3e39293bb52d3715902a4c9a67a820969702e3479c1a6"
+    },
+    "fuseHelper": {
+      "command": "cc -std=c11 -Wall -Wextra -Werror -O2 scripts/test/m3-region-fuse-kernel-stall.c -o m3-region-fuse-kernel-stall $(pkg-config --cflags --libs fuse3)",
+      "exitCode": 0,
+      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-post-commit-build.log",
+      "buildLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
+      "binarySha256": "b5d6866577fb3d3f45ec6f30f55110cbd4426ae35fccfffbaac5bfcd7503f3a4"
+    },
+    "headlessMinecraft": {
+      "runId": "adce7e0c71af435d93695f3437b5ff11",
+      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix --player-durable-inventory-callback-shutdown-deadline-and-reload --m3-fuse-kernel-stall",
+      "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_FUSE_KERNEL_STALL_AND_RELOAD_OK",
+      "result": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/evidence/adce7e0c71af435d93695f3437b5ff11/result.json",
+      "resultSha256": "2b15b0d1e97f7a125939b59ea954b27fc82d6b757de65551179a2228bd00d78e",
+      "runtimeLogSha256": "cf638f7bac57ae131a7dcc9307570fcd2c21a10f27f108014c32fdee6d3b387f",
+      "clientLogSha256": "c7b1d3c361f82ae9481827703d762c71d9f811a82aa4b0dd34e384554ef9f252",
+      "actionClientReportSha256": "02cdde55a0e9f315fcae966ababb74792a92acfbadb46591719a929841e01859",
+      "reloadRuntimeLogSha256": "fab1061cea9637c51823f6606674bf98cde0df2ba39496b27afb3cf44501bb76",
+      "reloadClientLogSha256": "f0728f0c8424ff9f64bfcd9c07620d0b819709d2a94e1b56fcc9cfa52cb2f708",
+      "reloadObserverReportSha256": "b073070f0a6378b874bd5c72c13e42680ae48ea2e06d3761e2a9c4d3645d0a57",
+      "gradleLogSha256": "171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c",
+      "cargoLogSha256": "732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd",
+      "runtimeSha256": "edf9cfa2ce109b28c45964cbb25b27a099af4f27eddb6197a2bd23a73edccd5c",
+      "frontendJarSha256": "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a",
+      "fuseHelperSha256": "b5d6866577fb3d3f45ec6f30f55110cbd4426ae35fccfffbaac5bfcd7503f3a4"
+    }
+  },
+  "scenario": {
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "clientProtocol": 763,
+    "authentication": "offline loopback test only",
+    "worldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
+    "generatedFixtureWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
+    "supervisorWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
+    "durableActionWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "durableReceipt": true,
+    "actionPosition": [333, 71, 32],
+    "regionFile": "r.0.0.mca",
+    "fuseContractProbe": {
+      "existingFileReopenWithCreateFlag": true,
+      "backingDirectoryFsyncForwarded": true,
+      "backingDirectoryFsyncCount": 2,
+      "probeRemovedFromBackingDirectory": true,
+      "regionBackingEmptyBeforeRuntimeStartup": true
+    }
+  },
+  "kernelStall": {
+    "request1": {
+      "target": "region/r.0.0.mca",
+      "size": 4675,
+      "offset": 32768,
+      "waitLimitMilliseconds": 52000,
+      "callerTid": 2722006,
+      "procWaitChannel": "request_wait_answer",
+      "jvmThread": "IO-Worker-19",
+      "jvmNativeTid": "0x2988d6",
+      "jvmStackIncludes": ["FileDispatcherImpl.pwrite0", "Anvil region write"]
+    },
+    "request2": {
+      "target": "region/r.0.0.mca",
+      "size": 8192,
+      "offset": 0,
+      "waitLimitMilliseconds": 120000,
+      "blockedMilliseconds": 45002,
+      "callerTid": 2721972,
+      "procStateAfterSigkill": "D (disk sleep)",
+      "procWaitChannel": "request_wait_answer",
+      "jvmThread": "IO-Worker-16",
+      "jvmNativeTid": "0x2988b4",
+      "jvmStackIncludes": ["FileDispatcherImpl.pwrite0", "Anvil region write"]
+    },
+    "stopDeadlineMilliseconds": 30000,
+    "eioReleasedAfterDeadlineMarker": true,
+    "workerAliveAfterSigkillUntilEio": true,
+    "supervisorAliveAtDeadline": true,
+    "workerReapedBeforeSupervisorExit": true,
+    "supervisorExitCode": -9,
+    "worldAuthorityUnavailableWhileWorkerBlocked": true,
+    "worldAuthorityReleasedOnlyAfterSupervisorExit": true,
+    "quarantineMarkerObserved": true
+  },
+  "reload": {
+    "sameWorld": true,
+    "samePlayerUuid": true,
+    "recoveryOnlyCapability": true,
+    "serverReadSavedAir": true,
+    "clientSawAir": true,
+    "serverReadSavedDiamond": true,
+    "clientSawDiamond": true
+  },
+  "limitations": [
+    "The observer shutdown flush did not complete because the deliberate M3 stop deadline terminated the process.",
+    "This proves the injected local FUSE wait and recovery scenario on this Linux x86_64 host, not a physical storage-device failure.",
+    "It does not prove arbitrary Fabric/Mixin/Create compatibility, production endurance, M3 Exit, or M4-M12 completion.",
+    "Prism and Minecraft GUI were not launched; no focus-safe launch is claimed."
+  ]
+}
