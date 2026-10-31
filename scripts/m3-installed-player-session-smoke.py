@@ -765,7 +765,7 @@ def verify_online_authenticated_player_action(
             r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) "
             r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
             rf"after={re.escape(expected_result_block)} after_state_id=(\d+) global_flush=false "
-            r"exact_chunk_worker_future_completed=true "
+            r"dimension_worker_barrier_completed=true marker_write_included=true "
             r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
             r"participant_directory_force=true region_file_force=true region_directory_force=true "
             r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -775,7 +775,7 @@ def verify_online_authenticated_player_action(
         )
         receipt_scope = re.fullmatch(
             r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-            r"whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
+            r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             r"persisted_state_readback=true",
             receipt_scopes[0].strip(),
@@ -1443,7 +1443,7 @@ def verify_online_authenticated_fabric_callback_after_write_crash(
     mutation_baseline = re.fullmatch(
         r"RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED dimension=minecraft:overworld "
         r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:glass state_id=(\d+) "
-        r"chunk_worker_joined=true region_file_force=true region_directory_force=true exact_chunk_entry=true",
+        r"dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true region_directory_force=true exact_chunk_entry=true",
         one("RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED ", "forced mutation baseline"),
     )
     capability = one(PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY, "durable commit capability")
@@ -2609,7 +2609,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         re.escape(WORLD_DURABLE_RECEIPT)
         + r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) dimension=minecraft:overworld "
         + r"position=(-?\d+),(-?\d+),(-?\d+) after=minecraft:air after_state_id=0 "
-        + r"global_flush=false exact_chunk_worker_future_completed=true participant_readback=true participant_wal_cleared=true "
+        + r"global_flush=false dimension_worker_barrier_completed=true marker_write_included=true participant_readback=true participant_wal_cleared=true "
         + r"participant_file_force=true participant_directory_force=true region_file_force=true "
         + r"region_directory_force=true receipt_participant_file_force=true "
         + r"receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -2620,7 +2620,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
     receipt_scope_match = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-        + r"whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
+        + r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         receipt_scopes[0] if len(receipt_scopes) == 1 else "",
@@ -3345,7 +3345,7 @@ def verify_live_tick_region_write_delay(
 
     completed_writes = re.findall(
         r"^RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
-        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true "
         r"region_directory_force=true server_thread_wait=false$",
         runtime_output,
         re.MULTILINE,
@@ -3409,7 +3409,7 @@ def verify_live_tick_region_write_delay(
     write_completed = re.search(
         rf"(?m)^{re.escape(M3_REGION_WRITE_COMPLETED)}"
         rf"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
-        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true "
         r"region_directory_force=true server_thread_wait=false$",
         runtime_output,
     )
@@ -3462,7 +3462,7 @@ def verify_live_tick_region_write_delay(
         "workerProcessGroupId": int(isolated_groups[0][2]),
         "foregroundSigquitForwardedExactlyOnce": True,
         "startupSigquit": startup_window,
-        "exactRegionWriteFutureCompletedBeforePacketRelease": True,
+        "dimensionWorkerBarrierCompletedBeforePacketRelease": True,
         "durabilityGateReleasedAfterWrite": True,
     }
 
@@ -4693,7 +4693,7 @@ def verify_offline_durable_inventory_callback(
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-        + r"whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
+        + r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         one(WORLD_DURABLE_RECEIPT_SCOPE, "scoped durability evidence"),
@@ -4702,7 +4702,7 @@ def verify_offline_durable_inventory_callback(
         re.escape(WORLD_DURABLE_RECEIPT)
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-        + r"after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_future_completed=true "
+        + r"after=minecraft:air after_state_id=0 global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "

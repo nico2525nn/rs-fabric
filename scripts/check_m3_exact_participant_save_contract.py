@@ -29,10 +29,10 @@ def main() -> None:
     require_ordered(
         tick_gate[admit_start:admit_end],
         (
-            "shouldDeferM3TickForExactRegionWrite(server)",
+            "shouldDeferM3TickForDimensionWorkerBarrier(server)",
             '"requestM3Tick"',
         ),
-        "an exact region worker future fences the next M3 tick before another Rust permit",
+        "an per-dimension worker barrier fences the next M3 tick before another Rust permit",
     )
 
     ack_start = tick_gate.index("private void rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave(")
@@ -71,7 +71,7 @@ def main() -> None:
             "hasExactCommittedReceipt(persisted, expected)",
             '"recordM3WorldDurableReceipt"',
             "flush_scope=exact_participants whole_world_flush_required=false",
-            "global_flush=%s exact_chunk_worker_future_completed=true",
+            "global_flush=%s dimension_worker_barrier_completed=true marker_write_included=true",
             '"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s',
         ),
         "exact-participant durable receipt boundary",
@@ -96,10 +96,10 @@ def main() -> None:
         "durable receipt markers preserve the actual global-flush flag across asynchronous worker completion",
     )
     require(
-        "private transient boolean exactRegionWriteFuturePending" in persistence
-        and "public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server)" in persistence
-        and "public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending)" in persistence,
-        "the process-local exact-region future fence is owned by the durable participant state",
+        "private transient boolean dimensionWorkerBarrierPending" in persistence
+        and "public static boolean shouldDeferM3TickForDimensionWorkerBarrier(MinecraftServer server)" in persistence
+        and "public static void setDimensionWorkerBarrierPending(MinecraftServer server, boolean pending)" in persistence,
+        "the process-local dimension-worker barrier fence is owned by the durable participant state",
     )
 
     chunk_save = (
@@ -113,9 +113,9 @@ def main() -> None:
         (
             "((StorageIoWorker) ((ThreadedAnvilChunkStorage) (Object) this).getWorker())",
             ".completeAll(true);",
-            "rsfabric$watchMarkerWorkerFuture(chunk, future);",
+            "rsfabric$watchMarkerDimensionBarrier(chunk, future);",
         ),
-        "exact marker chunk worker future is observed without a server-thread join",
+        "marker write per-dimension worker barrier is observed without a server-thread join",
     )
     require(
         "if (!rsfabric$m3PendingMarkerSkipReported)" in chunk_save
@@ -124,9 +124,9 @@ def main() -> None:
         "retries of the pending exact chunk keep it dirty without flooding the log",
     )
     require(
-        "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), true)" in chunk_save
-        and "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false)" in chunk_save,
-        "the exact storage future opens and releases the M3 tick fence",
+        "M3WorldCommitPersistentState.setDimensionWorkerBarrierPending(world.getServer(), true)" in chunk_save
+        and "M3WorldCommitPersistentState.setDimensionWorkerBarrierPending(world.getServer(), false)" in chunk_save,
+        "the per-dimension worker barrier opens and releases the M3 tick fence",
     )
     completion_start = chunk_save.index("private void rsfabric$completeMarkerWriteOnServerThread(")
     completion_end = chunk_save.index("\n    @Unique", completion_start + 1)

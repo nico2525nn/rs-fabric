@@ -529,7 +529,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
             "after=minecraft:air after_state_id=0 global_flush="
         )
         suffix = (
-            " exact_chunk_worker_future_completed=true participant_readback=true participant_wal_cleared=true "
+            " dimension_worker_barrier_completed=true marker_write_included=true participant_readback=true participant_wal_cleared=true "
             "participant_file_force=true participant_directory_force=true region_file_force=true "
             "region_directory_force=true receipt_participant_file_force=true "
             "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -553,7 +553,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} "
                 f"sequence={sequence} revision={revision} dimension=minecraft:overworld "
                 f"position={x},{y},{z} after={after} after_state_id={state_id} "
-                f"global_flush={global_flush} exact_chunk_worker_future_completed=true participant_readback=true "
+                f"global_flush={global_flush} dimension_worker_barrier_completed=true marker_write_included=true participant_readback=true "
                 "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
                 "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
                 "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -1330,15 +1330,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
             smoke_module.m3_player_action_persistence_stop_boundary_evidence(
                 [
                     "[Server thread/INFO] ThreadedAnvilChunkStorage: All dimensions are saved",
+                    "[Server thread/INFO] (Minecraft) Stopping server",
+                    "[Server thread/INFO] ThreadedAnvilChunkStorage: All dimensions are saved",
                     release,
                     stop,
                 ]
             ),
         )
+        with self.assertRaisesRegex(AssertionError, "after stop request"):
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                [
+                    "[Server thread/INFO] ThreadedAnvilChunkStorage: All dimensions are saved",
+                    "[Server thread/INFO] (Minecraft) Stopping server",
+                    release,
+                    stop,
+                ]
+            )
 
         quarantined = [
             "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
             "field=encoded-committed-receipt",
+            "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=381 "
+            "reason=tracked-rust-cell-java-write-could-not-be-transferred",
+            "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=381",
+            "[Server thread/INFO] (Minecraft) Stopping server",
             "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=381 flush=true "
             "reason=unacknowledged-world-time",
             release,
@@ -1351,9 +1366,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 quarantine_expected=True,
             ),
         )
-        with self.assertRaisesRegex(AssertionError, "quarantine evidence"):
+        with self.assertRaisesRegex(AssertionError, "quarantine sequence evidence"):
             smoke_module.m3_player_action_persistence_stop_boundary_evidence(
-                [quarantined[0], release, stop],
+                [quarantined[0], "[Server thread/INFO] (Minecraft) Stopping server", release, stop],
+                quarantine_expected=True,
+            )
+        wrong_sequence = list(quarantined)
+        wrong_sequence[4] = (
+            "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=382 flush=true "
+            "reason=unacknowledged-world-time"
+        )
+        with self.assertRaisesRegex(AssertionError, "sequences do not match"):
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                wrong_sequence,
+                quarantine_expected=True,
+            )
+        with self.assertRaisesRegex(AssertionError, "unsafe whole-world save"):
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                [quarantined[0], "ThreadedAnvilChunkStorage: All dimensions are saved", *quarantined[1:]],
                 quarantine_expected=True,
             )
         with self.assertRaisesRegex(AssertionError, "unsafe whole-world save"):
@@ -3726,12 +3756,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=41 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
+            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
             "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
-            "after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_future_completed=true "
+            "after=minecraft:air after_state_id=0 global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             "participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
@@ -5848,13 +5878,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite "
             "delay_ms=52000 target=" + region + "\n"
             "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=-13 chunk_z=24 "
-            "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false\n"
+            "dimension_worker_barrier=true marker_write_included=true server_thread_wait=false\n"
             + server_thread_dump
             + "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
             "delay_ms=52000 target=" + region + "\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
-            "storage_worker_batch_future_completed=true region_file_force=true "
+            "dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true "
             "region_directory_force=true server_thread_wait=false\n"
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=2 revision=1 durable=true\n"
         )

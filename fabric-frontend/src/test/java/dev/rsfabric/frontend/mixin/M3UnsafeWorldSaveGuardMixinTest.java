@@ -154,7 +154,7 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
-    void exactM3RegionWriteTracksTheWorkerFutureInsteadOfJoiningOnTheServerThread() {
+    void markerWriteTracksTheDimensionWorkerBarrierWithoutJoiningOnTheServerThread() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("rsfabric$trackM3MarkerRegionWrite"))
                 .map(method -> method.getAnnotation(Inject.class))
@@ -177,7 +177,7 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
-    void pendingExactRegionWriteDefersTheNextM3TickBeforeRequestingAnotherRustPermit() {
+    void pendingDimensionWorkerBarrierDefersTheNextM3TickBeforeRequestingAnotherRustPermit() {
         Inject injection = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("rsfabric$admitM3Tick"))
                 .map(method -> method.getAnnotation(Inject.class))
