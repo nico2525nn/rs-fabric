@@ -1,9 +1,40 @@
 # Goal Verification Ledger
 
-<a id="m3-local-fuse-kernel-stall-recovery-2026-11-01"></a>
-## M3 local FUSE kernel-stall recovery — 2026-11-01
+<a id="m3-fuse-strict-review-remediation-2026-11-01"></a>
+## M3 FUSE strict-review remediation — 2026-11-01
 
-Private child PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265) is OPEN / Draft on `goal/m3-kernel-stall-recovery`, stacked on PR #258's `goal/m3-exact-world-durability` at base `568461adc8f9aacd244902c2a195b82fb015a35f`. Its product/test commit is `814bced8dbe1619baaf3add31de9e1dd52eee9bf` / tree `1ce87f8956b5d3a7bc332ae027776e611d3d2a6c`; the live PR body pins the later docs-inclusive exact head. `PLAN.md`, `main`, and the single-World-Authority architecture are unchanged. This is one M3 verification slice, not M3 Exit.
+The prior exact-head review of private PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265), head `09d69aaa1eb1d57d3f8201d0903edc128064e09d` / tree `5007a9272f77493b6358e1fb9cfb49763048eb32`, scored **7/10**. It found two P2s: the runtime-log hash was finalized before FUSE helper shutdown appended `MOUNT_STOP`, and the C helper's `readdir` duplicated a shared directory descriptor, ignored offsets, and supplied no resumable cookies. Product/test fix commit `b92b2f1d42b06d93c9940e13500ad1014b007045` / tree `cc40cdaa8b164f8b927b3317f2ac3894ed29b34c` corrects both. The report now stops/reaps FUSE before hashing; each `opendir` has an independent stream, and `readdir` resumes from `telldir` cookies under a per-handle mutex.
+
+### Exact-source local build and tests
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Python syntax and focused M3 player-session suite | **104 passed, 0 failed** on the exact source commit. | `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-review-fix-exact.log`, SHA-256 `8da3bfcf9ed06b5f4f953c6ada0a1c345d13c2eb8daf8a0b11a55fb7ce731c4a`. |
+| FUSE helper C build | `-std=c11 -Wall -Wextra -Werror -O2 -pthread` passed. The restarted environment lacked development headers, so `libfuse3-dev 3.18.2-1` was downloaded (155 KB) and extracted beneath the internal task cache; no system package was installed. Binary SHA-256 `103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2`. | `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-review-fix-build.log`, SHA-256 `e90c7d0064a9681c7738a78b2e83d9c8cf36ce815cd8719aca7a01dedd92f312`. |
+| Real FUSE listing contract | **2,048 entries**, complete over two independent scans; the probe observed **31 nonzero continuation batches**, verified existing-file reopen with `O_CREAT`, two forwarded directory fsyncs, and an empty backing store before Minecraft. The same probe is included in the full integration. | Structured result `47f1f4e2d22e4bc59b236296469a589e`, `kernelStallFixture.fuseContractProbe`. |
+| Gradle and Rust build | Gradle `BUILD SUCCESSFUL`; the runtime was built locally with the `jvm-callback` feature. Artifact hashes and logs are pinned in the result JSON. | Gradle log SHA-256 `171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c`; Cargo log SHA-256 `732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd`. |
+| Diff hygiene | `git diff --check` passed. The source commit has `[skip ci]`; no GitHub Actions run was used. | Commit `b92b2f1d`. |
+
+### Headless real-Minecraft failure/recovery integration
+
+Exact-source run `47f1f4e2d22e4bc59b236296469a589e` used Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, and an offline loopback Protocol 763 client. It performed a real installed-Fabric durable Glass-to-Air action at `(0,68,33)` in World ID `ba64d493-d2f0-4a59-aea1-c8f550002cc2`. The matching player's UUID was `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`; the Fabric inventory callback persisted one Diamond in slot zero.
+
+The first FUSE write to `region/r.0.0.mca`, size 8,752 at offset 20,480, was held for 52,000 ms. Callback caller TID `2746596` matched `/proc` `request_wait_answer` and JVM `IO-Worker-19`, native `nid=0x29e8e4`; the stack contained `FileDispatcherImpl.pwrite0` and the Anvil region write. The second write to the same file, size 5,040 at offset 73,728, remained in D state at `request_wait_answer` for **44,996 ms**, including the **30,001 ms** observed M3 stop deadline. Callback caller TID `2746594` matched JVM `IO-Worker-17`, native `nid=0x29e8e2`, and the same pwrite/Anvil stack. The worker remained alive after SIGKILL until the FUSE backend returned EIO after the deadline; the supervisor reaped it before exit `-9`. The world lock remained unavailable while the worker was blocked and became available only after supervisor exit.
+
+A recovery-only process reopened the same world and player. The server and same Protocol client read the saved Air block and Diamond inventory. The deliberate stop deadline prevented the observer's shutdown flush from completing, so this run does not claim that flush. Result `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/evidence/47f1f4e2d22e4bc59b236296469a589e/result.json` has SHA-256 `d4733a29528ecc60a799700f4603c3cb2f35be074ff880999b47217bd9c111fb`. Its `logs.runtime` identity exactly matches the final 128,822-byte retained file including `MOUNT_STOP`, SHA-256 `8d2f86121f7db17ce85015e87c53988dbfd42d555a2aedcff3227dc16fb151e`; the client log and action client report identities also match. The integration transcript is `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-review-fix-exact-integration.log`, SHA-256 `ee399f5a265b94d0409757b803ed50041dea4e015d05c5d02a16c3dbe37b1b46`.
+
+An independent checksum pass recomputed all 15 retained log and build-artifact identities from the run record and found exact byte/hash matches. The copied probe-Mod JAR's digest is recorded; its per-run fixture copy was removed with the owned fixture after the test.
+
+The initial `/proc/<pid>/task/<tid>/syscall` verifier attempt remains a failed, fail-closed attempt because this host returned `EPERM`; the corrected evidence makes no raw syscall-number claim. All build, test, temp, and runtime output stayed on internal `/home/nico/dev/rs-fabric-cache`. This test uses no GUI: Prism and the Minecraft client were not launched, and this run does not establish focus behavior or make a focus-safe launch claim.
+
+PR #265 remains private, OPEN, and Draft while a new independent exact-head review of `b92b2f1d` and the docs-inclusive head is pending. `main`, `PLAN.md`, and the single-World-Authority architecture are unchanged. This is one M3 local I/O-failure slice, not M3 Exit. Physical device failure, arbitrary Mod/Create compatibility, production endurance, remaining M3 acceptance, and M4-M12 remain open.
+
+<a id="m3-local-fuse-kernel-stall-recovery-2026-11-01"></a>
+## Historical initial M3 FUSE kernel-stall run — 2026-11-01 (superseded)
+
+This is the initial passing run, preserved for chronology and **superseded as final evidence** by the strict-review remediation section above. Exact review found that `result.json` recorded only the first 105,215 bytes of a 105,460-byte retained runtime log because FUSE cleanup appended `MOUNT_STOP` later; it also found a repeated/large-directory iteration defect. The corrected run and source identity below the new section replace this run for all merge decisions.
+
+Private child PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265) is OPEN / Draft on `goal/m3-kernel-stall-recovery`, stacked on PR #258's `goal/m3-exact-world-durability` at base `568461adc8f9aacd244902c2a195b82fb015a35f`. Its initial product/test commit is `814bced8dbe1619baaf3add31de9e1dd52eee9bf` / tree `1ce87f8956b5d3a7bc332ae027776e611d3d2a6c`; `PLAN.md`, `main`, and the single-World-Authority architecture are unchanged. This is one M3 verification slice, not M3 Exit.
 
 ### Local build and tests
 
