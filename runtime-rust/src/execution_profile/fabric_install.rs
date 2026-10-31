@@ -32,10 +32,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // recovery-only Rust authority restoration, callback-failure latch, and installed-session world
 // readiness identity, plus receipt-gate preservation when a client disconnects during a durable
 // world commit, a forced halt after durable receipt acceptance but before packet release, and
-// Java-owned revision-only same-world startup recovery, to the reviewed runtime implementation.
+// Java-owned revision-only same-world startup recovery. The frontend hash also binds asynchronous
+// exact-region StorageIoWorker completion and the WAL-backed next-tick fence to that implementation.
 // Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "4b6f39a097378afcc46d8be5a89fe71c57949aa1787a740391c499975170f2ec";
+    "3ef05fbb79accad47c59ec5940540eafa7f0a83da5a46c86d6e0b818119aa32b";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -839,7 +840,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "4b6f39a097378afcc46d8be5a89fe71c57949aa1787a740391c499975170f2ec"
+            "3ef05fbb79accad47c59ec5940540eafa7f0a83da5a46c86d6e0b818119aa32b"
         );
     }
 
