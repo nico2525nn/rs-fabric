@@ -1,5 +1,30 @@
 # Goal Verification Ledger
 
+<a id="m3-local-fuse-kernel-stall-recovery-2026-11-01"></a>
+## M3 local FUSE kernel-stall recovery — 2026-11-01
+
+Private child PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265) is OPEN / Draft on `goal/m3-kernel-stall-recovery`, stacked on PR #258's `goal/m3-exact-world-durability` at base `568461adc8f9aacd244902c2a195b82fb015a35f`. Its product/test commit is `814bced8dbe1619baaf3add31de9e1dd52eee9bf` / tree `1ce87f8956b5d3a7bc332ae027776e611d3d2a6c`; the live PR body pins the later docs-inclusive exact head. `PLAN.md`, `main`, and the single-World-Authority architecture are unchanged. This is one M3 verification slice, not M3 Exit.
+
+### Local build and tests
+
+| Gate | Result | Retained log |
+|---|---|---|
+| Python syntax and focused M3 player-session tests | **102 passed, 0 failed** after the product/test commit. New negative cases cover incorrect FUSE caller TID, path, size, offset, JVM native TID, wait limits, deadline/EIO order, and mismatched fixture/supervisor/action World IDs. | `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-post-commit.log`, SHA-256 `9c974b941fbe7b7006d3e39293bb52d3715902a4c9a67a820969702e3479c1a6`. |
+| FUSE helper C build | `cc -std=c11 -Wall -Wextra -Werror -O2` passed against local libfuse3 headers. Binary SHA-256 `b5d6866577fb3d3f45ec6f30f55110cbd4426ae35fccfffbaac5bfcd7503f3a4`. | `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-post-commit-build.log`, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (empty compiler output on exit 0). |
+| Git hygiene | `git diff --cached --check` and subsequent worktree `git diff --check` passed. The implementation commit includes `[skip ci]`; no hosted Actions run or check was used. | Commit `814bced8`. |
+
+### Headless real-Minecraft integration
+
+Run `adce7e0c71af435d93695f3437b5ff11` used Minecraft 1.20.1, Fabric Loader 0.19.5, and a headless offline loopback Protocol 763 client. The FUSE mount-contract probe confirmed existing-file reopen with `O_CREAT`, two backing region-directory fsync forwards, removal of the probe file, and an empty backing store before Minecraft started. The generated fixture, supervisor-start marker, kernel-stall record, and durable player action all used World ID `2e807e8e-f784-42d3-bf95-ac9fcfcae4a2`; the same player UUID was `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`.
+
+The first controlled FUSE write was `region/r.0.0.mca`, size 4,675 at offset 32,768, held for 52,000 ms. Its callback caller TID `2722006` matched `/proc` `request_wait_answer` and JVM `IO-Worker-19`, native `nid=0x2988d6`, with `FileDispatcherImpl.pwrite0` and the Anvil region write on its stack. The second write to the same region was size 8,192 at offset 0. After the supervisor received SIGKILL, caller TID `2721972` remained in D state at `request_wait_answer` and matched JVM `IO-Worker-16`, native `nid=0x2988b4`, with the same pwrite/Anvil stack. It stayed blocked for 45,002 ms across the 30,000 ms M3 stop deadline. The FUSE helper then returned EIO; the worker was reaped before the supervisor exited with `-9`. The world's authority lock remained unavailable while the worker was blocked and became available only after supervisor exit.
+
+A recovery-only process reopened the same world. The server and same client read the saved Air block and Diamond inventory for the same player UUID. The expected stop-deadline termination prevented the observer's shutdown flush from completing; this run does not claim that observer flush. Structured result `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/evidence/adce7e0c71af435d93695f3437b5ff11/result.json` has SHA-256 `2b15b0d1e97f7a125939b59ea954b27fc82d6b757de65551179a2228bd00d78e`; the runtime/client/reload log hashes and artifact pins are in [the structured evidence](evidence/m3-fuse-kernel-stall-recovery-2026-11-01.json).
+
+The initial stricter verifier tried to read `/proc/<pid>/task/<tid>/syscall`, which this host denied with `EPERM`; that run failed closed and is not counted as passing evidence. The corrected verifier records the exact libfuse callback caller TID, FUSE path/size/offset, matches that TID to `/proc` state, and matches it to the JVM thread-dump `nid`. This avoids claiming the raw syscall number while preserving exact request/thread correlation. The corrected harness passed the full integration and includes negative tests for wrong TID/path/size/offset/native TID and world identity.
+
+All test, build, and run output stayed under internal `/home/nico/dev/rs-fabric-cache`; no large `/tmp` output or external disk was used. No Prism or Minecraft GUI was started, and no focus-safe launch is claimed. This proves only the injected local FUSE wait and recovery path on this Linux x86_64 host. It does not prove a physical device failure, arbitrary Mod/Create compatibility, endurance, M3 Exit, or M4-M12 completion. The long-term Goal remains active; PR #265 stays Draft pending exact-head independent review, and parent PR #258 stays Draft/unmerged.
+
 <a id="m3-cross-dimension-flush-test-2026-10-31"></a>
 ## M3 cross-dimension flush independence test — 2026-10-31
 
