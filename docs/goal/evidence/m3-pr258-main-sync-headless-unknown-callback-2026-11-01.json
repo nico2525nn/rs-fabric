@@ -26,7 +26,27 @@
     ],
     "mergeBaseWithMain": "3988bc80d6a87e2d8add69368eaa0bd1e9ce647b",
     "oldM2DisplayScriptsPresentInDiff": false,
-    "currentPullRequestHeadRequiresFreshIndependentReview": true
+    "currentPullRequestHeadRequiresFreshIndependentReview": true,
+    "mergeIntent": "integration-only; never merge this cumulative PR",
+    "mainIntegrationPolicy": "extract complete changes into bounded PRs against main, each independently reviewed and revertable",
+    "preCorrectionExactHeadReview": {
+      "head": "02fbded39bf892697ba0ba722661288646f503d6",
+      "tree": "6b1ce2d59b6b5c40cfc45e72f0d5e82841691842",
+      "scoreOutOf10": 6,
+      "findings": [
+        {
+          "severity": "P2",
+          "summary": "The 81-file cumulative diff is too broad for an independently reviewable and revertable main merge.",
+          "resolution": "Declare PR #258 integration-only and never merge it; use bounded PRs against main for integration."
+        },
+        {
+          "severity": "P3",
+          "summary": "The B-M3 action asked to refresh a PR body already updated to the reviewed head.",
+          "resolution": "Replace the completed action with the remaining exact-head review and M3 split/integration work."
+        }
+      ]
+    },
+    "correctedExactHeadReviewPending": true
   },
   "testedProductSource": {
     "commit": "261fb26e008a0beba0cc47635903758337e70785",
@@ -65,7 +85,10 @@
     },
     "gradleFabricArtifactBuilds": {
       "successfulInvocations": 2,
-      "elapsedSeconds": [56, 57],
+      "elapsedSeconds": [
+        56,
+        57
+      ],
       "includedInHeadlessLog": true
     },
     "headlessMinecraft": {
@@ -113,6 +136,6 @@
     "The test proves one unknown callback readback-mismatch rejection and Java-owned recovery path only.",
     "The original c946 shutdown-save cause, physical-device/power-loss recovery, complete M3 owner transitions, and M3 Exit remain open.",
     "Ordinary Hybrid/Rust Only startup, broad Fabric/Mixin/Create compatibility, benchmarked improvement, soak stability, and M4-M12 remain unproven.",
-    "The synchronization head is not merge-ready; keep PR #258 Draft and require a fresh exact-head strict review after the evidence update."
+    "PR #258 is a cumulative integration-only PR and must never be merged; exact-review individual bounded PRs against main instead."
   ]
 }
