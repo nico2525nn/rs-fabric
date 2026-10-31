@@ -9,6 +9,8 @@ Independent follow-up review of exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a
 
 Independent strict re-review of exact head `f60a48d30afcf5bdd86dce81bdcd00f012560149` / tree `390c4de9cf41939ffd10992d20a6b6da4ff76582` scored 9/10 with zero actionable findings. It confirmed the script scope and Rust profile attributions. One P3 noted that the PR body still described review as pending; synchronize that body and mark the PR ready before merge. This entry records the review result at `f60a48d`; any documentation follow-up that changes the PR head requires a new exact-head review.
 
+The P3 was resolved by updating the live PR body to record the `d4b3610` re-review (10/10, zero actionable findings) and marking PR #256 ready for review. This source-ledger refresh records the state as of that PR head. The new documentation head requires its own exact-head review before merge.
+
 ### Local exact-source checks
 
 - `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **72/72 passed**; log SHA-256 `992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818`.

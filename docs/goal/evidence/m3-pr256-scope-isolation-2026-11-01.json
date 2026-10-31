@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-01T05:18:39+09:00",
+  "recordedAt": "2026-11-01T05:22:00+09:00",
   "goal": {
     "status": "active",
     "currentPhase": "M3",
@@ -17,9 +17,11 @@
     "baseHead": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "candidateSourceCommit": "d3ce490e4a16cf40ff0522256c5e043ac365b827",
     "candidateSourceTree": "325d1d0cfdc3c06c3acb8da5b78e2783c34f398b",
-    "lastReviewedHead": "f60a48d30afcf5bdd86dce81bdcd00f012560149",
-    "lastReviewedTree": "390c4de9cf41939ffd10992d20a6b6da4ff76582",
-    "finalExactHeadReview": "pending for the review-result documentation refresh; the previous exact head passed 9/10 with zero actionable findings"
+    "lastReviewedHead": "d4b361048d6c3d6aca040791073416080313f058",
+    "lastReviewedTree": "026b46f86a062a3880d66f1d42888cb7fed53b8c",
+    "pullRequestStatus": "OPEN / Ready",
+    "reviewBodySynchronized": true,
+    "finalExactHeadReview": "pending for the status/evidence refresh; the previous exact head passed 10/10 with zero actionable findings"
   },
   "reviewFinding": {
     "previousHead": "34b64dbba815300c7958b8e1349ce5cf768eddfe",
@@ -37,14 +39,29 @@
     "productCodeFinding": "none identified in the bounded callback handoff",
     "profileAttributionCorrection": "corrected by commit f60a48d30afcf5bdd86dce81bdcd00f012560149 and confirmed in its 9/10 zero-actionable-finding exact-head review"
   },
-  "latestExactHeadReview": {
+  "f60ExactHeadReview": {
     "head": "f60a48d30afcf5bdd86dce81bdcd00f012560149",
     "tree": "390c4de9cf41939ffd10992d20a6b6da4ff76582",
     "scoreOutOf10": 9,
     "actionableFindings": 0,
     "finding": "P3: the PR body still said exact-head review was pending; synchronize the body and mark the PR ready before merge.",
+    "p3Resolution": "live PR body updated and gh pr ready confirmed before this ledger refresh",
     "codeScopeFinding": "none",
     "profileAttributionFinding": "none"
+  },
+  "latestExactHeadReview": {
+    "head": "d4b361048d6c3d6aca040791073416080313f058",
+    "tree": "026b46f86a062a3880d66f1d42888cb7fed53b8c",
+    "scoreOutOf10": 10,
+    "actionableFindings": 0,
+    "finding": "none",
+    "verified": [
+      "PR body binds to this exact head and accurately records the review state",
+      "M2 script scope P2 remains resolved",
+      "Rust feature-profile attribution P2 remains resolved",
+      "PR is private, OPEN, and Draft at review time; no Actions run exists for this head",
+      "git diff --check passes and worktree is clean"
+    ]
   },
   "scopeCorrection": {
     "restoredFrom": "origin/main",

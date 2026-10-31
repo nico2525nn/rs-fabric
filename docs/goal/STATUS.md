@@ -1,4 +1,10 @@
-## Ledger snapshot — 2026-11-01T05:18:39+09:00
+## Ledger snapshot — 2026-11-01T05:22:00+09:00
+
+PR #256 exact head `d4b361048d6c3d6aca040791073416080313f058` / tree `026b46f86a062a3880d66f1d42888cb7fed53b8c` passed independent strict re-review at **10/10 with zero actionable findings**. The remaining P3 asked for the review result to replace the PR body's stale “pending” text and for the PR to be marked ready; both are done. This ledger refresh records that state at `d4b3610`; its new exact head must receive its own strict review before merge. PR #256 is OPEN / Ready and `main` is unchanged.
+
+PR #258 remains stacked on the old shared base `34b64dbb`, while the current parent branch is `d4b3610`. Its diff against the updated parent contains the old M2 Prism display files. Keep #258 Draft and synchronize it after #256 is integrated; no Prism or Minecraft GUI may be launched.
+
+## Prior ledger snapshot — 2026-11-01T05:18:39+09:00
 
 Independent strict review of PR #256 exact head `f60a48d30afcf5bdd86dce81bdcd00f012560149` / tree `390c4de9cf41939ffd10992d20a6b6da4ff76582` scored **9/10 with zero actionable findings**. It confirmed the M2 scope fix and corrected Rust profile counts. The reviewer found one P3 in PR metadata: the body still said review was pending, so the body must be synchronized and the PR marked ready before merge. This progress update advances the branch head; obtain a fresh exact-head review before merging. PR #256 remains Draft and unmerged meanwhile.
 
