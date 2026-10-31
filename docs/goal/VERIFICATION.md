@@ -1,5 +1,12 @@
 # Goal Verification Ledger
 
+<a id="m3-pr267-merge-checkpoint-2026-11-01"></a>
+## PR #267 reviewed and merged into PR #258 branch — 2026-11-01
+
+Private docs PR [#267](https://github.com/nico2525nn/rs-fabric/pull/267) corrected the B-M3 statement identified by independent review of prior parent head `27157e180da34b295c8c9f0290100bd3d8453768` / tree `6c4ce1d25f9e8cf7a166548bf67085d92c2bedc5` (8/10, one P3). It distinguishes the injected Linux FUSE request wait proved by #265 from unproven physical-device failure or power loss and leaves the original `c946` root cause open. PR #267 final head `258b0ec43dbb8126a1491ce6cef95db5b1c6593a` / tree `a115927b575531c83e99ee3658309436f9dd0494` received independent strict review at 9/10 with no actionable findings and merged only into parent #258's feature branch as `e7fa205034979d1abf3602e3a67261c379cdf652`. No product code changed, so no new Minecraft runtime test was required. The documentation diff passed local structural/diff validation; no Actions run was used.
+
+At this checkpoint, PR #258 remained OPEN / Draft / unmerged, with a fresh independent review of the new exact head pending. `main` and `PLAN.md` were untouched. No Prism or Minecraft GUI was launched; the user's report that Prism aggressively takes focus remains the constraint, so this entry makes no focus-safe GUI claim. M3 Exit and M4-M12 remain open.
+
 <a id="m3-pr258-kernel-stall-blocker-correction-2026-11-01"></a>
 ## PR #258 blocker wording correction and additional cache cleanup — 2026-11-01
 

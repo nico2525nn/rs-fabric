@@ -1,3 +1,7 @@
+## Historical post-merge checkpoint: PR #267 blocker wording correction — 2026-11-01
+
+Private docs PR #267 was independently reviewed on final head `258b0ec43dbb8126a1491ce6cef95db5b1c6593a` / tree `a115927b575531c83e99ee3658309436f9dd0494` at 9/10 with no actionable findings. It was merged only into parent PR #258's feature branch as `e7fa205034979d1abf3602e3a67261c379cdf652`; `main` was not changed. This corrected the stale B-M3 wording identified by the preceding 8/10 review of head `27157e180da34b295c8c9f0290100bd3d8453768`. A fresh independent review of parent #258 at the new exact head was pending at this checkpoint. No product source changed and no Minecraft/Prism GUI was launched; local checks for this docs-only correction are recorded in the corresponding verification entry. M3 Exit and M4-M12 remain open.
+
 ## M3 blocker correction and generated-cache cleanup — 2026-11-01T01:42+09:00
 
 Private child PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265), exact head `097b3d3c53d4280f3c4926668c6c2b7acff2015b` / tree `4380bb9d855419c817db47875e49d6d23a51a5e8`, received an independent strict review of **9/10 with no actionable findings** and was squash-merged into PR #258's feature branch as `1a7cd661db804599a62f76c03e91e01d08edfbce`. This does not merge PR #258 to `main`.
