@@ -3208,7 +3208,7 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
 
 
 def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, runner_evidence):
-    """Prove the second exact region write blocked real Minecraft shutdown until the stop deadline."""
+    """Prove shutdown waited on a second exact region write already in flight until the deadline."""
     if action_evidence.get("durableReceipt") is not True:
         raise RuntimeError("shutdown deadline evidence requires the exact durable player-action receipt")
     started = re.findall(
@@ -3225,7 +3225,7 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
     )
     if len(started) != 2 or len(completed) != 1:
         raise RuntimeError(
-            "shutdown deadline run must complete the action save delay and terminate during one later shutdown delay"
+            "shutdown deadline run must complete the action delay and retain one later same-region write through shutdown"
         )
     if (
         started[0][:3] != completed[0][:3]
@@ -3233,7 +3233,7 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         or started[0][1] != str(M3_REGION_WRITE_DELAY_MS)
         or int(completed[0][3]) <= int(started[0][3])
     ):
-        raise RuntimeError("the action and shutdown delays did not target the same exact 52-second region write")
+        raise RuntimeError("the action and in-flight shutdown-wait delays did not target the same exact 52-second region write")
 
     action_position = action_evidence.get("position")
     if (
@@ -3261,7 +3261,7 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         or armed[0][:2] != (str(expected_chunk[0]), str(expected_chunk[1]))
         or any(item[2] != started[0][2] for item in started)
     ):
-        raise RuntimeError("the shutdown delay did not target the exact region containing the committed player action")
+        raise RuntimeError("the second in-flight delay did not target the exact region containing the committed player action")
 
     stop_requests = [
         line for line in runtime_output.splitlines()
@@ -3308,11 +3308,11 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         or not runner_evidence.get("shutdownSaveStartedObserved")
         or runner_evidence.get("shutdownThreadDumpSignalMonotonicNs") is None
     ):
-        raise RuntimeError("the test harness did not capture the second region write during Minecraft's shutdown save")
+        raise RuntimeError("the test harness did not capture Minecraft's shutdown save while the second region write was pending")
     shutdown_dump = runtime_output[shutdown_save_offset:]
     dump_header = re.search(r"(?m)^Full thread dump [^\n]*", shutdown_dump)
     if dump_header is None:
-        raise RuntimeError("the shutdown write boundary has no captured JVM thread dump")
+        raise RuntimeError("the shutdown save boundary has no captured JVM thread dump")
     dump = shutdown_dump[dump_header.start():]
     server_header = re.search(r'(?m)^"Server thread" #[^\n]*\n', dump)
     io_headers = list(re.finditer(r'(?m)^"IO-Worker-[^"\n]+" #[^\n]*\n', dump))
@@ -3383,7 +3383,8 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         "worldAuthorityRestartForbiddenInProcess": True,
         "deadlineMilliseconds": int(deadline_lines[0]),
         "serverProcessExitCode": -signal.SIGKILL,
-        "secondDelayStartedAfterStopRequest": True,
+        "secondDelayStartedBeforeStopRequest": second_start_offset < stop_offset,
+        "secondDelayPendingDuringShutdownSave": True,
         "secondDelayCompleted": False,
         "targetRegionFile": started[1][2],
         "serverThreadWaitingForRegionSave": True,
@@ -5035,7 +5036,7 @@ def verify_m3_world_domain_ownership(output, *, label):
 
 
 def verify_m3_world_domain_ownership_at_shutdown_deadline(output):
-    """Verify startup owner identity and acknowledged ticks when shutdown is killed mid-save."""
+    """Verify configured owners, minimum startup ticks, and the stop-request tick count."""
     ready_rows = _marker_lines(output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY ")
     ready = re.fullmatch(
         r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([^ ]+) level=([^ ]+) "
@@ -5048,17 +5049,28 @@ def verify_m3_world_domain_ownership_at_shutdown_deadline(output):
         r"clock_matched_grants=(\d+) rust_grants=(\d+) java_acks=(\d+) address=127\.0\.0\.1:\d+",
         transport_rows[0] if len(transport_rows) == 1 else "",
     )
+    stop_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
+    stop = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions=1 required_sessions=1 "
+        r"acknowledged_ticks=(\d+) completion=runtime-profile",
+        stop_rows[0] if len(stop_rows) == 1 else "",
+    )
     if (
         ready is None
         or transport is None
+        or stop is None
         or not (transport.group(1) == transport.group(2) == transport.group(3) == transport.group(4))
         or int(transport.group(4)) < M3_REQUIRED_ACKNOWLEDGED_TICKS
+        or int(stop.group(1)) < int(transport.group(4))
     ):
-        raise RuntimeError("deadline run lacks its exact Java/Rust domain owner and acknowledged startup ticks")
+        raise RuntimeError(
+            "deadline run lacks its exact Java/Rust domain owner, minimum startup ticks, or valid stop-request tick count"
+        )
     return {
         "worldAuthority": "java",
         "worldTimeAuthority": "rust-overworld-java-other-dimensions",
-        "acknowledgedTicksBeforeShutdown": int(transport.group(4)),
+        "startupAcknowledgedTicks": int(transport.group(4)),
+        "acknowledgedTicksBeforeShutdown": int(stop.group(1)),
         "finalTickSummary": False,
         "reason": "runtime process terminated at the M3 server-stop deadline",
     }
@@ -6172,9 +6184,9 @@ def main():
         "--player-durable-inventory-callback-shutdown-deadline-and-reload",
         action="store_true",
         help=(
-            "after the exact durable player action receipt, hold the headless client open while a second exact "
-            "Anvil-region write blocks server shutdown; require process termination at the 30-second deadline, "
-            "then recover and read the same world and player state"
+            "after the exact durable player action receipt, keep a second exact Anvil-region write in flight as "
+            "the headless session retires and Minecraft shutdown waits for it; require process termination at "
+            "the 30-second deadline, then recover and read the same world and player state"
         ),
     )
     parser.add_argument(
@@ -7877,7 +7889,7 @@ def main():
                 "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact durable M3 region write by 52 seconds. The connected client answered KeepAlive during the delay; a captured JVM dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker in the real pwrite path. Rust withheld action packets until the exact durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
-                "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second delay blocked the real Fabric shutdown save on the same Anvil region. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"
+                "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second same-region write was already in flight before session retirement and remained pending when real Fabric shutdown tried to drain it. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"
                 if shutdown_deadline_profile
                 else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
