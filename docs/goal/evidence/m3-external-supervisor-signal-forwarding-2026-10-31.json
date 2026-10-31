@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-31",
+  "change": "External supervisor for the installed M3 player-session runtime",
+  "branch": "goal/m3-external-supervisor",
+  "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
+  "status": "local candidate; private stacked PR and independent review pending",
+  "implementation": {
+    "supervisorOwnsWorldAuthorityLease": true,
+    "workerInheritsSameOpenFileDescription": true,
+    "workerRevalidatesWorldRootAndId": true,
+    "workerRevalidatesServerPropertiesDigest": true,
+    "sigquitForwardedToEmbeddedJvm": true,
+    "sigintAndSigtermRequestWorkerGracefulShutdown": true,
+    "forcedWorkerExitKeepsAuthorityUntilSupervisorExit": true,
+    "preflightAuthMarkerEmittedByWorkerOnly": true
+  },
+  "localVerification": {
+    "cargoFormatCheck": "passed",
+    "gitDiffCheck": "passed",
+    "cargoBuild": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
+    "cargoDefault": {
+      "libraryPassed": 327,
+      "libraryIgnored": 1,
+      "binaryPassed": 22,
+      "integrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-default-2026-10-31.log",
+      "logSha256": "9668549713be37f6e13cd8b45a4e2a94e035cfbca9155a38ce18bb27f6d46e2f"
+    },
+    "cargoJvmCallback": {
+      "libraryPassed": 386,
+      "libraryIgnored": 1,
+      "binaryPassed": 45,
+      "m3PrebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-jvm-callback-2026-10-31.log",
+      "logSha256": "a725dfcd5923e3e6ea1a4e3724b026d310f6f6743c66ca7759f1671aae93d47f"
+    },
+    "pythonM3SmokeTests": {
+      "passed": 96,
+      "failed": 0,
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py"
+    },
+    "runtimeBinarySha256": "a0788a5420fb53bf6b03464f60d4737a36d3373a6a4ab7760378ad93a0f45bea"
+  },
+  "integration": {
+    "runId": "0b1759209e86411da1e6c88dd7c7aae3",
+    "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_SHUTDOWN_DEADLINE_AND_RELOAD_OK",
+    "resultJson": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/result.json",
+    "resultSha256": "e42fd9b17bbcd5fa1df0c7d3be87899f6a14b6539a29d11b869c84edb814faab",
+    "world": {
+      "id": "7df0ab20-bc8a-4322-99bc-48d4207c11f2",
+      "name": "rs-fabric-m3-0b1759209e86411da1e6c88dd7c7aae3",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "position": [185, 70, -508]
+    },
+    "durability": {
+      "exactWriteInterface": "pwrite64",
+      "injectedDelayMilliseconds": 52000,
+      "keepAliveResponsesDuringWrite": 3,
+      "serverThreadRunnableDuringWrite": true,
+      "storageIoWorkerBlockedInRegionWrite": true,
+      "workerThreadDumpReceivedSigquit": true,
+      "exactWriteFutureAndForcesPrecededReceiptAndPacketRelease": true,
+      "durableReceiptAccepted": true,
+      "savedBlock": "minecraft:air",
+      "savedInventory": "minecraft:diamond x1"
+    },
+    "shutdownDeadline": {
+      "secondWritePendingDuringShutdownSave": true,
+      "serverThreadWaitingForRegionSave": true,
+      "deadlineMilliseconds": 30001,
+      "workerExitCode": -9,
+      "authorityQuarantinedUntilSupervisorExit": true,
+      "normalStopAcknowledgement": false
+    },
+    "sameWorldRecovery": {
+      "restartExitCode": 0,
+      "sameWorldId": true,
+      "samePlayerUuid": true,
+      "savedAirReadWithoutWrite": true,
+      "savedDiamondReadWithoutWrite": true,
+      "sameClientSawAirAndDiamond": true
+    },
+    "logs": {
+      "runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/action-runtime.log",
+        "sha256": "e8f31880ee30a82ef68087c6c555d91a0ac55f5f29734b620115ec4575e05c9f"
+      },
+      "client": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/action-client.log",
+        "sha256": "c220816130a46620e5a17943b80feff642ce0b321fd798180dc2c29ee5ce40ae"
+      },
+      "reloadRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/reload-runtime.log",
+        "sha256": "5708b701e8264a72e3444f5b5d4749611be143e808e9acd8b2a3c2f12c65b279"
+      },
+      "reloadClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/reload-client.log",
+        "sha256": "2149890f3f52264fdc9faf506004dbc05b7a72ec1637905576925e4abc5bc249"
+      }
+    }
+  },
+  "guiFocus": {
+    "prismOrMinecraftGuiLaunched": false,
+    "clientMode": "headless Protocol 763 Python client",
+    "focusBehaviorVerified": false
+  },
+  "limitations": [
+    "The controlled 52-second delay sleeps in a libc preload immediately before pwrite64; it does not prove kernel or storage-device stalls or power-loss behavior.",
+    "This evidence covers the installed M3 player-session runtime path. The ordinary production Hybrid selector and full M3 Exit criteria remain open.",
+    "No Prism or Minecraft GUI was launched; this run gives no focus-safety evidence."
+  ],
+  "diagnosticFindingsFixedBeforeFinalRun": [
+    "Forward SIGQUIT from the supervisor to its embedded-JVM worker so the real Server and StorageIoWorker stacks are captured without terminating the supervisor.",
+    "Emit the installed-player auth-mode marker only in the worker, avoiding duplicate preflight markers from parent and worker.",
+    "Use read_recent's existing string result directly in the smoke-test failure path instead of calling str.decode."
+  ]
+}

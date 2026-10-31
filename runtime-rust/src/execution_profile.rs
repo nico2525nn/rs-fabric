@@ -37,8 +37,9 @@ mod phase8;
 
 #[cfg(target_os = "linux")]
 use self::child_supervisor::{
-    spawn_child_with_readers, ChildAuthorityGuard, CHILD_GRACEFUL_STOP_TIMEOUT,
-    SUPERVISOR_SHUTDOWN_SIGNALS,
+    spawn_child_with_readers, ChildAuthorityGuard, SupervisorSignalGuard,
+    SupervisorThreadDumpSignalGuard, CHILD_GRACEFUL_STOP_TIMEOUT, SUPERVISOR_SHUTDOWN_SIGNALS,
+    SUPERVISOR_THREAD_DUMP_SIGNALS,
 };
 
 #[cfg(target_os = "linux")]
@@ -448,6 +449,7 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) jvm_args: Vec<String>,
     pub(crate) program_args: Vec<String>,
     pub(crate) game_directory: PathBuf,
+    pub(crate) world_name: String,
     pub(crate) expected_server_bind_address: String,
     pub(crate) expected_server_port: u16,
     pub(crate) java_online_mode: bool,
@@ -463,6 +465,15 @@ pub(crate) struct M3EmbeddedFabricLaunchLifetime {
     #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
     _observer_report_lifetime_lock: Option<std::fs::File>,
 }
+
+/// Internal handoff marker for the dedicated process that runs an installed
+/// M3 player-session profile. The supervisor owns the world lease; the worker
+/// verifies and duplicates the inherited descriptor before starting Minecraft.
+pub const M3_SUPERVISED_WORKER_ENV: &str = "RS_FABRIC_M3_SUPERVISED_WORKER";
+pub const M3_SUPERVISOR_AUTHORITY_FD_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_AUTHORITY_FD";
+pub const M3_SUPERVISOR_WORLD_ROOT_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_WORLD_ROOT";
+pub const M3_SUPERVISOR_WORLD_ID_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_WORLD_ID";
+pub const M3_SUPERVISOR_PROPERTIES_SHA256_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_PROPERTIES_SHA256";
 
 #[cfg(target_os = "linux")]
 struct Phase8PromotionStartupProbe {
@@ -868,6 +879,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
         jvm_args,
         program_args: resolved.config.program_args,
         game_directory: resolved.game_directory,
+        world_name: resolved.world_name,
         expected_server_bind_address,
         expected_server_port,
         java_online_mode,
@@ -878,6 +890,202 @@ fn inspect_m3_embedded_fabric_installation_linux(
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
         },
     })
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn signal_m3_supervised_worker(child: &Child, signal: libc::c_int) -> Result<(), String> {
+    let pid = libc::pid_t::try_from(child.id())
+        .map_err(|error| format!("M3 supervised worker PID cannot be represented: {error}"))?;
+    if unsafe { libc::kill(pid, signal) } == -1 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            return Err(format!(
+                "cannot forward signal {signal} to M3 worker: {error}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Runs the embedded M3 Fabric runtime in a dedicated child process while
+/// this parent retains the exact world-authority lease. This process boundary
+/// lets the parent observe and reap a worker whose JVM is stuck in a save
+/// callback without ever exposing the world to a second writer.
+///
+/// The child repeats M3 profile inspection and verifies the parent's sealed
+/// world identity and server.properties digest before it starts the server.
+/// The inherited directory descriptor names the same open-file description as
+/// the parent's lease, so either process keeps the exclusive lock while alive.
+pub fn supervise_m3_installed_player_session(
+    server_directory: &Path,
+    java_online_mode: bool,
+    child_arguments: Vec<std::ffi::OsString>,
+) -> Result<i32, String> {
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    {
+        use std::os::unix::process::ExitStatusExt;
+
+        let launch =
+            inspect_m3_embedded_fabric_installation_linux(server_directory, java_online_mode)?;
+        let game_directory = launch.game_directory.clone();
+        let world_name = launch.world_name.clone();
+        let properties_sha256 = launch.expected_server_properties_sha256.clone();
+        drop(launch);
+        let world_root = world_directory_for_level_name(&game_directory, &world_name)?;
+        let prepared_world = prepare_world_root(&game_directory, &world_name)?;
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+        if world_authority.world_root() != world_root {
+            return Err(format!(
+                "M3 supervisor world path changed while acquiring authority: expected {}, acquired {}",
+                world_root.display(),
+                world_authority.world_root().display()
+            ));
+        }
+        verify_m3_player_session_server_properties_snapshot(&game_directory, &properties_sha256)?;
+        world_authority.verify_visible_path()?;
+        let handoff = world_authority.prepare_child_handoff()?;
+        let executable = std::env::current_exe()
+            .map_err(|error| format!("cannot resolve M3 worker executable: {error}"))?;
+        let _shutdown_signal_guard = SupervisorSignalGuard::install()?;
+        let _thread_dump_signal_guard = SupervisorThreadDumpSignalGuard::install()?;
+        let mut command = Command::new(executable);
+        command
+            .args(child_arguments)
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .env(M3_SUPERVISED_WORKER_ENV, "1")
+            .env(
+                M3_SUPERVISOR_AUTHORITY_FD_ENV,
+                handoff.descriptor_number().to_string(),
+            )
+            .env(M3_SUPERVISOR_WORLD_ROOT_ENV, world_authority.world_root())
+            .env(
+                M3_SUPERVISOR_WORLD_ID_ENV,
+                world_authority.world_id().to_string(),
+            )
+            .env(M3_SUPERVISOR_PROPERTIES_SHA256_ENV, &properties_sha256);
+        let child = world_authority.spawn_child(&mut command, &handoff)?;
+        drop(handoff);
+        eprintln!(
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid={} world_id={} worker=embedded-jvm lease=parent-and-worker",
+            child.id(),
+            world_authority.world_id(),
+        );
+        let (output_sender, output_receiver) = mpsc::channel();
+        drop(output_sender);
+        let mut child = ChildAuthorityGuard::new(child, world_authority, output_receiver);
+        let mut last_status_error = None;
+        let mut next_wait_notice = Instant::now() + Duration::from_secs(5);
+        let mut forwarded_thread_dump_signals = 0;
+        let mut forwarded_shutdown_signals = 0;
+        let mut shutdown_started = None;
+        let status = loop {
+            let thread_dump_signals = SUPERVISOR_THREAD_DUMP_SIGNALS.load(Ordering::SeqCst);
+            while forwarded_thread_dump_signals < thread_dump_signals {
+                signal_m3_supervised_worker(child.child(), libc::SIGQUIT)?;
+                forwarded_thread_dump_signals += 1;
+                eprintln!(
+                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid={}",
+                    child.id(),
+                );
+            }
+
+            let shutdown_signals = SUPERVISOR_SHUTDOWN_SIGNALS.load(Ordering::SeqCst);
+            if shutdown_signals > forwarded_shutdown_signals {
+                if shutdown_signals > 1 {
+                    let status = child.force_stop_reap_and_quarantine_authority();
+                    eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_REPEATED_SHUTDOWN_SIGNAL action=force-stop-worker status={status} authority=quarantined"
+                    );
+                    let _ = std::io::stderr().flush();
+                    // SAFETY: SIGKILL targets only this supervisor process.
+                    unsafe {
+                        libc::kill(libc::getpid(), libc::SIGKILL);
+                    }
+                    std::process::abort();
+                }
+                signal_m3_supervised_worker(child.child(), libc::SIGTERM)?;
+                forwarded_shutdown_signals = shutdown_signals;
+                shutdown_started = Some(Instant::now());
+                eprintln!(
+                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=shutdown worker_pid={} graceful_timeout_seconds={}",
+                    child.id(),
+                    CHILD_GRACEFUL_STOP_TIMEOUT.as_secs(),
+                );
+            }
+
+            if shutdown_started.is_some_and(|started| {
+                Instant::now().saturating_duration_since(started) >= CHILD_GRACEFUL_STOP_TIMEOUT
+            }) {
+                let status = child.force_stop_reap_and_quarantine_authority();
+                eprintln!(
+                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_GRACEFUL_STOP_TIMEOUT action=force-stop-worker status={status} authority=quarantined"
+                );
+                let _ = std::io::stderr().flush();
+                // SAFETY: SIGKILL targets only this supervisor process.
+                unsafe {
+                    libc::kill(libc::getpid(), libc::SIGKILL);
+                }
+                std::process::abort();
+            }
+
+            match child.child_mut().try_wait() {
+                Ok(Some(status)) => {
+                    child.mark_reaped();
+                    if let Some(signal) = status.signal() {
+                        child.quarantine_authority_until_supervisor_exit();
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_WORKER_SIGNAL_EXIT signal={signal} action=terminate-supervisor-with-SIGKILL"
+                        ));
+                        let _ = std::io::stderr().flush();
+                        // Preserve the smoke profile's terminal signal result
+                        // while retaining authority through the supervisor's
+                        // own exit. The child is already reaped and cannot
+                        // continue writing the world.
+                        // SAFETY: SIGKILL targets only this supervisor process.
+                        unsafe {
+                            libc::kill(libc::getpid(), libc::SIGKILL);
+                        }
+                        std::process::abort();
+                    }
+                    child.release_authority_after_reap()?;
+                    break status;
+                }
+                Ok(None) => last_status_error = None,
+                Err(error) => {
+                    let detail = format!("cannot inspect M3 worker status: {error}");
+                    if last_status_error.as_deref() != Some(detail.as_str())
+                        || Instant::now() >= next_wait_notice
+                    {
+                        eprintln!("RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STATUS_RETRY {detail}");
+                        last_status_error = Some(detail);
+                        next_wait_notice = Instant::now() + Duration::from_secs(5);
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let exit_code = status.code().unwrap_or_else(|| {
+            status
+                .signal()
+                .map_or(1, |signal| 128_i32.saturating_add(signal))
+        });
+        eprintln!(
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_WORKER_EXITED exit_code={} signal={:?} world_authority_released_after_reap=true",
+            status.code().unwrap_or(exit_code),
+            status.signal(),
+        );
+        Ok(exit_code)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "jvm-callback")))]
+    {
+        let _ = (server_directory, java_online_mode, child_arguments);
+        Err(
+            "M3 installed player-session supervision requires Linux and the `jvm-callback` feature"
+                .into(),
+        )
+    }
 }
 
 #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
