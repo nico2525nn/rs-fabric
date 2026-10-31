@@ -8,6 +8,7 @@
     "MinecraftServerProbeMixin",
     "MinecraftServerStartupAuthorityMixin",
     "MinecraftServerTickGateMixin",
+    "M3ServerPlayNetworkHandlerKeepAliveAccessor",
     "MinecraftServerQuarantinedShutdownMixin",
     "PlayerManagerSaveGuardMixin",
     "StorageIoWorkerCrashProbeMixin",

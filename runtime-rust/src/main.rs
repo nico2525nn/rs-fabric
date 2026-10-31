@@ -1207,6 +1207,7 @@ fn start_optional_java_runtime(
                     m3_player_action_reload_position: None,
                     m3_player_action_durable_commit: false,
                     m3_player_action_durable_commit_recovery: false,
+                    m3_region_write_delay_probe: false,
                     m3_rust_player_action_mutation: false,
                     m3_player_fabric_mod_mutation: false,
                 },
@@ -1251,6 +1252,10 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -2756,9 +2761,20 @@ fn preflight_m3_player_session(
         ) {
             require_m3_action_smoke_fixture(server_directory)?;
         }
+        let region_write_delay_environment = [
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+        ];
+        let allow_region_write_delay_environment =
+            *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
         let mixed_test_option = env::vars_os().any(|(name, _)| {
-            name.to_string_lossy().starts_with("RS_FABRIC_PHASE4_")
-                || name.to_string_lossy().starts_with("RS_FABRIC_M3_")
+            let name = name.to_string_lossy();
+            name.starts_with("RS_FABRIC_PHASE4_")
+                || (name.starts_with("RS_FABRIC_M3_")
+                    && !(allow_region_write_delay_environment
+                        && region_write_delay_environment.contains(&name.as_ref())))
         });
         if mixed_test_option {
             return Err(

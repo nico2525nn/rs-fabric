@@ -31,6 +31,10 @@ OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
 SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED"
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
+M3_REGION_WRITE_DELAY_STARTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED "
+M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
+M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
+M3_REGION_WRITE_DELAY_MS = 52000
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -2898,6 +2902,276 @@ def read_recent(path, limit=256 * 1024):
         return ""
 
 
+def build_m3_region_write_delay_preload(cache_root):
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("M3 live-tick save-delay verification requires Linux")
+    if sys.maxsize <= 2**32 or os.uname().machine.lower() not in ("x86_64", "amd64"):
+        raise RuntimeError("M3 live-tick save-delay verification requires 64-bit x86_64 Linux")
+    compiler = shutil.which(os.environ.get("CC", "cc"))
+    if compiler is None:
+        raise RuntimeError("M3 live-tick save-delay verification requires a C compiler")
+    source = REPOSITORY / "scripts" / "test" / "m3-region-write-enospc-preload.c"
+    if not source.is_file() or source.is_symlink():
+        raise RuntimeError(f"M3 region-write delay shim is missing or unsafe: {source}")
+    output_directory = Path(cache_root) / "m3-live-tick-save-delay"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    if output_directory.is_symlink():
+        raise RuntimeError(f"M3 region-write delay cache directory must not be a symlink: {output_directory}")
+    output = output_directory / "m3-region-write-enospc-preload.so"
+    temporary_output = output_directory / "m3-region-write-enospc-preload.so.tmp"
+    if output.is_symlink() or temporary_output.is_symlink():
+        raise RuntimeError("M3 region-write delay artifacts must not be symlinks")
+    if temporary_output.exists():
+        if not temporary_output.is_file():
+            raise RuntimeError("M3 region-write delay temporary artifact is not a regular file")
+        temporary_output.unlink()
+    completed = subprocess.run(
+        [
+            compiler,
+            "-std=gnu11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            str(source),
+            "-o",
+            str(temporary_output),
+        ],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if completed.returncode != 0:
+        temporary_output.unlink(missing_ok=True)
+        raise RuntimeError(f"M3 region-write delay shim failed to compile: {completed.stdout.strip()}")
+    temporary_output.replace(output)
+    if output.is_symlink() or not output.is_file():
+        raise RuntimeError("M3 region-write delay shim output is not a regular file")
+    return output
+
+
+def verify_live_tick_region_write_delay(runtime_output, client_report):
+    client_session = client_report.get("login") if isinstance(client_report, dict) else None
+    action = (
+        client_session.get("playerAction")
+        if isinstance(client_session, dict)
+        else (client_report.get("playerAction") if isinstance(client_report, dict) else None)
+    )
+    started = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    completed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if len(started) != 1 or len(completed) != 1:
+        raise RuntimeError("live-tick save-delay run did not produce exactly one started and completed region write")
+    if started[0][:3] != completed[0][:3] or started[0][1] != str(M3_REGION_WRITE_DELAY_MS):
+        raise RuntimeError("live-tick save-delay markers do not identify the same exact 52-second region write")
+    armed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    active = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if len(armed) != 1 or len(active) != 1 or armed[0] != active[0]:
+        raise RuntimeError("live-tick delay was not armed and activated for one exact pending world chunk")
+    action_position = action.get("position") if isinstance(action, dict) else None
+    if (
+        not isinstance(action_position, list)
+        or len(action_position) != 3
+        or any(type(value) is not int for value in action_position)
+    ):
+        raise RuntimeError("Protocol 763 action report lacks the exact committed block position")
+    expected_chunk = (action_position[0] // 16, action_position[2] // 16)
+    if (
+        armed[0][:2] != (str(expected_chunk[0]), str(expected_chunk[1]))
+        or armed[0][2] != started[0][2]
+    ):
+        raise RuntimeError("delayed region file does not match the exact committed player-action chunk")
+
+    completed_writes = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    matching_completed_writes = [
+        completed_write
+        for completed_write in completed_writes
+        if completed_write == (str(expected_chunk[0]), str(expected_chunk[1]))
+    ]
+    if len(matching_completed_writes) != 1:
+        raise RuntimeError(
+            "live-tick save-delay run did not prove exactly one completed StorageIoWorker region write "
+            "with force/readback ordering for the action chunk"
+        )
+
+    started_ns, completed_ns = int(started[0][3]), int(completed[0][3])
+    elapsed_ns = completed_ns - started_ns
+    if not 52_000_000_000 <= elapsed_ns <= 90_000_000_000:
+        raise RuntimeError(f"exact region write delay lasted {elapsed_ns / 1e9:.3f}s, expected 52–90s")
+
+    keep_alives = action.get("keepAliveResponseMonotonicNs") if isinstance(action, dict) else None
+    if not isinstance(keep_alives, list) or any(type(value) is not int or value <= 0 for value in keep_alives):
+        raise RuntimeError("Protocol 763 action report lacks valid monotonic KeepAlive response timestamps")
+    live_responses = [value for value in keep_alives if started_ns < value < completed_ns]
+    if not live_responses:
+        raise RuntimeError("Protocol 763 client sent no KeepAlive response during the exact delayed region write")
+
+    keep_alive_sends = re.findall(
+        r"^RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=(\d+) id=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    live_sends = [
+        (int(keep_alive_id), int(sent_ns))
+        for _, keep_alive_id, sent_ns in keep_alive_sends
+        if started_ns < int(sent_ns) < completed_ns
+    ]
+    responses = action.get("keepAliveResponses") if isinstance(action, dict) else None
+    if not isinstance(responses, list):
+        raise RuntimeError("Protocol 763 action report lacks KeepAlive response identifiers")
+    matching_live_responses = []
+    for response in responses:
+        if not isinstance(response, dict):
+            raise RuntimeError("Protocol 763 action report contains an invalid KeepAlive response")
+        keep_alive_id = response.get("id")
+        response_ns = response.get("monotonicNs")
+        if type(keep_alive_id) is not int or type(response_ns) is not int or response_ns <= 0:
+            raise RuntimeError("Protocol 763 action report contains invalid KeepAlive response evidence")
+        if started_ns < response_ns < completed_ns and any(
+            sent_id == keep_alive_id and sent_ns < response_ns for sent_id, sent_ns in live_sends
+        ):
+            matching_live_responses.append(response)
+    if not matching_live_responses:
+        raise RuntimeError("no client KeepAlive reply matched a server heartbeat during the delayed region write")
+
+    started_position = runtime_output.index(M3_REGION_WRITE_DELAY_STARTED)
+    completed_position = runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
+    write_completed = re.search(
+        rf"(?m)^{re.escape(M3_REGION_WRITE_COMPLETED)}"
+        rf"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false$",
+        runtime_output,
+    )
+    if write_completed is None or write_completed.start() < completed_position:
+        raise RuntimeError("exact StorageIoWorker region write did not complete after the injected delay")
+    window = runtime_output[started_position:completed_position]
+    server_headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', window))
+    io_headers = list(re.finditer(r'(?m)^"IO-Worker-[^"\n]+" #[^\n]*\n', window))
+    if len(server_headers) != 1 or not io_headers:
+        raise RuntimeError("thread dump during the delayed write lacks a unique Server thread or IO-Worker")
+
+    def thread_stack(headers, index):
+        header = headers[index]
+        next_header = re.search(r'(?m)^"[^"\n]+" #[^\n]*\n', window[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(window)
+        return window[header.end():end]
+
+    server_stack = thread_stack(server_headers, 0)
+    io_stacks = [thread_stack(io_headers, index) for index in range(len(io_headers))]
+    if (
+        "java.lang.Thread.State: RUNNABLE" not in server_stack
+        or any(token in server_stack for token in ("CompletableFuture.join", "completeAll(", "pwrite0"))
+    ):
+        raise RuntimeError("Minecraft Server thread was blocked waiting for or performing the delayed region write")
+    if not any(
+        "FileDispatcherImpl.pwrite0" in stack
+        and ("StorageIoWorker.write" in stack or "class_4698.method_23701" in stack)
+        for stack in io_stacks
+    ):
+        raise RuntimeError("thread dump did not capture an IO-Worker blocked in the real region-file write")
+
+    release = runtime_output.find("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+    if release < write_completed.start():
+        raise RuntimeError("durable player-action packets were released before the completed StorageIoWorker region write")
+    return {
+        "targetRegionFile": started[0][2],
+        "writeInterface": started[0][0],
+        "delayMilliseconds": int(started[0][1]),
+        "delayStartedMonotonicNs": started_ns,
+        "delayCompletedMonotonicNs": completed_ns,
+        "delayElapsedMilliseconds": elapsed_ns // 1_000_000,
+        "keepAliveResponsesDuringDelay": len(live_responses),
+        "matchedDeferredWorldTickKeepAliveResponses": len(matching_live_responses),
+        "deferredWorldTickKeepAlivePacketsSent": len(live_sends),
+        "firstKeepAliveResponseMonotonicNs": min(live_responses),
+        "lastKeepAliveResponseMonotonicNs": max(live_responses),
+        "serverThreadRunnableDuringWrite": True,
+        "storageIoWorkerBlockedInRegionWrite": True,
+        "exactRegionWriteFutureCompletedBeforePacketRelease": True,
+        "durabilityGateReleasedAfterWrite": True,
+    }
+
+
+def run_client_during_live_tick_region_write_delay(command, environment, client_log, runtime, runtime_log):
+    timeout_seconds = 115
+    deadline = time.monotonic() + timeout_seconds
+    signaled_at_ns = None
+    client_process = None
+    with client_log.open("wb") as log:
+        client_process = subprocess.Popen(
+            command,
+            cwd=REPOSITORY,
+            env=environment,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            while time.monotonic() < deadline:
+                runtime_output = read_recent(runtime_log, limit=8 * 1024 * 1024)
+                if M3_REGION_WRITE_DELAY_STARTED in runtime_output and signaled_at_ns is None:
+                    if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
+                        raise RuntimeError("live JVM thread-dump signal is unavailable")
+                    runtime.send_signal(signal.SIGQUIT)
+                    signaled_at_ns = time.monotonic_ns()
+                if client_process.poll() is not None:
+                    if M3_REGION_WRITE_DELAY_COMPLETED in runtime_output:
+                        break
+                    if M3_REGION_WRITE_DELAY_STARTED not in runtime_output:
+                        break
+                time.sleep(0.05)
+            else:
+                raise TimeoutError(f"headless Protocol 763 client exceeded {timeout_seconds}s during save-delay run")
+        finally:
+            if client_process.poll() is None:
+                client_process.terminate()
+                try:
+                    client_process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    client_process.kill()
+                    client_process.wait(timeout=5)
+
+    if client_process.returncode != 0:
+        raise RuntimeError(
+            f"headless Protocol 763 client exited with {client_process.returncode} during save-delay run:\n"
+            f"{read_recent(client_log, limit=128 * 1024).decode('utf-8', errors='replace')}"
+        )
+    output = read_recent(runtime_log, limit=8 * 1024 * 1024)
+    if signaled_at_ns is None or M3_REGION_WRITE_DELAY_COMPLETED not in output:
+        raise RuntimeError("live-tick save-delay run missed its thread-dump signal or completed-write marker")
+    return {"threadDumpSignalMonotonicNs": signaled_at_ns}
+
+
 def wait_for_markers(process, log_path, markers, timeout):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -5431,6 +5705,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
+        action="store_true",
+        help=(
+            "delay the exact durable player-action region write by 52 seconds while the headless client stays connected, "
+            "capture the live JVM thread dump and KeepAlive responses, then verify same-world restart readback"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-after-receipt-crash-and-reload",
         action="store_true",
         help=(
@@ -5467,6 +5749,7 @@ def main():
             args.player_action_reconnect_and_reload,
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
+            args.player_durable_inventory_callback_live_tick_save_delay_and_reload,
             args.player_durable_inventory_callback_after_receipt_crash_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
@@ -5490,6 +5773,7 @@ def main():
         or args.player_action_reconnect_and_reload
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
+        or args.player_durable_inventory_callback_live_tick_save_delay_and_reload
         or args.player_durable_inventory_callback_after_receipt_crash_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
@@ -5504,7 +5788,10 @@ def main():
         or args.online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload
         or args.online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload
     )
-    offline_durable_inventory_callback_and_reload = args.player_durable_inventory_callback_and_reload
+    live_tick_save_delay_profile = args.player_durable_inventory_callback_live_tick_save_delay_and_reload
+    offline_durable_inventory_callback_and_reload = (
+        args.player_durable_inventory_callback_and_reload or live_tick_save_delay_profile
+    )
     offline_durable_inventory_callback_after_receipt_crash = (
         args.player_durable_inventory_callback_after_receipt_crash_and_reload
     )
@@ -5574,7 +5861,7 @@ def main():
     client_log = evidence / ("action-client.log" if action_profile else "client.log")
     action_client_report = (
         evidence / "action-client-report.json"
-        if offline_durable_inventory_callback_after_receipt_crash
+        if offline_durable_inventory_callback_after_receipt_crash or live_tick_save_delay_profile
         else None
     )
     gradle_log = evidence / "gradle.log"
@@ -5642,6 +5929,33 @@ def main():
     inventory_probe_mod = FRONTEND / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
     if callback_probe_mod_profile and not inventory_probe_mod.is_file():
         raise RuntimeError(f"required independent M3 inventory probe Mod is missing: {inventory_probe_mod}")
+
+    region_write_delay_original_environment = {}
+    region_write_delay_arm_file = None
+    region_write_delay_active_file = None
+    if live_tick_save_delay_profile:
+        region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
+        runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
+        region_write_delay_arm_file = evidence / "region-write-delay.arm"
+        region_write_delay_active_file = evidence / "region-write-delay.arm.active"
+        if any(path.exists() or path.is_symlink() for path in (region_write_delay_arm_file, region_write_delay_active_file)):
+            raise RuntimeError("refusing to reuse live-tick region-write delay arm files")
+        for name in (
+            "LD_PRELOAD",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+        ):
+            region_write_delay_original_environment[name] = environment.get(name)
+        previous_preload = environment.get("LD_PRELOAD")
+        environment["LD_PRELOAD"] = (
+            str(region_write_delay_preload) + (os.pathsep + previous_preload if previous_preload else "")
+        )
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = str(M3_REGION_WRITE_DELAY_MS)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_write_delay_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_write_delay_active_file)
 
     if fault_profile:
         run_off_thread_inventory_fault_profile(
@@ -6316,6 +6630,7 @@ def main():
             "--fabric-server-budget",
         ]
         inventory_packet_ids = None
+        live_tick_save_delay_run = None
         if inventory_callback_profile:
             mod_loaded = [
                 line for line in read_recent(runtime_log).splitlines()
@@ -6336,18 +6651,29 @@ def main():
                     "--expect-inventory-item-count", "1",
                     "--expect-inventory-after-m3-break",
                 ))
+                if live_tick_save_delay_profile:
+                    client_command.extend(("--report", str(action_client_report)))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        with client_log.open("wb") as log:
-            subprocess.run(
+        if live_tick_save_delay_profile:
+            live_tick_save_delay_run = run_client_during_live_tick_region_write_delay(
                 client_command,
-                cwd=REPOSITORY,
-                env=environment,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                check=True,
-                timeout=120,
+                environment,
+                client_log,
+                process,
+                runtime_log,
             )
+        else:
+            with client_log.open("wb") as log:
+                subprocess.run(
+                    client_command,
+                    cwd=REPOSITORY,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                    timeout=120,
+                )
 
         reconnect_client_log = None
         reconnect_client_output = None
@@ -6415,6 +6741,12 @@ def main():
                 f"installed M3 runtime exited with {status}, expected {expected_runtime_status}:\n"
                 f"{read_recent(runtime_log)}"
             )
+        if live_tick_save_delay_profile:
+            for name, original_value in region_write_delay_original_environment.items():
+                if original_value is None:
+                    environment.pop(name, None)
+                else:
+                    environment[name] = original_value
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
         if offline_durable_inventory_callback_after_receipt_crash:
@@ -6586,6 +6918,7 @@ def main():
         action_evidence = None
         reconnect_evidence = None
         reload_evidence = None
+        live_tick_save_delay_evidence = None
         if action_profile:
             if offline_durable_inventory_callback_after_receipt_crash:
                 action_evidence = verify_player_action_identity_after_durable_receipt_crash(
@@ -6609,6 +6942,13 @@ def main():
                     action_evidence,
                     after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
                 )
+            if live_tick_save_delay_profile:
+                client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
+                live_tick_save_delay_evidence = verify_live_tick_region_write_delay(output, client_report)
+                live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
+                    live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
+                )
+                action_evidence["liveTickSaveDelay"] = live_tick_save_delay_evidence
             if reconnect_profile:
                 if reconnect_client_output is None:
                     raise RuntimeError("same-player reconnect profile did not retain the second client transcript")
@@ -6855,6 +7195,9 @@ def main():
         report = {
             "schema": 1,
             "runtimeCommand": (
+                "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke"
+                if live_tick_save_delay_profile
+                else
                 "--m3-player-action-offline-durable-inventory-callback-smoke"
                 if offline_durable_inventory_callback_and_reload
                 else "--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke"
@@ -6909,6 +7252,11 @@ def main():
                     else []
                 ),
                 *(
+                    [M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED]
+                    if live_tick_save_delay_profile
+                    else []
+                ),
+                *(
                     [
                         PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
                         PLAYER_ACTION_BASELINE_PREPARED,
@@ -6938,6 +7286,7 @@ def main():
             "completedSessions": len(completed_sessions),
             "worldDomainOwnership": world_domain_ownership,
             "playerAction": action_evidence,
+            "liveTickSaveDelay": live_tick_save_delay_evidence,
             "sameServerReconnect": reconnect_evidence,
             "savedWorldReload": reload_evidence,
             "observer": (
@@ -7007,6 +7356,9 @@ def main():
             "scope": (
                 "one offline loopback Protocol 763 session halted the real installed Fabric 1.20.1 process immediately after Rust accepted the exact scoped world/playerdata durability receipt and before the outbound packet gate released. The client saw no post-action block or inventory packet; a fresh recovery-only runtime then read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, tick-summary completion, or M3 Exit"
                 if offline_durable_inventory_callback_after_receipt_crash
+                else
+                "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact durable M3 region write by 52 seconds. The connected client answered KeepAlive during the delay; a captured JVM dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker in the real pwrite path. Rust withheld action packets until the exact durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
+                if live_tick_save_delay_profile
                 else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload

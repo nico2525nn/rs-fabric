@@ -10,6 +10,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
+import dev.rsfabric.frontend.mixin.M3ServerPlayNetworkHandlerKeepAliveAccessor;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -21,12 +22,14 @@ import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.s2c.play.KeepAliveS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
@@ -72,9 +75,13 @@ public final class M3PlayerSessionBridge {
     private static final String INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY =
             "rsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart";
     private static final int MAX_PACKETS_PER_TICK = 128;
+    private static final int MAX_KEEP_ALIVE_PACKETS_PER_DEFERRED_TICK = 64;
+    private static final long KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
     private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
+    private static final Method TAKE_INBOUND_KEEP_ALIVE =
+            bridgeMethod("takeM3PlayerKeepAlivePacket", long.class);
     private static final Method TAKE_ACTION_PERMIT = bridgeMethod("takeM3PlayerActionPermit", long.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
     private static final Method BEGIN_DURABLE_OUTBOUND_GATE = bridgeMethod(
@@ -260,6 +267,97 @@ public final class M3PlayerSessionBridge {
             new M3PlayerInventoryCallbackAdmission();
 
     private M3PlayerSessionBridge() {}
+
+    /**
+     * Services only Vanilla's protocol keepalive while the authoritative world tick is held by an
+     * exact region-write future. Player movement, actions, and all other client frames remain queued
+     * for the next admitted world tick.
+     */
+    public static void serviceKeepAliveWhileWorldTickDeferred(MinecraftServer server) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 deferred-world-tick keepalive requires the server thread");
+        }
+        if (boundGeneration == 0 || boundServer != server) {
+            return;
+        }
+        long generation = boundGeneration;
+        try {
+            String failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+            if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
+                Throwable cleanupFailure = close(server, "Rust transport closed during durable region write", false);
+                if (cleanupFailure != null) {
+                    throw new IllegalStateException("M3 player-session close failed during deferred world tick", cleanupFailure);
+                }
+                return;
+            }
+
+            int processed = 0;
+            while (processed < MAX_KEEP_ALIVE_PACKETS_PER_DEFERRED_TICK) {
+                byte[] frame = (byte[]) invoke(TAKE_INBOUND_KEEP_ALIVE, generation);
+                if (frame == null) {
+                    break;
+                }
+                boundChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+                boundChannel.runPendingTasks();
+                processed++;
+            }
+
+            ServerPlayNetworkHandler handler = boundPlayer == null ? null : boundPlayer.networkHandler;
+            if (handler == null || boundConnection == null || boundChannel == null) {
+                throw new IllegalStateException("deferred world tick lost its bound Minecraft player connection");
+            }
+            M3ServerPlayNetworkHandlerKeepAliveAccessor keepAlive =
+                    (M3ServerPlayNetworkHandlerKeepAliveAccessor) handler;
+            long now = Util.getMeasuringTimeMs();
+            if (now - keepAlive.rsfabric$getLastKeepAliveTime() >= KEEP_ALIVE_INTERVAL_MILLIS) {
+                if (keepAlive.rsfabric$isWaitingForKeepAlive()) {
+                    handler.disconnect(Text.translatable("disconnect.timeout"));
+                } else {
+                    keepAlive.rsfabric$setLastKeepAliveTime(now);
+                    keepAlive.rsfabric$setKeepAliveId(now);
+                    keepAlive.rsfabric$setWaitingForKeepAlive(true);
+                    boundConnection.send(new KeepAliveS2CPacket(now));
+                    System.out.printf(
+                            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=%d id=%d monotonic_ns=%d%n",
+                            generation,
+                            now,
+                            System.nanoTime());
+                }
+            }
+
+            tickBoundConnection(boundConnection);
+            boundChannel.runPendingTasks();
+            boundChannel.flushOutbound();
+            publishOutbound(generation);
+            boundChannel.checkException();
+            failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+        } catch (Throwable error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            try {
+                invoke(FAIL_SESSION, generation, cause.getClass().getSimpleName() + ": " + cause.getMessage());
+            } catch (Throwable ignored) {
+                cause.addSuppressed(ignored);
+            }
+            Throwable cleanupFailure = close(server, PLAYER_SESSION_FAILURE_CLOSE_REASON, false);
+            if (cleanupFailure != null) {
+                cause.addSuppressed(cleanupFailure);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_FAILED generation=%d error=%s message=%s%n",
+                    generation,
+                    cause.getClass().getName(),
+                    String.valueOf(cause.getMessage()).replace('\n', ' '));
+            server.stop(false);
+        }
+    }
 
     /** Called only after the Mixin has consumed a matching Rust tick permit. */
     public static boolean serverTick(MinecraftServer server) {

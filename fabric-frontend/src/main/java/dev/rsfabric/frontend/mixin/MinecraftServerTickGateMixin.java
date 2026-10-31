@@ -55,6 +55,7 @@ public abstract class MinecraftServerTickGateMixin {
     private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
         MinecraftServer server = (MinecraftServer) (Object) this;
         if (M3WorldCommitPersistentState.shouldDeferM3TickForExactRegionWrite(server)) {
+            M3PlayerSessionBridge.serviceKeepAliveWhileWorldTickDeferred(server);
             callbackInfo.cancel();
             return;
         }

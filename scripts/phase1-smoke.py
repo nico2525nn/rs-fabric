@@ -730,6 +730,8 @@ def perform_m3_player_block_break(
     deadline = start_sent_at + timeout
     stop_sent_at = None
     action_ack_sequences = set()
+    keep_alive_response_monotonic_ns = []
+    keep_alive_responses = []
     post_stop_block_updates = []
     inventory_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
@@ -869,6 +871,14 @@ def perform_m3_player_block_break(
                 compression_enabled,
                 compression_threshold,
             )
+            keep_alive_response_time = time.monotonic_ns()
+            keep_alive_response_monotonic_ns.append(keep_alive_response_time)
+            keep_alive_responses.append(
+                {
+                    "id": int.from_bytes(keep_alive_id, "big", signed=True),
+                    "monotonicNs": keep_alive_response_time,
+                }
+            )
         elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
             _, offset = decode_varint(body)
             sequence, end = decode_varint(body, offset)
@@ -939,6 +949,8 @@ def perform_m3_player_block_break(
         "blockUpdates": post_stop_block_updates,
         "finalStateId": post_stop_block_updates[-1]["stateId"],
         "packetsObserved": packet_count,
+        "keepAliveResponseMonotonicNs": keep_alive_response_monotonic_ns,
+        "keepAliveResponses": keep_alive_responses,
         "inventoryUpdates": inventory_updates,
         "additionalBlockUpdates": [
             {"position": list(other_position), "updates": updates}
