@@ -1,4 +1,12 @@
-## Ledger snapshot — 2026-11-01T05:22:00+09:00
+## Ledger snapshot — 2026-11-01T05:25:39+09:00
+
+Private PR #256 merged by squash as `345b291cf1df76500e8885d6d30e7f2a64b99626`. The merged `main` tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d` exactly matches the independently reviewed head `e58c9df51c4ce5806ea51fc60926fd853e19e491` / tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d` (10/10, zero actionable findings). Exact-source tests and headless Minecraft verification are linked in [the post-merge verification entry](VERIFICATION.md#m3-pr256-postmerge-2026-11-01) and [structured evidence](evidence/m3-pr256-postmerge-2026-11-01.json). No new Actions run was recorded for the PR head or merge commit. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+Prism is not running; no Prism, Minecraft, or Xvfb GUI was launched for this update. The user reports repeated focus theft, so focus acceptance remains failed/unverified and no GUI launch is authorized by the current task. PR #259 stays Draft.
+
+PR #258 remains OPEN / Draft at head `7bdd82327f5eb8a5aa64d1c3d674b52d9fe0adf9`, based on the old shared commit `34b64dbba815300c7958b8e1349ce5cf768eddfe`. Its diff against updated main currently includes the two old M2 Prism display files. Resynchronize #258 to main before any future merge, then obtain a fresh strict review; keep it unmerged while M3 Exit remains open.
+
+## Prior ledger snapshot — 2026-11-01T05:22:00+09:00
 
 PR #256 exact head `d4b361048d6c3d6aca040791073416080313f058` / tree `026b46f86a062a3880d66f1d42888cb7fed53b8c` passed independent strict re-review at **10/10 with zero actionable findings**. The remaining P3 asked for the review result to replace the PR body's stale “pending” text and for the PR to be marked ready; both are done. This ledger refresh records that state at `d4b3610`; its new exact head must receive its own strict review before merge. PR #256 is OPEN / Ready and `main` is unchanged.
 
