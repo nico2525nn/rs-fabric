@@ -1798,7 +1798,8 @@ public final class M3TickTransactionApplier {
                     M3PlayerSessionBridge.activeTickIdempotencyKey(server, expectedSequence),
                     expectedSequence,
                     expectedTickCounterBefore,
-                    loadedDimensions);
+                    loadedDimensions,
+                    Boolean.getBoolean(RUST_WORLD_TIME));
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=%s%n",

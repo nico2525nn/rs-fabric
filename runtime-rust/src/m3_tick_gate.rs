@@ -369,8 +369,15 @@ impl<'world> M3TickGate<'world> {
                     self.wake.notify_all();
                     return Err(TickGateFault::InvalidWorldOwnerMap);
                 };
-                let owners = M3WorldOwnerMap::rust_overworld_time(worlds);
-                let batch = rust_world_time_batch_for_tick_gate(request, worlds);
+                let owners = match M3WorldOwnerMap::rust_overworld_time(worlds) {
+                    Ok(owners) => owners,
+                    Err(_) => {
+                        fail_gate(&mut state, TickGateFault::InvalidWorldOwnerMap);
+                        self.wake.notify_all();
+                        return Err(TickGateFault::InvalidWorldOwnerMap);
+                    }
+                };
+                let batch = rust_world_time_batch_for_tick_gate(request, &owners);
                 (batch, Some(owners))
             }
         };
@@ -5299,6 +5306,41 @@ mod tests {
             ),
             None
         );
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldOwnerMap));
+        assert_eq!(gate.granted_ticks(), 0);
+        assert!(!gate.has_pending_request());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn rust_world_time_gate_fails_closed_when_the_overworld_owner_is_absent() {
+        let directory = TestDirectory::new("m3-rust-world-time-missing-overworld-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-world-time-missing-overworld").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new_rust_world_time_authority(&authority).unwrap());
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_world_snapshot(
+                    17,
+                    "RSFW|1|2|modded:moon|minecraft:the_nether",
+                )
+            });
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.has_pending_request());
+            assert_eq!(
+                gate.service_pending_request(),
+                Err(TickGateFault::InvalidWorldOwnerMap)
+            );
+            assert_eq!(waiter.join().unwrap(), None);
+        });
+
         assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldOwnerMap));
         assert_eq!(gate.granted_ticks(), 0);
         assert!(!gate.has_pending_request());
