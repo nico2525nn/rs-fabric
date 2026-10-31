@@ -3560,6 +3560,10 @@ impl JavaCallbackRuntime {
             )?;
         }
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
+        #[cfg(target_os = "linux")]
+        if m3_player_session_runtime_probe {
+            crate::execution_profile::notify_m3_supervisor_jvm_signal_handlers_ready()?;
+        }
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
         if let Some(authorization) = m3_player_session_authorization.as_ref() {
             let properties_path = game_directory.join("server.properties");

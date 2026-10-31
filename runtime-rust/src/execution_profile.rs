@@ -92,6 +92,141 @@ fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
     Ok((reader, writer))
 }
 
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn m3_supervisor_jvm_signal_readiness_pipe() -> Result<(File, OwnedFd), String> {
+    let mut descriptors = [-1; 2];
+    // SAFETY: pipe2 writes exactly two newly owned descriptors to this array.
+    if unsafe { libc::pipe2(descriptors.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } == -1 {
+        return Err(format!(
+            "cannot create M3 JVM signal-readiness pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: both descriptors were returned by pipe2 and are each transferred
+    // into one owner exactly once.
+    let reader = unsafe { File::from_raw_fd(descriptors[0]) };
+    let writer = unsafe { OwnedFd::from_raw_fd(descriptors[1]) };
+    Ok((reader, writer))
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum M3JvmSignalReadiness {
+    Pending,
+    Ready,
+    Closed,
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn read_m3_supervisor_jvm_signal_readiness(
+    reader: &mut File,
+) -> Result<M3JvmSignalReadiness, String> {
+    let mut byte = [0_u8; 1];
+    match reader.read(&mut byte) {
+        Ok(0) => Ok(M3JvmSignalReadiness::Closed),
+        Ok(1) if byte[0] == 1 => Ok(M3JvmSignalReadiness::Ready),
+        Ok(_) => Err("M3 worker sent an invalid JVM signal-readiness marker".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+            Ok(M3JvmSignalReadiness::Pending)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+            Ok(M3JvmSignalReadiness::Pending)
+        }
+        Err(error) => Err(format!("cannot read M3 JVM signal-readiness pipe: {error}")),
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn m3_supervisor_jvm_signal_readiness_descriptor() -> Result<i32, String> {
+    if std::env::var(M3_SUPERVISED_WORKER_ENV).as_deref() != Ok("1") {
+        return Err("JVM signal readiness requires the supervised M3 worker".into());
+    }
+    let raw_descriptor = std::env::var(M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV).map_err(|error| {
+        format!("supervised M3 worker has no JVM signal-readiness descriptor: {error}")
+    })?;
+    let descriptor = raw_descriptor.parse::<i32>().map_err(|error| {
+        format!("supervised M3 worker has an invalid JVM signal-readiness descriptor: {error}")
+    })?;
+    if descriptor < 3 || descriptor.to_string() != raw_descriptor {
+        return Err("supervised M3 worker JVM signal-readiness descriptor is not canonical".into());
+    }
+    Ok(descriptor)
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+pub fn prepare_m3_supervisor_jvm_signal_readiness_descriptor() -> Result<(), String> {
+    let descriptor = m3_supervisor_jvm_signal_readiness_descriptor()?;
+    // The inherited descriptor must survive this worker's exec, but must not
+    // leak into any helper subprocess it starts before the JVM is created.
+    // SAFETY: fcntl only reads and updates descriptor flags for this open fd.
+    let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFD) };
+    if flags == -1 {
+        return Err(format!(
+            "cannot inspect M3 JVM signal-readiness descriptor: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    if unsafe { libc::fcntl(descriptor, libc::F_SETFD, flags | libc::FD_CLOEXEC) } == -1 {
+        return Err(format!(
+            "cannot secure M3 JVM signal-readiness descriptor: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+pub(crate) fn notify_m3_supervisor_jvm_signal_handlers_ready() -> Result<(), String> {
+    let descriptor = m3_supervisor_jvm_signal_readiness_descriptor()?;
+    // SAFETY: the supervisor passed this owned descriptor only to this worker;
+    // converting it to File closes it exactly once after the readiness byte.
+    let mut writer = unsafe { File::from_raw_fd(descriptor) };
+    writer
+        .write_all(&[1])
+        .map_err(|error| format!("cannot report M3 JVM signal readiness: {error}"))?;
+    writer
+        .flush()
+        .map_err(|error| format!("cannot flush M3 JVM signal readiness: {error}"))?;
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn monotonic_time_ns() -> Result<u128, String> {
+    let mut timestamp = std::mem::MaybeUninit::<libc::timespec>::zeroed();
+    // SAFETY: clock_gettime initializes the provided timespec on success.
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, timestamp.as_mut_ptr()) } == -1 {
+        return Err(format!(
+            "cannot read monotonic clock: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: clock_gettime returned success and initialized the structure.
+    let timestamp = unsafe { timestamp.assume_init() };
+    Ok((timestamp.tv_sec as u128) * 1_000_000_000 + timestamp.tv_nsec as u128)
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn m3_test_supervisor_startup_window() -> Result<Option<u64>, String> {
+    let value = match std::env::var(M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS_ENV) {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "invalid M3 supervisor startup-window setting: {error}"
+            ))
+        }
+    };
+    let milliseconds = value.parse::<u64>().map_err(|error| {
+        format!("invalid M3 supervisor startup-window duration {value:?}: {error}")
+    })?;
+    if milliseconds == 0 || milliseconds > 10_000 || milliseconds.to_string() != value {
+        return Err(
+            "M3 supervisor startup-window duration must be canonical and in 1..=10000 ms".into(),
+        );
+    }
+    Ok(Some(milliseconds))
+}
+
 #[cfg(target_os = "linux")]
 fn try_write_line(writer: &mut impl Write, message: std::fmt::Arguments<'_>) {
     let _ = writer.write_fmt(message);
@@ -503,6 +638,12 @@ pub const M3_SUPERVISOR_AUTHORITY_FD_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_AUTHOR
 pub const M3_SUPERVISOR_WORLD_ROOT_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_WORLD_ROOT";
 pub const M3_SUPERVISOR_WORLD_ID_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_WORLD_ID";
 pub const M3_SUPERVISOR_PROPERTIES_SHA256_ENV: &str = "RS_FABRIC_M3_SUPERVISOR_PROPERTIES_SHA256";
+#[cfg(feature = "jvm-callback")]
+pub const M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV: &str =
+    "RS_FABRIC_M3_SUPERVISOR_JVM_SIGNAL_READY_FD";
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+const M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS_ENV: &str =
+    "RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS";
 
 #[cfg(target_os = "linux")]
 struct Phase8PromotionStartupProbe {
@@ -977,10 +1118,23 @@ pub fn supervise_m3_installed_player_session(
             .map_err(|error| format!("cannot resolve M3 worker executable: {error}"))?;
         let _shutdown_signal_guard = SupervisorSignalGuard::install()?;
         let _thread_dump_signal_guard = SupervisorThreadDumpSignalGuard::install()?;
+        if let Some(delay_ms) = m3_test_supervisor_startup_window()? {
+            eprintln!(
+                "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED delay_ms={delay_ms} monotonic_ns={}",
+                monotonic_time_ns()?,
+            );
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            eprintln!(
+                "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED monotonic_ns={}",
+                monotonic_time_ns()?,
+            );
+        }
+        let (mut jvm_signal_readiness_reader, jvm_signal_readiness_writer) =
+            m3_supervisor_jvm_signal_readiness_pipe()?;
         let mut command = Command::new(executable);
         use std::os::unix::process::CommandExt;
         // Terminal-generated SIGINT/SIGQUIT must reach only the supervisor;
-        // it forwards each signal exactly once after the worker is ready.
+        // SIGQUIT waits for the worker JVM's installed signal handlers.
         command.process_group(0);
         command
             .args(child_arguments)
@@ -997,14 +1151,22 @@ pub fn supervise_m3_installed_player_session(
                 M3_SUPERVISOR_WORLD_ID_ENV,
                 world_authority.world_id().to_string(),
             )
-            .env(M3_SUPERVISOR_PROPERTIES_SHA256_ENV, &properties_sha256);
+            .env(M3_SUPERVISOR_PROPERTIES_SHA256_ENV, &properties_sha256)
+            .env(
+                M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV,
+                jvm_signal_readiness_writer.as_raw_fd().to_string(),
+            )
+            // This bounded delay exists only to exercise a signal received
+            // before the worker process is created. Never expose it to the worker.
+            .env_remove(M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS_ENV);
         // Keep a process-group cleanup from orphaning this writer if it
         // SIGKILLs the supervisor before the supervisor can stop and reap it.
         let child = world_authority.spawn_child_with_inherited_fds_and_sigkill_on_parent_death(
             &mut command,
             &handoff,
-            &[],
+            &[jvm_signal_readiness_writer.as_raw_fd()],
         )?;
+        drop(jvm_signal_readiness_writer);
         let worker_pid = child.id() as libc::pid_t;
         let worker_process_group = unsafe { libc::getpgid(worker_pid) };
         let supervisor_process_group = unsafe { libc::getpgrp() };
@@ -1050,15 +1212,49 @@ pub fn supervise_m3_installed_player_session(
         let mut forwarded_thread_dump_signals = 0;
         let mut forwarded_shutdown_signals = 0;
         let mut shutdown_started = None;
+        let mut worker_jvm_signal_handlers_ready = false;
+        let mut readiness_channel_closed_at = None;
         let status = loop {
-            let thread_dump_signals = SUPERVISOR_THREAD_DUMP_SIGNALS.load(Ordering::SeqCst);
-            while forwarded_thread_dump_signals < thread_dump_signals {
-                signal_m3_supervised_worker(child.child(), libc::SIGQUIT)?;
-                forwarded_thread_dump_signals += 1;
-                eprintln!(
-                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid={}",
-                    child.id(),
-                );
+            if !worker_jvm_signal_handlers_ready {
+                match read_m3_supervisor_jvm_signal_readiness(&mut jvm_signal_readiness_reader)? {
+                    M3JvmSignalReadiness::Pending => {}
+                    M3JvmSignalReadiness::Ready => {
+                        worker_jvm_signal_handlers_ready = true;
+                        eprintln!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY worker_pid={} monotonic_ns={}",
+                            child.id(),
+                            monotonic_time_ns()?,
+                        );
+                    }
+                    M3JvmSignalReadiness::Closed => {
+                        let closed_at =
+                            *readiness_channel_closed_at.get_or_insert_with(Instant::now);
+                        if closed_at.elapsed() >= Duration::from_millis(250)
+                            && matches!(child.child_mut().try_wait(), Ok(None))
+                        {
+                            let status = child.force_stop_reap_and_quarantine_authority();
+                            eprintln!(
+                                "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_READINESS_CLOSED worker_status={status} action=force-stop-worker authority=quarantined"
+                            );
+                            return Err(
+                                "M3 worker closed the JVM signal-readiness channel before installing its handlers".into(),
+                            );
+                        }
+                    }
+                }
+            }
+
+            if worker_jvm_signal_handlers_ready {
+                let thread_dump_signals = SUPERVISOR_THREAD_DUMP_SIGNALS.load(Ordering::SeqCst);
+                while forwarded_thread_dump_signals < thread_dump_signals {
+                    signal_m3_supervised_worker(child.child(), libc::SIGQUIT)?;
+                    forwarded_thread_dump_signals += 1;
+                    eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid={} monotonic_ns={}",
+                        child.id(),
+                        monotonic_time_ns()?,
+                    );
+                }
             }
 
             let shutdown_signals = SUPERVISOR_SHUTDOWN_SIGNALS.load(Ordering::SeqCst);
@@ -4342,6 +4538,11 @@ mod tests {
         reserve_installed_observer_report_path_at, CHILD_GRACEFUL_STOP_TIMEOUT,
         OBSERVER_REPORT_NAME_PREFIX,
     };
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    use super::{
+        m3_supervisor_jvm_signal_readiness_pipe, read_m3_supervisor_jvm_signal_readiness,
+        M3JvmSignalReadiness,
+    };
 
     #[cfg(target_os = "linux")]
     use super::child_supervisor::drain_unwind_output_batch;
@@ -4359,6 +4560,30 @@ mod tests {
         let mut forwarded = Vec::new();
         forward_m3_supervised_stdin(std::io::Cursor::new(&b"list\nstop\n"[..]), &mut forwarded);
         assert_eq!(forwarded, b"list\nstop\n");
+    }
+
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    #[test]
+    fn m3_supervisor_readiness_pipe_holds_sigquit_until_jvm_signal_handlers_are_ready() {
+        use std::io::Write;
+
+        let (mut reader, writer) = m3_supervisor_jvm_signal_readiness_pipe().unwrap();
+        assert_eq!(
+            read_m3_supervisor_jvm_signal_readiness(&mut reader).unwrap(),
+            M3JvmSignalReadiness::Pending
+        );
+        let mut writer = fs::File::from(writer);
+        writer.write_all(&[1]).unwrap();
+        writer.flush().unwrap();
+        assert_eq!(
+            read_m3_supervisor_jvm_signal_readiness(&mut reader).unwrap(),
+            M3JvmSignalReadiness::Ready
+        );
+        drop(writer);
+        assert_eq!(
+            read_m3_supervisor_jvm_signal_readiness(&mut reader).unwrap(),
+            M3JvmSignalReadiness::Closed
+        );
     }
 
     #[cfg(target_os = "linux")]

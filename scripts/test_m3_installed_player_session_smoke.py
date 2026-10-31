@@ -2654,15 +2654,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
         output = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+            "delay_ms=3000 monotonic_ns=1000000000\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED monotonic_ns=4000000000\n"
             "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
             "supervisor_pgid=100 worker_pid=200 worker_pgid=200 "
             "parent_death=SIGKILL stdin=supervisor-relay\n"
-            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+            "worker_pid=200 monotonic_ns=7000000000\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+            "worker_pid=200 monotonic_ns=7500000000\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
             f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+            f"worker_pid=200 monotonic_ns={started_ns + 1_000_000_000}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
             f"monotonic_ns={started_ns + 8_000_000_000}\n"
             "2026-10-31 00:00:00\nFull thread dump OpenJDK\n"
@@ -2691,7 +2699,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             },
         }
 
-        result = smoke.verify_live_tick_region_write_delay(output, report)
+        result = smoke.verify_live_tick_region_write_delay(
+            output,
+            report,
+            startup_sigquit_sent_monotonic_ns=2_000_000_000,
+        )
 
         self.assertEqual("/fixture/world/region/r.0.0.mca", result["targetRegionFile"])
         self.assertEqual(1, result["keepAliveResponsesDuringDelay"])
@@ -2699,19 +2711,48 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
         self.assertEqual(200, result["workerProcessGroupId"])
         self.assertTrue(result["foregroundSigquitForwardedExactlyOnce"])
+        self.assertTrue(result["startupSigquit"]["sentBeforeWorkerSpawn"])
+        self.assertTrue(result["startupSigquit"]["sentBeforeJVMReadiness"])
+        self.assertTrue(result["startupSigquit"]["forwardedAfterJVMReadiness"])
 
         with self.assertRaisesRegex(RuntimeError, "not isolated"):
             smoke.verify_live_tick_region_write_delay(
                 output.replace("worker_pgid=200", "worker_pgid=100"), report
             )
-        with self.assertRaisesRegex(RuntimeError, "forwarded exactly once"):
+        with self.assertRaisesRegex(RuntimeError, "exactly once"):
             smoke.verify_live_tick_region_write_delay(
                 output.replace(
-                    "signal=SIGQUIT worker_pid=200\n",
-                    "signal=SIGQUIT worker_pid=200\n"
-                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n",
+                    "worker_pid=200 monotonic_ns=9000000000\n",
+                    "worker_pid=200 monotonic_ns=9000000000\n"
+                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+                    "worker_pid=200 monotonic_ns=10000000000\n",
                 ),
                 report,
+                startup_sigquit_sent_monotonic_ns=2_000_000_000,
+            )
+
+        early_startup_forward = output.replace(
+            "worker_pid=200 monotonic_ns=7500000000\n",
+            "worker_pid=200 monotonic_ns=6500000000\n",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "before JVM signal handlers"):
+            smoke.verify_live_tick_region_write_delay(
+                early_startup_forward,
+                report,
+                startup_sigquit_sent_monotonic_ns=2_000_000_000,
+            )
+
+        worker_spawned_during_startup_window = move_marker_after(
+            output,
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED ",
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED ",
+        )
+        with self.assertRaisesRegex(RuntimeError, "before worker creation"):
+            smoke.verify_live_tick_region_write_delay(
+                worker_spawned_during_startup_window,
+                report,
+                startup_sigquit_sent_monotonic_ns=2_000_000_000,
             )
 
         missing_worker_completion = output.replace(
@@ -2721,12 +2762,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "",
         )
         with self.assertRaisesRegex(RuntimeError, "completed StorageIoWorker region write"):
-            smoke.verify_live_tick_region_write_delay(missing_worker_completion, report)
+            smoke.verify_live_tick_region_write_delay(
+                missing_worker_completion,
+                report,
+                startup_sigquit_sent_monotonic_ns=2_000_000_000,
+            )
 
         report["login"]["playerAction"]["keepAliveResponseMonotonicNs"] = [started_ns - 1]
         report["login"]["playerAction"]["keepAliveResponses"][0]["monotonicNs"] = started_ns - 1
         with self.assertRaisesRegex(RuntimeError, "no KeepAlive response"):
-            smoke.verify_live_tick_region_write_delay(output, report)
+            smoke.verify_live_tick_region_write_delay(
+                output,
+                report,
+                startup_sigquit_sent_monotonic_ns=2_000_000_000,
+            )
 
     def test_live_tick_save_delay_rejects_server_thread_join_and_early_gate_release(self):
         started_ns = 8_000_000_000
@@ -2735,12 +2784,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
             "supervisor_pgid=100 worker_pid=200 worker_pgid=200 "
             "parent_death=SIGKILL stdin=supervisor-relay\n"
-            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+            "worker_pid=200 monotonic_ns=7000000000\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
             f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+            f"worker_pid=200 monotonic_ns={started_ns + 1_000_000_000}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
             f"monotonic_ns={started_ns + 1}\n"
             '"Server thread" #1\njava.lang.Thread.State: WAITING\n'

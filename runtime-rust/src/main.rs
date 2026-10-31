@@ -93,6 +93,16 @@ fn main() {
         }
     };
 
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    if m3_supervised_worker {
+        if let Err(error) = rs_fabric_runtime::execution_profile::
+            prepare_m3_supervisor_jvm_signal_readiness_descriptor()
+        {
+            eprintln!("runtime launch selection failed: {error}");
+            std::process::exit(2);
+        }
+    }
+
     #[cfg(feature = "jvm-callback")]
     let m3_player_session_config = match preflight_m3_player_session(
         &command,
@@ -2831,6 +2841,8 @@ fn preflight_m3_player_session(
         ];
         let allow_region_write_delay_environment =
             *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+        let allow_supervisor_startup_window =
+            *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
         let allow_m3_supervisor_environment =
             env::var(rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV).as_deref()
                 == Ok("1");
@@ -2840,7 +2852,9 @@ fn preflight_m3_player_session(
             rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ROOT_ENV,
             rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ID_ENV,
             rs_fabric_runtime::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV,
         ];
+        let m3_supervisor_test_environment = ["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"];
         let mixed_test_options = env::vars_os()
             .filter_map(|(name, _)| {
                 let name = name.to_string_lossy();
@@ -2848,6 +2862,8 @@ fn preflight_m3_player_session(
                     || (name.starts_with("RS_FABRIC_M3_")
                         && !(allow_region_write_delay_environment
                             && region_write_delay_environment.contains(&name.as_ref())
+                            || allow_supervisor_startup_window
+                                && m3_supervisor_test_environment.contains(&name.as_ref())
                             || allow_m3_supervisor_environment
                                 && m3_supervisor_environment.contains(&name.as_ref())));
                 rejected.then(|| name.into_owned())
