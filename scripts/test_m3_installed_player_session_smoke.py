@@ -171,7 +171,7 @@ def durable_action_evidence():
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
+            "receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
@@ -1330,7 +1330,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "flush_scope=exact_participants whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
+            "receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             "world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             "persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
@@ -4250,6 +4250,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             (
                 "whole_world_flush_required",
                 runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+            ),
+            (
+                "receipt_scope",
+                runtime_output.replace(
+                    "receipt_scope=validated_exact_participants",
+                    "receipt_scope=per_dimension",
+                    1,
+                ),
+            ),
+            (
+                "dimension_worker_scope",
+                runtime_output.replace(
+                    "dimension_worker_scope=per_dimension",
+                    "dimension_worker_scope=exact_participants",
+                    1,
+                ),
             ),
         ):
             with self.subTest(marker=marker):
