@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-01T05:07:22+09:00",
+  "recordedAt": "2026-11-01T05:14:21+09:00",
   "goal": {
     "status": "active",
     "currentPhase": "M3",
@@ -17,7 +17,9 @@
     "baseHead": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "candidateSourceCommit": "d3ce490e4a16cf40ff0522256c5e043ac365b827",
     "candidateSourceTree": "325d1d0cfdc3c06c3acb8da5b78e2783c34f398b",
-    "finalExactHeadReview": "pending"
+    "currentCandidateHead": "8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f",
+    "currentCandidateTree": "6342e83015b20f1e7d67448525f74fa0daa6461c",
+    "finalExactHeadReview": "independent re-review pending after correcting the profile-attribution P2"
   },
   "reviewFinding": {
     "previousHead": "34b64dbba815300c7958b8e1349ce5cf768eddfe",
@@ -25,6 +27,15 @@
     "scoreOutOf10": 7,
     "actionableFinding": "P2 scope/revertability: M3 callback PR included unrelated M2 Prism display helper/test changes, including xdotool windowfocus.",
     "productCodeFinding": "none identified in bounded callback handoff"
+  },
+  "exactHeadReview": {
+    "head": "8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f",
+    "tree": "6342e83015b20f1e7d67448525f74fa0daa6461c",
+    "scoreOutOf10": 7,
+    "actionableFinding": "P2 evidence attribution: the recorded Rust default and jvm-callback totals were assigned to the opposite profiles. The harness runs jvm-callback first and default second; the retained integration log confirms 383/45 for jvm-callback and 327/22 for default.",
+    "scopeFindingResolved": true,
+    "productCodeFinding": "none identified in the bounded callback handoff",
+    "profileAttributionCorrection": "committed in the current documentation candidate; exact-head re-review pending"
   },
   "scopeCorrection": {
     "restoredFrom": "origin/main",
@@ -77,16 +88,18 @@
       ]
     },
     "rustDefault": {
-      "libraryPassed": 383,
-      "binaryPassed": 45,
-      "prebindPassed": 1,
+      "libraryPassed": 327,
+      "binaryPassed": 22,
+      "prebindPassed": 0,
+      "cliGatePassed": 1,
       "doctestPassed": 1,
       "ignoredLibrary": 1
     },
     "rustJvmCallback": {
-      "libraryPassed": 327,
-      "binaryPassed": 22,
-      "cliGatePassed": 1,
+      "libraryPassed": 383,
+      "binaryPassed": 45,
+      "prebindPassed": 1,
+      "cliGatePassed": 0,
       "doctestPassed": 1,
       "ignoredLibrary": 1
     },

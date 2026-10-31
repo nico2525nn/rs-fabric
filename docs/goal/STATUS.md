@@ -1,4 +1,10 @@
-## Ledger snapshot — 2026-11-01T05:07:22+09:00
+## Ledger snapshot — 2026-11-01T05:14:21+09:00
+
+Independent follow-up review of PR #256 exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f` / tree `6342e83015b20f1e7d67448525f74fa0daa6461c` scored **7/10**. It confirmed that the M2 script scope finding is fixed, then found one evidence P2: the `jvm-callback` and default Rust test totals were assigned to the opposite profiles. The harness and retained integration log show `jvm-callback` ran first (383 library / 45 binary, one pre-bind integration) and default second (327 library / 22 binary, one CLI gate). The verification and structured evidence now correct the labels; exact-head re-review is pending. No product-code issue was reported.
+
+The user reports that Prism aggressively steals focus. The current process check found no Prism, Minecraft, or Xvfb process, and no GUI was launched. Private-display isolation is not accepted as focus-safety evidence; focus remains failed by user report and unverified. Do not launch Prism or Minecraft GUI. Keep PR #259 Draft and all Minecraft verification headless unless a genuinely focus-safe path is established.
+
+## Prior ledger snapshot — 2026-11-01T05:07:22+09:00
 
 Independent strict review of PR #256 head `34b64dbba815300c7958b8e1349ce5cf768eddfe` / tree `9f5987e637eba3d215c065c59f0011e2c8812260` scored **7/10**. It found one P2 scope/revertability issue: the M3 callback PR also changed the unrelated M2 Prism display harness and its tests, including `xdotool windowfocus`, while the focus report remains unresolved. No product defect was found in the bounded callback handoff. Code commit `d3ce490e4a16cf40ff0522256c5e043ac365b827` / tree `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b` restores `scripts/m2-real-client-smoke.py` and `scripts/test_m2_real_client_smoke.py` to the PR base. The M2 display work remains separate in private Draft PR #259; this cleanup makes no focus-fix claim.
 
