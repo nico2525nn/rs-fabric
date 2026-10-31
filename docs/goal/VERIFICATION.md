@@ -1,5 +1,22 @@
 # Goal Verification Ledger
 
+<a id="m3-pr256-scope-p2-resolution-2026-11-01"></a>
+## PR #256 scope P2 resolution and exact-source retest — 2026-11-01
+
+Independent strict review of PR #256 head `34b64dbba815300c7958b8e1349ce5cf768eddfe` / tree `9f5987e637eba3d215c065c59f0011e2c8812260` scored 7/10 and found one P2: the M3 callback handoff PR also changed the unrelated M2 Prism private-display helper and its test, including `xdotool windowfocus`, despite the user's unresolved focus-theft report. The reviewer found no defect in the bounded callback handoff. Commit `d3ce490e4a16cf40ff0522256c5e043ac365b827` / tree `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b` restores `scripts/m2-real-client-smoke.py` and `scripts/test_m2_real_client_smoke.py` to their `origin/main` versions. The headless M3 harness still loads the baseline M2 helper only for its optional licensed-client path; the retest below proves the exercised M3 path does not depend on the removed display changes. M2 tooling remains in separate Draft PR #259; this entry does not claim focus is fixed.
+
+### Local exact-source checks
+
+- `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **72/72 passed**; log SHA-256 `992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818`.
+- `python3 -B scripts/test_phase4_smoke.py`: **176/176 passed**; log SHA-256 `ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943`.
+- `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch`: exited 0 on headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763. The comparison rejected the injected decoded receipt mismatch before the ordinary callback setter; `setter_result=false`, `applied=false`, and the cell stayed Air/state 0. Same-world reload then reported Air with `write=false` and `view_match=true`. The run ended with 334/334 Rust grants/Java ACKs and `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`. Full log SHA-256: `92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef`.
+- The headless run built Fabric/Mixin artifacts in two Gradle invocations (67 tasks and 20 tasks, both successful). Its Rust default suite passed 383 library, 45 binary, one pre-bind integration, and one doctest (one existing ignored library test). `jvm-callback` passed 327 library, 22 binary, one CLI gate, and one doctest (one existing ignored library test).
+- Existing `./gradlew test --console=plain --no-daemon --rerun-tasks` evidence remains 437 tests / 58 reports with no failures, errors, or skips. This scope correction changes only the M2 Python helper and its tests; Java/Rust sources tested by that run are unchanged.
+- `git diff --check` passed. No hosted Actions, Prism, or Minecraft GUI were used. Cargo target, generated frontend `build`/`logs`, and task TMPDIR were removed; the exact logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/` on internal storage.
+
+The code-under-test commit/tree is `d3ce490e4a16cf40ff0522256c5e043ac365b827` / `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b`. Documentation/evidence commits after it do not modify these tested scripts or product sources. The scope P2 is resolved in the local candidate; final PR head review is still required. Focus acceptance, original `c946` cause, physical-device failure, broad Mod/Create compatibility, M3 Exit, and M4–M12 remain open.
+
+
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
 <a id="m3-unknown-fabric-callback-java-handoff-and-private-client-display-2026-10-30"></a>
