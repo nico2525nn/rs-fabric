@@ -2314,7 +2314,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         participant.forcedPlayerDataReadbackReceipt = "";
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
-                        + "flush_scope=exact_participants whole_world_flush_required=false "
+                        + "receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension whole_world_flush_required=false "
                         + "global_flush=%s dimension_worker_barrier_completed=true marker_write_included=true "
                         + "world_commit_participant_and_region_forced=true "
                         + "playerdata_forced_if_transition=true persisted_state_readback=true%n",

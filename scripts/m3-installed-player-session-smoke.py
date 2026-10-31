@@ -774,7 +774,7 @@ def verify_online_authenticated_player_action(
             durable_receipts[0].strip(),
         )
         receipt_scope = re.fullmatch(
-            r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
+            r"sequence=(\d+) revision=(\d+) receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension "
             r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
             r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
             r"persisted_state_readback=true",
@@ -2619,7 +2619,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
     )
     receipt_scope_match = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
-        + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension "
         + r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
@@ -4692,7 +4692,7 @@ def verify_offline_durable_inventory_callback(
     )
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
-        + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=validated_exact_participants dimension_worker_scope=per_dimension "
         + r"whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
