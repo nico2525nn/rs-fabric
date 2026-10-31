@@ -28,7 +28,8 @@
     "basePullRequest": 258,
     "headCommitAtSourceReview": "076d0e336f0eb49fc70bed0252385f9b7e81369f",
     "actionsOrChecksAtSourceReview": 0,
-    "finalExactHeadReview": "pending"
+    "finalExactHeadReview": "P3 correction pending; keep Draft and unmerged",
+    "reviewedPrHeadWithP3": "044c0869a3042c58c49f745c343024fc6e655c67"
   },
   "implementation": {
     "deferredTickControlPlane": "The server-thread bridge processes only an exact serverbound Play KeepAlive reply and runs the normal embedded ClientConnection packet path while the exact region-write future defers authoritative world ticks. This path is available whether or not a player-action packet durability gate is armed.",
@@ -73,11 +74,16 @@
       "gitDiffCheck": "passed"
     },
     "frontendArtifactSha256": {
-      "runtimeBinaryBuiltForRun": "0e9408fcad117b0f772c473285c1f6dfa4352313faa37006c4e2780ddf122164",
       "bridgeJar": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
       "frontendModJar": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938",
       "inventoryProbeModJar": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
-      "regionWritePreloadShim": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
+      "regionWritePreloadShim": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733",
+      "runtimeBinaryBuiltForRun": {
+        "sha256RecordedAtRun": "0e9408fcad117b0f772c473285c1f6dfa4352313faa37006c4e2780ddf122164",
+        "binaryRetainedAfterRun": false,
+        "independentlyVerifiableAfterCleanup": false,
+        "verificationNote": "This digest was recorded for the runtime binary used by the run. The Cargo target was later removed by cargo clean; the executable was not retained, so the digest cannot be independently rehashed from the retained evidence."
+      }
     }
   },
   "headlessMinecraftRun": {
@@ -141,11 +147,14 @@
   },
   "independentReview": {
     "reviewer": "/root/m3_post_receipt_crash_exact_head_review",
-    "reviewedDiffBase": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3",
-    "scoreOutOf10": 10,
-    "actionableFindings": [],
-    "mergeRecommendationForScopedChange": true,
-    "exactPullRequestHeadReview": "pending"
+    "reviewedPullRequestHead": "044c0869a3042c58c49f745c343024fc6e655c67",
+    "reviewedTree": "3052b51d85b385752bcd835fce37da4d9aacdcf5",
+    "reviewedBase": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3",
+    "scoreOutOf10": 9,
+    "actionableSourceFindings": [],
+    "evidenceFinding": "P3: runtime binary SHA-256 is recorded but cannot be independently reverified because the executable was removed by cargo clean and was not retained.",
+    "evidenceFindingCorrection": "pending push and exact-head re-review",
+    "mergeRecommendationForCurrentHead": false
   },
   "cleanup": {
     "taskCargoTargetRemoved": "4.8 GiB (6,271 files)",
