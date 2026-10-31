@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-10-31T10:34:41+09:00",
+  "objective": "Keep the bound Protocol 763 M3 player session alive while an exact durable region-write future defers world ticks, and verify packet release only after the actual worker/force/readback completion.",
+  "repository": {
+    "nameWithOwner": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "m3AuthorityPath": "docs/goal/M3_AUTHORITY.md",
+    "m3AuthoritySha256": "507b51cc09752c54ce7c7d1d8dfe1e64bad696b24276fb5cd0392fd39b5f6dbc",
+    "planFilesChanged": false
+  },
+  "source": {
+    "branch": "goal/m3-live-tick-save-delay",
+    "commit": "076d0e336f0eb49fc70bed0252385f9b7e81369f",
+    "tree": "6eeadc100c828821c2c7dbff3aaff79274b5b912",
+    "baseBranch": "goal/m3-exact-world-durability",
+    "baseCommit": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3"
+  },
+  "pullRequest": {
+    "number": 260,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/260",
+    "state": "OPEN",
+    "draft": true,
+    "merged": false,
+    "baseBranch": "goal/m3-exact-world-durability",
+    "basePullRequest": 258,
+    "headCommitAtSourceReview": "076d0e336f0eb49fc70bed0252385f9b7e81369f",
+    "actionsOrChecksAtSourceReview": 0,
+    "finalExactHeadReview": "pending"
+  },
+  "implementation": {
+    "deferredTickControlPlane": "The server-thread bridge processes only an exact serverbound Play KeepAlive reply and runs the normal embedded ClientConnection packet path while the exact region-write future defers authoritative world ticks. This path is available whether or not a player-action packet durability gate is armed.",
+    "packetOrdering": "All other inbound frames remain queued in order. Only an exact clientbound Play KeepAlive frame may overtake a pending player-action durability gate; the 8 MiB queue byte limit remains in place.",
+    "boundedQueueFrames": 4096,
+    "delayVerifier": "Requires the exact action chunk's StorageIoWorker completion/force/readback marker after the injected sleep and before player-action packet-gate release.",
+    "ownershipChange": false
+  },
+  "localVerification": {
+    "githubActionsUsed": false,
+    "gradle": {
+      "tests": 443,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "reportSummaryPath": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119/gradle-test-summary.json",
+      "reportSummarySha256": "f3ea3844830072ce5910a05cc2b05c218961459c76f403d444a3f6178f748442"
+    },
+    "python": {
+      "tests": 333,
+      "command": "python3 -B -m unittest test_m3_installed_player_session_smoke test_phase4_smoke test_phase1_smoke test_m3_smoke_process -q",
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119/python-tests.log",
+      "logSha256": "c6c93d2dbd3674576cb2b28240335591d003e9140d7f2cfb3a5ea05e77f2a483"
+    },
+    "rustDefault": {
+      "passed": 351,
+      "ignored": 1,
+      "failed": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119/rust-default-test.log",
+      "logSha256": "496f6dc7519a161408a7f87273fe5a3f097ec6365936c36ebae905bffcc91fbc"
+    },
+    "rustJvmCallback": {
+      "passed": 431,
+      "ignored": 1,
+      "failed": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119/rust-jvm-callback-test.log",
+      "logSha256": "f9096139cce1af80bc1c257c4e5e1d0bd2cb5c087bdffb026eb7da573b4d18de"
+    },
+    "formatAndDiffChecks": {
+      "cargoFmtAllCheck": "passed",
+      "gitDiffCheck": "passed"
+    },
+    "frontendArtifactSha256": {
+      "runtimeBinaryBuiltForRun": "0e9408fcad117b0f772c473285c1f6dfa4352313faa37006c4e2780ddf122164",
+      "bridgeJar": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+      "frontendModJar": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938",
+      "inventoryProbeModJar": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "regionWritePreloadShim": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
+    }
+  },
+  "headlessMinecraftRun": {
+    "runId": "67f34dccbc184b1385d6d13c5cecd119",
+    "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "authentication": "offline loopback fixture only",
+    "runtimeExitCode": 0,
+    "reportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119/result.json",
+    "reportSha256": "bca1a0f67660c9ac6b51f6b8a11769c5078a2a12c0b580b46e1965a1111f561e",
+    "runtimeLogSha256": "f535671c90054750883caeaf566cbb6b39f216bd67bb10898ef83a77ee517ac7",
+    "clientReportSha256": "68a9894031e73759f91dc794683c0c22b394c8182272807b73d8c87a10f6adb1",
+    "targetChunk": [
+      5,
+      -18
+    ],
+    "targetRegionFile": "region/r.0.-1.mca",
+    "writeInterface": "pwrite64",
+    "delayMilliseconds": 52000,
+    "delayStartedMonotonicNs": 240496440282626,
+    "delaySleepCompletedMonotonicNs": 240548440347295,
+    "keepAlivePairs": [
+      {
+        "id": 240509504,
+        "clientResponseMonotonicNs": 240509505233774
+      },
+      {
+        "id": 240524504,
+        "clientResponseMonotonicNs": 240524505479864
+      },
+      {
+        "id": 240539504,
+        "clientResponseMonotonicNs": 240539504697529
+      }
+    ],
+    "threadDumpSignalMonotonicNs": 240496445866393,
+    "serverThreadRunnableDuringWrite": true,
+    "ioWorkerCapturedInRegionPwrite": true,
+    "workerCompletionForceAndReadbackMarkerBeforeDurableReceiptAndGateRelease": true,
+    "runtimeLogOrderLineNumbers": {
+      "delayStarted": 259,
+      "keepAliveSends": [
+        734,
+        735,
+        736
+      ],
+      "delaySleepCompleted": 737,
+      "regionWorkerCompletedAndForced": 740,
+      "durableReceiptAccepted": 746,
+      "packetGateReleased": 747
+    },
+    "savedWorldReload": {
+      "runtimeExitCode": 0,
+      "sameWorld": true,
+      "samePlayerIdentity": true,
+      "savedBlockReadbackAir": true,
+      "savedInventoryReadbackDiamond": true
+    }
+  },
+  "independentReview": {
+    "reviewer": "/root/m3_post_receipt_crash_exact_head_review",
+    "reviewedDiffBase": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3",
+    "scoreOutOf10": 10,
+    "actionableFindings": [],
+    "mergeRecommendationForScopedChange": true,
+    "exactPullRequestHeadReview": "pending"
+  },
+  "cleanup": {
+    "taskCargoTargetRemoved": "4.8 GiB (6,271 files)",
+    "taskGradleUserHomeRemoved": "432 MiB after stopping its one task-owned daemon",
+    "frontendBuildAndProjectGradleRemoved": "17 MiB + 60 MiB",
+    "supersededTaskEvidenceRunsRemoved": 7,
+    "retainedTaskEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tick-save-delay/evidence/67f34dccbc184b1385d6d13c5cecd119",
+    "taskCacheAfterCleanup": "3.8 MiB",
+    "internalFilesystem": "/dev/nvme0n1p2",
+    "freeBytesAfterCleanup": 116859899904,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false
+  },
+  "desktop": {
+    "prismLaunchedDuringThisWork": false,
+    "minecraftGuiLaunchedDuringThisWork": false,
+    "desktopFocusSafetyVerified": false,
+    "userReportedPrismFocusTheft": true,
+    "focusSafeLaunchVerified": false
+  },
+  "scopeLimits": [
+    "This opt-in offline loopback case does not complete M3 Exit.",
+    "It does not prove online authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, sustained production I/O, long-duration stability, performance improvement, or M4-M12 acceptance.",
+    "Java remains the physical Minecraft world and playerdata writer."
+  ]
+}
