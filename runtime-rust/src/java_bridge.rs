@@ -2351,7 +2351,9 @@ fn m3_durable_startup_recovery_profile_is_isolated(
         && player_persistence_verify_empty
         && matches!(
             player_action_reload_expectation,
-            M3PlayerActionReloadExpectation::Air | M3PlayerActionReloadExpectation::Gold
+            M3PlayerActionReloadExpectation::Air
+                | M3PlayerActionReloadExpectation::Glass
+                | M3PlayerActionReloadExpectation::Gold
         );
 
     player_session_runtime_probe
@@ -2395,7 +2397,9 @@ mod m3_durable_startup_recovery_profile_tests {
         assert!(is_isolated(true, false, Reload::Air, false, false));
         assert!(is_isolated(false, true, Reload::Air, false, false));
         assert!(is_isolated(false, true, Reload::Gold, false, false));
+        assert!(is_isolated(false, true, Reload::Glass, false, false));
         assert!(!is_isolated(false, false, Reload::Gold, false, false));
+        assert!(!is_isolated(false, false, Reload::Glass, false, false));
         assert!(!is_isolated(false, false, Reload::Air, false, false));
         assert!(!is_isolated(true, true, Reload::Gold, false, false));
         assert!(!is_isolated(false, true, Reload::Gold, true, false));
