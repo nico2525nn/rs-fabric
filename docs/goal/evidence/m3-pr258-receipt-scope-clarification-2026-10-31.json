@@ -28,10 +28,11 @@
     "sha256": "0a1b93665a60b077582714448106316ffb0f57323e9ee5c3f554e6d51410bcf4",
     "forcedOfflineCleanBuilds": 2,
     "bothBuildsMatched": true,
-    "build1Log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-receipt-scope-pin-build-1.log",
-    "build1LogSha256": "cfe07cb6163e79883a175173b53ac11c63459b07231dbc33f93079106e84a26f",
-    "build2Log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-receipt-scope-pin-build-2.log",
-    "build2LogSha256": "75c5b3727ca7774abad57969d296117919dbf7771a5a160b40a4af6c71ccf50d"
+    "sha256CapturedInEachBuildLog": true,
+    "build1Log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-receipt-scope-repro-build-1.log",
+    "build1LogSha256": "f8c687cdab38091a7940fd56ac4979360e6bff21d0b6a22cf4e4e0dd0425ab29",
+    "build2Log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-receipt-scope-repro-build-2.log",
+    "build2LogSha256": "a5fe76862a902bb2efefce8471d1065231d9e665519eba9307dc8a30470bbe70"
   },
   "localVerification": {
     "gradle": {
@@ -100,5 +101,7 @@
   },
   "actions": "No GitHub Actions workflow was dispatched.",
   "independentReview": "The prior exact-head review found the flush_scope label ambiguous. The runtime and parsers/tests now separate validated receipt scope from the per-dimension storage barrier scope; fresh exact-head review remains pending.",
+  "reviewFollowUpAt": "2026-10-31T21:13:46+09:00",
+  "reviewFollowUp": "The review of documentation head 0ee1 found an ADR-0016 sentence that still listed completed serializer/force/readback cuts as outstanding, and noted that the two earlier build logs did not themselves contain their resulting JAR digest. ADR-0016 is corrected, and two additional forced clean builds now each record the artifact SHA-256 directly in their own retained log. Fresh exact-head review of the resulting docs-inclusive head remains pending.",
   "mergeDisposition": "PR #258 remains OPEN / Draft / unmerged. M3 Exit, unresolved c946 cause, other M3 acceptance conditions, performance, soak, and M4-M12 remain open."
 }

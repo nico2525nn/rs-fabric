@@ -1,3 +1,9 @@
+## PR #258 final-review follow-up — 2026-10-31T21:13:46+09:00
+
+The independent audit of docs-inclusive head `0ee1d559` found two evidence/ledger issues: ADR-0016 still listed serializer/force/readback cuts as outstanding after their exact-source recovery evidence had passed, and the two earlier Gradle logs did not contain their resulting artifact digest. ADR-0016 now links the completed cuts and limits open evidence to the unexplained `c946` delay, bounded slow-I/O shutdown, final exact-head review, and full M3 Exit matrix. Two additional offline `clean build` runs each capture the output JAR SHA-256 in their own retained log; both record `0a1b93665a60b077582714448106316ffb0f57323e9ee5c3f554e6d51410bcf4`, matching the Rust pin. Their paths and hashes are in [the verification ledger](VERIFICATION.md#m3-pr258-receipt-scope-clarification-2026-10-31).
+
+These are documentation/evidence corrections only; the reviewed product/test source remains `eb37147126e428d6a38b42d5b89208562894e018` and its headless Minecraft integration is unchanged. No Prism or Minecraft GUI was launched. PR #258 remains Draft and unmerged pending a fresh exact-head review. Keep the long-term Goal active.
+
 ## M3 PR #258 receipt-scope clarification and headless rerun — 2026-10-31T21:06:23+09:00
 
 The independent exact-head reviewer flagged the remaining `flush_scope=exact_participants` log label as ambiguous because Minecraft 1.20.1's `StorageIoWorker.completeAll(true)` is a per-dimension barrier. Product/test commit `eb37147126e428d6a38b42d5b89208562894e018` / tree `29ba2c2856792c33a82ee47a0bced7956020e1db` replaces it with separate `receipt_scope=validated_exact_participants` and `dimension_worker_scope=per_dimension` fields across the runtime, parsers, and tests. New negative controls reject either field if malformed. Two forced offline Gradle clean builds produced the same pinned frontend JAR SHA-256 `0a1b93665a60b077582714448106316ffb0f57323e9ee5c3f554e6d51410bcf4`.
