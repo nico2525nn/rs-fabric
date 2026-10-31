@@ -93,6 +93,14 @@
     "guiLaunchedForThisVerification": false,
     "limitation": "headless verification does not test compositor focus; private-display/process evidence is not accepted as a focus fix"
   },
+  "relatedC946Diagnostic": {
+    "pullRequest": 258,
+    "testedHead": "68739997adaccb99e9681aa44a793945613cb945",
+    "evidenceFile": "docs/goal/evidence/m3-pr258-c946-exact-save-diagnostic-2026-10-30.json",
+    "evidenceSha256": "08321363a5cd435ab516fcc496fa075bac485ba41753944b2eb7dfb78e8ce5de",
+    "observedWait": "Minecraft Server waited in VersionedChunkStorage.completeAll while IO-Worker-17 wrote an Anvil chunk in FileDispatcherImpl.pwrite0; shutdown completed in 13 seconds",
+    "scopeLimit": "separate descendant diagnostic, not the original c946 run; it does not reproduce the original 52-second interval or explain its later shutdown stall"
+  },
   "knownLimits": [
     "The readback mismatch is injected into the successfully decoded in-memory field immediately before exact comparison; this is a comparison-branch test, not corruption or mismatch of bytes on durable storage.",
     "Only one deliberately unrecognized Fabric callback and one ordinary ServerWorld.setBlockState setter are exercised; arbitrary Fabric/Mixin/Create behavior remains unproven.",
