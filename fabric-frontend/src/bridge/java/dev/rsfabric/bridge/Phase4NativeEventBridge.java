@@ -451,6 +451,11 @@ public final class Phase4NativeEventBridge {
         return M3_PLAYER_SESSION.pollInbound(generation);
     }
 
+    /** Takes only a KeepAlive reply while a durable world receipt pauses normal tick dispatch. */
+    public static byte[] takeM3PlayerKeepAlivePacket(long generation) {
+        return M3_PLAYER_SESSION.pollInboundKeepAlive(generation);
+    }
+
     /** Consumes the permit association paired with the inbound packet currently being dispatched. */
     public static String takeM3PlayerActionPermit(long generation) {
         return M3_PLAYER_SESSION.pollActionPermit(generation);

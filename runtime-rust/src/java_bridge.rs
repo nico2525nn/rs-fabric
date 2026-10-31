@@ -475,6 +475,55 @@ fn m3_chunk_region_write_crash_jvm_options(
     }
 }
 
+fn m3_region_write_delay_probe_jvm_options(
+    isolated_offline_durable_inventory_action: bool,
+    fault_mode: Option<&str>,
+    delay_ms: Option<&str>,
+    arm_file: Option<&str>,
+    active_file: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let configured = [fault_mode, delay_ms, arm_file, active_file]
+        .iter()
+        .any(Option::is_some);
+    if !configured {
+        return Ok(Vec::new());
+    }
+    if !isolated_offline_durable_inventory_action {
+        return Err(
+            "M3 region-write delay probe requires the isolated offline durable inventory action"
+                .into(),
+        );
+    }
+    if fault_mode != Some("delay") {
+        return Err("M3 region-write delay probe requires fault mode `delay`".into());
+    }
+    if delay_ms != Some("52000") {
+        return Err(
+            "M3 region-write delay probe requires the exact bounded delay of 52000 ms".into(),
+        );
+    }
+    let arm_file =
+        arm_file.ok_or_else(|| "M3 region-write delay probe has no arm-file path".to_string())?;
+    let active_file = active_file
+        .ok_or_else(|| "M3 region-write delay probe has no active-file path".to_string())?;
+    let arm_path = Path::new(arm_file);
+    let active_path = Path::new(active_file);
+    if !arm_path.is_absolute()
+        || !active_path.is_absolute()
+        || arm_path == active_path
+        || arm_file.bytes().any(|byte| byte == b'\n' || byte == b'\r')
+        || active_file
+            .bytes()
+            .any(|byte| byte == b'\n' || byte == b'\r')
+        || arm_path.parent().is_none()
+        || arm_path.parent() != active_path.parent()
+        || !arm_path.parent().is_some_and(Path::is_dir)
+    {
+        return Err("M3 region-write delay arm paths must be distinct absolute files in one existing directory".into());
+    }
+    Ok(vec!["-Drsfabric.m3.regionWriteFaultProbe=true".into()])
+}
+
 fn m3_player_persistence_jvm_options(
     mode: Option<&str>,
     position: Option<&str>,
@@ -2301,6 +2350,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
     pub m3_player_action_durable_commit: bool,
     pub m3_player_action_durable_commit_recovery: bool,
+    pub m3_region_write_delay_probe: bool,
     pub m3_rust_player_action_mutation: bool,
     pub m3_player_fabric_mod_mutation: bool,
 }
@@ -2393,6 +2443,28 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
+        let region_write_delay_options = m3_region_write_delay_probe_jvm_options(
+            !java_online_mode
+                && durable_player_action
+                && player_action_transaction_probe
+                && player_inventory_callback_probe
+                && !player_inventory_callback_reload
+                && !durable_startup_recovery
+                && !player_action_after_durable_receipt_crash,
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT")
+                .ok()
+                .as_deref(),
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS")
+                .ok()
+                .as_deref(),
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE")
+                .ok()
+                .as_deref(),
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE")
+                .ok()
+                .as_deref(),
+        )?;
+        let m3_region_write_delay_probe = !region_write_delay_options.is_empty();
         if player_action_transaction_probe && player_action_reload_position.is_some() {
             return Err(
                 "M3 player-action transaction and saved-world reload profiles must run separately"
@@ -2610,6 +2682,7 @@ impl JavaCallbackRuntime {
             m3_player_action_reload_position: player_action_reload_position,
             m3_player_action_durable_commit: durable_player_action,
             m3_player_action_durable_commit_recovery: durable_startup_recovery,
+            m3_region_write_delay_probe,
             m3_rust_player_action_mutation: durable_player_action,
             m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
         };
@@ -2652,6 +2725,7 @@ impl JavaCallbackRuntime {
             m3_player_action_durable_commit: m3_player_action_durable_commit_requested,
             m3_player_action_durable_commit_recovery:
                 m3_player_action_durable_commit_recovery_requested,
+            m3_region_write_delay_probe,
             m3_rust_player_action_mutation: m3_rust_player_action_mutation_requested,
             m3_player_fabric_mod_mutation,
         } = probes;
@@ -2693,6 +2767,19 @@ impl JavaCallbackRuntime {
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY java_policy_enabled={} recovery_only={}",
                 m3_player_action_durable_commit_probe,
                 durable_startup_recovery
+            );
+        }
+        if m3_region_write_delay_probe
+            && (!m3_player_session_runtime_probe
+                || !m3_player_action_transaction_probe
+                || !m3_player_inventory_callback_probe
+                || !m3_player_action_durable_commit_probe
+                || m3_player_inventory_callback_reload
+                || durable_startup_recovery)
+        {
+            return Err(
+                "M3 region-write delay probe is isolated to one initial durable inventory callback action"
+                    .into(),
             );
         }
         if phase6_probe && phase7_probe {
@@ -3094,6 +3181,9 @@ impl JavaCallbackRuntime {
         }
         if m3_startup_authority_probe {
             jvm_options.push("-Drsfabric.m3.startupAuthority=true".into());
+        }
+        if m3_region_write_delay_probe {
+            jvm_options.push("-Drsfabric.m3.regionWriteFaultProbe=true".into());
         }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
@@ -8394,7 +8484,7 @@ mod m3_player_action_persistence_probe_tests {
 mod m3_chunk_serializer_failure_probe_tests {
     use super::{
         m3_chunk_region_write_crash_jvm_options, m3_chunk_serializer_failure_jvm_options,
-        m3_chunk_serializer_queued_crash_jvm_options,
+        m3_chunk_serializer_queued_crash_jvm_options, m3_region_write_delay_probe_jvm_options,
     };
 
     #[test]
@@ -8451,6 +8541,65 @@ mod m3_chunk_serializer_failure_probe_tests {
         );
         assert!(m3_chunk_region_write_crash_jvm_options(Some("1"), false).is_err());
         assert!(m3_chunk_region_write_crash_jvm_options(Some("true"), true).is_err());
+    }
+
+    #[test]
+    fn region_write_delay_probe_is_bounded_and_requires_the_offline_durable_inventory_action() {
+        assert_eq!(
+            m3_region_write_delay_probe_jvm_options(false, None, None, None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_region_write_delay_probe_jvm_options(
+                true,
+                Some("delay"),
+                Some("52000"),
+                Some("/arm"),
+                Some("/active"),
+            )
+            .unwrap(),
+            ["-Drsfabric.m3.regionWriteFaultProbe=true"]
+        );
+        assert!(m3_region_write_delay_probe_jvm_options(
+            false,
+            Some("delay"),
+            Some("52000"),
+            Some("/arm"),
+            Some("/active"),
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("once"),
+            Some("52000"),
+            Some("/arm"),
+            Some("/active"),
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("delay"),
+            Some("52001"),
+            Some("/arm"),
+            Some("/active"),
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("delay"),
+            Some("52000"),
+            Some("relative-arm"),
+            Some("relative-active"),
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("delay"),
+            Some("52000"),
+            Some("/arm"),
+            Some("/arm"),
+        )
+        .is_err());
     }
 }
 
