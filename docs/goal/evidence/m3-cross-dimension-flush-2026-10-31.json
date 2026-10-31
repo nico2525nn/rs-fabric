@@ -457,5 +457,33 @@
       "mergedOnlyIntoParentFeatureBranch": true,
       "mainChanged": false
     }
+  },
+  "readbackAttribution": {
+    "note": "The embedded integrationReport.report is preserved byte-for-byte from result.json and its external SHA-256 remains authoritative. Its scope sentence names readbacks collectively; this note attributes each observer from the report fields.",
+    "netherStone": {
+      "reader": "Java read-only recovery probe during same-world startup",
+      "evidenceField": "integrationReport.report.crossDimensionFlush.netherChunkRestoredAfterSameWorldRestart",
+      "readOnly": true
+    },
+    "overworldAir": {
+      "readers": [
+        "Java recovery-only server",
+        "same loopback Protocol 763 client"
+      ],
+      "evidenceFields": [
+        "integrationReport.report.savedWorldReload.serverReadAirFromSavedWorld",
+        "integrationReport.report.savedWorldReload.durableStartupRecovery.clientSawAir"
+      ]
+    },
+    "diamondInventory": {
+      "readers": [
+        "Java recovery-only server",
+        "same loopback Protocol 763 client"
+      ],
+      "evidenceFields": [
+        "integrationReport.report.savedWorldReload.serverReadDiamondFromSavedPlayerdata",
+        "integrationReport.report.savedWorldReload.durableStartupRecovery.clientSawDiamond"
+      ]
+    }
   }
 }
