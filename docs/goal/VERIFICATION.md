@@ -1,5 +1,22 @@
 # Goal Verification Ledger
 
+<a id="m3-pr256-postmerge-2026-11-01"></a>
+## PR #256 post-merge verification — 2026-11-01
+
+Private PR [#256](https://github.com/nico2525nn/rs-fabric/pull/256) merged to `main` by squash as `345b291cf1df76500e8885d6d30e7f2a64b99626`. The merge tree is `8882d2c77f0f6dfc84cf617c0cfb2815055a440d`, exactly equal to reviewed PR head `e58c9df51c4ce5806ea51fc60926fd853e19e491` / tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d`. The exact-head review scored **10/10 with zero actionable findings**. Earlier findings were corrected: unrelated M2 Prism files were removed from #256, and the `jvm-callback` / default Rust totals now match harness order and retained output.
+
+This was a docs/evidence-only final follow-up after product source commit `d3ce490e4a16cf40ff0522256c5e043ac365b827` / tree `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b`; that code commit is the source used for the tests below. All following commits through reviewed head `e58c9df` changed only documentation/evidence. The merge tree is therefore identical to the reviewed/tested candidate tree. `PLAN.md` remains unchanged, SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+Local verification on the corrected candidate:
+
+- `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **72/72 passed**; log SHA-256 `992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818`.
+- `python3 -B scripts/test_phase4_smoke.py`: **176/176 passed**; log SHA-256 `ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943`.
+- Headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763: `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch` exited 0. The injected decoded receipt mismatch was rejected before the callback setter; setter returned false, Air remained, and same-world reload read Air with `write=false`. The runtime recorded **334 Rust grants / 334 Java ACKs**. Log SHA-256 `92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef`.
+- The integration completed two successful Gradle artifact builds (67 and 20 tasks). It ran Rust `jvm-callback` first: 383 library / 45 binary / 1 pre-bind integration / 1 doctest (one existing ignored library test); Rust default second: 327 library / 22 binary / 1 CLI gate / 1 doctest (one existing ignored library test). The harness order and counts match the retained log.
+- Existing exact-source Gradle/JUnit result is **437 tests across 58 reports, zero failures/errors/skips**; Java/Rust source did not change after that run. `git diff --check`, the evidence JSON parse, and local links/anchors passed.
+
+Logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/`. No hosted Actions run exists for PR #256's final head or merge commit; the run list contains only the old failure `40996112893` on head `39bb645...`, before any step began. No Prism or Minecraft GUI was launched, and user-reported focus theft remains unresolved. This bounded branch does not close M3 Exit, the original `c946` cause, physical-device/power-loss recovery, compatibility, performance, soak, or M4–M12.
+
 <a id="m3-pr256-scope-p2-resolution-2026-11-01"></a>
 ## PR #256 scope P2 resolution and exact-source retest — 2026-11-01
 
@@ -20,7 +37,7 @@ The P3 was resolved by updating the live PR body to record the `d4b3610` re-revi
 - Existing `./gradlew test --console=plain --no-daemon --rerun-tasks` evidence remains 437 tests / 58 reports with no failures, errors, or skips. This scope correction changes only the M2 Python helper and its tests; Java/Rust sources tested by that run are unchanged.
 - `git diff --check` passed. No hosted Actions, Prism, or Minecraft GUI were used. Cargo target, generated frontend `build`/`logs`, and task TMPDIR were removed; the exact logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/` on internal storage.
 
-The code-under-test commit/tree is `d3ce490e4a16cf40ff0522256c5e043ac365b827` / `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b`. Documentation/evidence commits after it do not modify these tested scripts or product sources. The unrelated M2 scope P2 is resolved; this entry corrects the Rust profile-attribution P2 found on exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f` / tree `6342e83015b20f1e7d67448525f74fa0daa6461c`. Independent re-review of the corrected PR head is required before merge. Focus acceptance, original `c946` cause, physical-device failure, broad Mod/Create compatibility, M3 Exit, and M4–M12 remain open.
+The code-under-test commit/tree is `d3ce490e4a16cf40ff0522256c5e043ac365b827` / `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b`. Documentation/evidence commits after it do not modify these tested scripts or product sources. The unrelated M2 scope P2 is resolved; this entry corrects the Rust profile-attribution P2 found on exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f` / tree `6342e83015b20f1e7d67448525f74fa0daa6461c`. The later exact-head reviews and merge are recorded in [the post-merge entry](VERIFICATION.md#m3-pr256-postmerge-2026-11-01), which supersedes the earlier pending-review wording in this historical entry. Focus acceptance, original `c946` cause, physical-device failure, broad Mod/Create compatibility, M3 Exit, and M4–M12 remain open.
 
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
