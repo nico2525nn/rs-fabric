@@ -111,8 +111,16 @@ impl M3WorldOwnerMap {
     /// Assigns only the pinned Overworld time transition to Rust. All other domains and
     /// dimensions remain Java-owned. This narrow policy is currently used only by the
     /// opt-in M3 transaction probe; normal startup still constructs an all-Java map.
-    pub fn rust_overworld_time(worlds: &M3LoadedWorldSet) -> Self {
-        Self {
+    pub fn rust_overworld_time(worlds: &M3LoadedWorldSet) -> Result<Self, String> {
+        if !worlds
+            .dimensions
+            .iter()
+            .any(|dimension_id| dimension_id == "minecraft:overworld")
+        {
+            return Err("Rust world-time ownership requires the exact Overworld dimension".into());
+        }
+
+        Ok(Self {
             assignments: worlds
                 .dimensions
                 .iter()
@@ -129,7 +137,7 @@ impl M3WorldOwnerMap {
                     }
                 })
                 .collect(),
-        }
+        })
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -224,7 +232,7 @@ mod tests {
             "RSFW|1|3|minecraft:overworld|minecraft:the_nether|minecraft:the_end",
         )
         .unwrap();
-        let owners = M3WorldOwnerMap::rust_overworld_time(&worlds);
+        let owners = M3WorldOwnerMap::rust_overworld_time(&worlds).unwrap();
         owners.validate().unwrap();
 
         let assignments = owners.assignments();
@@ -237,6 +245,16 @@ mod tests {
             assignment.rust_owned_mask() == 0
                 && assignment.java_owned_mask() == M3_WORLD_TICK_DOMAIN_MASK
         }));
+    }
+
+    #[test]
+    fn rust_overworld_time_rejects_world_sets_without_the_exact_overworld() {
+        let worlds =
+            M3LoadedWorldSet::decode_snapshot("RSFW|1|2|modded:moon|minecraft:the_nether").unwrap();
+
+        let error = M3WorldOwnerMap::rust_overworld_time(&worlds).unwrap_err();
+
+        assert!(error.contains("exact Overworld"));
     }
 
     #[test]
