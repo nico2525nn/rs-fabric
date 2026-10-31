@@ -2802,9 +2802,27 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(-signal.SIGKILL, evidence["serverProcessExitCode"])
         self.assertTrue(evidence["secondDelayStartedBeforeStopRequest"])
         self.assertTrue(evidence["secondDelayPendingDuringShutdownSave"])
+        self.assertFalse(evidence["regionWriteDelayInterrupted"])
         self.assertFalse(evidence["secondDelayCompleted"])
         self.assertTrue(evidence["serverThreadWaitingForRegionSave"])
         self.assertTrue(evidence["storageIoWorkerInRegionPwrite"])
+
+        interrupted_output = (
+            output
+            + f"\n{smoke.M3_REGION_WRITE_DELAY_INTERRUPTED}source=LD_PRELOAD interface=pwrite64 "
+            + f"delay_ms=52000 target={region} monotonic_ns=85000000000\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "cannot accept an interrupted user-space write delay"):
+            smoke.verify_m3_shutdown_deadline(
+                interrupted_output,
+                {"durableReceipt": True, "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                {
+                    "secondActiveFileArmed": True,
+                    "shutdownThreadDumpSignalMonotonicNs": 55,
+                    "shutdownSaveStartedObserved": True,
+                },
+            )
 
         reordered_lines = output.splitlines()
         delay_indices = [
