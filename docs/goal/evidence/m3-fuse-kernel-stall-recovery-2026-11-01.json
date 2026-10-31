@@ -191,6 +191,18 @@
     "actionableFindings": [],
     "followupReview": "completed; no actionable findings"
   },
+  "postMergeLedgerVerification": {
+    "sourceTreeUnchangedFromReviewedIntegration": true,
+    "pythonTestsPassed": 104,
+    "pythonTestLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-post-merge-ledger.log",
+    "pythonTestLogSha256": "97b01d8cb32d00e7bd340c31adf023a2e10bef032432035b54a10bd42c940ab8",
+    "fuseHelperBuildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-post-merge-ledger-build.log",
+    "fuseHelperBuildLogSha256": "fe215f58b493115081cecc6d8da3e1a9564e7e1c340b34f65d51607ceb22dc73",
+    "recordedSourceHashesMatch": true,
+    "recordedIntegrationResultAndTranscriptHashesMatch": true,
+    "minecraftIntegrationRerun": false,
+    "reason": "This post-merge commit changes only progress and evidence documentation; the exact reviewed integration source and run result were re-hashed unchanged."
+  },
   "postReviewCleanup": {
     "completed": true,
     "removedWorktree": "/home/nico/dev/rs-fabric-m3-kernel-stall-recovery",
