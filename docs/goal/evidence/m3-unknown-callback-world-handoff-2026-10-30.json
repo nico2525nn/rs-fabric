@@ -99,10 +99,10 @@
       "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/123459078fd742ffae6613aa7a87b23a/result.json",
       "resultJsonSha256": "841c83607d68ccc783fb14d47f1ae6f1af86654b529a28ced84cb7bc98ec8bdc",
       "runtimeExitCodeAfterAction": 1,
-      "handoffFailureStage": "participant-readback",
+      "handoffFailureStage": "post-read injected abort after successful decode; exact comparison not exercised",
       "actionRuntimeLogSha256": "88214667c2b9a5c31df3039d9faaba558f244225b4237a1f1ea12f5803e21a9b",
       "reloadRuntimeLogSha256": "bb50303bb696d922f3fe4f8dfc382f8bb559351eee194103bdd113abb69209ad",
-      "action": "durable receipt and gate release, then reject the unknown setter on failed Java ownership checkpoint; Air preserved and exact world quarantined",
+      "action": "durable receipt and gate release, then inject an abort after successful participant decode but before exact comparison; the unknown setter is rejected, Air is preserved, and the exact world is quarantined",
       "reload": "same world and same authenticated identity read Air with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated; 497 grants/ACKs"
     },
     {
@@ -151,6 +151,8 @@
     "The callback proof covers one deliberately unrecognized test callback, not arbitrary Fabric, Mixin, Create, addon, or Mod behavior.",
     "The licensed client authenticates through Rust Valence Online on loopback; direct Java Mojang authentication is untested.",
     "Automated world-load verdict and screenshot-based block verification remain unverified.",
+    "Run 123459078fd742ffae6613aa7a87b23a injected an abort after successful participant decoding; it did not exercise the exact readback equality comparison. The 2026-10-31 headless run separately injects a decoded in-memory mismatch immediately before that comparison.",
+    "The user reports Prism aggressively takes desktop focus. Private-display and process-endpoint evidence does not establish compositor-global focus, and no GUI was launched for the 2026-10-31 headless verification.",
     "Earlier run c946 timed out before the unknown callback; the later same-artifact runs did not reproduce it, but its blocking stack and exact root cause remain unknown.",
     "This work does not prove M3 Exit, hardware power-loss recovery, ordinary Hybrid or Rust Only, performance, soak, or M4-M12 acceptance."
   ],

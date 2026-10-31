@@ -1321,7 +1321,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
     def unknown_callback_handoff_output(self, *, failure=False):
         callback_id = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
-        failure_stage = "participant-readback" if failure else "none"
+        failure_stage = "participant-readback-mismatch" if failure else "none"
         lines = [
             f"{smoke.UNKNOWN_WORLD_CALLBACK_MOD_LOADED}enabled=true callback_id={callback_id} "
             f"handoff_failure={failure_stage} deferred_ticks=12",
@@ -1352,7 +1352,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         if failure:
             lines.extend(
                 (
-                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback",
+                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+                    "stage=participant-readback-mismatch field=encoded-committed-receipt",
+                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+                    "field=encoded-committed-receipt",
                     f"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED "
                     f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} cause=java.lang.IllegalStateException",
                     f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}callback_id={callback_id} "
@@ -1401,11 +1404,24 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         failure = smoke.verify_unknown_callback_world_handoff(
             self.unknown_callback_handoff_output(failure=True),
             self.unknown_callback_action_evidence(),
-            failure_stage="participant-readback",
+            failure_stage="participant-readback-mismatch",
         )
         self.assertEqual("rejected", failure["setterResult"])
         self.assertEqual("minecraft:air", failure["resultingBlock"])
         self.assertEqual(0, failure["resultingStateId"])
+
+    def test_unknown_callback_readback_mismatch_requires_comparison_rejection_marker(self):
+        output = self.unknown_callback_handoff_output(failure=True).replace(
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+            "field=encoded-committed-receipt\n",
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "readback mismatch"):
+            smoke.verify_unknown_callback_world_handoff(
+                output,
+                self.unknown_callback_action_evidence(),
+                failure_stage="participant-readback-mismatch",
+            )
 
     def test_unknown_callback_world_handoff_rejects_early_setter_and_position_drift(self):
         output = self.unknown_callback_handoff_output()
@@ -3563,7 +3579,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUsernameMatched"])
         self.assertTrue(evidence["playerIdentity"]["licensedProfileUuidMatched"])
 
-    def test_unknown_callback_readback_failure_requires_exact_fail_closed_shutdown(self):
+    def test_unknown_callback_readback_mismatch_requires_exact_fail_closed_shutdown(self):
         sequence = 816
         runtime_output = "\n".join(
             (
@@ -4590,7 +4606,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_player_identity=previous_identity,
             )
 
-    def test_unknown_callback_readback_failure_recovers_java_owned_air_without_restoring_cells(self):
+    def test_unknown_callback_readback_mismatch_recovers_java_owned_air_without_restoring_cells(self):
         digest = "e" * 64
         durable_intent = {
             "sequence": 375,
@@ -4613,7 +4629,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "resultingBlock": "minecraft:air",
                 "resultingStateId": 0,
                 "setterResult": "rejected",
-                "handoffFailureStage": "participant-readback",
+                "handoffFailureStage": "participant-readback-mismatch",
             },
         }
         runtime_output, client_report = online_saved_air_reload_evidence(
