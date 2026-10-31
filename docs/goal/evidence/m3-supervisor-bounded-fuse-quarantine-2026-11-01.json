@@ -298,8 +298,9 @@
     },
     "temporaryLedgerWorktree": {
       "path": "/home/nico/dev/rs-fabric-m3-bounded-quarantine",
-      "currentSize": "73 MB",
-      "state": "retained only to submit and review this docs-only follow-up PR; remove after merge"
+      "sizeBeforeReviewCleanup": "73 MB (du -sh)",
+      "sizeAfterReviewCleanup": "15 MB (du -sh)",
+      "state": "project Gradle cache and Python bytecode cache removed; source-only worktree retained for exact-head review; remove after docs-only PR merge"
     },
     "diskSnapshot": {
       "filesystem": "/dev/nvme0n1p2",
@@ -309,6 +310,21 @@
       "prismOrMinecraftGuiProcess": "not running",
       "fuseMount": "none found"
     },
-    "generatedTargetCleanupCompletedBeforeLedgerPR": true
+    "generatedTargetCleanupCompletedBeforeLedgerPR": false,
+    "gradleWorkspaceCache": {
+      "removedDuringLedgerReview": true,
+      "files": 183,
+      "bytes": 59298667,
+      "approximate": "56.6 MiB",
+      "path": "/home/nico/dev/rs-fabric-m3-bounded-quarantine/fabric-frontend/.gradle"
+    },
+    "pythonBytecodeCache": {
+      "removedDuringLedgerReview": true,
+      "files": 1,
+      "bytes": 2336,
+      "path": "/home/nico/dev/rs-fabric-m3-bounded-quarantine/scripts/__pycache__/m3_smoke_process.cpython-314.pyc"
+    },
+    "allTaskCachesRemovedBeforeLedgerPRMerge": true,
+    "remainingGeneratedCacheDirectories": []
   }
 }
