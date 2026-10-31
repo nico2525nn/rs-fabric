@@ -21,15 +21,19 @@
   "pullRequest": {
     "number": 260,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/260",
-    "state": "OPEN",
-    "draft": true,
-    "merged": false,
+    "state": "MERGED",
+    "draft": false,
+    "merged": true,
     "baseBranch": "goal/m3-exact-world-durability",
     "basePullRequest": 258,
     "headCommitAtSourceReview": "076d0e336f0eb49fc70bed0252385f9b7e81369f",
     "actionsOrChecksAtSourceReview": 0,
-    "finalExactHeadReview": "correction head b043c47d8d742af62260a0218b9b4ceb47d2880c reviewed 10/10 with no actionable findings; recording this review creates a new head pending exact-head review",
-    "reviewedPrHeadWithP3": "044c0869a3042c58c49f745c343024fc6e655c67"
+    "finalExactHeadReview": "10/10, no actionable findings on 5369e4a426ae5a726dbfaa7920fa05ef9ef0ed5f; exact reviewed tree merged unchanged by f84d51a1c36759edf33b1e6bcaf7f6df43943dbb into goal/m3-exact-world-durability",
+    "reviewedPrHeadWithP3": "044c0869a3042c58c49f745c343024fc6e655c67",
+    "mergedAt": "2026-10-31T01:49:41Z",
+    "mergeCommit": "f84d51a1c36759edf33b1e6bcaf7f6df43943dbb",
+    "mergeCommitTree": "b24b6df93e6d5c8f91bcb6f05186040fd39f4d80",
+    "mergeCommitParent": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3"
   },
   "implementation": {
     "deferredTickControlPlane": "The server-thread bridge processes only an exact serverbound Play KeepAlive reply and runs the normal embedded ClientConnection packet path while the exact region-write future defers authoritative world ticks. This path is available whether or not a player-action packet durability gate is armed.",
@@ -143,7 +147,8 @@
       "samePlayerIdentity": true,
       "savedBlockReadbackAir": true,
       "savedInventoryReadbackDiamond": true
-    }
+    },
+    "runtimeBinaryHashVerification": "The hash was recorded for the binary used at run time, but that executable was not retained and cannot be independently rehashed after cargo clean."
   },
   "independentReview": {
     "reviewer": "/root/m3_post_receipt_crash_exact_head_review",
@@ -161,7 +166,10 @@
     "mergeRecommendationForScopedChange": true,
     "testsRerun": false,
     "actionsOrGuiUsed": false,
-    "finalDocumentationHeadReview": "pending"
+    "finalDocumentationHeadReview": "5369e4a426ae5a726dbfaa7920fa05ef9ef0ed5f independently reviewed 10/10 with no actionable findings; merge commit tree matches reviewed tree",
+    "mergeCommit": "f84d51a1c36759edf33b1e6bcaf7f6df43943dbb",
+    "mergeTreeMatchesReviewedTree": true,
+    "mergeTarget": "goal/m3-exact-world-durability (PR #258 branch), not main"
   },
   "cleanup": {
     "taskCargoTargetRemoved": "4.8 GiB (6,271 files)",
