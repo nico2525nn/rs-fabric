@@ -4,7 +4,7 @@
 <a id="m3-installed-runtime-supervisor-process-group-isolation-and-recovery-2026-10-31"></a>
 ## M3 installed-runtime supervisor process-group isolation, JVM signal readiness, and recovery — 2026-10-31
 
-The current source/test commit is `52984a7d262c7198ec3e8f0fbe7675e97bc3065d` / tree `4135cf8709636d8a8ea182bc9701eca90d6a0730` on dedicated branch `goal/m3-external-supervisor`, stacked on `goal/m3-exact-world-durability` at `06d1297001e8a26f49101d731a0d7d233e66c564`. It does not modify `PLAN.md` or the World Authority architecture. Private PR [#262](https://github.com/nico2525nn/rs-fabric/pull/262) is OPEN / Draft / unmerged.
+The source/test commit is `52984a7d262c7198ec3e8f0fbe7675e97bc3065d` / tree `4135cf8709636d8a8ea182bc9701eca90d6a0730` on dedicated branch `goal/m3-external-supervisor`. Private child PR [#262](https://github.com/nico2525nn/rs-fabric/pull/262) was independently reviewed at head `f8726c61577777fc03688dd19b159ce193a615ba` / tree `4685b3e1ab7573e7c60d86f4b25897f3f74ee87c` (9/10, zero actionable findings; PR-body check 10/10), then merged into parent PR #258’s feature branch as `c56bf2094cbf3304c1f740b276fd332902db9f9a`. The merge tree equals the reviewed child tree. `PLAN.md` and the World Authority architecture are unchanged; `main` was not modified.
 
 ### Review findings and corrections
 
@@ -36,7 +36,7 @@ The separate run `d69691c5e68d4940963249c84d5b8c99` still corroborates a **30,00
 
 The 52-second delay is a controlled libc preload sleep immediately before `pwrite64`; it does not establish a kernel/device stall, hardware failure, or power-loss recovery. This evidence covers the opt-in installed M3 player-session path. Normal production Hybrid selection, full M3 Exit, compatibility outside the pinned fixture, long-duration stability, and M4–M12 remain open. The user reports Prism steals focus; no Prism/Minecraft GUI was launched and focus behavior is unverified. No focus-safety claim is made.
 
-Commit `52984a7d` and the headless run evidence are in private Draft PR #262. The earlier source push's automatic Actions run `41175639987` had three jobs fail with empty step lists; it was not retried. The exact-head review of docs snapshot `ec636eb6` scored 6/10 and found stale synchronization instructions in the current ledgers and a stale STATUS timestamp; this docs-only follow-up corrects those records. The live PR body carries the current exact head and review disposition. Do not merge PR #262 while M3 Exit and M4–M12 acceptance remain incomplete.
+The exact PR #262 source/evidence snapshot is integrated into private Draft PR #258 at merge commit `c56bf2094cbf3304c1f740b276fd332902db9f9a`; its tree is identical to the independently reviewed child head. The earlier source push's automatic Actions run `41175639987` had three jobs fail with empty step lists; it was not retried. All current source/test results remain local and are tied to the same product tree. The parent PR #258 remains OPEN / Draft; do not merge it until its full diff receives strict review and the broader M3 Exit gates are satisfied.
 
 <a id="m3-shutdown-deadline-and-same-world-recovery-2026-10-31"></a>
 ## M3 bounded shutdown deadline and same-world recovery — 2026-10-31

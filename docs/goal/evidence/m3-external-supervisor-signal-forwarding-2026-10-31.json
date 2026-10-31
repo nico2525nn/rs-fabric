@@ -4,7 +4,7 @@
   "change": "External supervisor for the installed M3 player-session runtime",
   "branch": "goal/m3-external-supervisor",
   "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
-  "status": "Historical headless startup-readiness evidence for PR #262. Current PR identity and review disposition are maintained in docs/goal/STATUS.md and the live PR body. M3 Exit and M4–M12 remain open.",
+  "status": "Child PR #262 was reviewed at exact head f8726c61577777fc03688dd19b159ce193a615ba / tree 4685b3e1ab7573e7c60d86f4b25897f3f74ee87c, then merged unchanged into private parent PR #258 feature branch as c56bf2094cbf3304c1f740b276fd332902db9f9a. Parent PR #258 remains OPEN / Draft; main is unchanged. M3 Exit and M4–M12 remain open.",
   "implementation": {
     "supervisorOwnsWorldAuthorityLease": true,
     "workerInheritsSameOpenFileDescription": true,
