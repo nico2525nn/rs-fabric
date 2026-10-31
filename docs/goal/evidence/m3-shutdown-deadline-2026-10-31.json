@@ -2,12 +2,12 @@
   "schema": 1,
   "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
   "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/7ee202d81ec04aa783725a3cb4e4c666",
-  "world": "rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666",
+  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6",
+  "world": "rs-fabric-m3-48b297861bd1498a8daf93384e687dc6",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
-  "rustBind": "127.0.0.1:40159",
-  "javaServerBind": "127.0.0.1:51389",
+  "rustBind": "127.0.0.1:35487",
+  "javaServerBind": "127.0.0.1:56943",
   "runtimeExitCode": -9,
   "markers": [
     "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
@@ -36,8 +36,8 @@
   ],
   "javaServerOnlineMode": false,
   "javaServerListener": {
-    "bind": "127.0.0.1:51389",
-    "serverPropertiesSha256": "88e46d373d4d9579b70c1e16634cbe76dc88e8c4b7022bed4d9a1cf3fe7313ac",
+    "bind": "127.0.0.1:56943",
+    "serverPropertiesSha256": "66a373883b195a4941e2e87ff266adeea527b25b8774780e00f363ea78226dd9",
     "verifiedByJavaRuntime": true,
     "onlineMode": false,
     "sessionAuthenticationOwner": "loopback-offline-test-only",
@@ -51,15 +51,15 @@
     "worldAuthority": "java",
     "worldTimeAuthority": "rust-overworld-java-other-dimensions",
     "startupAcknowledgedTicks": 40,
-    "acknowledgedTicksBeforeShutdown": 668,
+    "acknowledgedTicksBeforeShutdown": 628,
     "finalTickSummary": false,
     "reason": "runtime process terminated at the M3 server-stop deadline"
   },
   "playerAction": {
-    "worldId": "e69ba893-1a17-4a8c-8183-70717084a941",
-    "worldName": "rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666",
-    "epoch": "8856ca49-ac78-43e1-b7f3-030d5df4c4b1",
-    "snapshotIdempotencyKey": "b1029dac-37dd-41ee-b6ea-53244dda3447",
+    "worldId": "d14f99c8-d0b6-4352-9710-e3116f07d3a6",
+    "worldName": "rs-fabric-m3-48b297861bd1498a8daf93384e687dc6",
+    "epoch": "a850c7cf-ee31-48b5-a637-c1123f58d6b2",
+    "snapshotIdempotencyKey": "62dae6ee-7e32-418e-afd1-6b0954728ad0",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "sessionGenerations": [
       1
@@ -67,11 +67,11 @@
     "completedSessions": 0,
     "sessionRetiredBeforeShutdown": true,
     "position": [
-      -39,
-      69,
-      -32
+      -3,
+      64,
+      -3
     ],
-    "worldReceipt": "v1:1:01365d62-956a-4b30-b946-ab4dc0bab25c:2:3:minecraft:glass:519",
+    "worldReceipt": "v1:1:d02dde38-8a87-41c1-b09b-d9d928749a37:2:3:minecraft:glass:519",
     "clientSawAirAfterBreak": true,
     "acceptedReceiptCount": 1,
     "inventoryCallback": {
@@ -97,7 +97,7 @@
         "playerUuidMatch": true,
         "inventoryEntries": 1,
         "fileBytes": 874,
-        "sha256": "c87340eb26428387aadd0b523c48b1b6fea3e91c4175535bbb4d096d1cafa0d2",
+        "sha256": "af079e6d9ac554df0ac87f25b13f29a1ade5c5f1342df7fe5811b8cf961a8431",
         "fileForce": true,
         "directoryForce": true,
         "rustReceiptAccepted": true
@@ -114,41 +114,41 @@
       "clientPacketsReleasedAfterDurableReceipt": true,
       "intentBeforeVanillaMutation": true,
       "durableIntent": {
-        "sequence": 372,
+        "sequence": 333,
         "revision": 1,
         "operationSequence": 1,
-        "actionIdempotencyKey": "01365d62-956a-4b30-b946-ab4dc0bab25c",
-        "tickIdempotencyKey": "b1029dac-37dd-41ee-b6ea-53244dda3447",
+        "actionIdempotencyKey": "d02dde38-8a87-41c1-b09b-d9d928749a37",
+        "tickIdempotencyKey": "62dae6ee-7e32-418e-afd1-6b0954728ad0",
         "dimension": "minecraft:overworld",
         "position": [
-          -39,
-          69,
-          -32
+          -3,
+          64,
+          -3
         ],
         "beforeBlock": "minecraft:glass",
         "beforeStateId": 519,
         "afterBlock": "minecraft:air",
         "afterStateId": 0,
-        "digest": "7dc1d6174f240bdc630c70274910c88df71cffd2a41f4d638d5c4fbc07fa6a74"
+        "digest": "73ee841538f859d754720bd0acad085bb7cfac189b1a0ca861250f8c83d1122b"
       }
     },
     "liveTickSaveDelay": {
-      "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/7ee202d81ec04aa783725a3cb4e4c666/rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666/region/r.-1.-1.mca",
+      "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6/rs-fabric-m3-48b297861bd1498a8daf93384e687dc6/region/r.-1.-1.mca",
       "writeInterface": "pwrite64",
       "delayMilliseconds": 52000,
-      "delayStartedMonotonicNs": 249382648092672,
-      "delayCompletedMonotonicNs": 249434648170847,
+      "delayStartedMonotonicNs": 250754018702144,
+      "delayCompletedMonotonicNs": 250806018772103,
       "delayElapsedMilliseconds": 52000,
       "keepAliveResponsesDuringDelay": 3,
       "matchedDeferredWorldTickKeepAliveResponses": 3,
       "deferredWorldTickKeepAlivePacketsSent": 3,
-      "firstKeepAliveResponseMonotonicNs": 249395751311357,
-      "lastKeepAliveResponseMonotonicNs": 249425751804993,
+      "firstKeepAliveResponseMonotonicNs": 250767044956775,
+      "lastKeepAliveResponseMonotonicNs": 250797045136390,
       "serverThreadRunnableDuringWrite": true,
       "storageIoWorkerBlockedInRegionWrite": true,
       "exactRegionWriteFutureCompletedBeforePacketRelease": true,
       "durabilityGateReleasedAfterWrite": true,
-      "threadDumpSignalMonotonicNs": 249382669065897
+      "threadDumpSignalMonotonicNs": 250754051959204
     },
     "shutdownDeadline": {
       "stopRequestObserved": true,
@@ -157,43 +157,44 @@
       "serverProcessExitCode": -9,
       "secondDelayStartedBeforeStopRequest": true,
       "secondDelayPendingDuringShutdownSave": true,
+      "regionWriteDelayInterrupted": false,
       "secondDelayCompleted": false,
-      "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/7ee202d81ec04aa783725a3cb4e4c666/rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666/region/r.-1.-1.mca",
+      "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6/rs-fabric-m3-48b297861bd1498a8daf93384e687dc6/region/r.-1.-1.mca",
       "serverThreadWaitingForRegionSave": true,
       "storageIoWorkerInRegionPwrite": true,
       "gracefulStopAcknowledgementObserved": false
     }
   },
   "liveTickSaveDelay": {
-    "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/7ee202d81ec04aa783725a3cb4e4c666/rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666/region/r.-1.-1.mca",
+    "targetRegionFile": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6/rs-fabric-m3-48b297861bd1498a8daf93384e687dc6/region/r.-1.-1.mca",
     "writeInterface": "pwrite64",
     "delayMilliseconds": 52000,
-    "delayStartedMonotonicNs": 249382648092672,
-    "delayCompletedMonotonicNs": 249434648170847,
+    "delayStartedMonotonicNs": 250754018702144,
+    "delayCompletedMonotonicNs": 250806018772103,
     "delayElapsedMilliseconds": 52000,
     "keepAliveResponsesDuringDelay": 3,
     "matchedDeferredWorldTickKeepAliveResponses": 3,
     "deferredWorldTickKeepAlivePacketsSent": 3,
-    "firstKeepAliveResponseMonotonicNs": 249395751311357,
-    "lastKeepAliveResponseMonotonicNs": 249425751804993,
+    "firstKeepAliveResponseMonotonicNs": 250767044956775,
+    "lastKeepAliveResponseMonotonicNs": 250797045136390,
     "serverThreadRunnableDuringWrite": true,
     "storageIoWorkerBlockedInRegionWrite": true,
     "exactRegionWriteFutureCompletedBeforePacketRelease": true,
     "durabilityGateReleasedAfterWrite": true,
-    "threadDumpSignalMonotonicNs": 249382669065897
+    "threadDumpSignalMonotonicNs": 250754051959204
   },
   "sameServerReconnect": null,
   "savedWorldReload": {
     "runtimeCommand": "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload",
     "runtimeExitCode": 0,
-    "worldId": "e69ba893-1a17-4a8c-8183-70717084a941",
-    "worldName": "rs-fabric-m3-7ee202d81ec04aa783725a3cb4e4c666",
+    "worldId": "d14f99c8-d0b6-4352-9710-e3116f07d3a6",
+    "worldName": "rs-fabric-m3-48b297861bd1498a8daf93384e687dc6",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "worldDomainOwnership": {
       "worldAuthority": "java-per-domain",
       "worldTimeAuthority": "rust-overworld-java-other-dimensions",
-      "ticks": 336,
-      "worldTicks": 1008,
+      "ticks": 338,
+      "worldTicks": 1014,
       "owners": {
         "minecraft:overworld": [
           4,
@@ -211,12 +212,12 @@
       "otherDimensionsUseJavaTimeFallback": true,
       "markerBlockWrites": 0
     },
-    "rustBind": "127.0.0.1:42539",
+    "rustBind": "127.0.0.1:40007",
     "sameWorld": true,
     "position": [
-      -39,
-      69,
-      -32
+      -3,
+      64,
+      -3
     ],
     "serverReadAirFromSavedWorld": true,
     "sameClientIdentitySawAir": true,
@@ -227,7 +228,7 @@
       "recoveryOnlyCapability": true,
       "sameWorld": true,
       "samePlayerUuid": true,
-      "baselineSequence": 372,
+      "baselineSequence": 333,
       "baselineRevision": 1,
       "savedAirReadbackWithoutWrite": true,
       "savedDiamondReadbackWithoutWrite": true,
@@ -239,18 +240,18 @@
     "logs": {
       "runtime": {
         "path": "reload-runtime.log",
-        "bytes": 27042,
-        "sha256": "41f6375af9e24036d55bb1acb0997800ddfc48ac8d62fe7994910a5293a35040"
+        "bytes": 26915,
+        "sha256": "8ff7e1f447f9eb7ccc8428e48bccb0abf7e4c7f70b32d9f84e14fc253a76d7d2"
       },
       "client": {
         "path": "reload-client.log",
-        "bytes": 413,
-        "sha256": "298a13bcdee574a0b10bd01fe8de3a540f4df57ce037057e1470ab688755ce35"
+        "bytes": 409,
+        "sha256": "ab4a9ce74879e6ca7bd345c93d4d3072687b431017c7f8a340f834934e2e6285"
       },
       "observerReport": {
         "path": "reload-observer-report.json",
-        "bytes": 1392453,
-        "sha256": "bb6bdad7880c98a8f85d906595073cb73cfcd4a4e679e80bcee70e8eed30cfe1"
+        "bytes": 1391182,
+        "sha256": "86bcc61faff1097932d4e5b66f1f392c0401c8ae2bce16ca60065d81972f105f"
       }
     }
   },
@@ -261,30 +262,30 @@
   "logs": {
     "runtime": {
       "path": "action-runtime.log",
-      "bytes": 101928,
-      "sha256": "ead9053d2b98a1032446dd22fee9d4621c3f7ff258c8ca21507b12d89837ebe8"
+      "bytes": 101597,
+      "sha256": "c101ba30b3b51ed4d87aae39702d229b09e60752445c0549ab8ca74664c07d2a"
     },
     "client": {
       "path": "action-client.log",
-      "bytes": 599,
-      "sha256": "31d4085093cbd89965279b876a66eead8087f06814d5dc145560968dd1e45e3a"
+      "bytes": 595,
+      "sha256": "7fc490c6faf04f4aa9db2b22b51b2dc1243661e20bfcb619978a7fb4b6218b59"
     },
     "actionClientReport": {
       "path": "action-client-report.json",
-      "bytes": 18543,
-      "sha256": "2310ae8199765f2c644126043738df8621751434c8bf229452578107e8e82903"
+      "bytes": 18453,
+      "sha256": "66fa391b57ac51364ef7d027777d7baaa51b8efc82b8e0840369c0c9d7faffec"
     }
   },
   "buildLogs": {
     "gradle": {
       "path": "gradle.log",
-      "bytes": 1644,
-      "sha256": "171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c"
+      "bytes": 1862,
+      "sha256": "4001d98714e4ccfcb6128b023181d0917e8843b9d0ce42a16f9c77fab3905afb"
     },
     "cargo": {
       "path": "cargo.log",
-      "bytes": 72,
-      "sha256": "f4403412cb20dc7d8a0a94c08c9c8853e4bac9b3e8489158834f30512311ed97"
+      "bytes": 10882,
+      "sha256": "b39160a9daf1afa6833a488755f7f0eda835e0ae67b76e74eb223da7e977f305"
     }
   },
   "runtimeArtifacts": {
@@ -316,7 +317,7 @@
     "regionWriteDelayPreload": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/m3-live-tick-save-delay/m3-region-write-enospc-preload.so",
       "bytes": 16336,
-      "sha256": "fc26d9a2eafe2035fca91f26637e1290cb2cee726ac9f01f177c78af0c38e951"
+      "sha256": "53d05724bffeafe4cd1fa2f2b679a0b9592dba36813592a0fb659e2ce5ceea04"
     },
     "inventoryCallbackProbeMod": {
       "buildArtifact": {
@@ -325,7 +326,7 @@
         "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7"
       },
       "fixtureCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/7ee202d81ec04aa783725a3cb4e4c666/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 6527,
         "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7"
       }
