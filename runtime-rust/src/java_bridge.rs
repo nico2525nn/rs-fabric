@@ -1,5 +1,5 @@
 #[cfg(target_os = "linux")]
-use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -755,6 +755,85 @@ struct PromotionWorkerConfig {
     token: String,
     player_uuid: Uuid,
     expected_diamonds: i32,
+}
+
+#[cfg(target_os = "linux")]
+fn inherited_m3_supervisor_world_authority(
+    resolved_world_root: &Path,
+) -> Result<Option<WorldAuthorityLease>, String> {
+    use crate::execution_profile::{
+        M3_SUPERVISED_WORKER_ENV, M3_SUPERVISOR_AUTHORITY_FD_ENV, M3_SUPERVISOR_WORLD_ID_ENV,
+        M3_SUPERVISOR_WORLD_ROOT_ENV,
+    };
+
+    let worker_marker = std::env::var_os(M3_SUPERVISED_WORKER_ENV);
+    if worker_marker.is_none() {
+        if [
+            M3_SUPERVISOR_AUTHORITY_FD_ENV,
+            M3_SUPERVISOR_WORLD_ROOT_ENV,
+            M3_SUPERVISOR_WORLD_ID_ENV,
+        ]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some())
+        {
+            return Err(
+                "M3 supervisor authority descriptors require the supervised worker marker".into(),
+            );
+        }
+        return Ok(None);
+    }
+    if worker_marker.as_deref() != Some(std::ffi::OsStr::new("1")) {
+        return Err("M3 supervised worker marker must be exactly `1`".into());
+    }
+
+    let descriptor_text = std::env::var(M3_SUPERVISOR_AUTHORITY_FD_ENV)
+        .map_err(|_| format!("supervised M3 worker is missing {M3_SUPERVISOR_AUTHORITY_FD_ENV}"))?;
+    let descriptor = descriptor_text
+        .parse::<RawFd>()
+        .map_err(|error| format!("supervised M3 authority descriptor is invalid: {error}"))?;
+    if descriptor < 3 || descriptor.to_string() != descriptor_text {
+        return Err("supervised M3 authority descriptor must be canonical and above stderr".into());
+    }
+    // SAFETY: the M3 supervisor marks this inherited descriptor as owned by
+    // the worker. It stays alive through descriptor validation and is closed
+    // after WorldAuthorityLease duplicates and verifies the open-file handle.
+    let inherited_descriptor = unsafe { OwnedFd::from_raw_fd(descriptor) };
+
+    let world_root_text = std::env::var(M3_SUPERVISOR_WORLD_ROOT_ENV)
+        .map_err(|_| format!("supervised M3 worker is missing {M3_SUPERVISOR_WORLD_ROOT_ENV}"))?;
+    let world_root = PathBuf::from(world_root_text);
+    if !world_root.is_absolute()
+        || world_root
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve supervised M3 world root: {error}"))?
+            != world_root
+    {
+        return Err("supervised M3 world root must be canonical and absolute".into());
+    }
+    let resolved_world_root = resolved_world_root.canonicalize().map_err(|error| {
+        format!("cannot resolve Minecraft's selected M3 world directory: {error}")
+    })?;
+    if resolved_world_root != world_root {
+        return Err(format!(
+            "Minecraft selected a world outside the supervisor's authority: expected {}, found {}",
+            world_root.display(),
+            resolved_world_root.display()
+        ));
+    }
+    let world_id_text = std::env::var(M3_SUPERVISOR_WORLD_ID_ENV)
+        .map_err(|_| format!("supervised M3 worker is missing {M3_SUPERVISOR_WORLD_ID_ENV}"))?;
+    let world_id = Uuid::parse_str(&world_id_text)
+        .map_err(|error| format!("supervised M3 world identity is invalid: {error}"))?;
+    if world_id.is_nil() || world_id.to_string() != world_id_text {
+        return Err("supervised M3 world identity must be canonical and non-nil".into());
+    }
+    let world_authority = WorldAuthorityLease::inherit_from_descriptor(
+        inherited_descriptor.as_raw_fd(),
+        world_root,
+        world_id,
+    )?;
+    drop(inherited_descriptor);
+    Ok(Some(world_authority))
 }
 
 #[cfg(target_os = "linux")]
@@ -2629,6 +2708,29 @@ impl JavaCallbackRuntime {
             server_directory,
             java_online_mode,
         )?;
+        if std::env::var(crate::execution_profile::M3_SUPERVISED_WORKER_ENV).as_deref() == Ok("1") {
+            let expected_properties_sha256 =
+                std::env::var(crate::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV)
+                    .map_err(|_| {
+                        format!(
+                            "supervised M3 worker is missing {}",
+                            crate::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV
+                        )
+                    })?;
+            if expected_properties_sha256 != launch.expected_server_properties_sha256 {
+                return Err(format!(
+                    "M3 server.properties changed between supervisor and worker inspection: expected {}, found {}",
+                    expected_properties_sha256, launch.expected_server_properties_sha256
+                ));
+            }
+        } else if std::env::var_os(crate::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV)
+            .is_some()
+        {
+            return Err(
+                "M3 supervisor server.properties digest requires the supervised worker marker"
+                    .into(),
+            );
+        }
         if player_fabric_callback_after_write_crash {
             launch
                 .jvm_args
@@ -3475,6 +3577,12 @@ impl JavaCallbackRuntime {
         let (world_name, _world_root) =
             resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;
         #[cfg(target_os = "linux")]
+        let inherited_m3_world_authority = if m3_player_session_runtime_probe {
+            inherited_m3_supervisor_world_authority(&_world_root)?
+        } else {
+            None
+        };
+        #[cfg(target_os = "linux")]
         let world_authority = if let Some(worker) = promotion_worker.as_ref() {
             if worker.world_name != world_name
                 || _world_root
@@ -3491,6 +3599,8 @@ impl JavaCallbackRuntime {
                 worker.world_root.clone(),
                 worker.world_id,
             )?
+        } else if let Some(world_authority) = inherited_m3_world_authority {
+            world_authority
         } else {
             let prepared_world =
                 crate::world_authority::prepare_world_root(&game_directory, &world_name)?;

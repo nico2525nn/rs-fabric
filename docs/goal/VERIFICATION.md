@@ -1,5 +1,30 @@
 # Goal Verification Ledger
 
+<a id="m3-installed-runtime-supervisor-signal-and-deadline-2026-10-31"></a>
+## M3 installed-runtime supervisor signals, shutdown deadline, and same-world recovery — 2026-10-31
+
+Candidate source is on dedicated worktree `/home/nico/dev/rs-fabric-m3-supervisor`, branch `goal/m3-external-supervisor`, based on `goal/m3-exact-world-durability` at `06d1297001e8a26f49101d731a0d7d233e66c564`. It does not change `PLAN.md` or the authority architecture. The parent acquires the exact `WorldAuthorityLease`, passes the same open-file description to a child worker, and verifies the selected world root/ID and server-properties digest in the worker before starting Minecraft. The parent forwards SIGQUIT to the JVM worker so diagnostic thread dumps survive the process boundary. SIGINT/SIGTERM request graceful worker shutdown; forced worker termination quarantines the world lease through supervisor exit. Parent preflight still rejects mixed test environment variables, while the externally visible auth-mode marker is emitted once by the worker.
+
+### Local gates
+
+`cargo fmt --manifest-path runtime-rust/Cargo.toml --check` and `git diff --check` passed. The locked runtime build passed with `CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/cargo-target` and `TMPDIR=/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/tmp`; the resulting binary SHA-256 is `a0788a5420fb53bf6b03464f60d4737a36d3373a6a4ab7760378ad93a0f45bea`.
+
+- Default Cargo suite: 327 library tests passed / 1 existing ignored, 22 binary tests passed, 1 integration test passed, 1 doctest passed. Log: `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-default-2026-10-31.log`, SHA-256 `9668549713be37f6e13cd8b45a4e2a94e035cfbca9155a38ce18bb27f6d46e2f`.
+- `jvm-callback` Cargo suite: 386 library tests passed / 1 existing ignored, 45 binary tests passed, 1 M3 prebind integration test passed, 1 doctest passed. Log: `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-jvm-callback-2026-10-31.log`, SHA-256 `a725dfcd5923e3e6ea1a4e3724b026d310f6f6743c66ca7759f1671aae93d47f`.
+- `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **96/96 passed**.
+
+### Exact-source headless integration
+
+The final command used the existing installed Fabric fixture and explicit offline durable-inventory shutdown-deadline profile `--player-durable-inventory-callback-shutdown-deadline-and-reload`. It ran Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17.0.20.1 with the headless Protocol 763 Python client in a fresh fixture. It completed with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_SHUTDOWN_DEADLINE_AND_RELOAD_OK`. Report [hash and summary](evidence/m3-external-supervisor-signal-forwarding-2026-10-31.json); raw result `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/result.json`, SHA-256 `e42fd9b17bbcd5fa1df0c7d3be87899f6a14b6539a29d11b869c84edb814faab`.
+
+The exact action forced and read back the playerdata/region participants, accepted one durable receipt, and then released the packet gate. A controlled 52-second libc delay before the exact region `pwrite64` produced three KeepAlive replies; the Server thread was runnable while the StorageIoWorker was inside the delayed region write. The supervisor forwarded SIGQUIT, and the worker's JVM emitted the thread dump. The same-region second write began before client retirement and remained pending during Minecraft shutdown. The Server thread waited for region save; after **30,001 ms** the worker exited by SIGKILL (`-9`) with no graceful stop acknowledgement. The supervisor reported the lease quarantined until its own exit. Recovery-only same-world restart exited 0 and read the committed Air block and Diamond inventory without a write; the same world UUID `7df0ab20-bc8a-4322-99bc-48d4207c11f2` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` were verified.
+
+Raw log hashes: action runtime `e8f31880ee30a82ef68087c6c555d91a0ac55f5f29734b620115ec4575e05c9f`; action client `c220816130a46620e5a17943b80feff642ce0b321fd798180dc2c29ee5ce40ae`; recovery runtime `5708b701e8264a72e3444f5b5d4749611be143e808e9acd8b2a3c2f12c65b279`; recovery client `2149890f3f52264fdc9faf506004dbc05b7a72ec1637905576925e4abc5bc249`. All are under `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/0b1759209e86411da1e6c88dd7c7aae3/`.
+
+Before the passing run, the integration exposed and fixed three real defects: SIGQUIT was not forwarded to the child JVM, parent and worker both emitted the strict auth-mode marker, and a failure path incorrectly called `.decode()` on `read_recent()`'s string result. The passing run is the only acceptance result for this candidate; the failed diagnostic runs are not counted as passes. No Prism/Minecraft GUI, GitHub Actions, external disk, or large `/tmp` output was used.
+
+The 52-second delay is a libc preload sleep before `pwrite64`; it does not prove kernel/device stalls, power-loss behavior, or long-duration stability. This candidate verifies only the installed M3 player-session path. Normal production Hybrid selection, the remaining M3 compatibility/failure/exit matrix, GUI focus behavior, and M4–M12 remain open. The private stacked PR and independent exact-head review are pending; do not merge while those gates remain open.
+
 <a id="m3-shutdown-deadline-and-same-world-recovery-2026-10-31"></a>
 ## M3 bounded shutdown deadline and same-world recovery — 2026-10-31
 
