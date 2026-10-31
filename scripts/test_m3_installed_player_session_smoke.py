@@ -1505,6 +1505,27 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertNotIn(smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED, markers)
         self.assertIn(smoke.SESSION_COMPLETE, recovery_output)
 
+    def test_missing_observer_reason_matches_the_abrupt_termination_boundary(self):
+        self.assertIn(
+            "server-stop deadline terminated the process",
+            smoke.m3_observer_report_missing_reason(
+                after_receipt_crash=False,
+                shutdown_deadline=True,
+            ),
+        )
+        self.assertIn(
+            "Runtime.halt bypassed",
+            smoke.m3_observer_report_missing_reason(
+                after_receipt_crash=True,
+                shutdown_deadline=False,
+            ),
+        )
+        with self.assertRaises(ValueError):
+            smoke.m3_observer_report_missing_reason(
+                after_receipt_crash=False,
+                shutdown_deadline=False,
+            )
+
     def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

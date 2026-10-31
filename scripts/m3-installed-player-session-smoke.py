@@ -2820,6 +2820,14 @@ def m3_runtime_report_markers(
     return m3_observed_report_markers(candidates, [runtime_output])
 
 
+def m3_observer_report_missing_reason(*, after_receipt_crash, shutdown_deadline):
+    if shutdown_deadline:
+        return "the M3 server-stop deadline terminated the process before the startup observer shutdown flush"
+    if after_receipt_crash:
+        return "the intentional Runtime.halt bypassed the startup observer shutdown flush"
+    raise ValueError("a missing observer report is only expected for an explicit abrupt-termination profile")
+
+
 def inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action_evidence):
     callback = action_evidence.get("inventoryCallback") if isinstance(action_evidence, dict) else None
     player_uuid_value = callback.get("playerUuid") if isinstance(callback, dict) else None
@@ -7804,7 +7812,10 @@ def main():
                 if observer_data is not None
                 else {
                     "complete": False,
-                    "reason": "the injected Runtime.halt bypassed the startup observer shutdown flush",
+                    "reason": m3_observer_report_missing_reason(
+                        after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
+                        shutdown_deadline=shutdown_deadline_profile,
+                    ),
                 }
             ),
             "logs": {
@@ -7858,6 +7869,7 @@ def main():
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
+            "runtimeArtifacts": runtime_artifacts,
             "scope": (
                 "one offline loopback Protocol 763 session halted the real installed Fabric 1.20.1 process immediately after Rust accepted the exact scoped world/playerdata durability receipt and before the outbound packet gate released. The client saw no post-action block or inventory packet; a fresh recovery-only runtime then read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, tick-summary completion, or M3 Exit"
                 if offline_durable_inventory_callback_after_receipt_crash
