@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <fuse.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,11 +33,17 @@ struct FuseState {
     unsigned long delay_ms;
     unsigned long max_second_wait_ms;
     atomic_uint write_count;
+    atomic_uint readdir_count;
 };
 
 struct OpenFile {
     int fd;
     char name[NAME_MAX + 1];
+};
+
+struct OpenDirectory {
+    DIR *stream;
+    pthread_mutex_t mutex;
 };
 
 static const char *single_component(const char *path) {
@@ -179,31 +186,50 @@ static int m3_readdir(const char *path, void *buffer, fuse_fill_dir_t fill,
                       off_t offset, struct fuse_file_info *info,
                       enum fuse_readdir_flags flags) {
     struct FuseState *state = fuse_get_context()->private_data;
-    (void)offset;
-    (void)info;
     (void)flags;
     if (strcmp(path, "/") != 0) {
         return -ENOTDIR;
     }
-    int duplicate = dup(state->backing_fd);
-    if (duplicate < 0) {
-        return -errno;
+    if (info == NULL || info->fh == 0) {
+        return -EBADF;
     }
-    DIR *directory = fdopendir(duplicate);
-    if (directory == NULL) {
-        int error = errno;
-        close(duplicate);
-        return -error;
+    if (offset < 0 || (uintmax_t)offset > LONG_MAX) {
+        return -EINVAL;
     }
+    struct OpenDirectory *directory = (struct OpenDirectory *)(uintptr_t)info->fh;
+    int lock_error = pthread_mutex_lock(&directory->mutex);
+    if (lock_error != 0) {
+        return -lock_error;
+    }
+    seekdir(directory->stream, (long)offset);
+    unsigned int batch = atomic_fetch_add(&state->readdir_count, 1) + 1;
+    size_t entries = 0;
+    int error = 0;
     struct dirent *entry;
-    errno = 0;
-    while ((entry = readdir(directory)) != NULL) {
-        if (fill(buffer, entry->d_name, NULL, 0, 0) != 0) {
+    for (;;) {
+        errno = 0;
+        entry = readdir(directory->stream);
+        if (entry == NULL) {
+            error = errno;
             break;
         }
+        long next_offset = telldir(directory->stream);
+        if (next_offset < 0) {
+            error = errno == 0 ? EIO : errno;
+            break;
+        }
+        if (fill(buffer, entry->d_name, NULL, (off_t)next_offset, 0) != 0) {
+            break;
+        }
+        entries++;
     }
-    int error = errno;
-    closedir(directory);
+    lock_error = pthread_mutex_unlock(&directory->mutex);
+    if (error == 0 && lock_error != 0) {
+        error = lock_error;
+    }
+    dprintf(STDERR_FILENO,
+            "RS_FABRIC_M3_FUSE_READDIR batch=%u offset=%lld entries=%zu path=%s\n",
+            batch, (long long)offset, entries, state->mountpoint);
     return error == 0 ? 0 : -error;
 }
 
@@ -251,11 +277,29 @@ static int m3_opendir(const char *path, struct fuse_file_info *info) {
     if (strcmp(path, "/") != 0 || info == NULL) {
         return -ENOTDIR;
     }
-    int fd = fcntl(state->backing_fd, F_DUPFD_CLOEXEC, 0);
+    int fd = openat(state->backing_fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) {
         return -errno;
     }
-    info->fh = (uint64_t)fd;
+    DIR *stream = fdopendir(fd);
+    if (stream == NULL) {
+        int error = errno;
+        close(fd);
+        return -error;
+    }
+    struct OpenDirectory *directory = calloc(1, sizeof(*directory));
+    if (directory == NULL) {
+        closedir(stream);
+        return -ENOMEM;
+    }
+    int lock_error = pthread_mutex_init(&directory->mutex, NULL);
+    if (lock_error != 0) {
+        closedir(stream);
+        free(directory);
+        return -lock_error;
+    }
+    directory->stream = stream;
+    info->fh = (uint64_t)(uintptr_t)directory;
     return 0;
 }
 
@@ -349,10 +393,14 @@ static int m3_fsyncdir(const char *path, int data_only, struct fuse_file_info *i
     }
     int fd = state->backing_fd;
     if (info != NULL) {
-        if (info->fh > INT_MAX) {
+        if (info->fh == 0) {
             return -EBADF;
         }
-        fd = (int)info->fh;
+        struct OpenDirectory *directory = (struct OpenDirectory *)(uintptr_t)info->fh;
+        fd = dirfd(directory->stream);
+        if (fd < 0) {
+            return -errno;
+        }
     }
     (void)data_only;
     if (fsync(fd) != 0) {
@@ -366,12 +414,19 @@ static int m3_fsyncdir(const char *path, int data_only, struct fuse_file_info *i
 
 static int m3_releasedir(const char *path, struct fuse_file_info *info) {
     (void)path;
-    if (info == NULL || info->fh > INT_MAX) {
+    if (info == NULL || info->fh == 0) {
         return -EBADF;
     }
-    int fd = (int)info->fh;
+    struct OpenDirectory *directory = (struct OpenDirectory *)(uintptr_t)info->fh;
     info->fh = 0;
-    return close(fd) == 0 ? 0 : -errno;
+    int result = closedir(directory->stream);
+    int error = errno;
+    int lock_error = pthread_mutex_destroy(&directory->mutex);
+    free(directory);
+    if (result != 0) {
+        return -error;
+    }
+    return lock_error == 0 ? 0 : -lock_error;
 }
 
 static int m3_truncate(const char *path, off_t length, struct fuse_file_info *info) {

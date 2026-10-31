@@ -3242,7 +3242,7 @@ def build_m3_region_fuse_kernel_stall(cache_root):
         raise RuntimeError("M3 FUSE helper artifacts must not be symlinks")
     temporary_output.unlink(missing_ok=True)
     completed = subprocess.run(
-        [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", str(source),
+        [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-pthread", str(source),
          "-o", str(temporary_output), *shlex.split(package.stdout)],
         check=False,
         stdout=subprocess.PIPE,
@@ -3370,13 +3370,16 @@ def start_m3_fuse_region_mount(helper, mountpoint, backing, control_root, enviro
 
 
 def verify_m3_fuse_region_mount_contract(mountpoint, backing, runtime_log):
-    """Verify create-without-excl reopening and a forwarded directory fsync before server startup."""
+    """Verify file reopen, directory fsync, and complete repeatable listings before server startup."""
     mountpoint = Path(mountpoint).resolve(strict=True)
     backing = Path(backing).resolve(strict=True)
     probe_name = f".rs-fabric-fuse-contract-{uuid.uuid4().hex}"
     mounted_probe = mountpoint / probe_name
     backing_probe = backing / probe_name
     payload = b"m3-fuse-region-contract-v1\n"
+    listing_prefix = f".rs-fabric-fuse-readdir-{uuid.uuid4().hex}-"
+    listing_names = tuple(f"{listing_prefix}{index:04d}" for index in range(2048))
+    readdir_marker = "RS_FABRIC_M3_FUSE_READDIR "
     initial_sync_markers = re.findall(
         r"^RS_FABRIC_M3_FUSE_DIRECTORY_FSYNC path=(\S+) datasync=([01]) monotonic_ns=(\d+)$",
         read_recent(runtime_log, limit=256 * 1024),
@@ -3385,8 +3388,10 @@ def verify_m3_fuse_region_mount_contract(mountpoint, backing, runtime_log):
     initial_forwarded_sync_count = sum(
         row[0] == str(mountpoint) and row[1] == "0" for row in initial_sync_markers
     )
+    initial_readdir_count = read_recent(runtime_log, limit=256 * 1024).count(readdir_marker)
     file_descriptor = None
     directory_descriptor = None
+    created_listing_paths = []
     try:
         file_descriptor = os.open(
             mounted_probe,
@@ -3435,6 +3440,40 @@ def verify_m3_fuse_region_mount_contract(mountpoint, backing, runtime_log):
             raise RuntimeError(
                 "M3 FUSE did not report both forced region-directory fsync operations for the contract probe"
             )
+        for name in listing_names:
+            backing_entry = backing / name
+            descriptor = os.open(
+                backing_entry,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+                0o600,
+            )
+            created_listing_paths.append(backing_entry)
+            os.close(descriptor)
+        expected_listing = set(listing_names)
+        for scan in range(2):
+            observed_listing = set(os.listdir(mountpoint))
+            if observed_listing != expected_listing:
+                missing = sorted(expected_listing - observed_listing)[:5]
+                unexpected = sorted(observed_listing - expected_listing)[:5]
+                raise RuntimeError(
+                    "M3 FUSE directory listing did not return the complete independent backing set "
+                    f"on scan {scan + 1}: count={len(observed_listing)} missing={missing} unexpected={unexpected}"
+                )
+        readdir_lines = [
+            line
+            for line in read_recent(runtime_log, limit=256 * 1024).splitlines()
+            if line.startswith(readdir_marker)
+        ]
+        new_readdir_lines = readdir_lines[initial_readdir_count:]
+        continued_batches = [
+            line for line in new_readdir_lines
+            if re.search(r"\boffset=[1-9]\d*\b", line)
+        ]
+        if len(new_readdir_lines) < 4 or not continued_batches:
+            raise RuntimeError(
+                "M3 FUSE listing probe did not demonstrate repeated scans and a nonzero continuation cookie: "
+                f"batches={len(new_readdir_lines)} continued={len(continued_batches)}"
+            )
     finally:
         if file_descriptor is not None:
             os.close(file_descriptor)
@@ -3444,12 +3483,22 @@ def verify_m3_fuse_region_mount_contract(mountpoint, backing, runtime_log):
             mounted_probe.unlink(missing_ok=True)
         except OSError:
             pass
+        for listing_path in created_listing_paths:
+            try:
+                listing_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     if any(backing.iterdir()):
         raise RuntimeError("M3 FUSE contract probe left an unexpected entry in the empty region backing directory")
     return {
         "existingFileReopenWithCreateFlag": True,
         "backingDirectoryFsyncForwarded": True,
         "backingDirectoryFsyncCount": len(forwarded_syncs) - initial_forwarded_sync_count,
+        "repeatableDirectoryListing": True,
+        "multiBatchDirectoryContinuation": True,
+        "directoryListingEntryCount": len(listing_names),
+        "directoryListingScans": 2,
+        "directoryListingContinuationBatchCount": len(continued_batches),
         "probeRemovedFromBackingDirectory": True,
         "regionBackingEmptyBeforeRuntimeStartup": True,
     }
@@ -3503,6 +3552,26 @@ def stop_m3_fuse_region_mount(process, mountpoint, control_root):
             process.wait(timeout=5)
     if os.path.ismount(mountpoint):
         raise RuntimeError(f"M3 FUSE region is still mounted: {mountpoint}")
+
+
+def finalize_m3_runtime_log(runtime_log, *, fuse_process=None, fuse_stall_seed=None, fuse_control_root=None):
+    """Stop every FUSE log writer before recording the final runtime-log identity."""
+    runtime_log = Path(runtime_log)
+    if fuse_process is not None:
+        if not isinstance(fuse_stall_seed, dict) or fuse_control_root is None:
+            raise RuntimeError("cannot finalize the M3 runtime log while FUSE cleanup identity is incomplete")
+        stop_m3_fuse_region_mount(
+            fuse_process,
+            fuse_stall_seed["regionDirectory"],
+            fuse_control_root,
+        )
+    if runtime_log.is_symlink() or not runtime_log.is_file():
+        raise RuntimeError(f"final M3 runtime log must be a regular file: {runtime_log}")
+    return {
+        "path": runtime_log.name,
+        "bytes": runtime_log.stat().st_size,
+        "sha256": sha256(runtime_log),
+    }
 
 
 def world_authority_lock_available(world_root):
@@ -9816,6 +9885,13 @@ def main():
                 },
             }
 
+        final_runtime_log = finalize_m3_runtime_log(
+            runtime_log,
+            fuse_process=fuse_stall_process,
+            fuse_stall_seed=fuse_stall_seed,
+            fuse_control_root=fuse_stall_control_root,
+        )
+        fuse_stall_process = None
         report = {
             "schema": 1,
             "runtimeCommand": (
@@ -9908,7 +9984,7 @@ def main():
                 }
             ),
             "logs": {
-                "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
+                "runtime": final_runtime_log,
                 "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
                 **(
                     {"observerReport": {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)}}
