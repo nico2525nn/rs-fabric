@@ -479,12 +479,21 @@ fn m3_region_write_delay_probe_jvm_options(
     isolated_offline_durable_inventory_action: bool,
     fault_mode: Option<&str>,
     delay_ms: Option<&str>,
+    delay_count: Option<&str>,
     arm_file: Option<&str>,
     active_file: Option<&str>,
+    second_active_file: Option<&str>,
 ) -> Result<Vec<String>, String> {
-    let configured = [fault_mode, delay_ms, arm_file, active_file]
-        .iter()
-        .any(Option::is_some);
+    let configured = [
+        fault_mode,
+        delay_ms,
+        delay_count,
+        arm_file,
+        active_file,
+        second_active_file,
+    ]
+    .iter()
+    .any(Option::is_some);
     if !configured {
         return Ok(Vec::new());
     }
@@ -502,19 +511,38 @@ fn m3_region_write_delay_probe_jvm_options(
             "M3 region-write delay probe requires the exact bounded delay of 52000 ms".into(),
         );
     }
+    let delay_count = match delay_count {
+        None | Some("1") => 1,
+        Some("2") => 2,
+        Some(_) => return Err("M3 region-write delay count must be 1 or 2".into()),
+    };
     let arm_file =
         arm_file.ok_or_else(|| "M3 region-write delay probe has no arm-file path".to_string())?;
     let active_file = active_file
         .ok_or_else(|| "M3 region-write delay probe has no active-file path".to_string())?;
+    if (delay_count == 2) != second_active_file.is_some() {
+        return Err(
+            "M3 region-write delay count 2 requires exactly one second active-file path".into(),
+        );
+    }
     let arm_path = Path::new(arm_file);
     let active_path = Path::new(active_file);
+    let second_active_path = second_active_file.map(Path::new);
     if !arm_path.is_absolute()
         || !active_path.is_absolute()
         || arm_path == active_path
+        || second_active_path.is_some_and(|path| {
+            !path.is_absolute()
+                || path == arm_path
+                || path == active_path
+                || path.parent() != arm_path.parent()
+        })
         || arm_file.bytes().any(|byte| byte == b'\n' || byte == b'\r')
         || active_file
             .bytes()
             .any(|byte| byte == b'\n' || byte == b'\r')
+        || second_active_file
+            .is_some_and(|path| path.bytes().any(|byte| byte == b'\n' || byte == b'\r'))
         || arm_path.parent().is_none()
         || arm_path.parent() != active_path.parent()
         || !arm_path.parent().is_some_and(Path::is_dir)
@@ -2457,10 +2485,16 @@ impl JavaCallbackRuntime {
             std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS")
                 .ok()
                 .as_deref(),
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT")
+                .ok()
+                .as_deref(),
             std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE")
                 .ok()
                 .as_deref(),
             std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE")
+                .ok()
+                .as_deref(),
+            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE")
                 .ok()
                 .as_deref(),
         )?;
@@ -8546,7 +8580,8 @@ mod m3_chunk_serializer_failure_probe_tests {
     #[test]
     fn region_write_delay_probe_is_bounded_and_requires_the_offline_durable_inventory_action() {
         assert_eq!(
-            m3_region_write_delay_probe_jvm_options(false, None, None, None, None).unwrap(),
+            m3_region_write_delay_probe_jvm_options(false, None, None, None, None, None, None)
+                .unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
@@ -8554,8 +8589,23 @@ mod m3_chunk_serializer_failure_probe_tests {
                 true,
                 Some("delay"),
                 Some("52000"),
+                None,
                 Some("/arm"),
                 Some("/active"),
+                None,
+            )
+            .unwrap(),
+            ["-Drsfabric.m3.regionWriteFaultProbe=true"]
+        );
+        assert_eq!(
+            m3_region_write_delay_probe_jvm_options(
+                true,
+                Some("delay"),
+                Some("52000"),
+                Some("2"),
+                Some("/arm"),
+                Some("/active"),
+                Some("/second"),
             )
             .unwrap(),
             ["-Drsfabric.m3.regionWriteFaultProbe=true"]
@@ -8564,40 +8614,70 @@ mod m3_chunk_serializer_failure_probe_tests {
             false,
             Some("delay"),
             Some("52000"),
+            None,
             Some("/arm"),
             Some("/active"),
+            None,
         )
         .is_err());
         assert!(m3_region_write_delay_probe_jvm_options(
             true,
             Some("once"),
             Some("52000"),
+            None,
             Some("/arm"),
             Some("/active"),
+            None,
         )
         .is_err());
         assert!(m3_region_write_delay_probe_jvm_options(
             true,
             Some("delay"),
             Some("52001"),
+            None,
             Some("/arm"),
             Some("/active"),
+            None,
         )
         .is_err());
         assert!(m3_region_write_delay_probe_jvm_options(
             true,
             Some("delay"),
             Some("52000"),
+            None,
             Some("relative-arm"),
             Some("relative-active"),
+            None,
         )
         .is_err());
         assert!(m3_region_write_delay_probe_jvm_options(
             true,
             Some("delay"),
             Some("52000"),
+            None,
             Some("/arm"),
             Some("/arm"),
+            None,
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("delay"),
+            Some("52000"),
+            Some("2"),
+            Some("/arm"),
+            Some("/active"),
+            None,
+        )
+        .is_err());
+        assert!(m3_region_write_delay_probe_jvm_options(
+            true,
+            Some("delay"),
+            Some("52000"),
+            Some("2"),
+            Some("/arm"),
+            Some("/active"),
+            Some("/active"),
         )
         .is_err());
     }
