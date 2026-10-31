@@ -38,6 +38,8 @@ M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE = "m3-player-action-persistence-prepare"
 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE = "m3-player-action-persistence-seed"
 M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE = "m3-player-action-persistence-reload"
+M3_UNKNOWN_CALLBACK_ID = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
+M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE = "participant-readback-mismatch"
 M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE = "m3-player-action-durable-queued-prepare"
 M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE = "m3-player-action-durable-queued-crash"
 M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE = "m3-player-action-durable-queued-reload"
@@ -6150,6 +6152,100 @@ def m3_player_action_expected_result(mode, durable_commit=False, fabric_mod=Fals
     return "minecraft:gold_block" if mode == M3_PLAYER_FABRIC_MOD_MODE or fabric_mod else "minecraft:air"
 
 
+def m3_unknown_callback_readback_mismatch_evidence(lines, position):
+    """Require the headless Fabric callback to hit and fail the exact decoded-readback comparison."""
+    normalized = m3_normalize_marker_lines(lines)
+    coordinates = ",".join(str(value) for value in position)
+    expected = (
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=true "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                rf"handoff_failure={re.escape(M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE)} deferred_ticks=12"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} event=PlayerBlockBreakEvents\.AFTER "
+                rf"position={re.escape(coordinates)} before=minecraft:glass after=minecraft:air "
+                rf"setter_deferred=true rust_write_permit=none"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                rf"event=ServerTickEvents\.END_SERVER_TICK setter=ServerWorld\.setBlockState "
+                rf"position={re.escape(coordinates)} before=minecraft:air after=minecraft:gold_block "
+                rf"delay_ticks=12 handoff_failure={re.escape(M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE)} "
+                rf"rust_write_permit=none"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED ",
+            re.compile(
+                r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+                r"stage=participant-readback-mismatch field=encoded-committed-receipt"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED ",
+            re.compile(
+                r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+                r"field=encoded-committed-receipt"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED ",
+            re.compile(
+                rf"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position={re.escape(coordinates)} "
+                r"cause=java\.lang\.IllegalStateException"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                r"setter_result=false applied=false after=minecraft:air state_id=0 failure_expected=true"
+            ),
+        ),
+    )
+    selected = []
+    for prefix, pattern in expected:
+        matches = [line for line in normalized if line.startswith(prefix)]
+        if len(matches) != 1 or pattern.fullmatch(matches[0]) is None:
+            raise AssertionError(
+                "headless M3 unknown callback readback-mismatch evidence is missing or malformed: "
+                f"prefix={prefix!r} matches={matches}"
+            )
+        selected.append(matches[0])
+    if any(
+        line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK ")
+        or line.startswith("RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ")
+        or line.startswith("RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ")
+        for line in normalized
+    ):
+        raise AssertionError("failed unknown callback handoff logged a success fallback or Rust callback permit")
+    indexes = [normalized.index(line) for line in selected]
+    if indexes != sorted(indexes):
+        raise AssertionError(
+            "headless M3 unknown callback mismatch markers were out of order: "
+            f"indexes={indexes} markers={selected}"
+        )
+    return {
+        "callbackId": M3_UNKNOWN_CALLBACK_ID,
+        "position": list(position),
+        "failureStage": M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE,
+        "setterResult": "rejected",
+        "resultingBlock": "minecraft:air",
+        "resultingStateId": 0,
+    }
+
+
 def m3_durable_fabric_callback_enabled(mode, durable_fabric_mod_commit, crash_phase=None):
     return (
         durable_fabric_mod_commit
@@ -7231,6 +7327,25 @@ def expected_m3_player_action_world_write_failure(line, enabled):
     )
 
 
+def expected_m3_unknown_callback_readback_mismatch_shutdown(line, enabled):
+    """Match only the exact post-receipt stop caused by the injected callback handoff rejection."""
+    if not enabled:
+        return None
+    match = re.fullmatch(
+        r"PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: "
+        r"ready=true stop_requested=false active_session=true completed_sessions=0 required_sessions=1 "
+        r"clock_opportunities=(?P<ticks>\d+) clock_matched_grants=(?P=ticks) grants=(?P=ticks) "
+        r"acknowledgements=(?P=ticks) minimum_grant_interval_micros=Some\((?P<interval>\d+)\) "
+        r"required_interval_micros=50000 accepted_action_receipts=1 required_action_receipts=None "
+        r"tick_failure=None; M3 server shutdown=already-stopped, "
+        r"acknowledged_ticks=Some\((?P=ticks)\), stop_error=None, observation_error=None",
+        line.rstrip(),
+    )
+    if match is None or int(match.group("interval")) < 50_000:
+        return None
+    return match
+
+
 M3_WORLD_COMMIT_FORCED_CRASH_PHASES = frozenset((
     "crash",
     "queued-crash",
@@ -7466,8 +7581,33 @@ def prepare_generated_directory(
         shutil.copy2(phase5_mod_jar, mods / "rs-fabric-phase5-probe-mod.jar")
     for extra_mod_jar in additional_mod_jars:
         if not extra_mod_jar.is_file() or extra_mod_jar.is_symlink():
-            raise FileNotFoundError(f"Phase 10 extra Fabric Mod jar is missing or symlinked: {extra_mod_jar}")
+            raise FileNotFoundError(f"additional Fabric Mod jar is missing or symlinked: {extra_mod_jar}")
         shutil.copy2(extra_mod_jar, mods / extra_mod_jar.name)
+
+
+def stage_m3_unknown_callback_probe_mod(directory, cache_root, mod_jar):
+    if not mod_jar.is_file() or mod_jar.is_symlink():
+        raise FileNotFoundError(f"M3 unknown callback probe Mod jar is missing or symlinked: {mod_jar}")
+    reject_symlink_path(cache_root, directory)
+    marker = directory / SCENARIO_DIRECTORY_MARKER
+    reject_symlink_path(cache_root, marker)
+    if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+        raise RuntimeError(f"refusing to stage an M3 callback Mod into an unowned scenario directory: {directory}")
+    mods = directory / "mods"
+    reject_symlink_path(cache_root, mods)
+    if not mods.is_dir():
+        raise RuntimeError(f"M3 callback scenario has no owned mods directory: {mods}")
+    destination = mods / mod_jar.name
+    reject_symlink_path(cache_root, destination)
+    expected_digest = sha256_file(mod_jar)
+    if destination.exists():
+        if not destination.is_file() or sha256_file(destination) != expected_digest:
+            raise RuntimeError(f"M3 callback probe Mod destination already contains different bytes: {destination}")
+        return expected_digest
+    shutil.copy2(mod_jar, destination)
+    if not destination.is_file() or sha256_file(destination) != expected_digest:
+        raise RuntimeError(f"M3 callback probe Mod copy failed its digest check: {destination}")
+    return expected_digest
 
 
 def use_gradle_generated_directory(launch_config, frontend, mod_jar):
@@ -7658,6 +7798,7 @@ def launch_scenario(
     rust_world_time_failure_reload_seed=False,
     m3_rust_world_time_persistence_phase=None,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -7708,6 +7849,10 @@ def launch_scenario(
         and m3_player_action_durable_crash_phase in (
             "world-write-failure", "callback-world-write-failure"
         )
+    )
+    expected_unknown_callback_shutdown_mode = (
+        mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and m3_rust_player_action_unknown_callback_handoff_failure
     )
     region_fault_arm_file = None
     persistence_manifest = None
@@ -8507,13 +8652,16 @@ def launch_scenario(
         scenarios.mkdir(parents=True, exist_ok=True)
         run_directory = scenarios / f"{mode}-{uuid.uuid4().hex}"
         java_port = free_loopback_port()
+        mode_additional_mod_jars = (
+            list(additional_mod_jars) if mode in ("phase10", "phase11") else []
+        )
         prepare_generated_directory(
             run_directory,
             mod_jar,
             java_port,
             cache_root,
             phase5_mod_jar if mode in ("phase5", "phase6", "phase7") else None,
-            additional_mod_jars if mode in ("phase10", "phase11") else (),
+            mode_additional_mod_jars,
             whitelist_enabled=mode == "m3-whitelist-deny",
             view_distance=3 if mode in M3_PLAYER_SESSION_MODES else None,
         )
@@ -8535,6 +8683,27 @@ def launch_scenario(
                 f"PHASE10_CREATE_COPIED_ARTIFACT_OK sha512={copied_digest} path={copied_create}",
                 flush=True,
             )
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    ):
+        m3_inventory_callback_probe_jar = (
+            repository
+            / "fabric-frontend"
+            / "build"
+            / "libs"
+            / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+        )
+        staged_mod_sha256 = stage_m3_unknown_callback_probe_mod(
+            run_directory,
+            cache_root,
+            m3_inventory_callback_probe_jar,
+        )
+        print(
+            "RS_FABRIC_M3_UNKNOWN_CALLBACK_PROBE_MOD_STAGED "
+            f"sha256={staged_mod_sha256} path={run_directory / 'mods' / m3_inventory_callback_probe_jar.name}",
+            flush=True,
+        )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
     reject_symlink_path(report_root, report_path)
@@ -8552,6 +8721,17 @@ def launch_scenario(
         environment.pop("RS_FABRIC_GAME_DIRECTORY", None)
     else:
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    ):
+        environment["RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE"] = "1"
+        environment["RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE"] = (
+            M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE
+        )
+    else:
+        environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE", None)
+        environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE", None)
     environment["RS_FABRIC_PHASE4_MODE"] = phase4_runtime_mode(
         mode,
         rust_world_time_domain=rust_world_time_domain,
@@ -10026,6 +10206,16 @@ def launch_scenario(
                             )
                         if hold_open_seconds is not None:
                             command.extend(["--hold-open-seconds", str(hold_open_seconds)])
+                        if (
+                            m3_rust_player_action_unknown_callback_handoff_failure
+                            and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                        ):
+                            # Keep the real protocol client connected long enough for the
+                            # deliberately deferred ServerTickEvents callback to run. The
+                            # callback target is captured during the block-break event, but
+                            # the old client exited as soon as it observed the block update,
+                            # which stopped this bounded dedicated-server fixture first.
+                            command.extend(["--hold-open-seconds", "2"])
                         return command
 
                     if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE):
@@ -10242,6 +10432,15 @@ def launch_scenario(
                                     client_command,
                                     output=client_result.stdout,
                                     stderr=client_result.stderr,
+                                )
+                            if (
+                                m3_rust_player_action_unknown_callback_handoff_failure
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                                and "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_result.stdout
+                            ):
+                                raise AssertionError(
+                                    "M3 unknown-callback Protocol 763 client did not remain connected through "
+                                    "the deferred server-tick handoff window"
                                 )
                             if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
                                 m3_failure_client_output = client_result.stdout
@@ -10623,8 +10822,14 @@ def launch_scenario(
                     or expected_m3_player_action_world_write_failure(
                         line, expected_player_action_writer_failure_mode
                     )
+                    or expected_m3_unknown_callback_readback_mismatch_shutdown(
+                        line, expected_unknown_callback_shutdown_mode
+                    ) is not None
                 ),
-                expected_failure_is_terminal=expected_player_action_writer_failure_mode,
+                expected_failure_is_terminal=(
+                    expected_player_action_writer_failure_mode
+                    or expected_unknown_callback_shutdown_mode
+                ),
             )
         combined = "".join(seen)
         if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE) and not m3_reconnect_session_evidence(
@@ -10650,7 +10855,15 @@ def launch_scenario(
                 expected_player_action_writer_failure_mode
                 and expected_m3_player_action_world_write_failure(completion, True)
             )
-            terminal_marker = completion if expected_world_writer_failure else completed_marker
+            expected_unknown_callback_failure = (
+                expected_unknown_callback_shutdown_mode
+                and expected_m3_unknown_callback_readback_mismatch_shutdown(completion, True) is not None
+            )
+            terminal_marker = (
+                completion
+                if expected_world_writer_failure or expected_unknown_callback_failure
+                else completed_marker
+            )
             if not markers_are_ordered(
                 combined,
                 (
@@ -11924,6 +12137,11 @@ def launch_scenario(
                 expected_player_action_writer_failure_mode
                 and expected_m3_player_action_world_write_failure(completion, True)
             )
+            terminal_unknown_callback_failure = (
+                expected_m3_unknown_callback_readback_mismatch_shutdown(completion, True)
+                if expected_unknown_callback_shutdown_mode
+                else None
+            )
             terminal_world_writer_failure_counts = re.fullmatch(
                 r"PHASE4_SMOKE_FAILED M3 Java server callback failed: "
                 r"M3 Java tick acknowledgement failed: sequence=(\d+), tick_after=(\d+), "
@@ -11957,8 +12175,16 @@ def launch_scenario(
                 )
                 world_phase_ticks = parse_m3_world_phase_count(phase_count_line or "")
                 if (
-                    (not terminal_world_writer_failure and not gate_counts)
+                    (
+                        not terminal_world_writer_failure
+                        and not terminal_unknown_callback_failure
+                        and not gate_counts
+                    )
                     or (terminal_world_writer_failure and not terminal_world_writer_failure_counts)
+                    or (
+                        terminal_unknown_callback_failure
+                        and gate_counts is not None
+                    )
                     or not observer_line
                     or not observer_counts
                 ):
@@ -11983,6 +12209,8 @@ def launch_scenario(
                     # The terminal scenario has a real Java END tick for the rejected sequence,
                     # but Rust deliberately acknowledges only the prior sequence.
                     rust_grants = java_acks = tick_after
+                elif terminal_unknown_callback_failure:
+                    rust_grants = java_acks = int(terminal_unknown_callback_failure.group("ticks"))
                 else:
                     rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
                 start_ticks, end_ticks = map(int, observer_counts.groups())
@@ -12055,6 +12283,7 @@ def launch_scenario(
                     or end_ticks != java_acks
                     or (
                         not terminal_world_writer_failure
+                        and not terminal_unknown_callback_failure
                         and gate_counts.group(4) != "None"
                     )
                     or not owner_map_evidence_matches
@@ -13121,13 +13350,17 @@ def launch_scenario(
                 or mode in M3_PLAYER_PERSISTENCE_MODES
                 or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
             ):
+                player_session_terminal_halt = (
+                    expected_player_action_writer_failure_mode
+                    or terminal_unknown_callback_failure is not None
+                )
                 required_session_markers = (
                     "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED",
                     "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED",
                     "RS_FABRIC_M3_RUST_PLAYER_BOUND",
                     "RS_FABRIC_M3_RUST_PLAYER_CLOSED",
                 )
-                if not expected_player_action_writer_failure_mode:
+                if not player_session_terminal_halt:
                     required_session_markers += ("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED",)
                 for marker in required_session_markers:
                     if marker not in combined:
@@ -13151,6 +13384,8 @@ def launch_scenario(
                     combined,
                     "Rust_player-session_bridge_failed"
                     if expected_player_action_writer_failure_mode
+                    else "Minecraft_server_stopped"
+                    if terminal_unknown_callback_failure is not None
                     else "Rust_transport_closed",
                 )
                 deferred_player_removal = re.search(
@@ -13158,7 +13393,7 @@ def launch_scenario(
                     r"uuid=([0-9a-f-]+) mounted=\S+ vehicle=\S+",
                     combined,
                 )
-                session = None if expected_player_action_writer_failure_mode else re.search(
+                session = None if player_session_terminal_halt else re.search(
                     r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) "
                     r"uuid=([0-9a-f-]+) username=(\S+) rust_packets_to_java=(\d+) "
                     r"java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
@@ -13232,6 +13467,48 @@ def launch_scenario(
                             f"closed={closed and closed.groups()} failure={failure and failure.groups()} "
                             f"shutdown={shutdown_lines} action_summaries={action_summaries}"
                         )
+                elif terminal_unknown_callback_failure is not None:
+                    shutdown_lines = re.findall(
+                        r"RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+                        r"shutdown=already-stopped acknowledged_ticks=Some\((\d+)\) "
+                        r"stop_error=None observation_error=None",
+                        combined,
+                    )
+                    action_summaries = re.findall(
+                        r"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=(\d+) start_packets=(\d+) "
+                        r"stop_packets=(\d+) world_change=(true|false) "
+                        r"action_transaction_committed=(true|false)",
+                        combined,
+                    )
+                    if (
+                        not authenticated
+                        or not opened
+                        or not bound
+                        or not closed
+                        or authenticated.groups() != opened.groups()
+                        or authenticated.groups() != bound.groups()[:3]
+                        or int(bound.group(4)) != 1
+                        or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
+                        or closed.group(1) != bound.group(1)
+                        or closed.group(2) != "0"
+                        or closed.group(3) != "Minecraft_server_stopped"
+                        or not cleanup_complete
+                        or len(shutdown_lines) != 1
+                        or shutdown_lines[0] != terminal_unknown_callback_failure.group("ticks")
+                        or len(action_summaries) != 1
+                        or action_summaries[0] != (bound.group(1), "1", "1", "true", "true")
+                        or "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED" in combined
+                        or "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED" in combined
+                        or "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE" in combined
+                    ):
+                        raise AssertionError(
+                            "unknown-callback fail-closed stop did not close the exact authenticated player "
+                            "after one committed Rust receipt: "
+                            f"authenticated={authenticated and authenticated.groups()} "
+                            f"opened={opened and opened.groups()} bound={bound and bound.groups()} "
+                            f"closed={closed and closed.groups()} shutdown={shutdown_lines} "
+                            f"action_summaries={action_summaries}"
+                        )
                 elif (
                     not authenticated
                     or not opened
@@ -13259,7 +13536,7 @@ def launch_scenario(
                         f"deferred_removal={deferred_player_removal and deferred_player_removal.groups()} "
                         f"session={session and session.groups()}"
                     )
-                if not expected_player_action_writer_failure_mode and (
+                if not player_session_terminal_halt and (
                     "compression=disabled" not in combined or "java_close=true" not in completion
                 ):
                     raise AssertionError(
@@ -13401,6 +13678,15 @@ def launch_scenario(
                             f"snapshot_matches={world_snapshot_matches} "
                             f"client={m3_player_action_client_output[-2000:]}"
                         )
+                    if (
+                        m3_rust_player_action_unknown_callback_handoff_failure
+                        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    ):
+                        if expected_final_block != "minecraft:air" or expected_final_state_id != 0:
+                            raise AssertionError(
+                                "unknown-callback failure profile must preserve the durable Glass-to-Air action"
+                            )
+                        m3_unknown_callback_readback_mismatch_evidence(seen, target)
                     if world_write_failure:
                         callback_write_failure = (
                             m3_player_action_durable_crash_phase == "callback-world-write-failure"
@@ -13732,7 +14018,12 @@ def launch_scenario(
                             seen,
                             action_persistence_manifest_data,
                             expected_authority_owner=(
-                                "java" if m3_rust_player_action_durable_cross_target_commit else "rust"
+                                "java"
+                                if (
+                                    m3_rust_player_action_durable_cross_target_commit
+                                    or m3_rust_player_action_unknown_callback_handoff_failure
+                                )
+                                else "rust"
                             ),
                         )
                     if m3_player_action_durable_crash_phase in (
@@ -14292,9 +14583,12 @@ def launch_scenario(
                 )
                 if status not in allowed_statuses:
                     raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
-            elif expected_player_action_writer_failure_mode and process.returncode != 1:
+            elif (
+                expected_player_action_writer_failure_mode
+                or expected_unknown_callback_shutdown_mode
+            ) and process.returncode != 1:
                 raise RuntimeError(
-                    f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
+                    f"{mode} expected the Rust runtime to exit 1 after the terminal M3 failure, "
                     f"got {process.returncode}"
                 )
 
@@ -17054,6 +17348,7 @@ def run_smoke(
     m3_rust_world_time_failure_reload=False,
     m3_rust_world_time_persistence=False,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
@@ -17072,6 +17367,10 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_unknown_callback_handoff_failure:
+        if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
+            raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
+        m3_rust_player_action_durable_commit = True
     if m3_live_startup_checkpoint_mismatch:
         if (
             m3_rust_player_action_startup_disabled_authority_handoff
@@ -17289,6 +17588,8 @@ def run_smoke(
         gradle_command.append("phase10CreateSpatialProbeModJar")
     if include_phase11:
         gradle_command.append("phase11CreateHotspotProbeModJar")
+    if m3_rust_player_action_unknown_callback_handoff_failure:
+        gradle_command.append("m3InventoryCallbackProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
     config_path = frontend / "build" / "phase4" / "embedded-runtime.json"
@@ -17367,8 +17668,18 @@ def run_smoke(
         raise FileNotFoundError(f"Rust runtime binary was not produced: {runtime_binary}")
     mod_jar = frontend / "build" / "libs" / "rs-fabric-noop-mod.jar"
     phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
+    m3_inventory_callback_mod_jar = (
+        frontend / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+    )
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and not m3_inventory_callback_mod_jar.is_file()
+    ):
+        raise FileNotFoundError(
+            f"M3 unknown callback probe Mod jar was not produced: {m3_inventory_callback_mod_jar}"
+        )
     additional_mod_jars = []
     if include_phase10:
         create_mod_jar = Path(initial_environment.get("RS_FABRIC_CREATE_MOD_JAR", "")).expanduser()
@@ -17729,6 +18040,13 @@ def run_smoke(
                 else None
             ),
             m3_rust_player_action_durable_commit=durable_player_action_enabled,
+            m3_rust_player_action_unknown_callback_handoff_failure=(
+                m3_rust_player_action_unknown_callback_handoff_failure
+                and mode in (
+                    M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                    M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                )
+            ),
             m3_rust_player_action_durable_initial_crash_recovery=(
                 m3_rust_player_action_durable_initial_crash_recovery
             ),
@@ -18141,6 +18459,15 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-unknown-callback-readback-mismatch",
+        action="store_true",
+        help=(
+            "run the durable Protocol 763 Glass-to-Air action on a headless Fabric server, load the separate "
+            "unknown-callback probe Mod, inject a decoded participant readback mismatch, and verify the setter "
+            "is rejected and Air survives a same-world restart"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-durable-cross-target-commit",
         action="store_true",
         help=(
@@ -18346,6 +18673,7 @@ if __name__ == "__main__":
         m3_java_world_authority_ticks=(
             arguments.m3_java_world_authority_ticks
             or arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
             or arguments.m3_rust_player_action_durable_crash_recovery
             or arguments.m3_rust_player_action_durable_initial_crash_recovery
             or arguments.m3_rust_player_action_durable_fabric_mod_commit
@@ -18353,6 +18681,7 @@ if __name__ == "__main__":
         m3_rust_world_time_domain=(
             arguments.m3_rust_world_time_domain
             or arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
             or arguments.m3_rust_player_action_durable_crash_recovery
             or arguments.m3_rust_player_action_durable_initial_crash_recovery
             or arguments.m3_rust_player_action_durable_fabric_mod_commit
@@ -18381,7 +18710,13 @@ if __name__ == "__main__":
         m3_rust_world_time_persistence=arguments.m3_rust_world_time_persistence,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
-        m3_rust_player_action_durable_commit=arguments.m3_rust_player_action_durable_commit,
+        m3_rust_player_action_durable_commit=(
+            arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+        ),
+        m3_rust_player_action_unknown_callback_handoff_failure=(
+            arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+        ),
         m3_rust_player_action_durable_cross_target_commit=(
             arguments.m3_rust_player_action_durable_cross_target_commit
         ),

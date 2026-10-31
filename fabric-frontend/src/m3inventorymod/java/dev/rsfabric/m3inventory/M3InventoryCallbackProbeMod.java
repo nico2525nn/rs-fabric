@@ -4,15 +4,20 @@ import dev.rsfabric.frontend.M3PlayerPersistenceProbe;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-/** A separately loaded test Mod exercising one Java-owned player inventory callback. */
+/** A separately loaded test Mod exercising M3 inventory and unrecognized world callbacks. */
 public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static final String ENABLED_PROPERTY = "rsfabric.m3.playerInventoryCallbackProbe";
     private static final String OFF_THREAD_INJECTION_PROPERTY =
@@ -20,14 +25,41 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static final String POST_ACK_INJECTION_PROPERTY =
             "rsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart";
     private static final String CALLBACK_ID = "rsfabric_m3_inventory_probe:player_block_break_after";
+    private static final String UNKNOWN_WORLD_WRITE_ENABLED_ENV =
+            "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE";
+    private static final String UNKNOWN_WORLD_WRITE_FAILURE_ENV =
+            "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE";
+    private static final String UNKNOWN_WORLD_WRITE_CALLBACK_ID =
+            "rsfabric_m3_inventory_probe:unknown_server_tick_world_write";
+    private static final String HANDOFF_FAILURE_INJECTION_PROPERTY =
+            "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure";
+    private static final int UNKNOWN_WORLD_WRITE_DELAY_TICKS = 12;
+
+    private static boolean unknownWorldWriteEnabled;
+    private static String unknownWorldWriteFailure;
+    private static BlockPos unknownWorldWriteTarget;
+    private static ServerWorld unknownWorldWriteWorld;
+    private static int unknownWorldWriteDelay;
+    private static boolean unknownWorldWriteAttempted;
 
     @Override
     public void onInitialize() {
         boolean enabled = Boolean.getBoolean(ENABLED_PROPERTY);
+        unknownWorldWriteEnabled = "1".equals(System.getenv(UNKNOWN_WORLD_WRITE_ENABLED_ENV));
+        unknownWorldWriteFailure = System.getenv(UNKNOWN_WORLD_WRITE_FAILURE_ENV);
+        if (unknownWorldWriteFailure != null
+                && !"participant-readback-mismatch".equals(unknownWorldWriteFailure)) {
+            throw new IllegalStateException(
+                    "M3 unknown-callback probe received an unsupported handoff failure stage");
+        }
+        if (!unknownWorldWriteEnabled && unknownWorldWriteFailure != null) {
+            throw new IllegalStateException("M3 unknown-callback handoff failure requires its world-write profile");
+        }
         int packetId = M3PlayerPersistenceProbe.inventoryPacketId();
         int itemId = M3PlayerPersistenceProbe.diamondItemId();
         if (enabled && (packetId < 0 || packetId > 255 || itemId < 0)) {
-            throw new IllegalStateException("M3 inventory callback probe lacks its registered Protocol 763 item or packet");
+            throw new IllegalStateException(
+                    "M3 inventory callback probe lacks its registered Protocol 763 item or packet");
         }
         System.out.printf(
                 "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=%s callback_id=%s domain=player_inventory "
@@ -40,12 +72,24 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         if (enabled) {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::afterBlockBreak);
         }
+        if (unknownWorldWriteEnabled) {
+            PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::captureUnknownWorldWriteTarget);
+            ServerTickEvents.END_SERVER_TICK.register(M3InventoryCallbackProbeMod::afterActionWorldWrite);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=%s callback_id=%s "
+                        + "handoff_failure=%s deferred_ticks=%d%n",
+                unknownWorldWriteEnabled,
+                UNKNOWN_WORLD_WRITE_CALLBACK_ID,
+                unknownWorldWriteFailure == null ? "none" : unknownWorldWriteFailure,
+                UNKNOWN_WORLD_WRITE_DELAY_TICKS);
     }
 
     private static void afterBlockBreak(
             World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {
         if (!Boolean.getBoolean(OFF_THREAD_INJECTION_PROPERTY)) {
-            M3PlayerSessionBridge.afterFabricModPlayerInventoryCallback(world, player, position, previousState, blockEntity);
+            M3PlayerSessionBridge.afterFabricModPlayerInventoryCallback(
+                    world, player, position, previousState, blockEntity);
             return;
         }
 
@@ -87,5 +131,91 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         System.out.println(
                 "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED "
                         + "prior_server_thread_callback=true joined=true callback_returned=true");
+    }
+
+    private static void captureUnknownWorldWriteTarget(
+            World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {
+        if (!unknownWorldWriteEnabled || !previousState.isOf(Blocks.GLASS)) {
+            return;
+        }
+        if (!(world instanceof ServerWorld serverWorld)
+                || player == null
+                || !serverWorld.getServer().isOnThread()
+                || unknownWorldWriteTarget != null) {
+            throw new IllegalStateException(
+                    "M3 unknown-callback probe did not observe exactly one server-thread Glass action");
+        }
+        BlockState current = serverWorld.getBlockState(position);
+        if (!current.isAir()) {
+            throw new IllegalStateException("M3 unknown-callback probe expected the Rust action's settled Air cell");
+        }
+        unknownWorldWriteTarget = position.toImmutable();
+        unknownWorldWriteWorld = serverWorld;
+        System.out.printf(
+                "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED callback_id=%s "
+                        + "event=PlayerBlockBreakEvents.AFTER position=%d,%d,%d before=minecraft:glass "
+                        + "after=minecraft:air setter_deferred=true rust_write_permit=none%n",
+                UNKNOWN_WORLD_WRITE_CALLBACK_ID,
+                position.getX(),
+                position.getY(),
+                position.getZ());
+    }
+
+    private static void afterActionWorldWrite(MinecraftServer server) {
+        if (!unknownWorldWriteEnabled || unknownWorldWriteAttempted || unknownWorldWriteTarget == null) {
+            return;
+        }
+        if (unknownWorldWriteWorld == null
+                || server != unknownWorldWriteWorld.getServer()
+                || !server.isOnThread()
+                || server.getOverworld() != unknownWorldWriteWorld
+                || !unknownWorldWriteWorld.isChunkLoaded(unknownWorldWriteTarget)
+                || !unknownWorldWriteWorld.getBlockState(unknownWorldWriteTarget).isAir()) {
+            throw new IllegalStateException("M3 unknown-callback probe lost its exact loaded Air target");
+        }
+        if (++unknownWorldWriteDelay < UNKNOWN_WORLD_WRITE_DELAY_TICKS) {
+            return;
+        }
+
+        unknownWorldWriteAttempted = true;
+        boolean injectedFailure = unknownWorldWriteFailure != null;
+        if (injectedFailure) {
+            System.setProperty(HANDOFF_FAILURE_INJECTION_PROPERTY, unknownWorldWriteFailure);
+        }
+        boolean setterResult;
+        try {
+            System.out.printf(
+                    "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT callback_id=%s "
+                            + "event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState "
+                            + "position=%d,%d,%d before=minecraft:air after=minecraft:gold_block "
+                            + "delay_ticks=%d handoff_failure=%s rust_write_permit=none%n",
+                    UNKNOWN_WORLD_WRITE_CALLBACK_ID,
+                    unknownWorldWriteTarget.getX(),
+                    unknownWorldWriteTarget.getY(),
+                    unknownWorldWriteTarget.getZ(),
+                    unknownWorldWriteDelay,
+                    injectedFailure ? unknownWorldWriteFailure : "none");
+            setterResult = unknownWorldWriteWorld.setBlockState(
+                    unknownWorldWriteTarget, Blocks.GOLD_BLOCK.getDefaultState(), Block.NOTIFY_ALL);
+        } finally {
+            if (injectedFailure) {
+                System.clearProperty(HANDOFF_FAILURE_INJECTION_PROPERTY);
+            }
+        }
+
+        BlockState after = unknownWorldWriteWorld.getBlockState(unknownWorldWriteTarget);
+        boolean applied = after.isOf(Blocks.GOLD_BLOCK);
+        System.out.printf(
+                "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT callback_id=%s "
+                        + "setter_result=%s applied=%s after=%s state_id=%d failure_expected=%s%n",
+                UNKNOWN_WORLD_WRITE_CALLBACK_ID,
+                setterResult,
+                applied,
+                net.minecraft.registry.Registries.BLOCK.getId(after.getBlock()),
+                Block.STATE_IDS.getRawId(after),
+                injectedFailure);
+        if (injectedFailure ? setterResult || applied : !setterResult || !applied) {
+            throw new IllegalStateException("M3 unknown-callback world setter result differs from its handoff profile");
+        }
     }
 }

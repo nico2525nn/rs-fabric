@@ -2159,6 +2159,78 @@ impl M3PlayerActionReloadExpectation {
     }
 }
 
+fn m3_durable_startup_recovery_profile_is_isolated(
+    player_session_runtime_probe: bool,
+    player_action_transaction_probe: bool,
+    player_inventory_callback_probe: bool,
+    player_persistence_verify_empty: bool,
+    player_action_reload_position: Option<(i32, i32, i32)>,
+    player_action_reload_expectation: M3PlayerActionReloadExpectation,
+    player_inventory_callback_reload: bool,
+    durable_player_action_probe: bool,
+    rust_player_action_mutation_probe: bool,
+    player_fabric_mod_mutation_probe: bool,
+) -> bool {
+    let saved_inventory_callback_reload = player_inventory_callback_reload
+        && player_inventory_callback_probe
+        && player_action_reload_expectation == M3PlayerActionReloadExpectation::Air;
+    let saved_java_owned_state_reload = !player_inventory_callback_reload
+        && !player_inventory_callback_probe
+        && player_persistence_verify_empty
+        && matches!(
+            player_action_reload_expectation,
+            M3PlayerActionReloadExpectation::Air | M3PlayerActionReloadExpectation::Gold
+        );
+
+    player_session_runtime_probe
+        && player_action_reload_position.is_some()
+        && (saved_inventory_callback_reload || saved_java_owned_state_reload)
+        && !player_action_transaction_probe
+        && !durable_player_action_probe
+        && !rust_player_action_mutation_probe
+        && !player_fabric_mod_mutation_probe
+}
+
+#[cfg(test)]
+mod m3_durable_startup_recovery_profile_tests {
+    use super::{
+        m3_durable_startup_recovery_profile_is_isolated, M3PlayerActionReloadExpectation as Reload,
+    };
+
+    fn is_isolated(
+        callback_probe: bool,
+        inventory_readback: bool,
+        expectation: Reload,
+        action_transaction: bool,
+        durable_action: bool,
+    ) -> bool {
+        m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            action_transaction,
+            callback_probe,
+            inventory_readback,
+            Some((1, 80, -2)),
+            expectation,
+            callback_probe,
+            durable_action,
+            false,
+            false,
+        )
+    }
+
+    #[test]
+    fn durable_recovery_allows_only_isolated_callback_or_java_owned_state_readbacks() {
+        assert!(is_isolated(true, false, Reload::Air, false, false));
+        assert!(is_isolated(false, true, Reload::Air, false, false));
+        assert!(is_isolated(false, true, Reload::Gold, false, false));
+        assert!(!is_isolated(false, false, Reload::Gold, false, false));
+        assert!(!is_isolated(false, false, Reload::Air, false, false));
+        assert!(!is_isolated(true, true, Reload::Gold, false, false));
+        assert!(!is_isolated(false, true, Reload::Gold, true, false));
+        assert!(!is_isolated(false, true, Reload::Gold, false, true));
+    }
+}
+
 #[cfg(test)]
 mod m3_player_action_reload_expectation_tests {
     use super::M3PlayerActionReloadExpectation;
@@ -2330,14 +2402,21 @@ impl JavaCallbackRuntime {
             return Err("M3 inventory callback reload cannot issue a new action permit".into());
         }
         if durable_startup_recovery
-            && (!player_inventory_callback_reload
-                || !player_inventory_callback_probe
-                || durable_player_action
-                || player_action_transaction_probe)
+            && !m3_durable_startup_recovery_profile_is_isolated(
+                true,
+                player_action_transaction_probe,
+                player_inventory_callback_probe,
+                player_persistence_verify_empty,
+                player_action_reload_position,
+                player_action_reload_expectation,
+                player_inventory_callback_reload,
+                durable_player_action,
+                durable_player_action,
+                player_fabric_mod_mutation_probe,
+            )
         {
             return Err(
-                "M3 durable startup recovery requires an isolated saved inventory-callback reload"
-                    .into(),
+                "M3 durable startup recovery requires an isolated saved-state reload".into(),
             );
         }
         if player_persistence_verify_empty
@@ -2550,17 +2629,21 @@ impl JavaCallbackRuntime {
         let m3_player_fabric_mod_mutation_probe = m3_player_fabric_mod_mutation
             || std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
         if durable_startup_recovery
-            && (!m3_player_session_runtime_probe
-                || !m3_player_inventory_callback_reload
-                || !m3_player_inventory_callback_probe
-                || m3_player_action_transaction_probe
-                || m3_player_action_durable_commit_probe
-                || m3_rust_player_action_mutation_probe
-                || m3_player_fabric_mod_mutation_probe)
+            && !m3_durable_startup_recovery_profile_is_isolated(
+                m3_player_session_runtime_probe,
+                m3_player_action_transaction_probe,
+                m3_player_inventory_callback_probe,
+                m3_player_persistence_verify_empty,
+                m3_player_action_reload_position,
+                m3_player_action_reload_expectation,
+                m3_player_inventory_callback_reload,
+                m3_player_action_durable_commit_probe,
+                m3_rust_player_action_mutation_probe,
+                m3_player_fabric_mod_mutation_probe,
+            )
         {
             return Err(
-                "M3 durable startup recovery requires an isolated saved inventory-callback reload"
-                    .into(),
+                "M3 durable startup recovery requires an isolated saved-state reload".into(),
             );
         }
         let m3_player_action_durable_commit_capability =
