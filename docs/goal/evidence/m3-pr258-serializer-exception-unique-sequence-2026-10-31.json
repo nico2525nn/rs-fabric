@@ -90,7 +90,7 @@
         "after": "minecraft:gold_block",
         "after_state_id": 2091,
         "global_flush": false,
-        "exact_chunk_worker_joined": true,
+        "dimension_worker_barrier_completed": true,
         "participant_readback": true,
         "participant_wal_cleared": true,
         "participant_file_force": true,
