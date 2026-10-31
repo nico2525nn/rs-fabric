@@ -4,7 +4,7 @@
   "change": "External supervisor for the installed M3 player-session runtime",
   "branch": "goal/m3-external-supervisor",
   "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
-  "status": "Source/test commit 52984a7d262c7198ec3e8f0fbe7675e97bc3065d is pushed to private Draft PR #262. This documentation/evidence update records the verified JVM SIGQUIT readiness fix and headless Minecraft run. The exact docs-inclusive PR head is pending independent strict review; do not merge. M3 Exit and M4-M12 remain open.",
+  "status": "Historical headless startup-readiness evidence for PR #262. Current PR identity and review disposition are maintained in docs/goal/STATUS.md and the live PR body. M3 Exit and M4–M12 remain open.",
   "implementation": {
     "supervisorOwnsWorldAuthorityLease": true,
     "workerInheritsSameOpenFileDescription": true,
@@ -366,9 +366,9 @@
       {
         "severity": "P3",
         "finding": "The evidence ledger still described the evidence/docs/PR-body refresh as pending after those updates had already been pushed.",
-        "resolution": "Current ledger status and the PR body are being updated to the exact new source/evidence head; the final docs-inclusive push and fresh review remain pending."
+        "resolution": "Docs commit d37bc95e corrected the status wording and the PR body was synchronized at that head. A later review of docs head ec636eb6 found stale synchronization instructions in several current ledgers and an outdated STATUS timestamp; this docs-only follow-up corrects those records. Current PR identity and review disposition are maintained in the live PR body."
       }
     ],
-    "freshReview": "pending on the final docs-inclusive PR head"
+    "freshReview": "The exact-head review of docs head d37bc95e scored 7/10 with one P3 stale-status finding. The review of docs head ec636eb6 scored 6/10 with two P3 documentation findings: stale synchronization instructions across ledgers and a stale STATUS timestamp. This follow-up records corrections; the live PR body carries the current exact-head review disposition."
   }
 }

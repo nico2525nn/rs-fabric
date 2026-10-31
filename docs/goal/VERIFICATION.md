@@ -36,7 +36,7 @@ The separate run `d69691c5e68d4940963249c84d5b8c99` still corroborates a **30,00
 
 The 52-second delay is a controlled libc preload sleep immediately before `pwrite64`; it does not establish a kernel/device stall, hardware failure, or power-loss recovery. This evidence covers the opt-in installed M3 player-session path. Normal production Hybrid selection, full M3 Exit, compatibility outside the pinned fixture, long-duration stability, and M4–M12 remain open. The user reports Prism steals focus; no Prism/Minecraft GUI was launched and focus behavior is unverified. No focus-safety claim is made.
 
-Commit `52984a7d` has been pushed to private Draft PR #262 with `[skip ci]`. The earlier source push's automatic Actions run `41175639987` had three jobs fail with empty step lists; it was not retried. The current evidence/docs and PR body are being synchronized to the exact new head, after which a fresh independent exact-head strict review is required. Do not merge PR #262 while M3 Exit and M4–M12 acceptance remain incomplete.
+Commit `52984a7d` and the headless run evidence are in private Draft PR #262. The earlier source push's automatic Actions run `41175639987` had three jobs fail with empty step lists; it was not retried. The exact-head review of docs snapshot `ec636eb6` scored 6/10 and found stale synchronization instructions in the current ledgers and a stale STATUS timestamp; this docs-only follow-up corrects those records. The live PR body carries the current exact head and review disposition. Do not merge PR #262 while M3 Exit and M4–M12 acceptance remain incomplete.
 
 <a id="m3-shutdown-deadline-and-same-world-recovery-2026-10-31"></a>
 ## M3 bounded shutdown deadline and same-world recovery — 2026-10-31
