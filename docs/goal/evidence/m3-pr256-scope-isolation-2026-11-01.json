@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-01T05:22:00+09:00",
+  "goal": {
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open"
+  },
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pullRequest": {
+    "number": 256,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/256",
+    "baseBranch": "main",
+    "baseHead": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "candidateSourceCommit": "d3ce490e4a16cf40ff0522256c5e043ac365b827",
+    "candidateSourceTree": "325d1d0cfdc3c06c3acb8da5b78e2783c34f398b",
+    "lastReviewedHead": "d4b361048d6c3d6aca040791073416080313f058",
+    "lastReviewedTree": "026b46f86a062a3880d66f1d42888cb7fed53b8c",
+    "pullRequestStatus": "OPEN / Ready",
+    "reviewBodySynchronized": true,
+    "finalExactHeadReview": "pending for the status/evidence refresh; the previous exact head passed 10/10 with zero actionable findings"
+  },
+  "reviewFinding": {
+    "previousHead": "34b64dbba815300c7958b8e1349ce5cf768eddfe",
+    "previousTree": "9f5987e637eba3d215c065c59f0011e2c8812260",
+    "scoreOutOf10": 7,
+    "actionableFinding": "P2 scope/revertability: M3 callback PR included unrelated M2 Prism display helper/test changes, including xdotool windowfocus.",
+    "productCodeFinding": "none identified in bounded callback handoff"
+  },
+  "profileAttributionReview": {
+    "head": "8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f",
+    "tree": "6342e83015b20f1e7d67448525f74fa0daa6461c",
+    "scoreOutOf10": 7,
+    "actionableFinding": "P2 evidence attribution: the recorded Rust default and jvm-callback totals were assigned to the opposite profiles. The harness runs jvm-callback first and default second; the retained integration log confirms 383/45 for jvm-callback and 327/22 for default.",
+    "scopeFindingResolved": true,
+    "productCodeFinding": "none identified in the bounded callback handoff",
+    "profileAttributionCorrection": "corrected by commit f60a48d30afcf5bdd86dce81bdcd00f012560149 and confirmed in its 9/10 zero-actionable-finding exact-head review"
+  },
+  "f60ExactHeadReview": {
+    "head": "f60a48d30afcf5bdd86dce81bdcd00f012560149",
+    "tree": "390c4de9cf41939ffd10992d20a6b6da4ff76582",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "finding": "P3: the PR body still said exact-head review was pending; synchronize the body and mark the PR ready before merge.",
+    "p3Resolution": "live PR body updated and gh pr ready confirmed before this ledger refresh",
+    "codeScopeFinding": "none",
+    "profileAttributionFinding": "none"
+  },
+  "latestExactHeadReview": {
+    "head": "d4b361048d6c3d6aca040791073416080313f058",
+    "tree": "026b46f86a062a3880d66f1d42888cb7fed53b8c",
+    "scoreOutOf10": 10,
+    "actionableFindings": 0,
+    "finding": "none",
+    "verified": [
+      "PR body binds to this exact head and accurately records the review state",
+      "M2 script scope P2 remains resolved",
+      "Rust feature-profile attribution P2 remains resolved",
+      "PR is private, OPEN, and Draft at review time; no Actions run exists for this head",
+      "git diff --check passes and worktree is clean"
+    ]
+  },
+  "scopeCorrection": {
+    "restoredFrom": "origin/main",
+    "files": [
+      "scripts/m2-real-client-smoke.py",
+      "scripts/test_m2_real_client_smoke.py"
+    ],
+    "m2DisplayWorkRemainsIn": "private Draft PR #259",
+    "focusAccepted": false,
+    "guiLaunched": false
+  },
+  "verification": {
+    "m3Python": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "passed": 72,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-m3-tests.log",
+      "sha256": "992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818"
+    },
+    "phase4Python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "passed": 176,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-phase4-tests.log",
+      "sha256": "ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943"
+    },
+    "headlessMinecraft": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "rustTickGrants": 334,
+      "javaTickAcks": 334,
+      "failure": null,
+      "readbackMismatchRejected": true,
+      "callbackSetterResult": false,
+      "callbackMutationApplied": false,
+      "finalBlock": "minecraft:air",
+      "sameWorldReloadWrite": false,
+      "sameWorldReloadViewMatch": true,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/headless-integration.log",
+      "sha256": "92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef"
+    },
+    "gradleArtifactBuilds": {
+      "successfulInvocations": 2,
+      "tasks": [
+        67,
+        20
+      ]
+    },
+    "rustDefault": {
+      "libraryPassed": 327,
+      "binaryPassed": 22,
+      "prebindPassed": 0,
+      "cliGatePassed": 1,
+      "doctestPassed": 1,
+      "ignoredLibrary": 1
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 383,
+      "binaryPassed": 45,
+      "prebindPassed": 1,
+      "cliGatePassed": 0,
+      "doctestPassed": 1,
+      "ignoredLibrary": 1
+    },
+    "existingGradleJUnit": {
+      "tests": 437,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "scopeCorrectionChangedJavaOrRustSources": false
+    },
+    "gitDiffCheck": true,
+    "hostedActionsTriggered": false
+  },
+  "remainingLimits": [
+    "The callback proof covers one deliberately unrecognized callback and one ordinary ServerWorld.setBlockState path only.",
+    "Prism focus remains unverified and user-reported as failing; no GUI was launched.",
+    "Original c946 52-second duration and subsequent shutdown stall remain unexplained.",
+    "M3 Exit, physical-device failure/recovery, broad Fabric/Mixin/Create behavior, performance, soak, and M4-M12 remain open."
+  ]
+}

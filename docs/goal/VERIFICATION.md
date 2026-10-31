@@ -1,5 +1,22 @@
 # Goal Verification Ledger
 
+<a id="m3-pr256-postmerge-2026-11-01"></a>
+## PR #256 post-merge verification — 2026-11-01
+
+Private PR [#256](https://github.com/nico2525nn/rs-fabric/pull/256) squash-merged to `main` as `345b291cf1df76500e8885d6d30e7f2a64b99626`. Its merge tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d` exactly matches reviewed head `e58c9df51c4ce5806ea51fc60926fd853e19e491` / tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d`. Independent review scored **10/10, zero actionable findings**. The prior M2 scope and Rust profile-attribution P2s were resolved before merge.
+
+Docs-only PR [#275](https://github.com/nico2525nn/rs-fabric/pull/275) records this post-merge verification. Its exact head `5ed14787d9f1fbc665024eeb30fe4a60a4c845cc` / tree `231de81094bf37064cd36e57f85912a4e4957ee2` passed independent strict review at **10/10 with zero actionable findings** and squash-merged as `3988bc80d6a87e2d8add69368eaa0bd1e9ce647b` with an identical tree. No Actions run existed for its head or merge commit; its worktree and feature branch were removed after merge.
+
+The tested product source is `d3ce490e4a16cf40ff0522256c5e043ac365b827` / tree `325d1d0cfdc3c06c3acb8da5b78e2783c34f398b`; all later changes through the reviewed head were docs/evidence only. Main's post-merge tree is identical to that reviewed head. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+- M3 Python: **72/72**, log SHA-256 `992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818`.
+- Phase 4 Python: **176/176**, log SHA-256 `ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943`.
+- Headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 callback and same-world reload passed: 334 Rust grants / 334 Java ACKs; receipt mismatch rejected, setter false, Air preserved, reload `write=false`. Log SHA-256 `92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef`.
+- The integration completed Gradle artifact builds with 67 and 20 successful tasks. Rust `jvm-callback` ran first (383 library / 45 binary / 1 pre-bind integration / 1 doctest; one ignored library test); default ran second (327 library / 22 binary / 1 CLI gate / 1 doctest; one ignored library test). Harness order and retained output agree.
+- Existing Gradle/JUnit verification is 437 tests / 58 reports, zero failures/errors/skips. `git diff --check`, structured JSON parsing, and the added Markdown link/anchor checks passed.
+
+Retained logs are under `/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/`. No Actions run exists for PR #256's final head or merge commit; the old failure `40996112893` was on `39bb645...` before any step began. No Prism/Minecraft GUI was launched. Focus theft remains a user-reported failure; M3 Exit, original `c946` shutdown cause, physical-device recovery, compatibility, performance, soak, and M4–M12 remain open. Parent PR #258 remains Draft; its local merge from updated main is being pushed, retargeted to main, and reviewed before any merge.
+
 <a id="m3-pr273-exact-overworld-owner-admission-2026-11-01"></a>
 ## M3 exact Overworld owner admission — PR #273 post-merge verification — 2026-11-01
 
