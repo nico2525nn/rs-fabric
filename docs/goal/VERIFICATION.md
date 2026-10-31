@@ -1,5 +1,31 @@
 # Goal Verification Ledger
 
+<a id="m3-stop-deadline-supervisor-quarantine-2026-11-01"></a>
+## M3 stop-deadline supervisor quarantine — PR #269 — 2026-11-01
+
+Private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) is stacked on PR #258's `goal/m3-exact-world-durability` branch and remains Draft pending independent review. Product/test source commit `b63a7d524718decf930cfd9ba6654a10a02b58c2` / tree `b060da732e977480c2e00301877f84f4abdffb3e` is based on PR #258 head `0028f1a4114989c9351da0b530aa6bb453fe6979`. `PLAN.md` and the single-World-Authority topology are unchanged.
+
+### Root cause and bounded correction
+
+The first live FUSE attempt (`77035f2fb26a47828d20774a137b6432`) failed after the M3 worker printed its 30-second deadline marker and SIGKILLed itself. Linux kept the worker process alive because its Anvil `pwrite` thread was in uninterruptible `request_wait_answer`; the external supervisor had received no deadline notification and continued waiting. The failure log and runtime log hashes are retained in [machine-readable evidence](evidence/m3-supervisor-bounded-fuse-quarantine-2026-11-01.json).
+
+The correction adds an M3-only SIGUSR1 escalation. The worker records the supervisor PID and requests escalation immediately before self-termination. The supervisor SIGKILLs the worker, polls `try_wait` for no more than two seconds, and detaches if the worker remains in D state. It then SIGKILLs itself. Both processes inherited the same world-authority open-file description, so the worker's copy continues to hold the flock after supervisor exit. The SIGUSR1 guard and bounded-detach behavior are feature-gated to `jvm-callback`; the Phase 8 supervisor signal path is unchanged.
+
+### Exact-source local tests
+
+- Rust default library tests: **328 passed, 0 failed, 1 existing ignored**. Log SHA-256: `02c3e54cfe503a1f8c14ef7f430b748707a43deba25722927c4468348c9f106d`.
+- Rust `jvm-callback` library tests: **389 passed, 0 failed, 1 existing ignored**. Log SHA-256: `7cf7dc82b2a3ea02122f6fdf86bb5a23268e92073f78619e8553b7ae293775d2`.
+- Focused M3 Python tests: **104 passed, 0 failed**. Log SHA-256: `f51b061ef3894c8bec64632254d4cb5d60075659f9e351f24687bcdd1561a274`.
+- `cargo fmt --check` and `git diff --check` passed. The default Rust test log contains no warnings for the new M3 deadline signal, bounded reap outcome, or inherited-worker constructor; existing unrelated feature-disabled dead-code warnings remain.
+
+### Headless real Minecraft/FUSE integration
+
+Run `f72afbe2077f4faebc7a21080511af5f` used one headless offline Protocol 763 client with a real installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server. The durable Glass-to-Air player action and inventory callback committed first. On World ID `f719fc33-2ab2-453d-9b2d-406dbd7b608a`, the second exact Anvil write remained in D state at `fuse_request_wait_answer` for **47,081 ms**, including the **30,000 ms** stop deadline. At deadline, the supervisor exited with `-SIGKILL` before the test released FUSE with EIO. `/proc` still showed the exact writer blocked after supervisor exit; the world-authority lock was unavailable both before and after supervisor exit. The lock became available only after EIO let the worker leave the kernel wait. The recovery-only runtime and the same client then read the committed Air block and Diamond inventory from that same World ID.
+
+Structured result: `/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/result.json`, SHA-256 `ad5f4dbb24cf5ee391b19589479a3b3c5a98346173f44f0dc8f10a6e3a7e7466`. The action runtime log is 126,371 bytes, SHA-256 `cfa6c85bb67a8686e07f6437fe404fb4d29690773b743ff744fd95de9d793941`; recovery runtime log is 27,712 bytes, SHA-256 `63a699a705f0ee6d2000236e11cf3a77dccea7e90dc47582111eca6cd00aa0ac`. The harness transcript SHA-256 is `876762ad9050501043a00cca4bae9517bb5f4a4449ee505b3dc4a2e8ecf72aa7`. All test and integration log hashes, runtime artifact hash, identity evidence, and exact machine-readable fields are recorded in [the evidence JSON](evidence/m3-supervisor-bounded-fuse-quarantine-2026-11-01.json).
+
+Cargo target, Gradle home, Python cache, and `TMPDIR` were under `/home/nico/dev/rs-fabric-cache`; no large output was written to `/tmp`. GitHub Actions was not used. Prism and Minecraft GUI were not launched. This proves the injected local Linux FUSE kernel-wait behavior and lease retention only; it does not prove physical-device failure, power loss, the cause or duration of original `c946`, broad Mod/Create compatibility, production endurance, or M3 Exit. PR #258 remains Draft and unmerged; M3 Exit and M4–M12 remain open.
+
 <a id="m3-pr267-merge-checkpoint-2026-11-01"></a>
 ## PR #267 reviewed and merged into PR #258 branch — 2026-11-01
 
