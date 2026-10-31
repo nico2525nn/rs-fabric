@@ -1,0 +1,47 @@
+{
+  "artifactDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts",
+  "artifacts": {
+    "rustRuntime": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/rustRuntime",
+      "bytes": 287716216,
+      "sha256": "0edc0c101fef8de501a373773132467abbbac15f9ef645ef00a7346aaab8aeda",
+      "buildPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/cargo-target/debug/rs-fabric-runtime"
+    },
+    "frontendJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/frontendJar.jar",
+      "bytes": 423214,
+      "sha256": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar"
+    },
+    "bridgeJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/bridgeJar.jar",
+      "bytes": 105866,
+      "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-bridge.jar"
+    },
+    "observerAgentJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/observerAgentJar.jar",
+      "bytes": 314015,
+      "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar"
+    },
+    "worldAuthorityNativeAgent": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/worldAuthorityNativeAgent.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/librs-fabric-world-authority.so"
+    },
+    "regionWriteDelayPreload": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/regionWriteDelayPreload.so",
+      "bytes": 16336,
+      "sha256": "fc26d9a2eafe2035fca91f26637e1290cb2cee726ac9f01f177c78af0c38e951",
+      "buildPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/m3-live-tick-save-delay/m3-region-write-enospc-preload.so"
+    },
+    "inventoryCallbackProbeMod": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/fd86aef9f1154de18e21d126a390c21f/artifacts/inventoryCallbackProbeMod.jar",
+      "bytes": 6527,
+      "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar"
+    }
+  }
+}
