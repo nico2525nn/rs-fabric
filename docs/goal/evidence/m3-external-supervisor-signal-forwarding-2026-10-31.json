@@ -4,7 +4,7 @@
   "change": "External supervisor for the installed M3 player-session runtime",
   "branch": "goal/m3-external-supervisor",
   "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
-  "status": "Private stacked PR #262 is OPEN / Draft and unmerged. Process-group and parent-death fixes are pushed; exact evidence/ledger refresh and a fresh independent exact-head review are pending.",
+  "status": "Source/test commit 52984a7d262c7198ec3e8f0fbe7675e97bc3065d is pushed to private Draft PR #262. This documentation/evidence update records the verified JVM SIGQUIT readiness fix and headless Minecraft run. The exact docs-inclusive PR head is pending independent strict review; do not merge. M3 Exit and M4-M12 remain open.",
   "implementation": {
     "supervisorOwnsWorldAuthorityLease": true,
     "workerInheritsSameOpenFileDescription": true,
@@ -19,14 +19,18 @@
     "terminalGeneratedSignalsReachSupervisorOnlyAndAreForwardedOnce": true,
     "workerGetsSigkillWhenSupervisorDies": true,
     "workerStdinIsPipedAndRelayedBySupervisor": true,
-    "ordinaryChildDefaultParentDeathSignalRemainsSigterm": true
+    "ordinaryChildDefaultParentDeathSignalRemainsSigterm": true,
+    "jvmSignalHandlerReadinessHandshake": true,
+    "sigquitQueuedUntilJVMHandlersReady": true,
+    "workerReadinessDescriptorMarkedCloseOnExecBeforeFurtherSubprocesses": true,
+    "preWorkerSpawnStartupSigquitRegression": true
   },
   "localVerification": {
     "cargoFormatCheck": "passed: cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check",
     "gitDiffCheck": "passed",
     "cargoBuild": "passed: cargo build --locked --manifest-path runtime-rust/Cargo.toml --features jvm-callback -p rs-fabric-runtime",
-    "cargoBuildLog": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-build-current.log",
-    "cargoBuildLogSha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887",
+    "cargoBuildLog": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-build-startup-race.log",
+    "cargoBuildLogSha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506",
     "cargoDefault": {
       "libraryPassed": 328,
       "libraryIgnored": 1,
@@ -34,32 +38,42 @@
       "integrationPassed": 1,
       "doctestPassed": 1,
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml -p rs-fabric-runtime",
-      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-default-current.log",
-      "logSha256": "9c28e021cd5f4192a55157de06ca386c87f00e93f3f22e92488c795b4e05f5f0"
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-default-startup-race.log",
+      "logSha256": "48b9d24fee6e8c9ac64a1a926550b0ce029c098816cb957055e92c0b14f04a3f"
     },
     "cargoJvmCallback": {
-      "libraryPassed": 388,
+      "libraryPassed": 389,
       "libraryIgnored": 1,
       "binaryPassed": 45,
       "m3PrebindIntegrationPassed": 1,
       "doctestPassed": 1,
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --features jvm-callback -p rs-fabric-runtime",
-      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-jvm-callback-current.log",
-      "logSha256": "05d740310b71319f1b8e2d7c520cc15de85205ee12aece3dbc113e52d694bb54"
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-jvm-callback-startup-race.log",
+      "logSha256": "e2f0f7b49f30ff345a1078136ba52ab8ff3586f2af3936400ad71825da742af6",
+      "newRegression": "M3 JVM signal-readiness pipe remains pending until the worker writes its post-create_java_vm marker, then closes cleanly"
     },
     "pythonM3SmokeTests": {
       "passed": 96,
       "failed": 0,
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
-      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/python-m3-smoke-final.log",
-      "logSha256": "623e7d8d4f58773d8176038820a5a5d3eb7cc219ab71ae04bccb339518b8bb43"
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/python-m3-startup-race-final.log",
+      "logSha256": "0ce6456ff99f3823dc26afcf83ddb086b845807439a9c57d2acd8c1a5d9ef94c"
     },
     "runtimeBinary": {
       "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/cargo-target/debug/rs-fabric-runtime",
-      "sha256": "45d6ee7503803724bad8d7bccec4368fb89ffa8b3be5494e8b4f2274653f0505"
+      "sha256": "13d6bed141bf143319a293a82503ad6a482e7cc188a1ce2233d651a373cd388f"
     },
     "parentDeathTest": "passed in default and jvm-callback suites; kills a sacrificial supervisor and verifies its isolated worker stops before lease reacquisition",
-    "stdinRelayTest": "passed in jvm-callback suite; preserves list/stop command order"
+    "stdinRelayTest": "passed in jvm-callback suite; preserves list/stop command order",
+    "startupSignalEvidenceReverification": {
+      "command": "rerun verify_live_tick_region_write_delay against retained runtime/client reports with the committed verifier",
+      "log": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/python-m3-integration-evidence-reverify.log",
+      "logSha256": "ef18ce6b0e95fba51fee2857c97a545e70643f2e22c80ccfc186943c897585db",
+      "startupSignalSentBeforeWorkerSpawn": true,
+      "forwardingWaitedForJvmSignalHandlers": true,
+      "liveRegionWriteDelayMilliseconds": 52000,
+      "keepaliveResponsesDuringDelay": 3
+    }
   },
   "guiFocus": {
     "prismOrMinecraftGuiLaunched": false,
@@ -143,13 +157,59 @@
     }
   },
   "head": {
-    "sourceCommit": "4e47943736ac061d4beb0978d70872d6ec8821f6",
-    "sourceTree": "05e00bc41c386dc4a4c98a4970199d5409eaa7c3",
+    "sourceCommit": "52984a7d262c7198ec3e8f0fbe7675e97bc3065d",
+    "sourceTree": "4135cf8709636d8a8ea182bc9701eca90d6a0730",
     "branch": "goal/m3-external-supervisor",
     "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
     "pr": "https://github.com/nico2525nn/rs-fabric/pull/262"
   },
-  "integration": {
+  "shutdownDeadlineIntegration": {
+    "runId": "d69691c5e68d4940963249c84d5b8c99",
+    "resultJson": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/d69691c5e68d4940963249c84d5b8c99/result.json",
+    "resultSha256": "ed39288c7fdfcb94b8f1b3044e0ede5db1bfac493958709eae728fdf1813af90",
+    "codeState": "Process-group and parent-death fixes were present; this run preceded the supervisor stdin relay. Treat as deadline corroboration; run b863437 provides current-code integration evidence.",
+    "runtimeBinarySha256": "07b9ae51f9ac87be984301c4c45cd042f0d974ff2c467f684d31b474322bbb81",
+    "supervisorPgid": 1927770,
+    "workerPidAndPgid": 1927825,
+    "foregroundSigquitForwardedExactlyOnceDuringDelayedWrite": true,
+    "shutdownDeadlineMilliseconds": 30001,
+    "workerExitCode": -9,
+    "authorityQuarantinedUntilSupervisorExit": true,
+    "sameWorldRecoveryReadAirAndDiamond": true,
+    "runtimeLogSha256": "58a50252516bbd73628640e8b551713a9a52685c2527eac794d3438b088fc762",
+    "clientLogSha256": "5f991415bece937aa86d0414ec0c23db6fbbe3262bc0c8ebadffe8c334616c3e",
+    "reloadRuntimeLogSha256": "be6c2f90f3868f5e37d943face0fb49e19317fb8bf9af4a054ecc39efc3bc834",
+    "reloadClientLogSha256": "4f45cf66feb60f27217bfa8a0583b74c7d5683414cedbcfa32bbd16f11dc439f"
+  },
+  "previousExactHeadReview": {
+    "reviewedHead": "40dd498d670f0f742ee089bc7c9f02d30a1e5d01",
+    "scoreOutOf10": 5,
+    "findings": [
+      {
+        "severity": "P2",
+        "finding": "supervisor and worker shared the terminal foreground process group, allowing SIGINT/SIGQUIT to be delivered twice or kill the supervisor early",
+        "resolution": "worker process group is isolated and checked; supervisor forwards control signals; stdin is relayed through the supervisor; isolated worker receives parent-death SIGKILL"
+      },
+      {
+        "severity": "P3",
+        "finding": "B-M3 still instructed to push a PR even though PR #262 already existed and had been pushed",
+        "resolution": "B-M3 now identifies PR #262 and tracks local evidence plus fresh exact-head review"
+      }
+    ],
+    "freshReview": "historical review record; superseded by latestPriorStrictReview"
+  },
+  "automaticActionsRun": {
+    "id": "41175639987",
+    "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/41175639987",
+    "trigger": "automatic pull_request synchronize after source push",
+    "conclusion": "failure",
+    "jobs": 3,
+    "stepsReportedByGitHub": 0,
+    "durationSeconds": 5,
+    "retry": false,
+    "localVerificationIsTheTestEvidence": true
+  },
+  "preReadinessIntegration": {
     "runId": "b863437bee3942079c45fb632303a313",
     "sourceCommit": "4e47943736ac061d4beb0978d70872d6ec8821f6",
     "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke",
@@ -214,50 +274,101 @@
       "focusBehaviorVerified": false
     }
   },
-  "shutdownDeadlineIntegration": {
-    "runId": "d69691c5e68d4940963249c84d5b8c99",
-    "resultJson": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/d69691c5e68d4940963249c84d5b8c99/result.json",
-    "resultSha256": "ed39288c7fdfcb94b8f1b3044e0ede5db1bfac493958709eae728fdf1813af90",
-    "codeState": "Process-group and parent-death fixes were present; this run preceded the supervisor stdin relay. Treat as deadline corroboration; run b863437 provides current-code integration evidence.",
-    "runtimeBinarySha256": "07b9ae51f9ac87be984301c4c45cd042f0d974ff2c467f684d31b474322bbb81",
-    "supervisorPgid": 1927770,
-    "workerPidAndPgid": 1927825,
-    "foregroundSigquitForwardedExactlyOnceDuringDelayedWrite": true,
-    "shutdownDeadlineMilliseconds": 30001,
-    "workerExitCode": -9,
-    "authorityQuarantinedUntilSupervisorExit": true,
-    "sameWorldRecoveryReadAirAndDiamond": true,
-    "runtimeLogSha256": "58a50252516bbd73628640e8b551713a9a52685c2527eac794d3438b088fc762",
-    "clientLogSha256": "5f991415bece937aa86d0414ec0c23db6fbbe3262bc0c8ebadffe8c334616c3e",
-    "reloadRuntimeLogSha256": "be6c2f90f3868f5e37d943face0fb49e19317fb8bf9af4a054ecc39efc3bc834",
-    "reloadClientLogSha256": "4f45cf66feb60f27217bfa8a0583b74c7d5683414cedbcfa32bbd16f11dc439f"
+  "integration": {
+    "runId": "dc3556dd724648739d2e00a4b2589ac4",
+    "sourceCommit": "52984a7d262c7198ec3e8f0fbe7675e97bc3065d",
+    "sourceTree": "4135cf8709636d8a8ea182bc9701eca90d6a0730",
+    "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke",
+    "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
+    "resultJson": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/result.json",
+    "resultSha256": "a1150e0ab24738bbd8481bf49a16edf1fdb7077c0b98ff1ef3aa967f64515330",
+    "world": {
+      "id": "73cca94b-3e19-4e26-8c63-851aff886057",
+      "name": "rs-fabric-m3-dc3556dd724648739d2e00a4b2589ac4",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "position": [
+        5,
+        81,
+        7
+      ]
+    },
+    "startupSignalReadiness": {
+      "windowMilliseconds": 3000,
+      "signalSentMonotonicNs": 259264261472041,
+      "windowStartedMonotonicNs": 259264254214565,
+      "windowEndedMonotonicNs": 259267254439014,
+      "jvmSignalHandlersReadyMonotonicNs": 259271262702134,
+      "forwardedMonotonicNs": 259271262792805,
+      "signalSentBeforeWorkerSpawn": true,
+      "workerSpawnMarkerFollowedWindowEnd": true,
+      "forwardingFollowedJvmReadiness": true,
+      "verifiedAgainWithCommittedVerifier": true
+    },
+    "processIsolation": {
+      "supervisorPgid": 1988314,
+      "workerPidAndPgid": 1988383,
+      "workerPgidDiffersFromSupervisor": true,
+      "parentDeathSignal": "SIGKILL",
+      "stdin": "piped to worker and relayed by supervisor",
+      "startupAndLiveWriteSigquitEachForwardedExactlyOnce": true
+    },
+    "durabilityAndRuntime": {
+      "writeInterface": "pwrite64",
+      "injectedDelayMilliseconds": 52000,
+      "keepAliveResponsesDuringDelay": 3,
+      "serverThreadRunnableDuringWrite": true,
+      "storageIoWorkerBlockedInRegionWrite": true,
+      "exactWriteFutureCompletedBeforePacketRelease": true,
+      "durableReceiptAccepted": true,
+      "durableRevision": 1,
+      "sameWorldRestart": true,
+      "samePlayerUuid": true,
+      "savedAirReadback": true,
+      "savedDiamondPlayerdataReadback": true,
+      "sameIdentitySawAirAndDiamond": true
+    },
+    "runtimeBinarySha256": "13d6bed141bf143319a293a82503ad6a482e7cc188a1ce2233d651a373cd388f",
+    "rawLogs": {
+      "actionRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/action-runtime.log",
+        "sha256": "0c88f0d03ac015425225ad675f29e3e025c05ee2416ca2603a0f5872556ec157"
+      },
+      "actionClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/action-client.log",
+        "sha256": "65ffa613f50a83c54cc509081f7bb44a6ea1a7835ed001d4a15442ad5fcfea28"
+      },
+      "reloadRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/reload-runtime.log",
+        "sha256": "b89682f930958e138f4c289e565bf7bf4bf8d0328f0eb5e37f2081ab401fa326"
+      },
+      "reloadClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/reload-client.log",
+        "sha256": "f816d151891d68b3c6e4f317304dfe220421fedb58df381c3c3693b27c2283ce"
+      }
+    },
+    "gui": {
+      "launched": false,
+      "client": "headless Protocol 763 Python client",
+      "focusBehaviorVerified": false
+    }
   },
-  "previousExactHeadReview": {
-    "reviewedHead": "40dd498d670f0f742ee089bc7c9f02d30a1e5d01",
+  "latestPriorStrictReview": {
+    "reviewedHead": "f73cd8c4b1e3449985d2cf6d72c49e6dc166a672",
+    "reviewedTree": "33e376b9f0f6c2b6dfa32ebf8423b7f6f170b2c9",
+    "baseCommit": "06d1297001e8a26f49101d731a0d7d233e66c564",
     "scoreOutOf10": 5,
     "findings": [
       {
         "severity": "P2",
-        "finding": "supervisor and worker shared the terminal foreground process group, allowing SIGINT/SIGQUIT to be delivered twice or kill the supervisor early",
-        "resolution": "worker process group is isolated and checked; supervisor forwards control signals; stdin is relayed through the supervisor; isolated worker receives parent-death SIGKILL"
+        "finding": "SIGQUIT could be forwarded before the embedded JVM installed HotSpot signal handlers, so a terminal SIGQUIT during worker startup could terminate the worker before Minecraft was ready.",
+        "resolution": "Worker now reports readiness immediately after create_java_vm succeeds over an inherited pipe; supervisor queues SIGQUIT until that byte arrives. A headless real-Minecraft test sends SIGQUIT before worker spawn, then verifies the readiness and forwarding timestamps plus marker order."
       },
       {
         "severity": "P3",
-        "finding": "B-M3 still instructed to push a PR even though PR #262 already existed and had been pushed",
-        "resolution": "B-M3 now identifies PR #262 and tracks local evidence plus fresh exact-head review"
+        "finding": "The evidence ledger still described the evidence/docs/PR-body refresh as pending after those updates had already been pushed.",
+        "resolution": "Current ledger status and the PR body are being updated to the exact new source/evidence head; the final docs-inclusive push and fresh review remain pending."
       }
     ],
     "freshReview": "pending on the final docs-inclusive PR head"
-  },
-  "automaticActionsRun": {
-    "id": "41175639987",
-    "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/41175639987",
-    "trigger": "automatic pull_request synchronize after source push",
-    "conclusion": "failure",
-    "jobs": 3,
-    "stepsReportedByGitHub": 0,
-    "durationSeconds": 5,
-    "retry": false,
-    "localVerificationIsTheTestEvidence": true
   }
 }
