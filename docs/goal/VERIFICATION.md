@@ -28,6 +28,12 @@ The independent follow-up review of the correction at exact PR #260 head `b043c4
 
 Cleanup removed 6,271 Cargo files / 4.8 GiB, the isolated task Gradle cache / 432 MiB, frontend build plus project Gradle state / 77 MiB, and seven superseded task-run directories. The remaining task cache is 3.8 MiB of retained reports/logs and small artifact copies; internal `/dev/nvme0n1p2` had 116,859,899,904 bytes free. No external disk or large `/tmp` output was used. PrismLauncher and Minecraft GUI were not started. The user reports repeated focus theft from PrismLauncher; this headless run did not validate a focus-safe GUI launch, so GUI use remains disabled. The long-term Goal remains active.
 
+### PR #260 exact-head review and squash merge — 2026-10-31
+
+The exact final PR #260 head `5369e4a426ae5a726dbfaa7920fa05ef9ef0ed5f` / tree `b24b6df93e6d5c8f91bcb6f05186040fd39f4d80`, based on `d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3`, received independent review scoring **10/10 with no actionable findings**. The review confirmed that the run-time-recorded runtime binary SHA remains explicitly unverified because its executable was removed by `cargo clean`; it made no tests or Actions runs and launched no GUI.
+
+Private PR [#260](https://github.com/nico2525nn/rs-fabric/pull/260) was marked Ready only after that review and squash-merged at `2026-10-31T01:49:41Z` into its stacked parent branch `goal/m3-exact-world-durability` (PR #258), as `f84d51a1c36759edf33b1e6bcaf7f6df43943dbb`. The merge commit tree `b24b6df93e6d5c8f91bcb6f05186040fd39f4d80` exactly matches the reviewed PR tree, with reviewed base `d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3` as its sole parent. `main` was not modified. The local parent worktree was fast-forwarded to the squash commit while clean. PR #258 remains OPEN / Draft and must receive a fresh independent review of its complete combined diff before it can be readied or merged. This record itself is a documentation-only change on that parent branch and is not part of PR #260's immutable reviewed tree.
+
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
 <a id="m3-pr258-independent-exact-head-review-2026-10-31"></a>
