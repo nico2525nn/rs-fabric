@@ -4784,7 +4784,7 @@ mod tests {
             "readiness failure did not reap the child"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root).expect(
+        let reacquired = acquire_world_authority_after_child_reap(&world_root).expect(
             "the lease should release only after the child is gracefully stopped and reaped",
         );
         drop(reacquired);
