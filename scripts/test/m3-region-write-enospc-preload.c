@@ -17,7 +17,7 @@
 
 _Static_assert(sizeof(void *) == 8, "The M3 write-fault shim requires a 64-bit process ABI.");
 
-static int injected;
+static int injected_count;
 
 static unsigned long long monotonic_ns(void) {
     struct timespec now;
@@ -41,12 +41,16 @@ static int read_exact_path(int fd, char *path, size_t path_capacity) {
     return 1;
 }
 
-static int read_active_region(char *path, size_t path_capacity) {
-    const char *active_file = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE");
-    if (active_file == NULL || active_file[0] == '\0') {
+static int read_region_file(const char *region_file, char *path, size_t path_capacity) {
+    if (region_file == NULL || region_file[0] == '\0') {
         return 0;
     }
-    int active_fd = (int)syscall(SYS_openat, AT_FDCWD, active_file, O_RDONLY | O_CLOEXEC, 0);
+    int active_fd = (int)syscall(
+            SYS_openat,
+            AT_FDCWD,
+            region_file,
+            O_RDONLY | O_CLOEXEC | O_NOFOLLOW,
+            0);
     if (active_fd < 0) {
         return 0;
     }
@@ -57,6 +61,13 @@ static int read_active_region(char *path, size_t path_capacity) {
     }
     path[length - 1] = '\0';
     return 1;
+}
+
+static int read_active_region(char *path, size_t path_capacity) {
+    return read_region_file(
+            getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"),
+            path,
+            path_capacity);
 }
 
 static void write_marker(const char *format, const char *api, unsigned long delay_ms, const char *path) {
@@ -76,22 +87,48 @@ static void write_marker(const char *format, const char *api, unsigned long dela
     }
 }
 
-/* Returns 1 for ENOSPC, 2 for a completed delay, and 0 when this descriptor is not targeted. */
+/* Returns 1 for an injected write failure, 2 for a completed delay, and 0 when untargeted. */
 static int apply_region_write_probe(int fd, const char *api) {
-    if (__atomic_load_n(&injected, __ATOMIC_ACQUIRE) != 0) {
-        return 0;
-    }
     const char *failure_mode = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT");
     if (failure_mode == NULL
             || (strcmp(failure_mode, "once") != 0 && strcmp(failure_mode, "delay") != 0)) {
+        return 0;
+    }
+    int maximum_injections = 1;
+    if (strcmp(failure_mode, "delay") == 0) {
+        const char *count_value = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT");
+        if (count_value != NULL && strcmp(count_value, "2") == 0) {
+            maximum_injections = 2;
+        } else if (count_value != NULL && strcmp(count_value, "1") != 0) {
+            const char invalid[] = "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED reason=invalid-delay-count\n";
+            (void)syscall(SYS_write, STDERR_FILENO, invalid, sizeof(invalid) - 1);
+            return 0;
+        }
+    }
+    int attempt = __atomic_load_n(&injected_count, __ATOMIC_ACQUIRE);
+    if (attempt >= maximum_injections) {
         return 0;
     }
     char actual_path[PATH_MAX];
     char target_path[PATH_MAX];
     if (!read_exact_path(fd, actual_path, sizeof(actual_path))
             || !read_active_region(target_path, sizeof(target_path))
-            || strcmp(actual_path, target_path) != 0
-            || !__sync_bool_compare_and_swap(&injected, 0, 1)) {
+            || strcmp(actual_path, target_path) != 0) {
+        return 0;
+    }
+    if (attempt > 0) {
+        char second_target_path[PATH_MAX];
+        if (attempt != 1
+                || maximum_injections != 2
+                || !read_region_file(
+                        getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE"),
+                        second_target_path,
+                        sizeof(second_target_path))
+                || strcmp(actual_path, second_target_path) != 0) {
+            return 0;
+        }
+    }
+    if (!__sync_bool_compare_and_swap(&injected_count, attempt, attempt + 1)) {
         return 0;
     }
 
@@ -121,12 +158,14 @@ static int apply_region_write_probe(int fd, const char *api) {
             sleep_result = nanosleep(&remaining, &remaining);
         }
         if (sleep_result != 0) {
+            int sleep_error = errno;
             write_marker(
                     "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
                     api,
                     delay_ms,
                     actual_path);
-            return 0;
+            errno = sleep_error;
+            return 1;
         }
         write_marker(
                 "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",

@@ -40,8 +40,40 @@ const MAX_OUTBOUND_BYTES_PER_LOOP: usize = 256 * 1024;
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
-/// Allows Minecraft's world and region saves to finish before an M3 smoke fails closed.
-pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+/// ADR-0015 save deadline for an M3 server stop under world authority.
+pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Terminates the embedded runtime when Minecraft has not stopped by the M3 deadline.
+///
+/// The Java server and Rust coordinator share this process. Returning to the
+/// launcher would leave a live writer with an expired authority deadline, so
+/// the only fail-closed action here is to terminate every process thread. The
+/// caller must not restart the world in this process; a fresh runtime must run
+/// its normal durable startup reconciliation before serving it again.
+pub fn terminate_after_server_stop_deadline(elapsed: Duration, phase: &str) -> ! {
+    eprintln!(
+        "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase={phase} elapsed_ms={} limit_ms={} action=terminate-runtime restart=forbidden-in-process",
+        elapsed.as_millis(),
+        M3_SERVER_STOP_TIMEOUT.as_millis(),
+    );
+
+    #[cfg(unix)]
+    {
+        // SAFETY: SIGKILL targets only this process. No JVM shutdown hook or
+        // Rust destructor may resume a server whose save deadline expired.
+        let result = unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+        if result != 0 {
+            eprintln!(
+                "RS_FABRIC_M3_SERVER_STOP_FORCE_TERMINATION_FAILED error={}",
+                std::io::Error::last_os_error()
+            );
+        }
+    }
+
+    // SIGKILL is unavailable on non-Unix targets. `abort` is intentionally
+    // used as the terminal fallback instead of returning to an active JVM.
+    std::process::abort()
+}
 
 fn player_session_tick_counts_match(
     clock_opportunities: u64,
@@ -865,13 +897,13 @@ fn run_on_app_profile(
             }
         }
 
-        if stop_requested
-            && stop_requested_at.is_some_and(|started| started.elapsed() > M3_SERVER_STOP_TIMEOUT)
-        {
-            return Err(format!(
-                "M3 Fabric server did not stop within {} seconds after the Rust player session closed",
-                M3_SERVER_STOP_TIMEOUT.as_secs()
-            ));
+        if stop_requested {
+            if let Some(started) = stop_requested_at {
+                let elapsed = started.elapsed();
+                if elapsed >= M3_SERVER_STOP_TIMEOUT {
+                    terminate_after_server_stop_deadline(elapsed, "player-session");
+                }
+            }
         }
         thread::sleep(Duration::from_millis(1));
     }
@@ -1835,6 +1867,8 @@ mod tests {
     use std::{
         cell::RefCell,
         collections::VecDeque,
+        env,
+        process::Command,
         time::{Duration, Instant},
     };
     use uuid::Uuid;
@@ -1842,6 +1876,44 @@ mod tests {
         packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
         BlockPos, Direction, VarInt,
     };
+
+    #[cfg(unix)]
+    #[test]
+    fn stop_deadline_termination_child() {
+        if env::var_os("RS_FABRIC_TEST_M3_STOP_DEADLINE_CHILD").is_some() {
+            super::terminate_after_server_stop_deadline(Duration::from_secs(31), "subprocess-test");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn expired_stop_deadline_kills_the_embedded_runtime_process() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "m3_player_transport::tests::stop_deadline_termination_child",
+                "--nocapture",
+            ])
+            .env("RS_FABRIC_TEST_M3_STOP_DEADLINE_CHILD", "1")
+            .output()
+            .unwrap();
+
+        assert_eq!(
+            output.status.signal(),
+            Some(libc::SIGKILL),
+            "deadline child was not force-terminated: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=subprocess-test"),
+            "deadline child did not publish the failure boundary: {}",
+            String::from_utf8_lossy(&output.stderr),
+        );
+    }
 
     fn player_action_packet(
         action: PlayerAction,

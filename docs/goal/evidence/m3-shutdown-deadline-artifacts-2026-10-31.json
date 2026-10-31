@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "runId": "48b297861bd1498a8daf93384e687dc6",
+  "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6",
+  "resultReport": {
+    "path": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/docs/goal/evidence/m3-shutdown-deadline-2026-10-31.json",
+    "bytes": 14042,
+    "sha256": "948bb5f3e089b40c202a56bd0d7d5c1b07c6d356fed051dd9381f63792c8173c"
+  },
+  "logs": {
+    "action.runtime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/action-runtime.log",
+      "bytes": 101597,
+      "sha256": "c101ba30b3b51ed4d87aae39702d229b09e60752445c0549ab8ca74664c07d2a"
+    },
+    "action.client": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/action-client.log",
+      "bytes": 595,
+      "sha256": "7fc490c6faf04f4aa9db2b22b51b2dc1243661e20bfcb619978a7fb4b6218b59"
+    },
+    "action.actionClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/action-client-report.json",
+      "bytes": 18453,
+      "sha256": "66fa391b57ac51364ef7d027777d7baaa51b8efc82b8e0840369c0c9d7faffec"
+    },
+    "recovery.runtime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/reload-runtime.log",
+      "bytes": 26915,
+      "sha256": "8ff7e1f447f9eb7ccc8428e48bccb0abf7e4c7f70b32d9f84e14fc253a76d7d2"
+    },
+    "recovery.client": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/reload-client.log",
+      "bytes": 409,
+      "sha256": "ab4a9ce74879e6ca7bd345c93d4d3072687b431017c7f8a340f834934e2e6285"
+    },
+    "recovery.observerReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/reload-observer-report.json",
+      "bytes": 1391182,
+      "sha256": "86bcc61faff1097932d4e5b66f1f392c0401c8ae2bce16ca60065d81972f105f"
+    },
+    "build.gradle": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/gradle.log",
+      "bytes": 1862,
+      "sha256": "4001d98714e4ccfcb6128b023181d0917e8843b9d0ce42a16f9c77fab3905afb"
+    },
+    "build.cargo": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/cargo.log",
+      "bytes": 10882,
+      "sha256": "b39160a9daf1afa6833a488755f7f0eda835e0ae67b76e74eb223da7e977f305"
+    }
+  },
+  "artifactDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts",
+  "artifacts": {
+    "rustRuntime": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/rustRuntime",
+      "bytes": 287716216,
+      "sha256": "0edc0c101fef8de501a373773132467abbbac15f9ef645ef00a7346aaab8aeda",
+      "buildPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/cargo-target/debug/rs-fabric-runtime"
+    },
+    "frontendJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/frontendJar.jar",
+      "bytes": 423214,
+      "sha256": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar"
+    },
+    "bridgeJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/bridgeJar.jar",
+      "bytes": 105866,
+      "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-bridge.jar"
+    },
+    "observerAgentJar": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/observerAgentJar.jar",
+      "bytes": 314015,
+      "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar"
+    },
+    "worldAuthorityNativeAgent": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/worldAuthorityNativeAgent.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/librs-fabric-world-authority.so"
+    },
+    "regionWriteDelayPreload": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/regionWriteDelayPreload.so",
+      "bytes": 16336,
+      "sha256": "53d05724bffeafe4cd1fa2f2b679a0b9592dba36813592a0fb659e2ce5ceea04",
+      "buildPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/m3-live-tick-save-delay/m3-region-write-enospc-preload.so"
+    },
+    "inventoryCallbackProbeMod": {
+      "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/evidence/48b297861bd1498a8daf93384e687dc6/artifacts/inventoryCallbackProbeMod.jar",
+      "bytes": 6527,
+      "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "buildPath": "/home/nico/dev/rs-fabric-m3-hybrid-shutdown-deadline/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar"
+    },
+    "inventoryCallbackProbeModFixtureCopyObserved": {
+      "retainedPath": null,
+      "runPath": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-shutdown-deadline/installed-smoke/fixtures/48b297861bd1498a8daf93384e687dc6/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "bytes": 6527,
+      "sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+      "note": "The runner checked this fixture copy against the build artifact during the passing run; the fixture directory was removed after the run, so this individual copy is not retained."
+    }
+  }
+}

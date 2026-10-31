@@ -33,8 +33,11 @@ JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
 M3_REGION_WRITE_DELAY_STARTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED "
 M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
+M3_REGION_WRITE_DELAY_INTERRUPTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
+# Mirrors runtime-rust/src/m3_player_transport.rs::REQUIRED_ACKNOWLEDGED_TICKS.
+M3_REQUIRED_ACKNOWLEDGED_TICKS = 40
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -2743,6 +2746,89 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def m3_observed_report_markers(candidates, log_contents):
+    """Return profile markers actually present in the retained run logs."""
+    return [
+        marker
+        for marker in dict.fromkeys(candidates)
+        if any(marker in log_content for log_content in log_contents)
+    ]
+
+
+def m3_runtime_report_markers(
+    runtime_output,
+    *,
+    include_session_completion,
+    include_player_action,
+    include_inventory_callback,
+    include_region_write_delay,
+    include_durable_inventory,
+    after_receipt_crash,
+    shutdown_deadline,
+):
+    """Summarize markers from the action runtime without conflating recovery logs."""
+    candidates = [
+        WORLD_READY,
+        SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+        JAVA_LISTENER_VERIFIED,
+        TRANSPORT_READY,
+    ]
+    if include_session_completion:
+        candidates.extend((SESSION_COMPLETE, PROFILE_COMPLETE))
+    if include_player_action:
+        if not after_receipt_crash:
+            candidates.append(PLAYER_ACTION_RECEIPTS_ACCEPTED)
+        candidates.extend(
+            (
+                PLAYER_ACTION_WORLD_SNAPSHOT,
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                PLAYER_ACTION_PERSISTENCE_RELOADED,
+            )
+        )
+    if include_inventory_callback:
+        candidates.extend(
+            (INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED)
+        )
+    if include_region_write_delay:
+        candidates.extend((M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED))
+    if include_durable_inventory:
+        candidates.extend(
+            (
+                PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                PLAYER_ACTION_BASELINE_PREPARED,
+                PLAYER_ACTION_DURABLE_INTENT,
+                PLAYER_ACTION_DURABILITY_GATE_ARMED,
+                PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                WORLD_COMMIT_DURABLE_ACCEPTED,
+                WORLD_DURABLE_RECEIPT_SCOPE,
+                WORLD_DURABLE_RECEIPT,
+                (
+                    "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED"
+                    if after_receipt_crash
+                    else PLAYER_ACTION_DURABILITY_GATE_RELEASED
+                ),
+            )
+        )
+    if shutdown_deadline:
+        candidates.extend(
+            (
+                "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+                "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ",
+                "[Server thread/INFO]: Saving chunks for level '",
+                "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED ",
+            )
+        )
+    return m3_observed_report_markers(candidates, [runtime_output])
+
+
+def m3_observer_report_missing_reason(*, after_receipt_crash, shutdown_deadline):
+    if shutdown_deadline:
+        return "the M3 server-stop deadline terminated the process before the startup observer shutdown flush"
+    if after_receipt_crash:
+        return "the intentional Runtime.halt bypassed the startup observer shutdown flush"
+    raise ValueError("a missing observer report is only expected for an explicit abrupt-termination profile")
+
+
 def inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action_evidence):
     callback = action_evidence.get("inventoryCallback") if isinstance(action_evidence, dict) else None
     player_uuid_value = callback.get("playerUuid") if isinstance(callback, dict) else None
@@ -3122,11 +3208,211 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     }
 
 
-def run_client_during_live_tick_region_write_delay(command, environment, client_log, runtime, runtime_log):
+def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, runner_evidence):
+    """Prove shutdown waited on a second exact region write already in flight until the deadline."""
+    if action_evidence.get("durableReceipt") is not True:
+        raise RuntimeError("shutdown deadline evidence requires the exact durable player-action receipt")
+    if _marker_lines(runtime_output, M3_REGION_WRITE_DELAY_INTERRUPTED):
+        raise RuntimeError("shutdown deadline evidence cannot accept an interrupted user-space write delay")
+    started = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    completed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if len(started) != 2 or len(completed) != 1:
+        raise RuntimeError(
+            "shutdown deadline run must complete the action delay and retain one later same-region write through shutdown"
+        )
+    if (
+        started[0][:3] != completed[0][:3]
+        or started[1][:3] != started[0][:3]
+        or started[0][1] != str(M3_REGION_WRITE_DELAY_MS)
+        or int(completed[0][3]) <= int(started[0][3])
+    ):
+        raise RuntimeError("the action and in-flight shutdown-wait delays did not target the same exact 52-second region write")
+
+    action_position = action_evidence.get("position")
+    if (
+        not isinstance(action_position, (tuple, list))
+        or len(action_position) != 3
+        or any(type(value) is not int for value in action_position)
+    ):
+        raise RuntimeError("durable action evidence lacks the exact world position for shutdown-delay matching")
+    expected_chunk = (action_position[0] // 16, action_position[2] // 16)
+    armed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    active = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        len(armed) != 1
+        or len(active) != 1
+        or armed[0] != active[0]
+        or armed[0][:2] != (str(expected_chunk[0]), str(expected_chunk[1]))
+        or any(item[2] != started[0][2] for item in started)
+    ):
+        raise RuntimeError("the second in-flight delay did not target the exact region containing the committed player action")
+
+    stop_requests = [
+        line for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
+    ]
+    retired_sessions = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ")
+    ]
+    deadline_lines = re.findall(
+        r"^RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session "
+        r"elapsed_ms=(\d+) limit_ms=30000 action=terminate-runtime restart=forbidden-in-process$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    second_start_offset = runtime_output.find(M3_REGION_WRITE_DELAY_STARTED, runtime_output.find(M3_REGION_WRITE_DELAY_STARTED) + 1)
+    retired_offset = runtime_output.find("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ")
+    stop_offset = runtime_output.find("RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
+    shutdown_save_offset = runtime_output.find(
+        "[Server thread/INFO]: Saving chunks for level '",
+        stop_offset,
+    )
+    first_complete_offset = runtime_output.find(M3_REGION_WRITE_DELAY_COMPLETED)
+    if (
+        len(stop_requests) != 1
+        or len(retired_sessions) != 1
+        or len(deadline_lines) != 1
+        or int(deadline_lines[0]) < 30_000
+        or second_start_offset < 0
+        or retired_offset <= second_start_offset
+        or stop_offset <= retired_offset
+        or shutdown_save_offset <= stop_offset
+        or runtime_output.find("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED ") <= second_start_offset
+        or first_complete_offset < 0
+        or first_complete_offset >= second_start_offset
+        or "M3_CLIENT_HOLD_OPEN seconds=15" not in client_output
+        or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output
+    ):
+        raise RuntimeError("server shutdown did not cross the 30-second stop deadline after the durable client action")
+
+    if (
+        not runner_evidence.get("secondActiveFileArmed")
+        or not runner_evidence.get("shutdownSaveStartedObserved")
+        or runner_evidence.get("shutdownThreadDumpSignalMonotonicNs") is None
+    ):
+        raise RuntimeError("the test harness did not capture Minecraft's shutdown save while the second region write was pending")
+    shutdown_dump = runtime_output[shutdown_save_offset:]
+    dump_header = re.search(r"(?m)^Full thread dump [^\n]*", shutdown_dump)
+    if dump_header is None:
+        raise RuntimeError("the shutdown save boundary has no captured JVM thread dump")
+    dump = shutdown_dump[dump_header.start():]
+    server_header = re.search(r'(?m)^"Server thread" #[^\n]*\n', dump)
+    io_headers = list(re.finditer(r'(?m)^"IO-Worker-[^"\n]+" #[^\n]*\n', dump))
+    if server_header is None or not io_headers:
+        raise RuntimeError("the shutdown dump lacks the Minecraft Server thread or StorageIoWorker")
+
+    def stack_for(header):
+        next_header = re.search(r'(?m)^"[^"\n]+" #[^\n]*\n', dump[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(dump)
+        return dump[header.end():end]
+
+    all_headers = list(re.finditer(r'(?m)^"[^"\n]+" #[^\n]*\n', dump))
+    server_stack = stack_for(server_header)
+    io_stacks = [stack_for(header) for header in io_headers]
+    if (
+        "java.lang.Thread.State: WAITING" not in server_stack
+        or "CompletableFuture.join" not in server_stack
+        or not any(
+            frame in server_stack
+            for frame in (
+                "VersionedChunkStorage.completeAll",
+                "net.minecraft.class_3977.method_23697",
+            )
+        )
+        or not any(
+            frame in server_stack
+            for frame in (
+                "ThreadedAnvilChunkStorage.save",
+                "net.minecraft.class_3898.method_17242",
+            )
+        )
+        or not any(
+            frame in server_stack
+            for frame in (
+                "MinecraftServer.shutdown",
+                "net.minecraft.server.MinecraftServer.method_3782",
+            )
+        )
+        or not any(
+            "java.lang.Thread.State: RUNNABLE" in stack
+            and "FileDispatcherImpl.pwrite0" in stack
+            and any(
+                frame in stack
+                for frame in (
+                    "RegionFile.writeChunk",
+                    "writeChunk(",
+                    "net.minecraft.class_2861.method_21874",
+                )
+            )
+            for stack in io_stacks
+        )
+    ):
+        raise RuntimeError(
+            "shutdown thread dump does not show Minecraft waiting for the actual Anvil region pwrite"
+        )
+    if any(
+        marker in runtime_output
+        for marker in (
+            "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
+            "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
+            SESSION_COMPLETE,
+            PROFILE_COMPLETE,
+        )
+    ):
+        raise RuntimeError("M3 emitted a graceful-stop completion marker after the stop deadline was exceeded")
+    return {
+        "stopRequestObserved": True,
+        "worldAuthorityRestartForbiddenInProcess": True,
+        "deadlineMilliseconds": int(deadline_lines[0]),
+        "serverProcessExitCode": -signal.SIGKILL,
+        "secondDelayStartedBeforeStopRequest": second_start_offset < stop_offset,
+        "secondDelayPendingDuringShutdownSave": True,
+        "regionWriteDelayInterrupted": False,
+        "secondDelayCompleted": False,
+        "targetRegionFile": started[1][2],
+        "serverThreadWaitingForRegionSave": True,
+        "storageIoWorkerInRegionPwrite": True,
+        "gracefulStopAcknowledgementObserved": False,
+    }
+
+
+def run_client_during_live_tick_region_write_delay(
+    command,
+    environment,
+    client_log,
+    runtime,
+    runtime_log,
+    *,
+    second_active_file=None,
+    active_file=None,
+):
     timeout_seconds = 115
     deadline = time.monotonic() + timeout_seconds
-    signaled_at_ns = None
+    signaled_at_ns = []
     client_process = None
+    second_active_armed = False
+    shutdown_save_started_observed = False
     with client_log.open("wb") as log:
         client_process = subprocess.Popen(
             command,
@@ -3139,15 +3425,64 @@ def run_client_during_live_tick_region_write_delay(command, environment, client_
         try:
             while time.monotonic() < deadline:
                 runtime_output = read_recent(runtime_log, limit=8 * 1024 * 1024)
-                if M3_REGION_WRITE_DELAY_STARTED in runtime_output and signaled_at_ns is None:
+                started_count = runtime_output.count(M3_REGION_WRITE_DELAY_STARTED)
+                stop_requested = "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED " in runtime_output
+                shutdown_save_started = "[Server thread/INFO]: Saving chunks for level '" in runtime_output
+                if shutdown_save_started and not shutdown_save_started_observed:
+                    time.sleep(0.1)
+                    runtime_output = read_recent(runtime_log, limit=8 * 1024 * 1024)
+                    stop_requested = "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED " in runtime_output
+                    shutdown_save_started_observed = (
+                        "[Server thread/INFO]: Saving chunks for level '" in runtime_output
+                    )
+                if second_active_file is None:
+                    signal_limit = min(started_count, 1)
+                elif started_count >= 2 and stop_requested and shutdown_save_started_observed:
+                    signal_limit = 2
+                else:
+                    signal_limit = min(started_count, 1)
+                while len(signaled_at_ns) < signal_limit:
                     if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
                         raise RuntimeError("live JVM thread-dump signal is unavailable")
                     runtime.send_signal(signal.SIGQUIT)
-                    signaled_at_ns = time.monotonic_ns()
+                    signaled_at_ns.append(time.monotonic_ns())
+                if (
+                    second_active_file is not None
+                    and active_file is not None
+                    and not second_active_armed
+                    and M3_REGION_WRITE_DELAY_COMPLETED in runtime_output
+                    and "M3_CLIENT_HOLD_OPEN seconds=" in read_recent(client_log, limit=128 * 1024)
+                ):
+                    if active_file.is_symlink() or not active_file.is_file():
+                        raise RuntimeError("first exact M3 region-write active file is missing or unsafe")
+                    region_target = active_file.read_text(encoding="utf-8")
+                    target_path = Path(region_target.rstrip("\n"))
+                    if (
+                        not region_target.endswith("\n")
+                        or region_target.count("\n") != 1
+                        or not target_path.is_absolute()
+                        or second_active_file.exists()
+                        or second_active_file.is_symlink()
+                    ):
+                        raise RuntimeError("second M3 region-write gate target is invalid or already exists")
+                    with second_active_file.open("x", encoding="utf-8") as gate:
+                        gate.write(region_target)
+                        gate.flush()
+                        os.fsync(gate.fileno())
+                    second_active_armed = True
                 if client_process.poll() is not None:
-                    if M3_REGION_WRITE_DELAY_COMPLETED in runtime_output:
+                    if second_active_file is not None:
+                        shutdown_started = (
+                            runtime_output.count(M3_REGION_WRITE_DELAY_STARTED) >= 2
+                            and stop_requested
+                            and shutdown_save_started_observed
+                            and len(signaled_at_ns) >= 2
+                        )
+                        if shutdown_started or runtime.poll() is not None:
+                            break
+                    elif M3_REGION_WRITE_DELAY_COMPLETED in runtime_output:
                         break
-                    if M3_REGION_WRITE_DELAY_STARTED not in runtime_output:
+                    elif M3_REGION_WRITE_DELAY_STARTED not in runtime_output:
                         break
                 time.sleep(0.05)
             else:
@@ -3167,9 +3502,14 @@ def run_client_during_live_tick_region_write_delay(command, environment, client_
             f"{read_recent(client_log, limit=128 * 1024).decode('utf-8', errors='replace')}"
         )
     output = read_recent(runtime_log, limit=8 * 1024 * 1024)
-    if signaled_at_ns is None or M3_REGION_WRITE_DELAY_COMPLETED not in output:
+    if not signaled_at_ns or M3_REGION_WRITE_DELAY_COMPLETED not in output:
         raise RuntimeError("live-tick save-delay run missed its thread-dump signal or completed-write marker")
-    return {"threadDumpSignalMonotonicNs": signaled_at_ns}
+    return {
+        "threadDumpSignalMonotonicNs": signaled_at_ns[0],
+        "shutdownThreadDumpSignalMonotonicNs": signaled_at_ns[1] if len(signaled_at_ns) > 1 else None,
+        "secondActiveFileArmed": second_active_armed,
+        "shutdownSaveStartedObserved": shutdown_save_started_observed,
+    }
 
 
 def wait_for_markers(process, log_path, markers, timeout):
@@ -3202,12 +3542,21 @@ def verify_player_action_identity(
     *,
     require_inventory_callback=False,
     expected_completed_sessions=1,
+    allow_retired_only=False,
 ):
     accepted_snapshots = [
         line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
     ]
     completed_sessions = [
         line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)
+    ]
+    session_evidence_marker = (
+        "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED "
+        if allow_retired_only
+        else f"{SESSION_COMPLETE} "
+    )
+    session_evidence = [
+        line for line in output.splitlines() if line.startswith(session_evidence_marker)
     ]
     committed_actions = [
         line
@@ -3220,6 +3569,7 @@ def verify_player_action_identity(
     if (
         len(accepted_snapshots) != 1
         or len(completed_sessions) != expected_completed_sessions
+        or len(session_evidence) != (1 if allow_retired_only else expected_completed_sessions)
         or len(committed_actions) != 1
         or len(client_actions) != 1
     ):
@@ -3260,14 +3610,14 @@ def verify_player_action_identity(
     committed_generation = re.search(r"generation=(\d+)", committed_actions[0])
     session_rows = [
         re.fullmatch(
-            r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) uuid=([^ ]+) "
+            re.escape(session_evidence_marker) + r"generation=(\d+) uuid=([^ ]+) "
             r"username=([^ ]+) rust_packets_to_java=\d+ java_packets_to_rust=\d+ "
             r"java_outbound_bytes=\d+ rust_disconnect=true java_close=true",
             line,
         )
-        for line in completed_sessions
+        for line in session_evidence
     ]
-    session_generation = re.search(r"generation=(\d+)", completed_sessions[0])
+    session_generation = re.search(r"generation=(\d+)", session_evidence[0])
     if (
         any(value is None for value in (snapshot_generation, committed_generation, session_generation))
         or any(row is None for row in session_rows)
@@ -3279,7 +3629,7 @@ def verify_player_action_identity(
         r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)",
         action_receipt,
     )
-    session_uuid = completed_sessions[0].split("uuid=", 1)[1].split()[0]
+    session_uuid = session_evidence[0].split("uuid=", 1)[1].split()[0]
     try:
         snapshot_idempotency_key = str(uuid.UUID(snapshot.group(3)))
         action_idempotency_key = str(uuid.UUID(receipt.group(2))) if receipt is not None else None
@@ -3290,9 +3640,10 @@ def verify_player_action_identity(
         snapshot.group(1) == action_world_id
         and snapshot.group(2) == committed.group(2)
         and session_uuid == action_uuid == committed.group(5)
-        and [int(row.group(1)) for row in session_rows] == list(range(1, expected_completed_sessions + 1))
+        and [int(row.group(1)) for row in session_rows]
+        == ([1] if allow_retired_only else list(range(1, expected_completed_sessions + 1)))
         and all(row.group(2) == action_uuid and row.group(3) == "M3Installed" for row in session_rows)
-        and all("rust_disconnect=true java_close=true" in line for line in completed_sessions)
+        and all("rust_disconnect=true java_close=true" in line for line in session_evidence)
         and snapshot_generation.group(1) == committed_generation.group(1) == session_generation.group(1)
         and committed.group(1) == action_world_id
         and tuple(map(int, committed.groups()[5:8])) == action_position
@@ -3331,9 +3682,12 @@ def verify_player_action_identity(
         )
         if expected_receipt not in accepted_snapshots[0]:
             raise RuntimeError("Rust world snapshot did not preserve the exact inventory callback receipt")
-        if len(inventory_callback_receipts) != 1 or inventory_summaries != [
-            "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
-        ]:
+        expected_inventory_summaries = (
+            []
+            if allow_retired_only
+            else ["RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"]
+        )
+        if len(inventory_callback_receipts) != 1 or inventory_summaries != expected_inventory_summaries:
             raise RuntimeError("the separately loaded Fabric inventory callback did not commit exactly once")
         callback = re.search(
             r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
@@ -3391,6 +3745,7 @@ def verify_player_action_identity(
         "playerUuid": action_uuid,
         "sessionGenerations": [int(row.group(1)) for row in session_rows],
         "completedSessions": expected_completed_sessions,
+        "sessionRetiredBeforeShutdown": allow_retired_only,
         "position": list(action_position),
         "worldReceipt": f"v1:{action_receipt}",
         "clientSawAirAfterBreak": True,
@@ -3576,7 +3931,13 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
     }
 
 
-def verify_offline_durable_inventory_callback(runtime_output, action_evidence, *, after_receipt_crash=False):
+def verify_offline_durable_inventory_callback(
+    runtime_output,
+    action_evidence,
+    *,
+    after_receipt_crash=False,
+    shutdown_deadline=False,
+):
     """Require one loopback action, its exact inventory save, and a scoped durable receipt."""
     callback_evidence = action_evidence.get("inventoryCallback")
     if not isinstance(callback_evidence, dict) or action_evidence.get("acceptedReceiptCount") != 1:
@@ -3792,9 +4153,8 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence, *
     parsed = (capability, baseline, intent, armed, callback, action_commit, snapshot, staged,
               accepted, scope, durable_receipt, mod, persistence, playerdata, rust_playerdata)
     summaries_match = (
-        summaries == []
-        and callback_summaries == []
-        if after_receipt_crash
+        summaries == [] and callback_summaries == []
+        if after_receipt_crash or shutdown_deadline
         else summaries == [
             "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
             "world_change=true action_transaction_committed=true"
@@ -4679,6 +5039,47 @@ def verify_m3_world_domain_ownership(output, *, label):
     }
 
 
+def verify_m3_world_domain_ownership_at_shutdown_deadline(output):
+    """Verify configured owners, minimum startup ticks, and the stop-request tick count."""
+    ready_rows = _marker_lines(output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY ")
+    ready = re.fullmatch(
+        r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([^ ]+) level=([^ ]+) "
+        r"marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+        ready_rows[0] if len(ready_rows) == 1 else "",
+    )
+    transport_rows = _marker_lines(output, TRANSPORT_READY + " ")
+    transport = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_TRANSPORT_READY rust_clock_opportunities=(\d+) "
+        r"clock_matched_grants=(\d+) rust_grants=(\d+) java_acks=(\d+) address=127\.0\.0\.1:\d+",
+        transport_rows[0] if len(transport_rows) == 1 else "",
+    )
+    stop_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
+    stop = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions=1 required_sessions=1 "
+        r"acknowledged_ticks=(\d+) completion=runtime-profile",
+        stop_rows[0] if len(stop_rows) == 1 else "",
+    )
+    if (
+        ready is None
+        or transport is None
+        or stop is None
+        or not (transport.group(1) == transport.group(2) == transport.group(3) == transport.group(4))
+        or int(transport.group(4)) < M3_REQUIRED_ACKNOWLEDGED_TICKS
+        or int(stop.group(1)) < int(transport.group(4))
+    ):
+        raise RuntimeError(
+            "deadline run lacks its exact Java/Rust domain owner, minimum startup ticks, or valid stop-request tick count"
+        )
+    return {
+        "worldAuthority": "java",
+        "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+        "startupAcknowledgedTicks": int(transport.group(4)),
+        "acknowledgedTicksBeforeShutdown": int(stop.group(1)),
+        "finalTickSummary": False,
+        "reason": "runtime process terminated at the M3 server-stop deadline",
+    }
+
+
 def verify_clean_m3_session(output, client_output, *, label, properties_sha256, java_port):
     world_id, level = installed_world_identity(output, label)
     for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
@@ -5478,6 +5879,77 @@ def run_off_thread_inventory_fault_profile(
                 "rustActionReceiptAccepted": False,
                 "protocolClientSawCrashDisconnect": True,
             })
+        marker_logs = [output]
+        if reload_evidence is not None:
+            marker_logs.append(reload_output)
+        marker_candidates = [
+            WORLD_READY,
+            SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+            JAVA_LISTENER_VERIFIED,
+            TRANSPORT_READY,
+            *(
+                []
+                if offline_durable_inventory_callback_after_receipt_crash and reload_evidence is None
+                else [SESSION_COMPLETE, PROFILE_COMPLETE]
+            ),
+            *(
+                [
+                    *(
+                        []
+                        if offline_durable_inventory_callback_profile
+                        else [PLAYER_ACTION_RECEIPTS_ACCEPTED]
+                    ),
+                    PLAYER_ACTION_WORLD_SNAPSHOT,
+                    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                    PLAYER_ACTION_PERSISTENCE_RELOADED,
+                ]
+                if (
+                    args.player_action_and_reload
+                    or reconnect_profile
+                    or offline_durable_inventory_callback_profile
+                )
+                else []
+            ),
+            *(
+                [INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED]
+                if inventory_callback_profile
+                else []
+            ),
+            *(
+                [M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED]
+                if live_tick_save_delay_profile or shutdown_deadline_profile
+                else []
+            ),
+            *(
+                [
+                    PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                    PLAYER_ACTION_BASELINE_PREPARED,
+                    PLAYER_ACTION_DURABLE_INTENT,
+                    PLAYER_ACTION_DURABILITY_GATE_ARMED,
+                    PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                    WORLD_COMMIT_DURABLE_ACCEPTED,
+                    WORLD_DURABLE_RECEIPT_SCOPE,
+                    WORLD_DURABLE_RECEIPT,
+                    (
+                        "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED"
+                        if offline_durable_inventory_callback_after_receipt_crash
+                        else PLAYER_ACTION_DURABILITY_GATE_RELEASED
+                    ),
+                ]
+                if offline_durable_inventory_callback_profile
+                else []
+            ),
+            *(
+                [
+                    "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+                    "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ",
+                    "[Server thread/INFO]: Saving chunks for level '",
+                    "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED ",
+                ]
+                if shutdown_deadline_profile
+                else []
+            ),
+        ]
         report = {
             "schemaVersion": 1,
             "profile": (
@@ -5713,6 +6185,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-inventory-callback-shutdown-deadline-and-reload",
+        action="store_true",
+        help=(
+            "after the exact durable player action receipt, keep a second exact Anvil-region write in flight as "
+            "the headless session retires and Minecraft shutdown waits for it; require process termination at "
+            "the 30-second deadline, then recover and read the same world and player state"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-after-receipt-crash-and-reload",
         action="store_true",
         help=(
@@ -5750,6 +6231,7 @@ def main():
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_inventory_callback_live_tick_save_delay_and_reload,
+            args.player_durable_inventory_callback_shutdown_deadline_and_reload,
             args.player_durable_inventory_callback_after_receipt_crash_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
@@ -5774,6 +6256,7 @@ def main():
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_inventory_callback_live_tick_save_delay_and_reload
+        or args.player_durable_inventory_callback_shutdown_deadline_and_reload
         or args.player_durable_inventory_callback_after_receipt_crash_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
@@ -5789,8 +6272,11 @@ def main():
         or args.online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload
     )
     live_tick_save_delay_profile = args.player_durable_inventory_callback_live_tick_save_delay_and_reload
+    shutdown_deadline_profile = args.player_durable_inventory_callback_shutdown_deadline_and_reload
     offline_durable_inventory_callback_and_reload = (
-        args.player_durable_inventory_callback_and_reload or live_tick_save_delay_profile
+        args.player_durable_inventory_callback_and_reload
+        or live_tick_save_delay_profile
+        or shutdown_deadline_profile
     )
     offline_durable_inventory_callback_after_receipt_crash = (
         args.player_durable_inventory_callback_after_receipt_crash_and_reload
@@ -5861,7 +6347,9 @@ def main():
     client_log = evidence / ("action-client.log" if action_profile else "client.log")
     action_client_report = (
         evidence / "action-client-report.json"
-        if offline_durable_inventory_callback_after_receipt_crash or live_tick_save_delay_profile
+        if offline_durable_inventory_callback_after_receipt_crash
+        or live_tick_save_delay_profile
+        or shutdown_deadline_profile
         else None
     )
     gradle_log = evidence / "gradle.log"
@@ -5933,19 +6421,27 @@ def main():
     region_write_delay_original_environment = {}
     region_write_delay_arm_file = None
     region_write_delay_active_file = None
-    if live_tick_save_delay_profile:
+    region_write_delay_second_active_file = None
+    if live_tick_save_delay_profile or shutdown_deadline_profile:
         region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
         runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
         region_write_delay_arm_file = evidence / "region-write-delay.arm"
         region_write_delay_active_file = evidence / "region-write-delay.arm.active"
-        if any(path.exists() or path.is_symlink() for path in (region_write_delay_arm_file, region_write_delay_active_file)):
+        if shutdown_deadline_profile:
+            region_write_delay_second_active_file = evidence / "region-write-delay.second-active"
+        region_write_delay_paths = [region_write_delay_arm_file, region_write_delay_active_file]
+        if region_write_delay_second_active_file is not None:
+            region_write_delay_paths.append(region_write_delay_second_active_file)
+        if any(path.exists() or path.is_symlink() for path in region_write_delay_paths):
             raise RuntimeError("refusing to reuse live-tick region-write delay arm files")
         for name in (
             "LD_PRELOAD",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
             "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
         ):
             region_write_delay_original_environment[name] = environment.get(name)
         previous_preload = environment.get("LD_PRELOAD")
@@ -5954,8 +6450,14 @@ def main():
         )
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = str(M3_REGION_WRITE_DELAY_MS)
+        if shutdown_deadline_profile:
+            environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT"] = "2"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_write_delay_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_write_delay_active_file)
+        if region_write_delay_second_active_file is not None:
+            environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE"] = str(
+                region_write_delay_second_active_file
+            )
 
     if fault_profile:
         run_off_thread_inventory_fault_profile(
@@ -6653,15 +7155,22 @@ def main():
                 ))
                 if live_tick_save_delay_profile:
                     client_command.extend(("--report", str(action_client_report)))
+                if shutdown_deadline_profile:
+                    client_command.extend((
+                        "--report", str(action_client_report),
+                        "--hold-open-seconds", "15",
+                    ))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if live_tick_save_delay_profile:
+        if live_tick_save_delay_profile or shutdown_deadline_profile:
             live_tick_save_delay_run = run_client_during_live_tick_region_write_delay(
                 client_command,
                 environment,
                 client_log,
                 process,
                 runtime_log,
+                second_active_file=region_write_delay_second_active_file,
+                active_file=region_write_delay_active_file,
             )
         else:
             with client_log.open("wb") as log:
@@ -6735,13 +7244,19 @@ def main():
         status = process.wait(timeout=300)
         if not terminate_profile_runtime_group(process):
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
-        expected_runtime_status = 88 if offline_durable_inventory_callback_after_receipt_crash else 0
+        expected_runtime_status = (
+            88
+            if offline_durable_inventory_callback_after_receipt_crash
+            else -signal.SIGKILL
+            if shutdown_deadline_profile
+            else 0
+        )
         if status != expected_runtime_status:
             raise RuntimeError(
                 f"installed M3 runtime exited with {status}, expected {expected_runtime_status}:\n"
                 f"{read_recent(runtime_log)}"
             )
-        if live_tick_save_delay_profile:
+        if live_tick_save_delay_profile or shutdown_deadline_profile:
             for name, original_value in region_write_delay_original_environment.items():
                 if original_value is None:
                     environment.pop(name, None)
@@ -6751,7 +7266,22 @@ def main():
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
         if offline_durable_inventory_callback_after_receipt_crash:
             if any(marker in output for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED")):
-                raise RuntimeError("post-receipt hard halt unexpectedly completed graceful runtime shutdown")
+                raise RuntimeError("post-receipt hard halt unexpectedly completed the player-session profile")
+        elif shutdown_deadline_profile:
+            retired_sessions = [
+                line
+                for line in output.splitlines()
+                if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ")
+            ]
+            if (
+                PROFILE_COMPLETE in output
+                or "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED" in output
+                or SESSION_COMPLETE in output
+                or len(retired_sessions) != 1
+            ):
+                raise RuntimeError(
+                    "shutdown deadline run must retire exactly one player before terminating without a graceful session completion"
+                )
         else:
             for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
                 if marker not in output:
@@ -6773,8 +7303,13 @@ def main():
                     "Protocol 763 client did not complete the real M3 block break:\n"
                     f"{client_output[-8000:]}"
                 )
+            action_receipt_marker = (
+                WORLD_DURABLE_RECEIPT
+                if offline_durable_inventory_callback_profile
+                else PLAYER_ACTION_RECEIPTS_ACCEPTED
+            )
             if (
-                (PLAYER_ACTION_RECEIPTS_ACCEPTED not in output and not offline_durable_inventory_callback_after_receipt_crash)
+                action_receipt_marker not in output
                 or PLAYER_ACTION_WORLD_SNAPSHOT not in output
                 or "action_receipt=v1:" not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
@@ -6845,12 +7380,14 @@ def main():
                 "tickOwnershipSummaryCompleted": False,
                 "reason": "Runtime.halt intentionally prevents graceful tick and shutdown summaries",
             }
+        elif shutdown_deadline_profile:
+            world_domain_ownership = verify_m3_world_domain_ownership_at_shutdown_deadline(output)
         else:
             world_domain_ownership = verify_m3_world_domain_ownership(
                 output,
                 label="installed runtime",
             )
-        if not offline_durable_inventory_callback_after_receipt_crash and (
+        if not offline_durable_inventory_callback_after_receipt_crash and not shutdown_deadline_profile and (
             "All dimensions are saved" not in output or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output
         ):
             raise RuntimeError("installed server did not save all dimensions and finish its stop callback")
@@ -6859,16 +7396,20 @@ def main():
             r"rust_grants=(\d+) java_acks=(\d+) failure=None",
             output,
         )
-        if offline_durable_inventory_callback_after_receipt_crash:
+        if offline_durable_inventory_callback_after_receipt_crash or shutdown_deadline_profile:
             if tick_summary is not None:
-                raise RuntimeError("post-receipt hard halt unexpectedly emitted a completed tick summary")
+                raise RuntimeError("abrupt M3 process termination unexpectedly emitted a completed tick summary")
         elif tick_summary is None or tick_summary.group(1) != tick_summary.group(2):
             raise RuntimeError("installed runtime did not finish with matching Rust grants and Java ACKs")
         completed_sessions = [
             line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)
         ]
         expected_completed_sessions = (
-            0 if offline_durable_inventory_callback_after_receipt_crash else 2 if reconnect_profile else 1
+            0
+            if offline_durable_inventory_callback_after_receipt_crash or shutdown_deadline_profile
+            else 2
+            if reconnect_profile
+            else 1
         )
         if len(completed_sessions) != expected_completed_sessions or any(
             "rust_disconnect=true java_close=true" not in line for line in completed_sessions
@@ -6882,7 +7423,11 @@ def main():
         if len(observer_report_lines) != 1:
             raise RuntimeError("runtime did not reserve exactly one observer report path")
         observer_report_source = Path(observer_report_lines[0][len(OBSERVER_REPORT_RESERVED) :])
-        if not offline_durable_inventory_callback_after_receipt_crash and not observer_report_source.is_file():
+        if (
+            not offline_durable_inventory_callback_after_receipt_crash
+            and not shutdown_deadline_profile
+            and not observer_report_source.is_file()
+        ):
             raise RuntimeError(f"M3 observer did not publish its report: {observer_report_source}")
         observer_report = None
         observer_data = None
@@ -6935,20 +7480,48 @@ def main():
                     client_output,
                     require_inventory_callback=inventory_callback_profile,
                     expected_completed_sessions=expected_completed_sessions,
+                    allow_retired_only=shutdown_deadline_profile,
                 )
             if offline_durable_inventory_callback_profile:
                 action_evidence = verify_offline_durable_inventory_callback(
                     output,
                     action_evidence,
                     after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
+                    shutdown_deadline=shutdown_deadline_profile,
                 )
-            if live_tick_save_delay_profile:
+            if live_tick_save_delay_profile or shutdown_deadline_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
-                live_tick_save_delay_evidence = verify_live_tick_region_write_delay(output, client_report)
+                delay_starts = list(re.finditer(
+                    r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD ",
+                    output,
+                    re.MULTILINE,
+                ))
+                if shutdown_deadline_profile and len(delay_starts) != 2:
+                    raise RuntimeError(
+                        f"M3 shutdown-deadline profile requires two exact delayed region writes; got {len(delay_starts)}"
+                    )
+                second_shutdown_delay_start = delay_starts[1] if shutdown_deadline_profile else None
+                first_delay_output = (
+                    output[:second_shutdown_delay_start.start()]
+                    if second_shutdown_delay_start is not None
+                    else output
+                )
+                live_tick_save_delay_evidence = verify_live_tick_region_write_delay(
+                    first_delay_output,
+                    client_report,
+                )
                 live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
                     live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
                 )
                 action_evidence["liveTickSaveDelay"] = live_tick_save_delay_evidence
+                if shutdown_deadline_profile:
+                    shutdown_deadline_evidence = verify_m3_shutdown_deadline(
+                        output,
+                        action_evidence,
+                        client_output,
+                        live_tick_save_delay_run,
+                    )
+                    action_evidence["shutdownDeadline"] = shutdown_deadline_evidence
             if reconnect_profile:
                 if reconnect_client_output is None:
                     raise RuntimeError("same-player reconnect profile did not retain the second client transcript")
@@ -7218,64 +7791,20 @@ def main():
             "rustBind": f"127.0.0.1:{rust_port}",
             "javaServerBind": f"127.0.0.1:{java_port}",
             "runtimeExitCode": status,
-            "markers": [
-                WORLD_READY,
-                SERVER_PROPERTIES_SNAPSHOT_APPLIED,
-                JAVA_LISTENER_VERIFIED,
-                TRANSPORT_READY,
-                *(
-                    []
-                    if offline_durable_inventory_callback_after_receipt_crash
-                    else [SESSION_COMPLETE, PROFILE_COMPLETE]
+            "markers": m3_runtime_report_markers(
+                output,
+                include_session_completion=not offline_durable_inventory_callback_after_receipt_crash,
+                include_player_action=(
+                    args.player_action_and_reload
+                    or reconnect_profile
+                    or offline_durable_inventory_callback_profile
                 ),
-                *(
-                    [
-                        *(
-                            []
-                            if offline_durable_inventory_callback_after_receipt_crash
-                            else [PLAYER_ACTION_RECEIPTS_ACCEPTED]
-                        ),
-                        PLAYER_ACTION_WORLD_SNAPSHOT,
-                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
-                        PLAYER_ACTION_PERSISTENCE_RELOADED,
-                    ]
-                    if (
-                        args.player_action_and_reload
-                        or reconnect_profile
-                        or offline_durable_inventory_callback_profile
-                    )
-                    else []
-                ),
-                *(
-                    [INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED]
-                    if inventory_callback_profile
-                    else []
-                ),
-                *(
-                    [M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED]
-                    if live_tick_save_delay_profile
-                    else []
-                ),
-                *(
-                    [
-                        PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
-                        PLAYER_ACTION_BASELINE_PREPARED,
-                        PLAYER_ACTION_DURABLE_INTENT,
-                        PLAYER_ACTION_DURABILITY_GATE_ARMED,
-                        PLAYER_ACTION_DURABLE_COMMIT_STAGED,
-                        WORLD_COMMIT_DURABLE_ACCEPTED,
-                        WORLD_DURABLE_RECEIPT_SCOPE,
-                        WORLD_DURABLE_RECEIPT,
-                        (
-                            "RS_FABRIC_M3_PLAYER_ACTION_AFTER_DURABLE_RECEIPT_CRASH_INJECTED"
-                            if offline_durable_inventory_callback_after_receipt_crash
-                            else PLAYER_ACTION_DURABILITY_GATE_RELEASED
-                        ),
-                    ]
-                    if offline_durable_inventory_callback_profile
-                    else []
-                ),
-            ],
+                include_inventory_callback=inventory_callback_profile,
+                include_region_write_delay=live_tick_save_delay_profile or shutdown_deadline_profile,
+                include_durable_inventory=offline_durable_inventory_callback_profile,
+                after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
+                shutdown_deadline=shutdown_deadline_profile,
+            ),
             **m3_java_server_listener_evidence(
                 bind=expected_java_bind,
                 properties_sha256=expected_properties_sha256,
@@ -7299,7 +7828,10 @@ def main():
                 if observer_data is not None
                 else {
                     "complete": False,
-                    "reason": "the injected Runtime.halt bypassed the startup observer shutdown flush",
+                    "reason": m3_observer_report_missing_reason(
+                        after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
+                        shutdown_deadline=shutdown_deadline_profile,
+                    ),
                 }
             ),
             "logs": {
@@ -7353,12 +7885,16 @@ def main():
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
+            "runtimeArtifacts": runtime_artifacts,
             "scope": (
                 "one offline loopback Protocol 763 session halted the real installed Fabric 1.20.1 process immediately after Rust accepted the exact scoped world/playerdata durability receipt and before the outbound packet gate released. The client saw no post-action block or inventory packet; a fresh recovery-only runtime then read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, tick-summary completion, or M3 Exit"
                 if offline_durable_inventory_callback_after_receipt_crash
                 else
                 "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact durable M3 region write by 52 seconds. The connected client answered KeepAlive during the delay; a captured JVM dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker in the real pwrite path. Rust withheld action packets until the exact durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
+                else
+                "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second same-region write was already in flight before session retirement and remained pending when real Fabric shutdown tried to drain it. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"
+                if shutdown_deadline_profile
                 else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload
@@ -7378,6 +7914,8 @@ def main():
         result_marker = (
             "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_RECEIPT_CRASH_AND_RELOAD_OK"
             if offline_durable_inventory_callback_after_receipt_crash
+            else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_SHUTDOWN_DEADLINE_AND_RELOAD_OK"
+            if shutdown_deadline_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"
             if offline_durable_inventory_callback_and_reload
             else "M3_INSTALLED_PLAYER_SESSION_OK"
