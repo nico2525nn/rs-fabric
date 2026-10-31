@@ -1,5 +1,26 @@
 # Goal Verification Ledger
 
+<a id="m3-pr258-integration-closure-2026-11-01"></a>
+## PR #258 cumulative M3 integration snapshot closure — 2026-11-01
+
+Private PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) was closed unmerged at `2026-10-31T20:58:24Z`, with its remote branch retained as an integration snapshot. It was not merged to `main`. The closed exact head is `da538e4a271c1d9ec3a574b5bdf84749f9a36bb8` / tree `dbbe3059b996a0f2d92cf1d167810488e561f870`, based on main `3988bc80d6a87e2d8add69368eaa0bd1e9ce647b` / tree `231de81094bf37064cd36e57f85912a4e4957ee2`. Independent strict review of that exact head scored **9/10 with zero actionable findings**. The prior head `02fbded39bf892697ba0ba722661288646f503d6` scored 6/10: a P2 identified that the cumulative 81-file diff was not a suitable merge/revert unit, and a P3 identified an already-completed PR-body refresh action. The correction explicitly prohibited merging the integration snapshot, replaced the stale action with bounded PR sequencing, updated the PR title/body, and then closed it so it cannot be merged without reopening. This is a risk-driven workflow correction; no design change to `PLAN.md` was made.
+
+### Exact-source tests and headless runtime
+
+The tested product source is synchronization commit `261fb26e008a0beba0cc47635903758337e70785` / tree `7264b6f73793126e88fb0eaa7ee5505765518d75`; the later #258 commits `02fbded` and `da538e4` changed documentation/evidence only. The PR comparison excludes the inherited M2 display scripts `scripts/m2-real-client-smoke.py` and `scripts/test_m2_real_client_smoke.py`.
+
+- M3 Python: **104/104**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/m3-python.log`; SHA-256 `11b3be3c68c56ebb7479a359117a5e1eea021c4746057149a79f9dc825f9a726`.
+- Phase 4 Python: **183/183**. Log `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/phase4-python.log`; SHA-256 `5d4a86fb91fff7a60a34dd696aba865c8b0dbef854a0f9cb258e38edf1828f19`.
+- Rust `jvm-callback`: 391 library / 1 ignored, 46 binary, 1 pre-bind integration, 1 doctest. Rust default: 330 library / 1 ignored, 22 binary, 1 CLI-gate integration, 1 doctest.
+- Two Gradle/Fabric artifact build invocations succeeded in 56 s and 57 s.
+- Headless `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch` exited 0 with Minecraft 1.20.1, Fabric Loader 0.19.5, and Protocol 763. The unknown callback's encoded participant-receipt mismatch rejected the setter (`false`, `applied=false`), preserved Air, and reloaded the same world with Air / state ID 0 and `write=false`. The action cycle matched 381 Rust grants / Java ACKs; reload matched 332/332. Completion marker: `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`.
+
+The retained headless integration log is `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/headless-minecraft-m3-unknown-callback.log`, SHA-256 `32c565247a67694be8a09ec26f3a9aee9622cd87071f574e565210d9eb7e6a52`. All verification was local; GitHub reported no check contexts or Actions run for synchronization head `261fb26` or closed head `da538e4`. No Prism or Minecraft GUI was launched. The user reports aggressive focus theft; focus acceptance remains failed/unverified. The structured test, review, closure, cleanup, and plan-hash record is [m3-pr258-integration-closure-2026-11-01.json](evidence/m3-pr258-integration-closure-2026-11-01.json).
+
+Generated task outputs (4,575,678,042-byte Cargo target, 14,996,828-byte frontend build, 1,819,501-byte Python cache, 1,100-byte task temporary directory, empty run/build-log directories) were removed after tests. Logs remain in `/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/`; filesystem free space was 113 GiB after cleanup. No external disk or large `/tmp` output was used. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `PLAN2.md` and `docs/goal/MASTER_PLAN.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+The 9/10 review withheld one point because the prior Draft PR was technically mergeable after changing its state. Closing #258 removes that path unless the PR is deliberately reopened. Main-bound product changes must now be submitted as small dependency-ordered PRs. M3 owner transitions, the complete failure matrix, original `c946` shutdown cause, physical-device/power-loss recovery, ordinary Hybrid/Rust Only startup, broad Fabric/Mixin/Create compatibility, performance, soak, M3 Exit, and M4–M12 remain open.
+
 <a id="m3-pr256-postmerge-2026-11-01"></a>
 ## PR #256 post-merge verification — 2026-11-01
 
