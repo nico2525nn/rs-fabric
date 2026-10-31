@@ -1,5 +1,30 @@
 # Goal Verification Ledger
 
+<a id="m3-cross-dimension-flush-test-2026-10-31"></a>
+## M3 cross-dimension flush independence test — 2026-10-31
+
+Test/harness commit `4795666fcd906e2fbbdbfe30959ae2f55fb7a98f` / tree `f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd` is on dedicated branch `goal/m3-cross-dimension-flush` and private Draft PR [#264](https://github.com/nico2525nn/rs-fabric/pull/264), stacked on PR #258's feature branch at `0851a64346c1571f25bc57aa2431219d6c23d6b7`. `main`, `PLAN.md`, and the single-World-Authority design are unchanged. The PR remains Draft/unmerged; this is one M3 test slice, not M3 Exit.
+
+### Local build and test matrix
+
+| Gate | Result | Retained log |
+|---|---|---|
+| Gradle `test remapJar` | `BUILD SUCCESSFUL`, 53 actionable tasks; 443 tests across 58 XML reports; zero failures, errors, or skips. Frontend JAR SHA-256 `2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a`, matching the Rust artifact pin. | `/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/logs/gradle-test-remap-final.log`, SHA-256 `a42a418d28540d84d0245a9dc89a72d04df1f656b7201b80462567d2dbb1c240`. |
+| Rust formatting | `cargo fmt --all -- --check` passed. | `/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/logs/cargo-fmt-check-final.log`, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (empty output). |
+| Rust `jvm-callback` tests and runtime | **389 library passed / 1 existing ignored; 46 binary passed; 1 M3 pre-bind integration passed; 1 doctest passed.** The tested Rust sources are unchanged since source commit `dda931f7`; the runtime binary digest was verified again in the corrected integration report. | `/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/logs/cargo-test-jvm-callback-final.log`, SHA-256 `607ae4c3bc027709f6180665ee7580b439f92bac38ee482f120420555f7b703d`. |
+| Python discovery after deadline fix | **439 passed**, with `TMPDIR` and `PYTHONPYCACHEPREFIX` under persistent internal cache. The focused `test_phase1_smoke.py` suite passed **66/66**. | `/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/logs/python-discovery-review-fix.log`, SHA-256 `c09c1cb4b54130b26ee920634e5a1e33afc5f6cfb23f576fc22cb281d8e539fb`. |
+| Diff hygiene | `git diff --check` passed on the source/test commit and the docs update. | Source/test commit `4795666f`. |
+
+### Headless real-Minecraft integration
+
+Corrected run `67fee079f0144fc0b7e53a07beab9262` used Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, and an offline loopback Protocol 763 synthetic client. World ID `b04a7c4e-b0d4-4c6f-bb61-9fb2126974d4` received a real Overworld Glass-to-Air player action at `(171,84,345)` while the Java-owned Nether region `DIM-1/region/r.1.0.mca`, chunk `(32,0)`, was delayed at libc `pwrite64` for exactly 52,000 ms. At sequence 366 / revision 1, the Overworld durable receipt and packet gate completed before the delayed Nether call returned. Three response IDs received from server KeepAlive packets were echoed within the delay interval. The thread dump showed the Server thread `RUNNABLE` without a wait on the Nether worker and a `StorageIoWorker` in the target `pwrite`. After a new process reopened the same world, Java's read-only recovery probe read the Nether Stone; the server and same client read the Overworld Air and saved Diamond inventory. The probe reports `chunk_needs_saving_after_load=true` as observed and does not require this incidental post-load flag to be false.
+
+Structured harness result `/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/evidence/67fee079f0144fc0b7e53a07beab9262/result.json`, SHA-256 `aef0fa2bb3b1b605d7057ab09a9e3173a6425c252453baac2601d280e6bcba9d`. The result records raw action/recovery log and observer report hashes; these files remain alongside it in that run's evidence directory. The structured verification record is [here](evidence/m3-cross-dimension-flush-2026-10-31.json).
+
+The first independent review found that prior recovery wording implied the synthetic client read the Nether Stone; it did not. The ledger now attributes that read to Java's recovery probe, and reserves client readback claims for the Overworld Air and Diamond inventory. The review also found the bounded client hold could exceed its deadline while assembling a partial frame. `read_exact` now applies the remaining absolute deadline before every receive, rejects completion at/after the deadline, and the regression test verifies cumulative partial receives cannot overrun it. The exact focused Python suite passed 66/66 and full discovery passed 439/439. The earlier KeepAlive validator correction timestamps the actual received server packet ID and client response. The read-only Nether probe records the dirty-on-load flag without rejecting persisted Stone. The old crash-probe injection remains before `setNbt`; separate after-hook evidence reports storage submission. The Server-thread validator allows only the exact Overworld readback path and continues to reject unscoped synchronous writes or waits on the delayed Nether `StorageIoWorker`.
+
+No Prism or Minecraft GUI was launched; `DISPLAY` and `WAYLAND_DISPLAY` were unset. The integration uses a local libc write delay and does not model hardware/device stalls, Mojang-authenticated sessions, arbitrary Fabric/Mixin/Create compatibility, long-term production stability, M3 Exit, or M4–M12. No GitHub Actions run was requested; commits carry `[skip ci]`.
+
 <a id="m3-pr258-receipt-scope-clarification-2026-10-31"></a>
 ## M3 PR #258 receipt-scope labeling and exact-head integration — 2026-10-31
 

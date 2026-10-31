@@ -2864,6 +2864,30 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
+    def test_cross_dimension_durable_callback_requires_its_exact_loopback_profile(self):
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        runtime_output = runtime_output.replace(
+            "profile=OfflineDurableInventoryCallback mode=OFFLINE",
+            "profile=OfflineDurableInventoryCallbackCrossDimensionFlush mode=OFFLINE",
+        ).replace(
+            "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
+            "profile=offline-durable-cross-dimension-fabric-inventory-callback-with-rust-receipt",
+        )
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+        )
+
+        result = smoke.verify_offline_durable_inventory_callback(
+            runtime_output,
+            action,
+            cross_dimension_flush=True,
+        )
+
+        self.assertTrue(result["durableReceipt"])
+        self.assertEqual(1, result["durableCommit"]["durableRevision"])
+
     def test_offline_durable_inventory_shutdown_deadline_omits_graceful_summaries(self):
         runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
         output_lines = []
@@ -3078,6 +3102,128 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         output = output.replace(completion_line + release_line, release_line + completion_line)
         with self.assertRaisesRegex(RuntimeError, "released before"):
             smoke.verify_live_tick_region_write_delay(output, report)
+
+    def test_cross_dimension_flush_requires_overworld_receipt_before_exact_nether_write_completes(self):
+        started_ns = 8_000_000_000
+        completed_ns = started_ns + 52_000_000_000
+        region = "/fixture/world/DIM-1/region/r.1.0.mca"
+        output = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+            "delay_ms=3000 monotonic_ns=1000000000\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED monotonic_ns=4000000000\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+            "supervisor_pgid=100 worker_pid=200 worker_pgid=200 "
+            "parent_death=SIGKILL stdin=supervisor-relay\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+            "worker_pid=200 monotonic_ns=7000000000\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+            "worker_pid=200 monotonic_ns=7500000000\n"
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=7 revision=1\n"
+            "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_STAGED "
+            "dimension=minecraft:the_nether position=512,80,0 block=minecraft:stone "
+            "chunk_x=32 chunk_z=0 owner=java dirty=true exact_region_delay_armed=true\n"
+            f"RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=32 chunk_z=0 region={region}\n"
+            f"RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=32 chunk_z=0 region={region}\n"
+            "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_WRITE_SUBMITTED "
+            "dimension=minecraft:the_nether chunk_x=32 chunk_z=0 serialized=true storage_worker=nether\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target={region} monotonic_ns={started_ns}\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+            f"worker_pid=200 monotonic_ns={started_ns + 1_000_000_000}\n"
+            '"Server thread" #1\njava.lang.Thread.State: RUNNABLE\n'
+            "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "at dev.rsfabric.frontend.M3WorldCommitPersistentState.verifyRegionChunkState(M3WorldCommitPersistentState.java:1)\n"
+            "at dev.rsfabric.frontend.M3WorldCommitPersistentState.forceCompletedRegionWrite(M3WorldCommitPersistentState.java:1)\n"
+            "at net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:1)\n"
+            '"IO-Worker-1" #2\njava.lang.Thread.State: RUNNABLE\n'
+            "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "at net.minecraft.world.storage.StorageIoWorker.write(StorageIoWorker.java:1)\n"
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=world-1 sequence=7 revision=1 "
+            "dimension=minecraft:overworld position=39,70,53 after=minecraft:air durable=true\n"
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=7 "
+            "durable_receipt=true\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target={region} monotonic_ns={completed_ns}\n"
+        )
+        client_report = {
+            "login": {
+                "playerAction": {
+                    "keepAliveResponseMonotonicNs": [started_ns + 9_000_000_000],
+                    "keepAliveResponses": [
+                        {
+                            "id": 123,
+                            "receivedMonotonicNs": started_ns + 8_000_000_000,
+                            "monotonicNs": started_ns + 9_000_000_000,
+                        }
+                    ],
+                }
+            }
+        }
+
+        evidence = smoke.verify_cross_dimension_flush_delay(
+            output,
+            "M3_CLIENT_HOLD_OPEN seconds=75\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+            client_report,
+            {"durableReceipt": True, "worldId": "world-1", "position": [39, 70, 53]},
+            {"startupSigquitSentMonotonicNs": 2_000_000_000},
+            Path(region),
+        )
+
+        self.assertTrue(evidence["overworldReceiptBeforeNetherWriteComplete"])
+        self.assertTrue(evidence["packetGateReleasedBeforeNetherWriteComplete"])
+        self.assertTrue(evidence["serverThreadRunnableDuringNetherWrite"])
+        self.assertTrue(evidence["serverThreadOnOverworldDurabilityReadbackDuringNetherWrite"])
+        self.assertEqual(1, evidence["matchedKeepAliveResponsesDuringDelay"])
+
+        unscoped_server_write = output.replace(
+            "M3WorldCommitPersistentState.verifyRegionChunkState",
+            "unrelated.WorldStorage.write",
+        )
+        with self.assertRaisesRegex(RuntimeError, "unscoped pwrite"):
+            smoke.verify_cross_dimension_flush_delay(
+                unscoped_server_write,
+                "M3_CLIENT_HOLD_OPEN seconds=75\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                client_report,
+                {"durableReceipt": True, "worldId": "world-1", "position": [39, 70, 53]},
+                {"startupSigquitSentMonotonicNs": 2_000_000_000},
+                Path(region),
+            )
+
+        gate_line = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=7 "
+            "durable_receipt=true"
+        )
+        completion_line = next(
+            line for line in output.splitlines() if line.startswith(smoke.M3_REGION_WRITE_DELAY_COMPLETED)
+        )
+        reordered = output.replace(
+            gate_line + "\n" + completion_line + "\n",
+            completion_line + "\n" + gate_line + "\n",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "receipt/gate waited for it"):
+            smoke.verify_cross_dimension_flush_delay(
+                reordered,
+                "M3_CLIENT_HOLD_OPEN seconds=75\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                client_report,
+                {"durableReceipt": True, "worldId": "world-1", "position": [39, 70, 53]},
+                {"startupSigquitSentMonotonicNs": 2_000_000_000},
+                Path(region),
+            )
+
+    def test_cross_dimension_nether_restore_accepts_dirty_load_without_probe_write(self):
+        output = (
+            "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_RESTORED "
+            "dimension=minecraft:the_nether position=512,80,0 block=minecraft:stone "
+            "chunk_x=32 chunk_z=0 owner=java loaded=true persisted=true read_only_probe=true "
+            "chunk_needs_saving_after_load=true write=false\n"
+        )
+        self.assertEqual(
+            {"chunkNeedsSavingAfterRead": True},
+            smoke.verify_cross_dimension_nether_chunk_restore(output),
+        )
+        with self.assertRaisesRegex(RuntimeError, "without mutating it"):
+            smoke.verify_cross_dimension_nether_chunk_restore(output.replace("write=false", "write=true"))
 
     def test_shutdown_deadline_requires_exact_inflight_second_write_and_termination_boundary(self):
         region = "/fixture/world/region/r.2.3.mca"

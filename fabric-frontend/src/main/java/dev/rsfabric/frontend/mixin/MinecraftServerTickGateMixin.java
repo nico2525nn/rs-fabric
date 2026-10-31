@@ -12,6 +12,7 @@ import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
+import dev.rsfabric.frontend.M3RegionWriteFaultProbe;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -265,6 +266,7 @@ public abstract class MinecraftServerTickGateMixin {
         MinecraftServer server = (MinecraftServer) (Object) this;
         M3WorldTimeSaveFence.SaveDecision decision = M3WorldTimeSaveFence.beforeServerSave(server, flush);
         if (decision == M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+            M3RegionWriteFaultProbe.prepareNetherChunkForCrossDimensionFlushTest(server);
             return;
         }
         System.err.printf(
