@@ -37,10 +37,22 @@ mod phase8;
 
 #[cfg(target_os = "linux")]
 use self::child_supervisor::{
-    spawn_child_with_readers, ChildAuthorityGuard, SupervisorSignalGuard,
-    SupervisorThreadDumpSignalGuard, CHILD_GRACEFUL_STOP_TIMEOUT, SUPERVISOR_SHUTDOWN_SIGNALS,
+    spawn_child_with_readers, ChildAuthorityGuard, CHILD_GRACEFUL_STOP_TIMEOUT,
+    SUPERVISOR_SHUTDOWN_SIGNALS,
+};
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+use self::child_supervisor::{
+    BoundedForceStopOutcome, M3DeadlineSignalGuard, SupervisorSignalGuard,
+    SupervisorThreadDumpSignalGuard, CHILD_FORCE_REAP_TIMEOUT, SUPERVISOR_M3_DEADLINE_SIGNALS,
     SUPERVISOR_THREAD_DUMP_SIGNALS,
 };
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+use crate::m3_player_transport::M3_SERVER_STOP_TIMEOUT;
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+const M3_SUPERVISOR_STOP_HANDOFF_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[cfg(target_os = "linux")]
 use self::launch_snapshot::{
@@ -1117,6 +1129,7 @@ pub fn supervise_m3_installed_player_session(
         let executable = std::env::current_exe()
             .map_err(|error| format!("cannot resolve M3 worker executable: {error}"))?;
         let _shutdown_signal_guard = SupervisorSignalGuard::install()?;
+        let _m3_deadline_signal_guard = M3DeadlineSignalGuard::install()?;
         let _thread_dump_signal_guard = SupervisorThreadDumpSignalGuard::install()?;
         if let Some(delay_ms) = m3_test_supervisor_startup_window()? {
             eprintln!(
@@ -1202,7 +1215,12 @@ pub fn supervise_m3_installed_player_session(
         );
         let (output_sender, output_receiver) = mpsc::channel();
         drop(output_sender);
-        let mut child = ChildAuthorityGuard::new(child, world_authority, output_receiver);
+        let mut child = ChildAuthorityGuard::new_with_inherited_world_authority_worker(
+            child,
+            world_authority,
+            output_receiver,
+            M3_SERVER_STOP_TIMEOUT,
+        );
         let worker_stdin = child.child_mut().stdin.take().ok_or_else(|| {
             "M3 supervisor worker did not provide its configured stdin pipe".to_string()
         })?;
@@ -1232,13 +1250,40 @@ pub fn supervise_m3_installed_player_session(
                         if closed_at.elapsed() >= Duration::from_millis(250)
                             && matches!(child.child_mut().try_wait(), Ok(None))
                         {
-                            let status = child.force_stop_reap_and_quarantine_authority();
-                            eprintln!(
-                                "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_READINESS_CLOSED worker_status={status} action=force-stop-worker authority=quarantined"
-                            );
-                            return Err(
-                                "M3 worker closed the JVM signal-readiness channel before installing its handlers".into(),
-                            );
+                            let outcome = child
+                                .force_stop_and_quarantine_authority_bounded(
+                                    CHILD_FORCE_REAP_TIMEOUT,
+                                )
+                                .unwrap_or_else(|error| {
+                                    eprintln!(
+                                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_BOUNDED_REAP_UNAVAILABLE reason=jvm-signal-readiness detail={error}"
+                                    );
+                                    BoundedForceStopOutcome::Reaped(
+                                        child.force_stop_reap_and_quarantine_authority(),
+                                    )
+                                });
+                            match outcome {
+                                BoundedForceStopOutcome::Reaped(status) => {
+                                    eprintln!(
+                                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_READINESS_CLOSED worker_status={status} action=force-stop-worker authority=quarantined"
+                                    );
+                                    return Err(
+                                        "M3 worker closed the JVM signal-readiness channel before installing its handlers".into(),
+                                    );
+                                }
+                                BoundedForceStopOutcome::StillRunning { pid } => {
+                                    eprintln!(
+                                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_READINESS_CLOSED worker_pid={pid} action=force-stop-and-detach-worker authority=inherited-descriptor parent_exit=required"
+                                    );
+                                    let _ = std::io::stderr().flush();
+                                    // SAFETY: the worker holds the shared world
+                                    // lease and has a SIGKILL parent-death signal.
+                                    unsafe {
+                                        libc::kill(libc::getpid(), libc::SIGKILL);
+                                    }
+                                    std::process::abort();
+                                }
+                            }
                         }
                     }
                 }
@@ -1257,13 +1302,59 @@ pub fn supervise_m3_installed_player_session(
                 }
             }
 
+            if SUPERVISOR_M3_DEADLINE_SIGNALS.load(Ordering::SeqCst) > 0 {
+                let outcome = match child
+                    .force_stop_and_quarantine_authority_bounded(CHILD_FORCE_REAP_TIMEOUT)
+                {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        eprintln!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_BOUNDED_REAP_UNAVAILABLE reason=m3-deadline detail={error} action=kill-worker-and-exit"
+                        );
+                        let worker_pid = child.id();
+                        let _ = child.child_mut().kill();
+                        child.quarantine_authority_until_supervisor_exit();
+                        BoundedForceStopOutcome::StillRunning { pid: worker_pid }
+                    }
+                };
+                match outcome {
+                    BoundedForceStopOutcome::Reaped(status) => eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE action=force-stop-worker status={status} authority=quarantined"
+                    ),
+                    BoundedForceStopOutcome::StillRunning { pid } => eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE action=force-stop-and-detach-worker pid={pid} authority=inherited-descriptor parent_exit=required"
+                    ),
+                }
+                let _ = std::io::stderr().flush();
+                // SAFETY: the worker retains the inherited world lease while
+                // the supervisor closes its copy by terminating immediately.
+                unsafe {
+                    libc::kill(libc::getpid(), libc::SIGKILL);
+                }
+                std::process::abort();
+            }
+
             let shutdown_signals = SUPERVISOR_SHUTDOWN_SIGNALS.load(Ordering::SeqCst);
             if shutdown_signals > forwarded_shutdown_signals {
                 if shutdown_signals > 1 {
-                    let status = child.force_stop_reap_and_quarantine_authority();
-                    eprintln!(
-                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_REPEATED_SHUTDOWN_SIGNAL action=force-stop-worker status={status} authority=quarantined"
-                    );
+                    let outcome = child
+                        .force_stop_and_quarantine_authority_bounded(CHILD_FORCE_REAP_TIMEOUT)
+                        .unwrap_or_else(|error| {
+                            eprintln!(
+                                "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_BOUNDED_REAP_UNAVAILABLE reason=repeated-shutdown detail={error}"
+                            );
+                            BoundedForceStopOutcome::Reaped(
+                                child.force_stop_reap_and_quarantine_authority(),
+                            )
+                        });
+                    match outcome {
+                        BoundedForceStopOutcome::Reaped(status) => eprintln!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_REPEATED_SHUTDOWN_SIGNAL action=force-stop-worker status={status} authority=quarantined"
+                        ),
+                        BoundedForceStopOutcome::StillRunning { pid } => eprintln!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_REPEATED_SHUTDOWN_SIGNAL action=force-stop-and-detach-worker pid={pid} authority=inherited-descriptor parent_exit=required"
+                        ),
+                    }
                     let _ = std::io::stderr().flush();
                     // SAFETY: SIGKILL targets only this supervisor process.
                     unsafe {
@@ -1277,17 +1368,32 @@ pub fn supervise_m3_installed_player_session(
                 eprintln!(
                     "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=shutdown worker_pid={} graceful_timeout_seconds={}",
                     child.id(),
-                    CHILD_GRACEFUL_STOP_TIMEOUT.as_secs(),
+                    M3_SERVER_STOP_TIMEOUT.as_secs(),
                 );
             }
 
             if shutdown_started.is_some_and(|started| {
-                Instant::now().saturating_duration_since(started) >= CHILD_GRACEFUL_STOP_TIMEOUT
+                Instant::now().saturating_duration_since(started)
+                    >= M3_SERVER_STOP_TIMEOUT + M3_SUPERVISOR_STOP_HANDOFF_GRACE
             }) {
-                let status = child.force_stop_reap_and_quarantine_authority();
-                eprintln!(
-                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_GRACEFUL_STOP_TIMEOUT action=force-stop-worker status={status} authority=quarantined"
-                );
+                let outcome = child
+                    .force_stop_and_quarantine_authority_bounded(CHILD_FORCE_REAP_TIMEOUT)
+                    .unwrap_or_else(|error| {
+                        eprintln!(
+                            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_BOUNDED_REAP_UNAVAILABLE reason=graceful-stop-timeout detail={error}"
+                        );
+                        BoundedForceStopOutcome::Reaped(
+                            child.force_stop_reap_and_quarantine_authority(),
+                        )
+                    });
+                match outcome {
+                    BoundedForceStopOutcome::Reaped(status) => eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_GRACEFUL_STOP_TIMEOUT action=force-stop-worker status={status} authority=quarantined"
+                    ),
+                    BoundedForceStopOutcome::StillRunning { pid } => eprintln!(
+                        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_GRACEFUL_STOP_TIMEOUT action=force-stop-and-detach-worker pid={pid} authority=inherited-descriptor parent_exit=required"
+                    ),
+                }
                 let _ = std::io::stderr().flush();
                 // SAFETY: SIGKILL targets only this supervisor process.
                 unsafe {

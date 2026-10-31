@@ -43,19 +43,42 @@ const MAX_REQUIRED_SESSIONS: u64 = 16;
 /// ADR-0015 save deadline for an M3 server stop under world authority.
 pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Terminates the embedded runtime when Minecraft has not stopped by the M3 deadline.
+/// Terminates the embedded worker when Minecraft has not stopped by the M3 deadline.
 ///
-/// The Java server and Rust coordinator share this process. Returning to the
-/// launcher would leave a live writer with an expired authority deadline, so
-/// the only fail-closed action here is to terminate every process thread. The
-/// caller must not restart the world in this process; a fresh runtime must run
-/// its normal durable startup reconciliation before serving it again.
+/// The Java server and Rust coordinator share the worker process. A separate
+/// supervisor owns the world lease; tell it to force-stop and detach this
+/// worker before terminating the worker itself. Its inherited lease keeps the
+/// world unavailable until an uninterruptible kernel write returns and the
+/// worker exits. Standalone workers still terminate themselves directly.
 pub fn terminate_after_server_stop_deadline(elapsed: Duration, phase: &str) -> ! {
     eprintln!(
         "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase={phase} elapsed_ms={} limit_ms={} action=terminate-runtime restart=forbidden-in-process",
         elapsed.as_millis(),
         M3_SERVER_STOP_TIMEOUT.as_millis(),
     );
+
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    if env::var(crate::execution_profile::M3_SUPERVISED_WORKER_ENV).as_deref() == Ok("1") {
+        // SAFETY: the supervised worker is started only by the M3 external
+        // supervisor. SIGUSR1 is a private escalation signal handled by that
+        // parent and is not forwarded to the embedded JVM.
+        let parent = unsafe { libc::getppid() };
+        if parent > 1 {
+            eprintln!(
+                "RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED pid={parent} signal=SIGUSR1"
+            );
+            if unsafe { libc::kill(parent, libc::SIGUSR1) } != 0 {
+                eprintln!(
+                    "RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_NOTIFY_FAILED pid={parent} error={}",
+                    std::io::Error::last_os_error(),
+                );
+            }
+        } else {
+            eprintln!(
+                "RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_NOTIFY_FAILED pid={parent} error=invalid-parent-process"
+            );
+        }
+    }
 
     #[cfg(unix)]
     {
