@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-01T05:25:39+09:00",
+  "goal": {
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open"
+  },
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pullRequest": {
+    "number": 256,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/256",
+    "state": "MERGED",
+    "draft": false,
+    "baseBranch": "main",
+    "baseHeadBeforeMerge": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "reviewedHead": "e58c9df51c4ce5806ea51fc60926fd853e19e491",
+    "reviewedTree": "8882d2c77f0f6dfc84cf617c0cfb2815055a440d",
+    "mergeCommit": "345b291cf1df76500e8885d6d30e7f2a64b99626",
+    "mergeTree": "8882d2c77f0f6dfc84cf617c0cfb2815055a440d",
+    "mergedAt": "2026-10-31T20:24:14Z",
+    "independentReviewScoreOutOf10": 10,
+    "independentReviewActionableFindings": 0,
+    "parentPR258Remains": "OPEN / Draft / unmerged"
+  },
+  "testedSource": {
+    "commit": "d3ce490e4a16cf40ff0522256c5e043ac365b827",
+    "tree": "325d1d0cfdc3c06c3acb8da5b78e2783c34f398b",
+    "laterChangesThroughReviewedHeadAreDocsOnly": true,
+    "postMergeTreeMatchesReviewedHead": true
+  },
+  "verification": {
+    "m3Python": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "passed": 72,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-m3-tests.log",
+      "sha256": "992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818"
+    },
+    "phase4Python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "passed": 176,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-phase4-tests.log",
+      "sha256": "ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943"
+    },
+    "headlessMinecraft": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "rustTickGrants": 334,
+      "javaTickAcks": 334,
+      "receiptMismatchRejected": true,
+      "callbackSetterResult": false,
+      "callbackMutationApplied": false,
+      "finalBlock": "minecraft:air",
+      "sameWorldReloadWrite": false,
+      "sameWorldReloadViewMatch": true,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/headless-integration.log",
+      "sha256": "92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef"
+    },
+    "gradleArtifactBuildInvocations": {
+      "count": 2,
+      "successfulTaskCounts": [67, 20]
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 383,
+      "binaryPassed": 45,
+      "prebindIntegrationPassed": 1,
+      "cliGatePassed": 0,
+      "doctestPassed": 1,
+      "ignoredLibrary": 1
+    },
+    "rustDefault": {
+      "libraryPassed": 327,
+      "binaryPassed": 22,
+      "prebindIntegrationPassed": 0,
+      "cliGatePassed": 1,
+      "doctestPassed": 1,
+      "ignoredLibrary": 1
+    },
+    "existingGradleJUnit": {
+      "tests": 437,
+      "reports": 58,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "gitDiffCheck": true,
+    "hostedActionsTriggeredForPRHeadOrMergeCommit": false,
+    "prismOrMinecraftGuiLaunched": false
+  },
+  "remainingLimits": [
+    "The callback proof covers one deliberately unrecognized callback and one ordinary ServerWorld.setBlockState path only.",
+    "The user reports repeated Prism focus theft; focus acceptance remains failed and unverified. Do not launch Prism or Minecraft GUI.",
+    "The original c946 52-second full-world flush and later shutdown stall remain unexplained.",
+    "M3 Exit, production owner transitions, physical-device/power-loss recovery, broad Fabric/Mixin/Create compatibility, performance, soak, and M4-M12 remain open.",
+    "PR #258 is still Draft and its branch must be synchronized to the merged main tree before a future merge; verify its diff excludes the old M2 Prism files."
+  ]
+}
