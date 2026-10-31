@@ -35,9 +35,43 @@
     "inventory_callback_playerdata_receipt_accepted": true,
     "minecraft_version": "1.20.1",
     "packet_gate_released": false,
+    "pending_world_action": {
+      "after_block": "minecraft:air",
+      "after_state_id": 0,
+      "before_block": "minecraft:glass",
+      "before_state_id": 519,
+      "durable_world_receipt": false,
+      "operation_sequence": 1,
+      "packet_gate_released": false,
+      "pending_action_region_force": false,
+      "playerdata_directory_force": true,
+      "playerdata_file_bytes": 879,
+      "playerdata_file_force": true,
+      "playerdata_file_sha256": "685f2bd53976725680d46e66048ca33a7d51a09b29708caa2a48c4ca6600c979",
+      "playerdata_readback": true,
+      "position": [
+        -242,
+        64,
+        -134
+      ],
+      "sequence": 370
+    },
     "physical_writer": "Java",
     "playerdata_file_force_and_readback": true,
     "playerdata_source": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+    "pre_action_baseline": {
+      "block": "minecraft:glass",
+      "exact_chunk_entry": true,
+      "position": [
+        -242,
+        64,
+        -134
+      ],
+      "purpose": "durable pre-mutation baseline; this force precedes the pending Air action",
+      "region_directory_force": true,
+      "region_file_force": true,
+      "state_id": 519
+    },
     "protocol": 763,
     "raw_logs": {
       "action_client": {
