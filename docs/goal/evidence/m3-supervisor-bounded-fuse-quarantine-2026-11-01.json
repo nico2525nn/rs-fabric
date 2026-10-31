@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "date": "2026-11-01",
+  "objective": "Bounded M3 supervisor exit while the exact Java Anvil writer is blocked in an uninterruptible FUSE request",
+  "source": {
+    "commit": "b63a7d524718decf930cfd9ba6654a10a02b58c2",
+    "tree": "b060da732e977480c2e00301877f84f4abdffb3e",
+    "parentCommit": "0028f1a4114989c9351da0b530aa6bb453fe6979",
+    "planChanged": false
+  },
+  "pullRequest": {
+    "number": 269,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/269",
+    "visibility": "PRIVATE",
+    "baseBranch": "goal/m3-exact-world-durability",
+    "draftAtEvidenceCapture": true,
+    "parentPullRequest": 258
+  },
+  "supersededFailedAttempt": {
+    "runId": "77035f2fb26a47828d20774a137b6432",
+    "failure": "The worker reached its M3 deadline, but the external supervisor received no deadline escalation and remained blocked waiting for the worker's D-state exit.",
+    "integrationLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/logs/headless-fuse-bounded-detach-integration.log",
+      "sha256": "1dd728200cd626cc00e21b22b4aac9a3e2f05e0e6b00d0c22b017dd530288238"
+    },
+    "actionRuntimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/77035f2fb26a47828d20774a137b6432/action-runtime.log",
+      "sha256": "64f69705b6e580d8d55e710c27149b0ac46235f8a6059e6283a3cb679fbae5ce"
+    },
+    "resolution": "The stop-deadline worker now requests a dedicated SIGUSR1 escalation from its M3 supervisor; the passing rerun below proves receipt and bounded exit."
+  },
+  "localVerification": {
+    "pythonM3": {
+      "passed": 104,
+      "failed": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/logs/python-m3-deadline-signal-gated.log",
+        "bytes": 204,
+        "sha256": "f51b061ef3894c8bec64632254d4cb5d60075659f9e351f24687bcdd1561a274"
+      }
+    },
+    "rustDefaultLibrary": {
+      "passed": 328,
+      "failed": 0,
+      "ignored": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/logs/rust-default-deadline-signal-gated.log",
+        "bytes": 40132,
+        "sha256": "02c3e54cfe503a1f8c14ef7f430b748707a43deba25722927c4468348c9f106d"
+      }
+    },
+    "rustJvmCallbackLibrary": {
+      "passed": 389,
+      "failed": 0,
+      "ignored": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/logs/rust-jvm-callback-deadline-signal-gated.log",
+        "bytes": 41958,
+        "sha256": "7cf7dc82b2a3ea02122f6fdf86bb5a23268e92073f78619e8553b7ae293775d2"
+      }
+    },
+    "cargoFmtCheck": true,
+    "gitDiffCheck": true
+  },
+  "integration": {
+    "runId": "f72afbe2077f4faebc7a21080511af5f",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "headlessClient": true,
+    "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
+    "runtimeExitCode": -9,
+    "worldName": "rs-fabric-m3-f72afbe2077f4faebc7a21080511af5f",
+    "worldId": "f719fc33-2ab2-453d-9b2d-406dbd7b608a",
+    "durablePlayerAction": {
+      "durableReceipt": true,
+      "clientSawAirAfterBreak": true,
+      "inventoryCallback": "rsfabric_m3_inventory_probe:player_block_break_after",
+      "diamondInventoryForcedAndReadBack": true
+    },
+    "kernelStall": {
+      "workerPid": 2852387,
+      "supervisorPid": 2852362,
+      "worldId": "f719fc33-2ab2-453d-9b2d-406dbd7b608a",
+      "workerWriteThread": {
+        "pid": 2852387,
+        "tid": 2852656,
+        "state": "D (disk sleep)",
+        "wchan": "request_wait_answer",
+        "waitObject": "fuse_request_wait_answer",
+        "uninterruptible": true,
+        "requestTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/fixtures/f72afbe2077f4faebc7a21080511af5f/rs-fabric-m3-f72afbe2077f4faebc7a21080511af5f/region/r.0.0.mca",
+        "requestSize": 4503,
+        "requestOffset": 32768,
+        "requestCallerTid": 2852656,
+        "fuseRequest": 2,
+        "exactFuseRequestThread": true
+      },
+      "workerWasStillAliveAfterSigkill": true,
+      "supervisorAliveAtDeadlineObservation": true,
+      "supervisorExitedBeforeFuseRelease": true,
+      "workerStillBlockedAfterSupervisorExit": true,
+      "worldAuthorityUnavailableWhileWorkerBlocked": true,
+      "worldAuthorityUnavailableAfterSupervisorExit": true,
+      "fuseReleaseError": "EIO",
+      "supervisorExitCode": -9,
+      "worldAuthorityReleasedAfterWorkerExit": true,
+      "serverStopDeadlineMilliseconds": 30000,
+      "secondWriteWaitLimitMilliseconds": 120000,
+      "secondWriteBlockedMilliseconds": 47081
+    },
+    "recovery": {
+      "runtimeExitCode": 0,
+      "sameWorld": true,
+      "worldId": "f719fc33-2ab2-453d-9b2d-406dbd7b608a",
+      "sameClientIdentitySawAir": true,
+      "sameClientIdentitySawDiamond": true,
+      "serverReadAirFromSavedWorld": true,
+      "serverReadDiamondFromSavedPlayerdata": true
+    },
+    "runtimeArtifact": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 280672080,
+      "sha256": "17b3abbb1bca612912c9072326110c56d9970e4d663e25ec28491341b181dca7"
+    },
+    "logs": {
+      "result": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/result.json",
+        "bytes": 20386,
+        "sha256": "ad5f4dbb24cf5ee391b19589479a3b3c5a98346173f44f0dc8f10a6e3a7e7466"
+      },
+      "actionRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/action-runtime.log",
+        "bytes": 126371,
+        "sha256": "cfa6c85bb67a8686e07f6437fe404fb4d29690773b743ff744fd95de9d793941"
+      },
+      "actionClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/action-client.log",
+        "bytes": 735,
+        "sha256": "2ddb0ed19ee75c475f536154f70f6f580beb6a2d45be6dc22d8066582dc017b2"
+      },
+      "reloadRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/reload-runtime.log",
+        "bytes": 27712,
+        "sha256": "63a699a705f0ee6d2000236e11cf3a77dccea7e90dc47582111eca6cd00aa0ac"
+      },
+      "reloadClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/reload-client.log",
+        "bytes": 405,
+        "sha256": "15f7f56ac9e061f800da8c12220c155fb04b9fcb4b68d94c1253fa7d24f9ac96"
+      },
+      "gradleBuild": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/gradle.log",
+        "bytes": 1644,
+        "sha256": "171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c"
+      },
+      "cargoBuild": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/evidence/f72afbe2077f4faebc7a21080511af5f/cargo.log",
+        "bytes": 172,
+        "sha256": "1e6f0324dab341a20423e6dc95083cfb393ab5076026b0552f3a8347a1b90c32"
+      }
+    },
+    "runnerLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/logs/headless-fuse-deadline-supervisor-final.log",
+      "bytes": 271,
+      "sha256": "876762ad9050501043a00cca4bae9517bb5f4a4449ee505b3dc4a2e8ecf72aa7"
+    }
+  },
+  "executionEnvironment": {
+    "actions": "not used",
+    "prismOrMinecraftGui": "not launched",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine/tmp",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-bounded-quarantine"
+  },
+  "scopeLimit": "one headless Protocol 763 player committed the exact callback/world receipt through real installed Fabric, then a FUSE backend held the exact Anvil pwrite through Minecraft shutdown. At the M3 deadline, the worker notified its external supervisor; the supervisor sent SIGKILL, detached after a bounded reap window, and exited while /proc still showed the Java writer in D state at request_wait_answer. The inherited world lease kept the flock unavailable until the backend returned EIO and the worker exited. A fresh same-world runtime then read the committed Air block and Diamond inventory for the same player. This proves the injected local FUSE kernel-wait path on this Linux host; it does not prove a physical storage device failure, general Mod/Create compatibility, production endurance, or M3 Exit"
+}
