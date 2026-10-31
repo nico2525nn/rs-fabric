@@ -1,6 +1,14 @@
-## M3 cross-dimension flush review follow-up and private Draft PR #264 — 2026-10-31T23:10+09:00
+## M3 cross-dimension flush PR #264 reviewed and merged into PR #258 branch — 2026-10-31T23:19+09:00
 
-Test/harness commit `4795666fcd906e2fbbdbfe30959ae2f55fb7a98f` / tree `f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd` is on dedicated branch `goal/m3-cross-dimension-flush`, stacked on private Draft PR #258's `goal/m3-exact-world-durability` at `0851a64346c1571f25bc57aa2431219d6c23d6b7`. PR #264 remains private, Draft, and unmerged. `main` and `PLAN.md` are unchanged. This remains one M3 test slice, not M3 Exit or M4–M12 completion.
+Private child PR [#264](https://github.com/nico2525nn/rs-fabric/pull/264) was independently reviewed at exact head `275afb28c1c7083f3e58dda0137de987054132a6` / tree `282016636d2f5654cf6292cc15066873ba0340ca`. The corrected recovery attribution and deadline-aware partial-frame reads passed review with **9/10 and zero actionable findings**. It was squash-merged only into PR #258's feature branch as `a7770e2999d9f1eedc4b403471d6e3c22ce163a3`; the merge tree exactly matches the reviewed tree. PR #258's dedicated worktree was fast-forwarded to that same commit/tree. PR #258 remains private, OPEN / Draft / unmerged. `main` and `PLAN.md` remain unchanged.
+
+The merge commit has zero GitHub check runs and no Actions run. It contains the verified real Fabric integration `67fee079f0144fc0b7e53a07beab9262` (52-second Nether region delay, Overworld receipt and packet gate before the delayed write, three matched KeepAlives, same-world recovery) and full Python **439/439** follow-up. The test-specific Nether Stone was read by Java's recovery probe; Java and the same client read the Overworld Air and Diamond inventory. Detailed hashes and limits are in [the verification ledger](VERIFICATION.md#m3-cross-dimension-flush-test-2026-10-31) and the [structured evidence](evidence/m3-cross-dimension-flush-2026-10-31.json).
+
+No Prism or Minecraft GUI was launched. The user's report that Prism aggressively steals focus remains the constraint; no focus-safe launch is claimed. The parent M3 `c946` stall, slow-I/O shutdown, remaining owner-boundary work, M3 Exit, performance, endurance, and M4–M12 remain open. Keep PR #258 Draft/unmerged and the long-term Goal active.
+
+## Historical pre-merge snapshot: M3 cross-dimension flush review follow-up — 2026-10-31T23:10+09:00
+
+At this historical pre-merge checkpoint, test/harness commit `4795666fcd906e2fbbdbfe30959ae2f55fb7a98f` / tree `f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd` was on dedicated branch `goal/m3-cross-dimension-flush`, stacked on private Draft PR #258's `goal/m3-exact-world-durability` at `0851a64346c1571f25bc57aa2431219d6c23d6b7`. PR #264 was then private, Draft, and unmerged. `main` and `PLAN.md` were unchanged. This was one M3 test slice, not M3 Exit or M4–M12 completion.
 
 The first independent review scored the previous exact head 7/10 and found two issues. The recovery wording has been narrowed: after restart Java's read-only probe reads the Nether Stone; Java and the same Protocol 763 client read the Overworld Air and Diamond inventory. The client hold helper now applies an absolute deadline to every partial-frame receive and rejects an incomplete packet at that deadline. A regression test covers cumulative time across partial receives.
 

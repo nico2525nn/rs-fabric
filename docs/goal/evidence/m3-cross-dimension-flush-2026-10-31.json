@@ -404,11 +404,20 @@
   },
   "pullRequest": {
     "baseBranch": "goal/m3-exact-world-durability",
-    "draft": true,
+    "draft": false,
     "number": 264,
     "parentPullRequest": 258,
-    "state": "OPEN",
-    "url": "https://github.com/nico2525nn/rs-fabric/pull/264"
+    "state": "MERGED",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/264",
+    "mergedAt": "2026-10-31T14:18:34Z",
+    "mergeCommit": "a7770e2999d9f1eedc4b403471d6e3c22ce163a3",
+    "reviewedHead": "275afb28c1c7083f3e58dda0137de987054132a6",
+    "reviewedTree": "282016636d2f5654cf6292cc15066873ba0340ca",
+    "mergeTree": "282016636d2f5654cf6292cc15066873ba0340ca",
+    "independentReviewScoreOutOf10": 9,
+    "actionableReviewFindings": 0,
+    "mergedIntoParentPullRequest": 258,
+    "mainChanged": false
   },
   "schemaVersion": 1,
   "source": {
@@ -420,7 +429,7 @@
     "tree": "f8a6d6e3d60d5a48e87e8eaaf25b37b623556bcd"
   },
   "title": "M3 cross-dimension flush independence and same-world readback",
-  "verifiedAt": "2026-10-31T23:10:50+09:00",
+  "verifiedAt": "2026-10-31T23:19:43+09:00",
   "reviewFollowUp": {
     "previousReviewedHead": "693917dfb1f0f1391d0fe80594f8f82a8a65fa2d",
     "previousScoreOutOf10": 7,
@@ -440,6 +449,13 @@
       "focusedPhase1": "66 passed",
       "pythonDiscovery": "439 passed"
     },
-    "freshExactHeadReview": "pending"
+    "freshExactHeadReview": "completed: 9/10, zero actionable findings",
+    "merge": {
+      "commit": "a7770e2999d9f1eedc4b403471d6e3c22ce163a3",
+      "tree": "282016636d2f5654cf6292cc15066873ba0340ca",
+      "sameTreeAsReviewedCandidate": true,
+      "mergedOnlyIntoParentFeatureBranch": true,
+      "mainChanged": false
+    }
   }
 }
