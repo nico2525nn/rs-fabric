@@ -7,6 +7,8 @@ Independent strict review of PR #256 head `34b64dbba815300c7958b8e1349ce5cf768ed
 
 Independent follow-up review of exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f` / tree `6342e83015b20f1e7d67448525f74fa0daa6461c` scored 7/10 and found one P2 in the verification record: the Rust `jvm-callback` and default test totals were attributed to the opposite profiles. The harness invokes `jvm-callback` first and default second, and the retained integration log confirms 383 library / 45 binary tests for `jvm-callback`, followed by 327 library / 22 binary tests for default. No product-code finding was reported. This update corrects the evidence, verification ledger, and PR description; exact-head re-review of the corrected candidate is pending.
 
+Independent strict re-review of exact head `f60a48d30afcf5bdd86dce81bdcd00f012560149` / tree `390c4de9cf41939ffd10992d20a6b6da4ff76582` scored 9/10 with zero actionable findings. It confirmed the script scope and Rust profile attributions. One P3 noted that the PR body still described review as pending; synchronize that body and mark the PR ready before merge. This entry records the review result at `f60a48d`; any documentation follow-up that changes the PR head requires a new exact-head review.
+
 ### Local exact-source checks
 
 - `python3 -B scripts/test_m3_installed_player_session_smoke.py`: **72/72 passed**; log SHA-256 `992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818`.

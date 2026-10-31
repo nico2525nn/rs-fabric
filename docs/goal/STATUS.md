@@ -1,6 +1,10 @@
-## Ledger snapshot — 2026-11-01T05:14:21+09:00
+## Ledger snapshot — 2026-11-01T05:18:39+09:00
 
-Independent follow-up review of PR #256 exact head `8ef739a428bf8f4a672f972a1e704d0c0f8a6b9f` / tree `6342e83015b20f1e7d67448525f74fa0daa6461c` scored **7/10**. It confirmed that the M2 script scope finding is fixed, then found one evidence P2: the `jvm-callback` and default Rust test totals were assigned to the opposite profiles. The harness and retained integration log show `jvm-callback` ran first (383 library / 45 binary, one pre-bind integration) and default second (327 library / 22 binary, one CLI gate). The verification and structured evidence now correct the labels; exact-head re-review is pending. No product-code issue was reported.
+Independent strict review of PR #256 exact head `f60a48d30afcf5bdd86dce81bdcd00f012560149` / tree `390c4de9cf41939ffd10992d20a6b6da4ff76582` scored **9/10 with zero actionable findings**. It confirmed the M2 scope fix and corrected Rust profile counts. The reviewer found one P3 in PR metadata: the body still said review was pending, so the body must be synchronized and the PR marked ready before merge. This progress update advances the branch head; obtain a fresh exact-head review before merging. PR #256 remains Draft and unmerged meanwhile.
+
+The stacked PR #258 still has the old shared base `34b64dbb` while its parent branch has advanced to `f60a48d`. Its current diff against that advanced branch again contains the two M2 Prism display files. Keep #258 Draft and synchronize it to the integrated parent before any merge; no Prism or Minecraft GUI is to be launched.
+
+## Prior ledger snapshot — 2026-11-01T05:14:21+09:00
 
 The user reports that Prism aggressively steals focus. The current process check found no Prism, Minecraft, or Xvfb process, and no GUI was launched. Private-display isolation is not accepted as focus-safety evidence; focus remains failed by user report and unverified. Do not launch Prism or Minecraft GUI. Keep PR #259 Draft and all Minecraft verification headless unless a genuinely focus-safe path is established.
 
