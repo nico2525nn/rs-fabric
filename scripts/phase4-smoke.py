@@ -7563,6 +7563,61 @@ def expected_m3_unknown_callback_readback_mismatch_shutdown(line, enabled):
     return match
 
 
+def m3_player_action_persistence_stop_boundary_evidence(lines, quarantine_expected=False):
+    """Require a completed stop and distinguish a normal save from an intentional safety quarantine."""
+    raw_lines = [line.rstrip("\r\n") for line in lines]
+    marker_rows = []
+    for index, line in enumerate(raw_lines):
+        marker_start = line.find("RS_FABRIC_")
+        if marker_start >= 0:
+            marker_rows.append((index, line[marker_start:]))
+    released = "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true " \
+        "rust_dispatcher=false java_materializer=false"
+    stopped = "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE"
+    saved_marker = "ThreadedAnvilChunkStorage: All dimensions are saved"
+    released_indexes = [index for index, line in marker_rows if line == released]
+    stopped_indexes = [index for index, line in marker_rows if line == stopped]
+    if len(released_indexes) != 1 or len(stopped_indexes) != 1:
+        raise AssertionError("M3 action-persistence stop did not release and stop all server references")
+    released_index = released_indexes[0]
+    stopped_index = stopped_indexes[0]
+    if released_index >= stopped_index:
+        raise AssertionError("M3 action-persistence stop markers are out of order")
+
+    saved_indexes = [index for index, line in enumerate(raw_lines) if saved_marker in line]
+    if not quarantine_expected:
+        if not any(index < released_index for index in saved_indexes):
+            raise AssertionError("M3 action-persistence clean stop did not save every dimension")
+        return "saved"
+
+    mismatch_indexes = [
+        index for index, line in marker_rows
+        if line == "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+        "field=encoded-committed-receipt"
+    ]
+    quarantine_pattern = re.compile(
+        r"RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=(\d+) flush=true "
+        r"reason=unacknowledged-world-time"
+    )
+    quarantine_matches = [
+        (index, quarantine_pattern.fullmatch(line))
+        for index, line in marker_rows
+        if "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED " in line
+    ]
+    if (
+        len(mismatch_indexes) != 1
+        or len(quarantine_matches) != 1
+        or quarantine_matches[0][1] is None
+    ):
+        raise AssertionError("M3 unknown-callback stop lacks exact readback-mismatch quarantine evidence")
+    quarantine_index = quarantine_matches[0][0]
+    if not mismatch_indexes[0] < quarantine_index < released_index < stopped_index:
+        raise AssertionError("M3 unknown-callback mismatch, quarantine, and stop markers are out of order")
+    if any(index > quarantine_index for index in saved_indexes):
+        raise AssertionError("M3 unknown-callback quarantine was followed by an unsafe whole-world save")
+    return "quarantined"
+
+
 M3_WORLD_COMMIT_FORCED_CRASH_PHASES = frozenset((
     "crash",
     "queued-crash",
@@ -15349,14 +15404,10 @@ def launch_scenario(
                 f"state_id={observed_action_persistence_state_id} expected_state_id={expected_state_id} "
                 f"player_uuid={m3_player_action_persistence_player_uuid}"
             )
-        for marker in (
-            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
-            "ThreadedAnvilChunkStorage: All dimensions are saved",
-        ):
-            if marker not in combined:
-                raise AssertionError(
-                    f"M3 action-persistence {mode} did not complete its save/stop boundary: {marker}"
-                )
+        m3_player_action_persistence_stop_boundary_evidence(
+            combined.splitlines(),
+            quarantine_expected=expected_unknown_callback_shutdown_mode,
+        )
         world_root = run_directory / "phase8-custom-world"
         world_identity = world_root / ".rs-fabric-world-identity.json"
         level_data = world_root / "level.dat"
