@@ -34,10 +34,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // world commit, a forced halt after durable receipt acceptance but before packet release, and
 // Java-owned revision-only same-world startup recovery. The frontend hash also binds asynchronous
 // exact-region StorageIoWorker completion, the WAL-backed world-tick fence, and its bounded
-// KeepAlive-only control plane while world ticks are deferred. Update them only with a reviewed
-// frontend/bridge build.
+// KeepAlive-only control plane while world ticks are deferred, including the tested independence
+// of an Overworld receipt from a delayed Java-owned Nether region write. Update only with a
+// reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "0a1b93665a60b077582714448106316ffb0f57323e9ee5c3f554e6d51410bcf4";
+    "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -841,7 +842,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "0a1b93665a60b077582714448106316ffb0f57323e9ee5c3f554e6d51410bcf4"
+            "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a"
         );
     }
 

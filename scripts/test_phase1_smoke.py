@@ -1425,7 +1425,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         output = io.StringIO()
         with (
             mock.patch.object(phase1.socket, "create_connection", return_value=sock),
-            mock.patch.object(phase1.time, "sleep") as sleep,
+            mock.patch.object(phase1.select, "select", return_value=([], [], [])) as poll,
             redirect_stdout(output),
         ):
             result = phase1.verify_login_and_chunks(
@@ -1433,16 +1433,61 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 25565,
                 5,
                 require_fixed_spawn=False,
-                hold_open_seconds=8,
+                hold_open_seconds=75,
             )
 
         self.assertEqual(49, result["chunkDataPackets"])
-        sleep.assert_called_once_with(8)
+        poll.assert_called_once()
         self.assertIn("M3_CLIENT_HOLD_OPEN_COMPLETE", output.getvalue())
 
+    def test_bounded_open_hold_answers_keepalive_packets_until_deadline(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+                self.sent = []
+
+            def settimeout(self, _timeout):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+        keep_alive_id = (123).to_bytes(8, "big", signed=True)
+        sock = ScriptedSocket(phase1.packet(phase1.encode_varint(35) + keep_alive_id))
+        with mock.patch.object(
+            phase1.select,
+            "select",
+            side_effect=[([sock], [], []), ([], [], [])],
+        ) as poll:
+            report = phase1.hold_open_play_connection(
+                sock,
+                75,
+                compression_enabled=False,
+                compression_threshold=None,
+                timeout=5,
+            )
+
+        self.assertEqual(
+            [phase1.packet(phase1.encode_varint(18) + keep_alive_id)],
+            sock.sent,
+        )
+        self.assertEqual(1, len(report["keepAliveResponses"]))
+        self.assertEqual(123, report["keepAliveResponses"][0]["id"])
+        self.assertLessEqual(
+            report["keepAliveResponses"][0]["receivedMonotonicNs"],
+            report["keepAliveResponses"][0]["monotonicNs"],
+        )
+        self.assertEqual({35: 1}, report["observedPacketCounts"])
+        self.assertEqual(2, poll.call_count)
+
     def test_open_hold_duration_rejects_conflicting_or_unbounded_values(self):
-        with self.assertRaisesRegex(ValueError, "between zero and 30 seconds"):
-            phase1.verify_login_and_chunks("127.0.0.1", 25565, 5, hold_open_seconds=31)
+        with self.assertRaisesRegex(ValueError, "between zero and 90 seconds"):
+            phase1.verify_login_and_chunks("127.0.0.1", 25565, 5, hold_open_seconds=91)
         with self.assertRaisesRegex(ValueError, "cannot be combined"):
             phase1.verify_login_and_chunks(
                 "127.0.0.1",

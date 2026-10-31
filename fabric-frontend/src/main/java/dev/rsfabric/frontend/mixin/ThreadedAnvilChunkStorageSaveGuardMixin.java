@@ -559,6 +559,19 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     }
 
     @Inject(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;setNbt(Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/nbt/NbtCompound;)V",
+                    shift = At.Shift.AFTER),
+            require = 1,
+            expect = 1)
+    private void rsfabric$reportCrossDimensionNetherChunkWriteSubmitted(
+            Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
+        M3RegionWriteFaultProbe.reportCrossDimensionNetherChunkWriteSubmitted(world.getServer(), world, chunk);
+    }
+
+    @Inject(
             method = "method_18843(Lnet/minecraft/server/world/ChunkHolder;Ljava/util/concurrent/CompletableFuture;JLnet/minecraft/world/chunk/Chunk;)V",
             at = @At("HEAD"),
             cancellable = true,

@@ -2103,11 +2103,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         } catch (RuntimeException | LinkageError bridgeFailure) {
             startupFailure.addSuppressed(bridgeFailure);
         }
+        String failureDetail = startupFailure.getMessage();
+        if (failureDetail == null || failureDetail.isBlank()) {
+            failureDetail = "none";
+        } else {
+            failureDetail = failureDetail.replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
+            if (failureDetail.length() > 512) {
+                failureDetail = failureDetail.substring(0, 512);
+            }
+        }
         System.err.printf(
                 "RS_FABRIC_M3_STARTUP_AFTER_WORLD_LOAD_REJECTED after_world_load=true before_first_tick=true "
-                        + "world_saves_disabled=true runtime_rejection_recorded=%s failure=%s%n",
+                        + "world_saves_disabled=true runtime_rejection_recorded=%s failure=%s detail=%s%n",
                 rejectionRecordedByRuntime,
-                startupFailure.getClass().getSimpleName());
+                startupFailure.getClass().getSimpleName(),
+                failureDetail);
     }
 
     private static BlockPos parsePlayerActionCrossTargetPositionForTest() {

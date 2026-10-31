@@ -57,6 +57,8 @@ const M3_ACTION_SMOKE_FIXTURE_MARKER: &str = ".rs-fabric-m3-installed-fixture";
 #[cfg(feature = "jvm-callback")]
 const M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT: &str =
     "created by scripts/m3-installed-player-session-smoke.py\n";
+#[cfg(feature = "jvm-callback")]
+const M3_CROSS_DIMENSION_FLUSH_TEST_ENV: &str = "RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH";
 
 fn main() {
     let command = selected_runtime_command().unwrap_or_else(|error| {
@@ -363,6 +365,7 @@ enum M3InstalledPlayerSessionMode {
     OnlineInventoryCallback,
     OnlineDurableInventoryCallback,
     OfflineDurableInventoryCallback,
+    OfflineDurableInventoryCallbackCrossDimensionFlush,
     OfflineDurableInventoryCallbackAfterReceiptCrash,
     OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
     OnlineDurableInventoryCallbackAfterPlayerDataForceCrash,
@@ -394,6 +397,58 @@ fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -
     } else {
         1
     }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn installed_m3_test_environment_allowed(
+    mode: M3InstalledPlayerSessionMode,
+    name: &str,
+    value: &std::ffi::OsStr,
+    allow_m3_supervisor_environment: bool,
+) -> bool {
+    let offline_durable_callback_mode = matches!(
+        mode,
+        M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
+    );
+    let region_write_delay_environment = [
+        "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+        "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+        "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT",
+        "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+        "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+        "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
+    ];
+    let supervisor_environment = [
+        rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV,
+        rs_fabric_runtime::execution_profile::M3_SUPERVISOR_AUTHORITY_FD_ENV,
+        rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ROOT_ENV,
+        rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ID_ENV,
+        rs_fabric_runtime::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV,
+        rs_fabric_runtime::execution_profile::M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV,
+    ];
+
+    if region_write_delay_environment.contains(&name) {
+        return offline_durable_callback_mode;
+    }
+    if name == "RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS" {
+        return offline_durable_callback_mode;
+    }
+    if supervisor_environment.contains(&name) {
+        return allow_m3_supervisor_environment;
+    }
+    if name == M3_CROSS_DIMENSION_FLUSH_TEST_ENV {
+        return match mode {
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush => {
+                value == std::ffi::OsStr::new("prepare")
+            }
+            M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery { .. } => {
+                value == std::ffi::OsStr::new("verify")
+            }
+            _ => false,
+        };
+    }
+    false
 }
 
 fn m3_installed_profile_uses_online_auth(mode: M3InstalledPlayerSessionMode) -> bool {
@@ -536,6 +591,7 @@ fn parse_runtime_command(
         | Some("--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke")
         | Some("--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-smoke")
+        | Some("--m3-player-action-offline-durable-inventory-callback-cross-dimension-flush-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke")
         | Some("--m3-player-inventory-callback-online-smoke")
@@ -589,6 +645,9 @@ fn parse_runtime_command(
                 }
                 Some("--m3-player-action-offline-durable-inventory-callback-smoke") => {
                     M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                }
+                Some("--m3-player-action-offline-durable-inventory-callback-cross-dimension-flush-smoke") => {
+                    M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
                 }
                 Some("--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke") => {
                     M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
@@ -972,6 +1031,7 @@ fn start_optional_java_runtime(
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
                 | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
@@ -989,6 +1049,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
                 | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. }
@@ -1111,6 +1172,9 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback => {
                 "offline-durable-fabric-inventory-callback-with-rust-receipt"
             }
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush => {
+                "offline-durable-cross-dimension-fabric-inventory-callback-with-rust-receipt"
+            }
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash => {
                 "offline-durable-fabric-inventory-callback-after-rust-receipt-crash"
             }
@@ -1191,6 +1255,7 @@ fn start_optional_java_runtime(
                     M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
@@ -2872,41 +2937,20 @@ fn preflight_m3_player_session(
         ) {
             require_m3_action_smoke_fixture(server_directory)?;
         }
-        let region_write_delay_environment = [
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
-        ];
-        let allow_region_write_delay_environment =
-            *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
-        let allow_supervisor_startup_window =
-            *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
         let allow_m3_supervisor_environment =
             env::var(rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV).as_deref()
                 == Ok("1");
-        let m3_supervisor_environment = [
-            rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV,
-            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_AUTHORITY_FD_ENV,
-            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ROOT_ENV,
-            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ID_ENV,
-            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV,
-            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV,
-        ];
-        let m3_supervisor_test_environment = ["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"];
         let mixed_test_options = env::vars_os()
-            .filter_map(|(name, _)| {
+            .filter_map(|(name, value)| {
                 let name = name.to_string_lossy();
                 let rejected = name.starts_with("RS_FABRIC_PHASE4_")
                     || (name.starts_with("RS_FABRIC_M3_")
-                        && !(allow_region_write_delay_environment
-                            && region_write_delay_environment.contains(&name.as_ref())
-                            || allow_supervisor_startup_window
-                                && m3_supervisor_test_environment.contains(&name.as_ref())
-                            || allow_m3_supervisor_environment
-                                && m3_supervisor_environment.contains(&name.as_ref())));
+                        && !installed_m3_test_environment_allowed(
+                            *mode,
+                            name.as_ref(),
+                            &value,
+                            allow_m3_supervisor_environment,
+                        ));
                 rejected.then(|| name.into_owned())
             })
             .collect::<Vec<_>>();
@@ -3031,6 +3075,7 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
@@ -3164,7 +3209,7 @@ fn make_network_settings(
 
 #[cfg(test)]
 mod tests {
-    use std::{net::SocketAddr, path::Path};
+    use std::{ffi::OsStr, net::SocketAddr, path::Path};
 
     use valence::network::{ConnectionMode, NetworkSettings};
 
@@ -3177,12 +3222,13 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, m3_startup_authority_rejection_is_expected,
-        m3_tick_gate_failure_is_expected, m3_tick_gate_requires_world_commit_receipt,
-        parse_m3_java_world_authority, parse_m3_rust_world_time,
-        parse_m3_rust_world_time_state_divergence, reject_ambient_jvm_option_variables,
-        require_m3_action_smoke_fixture, M3FailureRecoveryAction, Phase4SmokeMode,
-        M3_ACTION_SMOKE_FIXTURE_MARKER, M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
+        installed_m3_test_environment_allowed, m3_failure_recovery_action,
+        m3_startup_authority_rejection_is_expected, m3_tick_gate_failure_is_expected,
+        m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
+        parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
+        reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
+        M3FailureRecoveryAction, Phase4SmokeMode, M3_ACTION_SMOKE_FIXTURE_MARKER,
+        M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
 
     #[test]
@@ -3358,6 +3404,82 @@ mod tests {
             Some("0"),
         )
         .is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn cross_dimension_flush_test_profile_scopes_fault_environment_and_recovery_phase() {
+        let prepare_command = parse_runtime_command(
+            [
+                "--m3-player-action-offline-durable-inventory-callback-cross-dimension-flush-smoke"
+                    .into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        let prepare_mode =
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush;
+        assert!(matches!(
+            prepare_command,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackCrossDimensionFlush,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+        assert!(!m3_installed_profile_uses_online_auth(prepare_mode));
+        assert!(!m3_installed_profile_java_online_mode(prepare_mode));
+        assert!(m3_installed_profile_offline_auth(prepare_mode, Some("1")).unwrap());
+
+        let cross_dimension_env = "RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH";
+        let prepare = OsStr::new("prepare");
+        let verify = OsStr::new("verify");
+        assert!(installed_m3_test_environment_allowed(
+            prepare_mode,
+            cross_dimension_env,
+            prepare,
+            false,
+        ));
+        assert!(!installed_m3_test_environment_allowed(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+            cross_dimension_env,
+            prepare,
+            false,
+        ));
+        assert!(!installed_m3_test_environment_allowed(
+            prepare_mode,
+            cross_dimension_env,
+            verify,
+            false,
+        ));
+        assert!(installed_m3_test_environment_allowed(
+            M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery {
+                position: (1, 2, 3),
+            },
+            cross_dimension_env,
+            verify,
+            false,
+        ));
+        assert!(!installed_m3_test_environment_allowed(
+            M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery {
+                position: (1, 2, 3),
+            },
+            cross_dimension_env,
+            prepare,
+            false,
+        ));
+        assert!(installed_m3_test_environment_allowed(
+            prepare_mode,
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            OsStr::new("delay"),
+            false,
+        ));
+        assert!(!installed_m3_test_environment_allowed(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterReceiptCrash,
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            OsStr::new("delay"),
+            false,
+        ));
     }
 
     #[test]

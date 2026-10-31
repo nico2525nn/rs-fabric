@@ -36,6 +36,8 @@ M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
 M3_REGION_WRITE_DELAY_INTERRUPTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
+M3_CROSS_DIMENSION_CLIENT_HOLD_OPEN_SECONDS = 75
+M3_CROSS_DIMENSION_TEST_POSITION = (512, 80, 0)
 # Mirrors runtime-rust/src/m3_player_transport.rs::REQUIRED_ACKNOWLEDGED_TICKS.
 M3_REQUIRED_ACKNOWLEDGED_TICKS = 40
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
@@ -3467,6 +3469,315 @@ def verify_live_tick_region_write_delay(
     }
 
 
+def verify_cross_dimension_flush_delay(
+    runtime_output,
+    client_output,
+    client_report,
+    action_evidence,
+    runner_evidence,
+    expected_region,
+):
+    """Prove Nether I/O is delayed while the exact Overworld receipt and packet gate complete."""
+    if action_evidence.get("durableReceipt") is not True:
+        raise RuntimeError("cross-dimension flush evidence requires the exact durable player-action receipt")
+    if (
+        f"M3_CLIENT_HOLD_OPEN seconds={M3_CROSS_DIMENSION_CLIENT_HOLD_OPEN_SECONDS}" not in client_output
+        or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output
+    ):
+        raise RuntimeError("Protocol 763 client did not stay connected through the delayed Nether write")
+    if _marker_lines(runtime_output, M3_REGION_WRITE_DELAY_INTERRUPTED) or any(
+        marker in runtime_output
+        for marker in (
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED",
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED",
+        )
+    ):
+        raise RuntimeError("cross-dimension flush run contains an interrupted or rejected region-write probe")
+
+    isolated_groups = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+        r"supervisor_pgid=(\d+) worker_pid=(\d+) worker_pgid=(\d+) "
+        r"parent_death=SIGKILL stdin=supervisor-relay$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    ready_markers = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+        r"worker_pid=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    forwarded = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED "
+        r"signal=SIGQUIT worker_pid=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    startup_started = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+        r"delay_ms=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    startup_ended = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED "
+        r"monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        len(isolated_groups) != 1
+        or isolated_groups[0][1] != isolated_groups[0][2]
+        or isolated_groups[0][0] == isolated_groups[0][2]
+        or len(ready_markers) != 1
+        or ready_markers[0][0] != isolated_groups[0][1]
+        or len(forwarded) != 2
+        or any(row[0] != isolated_groups[0][1] for row in forwarded)
+        or len(startup_started) != 1
+        or len(startup_ended) != 1
+        or startup_started[0][0] != "3000"
+        or runner_evidence.get("startupSigquitSentMonotonicNs") is None
+    ):
+        raise RuntimeError("cross-dimension run did not prove isolated worker and both queued/live SIGQUIT forwarding")
+    ready_ns = int(ready_markers[0][1])
+    forwarded_ns = [int(row[1]) for row in forwarded]
+    startup_sent_ns = int(runner_evidence["startupSigquitSentMonotonicNs"])
+    startup_start_ns = int(startup_started[0][1])
+    startup_end_ns = int(startup_ended[0])
+    startup_markers = (
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED ",
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED ",
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED ",
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY ",
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT ",
+    )
+    startup_positions = [runtime_output.find(marker) for marker in startup_markers]
+    if (
+        not startup_start_ns <= startup_sent_ns < startup_end_ns
+        or startup_sent_ns >= ready_ns
+        or forwarded_ns[0] < startup_end_ns
+        or any(timestamp <= ready_ns for timestamp in forwarded_ns)
+        or any(position < 0 for position in startup_positions)
+        or startup_positions != sorted(startup_positions)
+    ):
+        raise RuntimeError("queued startup SIGQUIT was not held until the isolated JVM handler was ready")
+
+    started = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    completed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        len(started) != 1
+        or len(completed) != 1
+        or started[0][:3] != completed[0][:3]
+        or started[0][1] != str(M3_REGION_WRITE_DELAY_MS)
+        or Path(started[0][2]) != Path(expected_region)
+    ):
+        raise RuntimeError("the sole 52-second delay did not target the exact Java-owned Nether region")
+    started_ns, completed_ns = int(started[0][3]), int(completed[0][3])
+    elapsed_ns = completed_ns - started_ns
+    if not 52_000_000_000 <= elapsed_ns <= 90_000_000_000:
+        raise RuntimeError(f"Nether region delay lasted {elapsed_ns / 1e9:.3f}s, expected 52–90s")
+    if not started_ns < forwarded_ns[1] < completed_ns:
+        raise RuntimeError("live JVM thread dump signal was not forwarded during the exact Nether region delay")
+
+    test_position = M3_CROSS_DIMENSION_TEST_POSITION
+    expected_chunk = (test_position[0] // 16, test_position[2] // 16)
+    armed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    active = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    staged = _marker_lines(runtime_output, "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_STAGED ")
+    submitted = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_WRITE_SUBMITTED ",
+    )
+    expected_stage = (
+        "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_STAGED "
+        "dimension=minecraft:the_nether position=512,80,0 block=minecraft:stone "
+        f"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
+        "owner=java dirty=true exact_region_delay_armed=true"
+    )
+    expected_submission = (
+        "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_WRITE_SUBMITTED "
+        f"dimension=minecraft:the_nether chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
+        "serialized=true storage_worker=nether"
+    )
+    if (
+        len(armed) != 1
+        or len(active) != 1
+        or armed[0] != active[0]
+        or armed[0][:2] != tuple(map(str, expected_chunk))
+        or Path(armed[0][2]) != Path(expected_region)
+        or staged != [expected_stage]
+        or submitted != [expected_submission]
+    ):
+        raise RuntimeError("the exact dirty Java-owned Nether chunk was not queued to its own storage worker")
+
+    action_position = action_evidence.get("position")
+    if (
+        not isinstance(action_position, (tuple, list))
+        or len(action_position) != 3
+        or any(type(value) is not int for value in action_position)
+        or (action_position[0] // 16, action_position[2] // 16) == expected_chunk
+    ):
+        raise RuntimeError("the Overworld action does not identify an exact chunk distinct from the Nether probe")
+    receipt_rows = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+    gate_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+    if len(receipt_rows) != 1 or len(gate_rows) != 1:
+        raise RuntimeError("cross-dimension proof needs one exact Overworld receipt and one packet-gate release")
+    receipt = receipt_rows[0]
+    if (
+        f"world_id={action_evidence.get('worldId')} " not in receipt
+        or "dimension=minecraft:overworld " not in receipt
+        or f"position={action_position[0]},{action_position[1]},{action_position[2]} " not in receipt
+        or "durable=true" not in receipt
+    ):
+        raise RuntimeError("the exact durable receipt does not identify the action's Java-owned Overworld target")
+    delay_start_offset = runtime_output.index(M3_REGION_WRITE_DELAY_STARTED)
+    durable_stage_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+    if len(durable_stage_rows) != 1:
+        raise RuntimeError("cross-dimension proof requires one exact staged Overworld commit")
+    durable_stage_offset = runtime_output.index(durable_stage_rows[0])
+    submission_offset = runtime_output.index(submitted[0])
+    receipt_offset = runtime_output.index(receipt)
+    gate_offset = runtime_output.index(gate_rows[0])
+    delay_complete_offset = runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
+    if not durable_stage_offset < submission_offset < delay_start_offset < receipt_offset < gate_offset < delay_complete_offset:
+        raise RuntimeError(
+            "the staged Nether chunk was not submitted before its write, or the Overworld receipt/gate waited for it"
+        )
+
+    keep_alives = (
+        client_report.get("login", {}).get("playerAction", {}).get("keepAliveResponseMonotonicNs")
+        if isinstance(client_report, dict)
+        else None
+    )
+    responses = (
+        client_report.get("login", {}).get("playerAction", {}).get("keepAliveResponses")
+        if isinstance(client_report, dict)
+        else None
+    )
+    if (
+        not isinstance(keep_alives, list)
+        or any(type(value) is not int or value <= 0 for value in keep_alives)
+        or not isinstance(responses, list)
+    ):
+        raise RuntimeError("headless Protocol 763 report lacks exact monotonic KeepAlive response evidence")
+    live_responses = []
+    matching_responses = []
+    for response in responses:
+        if not isinstance(response, dict):
+            raise RuntimeError("headless Protocol 763 report contains a malformed KeepAlive response")
+        keep_alive_id = response.get("id")
+        received_ns, response_ns = response.get("receivedMonotonicNs"), response.get("monotonicNs")
+        if (
+            type(keep_alive_id) is not int
+            or type(received_ns) is not int
+            or type(response_ns) is not int
+            or received_ns <= 0
+            or response_ns < received_ns
+            or response_ns not in keep_alives
+        ):
+            raise RuntimeError("headless Protocol 763 report contains invalid KeepAlive response identifiers")
+        if started_ns < received_ns <= response_ns < completed_ns:
+            live_responses.append(response_ns)
+            matching_responses.append(response)
+    if not live_responses or not matching_responses:
+        raise RuntimeError("the connected Protocol 763 client did not answer a matched KeepAlive during Nether I/O")
+
+    window = runtime_output[delay_start_offset:delay_complete_offset]
+    server_headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', window))
+    io_headers = list(re.finditer(r'(?m)^"IO-Worker-[^"\n]+" #[^\n]*\n', window))
+    if len(server_headers) != 1 or not io_headers:
+        raise RuntimeError("Nether delay thread dump lacks one Minecraft Server thread or a StorageIoWorker")
+
+    def thread_stack(headers, index):
+        header = headers[index]
+        next_header = re.search(r'(?m)^"[^"\n]+" #[^\n]*\n', window[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(window)
+        return window[header.end():end]
+
+    server_stack = thread_stack(server_headers, 0)
+    io_stacks = [thread_stack(io_headers, index) for index in range(len(io_headers))]
+    server_thread_on_overworld_readback = (
+        "M3WorldCommitPersistentState.verifyRegionChunkState" in server_stack
+        and "M3WorldCommitPersistentState.forceCompletedRegionWrite" in server_stack
+    )
+    if (
+        "java.lang.Thread.State: RUNNABLE" not in server_stack
+        or any(token in server_stack for token in ("CompletableFuture.join", "completeAll(", "StorageIoWorker.write"))
+    ):
+        raise RuntimeError("Minecraft Server thread waited for the delayed Nether StorageIoWorker write")
+    if "FileDispatcherImpl.pwrite0" in server_stack and not server_thread_on_overworld_readback:
+        raise RuntimeError(
+            "Minecraft Server thread performed an unscoped pwrite during the delayed Nether region write"
+        )
+    if not any(
+        "FileDispatcherImpl.pwrite0" in stack
+        and ("StorageIoWorker.write" in stack or "class_4698.method_23701" in stack)
+        for stack in io_stacks
+    ):
+        raise RuntimeError("thread dump did not capture a StorageIoWorker inside the delayed region pwrite")
+
+    return {
+        "dimension": "minecraft:the_nether",
+        "targetRegionFile": started[0][2],
+        "targetChunk": list(expected_chunk),
+        "writeInterface": started[0][0],
+        "delayMilliseconds": int(started[0][1]),
+        "delayStartedMonotonicNs": started_ns,
+        "delayCompletedMonotonicNs": completed_ns,
+        "delayElapsedMilliseconds": elapsed_ns // 1_000_000,
+        "overworldReceiptBeforeNetherWriteComplete": True,
+        "packetGateReleasedBeforeNetherWriteComplete": True,
+        "keepAliveResponsesDuringDelay": len(live_responses),
+        "matchedKeepAliveResponsesDuringDelay": len(matching_responses),
+        "serverThreadRunnableDuringNetherWrite": True,
+        "serverThreadOnOverworldDurabilityReadbackDuringNetherWrite": server_thread_on_overworld_readback,
+        "storageIoWorkerBlockedInNetherRegionWrite": True,
+        "supervisorProcessGroupId": int(isolated_groups[0][0]),
+        "workerProcessGroupId": int(isolated_groups[0][2]),
+        "foregroundSigquitForwardedExactlyOnceDuringDelay": True,
+        "startupSigquitQueuedUntilJvmReadiness": True,
+    }
+
+
+def verify_cross_dimension_nether_chunk_restore(runtime_output):
+    """Require the Nether fixture to be read back after restart without mutating it."""
+    rows = _marker_lines(runtime_output, "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_RESTORED ")
+    if len(rows) != 1:
+        raise RuntimeError("same-world recovery did not report exactly one Nether chunk readback")
+    marker = re.fullmatch(
+        r"RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_RESTORED "
+        r"dimension=minecraft:the_nether position=512,80,0 block=minecraft:stone "
+        r"chunk_x=32 chunk_z=0 owner=java loaded=true persisted=true read_only_probe=true "
+        r"chunk_needs_saving_after_load=(true|false) write=false",
+        rows[0],
+    )
+    if marker is None:
+        raise RuntimeError(
+            "same-world recovery did not read back the exact persisted Java-owned Nether Stone "
+            "without mutating it during the probe"
+        )
+    return {"chunkNeedsSavingAfterRead": marker.group(1) == "true"}
+
+
 def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, runner_evidence):
     """Prove shutdown waited on a second exact region write already in flight until the deadline."""
     if action_evidence.get("durableReceipt") is not True:
@@ -4564,6 +4875,7 @@ def verify_offline_durable_inventory_callback(
     *,
     after_receipt_crash=False,
     shutdown_deadline=False,
+    cross_dimension_flush=False,
 ):
     """Require one loopback action, its exact inventory save, and a scoped durable receipt."""
     callback_evidence = action_evidence.get("inventoryCallback")
@@ -4578,12 +4890,16 @@ def verify_offline_durable_inventory_callback(
     )
     auth_mode_rows = _marker_lines(runtime_output, ONLINE_AUTH_MODE)
     auth_profile = (
-        "OfflineDurableInventoryCallbackAfterReceiptCrash"
+        "OfflineDurableInventoryCallbackCrossDimensionFlush"
+        if cross_dimension_flush
+        else "OfflineDurableInventoryCallbackAfterReceiptCrash"
         if after_receipt_crash
         else "OfflineDurableInventoryCallback"
     )
     runtime_profile_name = (
-        "offline-durable-fabric-inventory-callback-after-rust-receipt-crash"
+        "offline-durable-cross-dimension-fabric-inventory-callback-with-rust-receipt"
+        if cross_dimension_flush
+        else "offline-durable-fabric-inventory-callback-after-rust-receipt-crash"
         if after_receipt_crash
         else "offline-durable-fabric-inventory-callback-with-rust-receipt"
     )
@@ -6813,6 +7129,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-inventory-callback-cross-dimension-flush-and-reload",
+        action="store_true",
+        help=(
+            "delay one exact Java-owned Nether Anvil write by 52 seconds during a durable Overworld player action; "
+            "prove the Overworld receipt and packet gate release before the Nether write completes, then verify "
+            "both dimensions after restarting the same world"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-shutdown-deadline-and-reload",
         action="store_true",
         help=(
@@ -6867,6 +7192,7 @@ def main():
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_inventory_callback_live_tick_save_delay_and_reload,
+            args.player_durable_inventory_callback_cross_dimension_flush_and_reload,
             args.player_durable_inventory_callback_shutdown_deadline_and_reload,
             args.player_durable_inventory_callback_after_receipt_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -6893,6 +7219,7 @@ def main():
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_inventory_callback_live_tick_save_delay_and_reload
+        or args.player_durable_inventory_callback_cross_dimension_flush_and_reload
         or args.player_durable_inventory_callback_shutdown_deadline_and_reload
         or args.player_durable_inventory_callback_after_receipt_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -6910,10 +7237,12 @@ def main():
         or args.online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload
     )
     live_tick_save_delay_profile = args.player_durable_inventory_callback_live_tick_save_delay_and_reload
+    cross_dimension_flush_profile = args.player_durable_inventory_callback_cross_dimension_flush_and_reload
+    region_write_delay_profile = live_tick_save_delay_profile or cross_dimension_flush_profile
     shutdown_deadline_profile = args.player_durable_inventory_callback_shutdown_deadline_and_reload
     offline_durable_inventory_callback_and_reload = (
         args.player_durable_inventory_callback_and_reload
-        or live_tick_save_delay_profile
+        or region_write_delay_profile
         or shutdown_deadline_profile
     )
     offline_durable_inventory_callback_after_receipt_crash = (
@@ -6996,6 +7325,7 @@ def main():
         if offline_durable_inventory_callback_after_receipt_crash
         or offline_durable_inventory_callback_after_playerdata_force_crash
         or live_tick_save_delay_profile
+        or cross_dimension_flush_profile
         or shutdown_deadline_profile
         else None
     )
@@ -7070,7 +7400,7 @@ def main():
     region_write_delay_active_file = None
     region_write_delay_second_active_file = None
     startup_signal_window_original = environment.get("RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS")
-    if live_tick_save_delay_profile or shutdown_deadline_profile:
+    if region_write_delay_profile or shutdown_deadline_profile:
         region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
         runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
         region_write_delay_arm_file = evidence / "region-write-delay.arm"
@@ -7090,6 +7420,7 @@ def main():
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
+            "RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH",
         ):
             region_write_delay_original_environment[name] = environment.get(name)
         previous_preload = environment.get("LD_PRELOAD")
@@ -7106,7 +7437,9 @@ def main():
             environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE"] = str(
                 region_write_delay_second_active_file
             )
-    if live_tick_save_delay_profile:
+        if cross_dimension_flush_profile:
+            environment["RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH"] = "prepare"
+    if region_write_delay_profile:
         environment["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"] = "3000"
 
     if fault_profile:
@@ -7205,6 +7538,10 @@ def main():
                         if online_durable_inventory_callback_after_playerdata_force_crash
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
                         if online_durable_inventory_callback_and_reload
+                        else "--m3-player-action-offline-durable-inventory-callback-cross-dimension-flush-smoke"
+                        if cross_dimension_flush_profile
+                        else "--m3-player-action-offline-durable-inventory-callback-smoke"
+                        if region_write_delay_profile
                         else "--m3-player-action-offline-durable-inventory-callback-smoke"
                         if offline_durable_inventory_callback_and_reload
                         else "--m3-player-action-offline-durable-inventory-callback-after-receipt-crash-smoke"
@@ -7235,7 +7572,7 @@ def main():
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        if live_tick_save_delay_profile:
+        if region_write_delay_profile:
             startup_sigquit_sent_monotonic_ns = send_startup_sigquit_before_worker_spawn(
                 process,
                 runtime_log,
@@ -7799,6 +8136,7 @@ def main():
         ]
         inventory_packet_ids = None
         live_tick_save_delay_run = None
+        cross_dimension_flush_evidence = None
         if inventory_callback_profile:
             mod_loaded = [
                 line for line in read_recent(runtime_log).splitlines()
@@ -7819,8 +8157,12 @@ def main():
                     "--expect-inventory-item-count", "1",
                     "--expect-inventory-after-m3-break",
                 ))
-                if live_tick_save_delay_profile:
+                if region_write_delay_profile:
                     client_command.extend(("--report", str(action_client_report)))
+                if cross_dimension_flush_profile:
+                    client_command.extend(
+                        ("--hold-open-seconds", str(M3_CROSS_DIMENSION_CLIENT_HOLD_OPEN_SECONDS))
+                    )
                 if shutdown_deadline_profile:
                     client_command.extend((
                         "--report", str(action_client_report),
@@ -7828,7 +8170,7 @@ def main():
                     ))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if live_tick_save_delay_profile or shutdown_deadline_profile:
+        if region_write_delay_profile or shutdown_deadline_profile:
             live_tick_save_delay_run = run_client_during_live_tick_region_write_delay(
                 client_command,
                 environment,
@@ -7928,7 +8270,7 @@ def main():
                 f"installed M3 runtime exited with {status}, expected {expected_runtime_status}:\n"
                 f"{read_recent(runtime_log)}"
             )
-        if live_tick_save_delay_profile or shutdown_deadline_profile:
+        if region_write_delay_profile or shutdown_deadline_profile:
             for name, original_value in region_write_delay_original_environment.items():
                 if original_value is None:
                     environment.pop(name, None)
@@ -8176,8 +8518,9 @@ def main():
                     action_evidence,
                     after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
                     shutdown_deadline=shutdown_deadline_profile,
+                    cross_dimension_flush=cross_dimension_flush_profile,
                 )
-            if live_tick_save_delay_profile or shutdown_deadline_profile:
+            if region_write_delay_profile or shutdown_deadline_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
                 delay_starts = list(re.finditer(
                     r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD ",
@@ -8188,25 +8531,51 @@ def main():
                     raise RuntimeError(
                         f"M3 shutdown-deadline profile requires two exact delayed region writes; got {len(delay_starts)}"
                     )
+                if cross_dimension_flush_profile and len(delay_starts) != 1:
+                    raise RuntimeError(
+                        "M3 cross-dimension flush profile requires exactly one delayed Nether write; "
+                        f"got {len(delay_starts)}"
+                    )
                 second_shutdown_delay_start = delay_starts[1] if shutdown_deadline_profile else None
                 first_delay_output = (
                     output[:second_shutdown_delay_start.start()]
                     if second_shutdown_delay_start is not None
                     else output
                 )
-                live_tick_save_delay_evidence = verify_live_tick_region_write_delay(
-                    first_delay_output,
-                    client_report,
-                    startup_sigquit_sent_monotonic_ns=(
-                        live_tick_save_delay_run.get("startupSigquitSentMonotonicNs")
-                        if live_tick_save_delay_run is not None
-                        else None
-                    ),
-                )
-                live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
-                    live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
-                )
-                action_evidence["liveTickSaveDelay"] = live_tick_save_delay_evidence
+                if cross_dimension_flush_profile:
+                    position = M3_CROSS_DIMENSION_TEST_POSITION
+                    region_x = (position[0] >> 4) >> 5
+                    region_z = (position[2] >> 4) >> 5
+                    expected_nether_region = (
+                        fixture
+                        / f"rs-fabric-m3-{run_id}"
+                        / "DIM-1"
+                        / "region"
+                        / f"r.{region_x}.{region_z}.mca"
+                    ).resolve()
+                    cross_dimension_flush_evidence = verify_cross_dimension_flush_delay(
+                        first_delay_output,
+                        client_output,
+                        client_report,
+                        action_evidence,
+                        live_tick_save_delay_run,
+                        expected_nether_region,
+                    )
+                    action_evidence["crossDimensionFlush"] = cross_dimension_flush_evidence
+                else:
+                    live_tick_save_delay_evidence = verify_live_tick_region_write_delay(
+                        first_delay_output,
+                        client_report,
+                        startup_sigquit_sent_monotonic_ns=(
+                            live_tick_save_delay_run.get("startupSigquitSentMonotonicNs")
+                            if live_tick_save_delay_run is not None
+                            else None
+                        ),
+                    )
+                    live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
+                        live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
+                    )
+                    action_evidence["liveTickSaveDelay"] = live_tick_save_delay_evidence
                 if shutdown_deadline_profile:
                     shutdown_deadline_evidence = verify_m3_shutdown_deadline(
                         output,
@@ -8248,6 +8617,8 @@ def main():
                 else None
             )
             reload_chunk_state = None
+            if cross_dimension_flush_profile:
+                environment["RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH"] = "verify"
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
@@ -8339,6 +8710,11 @@ def main():
                 raise TimeoutError(f"installed M3 recovery process group PGID={process.pid} did not stop after SIGKILL")
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
+            if cross_dimension_flush_profile:
+                cross_dimension_flush_evidence["netherChunkRestore"] = (
+                    verify_cross_dimension_nether_chunk_restore(reload_output)
+                )
+                cross_dimension_flush_evidence["netherChunkRestoredAfterSameWorldRestart"] = True
             reload_world_domain_ownership = verify_m3_world_domain_ownership(
                 reload_output,
                 label="saved-world reload runtime",
@@ -8385,11 +8761,6 @@ def main():
             reload_air_update = any(
                 line.startswith(f"BLOCK_UPDATE_RECEIVED position={action_position} ")
                 and "state_id=0" in line
-                for line in reload_client_output.splitlines()
-            )
-            reload_glass_update = any(
-                line.startswith(f"BLOCK_UPDATE_RECEIVED position={action_position} ")
-                and f"state_id={action_evidence['initialGlassStateId']}" in line
                 for line in reload_client_output.splitlines()
             )
             reload_inventory_readback = (
@@ -8532,8 +8903,10 @@ def main():
         report = {
             "schema": 1,
             "runtimeCommand": (
-                "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke"
-                if live_tick_save_delay_profile
+                "--m3-player-action-offline-durable-inventory-callback-cross-dimension-flush-smoke"
+                if cross_dimension_flush_profile
+                else "--m3-player-action-offline-durable-inventory-callback-smoke"
+                if region_write_delay_profile
                 else
                 "--m3-player-action-offline-durable-inventory-callback-smoke"
                 if offline_durable_inventory_callback_and_reload
@@ -8566,7 +8939,7 @@ def main():
                     or offline_durable_inventory_callback_profile
                 ),
                 include_inventory_callback=inventory_callback_profile,
-                include_region_write_delay=live_tick_save_delay_profile or shutdown_deadline_profile,
+                include_region_write_delay=region_write_delay_profile or shutdown_deadline_profile,
                 include_durable_inventory=offline_durable_inventory_callback_profile,
                 after_receipt_crash=offline_durable_inventory_callback_after_receipt_crash,
                 shutdown_deadline=shutdown_deadline_profile,
@@ -8583,6 +8956,7 @@ def main():
             "worldDomainOwnership": world_domain_ownership,
             "playerAction": action_evidence,
             "liveTickSaveDelay": live_tick_save_delay_evidence,
+            "crossDimensionFlush": cross_dimension_flush_evidence,
             "sameServerReconnect": reconnect_evidence,
             "savedWorldReload": reload_evidence,
             "observer": (
@@ -8670,6 +9044,9 @@ def main():
                 "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact durable M3 region write by 52 seconds. The connected client answered KeepAlive during the delay; a captured JVM dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker in the real pwrite path. Rust withheld action packets until the exact durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
+                "one headless Protocol 763 player committed a durable Overworld action while the exact Java-owned Nether region pwrite was delayed for 52 seconds. The Overworld receipt and packet gate completed during that Nether delay, KeepAlive remained matched, the Server thread stayed runnable while a StorageIoWorker was in pwrite, and the same Nether Stone plus Overworld Air and player inventory were read back after restarting the same world. The delay is injected at the local libc boundary; this does not model device-level stalls, licensed authentication, arbitrary Mod/Create compatibility, long-term production stability, visual review, or M3 Exit"
+                if cross_dimension_flush_profile
+                else
                 "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second same-region write was already in flight before session retirement and remained pending when real Fabric shutdown tried to drain it. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"
                 if shutdown_deadline_profile
                 else
@@ -8695,6 +9072,8 @@ def main():
             if offline_durable_inventory_callback_after_receipt_crash
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_SHUTDOWN_DEADLINE_AND_RELOAD_OK"
             if shutdown_deadline_profile
+            else "M3_INSTALLED_OFFLINE_DURABLE_CROSS_DIMENSION_FLUSH_AND_RELOAD_OK"
+            if cross_dimension_flush_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"
             if offline_durable_inventory_callback_and_reload
             else "M3_INSTALLED_PLAYER_SESSION_OK"
