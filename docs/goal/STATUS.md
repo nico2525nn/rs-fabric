@@ -1,3 +1,11 @@
+## c946 save-delay correlation — 2026-11-01
+
+The historical c946 runtime log records a 52-second gap from durable action staging to receipt and marks that receipt `flush=true`; all dimensions were reported saved before the client transport closed. The original run retained no JVM dump or exact syscall trace, and shutdown began a second Overworld save without a completion log.
+
+On the current M3 source head, a headless Protocol 763 replay cloned the preserved c946 world data, injected a bounded 52,000 ms delay at the exact region `pwrite64`, captured Minecraft's Server thread RUNNABLE and an IO worker inside `FileDispatcherImpl.pwrite0`, received three matching KeepAlive responses, and withheld player packets until the per-dimension barrier, exact force/readback, and Rust receipt completed. Same-world restart read back the saved Air block and Diamond inventory for the same test player. Python passed 104/104; Gradle/Fabric/Mixin build and locked Rust runtime build passed locally. Full hashes and limitations are in [the verification ledger](VERIFICATION.md#m3-c946-global-flush-correlation-and-headless-slow-write-replay-2026-11-01) and [structured evidence](evidence/m3-c946-delayed-write-reproduction-2026-11-01.json).
+
+This confirms the historical whole-world flush was in the receipt path and reproduces the slow region-write call path on c946-derived data under current code. It does not prove which exact syscall consumed the historical 52 seconds or resolve the second shutdown save. No Prism or Minecraft GUI was launched; focus remains unverified. M3 Exit and M4-M12 remain open; parent PR #258 remains Draft and unmerged.
+
 ## M3 stop-deadline supervisor quarantine — post-merge verification — 2026-11-01
 
 Private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) was independently reviewed at exact head `051f66435dd768a4a721377054910701f74d7ede` / tree `5e7ca95d299b7528a3aa8f1e98b235c02ba7aafb`, scored **9/10 with no actionable findings**, and squash-merged into PR #258's feature branch as `f9eddd4ea9c00d8cee106ea3a4d9e36175932550`. The merge tree exactly matches the reviewed and live-tested PR head. PR #258 remains OPEN / Draft / unmerged; `main` and `PLAN.md` are unchanged.
