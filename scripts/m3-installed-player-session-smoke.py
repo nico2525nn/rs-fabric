@@ -3,6 +3,8 @@
 
 import argparse
 from contextlib import redirect_stdout
+import errno
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -10,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -36,6 +39,9 @@ M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
 M3_REGION_WRITE_DELAY_INTERRUPTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
+M3_FUSE_WRITE_STARTED = "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED "
+M3_FUSE_WRITE_COMPLETED = "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED "
+M3_FUSE_WRITE_FORCED_ERROR = "RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR "
 M3_CROSS_DIMENSION_CLIENT_HOLD_OPEN_SECONDS = 75
 M3_CROSS_DIMENSION_TEST_POSITION = (512, 80, 0)
 # Mirrors runtime-rust/src/m3_player_transport.rs::REQUIRED_ACKNOWLEDGED_TICKS.
@@ -2934,7 +2940,13 @@ def m3_runtime_report_markers(
             (INVENTORY_CALLBACK_COMMITTED, "inventory_callback_receipt=v1:", INVENTORY_SYNC_RECEIVED)
         )
     if include_region_write_delay:
-        candidates.extend((M3_REGION_WRITE_DELAY_STARTED, M3_REGION_WRITE_DELAY_COMPLETED))
+        candidates.extend((
+            M3_REGION_WRITE_DELAY_STARTED,
+            M3_REGION_WRITE_DELAY_COMPLETED,
+            M3_FUSE_WRITE_STARTED,
+            M3_FUSE_WRITE_COMPLETED,
+            M3_FUSE_WRITE_FORCED_ERROR,
+        ))
     if include_durable_inventory:
         candidates.extend((
             PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
@@ -3194,10 +3206,456 @@ def build_m3_region_write_delay_preload(cache_root):
     return output
 
 
+def build_m3_region_fuse_kernel_stall(cache_root):
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("M3 FUSE kernel-stall verification requires Linux")
+    if sys.maxsize <= 2**32 or os.uname().machine.lower() not in ("x86_64", "amd64"):
+        raise RuntimeError("M3 FUSE kernel-stall verification requires 64-bit x86_64 Linux")
+    compiler = shutil.which(os.environ.get("CC", "cc"))
+    pkg_config = shutil.which("pkg-config")
+    if compiler is None or pkg_config is None:
+        raise RuntimeError("M3 FUSE kernel-stall verification requires cc, pkg-config, and libfuse3-dev")
+    source = REPOSITORY / "scripts" / "test" / "m3-region-fuse-kernel-stall.c"
+    if not source.is_file() or source.is_symlink():
+        raise RuntimeError(f"M3 FUSE kernel-stall helper is missing or unsafe: {source}")
+    package = subprocess.run(
+        [pkg_config, "--cflags", "--libs", "fuse3"],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if package.returncode != 0:
+        raise RuntimeError(
+            "M3 FUSE kernel-stall verification requires libfuse3-dev discoverable by pkg-config: "
+            f"{package.stdout.strip()}"
+        )
+    output_directory = Path(cache_root) / "m3-fuse-kernel-stall-build"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    if output_directory.is_symlink():
+        raise RuntimeError(f"M3 FUSE helper cache directory must not be a symlink: {output_directory}")
+    output = output_directory / "m3-region-fuse-kernel-stall"
+    temporary_output = output_directory / "m3-region-fuse-kernel-stall.tmp"
+    if output.is_symlink() or temporary_output.is_symlink():
+        raise RuntimeError("M3 FUSE helper artifacts must not be symlinks")
+    temporary_output.unlink(missing_ok=True)
+    completed = subprocess.run(
+        [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", str(source),
+         "-o", str(temporary_output), *shlex.split(package.stdout)],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if completed.returncode != 0:
+        temporary_output.unlink(missing_ok=True)
+        raise RuntimeError(f"M3 FUSE kernel-stall helper failed to compile: {completed.stdout.strip()}")
+    temporary_output.chmod(0o700)
+    temporary_output.replace(output)
+    if output.is_symlink() or not output.is_file() or not os.access(output, os.X_OK):
+        raise RuntimeError("M3 FUSE kernel-stall helper output is not an executable regular file")
+    return output
+
+
+def prepare_m3_fuse_kernel_stall_world(fixture, world_name):
+    if (
+        not isinstance(world_name, str)
+        or not world_name
+        or world_name in {".", ".."}
+        or Path(world_name).is_absolute()
+        or Path(world_name).name != world_name
+        or "/" in world_name
+        or "\\" in world_name
+    ):
+        raise RuntimeError("M3 FUSE kernel-stall fixture requires a single safe level name")
+    fixture = Path(fixture)
+    if fixture.is_symlink() or not fixture.is_dir():
+        raise RuntimeError("M3 FUSE kernel-stall fixture root must be a real directory")
+    world_root = fixture / world_name
+    world_root.mkdir(mode=0o700, exist_ok=False)
+    world_id = uuid.uuid4()
+    identity = world_root / ".rs-fabric-world-identity.json"
+    identity_bytes = json.dumps(
+        {"schema_version": 1, "world_id": str(world_id)},
+        separators=(",", ":"),
+    ).encode("ascii")
+    descriptor = os.open(
+        identity,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    try:
+        remaining = memoryview(identity_bytes)
+        while remaining:
+            written = os.write(descriptor, remaining)
+            if written <= 0:
+                raise OSError("M3 world identity fixture write made no progress")
+            remaining = remaining[written:]
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    region = world_root / "region"
+    region.mkdir(mode=0o700, exist_ok=False)
+    world_descriptor = os.open(
+        world_root,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        os.fsync(world_descriptor)
+    finally:
+        os.close(world_descriptor)
+    return {"worldRoot": world_root, "regionDirectory": region, "worldId": str(world_id)}
+
+
+def start_m3_fuse_region_mount(helper, mountpoint, backing, control_root, environment, runtime_log):
+    helper = Path(helper)
+    mountpoint = Path(mountpoint)
+    backing = Path(backing)
+    control_root = Path(control_root)
+    if helper.is_symlink() or not helper.is_file() or not os.access(helper, os.X_OK):
+        raise RuntimeError("M3 FUSE helper must be an executable regular file")
+    if mountpoint.is_symlink() or not mountpoint.is_dir() or any(mountpoint.iterdir()):
+        raise RuntimeError("M3 FUSE region mountpoint must be a real empty directory")
+    if control_root.is_symlink() or not control_root.is_dir():
+        raise RuntimeError("M3 FUSE control directory must be a real directory")
+    helper = helper.resolve(strict=True)
+    mountpoint = mountpoint.resolve(strict=True)
+    control_root = Path(control_root).resolve(strict=True)
+    backing.mkdir(mode=0o700, parents=False, exist_ok=False)
+    if backing.is_symlink() or not backing.is_dir() or any(backing.iterdir()):
+        raise RuntimeError("M3 FUSE region backing store must be a new empty directory")
+    if runtime_log.is_symlink():
+        raise RuntimeError("combined M3 runtime/FUSE log must not be a symlink")
+    runtime_log.touch(exist_ok=False)
+    fuse_environment = environment.copy()
+    fuse_environment.update(
+        {
+            "RS_FABRIC_M3_FUSE_BACKING_ROOT": str(backing.resolve(strict=True)),
+            "RS_FABRIC_M3_FUSE_MOUNTPOINT": str(mountpoint),
+            "RS_FABRIC_M3_FUSE_CONTROL_ROOT": str(control_root),
+            "RS_FABRIC_M3_FUSE_SECOND_WAIT_MS": "120000",
+        }
+    )
+    with runtime_log.open("ab", buffering=0) as log:
+        process = subprocess.Popen(
+            [str(helper), str(mountpoint)],
+            cwd=REPOSITORY,
+            env=fuse_environment,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=log,
+            start_new_session=True,
+        )
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"M3 FUSE helper exited with {process.returncode} before mounting:\n"
+                    f"{read_recent(runtime_log, limit=16000)}"
+                )
+            if os.path.ismount(mountpoint):
+                return process
+            time.sleep(0.05)
+        raise TimeoutError(
+            f"M3 FUSE region mount did not become active:\n{read_recent(runtime_log, limit=16000)}"
+        )
+    except BaseException:
+        stop_m3_fuse_region_mount(process, mountpoint, control_root)
+        raise
+
+
+def verify_m3_fuse_region_mount_contract(mountpoint, backing, runtime_log):
+    """Verify create-without-excl reopening and a forwarded directory fsync before server startup."""
+    mountpoint = Path(mountpoint).resolve(strict=True)
+    backing = Path(backing).resolve(strict=True)
+    probe_name = f".rs-fabric-fuse-contract-{uuid.uuid4().hex}"
+    mounted_probe = mountpoint / probe_name
+    backing_probe = backing / probe_name
+    payload = b"m3-fuse-region-contract-v1\n"
+    initial_sync_markers = re.findall(
+        r"^RS_FABRIC_M3_FUSE_DIRECTORY_FSYNC path=(\S+) datasync=([01]) monotonic_ns=(\d+)$",
+        read_recent(runtime_log, limit=256 * 1024),
+        re.MULTILINE,
+    )
+    initial_forwarded_sync_count = sum(
+        row[0] == str(mountpoint) and row[1] == "0" for row in initial_sync_markers
+    )
+    file_descriptor = None
+    directory_descriptor = None
+    try:
+        file_descriptor = os.open(
+            mounted_probe,
+            os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_CLOEXEC,
+            0o600,
+        )
+        if os.write(file_descriptor, payload) != len(payload):
+            raise OSError("M3 FUSE contract probe did not write its full payload")
+        os.fsync(file_descriptor)
+        os.close(file_descriptor)
+        file_descriptor = None
+
+        file_descriptor = os.open(
+            mounted_probe,
+            os.O_CREAT | os.O_RDWR | os.O_CLOEXEC,
+            0o600,
+        )
+        if os.pread(file_descriptor, len(payload), 0) != payload:
+            raise RuntimeError("M3 FUSE create-without-exclusive reopen did not preserve the file")
+        os.fsync(file_descriptor)
+        os.close(file_descriptor)
+        file_descriptor = None
+
+        directory_descriptor = os.open(
+            mountpoint,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_CLOEXEC,
+        )
+        os.fsync(directory_descriptor)
+        os.unlink(mounted_probe)
+        os.fsync(directory_descriptor)
+        os.close(directory_descriptor)
+        directory_descriptor = None
+        if backing_probe.exists():
+            raise RuntimeError("M3 FUSE contract probe was not removed from its exact backing directory")
+        sync_markers = re.findall(
+            r"^RS_FABRIC_M3_FUSE_DIRECTORY_FSYNC path=(\S+) datasync=([01]) monotonic_ns=(\d+)$",
+            read_recent(runtime_log, limit=256 * 1024),
+            re.MULTILINE,
+        )
+        forwarded_syncs = [
+            row for row in sync_markers
+            if row[0] == str(mountpoint) and row[1] == "0"
+        ]
+        new_forwarded_sync_count = len(forwarded_syncs) - initial_forwarded_sync_count
+        if new_forwarded_sync_count < 2:
+            raise RuntimeError(
+                "M3 FUSE did not report both forced region-directory fsync operations for the contract probe"
+            )
+    finally:
+        if file_descriptor is not None:
+            os.close(file_descriptor)
+        if directory_descriptor is not None:
+            os.close(directory_descriptor)
+        try:
+            mounted_probe.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if any(backing.iterdir()):
+        raise RuntimeError("M3 FUSE contract probe left an unexpected entry in the empty region backing directory")
+    return {
+        "existingFileReopenWithCreateFlag": True,
+        "backingDirectoryFsyncForwarded": True,
+        "backingDirectoryFsyncCount": len(forwarded_syncs) - initial_forwarded_sync_count,
+        "probeRemovedFromBackingDirectory": True,
+        "regionBackingEmptyBeforeRuntimeStartup": True,
+    }
+
+
+def release_m3_fuse_region_writes(control_root):
+    marker = Path(control_root) / "release-all-writes"
+    if marker.is_symlink():
+        raise RuntimeError("M3 FUSE release marker must not be a symlink")
+    if not marker.exists():
+        descriptor = os.open(
+            marker,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+def stop_m3_fuse_region_mount(process, mountpoint, control_root):
+    if process is None:
+        return
+    release_m3_fuse_region_writes(control_root)
+    mountpoint = Path(mountpoint)
+    if os.path.ismount(mountpoint):
+        fusermount = shutil.which("fusermount3")
+        if fusermount is None:
+            raise RuntimeError("cannot safely unmount M3 FUSE region: fusermount3 is unavailable")
+        completed = subprocess.run(
+            [fusermount, "-u", str(mountpoint)],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        if completed.returncode != 0 and os.path.ismount(mountpoint):
+            raise RuntimeError(f"cannot unmount M3 FUSE region: {completed.stdout.strip()}")
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+    if os.path.ismount(mountpoint):
+        raise RuntimeError(f"M3 FUSE region is still mounted: {mountpoint}")
+
+
+def world_authority_lock_available(world_root):
+    descriptor = os.open(
+        world_root,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN):
+                return False
+            raise
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        return True
+    finally:
+        os.close(descriptor)
+
+
+def kernel_fuse_write_matches_waiting_thread(
+    request,
+    thread_id,
+    *,
+    expected_target,
+    expected_size,
+    expected_offset,
+):
+    return (
+        isinstance(request, dict)
+        and request.get("callerTid") == int(thread_id)
+        and os.path.normpath(str(request.get("target", "")))
+        == os.path.normpath(str(expected_target))
+        and request.get("size") == int(expected_size)
+        and request.get("offset") == int(expected_offset)
+    )
+
+
+def parse_m3_fuse_write_started(runtime_output, request_number):
+    matches = re.findall(
+        rf"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request={int(request_number)} "
+        r"target=(\S+) size=(\d+) offset=(-?\d+) wait_limit_ms=(\d+) "
+        r"caller_tid=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if len(matches) != 1:
+        raise RuntimeError(f"M3 FUSE evidence lacks exactly one write request {request_number}")
+    target, size, offset, wait_limit, caller_tid, started_ns = matches[0]
+    return {
+        "request": int(request_number),
+        "target": target,
+        "size": int(size),
+        "offset": int(offset),
+        "waitLimitMilliseconds": int(wait_limit),
+        "callerTid": int(caller_tid),
+        "startedMonotonicNs": int(started_ns),
+    }
+
+
+def java_thread_dump_stacks_for_native_tid(runtime_output, thread_name_prefix):
+    headers = list(re.finditer(r'(?m)^"([^"\n]+)" #[^\n]*\n', runtime_output))
+    stacks = []
+    for index, header in enumerate(headers):
+        name = header.group(1)
+        if not name.startswith(thread_name_prefix):
+            continue
+        native_tid = re.search(r"\bnid=0x([0-9a-fA-F]+)\b", header.group(0))
+        if native_tid is None:
+            continue
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(runtime_output)
+        stacks.append({
+            "name": name,
+            "nativeTid": int(native_tid.group(1), 16),
+            "stack": runtime_output[header.end():end],
+        })
+    return stacks
+
+
+def wait_for_kernel_fuse_write_thread(
+    process_id,
+    *,
+    request,
+    require_d_state,
+    timeout_seconds=5,
+):
+    caller_tid = request.get("callerTid") if isinstance(request, dict) else None
+    expected_target = request.get("target") if isinstance(request, dict) else None
+    expected_size = request.get("size") if isinstance(request, dict) else None
+    expected_offset = request.get("offset") if isinstance(request, dict) else None
+    if (
+        type(caller_tid) is not int
+        or caller_tid <= 0
+        or not isinstance(expected_target, str)
+        or not Path(expected_target).is_absolute()
+        or type(expected_size) is not int
+        or expected_size <= 0
+        or type(expected_offset) is not int
+        or expected_offset < 0
+    ):
+        raise RuntimeError("M3 FUSE write marker has an invalid caller TID, path, size, or offset")
+    expected_target = os.path.normpath(expected_target)
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        task = Path(f"/proc/{process_id}/task/{caller_tid}")
+        try:
+            status_text = (task / "status").read_text(encoding="ascii")
+            state_line = next(
+                line for line in status_text.splitlines() if line.startswith("State:")
+            )
+            process_line = next(
+                line for line in status_text.splitlines() if line.startswith("Tgid:")
+            )
+            wchan = (task / "wchan").read_text(encoding="ascii").strip()
+            is_d_state = "D (" in state_line
+            if (
+                int(process_line.split(":", 1)[1].strip()) == int(process_id)
+                and kernel_fuse_write_matches_waiting_thread(
+                    request,
+                    int(task.name),
+                    expected_target=expected_target,
+                    expected_size=expected_size,
+                    expected_offset=expected_offset,
+                )
+                and wchan == "request_wait_answer"
+                and (is_d_state or not require_d_state)
+            ):
+                return {
+                    "pid": int(process_id),
+                    "tid": int(task.name),
+                    "state": state_line.split(":", 1)[1].strip(),
+                    "wchan": wchan,
+                    "waitObject": "fuse_request_wait_answer",
+                    "uninterruptible": is_d_state,
+                    "requestTarget": expected_target,
+                    "requestSize": int(expected_size),
+                    "requestOffset": int(expected_offset),
+                    "requestCallerTid": int(caller_tid),
+                    "fuseRequest": int(request["request"]),
+                    "exactFuseRequestThread": True,
+                }
+        except (FileNotFoundError, PermissionError, StopIteration, UnicodeDecodeError):
+            pass
+        time.sleep(0.02)
+    requirement = "uninterruptible FUSE write" if require_d_state else "blocked FUSE write"
+    raise TimeoutError(f"M3 worker did not expose the matching FUSE {requirement} in /proc/{process_id}/task")
+
+
 def verify_live_tick_region_write_delay(
     runtime_output,
     client_report,
     startup_sigquit_sent_monotonic_ns=None,
+    kernel_stall_evidence=None,
 ):
     isolated_groups = re.findall(
         r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
@@ -3302,22 +3760,58 @@ def verify_live_tick_region_write_delay(
         if isinstance(client_session, dict)
         else (client_report.get("playerAction") if isinstance(client_report, dict) else None)
     )
-    started = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
-    completed = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
+    if kernel_stall_evidence is not None:
+        fuse_started = parse_m3_fuse_write_started(runtime_output, 1)
+        fuse_completed = re.findall(
+            r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+            r"target=(\S+) bytes=(\d+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        started = [(
+            "fuse-write-request",
+            str(fuse_started["waitLimitMilliseconds"]),
+            fuse_started["target"],
+            str(fuse_started["startedMonotonicNs"]),
+        )]
+        completed = [
+            ("fuse-write-request", started[0][1], row[0], row[2])
+            for row in fuse_completed
+        ] if started else []
+    else:
+        started = re.findall(
+            r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+            r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        completed = re.findall(
+            r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+            r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
     if len(started) != 1 or len(completed) != 1:
         raise RuntimeError("live-tick save-delay run did not produce exactly one started and completed region write")
     if started[0][:3] != completed[0][:3] or started[0][1] != str(M3_REGION_WRITE_DELAY_MS):
         raise RuntimeError("live-tick save-delay markers do not identify the same exact 52-second region write")
+    if kernel_stall_evidence is not None:
+        first_wait = kernel_stall_evidence.get("firstWriteThread")
+        if (
+            not isinstance(first_wait, dict)
+            or first_wait.get("wchan") != "request_wait_answer"
+            or first_wait.get("uninterruptible") is not False
+            or first_wait.get("pid") != int(isolated_groups[0][1])
+            or first_wait.get("tid") != fuse_started["callerTid"]
+            or first_wait.get("requestCallerTid") != fuse_started["callerTid"]
+            or first_wait.get("requestTarget") != fuse_started["target"]
+            or first_wait.get("requestSize") != fuse_started["size"]
+            or first_wait.get("requestOffset") != fuse_started["offset"]
+            or first_wait.get("exactFuseRequestThread") is not True
+        ):
+            raise RuntimeError(
+                "first exact FUSE write request was not correlated to its caller TID, path, size, and offset"
+            )
     armed = re.findall(
         r"^RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)$",
         runtime_output,
@@ -3406,8 +3900,18 @@ def verify_live_tick_region_write_delay(
     if not matching_live_responses:
         raise RuntimeError("no client KeepAlive reply matched a server heartbeat during the delayed region write")
 
-    started_position = runtime_output.index(M3_REGION_WRITE_DELAY_STARTED)
-    completed_position = runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
+    started_marker = (
+        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=1 "
+        if kernel_stall_evidence is not None
+        else M3_REGION_WRITE_DELAY_STARTED
+    )
+    completed_marker = (
+        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+        if kernel_stall_evidence is not None
+        else M3_REGION_WRITE_DELAY_COMPLETED
+    )
+    started_position = runtime_output.index(started_marker)
+    completed_position = runtime_output.index(completed_marker)
     write_completed = re.search(
         rf"(?m)^{re.escape(M3_REGION_WRITE_COMPLETED)}"
         rf"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
@@ -3417,6 +3921,31 @@ def verify_live_tick_region_write_delay(
     )
     if write_completed is None or write_completed.start() < completed_position:
         raise RuntimeError("exact StorageIoWorker region write did not complete after the injected delay")
+    directory_sync = None
+    if kernel_stall_evidence is not None:
+        expected_directory = str(Path(started[0][2]).parent)
+        sync_markers = re.finditer(
+            r"(?m)^RS_FABRIC_M3_FUSE_DIRECTORY_FSYNC path=(\S+) datasync=([01]) monotonic_ns=(\d+)$",
+            runtime_output,
+        )
+        matching_syncs = [
+            marker
+            for marker in sync_markers
+            if marker.group(1) == expected_directory
+            and marker.group(2) == "0"
+            and int(marker.group(3)) > completed_ns
+            and completed_position < marker.start() < write_completed.start()
+        ]
+        if not matching_syncs:
+            raise RuntimeError(
+                "the FUSE-backed region directory was not successfully fsynced after the exact region write"
+            )
+        directory_sync = {
+            "path": expected_directory,
+            "datasync": False,
+            "monotonicNs": int(matching_syncs[-1].group(3)),
+            "forwardedToBackingDirectory": True,
+        }
     window = runtime_output[started_position:completed_position]
     server_headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', window))
     io_headers = list(re.finditer(r'(?m)^"IO-Worker-[^"\n]+" #[^\n]*\n', window))
@@ -3431,6 +3960,17 @@ def verify_live_tick_region_write_delay(
 
     server_stack = thread_stack(server_headers, 0)
     io_stacks = [thread_stack(io_headers, index) for index in range(len(io_headers))]
+    if kernel_stall_evidence is not None:
+        matching_native_threads = [
+            row
+            for row in java_thread_dump_stacks_for_native_tid(window, "IO-Worker-")
+            if row["nativeTid"] == fuse_started["callerTid"]
+        ]
+        if len(matching_native_threads) != 1:
+            raise RuntimeError(
+                "JVM thread dump did not identify the exact FUSE caller TID as one IO-Worker"
+            )
+        io_stacks = [matching_native_threads[0]["stack"]]
     if (
         "java.lang.Thread.State: RUNNABLE" not in server_stack
         or any(token in server_stack for token in ("CompletableFuture.join", "completeAll(", "pwrite0"))
@@ -3449,6 +3989,9 @@ def verify_live_tick_region_write_delay(
     return {
         "targetRegionFile": started[0][2],
         "writeInterface": started[0][0],
+        "storageIoWorkerNativeTid": (
+            fuse_started["callerTid"] if kernel_stall_evidence is not None else None
+        ),
         "delayMilliseconds": int(started[0][1]),
         "delayStartedMonotonicNs": started_ns,
         "delayCompletedMonotonicNs": completed_ns,
@@ -3466,6 +4009,8 @@ def verify_live_tick_region_write_delay(
         "startupSigquit": startup_window,
         "dimensionWorkerBarrierCompletedBeforePacketRelease": True,
         "durabilityGateReleasedAfterWrite": True,
+        "kernelFUSERequestWaitVerified": kernel_stall_evidence is not None,
+        "kernelFUSERegionDirectorySync": directory_sync,
     }
 
 
@@ -3778,35 +4323,153 @@ def verify_cross_dimension_nether_chunk_restore(runtime_output):
     return {"chunkNeedsSavingAfterRead": marker.group(1) == "true"}
 
 
-def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, runner_evidence):
+def verify_m3_shutdown_deadline(
+    runtime_output,
+    action_evidence,
+    client_output,
+    runner_evidence,
+    *,
+    kernel_stall=False,
+    kernel_stall_world_id=None,
+):
     """Prove shutdown waited on a second exact region write already in flight until the deadline."""
     if action_evidence.get("durableReceipt") is not True:
         raise RuntimeError("shutdown deadline evidence requires the exact durable player-action receipt")
     if _marker_lines(runtime_output, M3_REGION_WRITE_DELAY_INTERRUPTED):
         raise RuntimeError("shutdown deadline evidence cannot accept an interrupted user-space write delay")
-    started = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
-    completed = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
+    if kernel_stall:
+        supervisor_world_ids = re.findall(
+            r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid=\d+ world_id=([^ ]+) "
+            r"worker=embedded-jvm lease=parent-and-worker$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        action_world_id = action_evidence.get("worldId")
+        kernel_evidence = runner_evidence.get("kernelStall")
+        if (
+            len(supervisor_world_ids) != 1
+            or not isinstance(kernel_stall_world_id, str)
+            or not kernel_stall_world_id
+            or supervisor_world_ids[0] != kernel_stall_world_id
+            or action_world_id != kernel_stall_world_id
+            or not isinstance(kernel_evidence, dict)
+            or kernel_evidence.get("worldId") != kernel_stall_world_id
+        ):
+            raise RuntimeError(
+                "fixture, supervisor, kernel-stall evidence, and durable action World IDs do not match"
+            )
+        if (
+            _marker_lines(runtime_output, "RS_FABRIC_M3_FUSE_KERNEL_WRITE_CANCELLED ")
+            or _marker_lines(runtime_output, "RS_FABRIC_M3_FUSE_KERNEL_WRITE_TIMEOUT ")
+        ):
+            raise RuntimeError("kernel-stall proof cannot accept a canceled or expired FUSE request")
+        fuse_started = [
+            parse_m3_fuse_write_started(runtime_output, 1),
+            parse_m3_fuse_write_started(runtime_output, 2),
+        ]
+        fuse_completed = re.findall(
+            r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+            r"target=(\S+) bytes=(\d+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        fuse_errors = re.findall(
+            r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 target=(\S+) "
+            r"errno=EIO monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        started = [
+            (
+                "fuse-write-request",
+                str(row["waitLimitMilliseconds"]),
+                row["target"],
+                str(row["startedMonotonicNs"]),
+            )
+            for row in fuse_started
+        ]
+        completed = [
+            ("fuse-write-request", started[0][1], row[0], row[2])
+            for row in fuse_completed
+        ] if started else []
+        blocked_thread = (
+            kernel_evidence.get("workerWriteThread")
+            if isinstance(kernel_evidence, dict)
+            else None
+        )
+        if (
+            len(_marker_lines(runtime_output, M3_FUSE_WRITE_STARTED)) != 2
+            or len(fuse_errors) != 1
+            or not isinstance(kernel_evidence, dict)
+            or not isinstance(blocked_thread, dict)
+            or blocked_thread.get("pid") != kernel_evidence.get("workerPid")
+            or blocked_thread.get("tid") != fuse_started[1]["callerTid"]
+            or blocked_thread.get("requestCallerTid") != fuse_started[1]["callerTid"]
+            or blocked_thread.get("requestTarget") != fuse_started[1]["target"]
+            or blocked_thread.get("requestSize") != fuse_started[1]["size"]
+            or blocked_thread.get("requestOffset") != fuse_started[1]["offset"]
+            or blocked_thread.get("fuseRequest") != 2
+            or blocked_thread.get("exactFuseRequestThread") is not True
+            or blocked_thread.get("state") != "D (disk sleep)"
+            or blocked_thread.get("wchan") != "request_wait_answer"
+            or blocked_thread.get("uninterruptible") is not True
+            or kernel_evidence.get("workerWasStillAliveAfterSigkill") is not True
+            or kernel_evidence.get("supervisorAliveAtExpiredDeadline") is not True
+            or kernel_evidence.get("worldAuthorityUnavailableWhileWorkerBlocked") is not True
+            or kernel_evidence.get("workerReapedBeforeSupervisorExit") is not True
+            or kernel_evidence.get("worldAuthorityAvailableOnlyAfterSupervisorExit") is not True
+            or kernel_evidence.get("quarantineMarkerObserved") is not True
+            or kernel_evidence.get("fuseReleaseError") != "EIO"
+            or kernel_evidence.get("releaseEioAfterDeadlineMarker") is not True
+            or kernel_evidence.get("supervisorExitCode") != -signal.SIGKILL
+        ):
+            raise RuntimeError(
+                "FUSE kernel-stall evidence does not correlate the exact write caller TID in D-state "
+                "or prove held world authority"
+            )
+    else:
+        started = re.findall(
+            r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+            r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        completed = re.findall(
+            r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+            r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
     if len(started) != 2 or len(completed) != 1:
         raise RuntimeError(
             "shutdown deadline run must complete the action delay and retain one later same-region write through shutdown"
         )
-    if (
+    if kernel_stall:
+        if (
+            started[0][0] != started[1][0]
+            or started[0][2] != started[1][2]
+            or started[0][1] != str(M3_REGION_WRITE_DELAY_MS)
+            or started[1][1] != "120000"
+            or started[0][:3] != completed[0][:3]
+            or int(completed[0][3]) <= int(started[0][3])
+            or fuse_errors[0][0] != started[1][2]
+            or int(fuse_errors[0][1]) <= int(started[1][3])
+        ):
+            raise RuntimeError(
+                "the FUSE writes did not identify one exact region with request-specific wait limits and EIO release"
+            )
+        second_write_blocked_ms = (
+            int(fuse_errors[0][1]) - int(started[1][3])
+        ) // 1_000_000
+    elif (
         started[0][:3] != completed[0][:3]
         or started[1][:3] != started[0][:3]
         or started[0][1] != str(M3_REGION_WRITE_DELAY_MS)
         or int(completed[0][3]) <= int(started[0][3])
     ):
         raise RuntimeError("the action and in-flight shutdown-wait delays did not target the same exact 52-second region write")
+    else:
+        second_write_blocked_ms = None
 
     action_position = action_evidence.get("position")
     if (
@@ -3851,14 +4514,31 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         runtime_output,
         re.MULTILINE,
     )
-    second_start_offset = runtime_output.find(M3_REGION_WRITE_DELAY_STARTED, runtime_output.find(M3_REGION_WRITE_DELAY_STARTED) + 1)
+    deadline_marker = "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session "
+    eio_marker = "RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 "
+    deadline_offset = runtime_output.find(deadline_marker)
+    eio_offset = runtime_output.find(eio_marker) if kernel_stall else -1
+    second_start_marker = (
+        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=2 "
+        if kernel_stall
+        else M3_REGION_WRITE_DELAY_STARTED
+    )
+    second_start_offset = runtime_output.find(
+        second_start_marker,
+        runtime_output.find(second_start_marker) + len(second_start_marker),
+    ) if not kernel_stall else runtime_output.find(second_start_marker)
     retired_offset = runtime_output.find("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ")
     stop_offset = runtime_output.find("RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
     shutdown_save_offset = runtime_output.find(
         "[Server thread/INFO]: Saving chunks for level '",
         stop_offset,
     )
-    first_complete_offset = runtime_output.find(M3_REGION_WRITE_DELAY_COMPLETED)
+    first_complete_marker = (
+        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+        if kernel_stall
+        else M3_REGION_WRITE_DELAY_COMPLETED
+    )
+    first_complete_offset = runtime_output.find(first_complete_marker)
     if (
         len(stop_requests) != 1
         or len(retired_sessions) != 1
@@ -3875,6 +4555,14 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output
     ):
         raise RuntimeError("server shutdown did not cross the 30-second stop deadline after the durable client action")
+    if kernel_stall and (deadline_offset < 0 or eio_offset <= deadline_offset):
+        raise RuntimeError("the FUSE request received EIO before the M3 stop deadline was observed")
+    if kernel_stall and (
+        second_write_blocked_ms < int(deadline_lines[0])
+        or runner_evidence["kernelStall"].get("secondWriteWaitLimitMilliseconds") != 120000
+        or runner_evidence["kernelStall"].get("secondWriteBlockedMilliseconds") != second_write_blocked_ms
+    ):
+        raise RuntimeError("the second FUSE write request did not remain blocked through the measured stop deadline")
 
     if (
         not runner_evidence.get("secondActiveFileArmed")
@@ -3900,6 +4588,18 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
     all_headers = list(re.finditer(r'(?m)^"[^"\n]+" #[^\n]*\n', dump))
     server_stack = stack_for(server_header)
     io_stacks = [stack_for(header) for header in io_headers]
+    if kernel_stall:
+        second_request = fuse_started[1]
+        matching_native_threads = [
+            row
+            for row in java_thread_dump_stacks_for_native_tid(dump, "IO-Worker-")
+            if row["nativeTid"] == second_request["callerTid"]
+        ]
+        if len(matching_native_threads) != 1:
+            raise RuntimeError(
+                "shutdown JVM dump did not identify the exact second FUSE caller TID as one IO-Worker"
+            )
+        io_stacks = [matching_native_threads[0]["stack"]]
     if (
         "java.lang.Thread.State: WAITING" not in server_stack
         or "CompletableFuture.join" not in server_stack
@@ -3964,6 +4664,97 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         "serverThreadWaitingForRegionSave": True,
         "storageIoWorkerInRegionPwrite": True,
         "gracefulStopAcknowledgementObserved": False,
+        "kernelStall": runner_evidence.get("kernelStall") if kernel_stall else None,
+    }
+
+
+def capture_and_release_m3_kernel_stall(runtime, runtime_log, world_root, control_root):
+    output = read_recent(runtime_log, limit=8 * 1024 * 1024)
+    worker_rows = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid=(\d+) world_id=([^ ]+) "
+        r"worker=embedded-jvm lease=parent-and-worker$",
+        output,
+        re.MULTILINE,
+    )
+    deadline_rows = re.findall(
+        r"^RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session "
+        r"elapsed_ms=(\d+) limit_ms=30000 action=terminate-runtime restart=forbidden-in-process$",
+        output,
+        re.MULTILINE,
+    )
+    if len(worker_rows) != 1 or len(deadline_rows) != 1 or int(deadline_rows[0]) < 30_000:
+        raise RuntimeError("kernel-stall proof requires one exact worker and an expired 30-second M3 stop deadline")
+    worker_pid = int(worker_rows[0][0])
+    if runtime.poll() is not None:
+        raise RuntimeError("M3 supervisor exited before the blocked Java worker could be inspected")
+    second_start = parse_m3_fuse_write_started(output, 2)
+    blocked = wait_for_kernel_fuse_write_thread(
+        worker_pid,
+        request=second_start,
+        require_d_state=True,
+        timeout_seconds=5,
+    )
+    if not Path(f"/proc/{worker_pid}").exists():
+        raise RuntimeError("SIGKILL-pending M3 worker disappeared before the blocked pwrite was released")
+    if world_authority_lock_available(world_root):
+        raise RuntimeError("world authority lock became available while the killed Java worker remained in D state")
+    release_m3_fuse_region_writes(control_root)
+    try:
+        runtime.wait(timeout=15)
+    except subprocess.TimeoutExpired as error:
+        raise TimeoutError("M3 supervisor did not reap the SIGKILL-pending worker after FUSE returned EIO") from error
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and Path(f"/proc/{worker_pid}").exists():
+        time.sleep(0.02)
+    if Path(f"/proc/{worker_pid}").exists():
+        raise RuntimeError("M3 supervisor exited without reaping the exact blocked Java worker")
+    if runtime.returncode != -signal.SIGKILL:
+        raise RuntimeError(f"M3 supervisor exited with {runtime.returncode}, expected SIGKILL after worker reap")
+    if not world_authority_lock_available(world_root):
+        raise RuntimeError("world authority lock was not released after the worker and supervisor were reaped")
+    output = read_recent(runtime_log, limit=8 * 1024 * 1024)
+    forced_errors = re.findall(
+        r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 target=(\S+) "
+        r"errno=EIO monotonic_ns=(\d+)$",
+        output,
+        re.MULTILINE,
+    )
+    quarantine = [
+        line for line in output.splitlines()
+        if line.startswith("RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED ")
+    ]
+    supervisor_exit = [
+        line for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_EXTERNAL_SUPERVISOR_WORKER_SIGNAL_EXIT signal=9 ")
+    ]
+    if len(forced_errors) != 1 or len(quarantine) != 1 or len(supervisor_exit) != 1:
+        raise RuntimeError("kernel-stall recovery lacks the exact FUSE EIO, quarantine, and supervisor reap markers")
+    deadline_offset = output.find("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session ")
+    eio_offset = output.find("RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 ")
+    if deadline_offset < 0 or eio_offset <= deadline_offset:
+        raise RuntimeError("FUSE returned EIO before the exact M3 stop deadline was observed")
+    second_write_blocked_ms = (
+        int(forced_errors[0][1]) - second_start["startedMonotonicNs"]
+    ) // 1_000_000
+    if second_write_blocked_ms < int(deadline_rows[0]):
+        raise RuntimeError("the second FUSE write request was released before the measured M3 stop deadline")
+    return {
+        "workerPid": worker_pid,
+        "worldId": worker_rows[0][1],
+        "workerWriteThread": blocked,
+        "workerWasStillAliveAfterSigkill": True,
+        "supervisorAliveAtExpiredDeadline": True,
+        "worldAuthorityUnavailableWhileWorkerBlocked": True,
+        "fuseReleaseError": "EIO",
+        "releaseEioAfterDeadlineMarker": True,
+        "workerReapedBeforeSupervisorExit": True,
+        "supervisorExitCode": runtime.returncode,
+        "worldAuthorityAvailableOnlyAfterSupervisorExit": True,
+        "quarantineMarkerObserved": True,
+        "blockedRegionFile": second_start["target"],
+        "serverStopDeadlineMilliseconds": int(deadline_rows[0]),
+        "secondWriteWaitLimitMilliseconds": second_start["waitLimitMilliseconds"],
+        "secondWriteBlockedMilliseconds": second_write_blocked_ms,
     }
 
 
@@ -3976,6 +4767,9 @@ def run_client_during_live_tick_region_write_delay(
     *,
     second_active_file=None,
     active_file=None,
+    kernel_stall=False,
+    world_root=None,
+    fuse_control_root=None,
 ):
     timeout_seconds = 115
     deadline = time.monotonic() + timeout_seconds
@@ -3983,6 +4777,10 @@ def run_client_during_live_tick_region_write_delay(
     client_process = None
     second_active_armed = False
     shutdown_save_started_observed = False
+    first_kernel_pwrite = None
+    kernel_stall_evidence = None
+    if kernel_stall and (world_root is None or fuse_control_root is None):
+        raise ValueError("kernel-stall runner requires the exact world root and FUSE control directory")
     with client_log.open("wb") as log:
         client_process = subprocess.Popen(
             command,
@@ -3995,7 +4793,15 @@ def run_client_during_live_tick_region_write_delay(
         try:
             while time.monotonic() < deadline:
                 runtime_output = read_recent(runtime_log, limit=8 * 1024 * 1024)
-                started_count = runtime_output.count(M3_REGION_WRITE_DELAY_STARTED)
+                started_count = (
+                    len(re.findall(
+                        r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=[12] ",
+                        runtime_output,
+                        re.MULTILINE,
+                    ))
+                    if kernel_stall
+                    else runtime_output.count(M3_REGION_WRITE_DELAY_STARTED)
+                )
                 stop_requested = "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED " in runtime_output
                 shutdown_save_started = "[Server thread/INFO]: Saving chunks for level '" in runtime_output
                 if shutdown_save_started and not shutdown_save_started_observed:
@@ -4019,11 +4825,30 @@ def run_client_during_live_tick_region_write_delay(
                     # forward SIGQUIT exactly once to the JVM.
                     os.killpg(runtime.pid, signal.SIGQUIT)
                     signaled_at_ns.append(time.monotonic_ns())
+                if kernel_stall and started_count >= 1 and first_kernel_pwrite is None:
+                    worker_rows = re.findall(
+                        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid=(\d+) ",
+                        runtime_output,
+                        re.MULTILINE,
+                    )
+                    if len(worker_rows) != 1:
+                        raise RuntimeError("kernel-stall run lacks one exact external Java worker PID")
+                    first_start = parse_m3_fuse_write_started(runtime_output, 1)
+                    first_kernel_pwrite = wait_for_kernel_fuse_write_thread(
+                        int(worker_rows[0]),
+                        request=first_start,
+                        require_d_state=False,
+                        timeout_seconds=5,
+                    )
                 if (
                     second_active_file is not None
                     and active_file is not None
                     and not second_active_armed
-                    and M3_REGION_WRITE_DELAY_COMPLETED in runtime_output
+                    and (
+                        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 " in runtime_output
+                        if kernel_stall
+                        else M3_REGION_WRITE_DELAY_COMPLETED in runtime_output
+                    )
                     and "M3_CLIENT_HOLD_OPEN seconds=" in read_recent(client_log, limit=128 * 1024)
                 ):
                     if active_file.is_symlink() or not active_file.is_file():
@@ -4046,12 +4871,21 @@ def run_client_during_live_tick_region_write_delay(
                 if client_process.poll() is not None:
                     if second_active_file is not None:
                         shutdown_started = (
-                            runtime_output.count(M3_REGION_WRITE_DELAY_STARTED) >= 2
+                            started_count >= 2
                             and stop_requested
                             and shutdown_save_started_observed
                             and len(signaled_at_ns) >= 2
                         )
-                        if shutdown_started or runtime.poll() is not None:
+                        if kernel_stall and shutdown_started:
+                            if "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED " in runtime_output:
+                                kernel_stall_evidence = capture_and_release_m3_kernel_stall(
+                                    runtime,
+                                    runtime_log,
+                                    world_root,
+                                    fuse_control_root,
+                                )
+                                break
+                        elif shutdown_started or runtime.poll() is not None:
                             break
                     elif M3_REGION_WRITE_DELAY_COMPLETED in runtime_output:
                         break
@@ -4075,13 +4909,26 @@ def run_client_during_live_tick_region_write_delay(
             f"{read_recent(client_log, limit=128 * 1024)}"
         )
     output = read_recent(runtime_log, limit=8 * 1024 * 1024)
-    if not signaled_at_ns or M3_REGION_WRITE_DELAY_COMPLETED not in output:
+    completed_marker = (
+        "RS_FABRIC_M3_FUSE_KERNEL_WRITE_COMPLETED request=1 "
+        if kernel_stall
+        else M3_REGION_WRITE_DELAY_COMPLETED
+    )
+    if not signaled_at_ns or completed_marker not in output:
         raise RuntimeError("live-tick save-delay run missed its thread-dump signal or completed-write marker")
+    if kernel_stall and (first_kernel_pwrite is None or kernel_stall_evidence is None):
+        raise RuntimeError("kernel-stall run did not prove both the live pwrite and post-deadline D-state")
     return {
         "threadDumpSignalMonotonicNs": signaled_at_ns[0],
         "shutdownThreadDumpSignalMonotonicNs": signaled_at_ns[1] if len(signaled_at_ns) > 1 else None,
         "secondActiveFileArmed": second_active_armed,
         "shutdownSaveStartedObserved": shutdown_save_started_observed,
+        "firstKernelPwriteThread": first_kernel_pwrite,
+        "kernelStall": (
+            {**kernel_stall_evidence, "firstWriteThread": first_kernel_pwrite}
+            if kernel_stall_evidence is not None
+            else None
+        ),
     }
 
 
@@ -7147,6 +7994,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--m3-fuse-kernel-stall",
+        action="store_true",
+        help=(
+            "with the shutdown-deadline profile, route the exact Overworld region through a local FUSE backend, "
+            "prove SIGKILL leaves the Java pwrite thread in D state and the supervisor retains world authority, "
+            "then release it with EIO and verify same-world recovery"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-after-receipt-crash-and-reload",
         action="store_true",
         help=(
@@ -7240,6 +8096,9 @@ def main():
     cross_dimension_flush_profile = args.player_durable_inventory_callback_cross_dimension_flush_and_reload
     region_write_delay_profile = live_tick_save_delay_profile or cross_dimension_flush_profile
     shutdown_deadline_profile = args.player_durable_inventory_callback_shutdown_deadline_and_reload
+    kernel_stall_profile = args.m3_fuse_kernel_stall
+    if kernel_stall_profile and not shutdown_deadline_profile:
+        raise SystemExit("--m3-fuse-kernel-stall requires --player-durable-inventory-callback-shutdown-deadline-and-reload")
     offline_durable_inventory_callback_and_reload = (
         args.player_durable_inventory_callback_and_reload
         or region_write_delay_profile
@@ -7400,9 +8259,22 @@ def main():
     region_write_delay_active_file = None
     region_write_delay_second_active_file = None
     startup_signal_window_original = environment.get("RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS")
+    fuse_stall_process = None
+    fuse_stall_world = None
+    fuse_stall_control_root = None
+    fuse_stall_helper = None
+    fuse_stall_seed = None
+    fuse_stall_contract = None
     if region_write_delay_profile or shutdown_deadline_profile:
-        region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
-        runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
+        if kernel_stall_profile:
+            fuse_stall_helper = build_m3_region_fuse_kernel_stall(cache_root)
+            runtime_artifacts["regionWriteFuseKernelStallHelper"] = artifact_fingerprint(fuse_stall_helper)
+            # This profile must exercise the kernel FUSE wait without an LD_PRELOAD delay.
+            region_write_delay_original_environment["LD_PRELOAD"] = environment.get("LD_PRELOAD")
+            environment.pop("LD_PRELOAD", None)
+        else:
+            region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
+            runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
         region_write_delay_arm_file = evidence / "region-write-delay.arm"
         region_write_delay_active_file = evidence / "region-write-delay.arm.active"
         if shutdown_deadline_profile:
@@ -7422,11 +8294,12 @@ def main():
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
             "RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH",
         ):
-            region_write_delay_original_environment[name] = environment.get(name)
-        previous_preload = environment.get("LD_PRELOAD")
-        environment["LD_PRELOAD"] = (
-            str(region_write_delay_preload) + (os.pathsep + previous_preload if previous_preload else "")
-        )
+            region_write_delay_original_environment.setdefault(name, environment.get(name))
+        if not kernel_stall_profile:
+            previous_preload = environment.get("LD_PRELOAD")
+            environment["LD_PRELOAD"] = (
+                str(region_write_delay_preload) + (os.pathsep + previous_preload if previous_preload else "")
+            )
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = str(M3_REGION_WRITE_DELAY_MS)
         if shutdown_deadline_profile:
@@ -7477,6 +8350,32 @@ def main():
             inventory_probe_mod if callback_probe_mod_profile else None,
             java_online_mode=online_auth_profile,
         )
+        if kernel_stall_profile:
+            level_match = re.search(
+                r"^level-name=(.+)$",
+                (fixture / "server.properties").read_text(encoding="ascii"),
+                re.MULTILINE,
+            )
+            if level_match is None:
+                raise RuntimeError("kernel-stall fixture lacks its exact world level name")
+            fuse_stall_seed = prepare_m3_fuse_kernel_stall_world(fixture, level_match.group(1))
+            fuse_stall_world = fuse_stall_seed["worldRoot"]
+            fuse_stall_control_root = evidence / "fuse-control"
+            fuse_stall_control_root.mkdir(mode=0o700, exist_ok=False)
+            fuse_backing = evidence / "fuse-region-backing"
+            fuse_stall_process = start_m3_fuse_region_mount(
+                fuse_stall_helper,
+                fuse_stall_seed["regionDirectory"],
+                fuse_backing,
+                fuse_stall_control_root,
+                environment,
+                runtime_log,
+            )
+            fuse_stall_contract = verify_m3_fuse_region_mount_contract(
+                fuse_stall_seed["regionDirectory"],
+                fuse_backing,
+                runtime_log,
+            )
         if inventory_probe_profile:
             runtime_artifacts["inventoryCallbackProbeMod"] = inventory_probe_mod_artifacts(
                 inventory_probe_mod,
@@ -7525,7 +8424,8 @@ def main():
                 raise RuntimeError(
                     "exact licensed vanilla playerdata baseline changed before the crash-injection session"
                 )
-        with runtime_log.open("wb") as log:
+        runtime_log_mode = "ab" if fuse_stall_process is not None else "wb"
+        with runtime_log.open(runtime_log_mode) as log:
             process = subprocess.Popen(
                 [
                     runtime,
@@ -8179,6 +9079,9 @@ def main():
                 runtime_log,
                 second_active_file=region_write_delay_second_active_file,
                 active_file=region_write_delay_active_file,
+                kernel_stall=kernel_stall_profile,
+                world_root=fuse_stall_world,
+                fuse_control_root=fuse_stall_control_root,
             )
             if startup_sigquit_sent_monotonic_ns is not None:
                 live_tick_save_delay_run["startupSigquitSentMonotonicNs"] = (
@@ -8523,7 +9426,11 @@ def main():
             if region_write_delay_profile or shutdown_deadline_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
                 delay_starts = list(re.finditer(
-                    r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD ",
+                    (
+                        r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=[12] "
+                        if kernel_stall_profile
+                        else r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+                    ),
                     output,
                     re.MULTILINE,
                 ))
@@ -8571,6 +9478,11 @@ def main():
                             if live_tick_save_delay_run is not None
                             else None
                         ),
+                        kernel_stall_evidence=(
+                            live_tick_save_delay_run.get("kernelStall")
+                            if kernel_stall_profile and live_tick_save_delay_run is not None
+                            else None
+                        ),
                     )
                     live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
                         live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
@@ -8582,6 +9494,10 @@ def main():
                         action_evidence,
                         client_output,
                         live_tick_save_delay_run,
+                        kernel_stall=kernel_stall_profile,
+                        kernel_stall_world_id=(
+                            fuse_stall_seed["worldId"] if kernel_stall_profile else None
+                        ),
                     )
                     action_evidence["shutdownDeadline"] = shutdown_deadline_evidence
             if reconnect_profile:
@@ -8957,6 +9873,21 @@ def main():
             "playerAction": action_evidence,
             "liveTickSaveDelay": live_tick_save_delay_evidence,
             "crossDimensionFlush": cross_dimension_flush_evidence,
+            "kernelStall": (
+                action_evidence.get("shutdownDeadline", {}).get("kernelStall")
+                if kernel_stall_profile and isinstance(action_evidence, dict)
+                else None
+            ),
+            "kernelStallFixture": (
+                {
+                    "worldId": fuse_stall_seed["worldId"],
+                    "worldIdentityForcedBeforeRuntimeStartup": True,
+                    "regionDirectoryMountedBeforeRuntimeStartup": True,
+                    "fuseContractProbe": fuse_stall_contract,
+                }
+                if fuse_stall_seed is not None
+                else None
+            ),
             "sameServerReconnect": reconnect_evidence,
             "savedWorldReload": reload_evidence,
             "observer": (
@@ -9047,6 +9978,9 @@ def main():
                 "one headless Protocol 763 player committed a durable Overworld action while the exact Java-owned Nether region pwrite was delayed for 52 seconds. The Overworld receipt and packet gate completed during that Nether delay, KeepAlive remained matched, the Server thread stayed runnable while a StorageIoWorker was in pwrite, and the same Nether Stone plus Overworld Air and player inventory were read back after restarting the same world. The delay is injected at the local libc boundary; this does not model device-level stalls, licensed authentication, arbitrary Mod/Create compatibility, long-term production stability, visual review, or M3 Exit"
                 if cross_dimension_flush_profile
                 else
+                "one headless Protocol 763 player committed the exact callback/world receipt through real installed Fabric, then a FUSE backend held the exact Anvil pwrite through Minecraft shutdown. After the M3 process received SIGKILL, /proc showed the Java writer in D state at request_wait_answer; the external supervisor stayed alive and the world flock remained unavailable until the backend returned EIO and the supervisor reaped the worker. A fresh same-world runtime then read the committed Air block and Diamond inventory for the same player. This proves the injected local FUSE kernel-wait path on this Linux host; it does not prove a physical storage device failure, general Mod/Create compatibility, production endurance, or M3 Exit"
+                if kernel_stall_profile
+                else
                 "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second same-region write was already in flight before session retirement and remained pending when real Fabric shutdown tried to drain it. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"
                 if shutdown_deadline_profile
                 else
@@ -9070,6 +10004,8 @@ def main():
             if offline_durable_inventory_callback_after_playerdata_force_crash
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_RECEIPT_CRASH_AND_RELOAD_OK"
             if offline_durable_inventory_callback_after_receipt_crash
+            else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_FUSE_KERNEL_STALL_AND_RELOAD_OK"
+            if kernel_stall_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_SHUTDOWN_DEADLINE_AND_RELOAD_OK"
             if shutdown_deadline_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_CROSS_DIMENSION_FLUSH_AND_RELOAD_OK"
@@ -9083,8 +10019,16 @@ def main():
             observer_report_source.unlink()
             observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
     finally:
+        if fuse_stall_process is not None:
+            release_m3_fuse_region_writes(fuse_stall_control_root)
         if process is not None and not terminate_profile_runtime_group(process):
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} remained alive after SIGKILL")
+        if fuse_stall_process is not None:
+            stop_m3_fuse_region_mount(
+                fuse_stall_process,
+                fuse_stall_seed["regionDirectory"],
+                fuse_stall_control_root,
+            )
         if not args.keep_fixture and fixture.is_dir():
             remove_owned_fixture(fixture)
 
