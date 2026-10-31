@@ -1,5 +1,25 @@
 # Goal Verification Ledger
 
+<a id="m3-pr273-exact-overworld-owner-admission-2026-11-01"></a>
+## M3 exact Overworld owner admission — PR #273 pre-merge verification — 2026-11-01
+
+Private PR [#273](https://github.com/nico2525nn/rs-fabric/pull/273) is OPEN / Draft, stacked on parent Draft PR #258 at base head `dc573a878e2b20276112433c4a6956b127f1522d`. Product commit `038143c6df13d64f13c65774c321c89fe99d9068` / tree `7db127f1839b64b57a60a03c3e99d456a3b60e8a` changes the M3 Rust-time owner contract. Rust refuses a world-time owner map without the exact `minecraft:overworld`; the gate records `InvalidWorldOwnerMap`, returns no permit, and grants no tick. At the Java boundary, a Java-only mode rejects any Rust-owned mask, while the opt-in Rust-time mode requires exactly one Rust-owned Overworld time domain. The change does not enable ordinary Hybrid or Rust Only startup and does not alter `PLAN.md` or an architecture decision.
+
+### Local build and test results
+
+- `cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check` and `git diff --check` passed.
+- `cargo test --manifest-path runtime-rust/Cargo.toml --lib`: **330 passed / 1 ignored**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/rust-default.log`; SHA-256 `ce02ab86fa660e0667f73d1e7fee8817734a2faf18f495da5c5e12804128c5e7`.
+- `cargo test --manifest-path runtime-rust/Cargo.toml --lib --features jvm-callback`: **391 passed / 1 ignored**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/rust-jvm-callback.log`; SHA-256 `b4d262cb47fb0cf9e5fc7b831140b6dd378be858d77a01de31e0829678cf13cc`.
+- In `fabric-frontend/`, `./gradlew -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean build` ran with JDK 25 as the Gradle VM and the pinned local JDK 17 compiler toolchain. All **56/56 tasks** passed. The resulting 58 JUnit XML files report **445 tests, 0 failures, 0 errors, 0 skipped**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/gradle-clean-build.log`; SHA-256 `eb8d9014b2295e7c368a46256ddecacc8dea8632f7b56b1f32c5479b777fa93c`.
+
+### Headless Minecraft integration
+
+`python3 -B -u scripts/phase4-smoke.py --m3-rust-world-time-domain` exited 0 on the exact product source. Fabric Loader 0.19.5 loaded Minecraft 1.20.1; the standalone Mixin check passed; the embedded server completed **233 Rust grants / 233 Java ACKs** with `failure=None`. Its owner summary assigns Rust mask `4` and Java mask `2043` to `minecraft:overworld`; `minecraft:the_nether` and `minecraft:the_end` each remain Rust mask `0` / Java mask `2047`. Rust applied the Overworld clock 233 times and Java time fallback ran 233 times in each other dimension. A headless Protocol 763 client completed status, login, game join, compressed chunk receipt, and KeepAlive. The run log is `/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/minecraft-rust-world-time.log`; SHA-256 `285451b7731fb71cfed542b249c824c5d039d8554c89e647bd278f8803abd04d`.
+
+### Limits and review state
+
+This evidence proves valid opt-in owner admission and mode-bound Java permit rejection in unit tests. It does not prove ordinary startup selection, all M3 production owner transitions, broad Fabric/Mixin/Create behavior, physical-device failure recovery, M3 Exit, or any later milestone. The headless run did not use Prism or a Minecraft GUI, so focus acceptance remains unverified. PR #273 currently has zero hosted Actions runs/checks. Its final exact-head independent strict review is pending; do not merge it or parent PR #258 to `main` until every required gate passes. Structured evidence is in [m3-pr273-exact-overworld-owner-admission-2026-11-01.json](evidence/m3-pr273-exact-overworld-owner-admission-2026-11-01.json).
+
 <a id="m3-c946-global-flush-correlation-and-headless-slow-write-replay-2026-11-01"></a>
 ## M3 c946 global-flush correlation and headless slow-write replay — 2026-11-01
 
