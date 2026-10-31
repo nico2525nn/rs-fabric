@@ -1319,6 +1319,49 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 position,
             )
 
+    def test_action_persistence_stop_boundary_distinguishes_safe_quarantine_from_clean_save(self):
+        release = (
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true "
+            "rust_dispatcher=false java_materializer=false"
+        )
+        stop = "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE"
+        self.assertEqual(
+            "saved",
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                [
+                    "[Server thread/INFO] ThreadedAnvilChunkStorage: All dimensions are saved",
+                    release,
+                    stop,
+                ]
+            ),
+        )
+
+        quarantined = [
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+            "field=encoded-committed-receipt",
+            "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=381 flush=true "
+            "reason=unacknowledged-world-time",
+            release,
+            stop,
+        ]
+        self.assertEqual(
+            "quarantined",
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                quarantined,
+                quarantine_expected=True,
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "quarantine evidence"):
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                [quarantined[0], release, stop],
+                quarantine_expected=True,
+            )
+        with self.assertRaisesRegex(AssertionError, "unsafe whole-world save"):
+            smoke_module.m3_player_action_persistence_stop_boundary_evidence(
+                [*quarantined, "ThreadedAnvilChunkStorage: All dimensions are saved"],
+                quarantine_expected=True,
+            )
+
     def test_rust_player_action_cross_target_durable_commit_selects_the_same_isolated_world_sequence(self):
         modes = selected_smoke_modes(m3_rust_player_action_durable_cross_target_commit=True)
 

@@ -37,7 +37,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // KeepAlive-only control plane while world ticks are deferred. Update them only with a reviewed
 // frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938";
+    "0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -841,7 +841,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938"
+            "0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e"
         );
     }
 
