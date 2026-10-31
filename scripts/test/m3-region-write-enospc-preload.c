@@ -87,7 +87,7 @@ static void write_marker(const char *format, const char *api, unsigned long dela
     }
 }
 
-/* Returns 1 for ENOSPC, 2 for a completed delay, and 0 when this descriptor is not targeted. */
+/* Returns 1 for an injected write failure, 2 for a completed delay, and 0 when untargeted. */
 static int apply_region_write_probe(int fd, const char *api) {
     const char *failure_mode = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT");
     if (failure_mode == NULL
@@ -158,12 +158,14 @@ static int apply_region_write_probe(int fd, const char *api) {
             sleep_result = nanosleep(&remaining, &remaining);
         }
         if (sleep_result != 0) {
+            int sleep_error = errno;
             write_marker(
                     "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
                     api,
                     delay_ms,
                     actual_path);
-            return 0;
+            errno = sleep_error;
+            return 1;
         }
         write_marker(
                 "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",

@@ -33,6 +33,7 @@ JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
 M3_REGION_WRITE_DELAY_STARTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED "
 M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
+M3_REGION_WRITE_DELAY_INTERRUPTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
 # Mirrors runtime-rust/src/m3_player_transport.rs::REQUIRED_ACKNOWLEDGED_TICKS.
@@ -3211,6 +3212,8 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
     """Prove shutdown waited on a second exact region write already in flight until the deadline."""
     if action_evidence.get("durableReceipt") is not True:
         raise RuntimeError("shutdown deadline evidence requires the exact durable player-action receipt")
+    if _marker_lines(runtime_output, M3_REGION_WRITE_DELAY_INTERRUPTED):
+        raise RuntimeError("shutdown deadline evidence cannot accept an interrupted user-space write delay")
     started = re.findall(
         r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
         r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
@@ -3385,6 +3388,7 @@ def verify_m3_shutdown_deadline(runtime_output, action_evidence, client_output, 
         "serverProcessExitCode": -signal.SIGKILL,
         "secondDelayStartedBeforeStopRequest": second_start_offset < stop_offset,
         "secondDelayPendingDuringShutdownSave": True,
+        "regionWriteDelayInterrupted": False,
         "secondDelayCompleted": False,
         "targetRegionFile": started[1][2],
         "serverThreadWaitingForRegionSave": True,
