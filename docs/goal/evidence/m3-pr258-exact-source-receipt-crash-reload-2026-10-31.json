@@ -162,8 +162,23 @@
     "normalStartupSelectorClaimed": false
   },
   "review": {
-    "exactHeadIndependentReview": "pending",
-    "mergeAllowed": false
+    "exactHeadIndependentReview": {
+      "reviewedAt": "2026-10-31T09:13:57+09:00",
+      "head": "7a312ffd2d42eb696a8b5a439d3e52fd67e06aa7",
+      "tree": "8d764dad017f753ec735c063de680df7397b7a59",
+      "base": "39bb645bac2abe1a057d29c9e8a1833750f9b937",
+      "scoreOutOf10": 9,
+      "actionableFindings": [],
+      "testsRerun": false,
+      "planUnchanged": true,
+      "summary": "The frontend artifact digest matches the Rust pin; the bounded child-reap retry is test-only; the raw receipt-before-halt and same-world recovery artifacts match the evidence record; exact PR body/head and private OPEN/Draft state were verified."
+    },
+    "mergeAllowed": false,
+    "remainingAcceptance": [
+      "M3 slow-I/O cause and bounded shutdown",
+      "M3 production owner boundary and exit matrix",
+      "M4-M12 acceptance"
+    ]
   },
   "runResult": {
     "schema": 1,

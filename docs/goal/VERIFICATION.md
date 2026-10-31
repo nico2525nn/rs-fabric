@@ -2,6 +2,11 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
+<a id="m3-pr258-independent-exact-head-review-2026-10-31"></a>
+## M3 PR #258 independent exact-head review — 2026-10-31
+
+An independent ultra-strict review of private PR #258 head `7a312ffd2d42eb696a8b5a439d3e52fd67e06aa7` / tree `8d764dad017f753ec735c063de680df7397b7a59`, based on `39bb645bac2abe1a057d29c9e8a1833750f9b937`, scored **9/10 with no actionable findings**. The reviewer checked the full PR diff/body, unchanged `PLAN.md`, product source `1d02ce2f` / tree `c9a8abfc`, frontend pin versus rebuilt artifact digest, test-only bounded lease retry, the structured evidence JSON and its hashes, and raw crash/recovery output. It confirmed the receipt-before-halt sequence and same-world/same-player readback. The review did not modify files or rerun tests. Keep PR #258 OPEN / Draft / unmerged because M3 Exit and M4–M12 remain incomplete; this is one synthetic offline crash/recovery cut, not broad acceptance.
+
 <a id="m3-pr258-final-exact-head-review-two-delay-runs-2026-10-31"></a>
 ## M3 PR #258 final exact-head review — distinct delayed-write runs — 2026-10-31
 
