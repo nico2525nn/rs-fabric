@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-01T03:35:00+09:00",
+  "objective": "Correlate the historical c946 52-second save with the persisted-world write path, then replay a bounded 52-second region write from a copy of its world using the current M3 code without launching Prism or Minecraft GUI.",
+  "source": {
+    "repository": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "branch": "goal/m3-c946-save-callsite",
+    "commit": "b5bcfc4aa8c50362376aa8ea31b3c9b7f4aa0572",
+    "tree": "fe52aa2531a9ad7140ddc886c82cbc17c68272d0",
+    "testedRuntimeCodeCommit": "b5bcfc4aa8c50362376aa8ea31b3c9b7f4aa0572",
+    "planPath": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "planChanged": false,
+    "authorityChanged": false
+  },
+  "historicalC946": {
+    "runId": "c946ce912e4e4885a2969e1e94bad22a",
+    "sourceWorldId": "23343d30-1185-43db-91f9-3642658862ec",
+    "sourceFixture": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/c946ce912e4e4885a2969e1e94bad22a",
+      "manifestPath": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/c946-source-fixture-manifest-2026-10-29.json",
+      "manifestSha256": "117626b9dfa21331a214f28b14dda449a8d1bea0d5726757302ed1735a1e1eb4",
+      "fileCount": 119,
+      "fileBytes": 137803522
+    },
+    "timeline": {
+      "durableActionStagedLocalTime": "23:37:27",
+      "durableReceiptAndAllDimensionsSavedLocalTime": "23:38:19",
+      "elapsedSeconds": 52,
+      "receiptRecordedFlush": true,
+      "shutdownSecondOverworldSaveStartedLocalTime": "23:38:20",
+      "shutdownSecondSaveCompleted": false,
+      "clientReportFailure": "timeout before expected runtime exit",
+      "screenshotShowsConnectionLostTimeout": true,
+      "originalJvmThreadDumpRetained": false,
+      "originalSourceCommitRecorded": false
+    },
+    "artifacts": {
+      "serverLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/c946ce912e4e4885a2969e1e94bad22a/logs/latest.log",
+      "serverLogSha256": "4e6fbad6304ad18b8b26e5734e3e3964862504825eecfa04d5c378217fed5bda",
+      "runtimeLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/action-runtime.log",
+      "runtimeLogSha256": "45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19",
+      "clientReportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/online-real-client.json",
+      "clientReportSha256": "2f2bc815dc5736882e1db5513459669103f5e6557ce1c21d5e0299f697baf667",
+      "screenshotSha256": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f"
+    }
+  },
+  "currentHeadlessReproduction": {
+    "runId": "3b6fa1049b784998b1085719825895fd",
+    "serverSourceIsC946FixtureCopy": true,
+    "sourceWorldId": "23343d30-1185-43db-91f9-3642658862ec",
+    "replayWorldId": "bc551a71-0adf-4171-9453-782d64ac791c",
+    "sameReplayWorldAcrossRestart": true,
+    "sameReplayPlayerAcrossRestart": true,
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "clientMode": "headless offline loopback only",
+    "runtimeExitCode": 0,
+    "rustGrants": 378,
+    "javaAcknowledgements": 378,
+    "injectedSlowWrite": {
+      "mechanism": "LD_PRELOAD nanosleep at the exact armed libc region-write boundary",
+      "interface": "pwrite64",
+      "delayMilliseconds": 52000,
+      "jvmThreadDumpCapturedInsideDelay": true,
+      "serverThread": {
+        "dumpLine": 626,
+        "state": "RUNNABLE",
+        "activity": "Minecraft chunk serialization on the server thread while the region worker write is in flight"
+      },
+      "storageIoWorker": {
+        "dumpLine": 697,
+        "state": "RUNNABLE",
+        "stackContains": "sun.nio.ch.FileDispatcherImpl.pwrite0"
+      },
+      "deferredTickKeepAliveRepliesMatched": 3,
+      "runtimeLogLineOrder": {
+        "delayStarted": 381,
+        "tickDeferred": 853,
+        "keepAliveRepliesSent": [854, 855, 856],
+        "delayCompleted": 857,
+        "dimensionWorkerBarrierAndForceCompleted": 860,
+        "durableReceiptAccepted": 864,
+        "receiptScopeGlobalFlushFalse": 865,
+        "playerPacketGateReleased": 867
+      }
+    },
+    "reload": {
+      "serverReadAir": true,
+      "sameClientSawAir": true,
+      "serverReadDiamondFromSavedPlayerdata": true,
+      "sameClientSawDiamond": true
+    },
+    "report": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite/evidence/3b6fa1049b784998b1085719825895fd/result.json",
+      "sha256": "14e0a773e705a34a23da442c9954a5cbd2511091fd4a3a07377dc4e130e87ad7",
+      "runtimeLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite/evidence/3b6fa1049b784998b1085719825895fd/action-runtime.log",
+      "runtimeLogSha256": "4543dc6b6bd734519295547a60fff6b57bc189132960becfe0baedd12f05ac3d",
+      "reloadRuntimeLogSha256": "e16c19e9394e80106676c287d4c35549cdf8655d891f3a17e6901f4a12ea5128",
+      "clientReportSha256": "6c452372834762173f7437f518cb2abbb7285f6e3d3629e438a3f60745371911",
+      "clientLogSha256": "776a1833ec6ff7097f89351353a48bbdaeba09296e576ec8fac39e074695bb61",
+      "reloadClientLogSha256": "3ae91877642fe5d89f8a6bc22454a261420b626e2a502a33f98a267a0c20f48e",
+      "gradleBuildLogSha256": "5a69a2451b110836bd2962056c72b2280b4d900d772d9d476046f4055e577975",
+      "cargoBuildLogSha256": "cc574e0ed9a717144f5defcf516fa409ea8ba2055cdea6f49d89c989d2d342d9",
+      "pythonTestLogSha256": "122dbcf224c0b380151d167b2aeb86c9a19ebb98480e80f0ebb2b7992a6124df"
+    },
+    "retainedArtifacts": {
+      "runtimeBinaryUncompressedBytes": 287985296,
+      "runtimeBinaryUncompressedSha256": "e48947b632fee8dafc9e5820130eff68bf981956090666d057debdcd68fe5b20",
+      "runtimeBinaryCompressedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite/evidence/3b6fa1049b784998b1085719825895fd/rs-fabric-runtime.debug.zst",
+      "runtimeBinaryCompressedBytes": 37891033,
+      "runtimeBinaryCompressedSha256": "5ddcced39c1f84453feb8138ebc2f927cf00ab265a2db6e9bce9da9e29314662",
+      "regionWriteDelayShimSha256": "53d05724bffeafe4cd1fa2f2b679a0b9592dba36813592a0fb659e2ce5ceea04",
+      "frontendJarSha256": "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a",
+      "bridgeJarSha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+      "observerAgentSha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+      "worldAuthorityNativeAgentSha256": "5b99b58acc40aadddcd9c4a5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "inventoryProbeModSha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+    }
+  },
+  "localVerification": {
+    "githubActionsUsed": false,
+    "gradleBuildTasks": 23,
+    "gradleBuild": "passed",
+    "rustBuild": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
+    "pythonTests": {
+      "command": "python3 -B -m unittest test_m3_installed_player_session_smoke -q",
+      "passed": 104,
+      "failed": 0
+    },
+    "cargoFmtAllCheck": "passed"
+  },
+  "cleanup": {
+    "cargoTargetFilesRemoved": 3166,
+    "cargoTargetReportedSizeRemoved": "2.6 GiB",
+    "fixtureCopyBytesRemoved": 137870367,
+    "taskGradleHomeBytesRemoved": 525872101,
+    "frontendBuildBytesRemoved": 12110588,
+    "frontendGradleStateBytesRemoved": 59407374,
+    "taskCacheAfterCleanupBytesApprox": 40894464,
+    "largeTmpOutputUsed": false,
+    "externalDiskUsed": false
+  },
+  "causalAssessment": {
+    "confirmed": "The historical c946 receipt explicitly recorded flush=true after a 52-second stage-to-receipt interval, with all dimensions saved before the client transport closed. This confirms a synchronous whole-world flush was part of the historical receipt path.",
+    "currentCodeReproduction": "On a copy of the c946 world data, a deliberately delayed exact region pwrite64 produced a captured IO-Worker pwrite0 stack. The current per-dimension barrier path kept KeepAlive replies flowing, held player packets until exact force/readback and Rust receipt, then reloaded the same replay world/player state.",
+    "notProven": [
+      "The historical c946 run retained no JVM stack or syscall trace, so its exact 52-second writer operation cannot be attributed to pwrite64 from the replay alone.",
+      "The replay does not reproduce the second c946 shutdown save that stopped producing logs.",
+      "The injected libc nanosleep is not a physical device, filesystem, kernel D-state, or power-loss test."
+    ]
+  },
+  "desktop": {
+    "prismLaunchedDuringThisRun": false,
+    "minecraftGuiLaunchedDuringThisRun": false,
+    "focusSafetyVerified": false,
+    "userReportedPrismFocusTheft": true
+  },
+  "scopeLimits": [
+    "This is a headless, offline loopback replay and one injected userspace write delay.",
+    "It does not complete M3 Exit, production ownership transitions, physical-device failure, power-loss recovery, broad Fabric/Mixin/Create compatibility, performance, endurance, or M4-M12 acceptance.",
+    "Java remains the physical Minecraft world and playerdata writer."
+  ]
+}
