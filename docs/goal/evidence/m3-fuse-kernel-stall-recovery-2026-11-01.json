@@ -5,12 +5,14 @@
   "repository": {
     "private": true,
     "pullRequest": 265,
-    "pullRequestState": "OPEN_DRAFT",
+    "pullRequestState": "MERGED",
     "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/265",
     "branch": "goal/m3-kernel-stall-recovery",
     "baseBranch": "goal/m3-exact-world-durability",
     "basePullRequest": 258,
     "baseCommit": "568461adc8f9aacd244902c2a195b82fb015a35f",
+    "mergedIntoCommit": "1a7cd661db804599a62f76c03e91e01d08edfbce",
+    "mergedAt": "2026-10-31T16:24:52Z",
     "productTestCommit": "b92b2f1d42b06d93c9940e13500ad1014b007045",
     "productTestTree": "cc40cdaa8b164f8b927b3317f2ac3894ed29b34c",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -42,7 +44,7 @@
       },
       "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-review-fix-build.log",
       "buildLogSha256": "e90c7d0064a9681c7738a78b2e83d9c8cf36ce815cd8719aca7a01dedd92f312",
-      "binary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/cargo-target/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
+      "binary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
       "binarySha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2"
     },
     "headlessMinecraft": {
@@ -69,7 +71,7 @@
       "runtimeSha256": "2f2d8de3cda997aa9e150f92604586b689561e811b835c73493880b338bc0677",
       "frontendJarSha256": "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a",
       "fuseHelperSha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2",
-      "allRetainedLogAndBuildArtifactIdentitiesMatch": true,
+      "allRecordedLogAndBuildArtifactHashesVerifiedAtReview": true,
       "ephemeralFixtureCopyRecordedThenCleaned": true
     }
   },
@@ -182,9 +184,36 @@
     "fixTree": "cc40cdaa8b164f8b927b3317f2ac3894ed29b34c",
     "reviewedHead": "8375a7755b703ef25d402a971f6794e21ada2d18",
     "reviewedTree": "70af06cb7bed558dd3894d22e1cd26f6e459d412",
+    "finalReviewedHead": "097b3d3c53d4280f3c4926668c6c2b7acff2015b",
+    "finalReviewedTree": "4380bb9d855419c817db47875e49d6d23a51a5e8",
     "reviewBase": "568461adc8f9aacd244902c2a195b82fb015a35f",
     "reviewScoreOutOf10": 9,
     "actionableFindings": [],
     "followupReview": "completed; no actionable findings"
+  },
+  "postMergeLedgerVerification": {
+    "sourceTreeUnchangedFromReviewedIntegration": true,
+    "pythonTestsPassed": 104,
+    "pythonTestLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-post-merge-ledger.log",
+    "pythonTestLogSha256": "97b01d8cb32d00e7bd340c31adf023a2e10bef032432035b54a10bd42c940ab8",
+    "fuseHelperBuildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-post-merge-ledger-build.log",
+    "fuseHelperBuildLogSha256": "fe215f58b493115081cecc6d8da3e1a9564e7e1c340b34f65d51607ceb22dc73",
+    "recordedSourceHashesMatch": true,
+    "recordedIntegrationResultAndTranscriptHashesMatch": true,
+    "minecraftIntegrationRerun": false,
+    "reason": "This post-merge commit changes only progress and evidence documentation; the exact reviewed integration source and run result were re-hashed unchanged."
+  },
+  "postReviewCleanup": {
+    "completed": true,
+    "removedWorktree": "/home/nico/dev/rs-fabric-m3-kernel-stall-recovery",
+    "removedCargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/cargo-target",
+    "removedCargoTargetBytes": 3095948126,
+    "retainedFuseHelperBinary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
+    "retainedFuseHelperSha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2",
+    "retainedRunEvidence": true,
+    "retainedIntegrationAndBuildLogs": true,
+    "remainingBuildArtifactHashesVerifiedBeforeCleanup": true,
+    "diskLocation": "internal /home/nico/dev filesystem",
+    "availableBytesAfterCleanup": 117653143552
   }
 }
