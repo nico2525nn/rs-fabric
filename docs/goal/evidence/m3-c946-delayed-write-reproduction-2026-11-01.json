@@ -204,6 +204,8 @@
       "evidenceRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite",
       "externalDiskUsed": false,
       "largeTmpOutputUsed": false
-    }
-  }
+    },
+    "lifecycleRecordedAt": "2026-11-01T03:55:59+09:00"
+  },
+  "recordedAtScope": "Timestamp of the original c946-derived replay evidence capture only; subsequent PR review and merge lifecycle timestamps are recorded separately in pr271Lifecycle."
 }
