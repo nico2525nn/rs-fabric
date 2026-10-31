@@ -11,50 +11,66 @@
     "baseBranch": "goal/m3-exact-world-durability",
     "basePullRequest": 258,
     "baseCommit": "568461adc8f9aacd244902c2a195b82fb015a35f",
-    "productTestCommit": "814bced8dbe1619baaf3add31de9e1dd52eee9bf",
-    "productTestTree": "1ce87f8956b5d3a7bc332ae027776e611d3d2a6c",
+    "productTestCommit": "b92b2f1d42b06d93c9940e13500ad1014b007045",
+    "productTestTree": "cc40cdaa8b164f8b927b3317f2ac3894ed29b34c",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "mainChanged": false,
     "actionsUsed": false
   },
   "sourceSha256": {
-    "scripts/m3-installed-player-session-smoke.py": "ac4c737d7448ba83f9af1377e4c3afe46beda3ac26e8cd83982d1d3315a27edb",
-    "scripts/test_m3_installed_player_session_smoke.py": "0b60d8c4686b0514cacfcb64a2f0106218046b0552411c613c6fb9bc87e4382b",
-    "scripts/test/m3-region-fuse-kernel-stall.c": "c102ed63366bfdb39788e49c840317b6ad75cb2b542035cf961f754986119192"
+    "scripts/m3-installed-player-session-smoke.py": "f21681456184bfa0cddf2a676433f880b8c9edfe0eb45ea5266bec244091cfe6",
+    "scripts/test_m3_installed_player_session_smoke.py": "49c488905f827b02b8222276114d8ec9b574642fd0b7cf508a227b12807d1409",
+    "scripts/test/m3-region-fuse-kernel-stall.c": "848dc8ffade10f65914a7146e8825197aa240c1a7ab33b434edf4ce4f031cf70"
   },
   "localVerification": {
     "python": {
-      "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/pycache PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py && PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/pycache PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_m3_installed_player_session_smoke.py",
-      "passed": 102,
+      "command": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py; python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "passed": 104,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-post-commit.log",
-      "logSha256": "9c974b941fbe7b7006d3e39293bb52d3715902a4c9a67a820969702e3479c1a6"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-python-tests-review-fix-exact.log",
+      "logSha256": "8da3bfcf9ed06b5f4f953c6ada0a1c345d13c2eb8daf8a0b11a55fb7ce731c4a"
     },
     "fuseHelper": {
-      "command": "cc -std=c11 -Wall -Wextra -Werror -O2 scripts/test/m3-region-fuse-kernel-stall.c -o m3-region-fuse-kernel-stall $(pkg-config --cflags --libs fuse3)",
+      "command": "build_m3_region_fuse_kernel_stall(cache_root), using cc -std=c11 -Wall -Wextra -Werror -O2 -pthread and pkg-config --cflags --libs fuse3",
       "exitCode": 0,
-      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-post-commit-build.log",
-      "buildLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "binary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
-      "binarySha256": "b5d6866577fb3d3f45ec6f30f55110cbd4426ae35fccfffbaac5bfcd7503f3a4"
+      "dependencySetup": {
+        "package": "libfuse3-dev",
+        "version": "3.18.2-1",
+        "method": "155 KB apt package downloaded and extracted under the internal task cache; no system install",
+        "pkgConfigPath": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/dependencies/libfuse3-dev-3.18.2-1/usr/lib/x86_64-linux-gnu/pkgconfig",
+        "pkgConfigSysroot": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/dependencies/libfuse3-dev-3.18.2-1"
+      },
+      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-helper-review-fix-build.log",
+      "buildLogSha256": "e90c7d0064a9681c7738a78b2e83d9c8cf36ce815cd8719aca7a01dedd92f312",
+      "binary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/cargo-target/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
+      "binarySha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2"
     },
     "headlessMinecraft": {
-      "runId": "adce7e0c71af435d93695f3437b5ff11",
-      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix --player-durable-inventory-callback-shutdown-deadline-and-reload --m3-fuse-kernel-stall",
+      "runId": "47f1f4e2d22e4bc59b236296469a589e",
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-durable-inventory-callback-shutdown-deadline-and-reload --m3-fuse-kernel-stall",
+      "environment": {
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/tmp",
+        "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/pycache",
+        "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/cargo-target",
+        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
+        "PKG_CONFIG_PATH": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/dependencies/libfuse3-dev-3.18.2-1/usr/lib/x86_64-linux-gnu/pkgconfig",
+        "PKG_CONFIG_SYSROOT_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/dependencies/libfuse3-dev-3.18.2-1"
+      },
       "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_FUSE_KERNEL_STALL_AND_RELOAD_OK",
-      "result": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/evidence/adce7e0c71af435d93695f3437b5ff11/result.json",
-      "resultSha256": "2b15b0d1e97f7a125939b59ea954b27fc82d6b757de65551179a2228bd00d78e",
-      "runtimeLogSha256": "cf638f7bac57ae131a7dcc9307570fcd2c21a10f27f108014c32fdee6d3b387f",
-      "clientLogSha256": "c7b1d3c361f82ae9481827703d762c71d9f811a82aa4b0dd34e384554ef9f252",
-      "actionClientReportSha256": "02cdde55a0e9f315fcae966ababb74792a92acfbadb46591719a929841e01859",
-      "reloadRuntimeLogSha256": "fab1061cea9637c51823f6606674bf98cde0df2ba39496b27afb3cf44501bb76",
-      "reloadClientLogSha256": "f0728f0c8424ff9f64bfcd9c07620d0b819709d2a94e1b56fcc9cfa52cb2f708",
-      "reloadObserverReportSha256": "b073070f0a6378b874bd5c72c13e42680ae48ea2e06d3761e2a9c4d3645d0a57",
+      "result": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/evidence/47f1f4e2d22e4bc59b236296469a589e/result.json",
+      "resultSha256": "d4733a29528ecc60a799700f4603c3cb2f35be074ff880999b47217bd9c111fb",
+      "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/logs/m3-fuse-review-fix-exact-integration.log",
+      "integrationLogSha256": "ee399f5a265b94d0409757b803ed50041dea4e015d05c5d02a16c3dbe37b1b46",
+      "runtimeLogSha256": "8d2f86121f7db17ce85015e87c53988dbfd42d555a2aedcff3227dc16fb151e9",
+      "clientLogSha256": "b6c543a9f5746cf9ab34d69d4128552769a6d78a227b60e2878a6e41677b84e5",
+      "actionClientReportSha256": "0d171ce23665a38b38aa558f2116d8991085fb1e2cbe99515c516253d6c2e73c",
       "gradleLogSha256": "171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c",
       "cargoLogSha256": "732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd",
-      "runtimeSha256": "edf9cfa2ce109b28c45964cbb25b27a099af4f27eddb6197a2bd23a73edccd5c",
+      "runtimeSha256": "2f2d8de3cda997aa9e150f92604586b689561e811b835c73493880b338bc0677",
       "frontendJarSha256": "2da117ad32ba9d05e43e82dd3d3f978c7d51f57ef5d4868a924d7c96f8e2ce0a",
-      "fuseHelperSha256": "b5d6866577fb3d3f45ec6f30f55110cbd4426ae35fccfffbaac5bfcd7503f3a4"
+      "fuseHelperSha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2",
+      "allRetainedLogAndBuildArtifactIdentitiesMatch": true,
+      "ephemeralFixtureCopyRecordedThenCleaned": true
     }
   },
   "scenario": {
@@ -62,18 +78,27 @@
     "fabricLoaderVersion": "0.19.5",
     "clientProtocol": 763,
     "authentication": "offline loopback test only",
-    "worldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
-    "generatedFixtureWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
-    "supervisorWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
-    "durableActionWorldId": "2e807e8e-f784-42d3-bf95-ac9fcfcae4a2",
+    "worldId": "ba64d493-d2f0-4a59-aea1-c8f550002cc2",
+    "generatedFixtureWorldId": "ba64d493-d2f0-4a59-aea1-c8f550002cc2",
+    "supervisorWorldId": "ba64d493-d2f0-4a59-aea1-c8f550002cc2",
+    "durableActionWorldId": "ba64d493-d2f0-4a59-aea1-c8f550002cc2",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "durableReceipt": true,
-    "actionPosition": [333, 71, 32],
+    "actionPosition": [
+      0,
+      68,
+      33
+    ],
     "regionFile": "r.0.0.mca",
     "fuseContractProbe": {
       "existingFileReopenWithCreateFlag": true,
       "backingDirectoryFsyncForwarded": true,
       "backingDirectoryFsyncCount": 2,
+      "repeatableDirectoryListing": true,
+      "multiBatchDirectoryContinuation": true,
+      "directoryListingEntryCount": 2048,
+      "directoryListingScans": 2,
+      "directoryListingContinuationBatchCount": 31,
       "probeRemovedFromBackingDirectory": true,
       "regionBackingEmptyBeforeRuntimeStartup": true
     }
@@ -81,29 +106,36 @@
   "kernelStall": {
     "request1": {
       "target": "region/r.0.0.mca",
-      "size": 4675,
-      "offset": 32768,
+      "size": 8752,
+      "offset": 20480,
       "waitLimitMilliseconds": 52000,
-      "callerTid": 2722006,
+      "callerTid": 2746596,
       "procWaitChannel": "request_wait_answer",
       "jvmThread": "IO-Worker-19",
-      "jvmNativeTid": "0x2988d6",
-      "jvmStackIncludes": ["FileDispatcherImpl.pwrite0", "Anvil region write"]
+      "jvmNativeTid": "0x29e8e4",
+      "jvmStackIncludes": [
+        "FileDispatcherImpl.pwrite0",
+        "Anvil region write"
+      ]
     },
     "request2": {
       "target": "region/r.0.0.mca",
-      "size": 8192,
-      "offset": 0,
+      "size": 5040,
+      "offset": 73728,
       "waitLimitMilliseconds": 120000,
-      "blockedMilliseconds": 45002,
-      "callerTid": 2721972,
+      "blockedMilliseconds": 44996,
+      "callerTid": 2746594,
       "procStateAfterSigkill": "D (disk sleep)",
       "procWaitChannel": "request_wait_answer",
-      "jvmThread": "IO-Worker-16",
-      "jvmNativeTid": "0x2988b4",
-      "jvmStackIncludes": ["FileDispatcherImpl.pwrite0", "Anvil region write"]
+      "jvmThread": "IO-Worker-17",
+      "jvmNativeTid": "0x29e8e2",
+      "jvmStackIncludes": [
+        "FileDispatcherImpl.pwrite0",
+        "Anvil region write"
+      ]
     },
     "stopDeadlineMilliseconds": 30000,
+    "observedStopDeadlineMilliseconds": 30001,
     "eioReleasedAfterDeadlineMarker": true,
     "workerAliveAfterSigkillUntilEio": true,
     "supervisorAliveAtDeadline": true,
@@ -111,7 +143,8 @@
     "supervisorExitCode": -9,
     "worldAuthorityUnavailableWhileWorkerBlocked": true,
     "worldAuthorityReleasedOnlyAfterSupervisorExit": true,
-    "quarantineMarkerObserved": true
+    "quarantineMarkerObserved": true,
+    "worldId": "ba64d493-d2f0-4a59-aea1-c8f550002cc2"
   },
   "reload": {
     "sameWorld": true,
@@ -126,6 +159,27 @@
     "The observer shutdown flush did not complete because the deliberate M3 stop deadline terminated the process.",
     "This proves the injected local FUSE wait and recovery scenario on this Linux x86_64 host, not a physical storage-device failure.",
     "It does not prove arbitrary Fabric/Mixin/Create compatibility, production endurance, M3 Exit, or M4-M12 completion.",
-    "Prism and Minecraft GUI were not launched; no focus-safe launch is claimed."
-  ]
+    "Prism and Minecraft GUI were not launched. No focus-safe launch or compositor-focus pass is claimed."
+  ],
+  "history": {
+    "initialPassingRunSupersededByStrictReview": {
+      "runId": "adce7e0c71af435d93695f3437b5ff11",
+      "resultSha256": "2b15b0d1e97f7a125939b59ea954b27fc82d6b757de65551179a2228bd00d78e",
+      "recordedRuntimeLogSha256": "cf638f7bac57ae131a7dcc9307570fcd2c21a10f27f108014c32fdee6d3b387f",
+      "actualRetainedRuntimeLogSha256": "d8bf6c334da517216ae9dda2e0f9f676875e9a327d831bcd22c5a07a8a2b33e9",
+      "reason": "FUSE MOUNT_STOP was appended during finally after the report hash was assembled; the report identified only the first 105215 bytes of the 105460-byte retained log.",
+      "additionalFinding": "The FUSE readdir callback shared the backing directory open-file description and did not preserve continuation cookies."
+    }
+  },
+  "reviewFollowup": {
+    "previousHead": "09d69aaa1eb1d57d3f8201d0903edc128064e09d",
+    "previousScoreOutOf10": 7,
+    "previousFindings": [
+      "P2: final runtime log hash was recorded before FUSE helper shutdown appended MOUNT_STOP.",
+      "P2: readdir used dup of the shared directory descriptor, ignored offsets, and returned zero cookies."
+    ],
+    "fixCommit": "b92b2f1d42b06d93c9940e13500ad1014b007045",
+    "fixTree": "cc40cdaa8b164f8b927b3317f2ac3894ed29b34c",
+    "followupReview": "pending exact-head independent review"
+  }
 }

@@ -1,4 +1,14 @@
-## M3 local FUSE kernel-stall recovery slice — 2026-11-01T00:39+09:00
+## M3 FUSE strict-review remediation — 2026-11-01T01:15+09:00
+
+The independent exact-head review of PR #265's earlier `09d69aaa1eb1d57d3f8201d0903edc128064e09d` scored **7/10** and found two P2 defects: the report hashed the runtime log before FUSE cleanup appended `MOUNT_STOP`, and `readdir` shared the backing directory offset without continuation cookies. Product/test commit `b92b2f1d42b06d93c9940e13500ad1014b007045` / tree `cc40cdaa8b164f8b927b3317f2ac3894ed29b34c` fixes both. It stops and reaps the FUSE log writer before finalizing evidence, and gives each open directory an independent synchronized stream with resumable `telldir` cookies.
+
+The exact source passed Python **104/104**, strict C compilation with `-std=c11 -Wall -Wextra -Werror -O2 -pthread`, and headless real Minecraft 1.20.1 / Fabric 0.19.5 / Protocol 763 integration `47f1f4e2d22e4bc59b236296469a589e`. Its contract probe listed 2,048 backing entries completely in two independent scans and observed **31 continuation batches**. The integrated FUSE action held the exact Anvil `pwrite` across the 30-second server-stop deadline; the blocked caller remained in D state for 44,996 ms, returned EIO only after the deadline, and recovery read back Air plus the same player's Diamond from the same World ID. `result.json` SHA-256 is `d4733a29528ecc60a799700f4603c3cb2f35be074ff880999b47217bd9c111fb`; all 15 retained log/build artifact sizes and hashes match their records. The ephemeral probe-Mod copy was recorded and removed with the owned fixture. Full details are in [the strict-review remediation ledger](VERIFICATION.md#m3-fuse-strict-review-remediation-2026-11-01) and [machine-readable evidence](evidence/m3-fuse-kernel-stall-recovery-2026-11-01.json).
+
+The FUSE development package was missing from the restarted local environment. I downloaded and extracted the 155 KB `libfuse3-dev 3.18.2-1` package only under the internal task cache; no system package was installed. All Cargo/Gradle/temp output stayed under `/home/nico/dev/rs-fabric-cache`. No Prism or Minecraft GUI was launched, so this run makes no focus-safe launch claim.
+
+PR #265 is still private, OPEN, and Draft. A new independent exact-head review is pending; it will not merge until that review finds no actionable defects. This fixes only the test/evidence slice: M3 Exit, the remaining M3 architecture and acceptance gates, and M4-M12 remain open. The long-term Goal stays active.
+
+## Historical first M3 FUSE run — 2026-11-01T00:39+09:00 (superseded after strict review)
 
 Private child PR [#265](https://github.com/nico2525nn/rs-fabric/pull/265) is OPEN / Draft, stacked on PR #258's `goal/m3-exact-world-durability` branch. Product/test commit `814bced8dbe1619baaf3add31de9e1dd52eee9bf` / tree `1ce87f8956b5d3a7bc332ae027776e611d3d2a6c` leaves `main`, `PLAN.md`, and the single-World-Authority architecture unchanged. The exact current PR head/tree are pinned in the live PR body. The change adds a Linux x86_64 FUSE test helper and verifier coverage; it does not alter runtime ownership or production storage code.
 
