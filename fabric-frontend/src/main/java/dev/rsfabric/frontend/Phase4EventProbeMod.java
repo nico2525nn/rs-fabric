@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.block.Blocks;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -23,6 +24,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.world.World;
 
 /** Internal listener used to verify Rust-originated guarded Fabric event dispatch. */
 public final class Phase4EventProbeMod implements ModInitializer {
@@ -44,6 +46,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
             "rsfabric.m3.worldTimeCallbackWriteProbe";
     private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
             "rsfabric.m3.playerFabricModMutationProbe";
+    private static final String M3_CROSS_DIMENSION_FLUSH_TEST_ENV =
+            "RS_FABRIC_M3_TEST_CROSS_DIMENSION_FLUSH";
+    private static final BlockPos M3_CROSS_DIMENSION_TEST_POSITION = new BlockPos(512, 80, 0);
     private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
     private static final String SOURCE_REQUIREMENT_PROPERTY = "rsfabric.phase8.sourceRequirementProbe";
     private static final long SOURCE_REQUIREMENT_SEQUENCE = 41;
@@ -214,6 +219,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
         M3WorldTimePersistenceProbe.recordLoaded(server);
+        prepareOrVerifyCrossDimensionFlushTest(server);
         if (Boolean.getBoolean(M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY)) {
             M3WorldCommitPersistentState.injectLiveAuthorityCheckpointMismatchForTest(server);
         }
@@ -308,6 +314,55 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 }
             }
         }
+    }
+
+    private static void prepareOrVerifyCrossDimensionFlushTest(MinecraftServer server) {
+        String phase = System.getenv(M3_CROSS_DIMENSION_FLUSH_TEST_ENV);
+        if (phase == null || phase.isBlank() || "prepare".equals(phase)) {
+            return;
+        }
+        boolean durableRecovery = Boolean.getBoolean("rsfabric.m3.playerActionDurableCommitRecovery");
+        if (!Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                || !Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)
+                || ("verify".equals(phase) && !durableRecovery)) {
+            throw new IllegalStateException(
+                    "M3 cross-dimension flush regression requires the exact durable Java-world-authority profile: "
+                            + "phase=" + phase
+                            + " tick_gate=" + Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                            + " java_world_authority=" + Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)
+                            + " durable_recovery=" + durableRecovery);
+        }
+        ServerWorld nether = server.getWorld(World.NETHER);
+        if (nether == null || !World.NETHER.equals(nether.getRegistryKey())) {
+            throw new IllegalStateException("M3 cross-dimension flush regression has no exact Nether world");
+        }
+        if ("verify".equals(phase)) {
+            var chunk = nether.getChunk(
+                    M3_CROSS_DIMENSION_TEST_POSITION.getX() >> 4,
+                    M3_CROSS_DIMENSION_TEST_POSITION.getZ() >> 4);
+            var blockState = nether.getBlockState(M3_CROSS_DIMENSION_TEST_POSITION);
+            boolean dirty = chunk.needsSaving();
+            if (!blockState.isOf(Blocks.STONE)) {
+                throw new IllegalStateException(
+                        "M3 cross-dimension Nether block did not reload as a persisted Java-owned chunk: "
+                                + "position=" + M3_CROSS_DIMENSION_TEST_POSITION
+                                + " block=" + blockState
+                                + " chunk_needs_saving=" + dirty);
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_CROSS_DIMENSION_TEST_NETHER_CHUNK_RESTORED "
+                            + "dimension=minecraft:the_nether position=%d,%d,%d block=minecraft:stone "
+                            + "chunk_x=%d chunk_z=%d owner=java loaded=true persisted=true read_only_probe=true "
+                            + "chunk_needs_saving_after_load=%s write=false%n",
+                    M3_CROSS_DIMENSION_TEST_POSITION.getX(),
+                    M3_CROSS_DIMENSION_TEST_POSITION.getY(),
+                    M3_CROSS_DIMENSION_TEST_POSITION.getZ(),
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    dirty);
+            return;
+        }
+        throw new IllegalStateException("M3 cross-dimension flush regression has an unknown phase: " + phase);
     }
 
     private static void preflightStartupWorldIdentity(MinecraftServer server) {

@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import select
 import socket
 import struct
 import time
@@ -33,6 +34,7 @@ PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbo
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
+MAX_HOLD_OPEN_SECONDS = 90.0
 MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
 MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
 M3_BOOK_UPDATE_MAX_PAGES = 200
@@ -277,24 +279,33 @@ def decode_chunk_target_block_state(packet_body, target_position):
     return target_state_id
 
 
-def read_exact(sock, count):
+def read_exact(sock, count, *, deadline=None, timeout=None):
     if not isinstance(count, int) or count < 0 or count > MAX_PROTOCOL_FRAME_BYTES:
         raise ValueError(
             f"requested protocol read is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
         )
     result = bytearray()
     while len(result) < count:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("protocol read exceeded its absolute deadline")
+            sock.settimeout(remaining if timeout is None else min(timeout, remaining))
+        elif timeout is not None:
+            sock.settimeout(timeout)
         block = sock.recv(count - len(result))
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("protocol read exceeded its absolute deadline")
         if not block:
             raise EOFError(f"closed after {len(result)} of {count} bytes")
         result.extend(block)
     return bytes(result)
 
 
-def read_socket_varint(sock):
+def read_socket_varint(sock, *, deadline=None, timeout=None):
     encoded = bytearray()
     for _ in range(5):
-        encoded.extend(read_exact(sock, 1))
+        encoded.extend(read_exact(sock, 1, deadline=deadline, timeout=timeout))
         if not encoded[-1] & 0x80:
             value, _ = decode_varint(encoded)
             if value < 0 or value > MAX_PROTOCOL_FRAME_BYTES:
@@ -383,8 +394,13 @@ def verify_status(host, port, timeout):
         return status
 
 
-def read_play_packet(sock, compression_enabled):
-    wire = read_exact(sock, read_socket_varint(sock))
+def read_play_packet(sock, compression_enabled, *, deadline=None, timeout=None):
+    wire = read_exact(
+        sock,
+        read_socket_varint(sock, deadline=deadline, timeout=timeout),
+        deadline=deadline,
+        timeout=timeout,
+    )
     first_id, offset = decode_varint(wire)
     if not compression_enabled and first_id == 3:
         threshold, _ = decode_varint(wire, offset)
@@ -404,6 +420,72 @@ def read_play_packet(sock, compression_enabled):
 
     packet_id, _ = decode_varint(body)
     return packet_id, body, None, compressed_frame
+
+
+def hold_open_play_connection(
+    sock,
+    duration,
+    compression_enabled,
+    compression_threshold,
+    *,
+    timeout,
+):
+    """Keep a verified play socket alive while answering server Keep Alive packets."""
+    deadline = time.monotonic() + duration
+    keep_alive_responses = []
+    observed_packet_counts = collections.Counter()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        readable, _, _ = select.select([sock], [], [], remaining)
+        if not readable:
+            break
+        try:
+            packet_id, body, threshold, _ = read_play_packet(
+                sock,
+                compression_enabled,
+                deadline=deadline,
+                timeout=timeout,
+            )
+        except TimeoutError:
+            if time.monotonic() >= deadline:
+                break
+            raise
+        if threshold is not None:
+            compression_enabled = True
+            compression_threshold = threshold
+        observed_packet_counts[packet_id] += 1
+        if packet_id != 35:
+            continue
+        decoded_id, offset = decode_varint(body)
+        keep_alive_id = body[offset : offset + 8]
+        if decoded_id != 35 or len(keep_alive_id) != 8:
+            raise ValueError("invalid Keep Alive packet during the bounded open hold")
+        received_ns = time.monotonic_ns()
+        send_play_packet(
+            sock,
+            18,
+            keep_alive_id,
+            compression_enabled,
+            compression_threshold,
+        )
+        response = {
+            "id": int.from_bytes(keep_alive_id, "big", signed=True),
+            "receivedMonotonicNs": received_ns,
+            "monotonicNs": time.monotonic_ns(),
+        }
+        keep_alive_responses.append(response)
+        print(
+            "M3_CLIENT_KEEPALIVE_RESPONSE_DURING_HOLD "
+            f"id={response['id']} received_monotonic_ns={response['receivedMonotonicNs']} "
+            f"monotonic_ns={response['monotonicNs']}",
+            flush=True,
+        )
+    return {
+        "keepAliveResponses": keep_alive_responses,
+        "observedPacketCounts": dict(sorted(observed_packet_counts.items())),
+    }
 
 
 def wait_for_server_close(sock, timeout, compression_enabled, compression_threshold):
@@ -1183,8 +1265,8 @@ def verify_login_and_chunks(
     if expect_block_update_from_spawn:
         expect_block_update = None
     auto_player_action_target = break_block_position == "auto"
-    if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
-        raise ValueError("hold-open duration must be between zero and 30 seconds")
+    if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= MAX_HOLD_OPEN_SECONDS:
+        raise ValueError("hold-open duration must be between zero and 90 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
@@ -1770,8 +1852,29 @@ def verify_login_and_chunks(
                 )
         if hold_open_seconds:
             print(f"M3_CLIENT_HOLD_OPEN seconds={hold_open_seconds:g}", flush=True)
-            time.sleep(hold_open_seconds)
-            print("M3_CLIENT_HOLD_OPEN_COMPLETE", flush=True)
+            hold_open_report = hold_open_play_connection(
+                sock,
+                hold_open_seconds,
+                compression_enabled,
+                compression_threshold,
+                timeout=timeout,
+            )
+            if player_action is not None:
+                player_action.setdefault("keepAliveResponseMonotonicNs", []).extend(
+                    response["monotonicNs"]
+                    for response in hold_open_report["keepAliveResponses"]
+                )
+                player_action.setdefault("keepAliveResponses", []).extend(
+                    hold_open_report["keepAliveResponses"]
+                )
+                player_action["holdOpenKeepAliveResponses"] = hold_open_report["keepAliveResponses"]
+            print(
+                "M3_CLIENT_HOLD_OPEN_COMPLETE "
+                f"keep_alive_responses={len(hold_open_report['keepAliveResponses'])}",
+                flush=True,
+            )
+        else:
+            hold_open_report = {"keepAliveResponses": [], "observedPacketCounts": {}}
         return {
             "loginSuccessPackets": counts[2],
             "clientWriteFragmentation": client_write_fragmentation,
@@ -1784,6 +1887,8 @@ def verify_login_and_chunks(
             "loginPluginRequests": login_plugin_requests,
             "compressedPackets": compressed_packets,
             "keepAliveResponses": keep_alive_responses,
+            "holdOpenKeepAliveResponses": hold_open_report["keepAliveResponses"],
+            "holdOpenObservedPacketCounts": hold_open_report["observedPacketCounts"],
             "chunkDataPackets": len(chunk_coordinates),
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
@@ -1979,8 +2084,8 @@ def main():
         if args.hold_open_until_disconnect:
             raise SystemExit("--m3-break-block cannot be combined with --hold-open-until-disconnect")
     try:
-        if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
-            raise ValueError("hold-open duration must be between zero and 30 seconds")
+        if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= MAX_HOLD_OPEN_SECONDS:
+            raise ValueError("hold-open duration must be between zero and 90 seconds")
         if args.hold_open_until_disconnect and args.hold_open_seconds:
             raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
         if args.m3_queue_overflow_packet_count is not None:
