@@ -2289,7 +2289,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         playerdata_recovery = recovery["durableIntentRecovery"]["playerdataRecovery"]
         self.assertEqual("canonical", playerdata_recovery["recoverySource"])
         self.assertEqual(f"{PLAYER_UUID}.dat", playerdata_recovery["recoverySourceFile"])
-        self.assertTrue(playerdata_recovery["sameAuthenticatedPlayer"])
+        self.assertTrue(playerdata_recovery["samePlayerUuid"])
         self.assertTrue(playerdata_recovery["exactReadback"])
 
         prematurely_released = output + "\n" + smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED + (
@@ -2375,6 +2375,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(recovery["recoveryOnlyCapability"])
         self.assertTrue(recovery["sameWorld"])
         self.assertTrue(recovery["samePlayerUuid"])
+        self.assertTrue(recovery["playerdataRecovery"]["samePlayerUuid"])
+        self.assertNotIn("sameAuthenticatedPlayer", recovery["playerdataRecovery"])
         self.assertEqual("discarded", recovery["durableIntentOutcome"])
         self.assertTrue(recovery["savedGlassReadbackWithoutWrite"])
         self.assertTrue(recovery["savedGlassReadbackViewMatch"])
@@ -2472,7 +2474,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         playerdata_recovery = recovery["durableIntentRecovery"]["playerdataRecovery"]
         self.assertEqual("vanilla-backup", playerdata_recovery["recoverySource"])
         self.assertEqual(f"{PLAYER_UUID}.dat_old", playerdata_recovery["recoverySourceFile"])
-        self.assertTrue(playerdata_recovery["sameAuthenticatedPlayer"])
+        self.assertTrue(playerdata_recovery["samePlayerUuid"])
         self.assertTrue(playerdata_recovery["exactReadback"])
 
         recovery_source_line = next(

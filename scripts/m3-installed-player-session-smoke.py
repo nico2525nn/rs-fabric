@@ -1884,7 +1884,7 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
         ):
             raise RuntimeError(
                 "playerdata WAL recovery did not use its canonical or vanilla backup source and verify the "
-                "exact authenticated player's empty inventory"
+                "exact player's empty inventory"
             )
         source_offset = runtime_output.find("RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ")
         playerdata_offset = runtime_output.find("RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
@@ -1899,7 +1899,7 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
             "emptyInventoryPacketId": int(empty_inventory.group(2)),
             "recoverySource": source_match.group(2),
             "recoverySourceFile": source_match.group(3),
-            "sameAuthenticatedPlayer": True,
+            "samePlayerUuid": True,
             "fileForce": True,
             "directoryForce": True,
             "exactReadback": True,
