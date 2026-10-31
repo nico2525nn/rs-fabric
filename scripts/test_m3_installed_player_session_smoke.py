@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 import subprocess
+import signal
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -1451,6 +1452,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
             self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
 
+    def test_result_report_markers_only_claim_observed_run_evidence(self):
+        markers = smoke.m3_observed_report_markers(
+            ["WORLD_READY", "SESSION_COMPLETE", "SESSION_COMPLETE", "PLAYER_ACTION_RECEIPTS_ACCEPTED"],
+            [
+                "WORLD_READY owner=java SERVER_STOP_DEADLINE_EXCEEDED",
+                "SESSION_COMPLETE generation=1 after-reload",
+            ],
+        )
+
+        self.assertEqual(["WORLD_READY", "SESSION_COMPLETE"], markers)
+
     def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2293,6 +2305,59 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             result["worldReceipt"],
         )
 
+    def test_correlates_action_with_retired_session_after_forced_shutdown(self):
+        runtime_output, client_output = action_evidence()
+        completed = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith(smoke.SESSION_COMPLETE)
+        )
+        retired = completed.replace(
+            smoke.SESSION_COMPLETE,
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED",
+            1,
+        )
+        runtime_output = runtime_output.replace(completed, retired, 1)
+
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_completed_sessions=0,
+            allow_retired_only=True,
+        )
+
+        self.assertEqual([1], action["sessionGenerations"])
+        self.assertEqual(0, action["completedSessions"])
+        self.assertTrue(action["sessionRetiredBeforeShutdown"])
+
+    def test_forced_shutdown_requires_inventory_commit_but_no_graceful_summary(self):
+        runtime_output, client_output = action_evidence(with_inventory_callback=True)
+        completed = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith(smoke.SESSION_COMPLETE)
+        )
+        retired = completed.replace(
+            smoke.SESSION_COMPLETE,
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED",
+            1,
+        )
+        runtime_output = runtime_output.replace(completed, retired, 1)
+        runtime_output = "\n".join(
+            line
+            for line in runtime_output.splitlines()
+            if not line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ")
+        )
+
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+            expected_completed_sessions=0,
+            allow_retired_only=True,
+        )
+
+        self.assertEqual(977, action["inventoryCallback"]["clientObservedItemId"])
+        self.assertTrue(action["sessionRetiredBeforeShutdown"])
+
     def test_rejects_a_client_action_sequence_or_before_state_mismatch(self):
         runtime_output, client_output = action_evidence(client_ack_sequences="2,4")
         with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
@@ -2491,6 +2556,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
+    def test_offline_durable_inventory_shutdown_deadline_omits_graceful_summaries(self):
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        output_lines = []
+        for line in runtime_output.splitlines():
+            if line.startswith(smoke.SESSION_COMPLETE):
+                continue
+            if line.startswith((
+                "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
+                "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
+            )):
+                continue
+            output_lines.append(line)
+        runtime_output = "\n".join(output_lines) + "\n"
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+            expected_completed_sessions=0,
+            allow_retired_only=True,
+        )
+
+        result = smoke.verify_offline_durable_inventory_callback(
+            runtime_output,
+            action,
+            shutdown_deadline=True,
+        )
+
+        self.assertTrue(result["durableReceipt"])
+        self.assertEqual(1, result["durableCommit"]["durableRevision"])
+        self.assertTrue(result["sessionRetiredBeforeShutdown"])
+
     def test_live_tick_save_delay_requires_keepalive_and_real_io_worker_dump(self):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
@@ -2598,6 +2694,122 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         output = output.replace(completion_line + release_line, release_line + completion_line)
         with self.assertRaisesRegex(RuntimeError, "released before"):
             smoke.verify_live_tick_region_write_delay(output, report)
+
+    def test_shutdown_deadline_requires_exact_second_region_write_and_quarantine_boundary(self):
+        region = "/fixture/world/region/r.2.3.mca"
+        output = (
+            f"RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region={region}\n"
+            f"RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 region={region}\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target={region} monotonic_ns=1000000000\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target={region} monotonic_ns=53000000000\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target={region} monotonic_ns=54000000000\n"
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid=00000000-0000-0000-0000-000000000001 "
+            "username=M3Installed rust_packets_to_java=9 java_packets_to_rust=6212 "
+            "java_outbound_bytes=4643275 rust_disconnect=true java_close=true\n"
+            "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions=1 required_sessions=1 acknowledged_ticks=400\n"
+            "[Server thread/INFO]: Saving chunks for level 'ServerLevel[fixture]'/minecraft:overworld\n"
+            "Full thread dump OpenJDK 64-Bit Server VM\n"
+            '"Server thread" #84\n'
+            "java.lang.Thread.State: WAITING (parking)\n"
+            "at java.util.concurrent.CompletableFuture.join(CompletableFuture.java:2117)\n"
+            "at net.minecraft.world.storage.VersionedChunkStorage.completeAll(VersionedChunkStorage.java:107)\n"
+            "at net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:473)\n"
+            "at net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:602)\n"
+            '"IO-Worker-17" #89\n'
+            "java.lang.Thread.State: RUNNABLE\n"
+            "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "at net.minecraft.world.storage.RegionFile.writeChunk(RegionFile.java:396)\n"
+            "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session "
+            "elapsed_ms=30004 limit_ms=30000 action=terminate-runtime restart=forbidden-in-process\n"
+        )
+        evidence = smoke.verify_m3_shutdown_deadline(
+            output,
+            {"durableReceipt": True, "position": [39, 70, 53]},
+            "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+            {
+                "secondActiveFileArmed": True,
+                "shutdownThreadDumpSignalMonotonicNs": 55,
+                "shutdownSaveStartedObserved": True,
+            },
+        )
+        self.assertEqual(region, evidence["targetRegionFile"])
+        self.assertEqual(-signal.SIGKILL, evidence["serverProcessExitCode"])
+        self.assertTrue(evidence["serverThreadWaitingForRegionSave"])
+        self.assertTrue(evidence["storageIoWorkerInRegionPwrite"])
+
+        intermediary_output = (
+            output
+            .replace(
+                "net.minecraft.world.storage.VersionedChunkStorage.completeAll(VersionedChunkStorage.java:107)",
+                "net.minecraft.class_3977.method_23697(class_3977.java:107)",
+            )
+            .replace(
+                "net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:473)",
+                "net.minecraft.class_3898.method_17242(class_3898.java:473)",
+            )
+            .replace(
+                "net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:602)",
+                "net.minecraft.server.MinecraftServer.method_3782(MinecraftServer.java:602)",
+            )
+            .replace(
+                "net.minecraft.world.storage.RegionFile.writeChunk(RegionFile.java:396)",
+                "net.minecraft.class_2861.method_21874(class_2861.java:396)",
+            )
+        )
+        intermediary_evidence = smoke.verify_m3_shutdown_deadline(
+            intermediary_output,
+            {"durableReceipt": True, "position": [39, 70, 53]},
+            "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+            {
+                "secondActiveFileArmed": True,
+                "shutdownThreadDumpSignalMonotonicNs": 55,
+                "shutdownSaveStartedObserved": True,
+            },
+        )
+        self.assertTrue(intermediary_evidence["serverThreadWaitingForRegionSave"])
+
+        with self.assertRaisesRegex(RuntimeError, "graceful-stop completion marker"):
+            smoke.verify_m3_shutdown_deadline(
+                output + f"{smoke.SESSION_COMPLETE} generation=1 uuid=00000000-0000-0000-0000-000000000001\n",
+                {"durableReceipt": True, "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                {
+                    "secondActiveFileArmed": True,
+                    "shutdownThreadDumpSignalMonotonicNs": 55,
+                    "shutdownSaveStartedObserved": True,
+                },
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "same exact 52-second region write"):
+            smoke.verify_m3_shutdown_deadline(
+                output.replace(f"target={region} monotonic_ns=54000000000", "target=/wrong/r.mca monotonic_ns=54000000000"),
+                {"durableReceipt": True, "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                {
+                    "secondActiveFileArmed": True,
+                    "shutdownThreadDumpSignalMonotonicNs": 55,
+                    "shutdownSaveStartedObserved": True,
+                },
+            )
+
+    def test_shutdown_deadline_owner_check_pins_minimum_acknowledged_ticks(self):
+        output = (
+            f"{smoke.WORLD_READY} world_id={WORLD_ID} level=deadline-world "
+            "marker_prepared=false marker_registered=false owner=java world_time_owner=rust\n"
+            f"{smoke.TRANSPORT_READY} rust_clock_opportunities=40 clock_matched_grants=40 "
+            "rust_grants=40 java_acks=40 address=127.0.0.1:25565\n"
+        )
+
+        evidence = smoke.verify_m3_world_domain_ownership_at_shutdown_deadline(output)
+
+        self.assertEqual(smoke.M3_REQUIRED_ACKNOWLEDGED_TICKS, evidence["acknowledgedTicksBeforeShutdown"])
+        with self.assertRaisesRegex(RuntimeError, "lacks its exact Java/Rust domain owner"):
+            smoke.verify_m3_world_domain_ownership_at_shutdown_deadline(
+                output.replace("java_acks=40", "java_acks=39")
+            )
 
     def test_offline_durable_inventory_post_receipt_crash_recovers_same_world_and_player(self):
         runtime_output, client_output, client_report = (

@@ -1254,8 +1254,10 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
         || env::var_os("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -2640,8 +2642,18 @@ fn phase4_m3_player_session_failure(
     } else {
         let mut stop_request_accepted = false;
         let mut waiting_notice_printed = false;
-        let mut wait_notice_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
+        let mut stop_started_at: Option<Instant> = None;
+        let mut next_wait_notice = Instant::now() + Duration::from_secs(5);
         loop {
+            if let Some(started) = stop_started_at {
+                let elapsed = started.elapsed();
+                if elapsed >= GRACEFUL_STOP_TIMEOUT {
+                    rs_fabric_runtime::m3_player_transport::terminate_after_server_stop_deadline(
+                        elapsed,
+                        "failure-shutdown",
+                    );
+                }
+            }
             if runtime.phase4_server_stopped() {
                 break "saved-and-stopped";
             }
@@ -2659,6 +2671,7 @@ fn phase4_m3_player_session_failure(
                 stop_request_accepted,
             ) {
                 M3FailureRecoveryAction::RequestServerStop => {
+                    stop_started_at.get_or_insert_with(Instant::now);
                     if !stop_request_accepted {
                         match runtime.request_fabric_server_stop() {
                             Ok(()) => stop_request_accepted = true,
@@ -2685,15 +2698,16 @@ fn phase4_m3_player_session_failure(
                 }
             }
 
-            if Instant::now() >= wait_notice_deadline {
+            if Instant::now() >= next_wait_notice {
                 eprintln!(
-                    "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} startup_or_server_alive={} stop_request_accepted={} detail={:?}",
+                    "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} startup_or_server_alive={} stop_request_accepted={} stop_elapsed_ms={:?} detail={:?}",
                     runtime.phase4_server_lifecycle_observed(),
                     startup_or_server_alive,
                     stop_request_accepted,
+                    stop_started_at.map(|started: Instant| started.elapsed().as_millis()),
                     shutdown_detail,
                 );
-                wait_notice_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
+                next_wait_notice = Instant::now() + Duration::from_secs(5);
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -2764,8 +2778,10 @@ fn preflight_m3_player_session(
         let region_write_delay_environment = [
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
             "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_COUNT",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
             "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE",
         ];
         let allow_region_write_delay_environment =
             *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
