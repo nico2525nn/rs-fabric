@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-31T10:47:10+09:00
+
+Independent follow-up review of PR #260's evidence correction at exact head `b043c47d8d742af62260a0218b9b4ceb47d2880c` / tree `1b76b91a0ec6ab8f721eeb16e084115ee0b41515`, based on `d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3`, scored **10/10 with no remaining actionable findings**. The reviewer confirmed that the historical runtime-binary SHA remains recorded but is explicitly marked not independently verifiable after its Cargo target was removed. The digest itself is still unverified; the evidence no longer implies otherwise. The reviewer verified the exact private PR head/body/links and recommended merging this bounded change into its stacked base branch, not `main`. It reran no tests and used no Actions or GUI.
+
+The ledger update recording this review creates a new documentation head, so PR #260 stays OPEN / Draft / unmerged until that final head receives its own exact-head review. No source or architecture change is included. The user's Prism focus-theft report remains recorded; no focus-safe GUI launch is claimed, and verification continues headless. This slice does not complete M3 Exit or M4–M12; keep the Goal active.
+
 ## Ledger snapshot — 2026-10-31T10:45:13+09:00
 
 Independent ultra-strict review of exact private PR #260 head `044c0869a3042c58c49f745c343024fc6e655c67` / tree `3052b51d85b385752bcd835fce37da4d9aacdcf5`, based on `d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3`, scored **9/10**. No source correctness or architecture issue was found. One P3 evidence gap remains: the run record has the runtime binary SHA-256, but the executable was removed by `cargo clean`, so the reviewer could not independently rehash that binary from retained artifacts. The run-time-recorded value is being explicitly marked unverified after cleanup; PR #260 stays OPEN / Draft / unmerged until that documentation correction is pushed and the exact new head is reviewed.

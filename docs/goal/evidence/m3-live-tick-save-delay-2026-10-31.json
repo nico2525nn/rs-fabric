@@ -28,7 +28,7 @@
     "basePullRequest": 258,
     "headCommitAtSourceReview": "076d0e336f0eb49fc70bed0252385f9b7e81369f",
     "actionsOrChecksAtSourceReview": 0,
-    "finalExactHeadReview": "P3 correction pending; keep Draft and unmerged",
+    "finalExactHeadReview": "correction head b043c47d8d742af62260a0218b9b4ceb47d2880c reviewed 10/10 with no actionable findings; recording this review creates a new head pending exact-head review",
     "reviewedPrHeadWithP3": "044c0869a3042c58c49f745c343024fc6e655c67"
   },
   "implementation": {
@@ -147,14 +147,21 @@
   },
   "independentReview": {
     "reviewer": "/root/m3_post_receipt_crash_exact_head_review",
-    "reviewedPullRequestHead": "044c0869a3042c58c49f745c343024fc6e655c67",
-    "reviewedTree": "3052b51d85b385752bcd835fce37da4d9aacdcf5",
+    "reviewedPullRequestHead": "b043c47d8d742af62260a0218b9b4ceb47d2880c",
+    "reviewedTree": "1b76b91a0ec6ab8f721eeb16e084115ee0b41515",
     "reviewedBase": "d700d7f4faa9d17c7b5c15c8710d84b1457c1cb3",
-    "scoreOutOf10": 9,
-    "actionableSourceFindings": [],
-    "evidenceFinding": "P3: runtime binary SHA-256 is recorded but cannot be independently reverified because the executable was removed by cargo clean and was not retained.",
-    "evidenceFindingCorrection": "pending push and exact-head re-review",
-    "mergeRecommendationForCurrentHead": false
+    "scoreOutOf10": 10,
+    "actionableFindings": [],
+    "priorHeadEvidenceFinding": {
+      "reviewedHead": "044c0869a3042c58c49f745c343024fc6e655c67",
+      "scoreOutOf10": 9,
+      "finding": "P3: runtime binary digest was recorded but could not be independently rehashed after cargo clean removed the executable.",
+      "resolution": "The digest is now explicitly marked as run-time-recorded, not retained, and not independently verifiable after cleanup; the digest itself remains unverified."
+    },
+    "mergeRecommendationForScopedChange": true,
+    "testsRerun": false,
+    "actionsOrGuiUsed": false,
+    "finalDocumentationHeadReview": "pending"
   },
   "cleanup": {
     "taskCargoTargetRemoved": "4.8 GiB (6,271 files)",
