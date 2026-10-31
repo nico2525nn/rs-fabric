@@ -1,5 +1,56 @@
 # Goal Verification Ledger
 
+<a id="m3-pr258-base-merge-runtime-verification-2026-10-31"></a>
+## M3 PR #258 combined-base verifier, artifact-pin, and runtime follow-up — 2026-10-31
+
+The tested product/test commit is `55bafe96ce4e1cbb61ec5e96e564f1f497011449`, tree `6f4a253470d1233271560c5b7ef289b976bd28a3`, on private PR #258's dedicated `goal/m3-exact-world-durability` branch. It follows the local integration of PR #256 base head `34b64dbba815300c7958b8e1349ce5cf768eddfe` as merge `a5b8c415f54d0da6cff2ef466d1330b61412b59e`, after child PR #263 had merged as `715b30dbcffc828009275b532398980fbcb9e8ff`. `PLAN.md` and the single-World-Authority architecture are unchanged. `main` was not modified.
+
+### Root causes and correction
+
+The first post-merge unknown-callback integration exposed a verifier defect. Its injected decoded receipt mismatch correctly caused `RS_FABRIC_M3_SERVER_SAVE_QUARANTINED ... reason=unacknowledged-world-time`, then server-reference release and stop; the previously durable block was recovered correctly. The harness nevertheless required a clean `All dimensions are saved` marker, which is unsafe after the mismatched handoff. `scripts/phase4-smoke.py` now checks the exact mismatch → quarantine → reference release → stop ordering for that failure profile and rejects a whole-world save after quarantine. Normal clean-stop profiles still require the full-dimension save before reference release. A regression test covers both paths.
+
+The playerdata crash integration then failed closed before startup because the pinned frontend digest was stale. Rust expected `2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938`; the merged source built `0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e`. Two forced offline Gradle builds produced the same new digest, and ZIP-content comparison found exactly two changed entries: `M3WorldCommitPersistentState.class` and its inner class. The source/test correction updates both the fail-closed runtime pin and fixed-value regression test. It does not weaken artifact validation. The first playerdata `--skip-build` attempt also had no runtime in its per-run Cargo target, and an attempt with ambient `JAVA_TOOL_OPTIONS` was correctly rejected by the launch safety check before JVM startup; neither reached a world action.
+
+### Exact-source local gates
+
+| Gate | Exact-source result | Evidence |
+|---|---|---|
+| Rust `jvm-callback` | **389 library passed / 1 existing ignored; 45 binary; 1 M3 pre-bind artifact integration; 1 doctest.** | `cargo test --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1`; log `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-final-cargo-jvm-callback.log`, SHA-256 `230083825142952f23c2b30a84fa3d94b4aa83873ba95b7ca9fcd207404557de`. |
+| Rust default | **328 library passed / 1 existing ignored; 22 binary; 1 feature-gate integration; 1 doctest.** | `cargo test --locked -p rs-fabric-runtime -- --test-threads=1`; log `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-final-cargo-default.log`, SHA-256 `3e241e32b0b5b9900ddb916fae7433cd67201d8e1ff7aa449e51c0d81c5c52c6`. |
+| Gradle/JUnit | `BUILD SUCCESSFUL`; **55 tasks; 443 tests / 58 reports; zero failures, errors, or skips.** | `./gradlew --offline --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test build --rerun-tasks`; log SHA-256 `a48aaa00dfe24884a593a7426c9181f5bba0164a6a64fe7004a6a5acdfda2ea5`. JUnit XML archive SHA-256 `f2dba2283e6accd854304e87669f0b20d3947a7a80653380fd1c8da7ceba51d7`, manifest SHA-256 `b63efdd931eab0a9cf299e2302d18083a6e21cea5a6334071db87de43b42d91f`; both are under `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/artifacts/pr258-final-2026-10-31/`. |
+| Python | Phase 4 **183 passed**; installed-player M3 **98 passed**; `py_compile` passed. | Phase 4 log SHA-256 `78422235765d67a2c10dbfa7380c1b4494afbf7b0f0a952fa40a717e6024545e`; M3 log SHA-256 `53953a2f705c6cfad90d13385ed838f6efbb629c2164272494462f174ed5d201`, both under `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/`. |
+| Focused Rust and hygiene | Frontend digest pin unit test and no-op pre-bind rejection integration each passed; `cargo fmt --all -- --check` and `git diff --check` passed. | Focused Rust tests ran with `--features jvm-callback` on the same locked workspace. |
+
+### Headless real-Minecraft integrations
+
+The unknown-callback run used the actual Minecraft 1.20.1 / Fabric Loader 0.19.5 server and a loopback Protocol 763 synthetic client. `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch` exited 0. It rejected exactly one decoded `encoded-committed-receipt` mismatch, quarantined sequence 381 for unacknowledged world time, released references, stopped, and reopened the same world. On reload, the durable block was Air/state 0 and the client observed that exact block. The prior clean-stop path still requires and observes `ThreadedAnvilChunkStorage: All dimensions are saved`. Raw log `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-base-merge-live-unknown-callback-recheck.log`, SHA-256 `533e30c2bfb93a3f063c722f1458096dd781cca0bdf74d1c04bf541a6b1b34b7`, ends with `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`.
+
+After building the pinned frontend and feature-enabled runtime, the playerdata crash run used:
+
+```bash
+env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/pycache \
+  CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home \
+  GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home \
+  RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  python3 -B -u scripts/m3-installed-player-session-smoke.py \
+    --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+    --player-durable-inventory-callback-after-playerdata-force-crash-and-reload \
+    --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/live-playerdata-recheck \
+    --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+    --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+    --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+    --skip-build
+```
+
+It exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_PLAYERDATA_FORCE_CRASH_AND_RELOAD_OK` on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 / Protocol 763. The harness intentionally halted the runtime with exit 86 after forcing and reading back the same player's vanilla playerdata file and parent directory, before the pending region force, durable world receipt, or packet-gate release. Recovery-only startup reopened the same world ID `fe23df4b-11a3-477f-af16-891d609adbd0` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`, discarded the pending world/playerdata intent, restored empty inventory, and read Glass/state 519 at `(-4,75,7)` without writing. The same Protocol 763 client decoded Glass from Chunk Data and observed only empty inventory updates. The callback's Diamond×1 was present in the forced playerdata before the injected crash; Java remained the physical world and playerdata writer.
+
+The playerdata report `/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/live-playerdata-recheck/evidence/384726d4503942ce95db7eb72a661faf/result.json` has SHA-256 `04162ef596773fa0b1b99e7341cd7fe6f7e51e2245586094e37a42482ebd6559`. Runtime SHA-256 `01d6ab1dc3ebb28b483aa5c3d245ed1023b50412ab2198a1206a1d82c6f80830`; frontend JAR SHA-256 `0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e`; bridge JAR SHA-256 `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`. Copies of these artifacts and the exact JUnit XML archive remain under the cache path above. The complete structured report is [here](evidence/m3-pr258-base-merge-followup-2026-10-31.json), SHA-256 `4954f1b1b67bfc8b1310805e61473445eb80727d74a88f0cc7fd8b91b012b354`.
+
+No Prism or Minecraft GUI was launched, no desktop-focus operation was used, and no GitHub Actions workflow was dispatched. All build and temporary paths were under persistent `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` output was used. This proves the named mismatch/quarantine and playerdata-force crash boundaries only. It does not prove a real kernel/device stall or power-loss cut, production Rust world/playerdata ownership, broad Fabric/Mixin/Create compatibility, M3 Exit, performance, soak, or M4–M12. PR #258 remains Draft and unmerged pending independent exact-head review and the remaining M3 acceptance gates.
+
 <a id="m3-offline-playerdata-force-crash-recovery-pr-263-2026-10-31"></a>
 ## M3 offline playerdata-force crash recovery — private PR #263 — 2026-10-31
 

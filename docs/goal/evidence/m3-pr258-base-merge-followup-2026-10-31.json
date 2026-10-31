@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-10-31T20:12:51+09:00",
+  "pullRequest": 258,
+  "branch": "goal/m3-exact-world-durability",
+  "testedSourceCommit": "55bafe96ce4e1cbb61ec5e96e564f1f497011449",
+  "testedTree": "6f4a253470d1233271560c5b7ef289b976bd28a3",
+  "stack": {
+    "mergedParentCommit": "a5b8c415f54d0da6cff2ef466d1330b61412b59e",
+    "includedBasePr": 256,
+    "includedBaseHead": "34b64dbba815300c7958b8e1349ce5cf768eddfe",
+    "childPr263Merge": "715b30dbcffc828009275b532398980fbcb9e8ff",
+    "mainModified": false
+  },
+  "plan": {
+    "planMdChanged": false,
+    "worldAuthorityArchitectureChanged": false
+  },
+  "artifactPinCorrection": {
+    "oldFrontendSha256": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938",
+    "newFrontendSha256": "0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e",
+    "reproducibleForcedGradleBuilds": 2,
+    "changedZipEntries": [
+      "dev/rsfabric/frontend/M3WorldCommitPersistentState$1.class",
+      "dev/rsfabric/frontend/M3WorldCommitPersistentState.class"
+    ],
+    "bridgeSha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+    "fix": "Refresh the fail-closed frontend artifact pin and its fixed-value test for the reviewed merged source. Artifact validation remains enabled."
+  },
+  "localVerification": {
+    "gradle": {
+      "command": "./gradlew --offline --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test build --rerun-tasks",
+      "result": "BUILD SUCCESSFUL; 55 tasks; 443 JUnit tests across 58 XML reports; zero failures, errors, or skipped tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-final-gradle-test-build.log",
+      "logSha256": "a48aaa00dfe24884a593a7426c9181f5bba0164a6a64fe7004a6a5acdfda2ea5",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/artifacts/pr258-final-2026-10-31/pr258-final-gradle-junit.tar.gz",
+      "junitArchiveSha256": "f2dba2283e6accd854304e87669f0b20d3947a7a80653380fd1c8da7ceba51d7",
+      "junitManifestSha256": "b63efdd931eab0a9cf299e2302d18083a6e21cea5a6334071db87de43b42d91f"
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1",
+      "result": "389 library passed / 1 existing ignored; 45 binary; 1 M3 pre-bind integration; 1 doctest",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-final-cargo-jvm-callback.log",
+      "logSha256": "230083825142952f23c2b30a84fa3d94b4aa83873ba95b7ca9fcd207404557de"
+    },
+    "rustDefault": {
+      "command": "cargo test --locked -p rs-fabric-runtime -- --test-threads=1",
+      "result": "328 library passed / 1 existing ignored; 22 binary; 1 Phase 8 feature-gate integration; 1 doctest",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-final-cargo-default.log",
+      "logSha256": "3e241e32b0b5b9900ddb916fae7433cd67201d8e1ff7aa449e51c0d81c5c52c6"
+    },
+    "python": {
+      "phase4": {
+        "result": "183 passed",
+        "logSha256": "78422235765d67a2c10dbfa7380c1b4494afbf7b0f0a952fa40a717e6024545e"
+      },
+      "installedPlayerSmoke": {
+        "result": "98 passed",
+        "logSha256": "53953a2f705c6cfad90d13385ed838f6efbb629c2164272494462f174ed5d201"
+      },
+      "pyCompile": "passed for the phase4 and M3 smoke/test scripts"
+    },
+    "focusedRust": {
+      "frontendPinUnitTest": "passed",
+      "preBindArtifactFailClosedIntegration": "passed"
+    },
+    "formatAndPatchHygiene": "cargo fmt --all -- --check and git diff --check passed"
+  },
+  "headlessIntegrations": {
+    "unknownCallbackReadbackMismatch": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch",
+      "result": "exit 0; mismatch rejection -> save quarantine for unacknowledged world time -> reference release -> stop; same-world reload and exact Air chunk state verified",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/logs/pr258-base-merge-live-unknown-callback-recheck.log",
+      "logSha256": "533e30c2bfb93a3f063c722f1458096dd781cca0bdf74d1c04bf541a6b1b34b7",
+      "terminalMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK"
+    },
+    "offlinePlayerdataForceCrashRecovery": {
+      "environment": "Minecraft 1.20.1; Fabric Loader 0.19.5; Java 17; offline loopback Protocol 763 synthetic client; no GUI",
+      "result": "smoke exit 0; intentional runtime halt exit 86 after playerdata file and directory force/readback but before region force or durable world receipt; recovery-only runtime reopened the same world/player, recovered empty inventory and the saved Glass state, and the same client decoded Glass from Chunk Data",
+      "report": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/live-playerdata-recheck/evidence/384726d4503942ce95db7eb72a661faf/result.json",
+      "reportSha256": "04162ef596773fa0b1b99e7341cd7fe6f7e51e2245586094e37a42482ebd6559",
+      "actionRuntimeLogSha256": "7f12f625ef72d6548fc20fec2e5c1b85ed730fafcc8fd9314a6e5a24c24103a6",
+      "actionClientLogSha256": "cda6d7cd95fac9cc768179ccc9e48c9c514724dceb8fb1d642c1b6fed50afe31",
+      "actionClientReportSha256": "7bfc678e8528a1bd125e9fb9f17d8f8bf617d9488d8866a3c742fd579d3f601e",
+      "reloadClientChunkReportSha256": "a136afdf76fbd7d9b488b97f47f2609e0f855891828a83c1c228b61d293b92f4",
+      "worldId": "fe23df4b-11a3-477f-af16-891d609adbd0",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "position": [-4, 75, 7],
+      "glassStateId": 519,
+      "runtimeSha256": "01d6ab1dc3ebb28b483aa5c3d245ed1023b50412ab2198a1206a1d82c6f80830",
+      "frontendJarSha256": "0d66794c879081276183d1fbde2ed20e1a5f1711fa7c5edbea885615a76cfa5e",
+      "bridgeJarSha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
+      "limitations": [
+        "The client used offline loopback authentication; this is not licensed Mojang authentication.",
+        "The test exercises one named crash boundary; it does not establish kernel/device stall or power-loss behavior.",
+        "Java remains the physical Minecraft world and playerdata writer.",
+        "This does not establish M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, or M4-M12 acceptance."
+      ]
+    }
+  },
+  "failedAttemptsAndResolution": [
+    "An initial --skip-build invocation stopped before action because its per-run cache had no runtime binary.",
+    "A build-and-run attempt carrying ambient JAVA_TOOL_OPTIONS was rejected before JVM startup by the harness safety check; the retry removed that forbidden override.",
+    "The first rebuilt frontend startup then correctly failed closed: Rust expected the stale 2a4674... digest but the merged source rebuilt to 0d6679... . Two forced offline Gradle builds reproduced 0d6679... exactly; ZIP comparison identified only the two M3WorldCommitPersistentState class entries. Updating the reviewed hash and fixed-value test resolved the mismatch, after which the full crash/recovery integration passed."
+  ],
+  "desktopFocus": {
+    "prismOrMinecraftGuiLaunched": false,
+    "verificationMethod": "headless dedicated server and synthetic Protocol 763 client"
+  },
+  "actions": "No GitHub Actions workflow was dispatched; local verification was used.",
+  "mergeDisposition": "PR #258 remains Draft and unmerged; other M3 Exit gates, the c946 stall cause, focus acceptance, and M4-M12 remain open."
+}
