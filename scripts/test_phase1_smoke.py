@@ -1445,9 +1445,10 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             def __init__(self, incoming):
                 self.incoming = bytearray(incoming)
                 self.sent = []
+                self.timeouts = []
 
-            def settimeout(self, _timeout):
-                pass
+            def settimeout(self, timeout):
+                self.timeouts.append(timeout)
 
             def recv(self, count):
                 data = bytes(self.incoming[:count])
@@ -1483,7 +1484,33 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             report["keepAliveResponses"][0]["monotonicNs"],
         )
         self.assertEqual({35: 1}, report["observedPacketCounts"])
+        self.assertTrue(sock.timeouts)
+        self.assertTrue(all(0 < timeout <= 75 for timeout in sock.timeouts))
         self.assertEqual(2, poll.call_count)
+
+    def test_protocol_read_cannot_extend_an_absolute_hold_deadline_across_partial_receives(self):
+        now = [0.0]
+
+        class SlowPartialSocket:
+            def __init__(self):
+                self.timeouts = []
+                self.receive_calls = 0
+
+            def settimeout(self, timeout):
+                self.timeouts.append(timeout)
+
+            def recv(self, count):
+                self.receive_calls += 1
+                now[0] += 4.0
+                return b"x"[:count]
+
+        sock = SlowPartialSocket()
+        with mock.patch.object(phase1.time, "monotonic", side_effect=lambda: now[0]):
+            with self.assertRaisesRegex(TimeoutError, "absolute deadline"):
+                phase1.read_exact(sock, 2, deadline=7.0, timeout=9.0)
+
+        self.assertEqual([7.0, 3.0], sock.timeouts)
+        self.assertEqual(2, sock.receive_calls)
 
     def test_open_hold_duration_rejects_conflicting_or_unbounded_values(self):
         with self.assertRaisesRegex(ValueError, "between zero and 90 seconds"):

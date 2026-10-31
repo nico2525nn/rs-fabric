@@ -279,24 +279,33 @@ def decode_chunk_target_block_state(packet_body, target_position):
     return target_state_id
 
 
-def read_exact(sock, count):
+def read_exact(sock, count, *, deadline=None, timeout=None):
     if not isinstance(count, int) or count < 0 or count > MAX_PROTOCOL_FRAME_BYTES:
         raise ValueError(
             f"requested protocol read is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
         )
     result = bytearray()
     while len(result) < count:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("protocol read exceeded its absolute deadline")
+            sock.settimeout(remaining if timeout is None else min(timeout, remaining))
+        elif timeout is not None:
+            sock.settimeout(timeout)
         block = sock.recv(count - len(result))
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("protocol read exceeded its absolute deadline")
         if not block:
             raise EOFError(f"closed after {len(result)} of {count} bytes")
         result.extend(block)
     return bytes(result)
 
 
-def read_socket_varint(sock):
+def read_socket_varint(sock, *, deadline=None, timeout=None):
     encoded = bytearray()
     for _ in range(5):
-        encoded.extend(read_exact(sock, 1))
+        encoded.extend(read_exact(sock, 1, deadline=deadline, timeout=timeout))
         if not encoded[-1] & 0x80:
             value, _ = decode_varint(encoded)
             if value < 0 or value > MAX_PROTOCOL_FRAME_BYTES:
@@ -385,8 +394,13 @@ def verify_status(host, port, timeout):
         return status
 
 
-def read_play_packet(sock, compression_enabled):
-    wire = read_exact(sock, read_socket_varint(sock))
+def read_play_packet(sock, compression_enabled, *, deadline=None, timeout=None):
+    wire = read_exact(
+        sock,
+        read_socket_varint(sock, deadline=deadline, timeout=timeout),
+        deadline=deadline,
+        timeout=timeout,
+    )
     first_id, offset = decode_varint(wire)
     if not compression_enabled and first_id == 3:
         threshold, _ = decode_varint(wire, offset)
@@ -427,8 +441,17 @@ def hold_open_play_connection(
         readable, _, _ = select.select([sock], [], [], remaining)
         if not readable:
             break
-        sock.settimeout(timeout)
-        packet_id, body, threshold, _ = read_play_packet(sock, compression_enabled)
+        try:
+            packet_id, body, threshold, _ = read_play_packet(
+                sock,
+                compression_enabled,
+                deadline=deadline,
+                timeout=timeout,
+            )
+        except TimeoutError:
+            if time.monotonic() >= deadline:
+                break
+            raise
         if threshold is not None:
             compression_enabled = True
             compression_threshold = threshold
