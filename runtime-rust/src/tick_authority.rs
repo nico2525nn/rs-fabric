@@ -329,12 +329,9 @@ pub(crate) fn java_world_empty_batch_for_tick_gate(
 /// Builds the opt-in domain permit that assigns only the Overworld time transition to Rust.
 pub(crate) fn rust_world_time_batch_for_tick_gate(
     request: TickRequest,
-    loaded_worlds: &M3LoadedWorldSet,
+    owners: &M3WorldOwnerMap,
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
-    world_domain_batch_for_tick_gate(
-        request,
-        &M3WorldOwnerMap::rust_overworld_time(loaded_worlds),
-    )
+    world_domain_batch_for_tick_gate(request, owners)
 }
 
 fn world_domain_batch_for_tick_gate(

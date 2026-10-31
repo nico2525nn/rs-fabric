@@ -1,3 +1,9 @@
+## M3 exact Overworld permit admission — PR #273 — 2026-11-01
+
+Child Draft PR [#273](https://github.com/nico2525nn/rs-fabric/pull/273) adds a fail-closed owner contract at both boundaries: Rust refuses to grant an M3 Rust-time tick without the exact `minecraft:overworld`, and Java rejects owner masks that do not match the selected Java-only or opt-in Rust-time admission. The source passed local Rust, Gradle/JUnit, and headless real Minecraft/Protocol 763 checks; exact evidence is in [VERIFICATION.md](VERIFICATION.md#m3-pr273-exact-overworld-owner-admission-2026-11-01). Independent strict review of the final PR head is pending.
+
+This closes only the missing/unauthorized owner-permit case. Production owner transitions, the remaining M3 failure matrix, c946 shutdown cause, physical-device failure, broad Mod/Create compatibility, performance, soak, and M3 Exit remain open. No Prism or Minecraft GUI was launched; focus acceptance is still unverified. Keep parent PR #258 Draft and unmerged.
+
 ## Historical M3 blocker correction checkpoint — 2026-11-01
 
 At this checkpoint, parent PR #258 head `27157e180da34b295c8c9f0290100bd3d8453768` / tree `6c4ce1d25f9e8cf7a166548bf67085d92c2bedc5` had received an independent 8/10 review with a P3: B-M3 understated the verified Linux FUSE `request_wait_answer` wait and Java writer in D state across shutdown. Child PR #267 corrected the distinction between that injected kernel-level wait and still-unproven physical storage-device failure or power loss. It also retained the original `c946` duration and shutdown root cause as unresolved. The FUSE run is recorded in [the structured evidence](evidence/m3-fuse-kernel-stall-recovery-2026-11-01.json) and [verification ledger](VERIFICATION.md#m3-pr265-merge-and-cache-cleanup-2026-11-01).

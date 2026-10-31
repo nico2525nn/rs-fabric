@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-01T04:31:32+09:00",
+  "pullRequest": {
+    "number": 273,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/273",
+    "repositoryPrivate": true,
+    "state": "OPEN",
+    "draft": true,
+    "head": "038143c6df13d64f13c65774c321c89fe99d9068",
+    "tree": "7db127f1839b64b57a60a03c3e99d456a3b60e8a",
+    "baseBranch": "goal/m3-exact-world-durability",
+    "baseHead": "dc573a878e2b20276112433c4a6956b127f1522d",
+    "independentStrictReview": "pending",
+    "hostedActionsRuns": 0,
+    "hostedCheckRuns": 0
+  },
+  "change": {
+    "rust": "Reject Rust world-time owner map generation unless the exact minecraft:overworld is in the loaded-world snapshot; close the gate with InvalidWorldOwnerMap before issuing a tick permit otherwise.",
+    "java": "Bind decoded Rust owner masks to the configured M3 mode: Java-only admission requires zero Rust-owned domains; opt-in Rust-time admission requires exactly one Rust-owned Overworld time domain.",
+    "normalStartupChanged": false,
+    "architectureDecisionChanged": false
+  },
+  "verification": {
+    "rustFormat": {
+      "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check",
+      "passed": true
+    },
+    "rustDefaultLibrary": {
+      "command": "cargo test --manifest-path runtime-rust/Cargo.toml --lib",
+      "passed": 330,
+      "failed": 0,
+      "ignored": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/rust-default.log",
+      "sha256": "ce02ab86fa660e0667f73d1e7fee8817734a2faf18f495da5c5e12804128c5e7"
+    },
+    "rustJvmCallbackLibrary": {
+      "command": "cargo test --manifest-path runtime-rust/Cargo.toml --lib --features jvm-callback",
+      "passed": 391,
+      "failed": 0,
+      "ignored": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/rust-jvm-callback.log",
+      "sha256": "b4d262cb47fb0cf9e5fc7b831140b6dd378be858d77a01de31e0829678cf13cc"
+    },
+    "gradleCleanBuild": {
+      "command": "./gradlew -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean build",
+      "gradleRuntimeJdk": 25,
+      "compilerToolchainJdk": 17,
+      "tasksPassed": 56,
+      "junitFiles": 58,
+      "junitTests": 445,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/gradle-clean-build.log",
+      "sha256": "eb8d9014b2295e7c368a46256ddecacc8dea8632f7b56b1f32c5479b777fa93c"
+    },
+    "headlessMinecraft": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-world-time-domain",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "rustTickGrants": 233,
+      "javaTickAcks": 233,
+      "tickFailure": null,
+      "overworldRustMask": 4,
+      "overworldJavaMask": 2043,
+      "netherRustMask": 0,
+      "netherJavaMask": 2047,
+      "endRustMask": 0,
+      "endJavaMask": 2047,
+      "rustOverworldTimeTicks": 233,
+      "javaNetherTimeFallbackTicks": 233,
+      "javaEndTimeFallbackTicks": 233,
+      "protocol763LoginAndChunkReceipt": true,
+      "guiLaunched": false,
+      "prismLaunched": false,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-boundary/minecraft-rust-world-time.log",
+      "sha256": "285451b7731fb71cfed542b249c824c5d039d8554c89e647bd278f8803abd04d"
+    }
+  },
+  "scopeLimits": [
+    "The Rust world-time owner remains opt-in M3 behavior; ordinary Hybrid and Rust Only startup remain disabled.",
+    "This does not complete M3 production owner transitions or M3 Exit.",
+    "Focus acceptance is unverified; no Prism or Minecraft GUI was launched.",
+    "The complete M0-M12 goal remains active."
+  ]
+}
