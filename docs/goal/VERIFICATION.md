@@ -1,5 +1,39 @@
 # Goal Verification Ledger
 
+<a id="m3-offline-playerdata-force-crash-recovery-pr-263-2026-10-31"></a>
+## M3 offline playerdata-force crash recovery — private PR #263 — 2026-10-31
+
+The source/test head tested is `b238b01bcff1a1064e52393a4265107742342c2b` / tree `562210d64c65444b87845686cca18d38840f2b74` on dedicated branch `goal/m3-offline-playerdata-force-crash`, based on PR #258's feature head `fa82c7c39dd69afe754f1bee8b6bd2f6314bb5e8`. Private PR [#263](https://github.com/nico2525nn/rs-fabric/pull/263) is OPEN / Draft and reports a clean comparison against that base. `PLAN.md` and the World Authority architecture were not changed. The PR is not merged; its exact docs-inclusive head still requires independent strict review.
+
+Independent review of the preceding PR head `13d42be5ca8bbf94a97c3b9293645e4fce2e06f9` / tree `7659f9e9ee73b21bc606542a47555b952cdeff51` scored 8/10 and found one P2: the ledger's action position, sequence, and playerdata size came from an earlier run rather than the final report it cited. It also requested a distinction between the durable pre-action Glass baseline and the pending Air action's unforced region write. This correction aligns the prose with retained run `6180bd093a684201832e7c69a9c6e0d9`; the evidence JSON now carries the exact pending action and baseline facts. Fresh independent review of the corrected pushed head remains required.
+
+### Local verification
+
+| Gate | Command / environment | Result | Retained log |
+|---|---|---|---|
+| Rust default | `cargo test --locked --manifest-path runtime-rust/Cargo.toml` | 328 library passed, 1 pre-existing ignored; 22 binary tests, 1 integration test, and 1 doctest passed. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/rust-default-final.log`, SHA-256 `4d8b2d1ce81eaca657a377050487f94a2d3e3db836bff7bc24b7199ca155b220` |
+| Rust `jvm-callback` | `cargo test --locked --features jvm-callback --manifest-path runtime-rust/Cargo.toml` | 389 library passed, 1 pre-existing ignored; 45 binary tests, 1 integration test, and 1 doctest passed. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/jvm-callback-final.log`, SHA-256 `6bf85f23b8b13664a0fa6db37623e1e632f4c5cffbd0bd2db6c74dc8b5ed020f` |
+| Runtime binary | `cargo build --locked --features jvm-callback --manifest-path runtime-rust/Cargo.toml` | Exit 0; runtime SHA-256 `def4b515bf120e2f580e4f6bb96efe063945c8103c4398de1312cb8213e993db`. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/jvm-callback-build-final.log`, SHA-256 `2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a` |
+| Python | `python3 -B scripts/test_m3_installed_player_session_smoke.py` | 97 passed. The corrected offline recovery evidence schema asserts `samePlayerUuid` and rejects `sameAuthenticatedPlayer`. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/python-final.log`, SHA-256 `8559709b9c6367167127de8c9bf0cc52b64ddbb29cab7bef45b07d654f839bae` |
+| Gradle | `./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test build --rerun-tasks` from `fabric-frontend`; Java 17 toolchain and Java 25 host. | `BUILD SUCCESSFUL`; 55/55 tasks executed; 443 JUnit tests across 58 XML reports; zero failures, errors, or skipped. Per-report XML and counts are retained in `junit-xml-pr263.tar.gz` (SHA-256 `a88ebe9e88e17a5704b9104c9fbc3e49442aabdd136d81d2b646eb7a62a0e6bd`); manifest SHA-256 `eabf3e460ea0120f7a27c5e2aa98a4a98f39e8847c04a24eab6b9070c979a51c`. | `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/gradle-final.log`, SHA-256 `67afaf98acf558887f0aea62fdc797971f828860a90bf9b3a7b9ede69635b214` |
+| Static checks | `cargo fmt --all -- --check`; `git diff --check`; Python `py_compile`. | Passed. | Command output was empty on success. |
+
+An attempted `--skip-build` run after Gradle had left a default-feature runtime executable, so startup rejected the missing `jvm-callback` feature before any world action. The explicit feature-enabled runtime build above corrected this invocation; the final live run used that exact binary. No workflow was manually dispatched; commits use `[skip ci]`. No Prism or Minecraft GUI was launched, and task `TMPDIR` remained under persistent `/home/nico/dev/rs-fabric-cache`.
+
+### Real installed-Fabric crash and recovery
+
+The final headless local command was `python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --player-durable-inventory-callback-after-playerdata-force-crash-and-reload --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live --jdk17-home /home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build`, after the explicit Rust runtime and Gradle builds. It exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_PLAYERDATA_FORCE_CRASH_AND_RELOAD_OK` on Minecraft 1.20.1 / Fabric Loader 0.19.5, loopback offline login, synthetic Protocol 763 client.
+
+- The real player action targeted `(-242,64,-134)` at server sequence 370, operation 1, changing Glass/state 519 to Air/state 0. The Fabric callback gave one Diamond to the same synthetic player's inventory. Vanilla playerdata was 879 bytes and the exact UUID NBT was read back after file and directory force.
+- Before the action, the baseline Glass at that position had already been joined and forced to the region file and directory (`region_file_force=true` in `RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED`). Process exit 86 then occurred at `playerdata-force-before-region-force`: the playerdata participant receipt had been accepted, while the pending Air action's durable **world** receipt was false, its region force was false, and the packet gate remained closed. The action client received no post-stop block update.
+- Recovery-only runtime exit 0 reopened the same world ID and player UUID. It discarded the world/playerdata intent, selected the canonical `<uuid>.dat`, forced/read back an empty inventory, and returned Glass/state 519 through read-only state observation. The same Protocol 763 client's decoded Chunk Data contained state 519 at the exact position; both observed inventory update packets were empty.
+- Java remained the physical world and inventory writer. The startup observer's first-run shutdown flush is intentionally absent because `Runtime.halt` cuts the process; the independent recovery startup report is retained.
+
+Structured report: `/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/result.json`, SHA-256 `b468e96bd74d86639016ba6a04dbcc82f3b7efb601f67a518a8b17d87149ed0f`. Exact runtime/client/recovery log hashes, baseline-versus-pending-action force state, and built jar/runtime hashes are in [the structured evidence record](evidence/m3-offline-playerdata-force-crash-2026-10-31.json), SHA-256 `38e6e0ec437a2719fdca7df9c0a9980c5e773f826d7cfe4d410d0814453061b8`.
+
+This is one pinned offline crash boundary only. It does not prove authenticated Mojang clients, Rust physical region writes, broad Fabric/Mixin/Create compatibility, normal Rust Only/Hybrid selection, the complete M3 fault matrix, performance, soak, M3 Exit, or M4-M12. PR #258 remains Draft and currently reports `DIRTY` against the updated #256 base branch; a local `git merge-tree` identifies conflicts only in the three goal-ledger files (`STATUS.md`, `VERIFICATION.md`, and `BLOCKERS.md`).
+
+
 <a id="m3-installed-runtime-supervisor-signal-and-deadline-2026-10-31"></a>
 <a id="m3-installed-runtime-supervisor-process-group-isolation-and-recovery-2026-10-31"></a>
 ## M3 installed-runtime supervisor process-group isolation, JVM signal readiness, and recovery — 2026-10-31
