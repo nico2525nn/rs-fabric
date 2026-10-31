@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-01T04:31:32+09:00",
+  "recordedAt": "2026-11-01T04:42:00+09:00",
   "pullRequest": {
     "number": 273,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/273",
@@ -94,5 +94,6 @@
     "This does not complete M3 production owner transitions or M3 Exit.",
     "GUI focus acceptance remains unverified. Prism repeatedly steals focus in this environment, so neither Prism nor a Minecraft GUI was launched.",
     "The complete M0-M12 goal remains active."
-  ]
+  ],
+  "sourceVerificationCapturedAt": "2026-11-01T04:31:32+09:00"
 }
