@@ -72,12 +72,45 @@ fn main() {
     }
 
     #[cfg(feature = "jvm-callback")]
+    let m3_supervised_worker = match env::var_os(
+        rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV,
+    ) {
+        None => false,
+        Some(value) if value == std::ffi::OsStr::new("1") => {
+            if !matches!(&command, RuntimeCommand::M3InstalledPlayerSession { .. }) {
+                eprintln!(
+                    "runtime launch selection failed: the M3 supervised-worker marker requires an installed M3 player-session command"
+                );
+                std::process::exit(2);
+            }
+            true
+        }
+        Some(_) => {
+            eprintln!(
+                "runtime launch selection failed: M3 supervised-worker marker must be exactly `1`"
+            );
+            std::process::exit(2);
+        }
+    };
+
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    if m3_supervised_worker {
+        if let Err(error) = rs_fabric_runtime::execution_profile::
+            prepare_m3_supervisor_jvm_signal_readiness_descriptor()
+        {
+            eprintln!("runtime launch selection failed: {error}");
+            std::process::exit(2);
+        }
+    }
+
+    #[cfg(feature = "jvm-callback")]
     let m3_player_session_config = match preflight_m3_player_session(
         &command,
         matches!(
             &command,
             RuntimeCommand::Embedded | RuntimeCommand::Phase8HybridWorker
         ),
+        m3_supervised_worker,
     ) {
         Ok(config) => config,
         Err(error) => {
@@ -85,6 +118,28 @@ fn main() {
             std::process::exit(2);
         }
     };
+
+    #[cfg(feature = "jvm-callback")]
+    if !m3_supervised_worker {
+        if let RuntimeCommand::M3InstalledPlayerSession {
+            server_directory,
+            mode,
+        } = &command
+        {
+            let child_arguments = env::args_os().skip(1).collect();
+            match rs_fabric_runtime::execution_profile::supervise_m3_installed_player_session(
+                server_directory,
+                m3_installed_profile_java_online_mode(*mode),
+                child_arguments,
+            ) {
+                Ok(exit_code) => std::process::exit(exit_code),
+                Err(error) => {
+                    eprintln!("M3 external supervisor failed before worker startup: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
 
     match &command {
         RuntimeCommand::SelectLaunch(config_path) => match select_and_launch(&config_path) {
@@ -2761,6 +2816,7 @@ fn m3_failure_recovery_action(
 fn preflight_m3_player_session(
     command: &RuntimeCommand,
     embedded_command_requested: bool,
+    emit_auth_mode_marker: bool,
 ) -> Result<Option<M3PlayerSessionConfig>, String> {
     if let RuntimeCommand::M3InstalledPlayerSession {
         server_directory,
@@ -2785,18 +2841,39 @@ fn preflight_m3_player_session(
         ];
         let allow_region_write_delay_environment =
             *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
-        let mixed_test_option = env::vars_os().any(|(name, _)| {
-            let name = name.to_string_lossy();
-            name.starts_with("RS_FABRIC_PHASE4_")
-                || (name.starts_with("RS_FABRIC_M3_")
-                    && !(allow_region_write_delay_environment
-                        && region_write_delay_environment.contains(&name.as_ref())))
-        });
-        if mixed_test_option {
-            return Err(
-                "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables"
-                    .into(),
-            );
+        let allow_supervisor_startup_window =
+            *mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+        let allow_m3_supervisor_environment =
+            env::var(rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV).as_deref()
+                == Ok("1");
+        let m3_supervisor_environment = [
+            rs_fabric_runtime::execution_profile::M3_SUPERVISED_WORKER_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_AUTHORITY_FD_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ROOT_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_WORLD_ID_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_PROPERTIES_SHA256_ENV,
+            rs_fabric_runtime::execution_profile::M3_SUPERVISOR_JVM_SIGNAL_READY_FD_ENV,
+        ];
+        let m3_supervisor_test_environment = ["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"];
+        let mixed_test_options = env::vars_os()
+            .filter_map(|(name, _)| {
+                let name = name.to_string_lossy();
+                let rejected = name.starts_with("RS_FABRIC_PHASE4_")
+                    || (name.starts_with("RS_FABRIC_M3_")
+                        && !(allow_region_write_delay_environment
+                            && region_write_delay_environment.contains(&name.as_ref())
+                            || allow_supervisor_startup_window
+                                && m3_supervisor_test_environment.contains(&name.as_ref())
+                            || allow_m3_supervisor_environment
+                                && m3_supervisor_environment.contains(&name.as_ref())));
+                rejected.then(|| name.into_owned())
+            })
+            .collect::<Vec<_>>();
+        if !mixed_test_options.is_empty() {
+            return Err(format!(
+                "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables: {}",
+                mixed_test_options.join(", ")
+            ));
         }
         let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
             "installed M3 player-session profiles require an explicit loopback RS_FABRIC_BIND"
@@ -2846,22 +2923,24 @@ fn preflight_m3_player_session(
             }
             mode => format!("{mode:?}"),
         };
-        println!(
-            "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile={} mode={} bind={} proxy_ip_validation={}",
-            auth_profile,
-            if matches!(&network.connection_mode, ConnectionMode::Online { .. }) {
-                "ONLINE"
-            } else {
-                "OFFLINE"
-            },
-            network.address,
-            matches!(
-                &network.connection_mode,
-                ConnectionMode::Online {
-                    prevent_proxy_connections: true
-                }
-            )
-        );
+        if emit_auth_mode_marker {
+            println!(
+                "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile={} mode={} bind={} proxy_ip_validation={}",
+                auth_profile,
+                if matches!(&network.connection_mode, ConnectionMode::Online { .. }) {
+                    "ONLINE"
+                } else {
+                    "OFFLINE"
+                },
+                network.address,
+                matches!(
+                    &network.connection_mode,
+                    ConnectionMode::Online {
+                        prevent_proxy_connections: true
+                    }
+                )
+            );
+        }
         let action_observation = match mode {
             M3InstalledPlayerSessionMode::TransportOnly
             | M3InstalledPlayerSessionMode::OnlineTransportOnly

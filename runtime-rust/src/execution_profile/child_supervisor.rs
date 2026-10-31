@@ -17,12 +17,21 @@ use std::{
 };
 
 pub(super) static SUPERVISOR_SHUTDOWN_SIGNALS: AtomicUsize = AtomicUsize::new(0);
+pub(super) static SUPERVISOR_THREAD_DUMP_SIGNALS: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) unsafe extern "C" fn record_supervisor_shutdown_signal(_: libc::c_int) {
     let _ =
         SUPERVISOR_SHUTDOWN_SIGNALS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |signals| {
             Some(signals.saturating_add(1))
         });
+}
+
+pub(super) unsafe extern "C" fn record_supervisor_thread_dump_signal(_: libc::c_int) {
+    let _ = SUPERVISOR_THREAD_DUMP_SIGNALS.fetch_update(
+        Ordering::SeqCst,
+        Ordering::SeqCst,
+        |signals| Some(signals.saturating_add(1)),
+    );
 }
 
 pub(super) struct SupervisorSignalGuard {
@@ -83,6 +92,47 @@ impl Drop for SupervisorSignalGuard {
             libc::sigaction(libc::SIGINT, &self.previous_interrupt, std::ptr::null_mut());
         }
         SUPERVISOR_SHUTDOWN_SIGNALS.store(0, Ordering::SeqCst);
+    }
+}
+
+pub(super) struct SupervisorThreadDumpSignalGuard {
+    previous_quit: libc::sigaction,
+}
+
+impl SupervisorThreadDumpSignalGuard {
+    pub(super) fn install() -> Result<Self, String> {
+        SUPERVISOR_THREAD_DUMP_SIGNALS.store(0, Ordering::SeqCst);
+        // SAFETY: zero is a valid initial sigaction value; the handler and
+        // empty mask are filled before installing it.
+        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        action.sa_sigaction = record_supervisor_thread_dump_signal as *const () as usize;
+        action.sa_flags = libc::SA_RESTART;
+        // SAFETY: action is initialized and owned by this function.
+        if unsafe { libc::sigemptyset(&mut action.sa_mask) } == -1 {
+            return Err(format!(
+                "cannot initialize supervisor thread-dump signal mask: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: this output is initialized by sigaction.
+        let mut previous_quit: libc::sigaction = unsafe { std::mem::zeroed() };
+        if unsafe { libc::sigaction(libc::SIGQUIT, &action, &mut previous_quit) } == -1 {
+            return Err(format!(
+                "cannot install supervisor SIGQUIT handler: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(Self { previous_quit })
+    }
+}
+
+impl Drop for SupervisorThreadDumpSignalGuard {
+    fn drop(&mut self) {
+        // SAFETY: this is the original handler returned by sigaction.
+        unsafe {
+            libc::sigaction(libc::SIGQUIT, &self.previous_quit, std::ptr::null_mut());
+        }
+        SUPERVISOR_THREAD_DUMP_SIGNALS.store(0, Ordering::SeqCst);
     }
 }
 
@@ -255,6 +305,18 @@ impl ChildAuthorityGuard {
             "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit"
         ));
         status
+    }
+
+    /// Keeps an already-reaped child's authority quarantined until the parent
+    /// exits. Used when the child was terminated without a normal server-stop
+    /// result and the supervisor must itself terminate immediately afterward.
+    pub(super) fn quarantine_authority_until_supervisor_exit(&mut self) {
+        if let Some(world_authority) = self.world_authority.take() {
+            std::mem::forget(world_authority);
+        }
+        try_write_stderr_line(format_args!(
+            "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=worker_terminated_without_normal_exit release=supervisor_exit"
+        ));
     }
 }
 

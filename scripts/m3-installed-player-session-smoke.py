@@ -3041,7 +3041,108 @@ def build_m3_region_write_delay_preload(cache_root):
     return output
 
 
-def verify_live_tick_region_write_delay(runtime_output, client_report):
+def verify_live_tick_region_write_delay(
+    runtime_output,
+    client_report,
+    startup_sigquit_sent_monotonic_ns=None,
+):
+    isolated_groups = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+        r"supervisor_pgid=(\d+) worker_pid=(\d+) worker_pgid=(\d+) "
+        r"parent_death=SIGKILL stdin=supervisor-relay$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    forwarded_thread_dumps = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED "
+        r"signal=SIGQUIT worker_pid=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    ready_markers = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+        r"worker_pid=(\d+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        len(isolated_groups) != 1
+        or isolated_groups[0][1] != isolated_groups[0][2]
+        or isolated_groups[0][0] == isolated_groups[0][2]
+    ):
+        raise RuntimeError("M3 worker was not isolated from the supervisor foreground process group")
+    if len(ready_markers) != 1 or ready_markers[0][0] != isolated_groups[0][1]:
+        raise RuntimeError("supervisor did not report exactly one ready JVM signal handler for its worker")
+    expected_forward_count = 2 if startup_sigquit_sent_monotonic_ns is not None else 1
+    if (
+        len(forwarded_thread_dumps) != expected_forward_count
+        or any(row[0] != isolated_groups[0][1] for row in forwarded_thread_dumps)
+    ):
+        raise RuntimeError(
+            "supervisor did not forward the expected queued-startup and live foreground SIGQUIT signals exactly once"
+        )
+    ready_ns = int(ready_markers[0][1])
+    forwarded_ns = [int(row[1]) for row in forwarded_thread_dumps]
+    if any(timestamp <= ready_ns for timestamp in forwarded_ns):
+        raise RuntimeError("supervisor forwarded SIGQUIT before JVM signal handlers were ready")
+
+    startup_window = None
+    if startup_sigquit_sent_monotonic_ns is not None:
+        startup_started = re.findall(
+            r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+            r"delay_ms=(\d+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        startup_ended = re.findall(
+            r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED "
+            r"monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        startup_sent_ns = int(startup_sigquit_sent_monotonic_ns)
+        startup_window_started_marker = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+        )
+        startup_window_ended_marker = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_ENDED "
+        )
+        process_group_marker = "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+        ready_marker = "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_JVM_SIGNAL_HANDLERS_READY "
+        startup_forwarded_marker = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT "
+        )
+        marker_positions = [
+            runtime_output.find(startup_window_started_marker),
+            runtime_output.find(startup_window_ended_marker),
+            runtime_output.find(process_group_marker),
+            runtime_output.find(ready_marker),
+            runtime_output.find(startup_forwarded_marker),
+        ]
+        if (
+            len(startup_started) != 1
+            or len(startup_ended) != 1
+            or int(startup_started[0][0]) != 3000
+            or not int(startup_started[0][1]) <= startup_sent_ns < int(startup_ended[0])
+            or startup_sent_ns >= ready_ns
+            or int(forwarded_ns[0]) < int(startup_ended[0])
+            or any(position < 0 for position in marker_positions)
+            or marker_positions != sorted(marker_positions)
+        ):
+            raise RuntimeError(
+                "startup SIGQUIT was not sent before worker creation and held until JVM readiness: "
+                f"started={startup_started}, ended={startup_ended}, sent={startup_sent_ns}, "
+                f"ready={ready_ns}, forwarded={forwarded_ns}"
+            )
+        startup_window = {
+            "signalSentMonotonicNs": startup_sent_ns,
+            "jvmSignalHandlersReadyMonotonicNs": ready_ns,
+            "forwardedMonotonicNs": forwarded_ns[0],
+            "sentBeforeWorkerSpawn": True,
+            "sentBeforeJVMReadiness": True,
+            "forwardedAfterJVMReadiness": True,
+        }
+
     client_session = client_report.get("login") if isinstance(client_report, dict) else None
     action = (
         client_session.get("playerAction")
@@ -3110,6 +3211,9 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         )
 
     started_ns, completed_ns = int(started[0][3]), int(completed[0][3])
+    delayed_write_forwarded = [timestamp for timestamp in forwarded_ns if started_ns < timestamp < completed_ns]
+    if len(delayed_write_forwarded) != 1:
+        raise RuntimeError("live region-write SIGQUIT was not forwarded exactly once during the delayed write")
     elapsed_ns = completed_ns - started_ns
     if not 52_000_000_000 <= elapsed_ns <= 90_000_000_000:
         raise RuntimeError(f"exact region write delay lasted {elapsed_ns / 1e9:.3f}s, expected 52–90s")
@@ -3203,6 +3307,10 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "lastKeepAliveResponseMonotonicNs": max(live_responses),
         "serverThreadRunnableDuringWrite": True,
         "storageIoWorkerBlockedInRegionWrite": True,
+        "supervisorProcessGroupId": int(isolated_groups[0][0]),
+        "workerProcessGroupId": int(isolated_groups[0][2]),
+        "foregroundSigquitForwardedExactlyOnce": True,
+        "startupSigquit": startup_window,
         "exactRegionWriteFutureCompletedBeforePacketRelease": True,
         "durabilityGateReleasedAfterWrite": True,
     }
@@ -3444,7 +3552,10 @@ def run_client_during_live_tick_region_write_delay(
                 while len(signaled_at_ns) < signal_limit:
                     if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
                         raise RuntimeError("live JVM thread-dump signal is unavailable")
-                    runtime.send_signal(signal.SIGQUIT)
+                    # Exercise the same foreground process-group delivery as
+                    # Ctrl+\\. The supervisor must isolate its worker and
+                    # forward SIGQUIT exactly once to the JVM.
+                    os.killpg(runtime.pid, signal.SIGQUIT)
                     signaled_at_ns.append(time.monotonic_ns())
                 if (
                     second_active_file is not None
@@ -3499,7 +3610,7 @@ def run_client_during_live_tick_region_write_delay(
     if client_process.returncode != 0:
         raise RuntimeError(
             f"headless Protocol 763 client exited with {client_process.returncode} during save-delay run:\n"
-            f"{read_recent(client_log, limit=128 * 1024).decode('utf-8', errors='replace')}"
+            f"{read_recent(client_log, limit=128 * 1024)}"
         )
     output = read_recent(runtime_log, limit=8 * 1024 * 1024)
     if not signaled_at_ns or M3_REGION_WRITE_DELAY_COMPLETED not in output:
@@ -3510,6 +3621,33 @@ def run_client_during_live_tick_region_write_delay(
         "secondActiveFileArmed": second_active_armed,
         "shutdownSaveStartedObserved": shutdown_save_started_observed,
     }
+
+
+def send_startup_sigquit_before_worker_spawn(runtime, runtime_log, timeout_seconds=10):
+    if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
+        raise RuntimeError("startup SIGQUIT readiness regression requires POSIX SIGQUIT")
+    deadline = time.monotonic() + timeout_seconds
+    marker = "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTUP_SIGNAL_WINDOW_STARTED "
+    while time.monotonic() < deadline:
+        output = read_recent(runtime_log, limit=1024 * 1024)
+        windows = [line for line in output.splitlines() if line.startswith(marker)]
+        if windows:
+            if len(windows) != 1 or runtime.poll() is not None:
+                raise RuntimeError("supervisor startup signal window was duplicated or runtime exited")
+            # The supervisor emits this marker after installing its signal
+            # handler and before it creates the isolated JVM worker.
+            os.killpg(runtime.pid, signal.SIGQUIT)
+            return time.monotonic_ns()
+        if runtime.poll() is not None:
+            raise RuntimeError(
+                "M3 supervisor exited before its pre-worker startup SIGQUIT window:\n"
+                f"{output[-8000:]}"
+            )
+        time.sleep(0.01)
+    raise TimeoutError(
+        "M3 supervisor did not expose its pre-worker startup SIGQUIT window:\n"
+        f"{read_recent(runtime_log, limit=8000)}"
+    )
 
 
 def wait_for_markers(process, log_path, markers, timeout):
@@ -6422,6 +6560,7 @@ def main():
     region_write_delay_arm_file = None
     region_write_delay_active_file = None
     region_write_delay_second_active_file = None
+    startup_signal_window_original = environment.get("RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS")
     if live_tick_save_delay_profile or shutdown_deadline_profile:
         region_write_delay_preload = build_m3_region_write_delay_preload(cache_root)
         runtime_artifacts["regionWriteDelayPreload"] = artifact_fingerprint(region_write_delay_preload)
@@ -6458,6 +6597,8 @@ def main():
             environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_SECOND_ACTIVE_FILE"] = str(
                 region_write_delay_second_active_file
             )
+    if live_tick_save_delay_profile:
+        environment["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"] = "3000"
 
     if fault_profile:
         run_off_thread_inventory_fault_profile(
@@ -6481,6 +6622,7 @@ def main():
     while java_port == rust_port:
         java_port = reserve_port()
     process = None
+    startup_sigquit_sent_monotonic_ns = None
     observer_report_source = None
     vanilla_playerdata_backup_baseline = None
     try:
@@ -6582,6 +6724,17 @@ def main():
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
+        if live_tick_save_delay_profile:
+            startup_sigquit_sent_monotonic_ns = send_startup_sigquit_before_worker_spawn(
+                process,
+                runtime_log,
+            )
+            if startup_signal_window_original is None:
+                environment.pop("RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS", None)
+            else:
+                environment["RS_FABRIC_M3_TEST_SUPERVISOR_STARTUP_WINDOW_MS"] = (
+                    startup_signal_window_original
+                )
         wait_for_markers(
             process,
             runtime_log,
@@ -7172,6 +7325,10 @@ def main():
                 second_active_file=region_write_delay_second_active_file,
                 active_file=region_write_delay_active_file,
             )
+            if startup_sigquit_sent_monotonic_ns is not None:
+                live_tick_save_delay_run["startupSigquitSentMonotonicNs"] = (
+                    startup_sigquit_sent_monotonic_ns
+                )
         else:
             with client_log.open("wb") as log:
                 subprocess.run(
@@ -7509,6 +7666,11 @@ def main():
                 live_tick_save_delay_evidence = verify_live_tick_region_write_delay(
                     first_delay_output,
                     client_report,
+                    startup_sigquit_sent_monotonic_ns=(
+                        live_tick_save_delay_run.get("startupSigquitSentMonotonicNs")
+                        if live_tick_save_delay_run is not None
+                        else None
+                    ),
                 )
                 live_tick_save_delay_evidence["threadDumpSignalMonotonicNs"] = (
                     live_tick_save_delay_run["threadDumpSignalMonotonicNs"]
