@@ -208,12 +208,15 @@
     "removedWorktree": "/home/nico/dev/rs-fabric-m3-kernel-stall-recovery",
     "removedCargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/cargo-target",
     "removedCargoTargetBytes": 3095948126,
+    "removedOlderCargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery/cargo-target",
+    "removedOlderCargoTargetBytes": 2746211668,
+    "olderRunEvidenceAndFuseHelperRetained": true,
     "retainedFuseHelperBinary": "/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery-review-fix/m3-fuse-kernel-stall-build/m3-region-fuse-kernel-stall",
     "retainedFuseHelperSha256": "103fa88e1a371e16937952e1951321b36e49469dc12cee1f30d4b0bd19dd66a2",
     "retainedRunEvidence": true,
     "retainedIntegrationAndBuildLogs": true,
     "remainingBuildArtifactHashesVerifiedBeforeCleanup": true,
     "diskLocation": "internal /home/nico/dev filesystem",
-    "availableBytesAfterCleanup": 117653143552
+    "availableBytesAfterCleanup": 119887380480
   }
 }
