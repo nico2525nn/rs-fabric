@@ -136,6 +136,25 @@ final class M3WorldOwnership {
         return assignments.stream().map(Assignment::dimensionId).toList();
     }
 
+    void requireJavaOwnedDomains() {
+        if (assignments.stream().anyMatch(assignment -> assignment.rustOwnedMask() != 0)) {
+            throw new IllegalArgumentException("M3 tick permit assigns Rust domains without Rust-time admission");
+        }
+    }
+
+    void requireRustOverworldTimeDomain() {
+        Assignment overworld = assignmentFor("minecraft:overworld");
+        long rustOwnedAssignments = assignments.stream()
+                .filter(assignment -> assignment.rustOwnedMask() != 0)
+                .count();
+        if (overworld == null
+                || !overworld.rustOwns(M3WorldTickDomainTrace.Domain.TIME)
+                || rustOwnedAssignments != 1) {
+            throw new IllegalArgumentException(
+                    "M3 Rust-time admission requires exactly one Rust-owned Overworld time domain");
+        }
+    }
+
     private static int parseCanonicalMask(String value, String field) {
         try {
             int parsed = Integer.parseUnsignedInt(value);
