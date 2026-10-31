@@ -1,4 +1,12 @@
-## Ledger snapshot — 2026-11-01T05:25:39+09:00
+## PR #258 integration snapshot closure — 2026-11-01
+
+Private PR [#258](https://github.com/nico2525nn/rs-fabric/pull/258) was closed unmerged at `2026-10-31T20:58:24Z`. Its exact integration head `da538e4a271c1d9ec3a574b5bdf84749f9a36bb8` / tree `dbbe3059b996a0f2d92cf1d167810488e561f870` passed independent strict review at **9/10 with zero actionable findings**. The preceding head's P2 scope finding was addressed by designating #258 a non-mergeable integration snapshot; its P3 stale blocker action was removed. The remote branch is retained for continuation, but no product change from the 81-file integration diff entered `main`.
+
+The branch was synchronized to main `3988bc80d6a87e2d8add69368eaa0bd1e9ce647b`; its old M2 Prism display scripts and their test are absent from the comparison. Exact-source local verification on the synchronized product tree passed M3 Python 104/104, Phase 4 Python 183/183, Rust default and `jvm-callback`, two Gradle/Fabric artifact builds, and headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 mismatch/reload. Logs and hashes are in [the verification entry](VERIFICATION.md#m3-pr258-integration-closure-2026-11-01) and [structured closure evidence](evidence/m3-pr258-integration-closure-2026-11-01.json).
+
+Future M3 changes intended for main will use bounded, dependency-ordered PRs, each independently tested, reviewed at its exact pushed head, and revertable as a unit. Do not reopen or merge #258. Focus acceptance remains failed/unverified from the user's repeated report of aggressive Prism focus theft; no GUI was used or launched. M3 Exit and M4–M12 remain open.
+
+## Historical ledger snapshot — 2026-11-01T05:25:39+09:00 (superseded by the closure record above)
 
 Private PR #256 merged by squash as `345b291cf1df76500e8885d6d30e7f2a64b99626`. The merged `main` tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d` exactly matches the independently reviewed head `e58c9df51c4ce5806ea51fc60926fd853e19e491` / tree `8882d2c77f0f6dfc84cf617c0cfb2815055a440d` (10/10, zero actionable findings). Exact-source tests and headless Minecraft verification are linked in [the post-merge verification entry](VERIFICATION.md#m3-pr256-postmerge-2026-11-01) and [structured evidence](evidence/m3-pr256-postmerge-2026-11-01.json). No new Actions run was recorded for the PR head or merge commit. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
 
