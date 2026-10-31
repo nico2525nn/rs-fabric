@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-31T20:59:43Z",
+  "goal": {
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open"
+  },
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pullRequest": {
+    "number": 258,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/258",
+    "stateAtSynchronization": "OPEN",
+    "draft": true,
+    "baseBranch": "main",
+    "baseCommit": "3988bc80d6a87e2d8add69368eaa0bd1e9ce647b",
+    "headBranch": "goal/m3-exact-world-durability",
+    "synchronizationHead": "261fb26e008a0beba0cc47635903758337e70785",
+    "synchronizationTree": "7264b6f73793126e88fb0eaa7ee5505765518d75",
+    "mergeParents": [
+      "7bdd82327f5eb8a5aa64d1c3d674b52d9fe0adf9",
+      "3988bc80d6a87e2d8add69368eaa0bd1e9ce647b"
+    ],
+    "mergeBaseWithMain": "3988bc80d6a87e2d8add69368eaa0bd1e9ce647b",
+    "oldM2DisplayScriptsPresentInDiff": false,
+    "currentPullRequestHeadRequiresFreshIndependentReview": true,
+    "mergeIntent": "closed cumulative integration snapshot; never merge or reopen",
+    "mainIntegrationPolicy": "extract bounded, dependency-ordered changes into independently reviewed/revertable PRs against main",
+    "preCorrectionExactHeadReview": {
+      "head": "02fbded39bf892697ba0ba722661288646f503d6",
+      "tree": "6b1ce2d59b6b5c40cfc45e72f0d5e82841691842",
+      "scoreOutOf10": 6,
+      "findings": [
+        {
+          "severity": "P2",
+          "summary": "The 81-file cumulative diff is too broad for an independently reviewable and revertable main merge.",
+          "resolution": "Declare PR #258 integration-only and never merge it; use bounded PRs against main for integration."
+        },
+        {
+          "severity": "P3",
+          "summary": "The B-M3 action asked to refresh a PR body already updated to the reviewed head.",
+          "resolution": "Replace the completed action with the remaining exact-head review and M3 split/integration work."
+        }
+      ]
+    },
+    "correctedExactHeadReviewPending": false,
+    "stateAfterReview": "CLOSED",
+    "closedAt": "2026-10-31T20:58:24Z",
+    "draftAtClosure": true,
+    "merged": false,
+    "mergeCommit": null,
+    "branchRetainedForIntegration": true,
+    "reviewedClosedHead": "da538e4a271c1d9ec3a574b5bdf84749f9a36bb8",
+    "reviewedClosedTree": "dbbe3059b996a0f2d92cf1d167810488e561f870",
+    "correctedExactHeadReview": {
+      "head": "da538e4a271c1d9ec3a574b5bdf84749f9a36bb8",
+      "tree": "dbbe3059b996a0f2d92cf1d167810488e561f870",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "previousP2ResolvedBy": "explicitly making the cumulative PR integration-only, never merge, and extracting main-bound work into bounded PRs",
+      "previousP3ResolvedBy": "removing the completed PR-body refresh action from the current B-M3 row"
+    },
+    "productChangesMergedToMain": false
+  },
+  "testedProductSource": {
+    "commit": "261fb26e008a0beba0cc47635903758337e70785",
+    "tree": "7264b6f73793126e88fb0eaa7ee5505765518d75",
+    "m3ProductFilesUnchangedFromPreviousParentHead": true,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
+  },
+  "verification": {
+    "m3Python": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "passed": 104,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/m3-python.log",
+      "sha256": "11b3be3c68c56ebb7479a359117a5e1eea021c4746057149a79f9dc825f9a726"
+    },
+    "phase4Python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "passed": 183,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/phase4-python.log",
+      "sha256": "5d4a86fb91fff7a60a34dd696aba865c8b0dbef854a0f9cb258e38edf1828f19"
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 391,
+      "ignoredLibrary": 1,
+      "binaryPassed": 46,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1
+    },
+    "rustDefault": {
+      "libraryPassed": 330,
+      "ignoredLibrary": 1,
+      "binaryPassed": 22,
+      "phase8CliIntegrationPassed": 1,
+      "doctestPassed": 1
+    },
+    "gradleFabricArtifactBuilds": {
+      "successfulInvocations": 2,
+      "elapsedSeconds": [
+        56,
+        57
+      ],
+      "includedInHeadlessLog": true
+    },
+    "headlessMinecraft": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "unknownCallbackSetterAttempted": true,
+      "injectedMismatch": "participant-readback-mismatch / encoded-committed-receipt",
+      "setterResult": false,
+      "mutationApplied": false,
+      "finalBlock": "minecraft:air",
+      "actionRustGrants": 381,
+      "actionJavaAcks": 381,
+      "sameWorldReloadWrite": false,
+      "sameWorldReloadViewMatch": true,
+      "reloadObservedStateId": 0,
+      "reloadRustGrants": 332,
+      "reloadJavaAcks": 332,
+      "completionMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/headless-minecraft-m3-unknown-callback.log",
+      "sha256": "32c565247a67694be8a09ec26f3a9aee9622cd87071f574e565210d9eb7e6a52"
+    },
+    "gitDiffCheck": true,
+    "hostedActionsRunForSynchronizationHead": false,
+    "prismOrMinecraftGuiLaunched": false,
+    "hostedActionsRunForClosedHead": false,
+    "closedHead": "da538e4a271c1d9ec3a574b5bdf84749f9a36bb8"
+  },
+  "cleanup": {
+    "cargoTargetBytesRemoved": 4575678042,
+    "frontendBuildBytesRemoved": 14996828,
+    "pythonCacheBytesRemoved": 1819501,
+    "temporaryBytesRemoved": 1100,
+    "retainedLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs",
+    "freeDiskAfterCleanup": "113 GiB",
+    "usedExternalDisk": false,
+    "largeTmpOutput": false
+  },
+  "focus": {
+    "userReportsSeverePrismFocusTheft": true,
+    "focusAcceptance": "failed/unverified",
+    "policy": "Do not launch Prism or Minecraft GUI; use headless verification"
+  },
+  "remainingLimits": [
+    "The test proves one unknown callback readback-mismatch rejection and Java-owned recovery path only.",
+    "The original c946 shutdown-save cause, physical-device/power-loss recovery, complete M3 owner transitions, and M3 Exit remain open.",
+    "Ordinary Hybrid/Rust Only startup, broad Fabric/Mixin/Create compatibility, benchmarked improvement, soak stability, and M4-M12 remain unproven.",
+    "PR #258 is closed unmerged and retained only as an integration branch; main-bound work must use bounded, exact-head-reviewed PRs."
+  ]
+}
