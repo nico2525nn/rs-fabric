@@ -48,7 +48,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         unknownWorldWriteEnabled = "1".equals(System.getenv(UNKNOWN_WORLD_WRITE_ENABLED_ENV));
         unknownWorldWriteFailure = System.getenv(UNKNOWN_WORLD_WRITE_FAILURE_ENV);
         if (unknownWorldWriteFailure != null
-                && !"participant-readback".equals(unknownWorldWriteFailure)) {
+                && !"participant-readback-mismatch".equals(unknownWorldWriteFailure)) {
             throw new IllegalStateException(
                     "M3 unknown-callback probe received an unsupported handoff failure stage");
         }
