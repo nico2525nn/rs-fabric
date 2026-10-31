@@ -2,7 +2,7 @@
 
 The latest independent review of parent PR #258 head `27157e180da34b295c8c9f0290100bd3d8453768` / tree `6c4ce1d25f9e8cf7a166548bf67085d92c2bedc5` scored 8/10 and found a P3 stale statement in B-M3: it said there was no real kernel stall despite child PR #265's verified Linux FUSE `request_wait_answer` wait and Java writer in D state across shutdown. This correction distinguishes that kernel-level FUSE wait evidence from the still-unproven physical storage-device failure or power-loss cut. The original `c946` duration and shutdown root cause remain unresolved. The FUSE run is recorded in [the structured evidence](evidence/m3-fuse-kernel-stall-recovery-2026-11-01.json) and [verification ledger](VERIFICATION.md#m3-pr265-merge-and-cache-cleanup-2026-11-01).
 
-PRs #265 and #266 are merged into PR #258's feature branch; PR #258 remains OPEN / Draft / unmerged, and `main` is untouched. This is documentation correction only; M3 Exit, remaining owner-boundary work, the original `c946` reproduction, compatibility, performance, endurance, and M4-M12 remain open.
+PRs #265 and #266 are merged into PR #258's feature branch; this wording correction is in private Draft PR #267, pending independent exact-head review. PR #258 remains OPEN / Draft / unmerged, and `main` is untouched. This is documentation correction only; M3 Exit, remaining owner-boundary work, the original `c946` reproduction, compatibility, performance, endurance, and M4-M12 remain open.
 
 ## Historical M3 stack status — 2026-10-31T20:12:51+09:00
 
