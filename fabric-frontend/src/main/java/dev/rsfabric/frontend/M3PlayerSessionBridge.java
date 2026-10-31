@@ -269,9 +269,9 @@ public final class M3PlayerSessionBridge {
     private M3PlayerSessionBridge() {}
 
     /**
-     * Services only Vanilla's protocol keepalive while the authoritative world tick is held by an
-     * exact region-write future. Player movement, actions, and all other client frames remain queued
-     * for the next admitted world tick.
+     * Services only Vanilla's protocol keepalive while the authoritative world tick is held by a
+     * marker write's per-dimension worker barrier. Player movement, actions, and all other client
+     * frames remain queued for the next admitted world tick.
      */
     public static void serviceKeepAliveWhileWorldTickDeferred(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {

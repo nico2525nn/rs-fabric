@@ -523,12 +523,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String forcedRegionReadbackReceipt = "";
     /** Exact pending receipt armed by the deferred-save probe for a deterministic readback failure cut. */
     private String armedRegionReadbackFailureReceipt = "";
-    /** Save return that succeeded while the exact marker-region worker future was still pending. */
+    /** Save return that succeeded while the marker write's dimension worker barrier was pending. */
     private String deferredAsyncRegionSaveReceipt = "";
     private boolean deferredAsyncRegionSaveGlobalFlush;
-    /** Transient tick fence while the exact marker region write is still owned by StorageIoWorker. */
-    private transient boolean exactRegionWriteFuturePending;
-    private transient boolean exactRegionWriteTickDeferralReported;
+    /** Transient tick fence while the marker write's per-dimension StorageIoWorker barrier is pending. */
+    private transient boolean dimensionWorkerBarrierPending;
+    private transient boolean dimensionWorkerBarrierTickDeferralReported;
 
     private M3WorldCommitPersistentState() {}
 
@@ -1118,7 +1118,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    /** Identifies the exact queued marker chunk whose storage worker future must complete. */
+    /** Identifies the exact queued marker chunk whose dimension worker barrier must complete. */
     public static boolean hasPendingChunkSave(MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "inspect a queued M3 chunk save");
         if (world == null || chunk == null || world != server.getOverworld()) {
@@ -1133,40 +1133,42 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     /**
-     * Keeps the next M3 tick from advancing the Rust world revision while its exact chunk write
-     * is still in flight. The server thread remains free to run the completion task and unrelated
-     * server work; only the next authoritative world tick waits for this write boundary.
+     * Keeps the next M3 tick from advancing the Rust world revision until the marker write's
+     * per-dimension StorageIoWorker barrier completes. That barrier also covers other writes
+     * currently queued in this dimension; it does not join workers from other dimensions. The
+     * server thread remains free to run completion and unrelated server work while it is pending.
      */
-    public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server) {
-        requireServerThread(server, "check the M3 exact-region-write tick fence");
+    public static boolean shouldDeferM3TickForDimensionWorkerBarrier(MinecraftServer server) {
+        requireServerThread(server, "check the M3 dimension-worker-barrier tick fence");
         M3WorldCommitPersistentState participant = state(server);
-        if (!participant.exactRegionWriteFuturePending) {
+        if (!participant.dimensionWorkerBarrierPending) {
             return false;
         }
-        if (!participant.exactRegionWriteTickDeferralReported) {
-            participant.exactRegionWriteTickDeferralReported = true;
+        if (!participant.dimensionWorkerBarrierTickDeferralReported) {
+            participant.dimensionWorkerBarrierTickDeferralReported = true;
             Snapshot pending = participant.pendingSnapshot();
             Snapshot latest = pending == null ? participant.committedSnapshot() : pending;
             System.out.printf(
-                    "RS_FABRIC_M3_TICK_DEFERRED reason=exact-region-write-future-pending revision=%d%n",
+                    "RS_FABRIC_M3_TICK_DEFERRED reason=dimension-worker-barrier-pending revision=%d%n",
                     latest == null ? 0 : latest.revision());
         }
         return true;
     }
 
-    /** Marks or releases the process-local fence owned by one exact marker-region worker future. */
-    public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending) {
-        requireServerThread(server, "update the M3 exact-region-write tick fence");
+    /** Marks or releases the process-local fence for the marker write's per-dimension worker barrier. */
+    public static void setDimensionWorkerBarrierPending(MinecraftServer server, boolean pending) {
+        requireServerThread(server, "update the M3 dimension-worker-barrier tick fence");
         M3WorldCommitPersistentState participant = state(server);
-        participant.exactRegionWriteFuturePending = pending;
+        participant.dimensionWorkerBarrierPending = pending;
         if (!pending) {
-            participant.exactRegionWriteTickDeferralReported = false;
+            participant.dimensionWorkerBarrierTickDeferralReported = false;
         }
     }
 
     /**
-     * Advances the in-memory baseline only after Vanilla's region storage worker completed the
-     * exact chunk write. The durable journal remains the pre-write intent for restart recovery.
+     * Advances the in-memory baseline only after the marker write's per-dimension worker barrier
+     * and exact artifact proof complete. The durable journal remains the pre-write intent for
+     * restart recovery.
      */
     public static void recordSuccessfulChunkSave(MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "record an M3 chunk save");
@@ -2212,10 +2214,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     /**
-     * Called after Vanilla's save loop returns. The exact marker chunk's storage-worker future is
-     * complete and its region file, directory, and participant file are forced and read back by the
-     * guarded save path. This final exact-artifact force closes the receipt without waiting for
-     * every dimension's unrelated storage workers.
+     * Called after Vanilla's save loop returns and the marker write's per-dimension
+     * StorageIoWorker.completeAll(true) barrier completes. The barrier waits for writes currently
+     * queued in that dimension and syncs its storage; the marker write is included, while workers
+     * in other dimensions are not joined by this path. The guarded save then forces and reads back
+     * the exact marker region and participant files before closing the receipt.
      */
     public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
@@ -2312,7 +2315,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
                         + "flush_scope=exact_participants whole_world_flush_required=false "
-                        + "global_flush=%s exact_chunk_worker_future_completed=true "
+                        + "global_flush=%s dimension_worker_barrier_completed=true marker_write_included=true "
                         + "world_commit_participant_and_region_forced=true "
                         + "playerdata_forced_if_transition=true persisted_state_readback=true%n",
                 expected.sequence(),
@@ -2321,7 +2324,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
-                        + "global_flush=%s exact_chunk_worker_future_completed=true participant_readback=true "
+                        + "global_flush=%s dimension_worker_barrier_completed=true marker_write_included=true "
+                        + "participant_readback=true "
                         + "participant_wal_cleared=true "
                         + "participant_file_force=true "
                         + "participant_directory_force=true region_file_force=true region_directory_force=true "
@@ -3036,7 +3040,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (matches) {
             System.out.printf(
                     "RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED dimension=minecraft:overworld "
-                            + "position=%d,%d,%d block=%s state_id=%d chunk_worker_joined=true "
+                            + "position=%d,%d,%d block=%s state_id=%d dimension_worker_barrier_completed=true marker_write_included=true "
                             + "region_file_force=true region_directory_force=true exact_chunk_entry=true%n",
                     position.getX(),
                     position.getY(),
@@ -3120,7 +3124,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         System.out.printf(
                 "RS_FABRIC_M3_INITIAL_MARKER_BASELINE_PERSISTED position=%d,%d,%d block=%s state_id=%d "
-                        + "region_worker_joined=true exact_chunk_entry=true region_file_force=true "
+                        + "dimension_worker_barrier_completed=true marker_write_included=true exact_chunk_entry=true region_file_force=true "
                         + "region_directory_force=true live_matches_saved=true%n",
                 position.getX(), position.getY(), position.getZ(), liveBlockId, liveBlockStateId);
     }

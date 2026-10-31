@@ -48,7 +48,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     private Chunk rsfabric$m3PendingMarkerWriteChunk;
 
     @Unique
-    private CompletableFuture<Void> rsfabric$m3PendingMarkerWriteFuture;
+    private CompletableFuture<Void> rsfabric$m3PendingMarkerDimensionBarrier;
 
     @Unique
     private boolean rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
@@ -100,7 +100,8 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         boolean saved = rsfabric$saveChunk(chunk);
         if (saved) {
             // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
-            // its future. This API promises a completed write, so join that worker here.
+            // its future. completeAll() waits for this dimension's pending writes and storage
+            // sync, so this synchronous API waits for that dimension-level barrier.
             ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
         }
         return saved;
@@ -158,14 +159,14 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             callbackInfo.setReturnValue(false);
             return;
         }
-        if (rsfabric$m3PendingMarkerWriteFuture != null
+        if (rsfabric$m3PendingMarkerDimensionBarrier != null
                 && rsfabric$m3PendingMarkerWriteChunk == chunk) {
             rsfabric$m3SkippedSaveForPendingWrite = true;
             if (!rsfabric$m3PendingMarkerSkipReported) {
                 rsfabric$m3PendingMarkerSkipReported = true;
                 System.out.printf(
                         "RS_FABRIC_M3_REGION_WRITE_ASYNC_SAVE_SKIPPED chunk_x=%d chunk_z=%d "
-                                + "reason=exact_write_future_pending dirty=true repeated_attempts_suppressed=true%n",
+                                + "reason=dimension_worker_barrier_pending dirty=true repeated_attempts_suppressed=true%n",
                         chunk.getPos().x,
                         chunk.getPos().z);
             }
@@ -219,7 +220,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
             return;
         }
-        if (rsfabric$m3PendingMarkerWriteFuture != null) {
+        if (rsfabric$m3PendingMarkerDimensionBarrier != null) {
             if (rsfabric$m3PendingMarkerWriteChunk != chunk) {
                 throw new IllegalStateException("M3 storage worker already owns a different pending marker write");
             }
@@ -227,9 +228,11 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         }
         CompletableFuture<Void> future;
         try {
-            // VersionedChunkStorage.completeAll() joins this same worker future. Retain its
-            // completion signal without joining on the server thread; the durable WAL and outbound
-            // packet gate remain in place until this storage batch and the exact region proof finish.
+            // VersionedChunkStorage.completeAll() returns this dimension's worker barrier: it
+            // waits for the writes currently queued here and syncs this dimension's storage. The
+            // marker write is in that queue. Retain its completion signal without joining on the
+            // server thread; the durable WAL and outbound packet gate remain until the barrier and
+            // exact marker-region proof finish.
             future = ((StorageIoWorker) ((ThreadedAnvilChunkStorage) (Object) this).getWorker())
                     .completeAll(true);
         } catch (RuntimeException error) {
@@ -244,19 +247,19 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             server.stop(false);
             return;
         }
-        rsfabric$watchMarkerWorkerFuture(chunk, future);
+        rsfabric$watchMarkerDimensionBarrier(chunk, future);
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=%d chunk_z=%d "
-                        + "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false%n",
+                        + "dimension_worker_barrier=true marker_write_included=true server_thread_wait=false%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
     }
 
     @Unique
-    private void rsfabric$watchMarkerWorkerFuture(Chunk chunk, CompletableFuture<Void> future) {
-        M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), true);
+    private void rsfabric$watchMarkerDimensionBarrier(Chunk chunk, CompletableFuture<Void> future) {
+        M3WorldCommitPersistentState.setDimensionWorkerBarrierPending(world.getServer(), true);
         rsfabric$m3PendingMarkerWriteChunk = chunk;
-        rsfabric$m3PendingMarkerWriteFuture = future;
+        rsfabric$m3PendingMarkerDimensionBarrier = future;
         rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
         rsfabric$m3PendingMarkerSkipReported = false;
         future.whenComplete((ignored, error) -> {
@@ -285,7 +288,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         if (!server.isOnThread()) {
             throw new IllegalStateException("M3 region write completion must run on the server thread");
         }
-        if (future != rsfabric$m3PendingMarkerWriteFuture || chunk != rsfabric$m3PendingMarkerWriteChunk) {
+        if (future != rsfabric$m3PendingMarkerDimensionBarrier || chunk != rsfabric$m3PendingMarkerWriteChunk) {
             return;
         }
         if (!rsfabric$m3PendingMarkerVanillaSaveSucceeded) {
@@ -338,7 +341,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d "
-                        + "storage_worker_batch_future_completed=true region_file_force=true "
+                        + "dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true "
                         + "region_directory_force=true server_thread_wait=false%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
@@ -407,7 +410,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             ThreadedAnvilChunkStorage storage = (ThreadedAnvilChunkStorage) (Object) this;
             storage.setNbt(chunk.getPos(), ChunkSerializer.serialize(world, chunk));
             CompletableFuture<Void> retryFuture = ((StorageIoWorker) storage.getWorker()).completeAll(true);
-            rsfabric$watchMarkerWorkerFuture(chunk, retryFuture);
+            rsfabric$watchMarkerDimensionBarrier(chunk, retryFuture);
             System.err.printf(
                     "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_QUEUED chunk_x=%d chunk_z=%d "
                             + "attempt=1 reserialized=true durable_receipt=false%n",
@@ -437,10 +440,10 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
 
     @Unique
     private void rsfabric$clearPendingMarkerWrite(CompletableFuture<Void> future) {
-        if (future == rsfabric$m3PendingMarkerWriteFuture) {
-            M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false);
+        if (future == rsfabric$m3PendingMarkerDimensionBarrier) {
+            M3WorldCommitPersistentState.setDimensionWorkerBarrierPending(world.getServer(), false);
             rsfabric$m3PendingMarkerWriteChunk = null;
-            rsfabric$m3PendingMarkerWriteFuture = null;
+            rsfabric$m3PendingMarkerDimensionBarrier = null;
             rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
             rsfabric$m3PendingMarkerRetryUsed = false;
             rsfabric$m3PendingMarkerSkipReported = false;
@@ -488,7 +491,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 rsfabric$m3SkippedSaveForPendingWrite = false;
                 return;
             }
-            if (rsfabric$m3PendingMarkerWriteFuture != null
+            if (rsfabric$m3PendingMarkerDimensionBarrier != null
                     && rsfabric$m3PendingMarkerWriteChunk == chunk
                     && M3WorldCommitPersistentState.hasPendingChunkSave(world.getServer(), world, chunk)) {
                 rsfabric$m3PendingMarkerVanillaSaveSucceeded &= saved;

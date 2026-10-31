@@ -637,12 +637,12 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
     )
     async_queued = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=(-?\d+) chunk_z=(-?\d+) "
-        r"storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false",
+        r"dimension_worker_barrier=true marker_write_included=true server_thread_wait=false",
         text,
     )
     async_completed = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
-        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"dimension_worker_barrier_completed=true marker_write_included=true region_file_force=true "
         r"region_directory_force=true server_thread_wait=false",
         text,
     )
@@ -847,7 +847,7 @@ def m3_world_durable_receipt_markers(lines):
     pattern = re.compile(
         r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
         r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-        r"global_flush=(true|false) exact_chunk_worker_future_completed=true participant_readback=true "
+        r"global_flush=(true|false) dimension_worker_barrier_completed=true marker_write_included=true participant_readback=true "
         r"participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
         r"region_file_force=true region_directory_force=true receipt_participant_file_force=true "
         r"receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -4531,7 +4531,7 @@ def m3_player_action_durable_commit_evidence(
         and f"revision={revision} " in line
     ]
     required_durability = (
-        "global_flush=false exact_chunk_worker_future_completed=true participant_readback=true participant_wal_cleared=true "
+        "global_flush=false dimension_worker_barrier_completed=true marker_write_included=true participant_readback=true participant_wal_cleared=true "
         "participant_file_force=true participant_directory_force=true region_file_force=true "
         "region_directory_force=true receipt_participant_file_force=true "
         "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -4544,7 +4544,7 @@ def m3_player_action_durable_commit_evidence(
         raise AssertionError("M3 durable player-action receipt lacks exact-participant file and chunk readback")
     receipt_scope = re.fullmatch(
         rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
-        r"flush_scope=exact_participants whole_world_flush_required=false global_flush=false exact_chunk_worker_future_completed=true "
+        r"flush_scope=exact_participants whole_world_flush_required=false global_flush=false dimension_worker_barrier_completed=true marker_write_included=true "
         r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
         r"persisted_state_readback=true",
         receipt_scopes[0],
@@ -7575,19 +7575,21 @@ def m3_player_action_persistence_stop_boundary_evidence(lines, quarantine_expect
         "rust_dispatcher=false java_materializer=false"
     stopped = "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE"
     saved_marker = "ThreadedAnvilChunkStorage: All dimensions are saved"
+    stop_indexes = [index for index, line in enumerate(raw_lines) if "Stopping server" in line]
     released_indexes = [index for index, line in marker_rows if line == released]
     stopped_indexes = [index for index, line in marker_rows if line == stopped]
-    if len(released_indexes) != 1 or len(stopped_indexes) != 1:
+    if len(stop_indexes) != 1 or len(released_indexes) != 1 or len(stopped_indexes) != 1:
         raise AssertionError("M3 action-persistence stop did not release and stop all server references")
+    stop_index = stop_indexes[0]
     released_index = released_indexes[0]
     stopped_index = stopped_indexes[0]
-    if released_index >= stopped_index:
+    if not stop_index < released_index < stopped_index:
         raise AssertionError("M3 action-persistence stop markers are out of order")
 
     saved_indexes = [index for index, line in enumerate(raw_lines) if saved_marker in line]
     if not quarantine_expected:
-        if not any(index < released_index for index in saved_indexes):
-            raise AssertionError("M3 action-persistence clean stop did not save every dimension")
+        if not any(stop_index < index < released_index for index in saved_indexes):
+            raise AssertionError("M3 action-persistence clean stop did not save every dimension after stop request")
         return "saved"
 
     mismatch_indexes = [
@@ -7595,10 +7597,27 @@ def m3_player_action_persistence_stop_boundary_evidence(lines, quarantine_expect
         if line == "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
         "field=encoded-committed-receipt"
     ]
+    world_quarantine_pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
+        r"reason=tracked-rust-cell-java-write-could-not-be-transferred"
+    )
+    tick_stop_pattern = re.compile(
+        r"RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=(\d+)"
+    )
     quarantine_pattern = re.compile(
         r"RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=(\d+) flush=true "
         r"reason=unacknowledged-world-time"
     )
+    world_quarantines = [
+        (index, world_quarantine_pattern.fullmatch(line))
+        for index, line in marker_rows
+        if "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED " in line
+    ]
+    tick_stops = [
+        (index, tick_stop_pattern.fullmatch(line))
+        for index, line in marker_rows
+        if "RS_FABRIC_M3_TICK_STOPPED " in line
+    ]
     quarantine_matches = [
         (index, quarantine_pattern.fullmatch(line))
         for index, line in marker_rows
@@ -7606,15 +7625,36 @@ def m3_player_action_persistence_stop_boundary_evidence(lines, quarantine_expect
     ]
     if (
         len(mismatch_indexes) != 1
+        or len(world_quarantines) != 1
+        or world_quarantines[0][1] is None
+        or len(tick_stops) != 1
+        or tick_stops[0][1] is None
         or len(quarantine_matches) != 1
         or quarantine_matches[0][1] is None
     ):
-        raise AssertionError("M3 unknown-callback stop lacks exact readback-mismatch quarantine evidence")
-    quarantine_index = quarantine_matches[0][0]
-    if not mismatch_indexes[0] < quarantine_index < released_index < stopped_index:
+        raise AssertionError("M3 unknown-callback stop lacks exact readback-mismatch quarantine sequence evidence")
+    world_quarantine_index, world_quarantine_match = world_quarantines[0]
+    tick_stop_index, tick_stop_match = tick_stops[0]
+    server_quarantine_index, server_quarantine_match = quarantine_matches[0]
+    quarantine_sequences = {
+        world_quarantine_match.group(1),
+        tick_stop_match.group(1),
+        server_quarantine_match.group(1),
+    }
+    if len(quarantine_sequences) != 1:
+        raise AssertionError("M3 unknown-callback world, tick, and server-save quarantine sequences do not match")
+    if not (
+        mismatch_indexes[0]
+        < world_quarantine_index
+        < tick_stop_index
+        < stop_index
+        < server_quarantine_index
+        < released_index
+        < stopped_index
+    ):
         raise AssertionError("M3 unknown-callback mismatch, quarantine, and stop markers are out of order")
-    if any(index > quarantine_index for index in saved_indexes):
-        raise AssertionError("M3 unknown-callback quarantine was followed by an unsafe whole-world save")
+    if any(index > mismatch_indexes[0] for index in saved_indexes):
+        raise AssertionError("M3 unknown-callback mismatch was followed by an unsafe whole-world save")
     return "quarantined"
 
 
@@ -13489,7 +13529,7 @@ def launch_scenario(
                         or (
                             m3_world_commit_restart_phase == "region-worker-failure-reload"
                             and "RS_FABRIC_M3_TICK_DEFERRED "
-                                    "reason=exact-region-write-future-pending" not in combined
+                                    "reason=dimension-worker-barrier-pending" not in combined
                         )
                         or len(final_durable_receipts) != 1
                         or final_durable_accepts != [
