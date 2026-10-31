@@ -33,12 +33,13 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // readiness identity, plus receipt-gate preservation when a client disconnects during a durable
 // world commit, a forced halt after durable receipt acceptance but before packet release, and
 // Java-owned revision-only same-world startup recovery. The frontend hash also binds asynchronous
-// exact-region StorageIoWorker completion and the WAL-backed next-tick fence to that implementation.
-// Update them only with a reviewed frontend/bridge build.
+// exact-region StorageIoWorker completion, the WAL-backed world-tick fence, and its bounded
+// KeepAlive-only control plane while world ticks are deferred. Update them only with a reviewed
+// frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "3ef05fbb79accad47c59ec5940540eafa7f0a83da5a46c86d6e0b818119aa32b";
+    "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6";
+    "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -840,7 +841,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "3ef05fbb79accad47c59ec5940540eafa7f0a83da5a46c86d6e0b818119aa32b"
+            "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938"
         );
     }
 
@@ -848,7 +849,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6"
+            "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
         );
     }
 
