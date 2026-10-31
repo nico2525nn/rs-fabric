@@ -3042,6 +3042,28 @@ def build_m3_region_write_delay_preload(cache_root):
 
 
 def verify_live_tick_region_write_delay(runtime_output, client_report):
+    isolated_groups = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+        r"supervisor_pgid=(\d+) worker_pid=(\d+) worker_pgid=(\d+) "
+        r"parent_death=SIGKILL stdin=supervisor-relay$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    forwarded_thread_dumps = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED "
+        r"signal=SIGQUIT worker_pid=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        len(isolated_groups) != 1
+        or isolated_groups[0][1] != isolated_groups[0][2]
+        or isolated_groups[0][0] == isolated_groups[0][2]
+    ):
+        raise RuntimeError("M3 worker was not isolated from the supervisor foreground process group")
+    if len(forwarded_thread_dumps) != 1 or forwarded_thread_dumps[0] != isolated_groups[0][1]:
+        raise RuntimeError("foreground SIGQUIT was not forwarded exactly once by the supervisor")
+
     client_session = client_report.get("login") if isinstance(client_report, dict) else None
     action = (
         client_session.get("playerAction")
@@ -3203,6 +3225,9 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "lastKeepAliveResponseMonotonicNs": max(live_responses),
         "serverThreadRunnableDuringWrite": True,
         "storageIoWorkerBlockedInRegionWrite": True,
+        "supervisorProcessGroupId": int(isolated_groups[0][0]),
+        "workerProcessGroupId": int(isolated_groups[0][2]),
+        "foregroundSigquitForwardedExactlyOnce": True,
         "exactRegionWriteFutureCompletedBeforePacketRelease": True,
         "durabilityGateReleasedAfterWrite": True,
     }
@@ -3444,7 +3469,10 @@ def run_client_during_live_tick_region_write_delay(
                 while len(signaled_at_ns) < signal_limit:
                     if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
                         raise RuntimeError("live JVM thread-dump signal is unavailable")
-                    runtime.send_signal(signal.SIGQUIT)
+                    # Exercise the same foreground process-group delivery as
+                    # Ctrl+\\. The supervisor must isolate its worker and
+                    # forward SIGQUIT exactly once to the JVM.
+                    os.killpg(runtime.pid, signal.SIGQUIT)
                     signaled_at_ns.append(time.monotonic_ns())
                 if (
                     second_active_file is not None

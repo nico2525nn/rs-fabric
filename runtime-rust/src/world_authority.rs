@@ -235,6 +235,40 @@ impl WorldAuthorityLease {
         handoff: &ChildAuthorityHandoff,
         additional_inherited_fds: &[i32],
     ) -> Result<Child, String> {
+        self.spawn_child_with_inherited_fds_and_parent_death_signal(
+            command,
+            handoff,
+            additional_inherited_fds,
+            libc::SIGTERM,
+        )
+    }
+
+    /// Starts an isolated supervisor worker whose writer process must never
+    /// outlive the process that owns its world-authority lease. The child gets
+    /// SIGKILL if that parent disappears before it can coordinate shutdown.
+    #[cfg(target_os = "linux")]
+    pub fn spawn_child_with_inherited_fds_and_sigkill_on_parent_death(
+        &self,
+        command: &mut Command,
+        handoff: &ChildAuthorityHandoff,
+        additional_inherited_fds: &[i32],
+    ) -> Result<Child, String> {
+        self.spawn_child_with_inherited_fds_and_parent_death_signal(
+            command,
+            handoff,
+            additional_inherited_fds,
+            libc::SIGKILL,
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    fn spawn_child_with_inherited_fds_and_parent_death_signal(
+        &self,
+        command: &mut Command,
+        handoff: &ChildAuthorityHandoff,
+        additional_inherited_fds: &[i32],
+        parent_death_signal: libc::c_int,
+    ) -> Result<Child, String> {
         self.verify_visible_path()?;
         let directory = self.world_directory.as_ref().ok_or_else(|| {
             "child world authority handoff requires the Linux directory descriptor".to_string()
@@ -280,11 +314,11 @@ impl WorldAuthorityLease {
                         return Err(io::Error::last_os_error());
                     }
                 }
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, parent_death_signal) == -1 {
                     return Err(io::Error::last_os_error());
                 }
                 if libc::getppid() != parent_pid {
-                    libc::kill(libc::getpid(), libc::SIGTERM);
+                    libc::kill(libc::getpid(), parent_death_signal);
                 }
                 Ok(())
             });
@@ -1693,6 +1727,114 @@ mod tests {
             second.world_root(),
             directory.path().canonicalize().unwrap()
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn isolated_supervisor_worker_dies_when_parent_is_killed() {
+        const HELPER_MODE_ENV: &str = "RS_FABRIC_TEST_PARENT_DEATH_HELPER";
+        const WORLD_ROOT_ENV: &str = "RS_FABRIC_TEST_PARENT_DEATH_WORLD_ROOT";
+        const WORKER_PID_FILE_ENV: &str = "RS_FABRIC_TEST_PARENT_DEATH_WORKER_PID_FILE";
+
+        if std::env::var_os(HELPER_MODE_ENV).is_some() {
+            let world_root = PathBuf::from(std::env::var_os(WORLD_ROOT_ENV).unwrap());
+            let worker_pid_file = PathBuf::from(std::env::var_os(WORKER_PID_FILE_ENV).unwrap());
+            let lease = WorldAuthorityLease::acquire(&world_root).unwrap();
+            let handoff = lease.prepare_child_handoff().unwrap();
+            let mut worker_command = Command::new("/bin/sleep");
+            use std::os::unix::process::CommandExt;
+            worker_command.process_group(0).arg("60");
+            let worker = lease
+                .spawn_child_with_inherited_fds_and_sigkill_on_parent_death(
+                    &mut worker_command,
+                    &handoff,
+                    &[],
+                )
+                .unwrap();
+            let worker_pid = worker.id() as libc::pid_t;
+            let worker_process_group = unsafe { libc::getpgid(worker_pid) };
+            fs::write(
+                worker_pid_file,
+                format!("{} {}\n", worker.id(), worker_process_group),
+            )
+            .unwrap();
+            loop {
+                thread::sleep(Duration::from_secs(1));
+            }
+        }
+
+        let directory = TestDirectory::new("world-authority-parent-death-test");
+        let worker_pid_file = directory.path().join("worker-process.txt");
+        let test_name =
+            "world_authority::tests::isolated_supervisor_worker_dies_when_parent_is_killed";
+        let mut helper_command = Command::new(std::env::current_exe().unwrap());
+        helper_command
+            .args(["--exact", test_name])
+            .env(HELPER_MODE_ENV, "1")
+            .env(WORLD_ROOT_ENV, directory.path())
+            .env(WORKER_PID_FILE_ENV, &worker_pid_file)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        use std::os::unix::process::CommandExt;
+        helper_command.process_group(0);
+        let mut helper = helper_command.spawn().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let worker_details = loop {
+            if let Ok(details) = fs::read_to_string(&worker_pid_file) {
+                break Some(details);
+            }
+            if helper.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+                break None;
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        if worker_details.is_none() {
+            unsafe {
+                libc::kill(helper.id() as libc::pid_t, libc::SIGKILL);
+            }
+            let _ = helper.wait();
+            panic!("isolated supervisor helper did not start its worker");
+        }
+        let worker_details = worker_details.unwrap();
+        let mut fields = worker_details.split_whitespace();
+        let worker_pid = fields.next().unwrap().parse::<libc::pid_t>().unwrap();
+        let worker_process_group = fields.next().unwrap().parse::<libc::pid_t>().unwrap();
+
+        assert_eq!(
+            unsafe { libc::kill(helper.id() as libc::pid_t, libc::SIGKILL) },
+            0
+        );
+        let helper_status = helper.wait().unwrap();
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&helper_status),
+            Some(libc::SIGKILL)
+        );
+
+        let worker_process_is_live = || {
+            let Ok(stat) = fs::read_to_string(format!("/proc/{worker_pid}/stat")) else {
+                return false;
+            };
+            let Some(command_end) = stat.rfind(')') else {
+                return true;
+            };
+            !matches!(stat[command_end + 2..].chars().next(), Some('Z' | 'X'))
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while worker_process_is_live() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let worker_stopped = !worker_process_is_live();
+        if !worker_stopped {
+            unsafe {
+                libc::kill(worker_pid, libc::SIGKILL);
+            }
+        }
+        assert!(worker_stopped, "worker survived its supervisor's death");
+        assert_eq!(worker_process_group, worker_pid);
+
+        let reacquired = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        drop(reacquired);
     }
 
     #[cfg(target_os = "linux")]

@@ -111,6 +111,35 @@ pub(super) fn try_write_stderr_line(message: std::fmt::Arguments<'_>) {
     try_write_line(&mut stderr, message);
 }
 
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn relay_m3_supervised_stdin(
+    mut worker_stdin: std::process::ChildStdin,
+) -> Result<thread::JoinHandle<()>, String> {
+    thread::Builder::new()
+        .name("m3-supervisor-stdin".into())
+        .spawn(move || {
+            let stdin = std::io::stdin();
+            let mut supervisor_stdin = stdin.lock();
+            forward_m3_supervised_stdin(&mut supervisor_stdin, &mut worker_stdin);
+        })
+        .map_err(|error| format!("cannot start M3 supervisor stdin relay: {error}"))
+}
+
+#[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+fn forward_m3_supervised_stdin(mut supervisor_stdin: impl Read, mut worker_stdin: impl Write) {
+    let mut buffer = [0_u8; 4096];
+    loop {
+        match supervisor_stdin.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(bytes_read) => {
+                if worker_stdin.write_all(&buffer[..bytes_read]).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct FullJavaReadinessDetector {
@@ -949,9 +978,13 @@ pub fn supervise_m3_installed_player_session(
         let _shutdown_signal_guard = SupervisorSignalGuard::install()?;
         let _thread_dump_signal_guard = SupervisorThreadDumpSignalGuard::install()?;
         let mut command = Command::new(executable);
+        use std::os::unix::process::CommandExt;
+        // Terminal-generated SIGINT/SIGQUIT must reach only the supervisor;
+        // it forwards each signal exactly once after the worker is ready.
+        command.process_group(0);
         command
             .args(child_arguments)
-            .stdin(Stdio::inherit())
+            .stdin(Stdio::piped())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .env(M3_SUPERVISED_WORKER_ENV, "1")
@@ -965,7 +998,40 @@ pub fn supervise_m3_installed_player_session(
                 world_authority.world_id().to_string(),
             )
             .env(M3_SUPERVISOR_PROPERTIES_SHA256_ENV, &properties_sha256);
-        let child = world_authority.spawn_child(&mut command, &handoff)?;
+        // Keep a process-group cleanup from orphaning this writer if it
+        // SIGKILLs the supervisor before the supervisor can stop and reap it.
+        let child = world_authority.spawn_child_with_inherited_fds_and_sigkill_on_parent_death(
+            &mut command,
+            &handoff,
+            &[],
+        )?;
+        let worker_pid = child.id() as libc::pid_t;
+        let worker_process_group = unsafe { libc::getpgid(worker_pid) };
+        let supervisor_process_group = unsafe { libc::getpgrp() };
+        if worker_process_group != worker_pid || worker_process_group == supervisor_process_group {
+            let detail = if worker_process_group == -1 {
+                std::io::Error::last_os_error().to_string()
+            } else {
+                format!(
+                    "worker pid={worker_pid} pgid={worker_process_group}, supervisor pgid={supervisor_process_group}"
+                )
+            };
+            // The process-group boundary is part of signal correctness. Never
+            // continue with a worker that could receive terminal signals too.
+            unsafe {
+                libc::kill(worker_pid, libc::SIGKILL);
+            }
+            let _ = child.wait_with_output();
+            return Err(format!(
+                "M3 worker process-group isolation failed: {detail}"
+            ));
+        }
+        eprintln!(
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED supervisor_pgid={} worker_pid={} worker_pgid={} parent_death=SIGKILL stdin=supervisor-relay",
+            supervisor_process_group,
+            worker_pid,
+            worker_process_group,
+        );
         drop(handoff);
         eprintln!(
             "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_STARTED pid={} world_id={} worker=embedded-jvm lease=parent-and-worker",
@@ -975,6 +1041,10 @@ pub fn supervise_m3_installed_player_session(
         let (output_sender, output_receiver) = mpsc::channel();
         drop(output_sender);
         let mut child = ChildAuthorityGuard::new(child, world_authority, output_receiver);
+        let worker_stdin = child.child_mut().stdin.take().ok_or_else(|| {
+            "M3 supervisor worker did not provide its configured stdin pipe".to_string()
+        })?;
+        let _stdin_relay = relay_m3_supervised_stdin(worker_stdin)?;
         let mut last_status_error = None;
         let mut next_wait_notice = Instant::now() + Duration::from_secs(5);
         let mut forwarded_thread_dump_signals = 0;
@@ -4250,6 +4320,8 @@ mod tests {
     use super::classpath_content_sha256_for_entries;
     #[cfg(target_os = "linux")]
     use super::expected_world_authority_native_agent;
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    use super::forward_m3_supervised_stdin;
     #[cfg(unix)]
     use super::java17_executable;
     use super::{
@@ -4280,6 +4352,14 @@ mod tests {
     use super::phase8::Phase8FullJavaLifecycleMonitor;
 
     use sha2::{Digest, Sha256};
+
+    #[cfg(all(target_os = "linux", feature = "jvm-callback"))]
+    #[test]
+    fn supervised_stdin_relay_forwards_console_input_in_order() {
+        let mut forwarded = Vec::new();
+        forward_m3_supervised_stdin(std::io::Cursor::new(&b"list\nstop\n"[..]), &mut forwarded);
+        assert_eq!(forwarded, b"list\nstop\n");
+    }
 
     #[cfg(target_os = "linux")]
     fn phase8_lifecycle_probe() -> Phase8PromotionStartupProbe {
