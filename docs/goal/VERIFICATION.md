@@ -1,5 +1,43 @@
 # Goal Verification Ledger
 
+<a id="m3-installed-runtime-supervisor-signal-and-deadline-2026-10-31"></a>
+<a id="m3-installed-runtime-supervisor-process-group-isolation-and-recovery-2026-10-31"></a>
+## M3 installed-runtime supervisor process-group isolation, JVM signal readiness, and recovery — 2026-10-31
+
+The current source/test commit is `52984a7d262c7198ec3e8f0fbe7675e97bc3065d` / tree `4135cf8709636d8a8ea182bc9701eca90d6a0730` on dedicated branch `goal/m3-external-supervisor`, stacked on `goal/m3-exact-world-durability` at `06d1297001e8a26f49101d731a0d7d233e66c564`. It does not modify `PLAN.md` or the World Authority architecture. Private PR [#262](https://github.com/nico2525nn/rs-fabric/pull/262) is OPEN / Draft / unmerged.
+
+### Review findings and corrections
+
+The earlier review of head `40dd498d670f0f742ee089bc7c9f02d30a1e5d01` scored **5/10** and found that supervisor and worker shared the terminal process group. Commit `4e47943736ac061d4beb0978d70872d6ec8821f6` isolated and verifies the worker process group, relays stdin through the supervisor, and gives the worker parent-death SIGKILL while leaving generic child behavior unchanged.
+
+The next exact-head review of `f73cd8c4b1e3449985d2cf6d72c49e6dc166a672` / tree `33e376b9f0f6c2b6dfa32ebf8423b7f6f170b2c9` also scored **5/10**. Its P2 was the startup race: the supervisor could forward SIGQUIT before HotSpot installed the embedded JVM's signal handlers. The worker now sends one readiness byte immediately after `create_java_vm` succeeds, and the supervisor queues SIGQUIT until that byte arrives. The worker sets the inherited readiness FD close-on-exec at startup so later helper processes cannot keep the pipe open. A test-only three-second startup window is allowed only for the offline durable callback fixture; the worker removes that variable from its environment.
+
+### Local verification
+
+All build/test output is under persistent internal `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration`; the smoke harness uses its `tmp` directory, and no large `/tmp` cache or GUI was used. `cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check`, `git diff --check`, the locked build, and Python M3 tests pass.
+
+- Default Rust tests: **328 library passed / 1 existing ignored**, 22 binary passed, 1 integration passed, 1 doctest passed. Log `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-default-startup-race.log`, SHA-256 `48b9d24fee6e8c9ac64a1a926550b0ce029c098816cb957055e92c0b14f04a3f`.
+- `jvm-callback` Rust tests: **389 library passed / 1 existing ignored**, 45 binary passed, 1 M3 prebind integration passed, 1 doctest passed. This includes the readiness-pipe test, stdin relay ordering, and isolated-worker parent-death test. Log `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-test-jvm-callback-startup-race.log`, SHA-256 `e2f0f7b49f30ff345a1078136ba52ab8ff3586f2af3936400ad71825da742af6`.
+- Locked runtime build log `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/cargo-build-startup-race.log`, SHA-256 `4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506`. Runtime binary SHA-256 `13d6bed141bf143319a293a82503ad6a482e7cc188a1ce2233d651a373cd388f`.
+- Python M3 tests: **96/96 passed**. Log `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/logs/python-m3-startup-race-final.log`, SHA-256 `0ce6456ff99f3823dc26afcf83ddb086b845807439a9c57d2acd8c1a5d9ef94c`.
+- Reverification of the retained real-Minecraft runtime/client logs with the committed startup-order verifier passed. The log records the startup SIGQUIT before worker spawn, JVM-ready timestamp, forwarding timestamp, 52,000 ms write delay, and three KeepAlive responses; SHA-256 `ef18ce6b0e95fba51fee2857c97a545e70643f2e22c80ccfc186943c897585db`.
+
+### Headless real-Minecraft integration
+
+Run `dc3556dd724648739d2e00a4b2589ac4` used Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 with the headless offline loopback Protocol 763 Python client. It completed with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`; report `/home/nico/dev/rs-fabric-cache/m3-supervisor-integration/evidence/dc3556dd724648739d2e00a4b2589ac4/result.json`, SHA-256 `a1150e0ab24738bbd8481bf49a16edf1fdb7077c0b98ff1ef3aa967f64515330`.
+
+The harness opened a 3,000 ms startup window before spawning the worker and sent SIGQUIT to the supervisor process group within it. The monotonic send time `259264261472041` is inside the supervisor window (`259264254214565`–`259267254439014`) and precedes worker spawn. The worker's JVM signal handlers became ready at `259271262702134`; the supervisor forwarded the queued signal at `259271262792805`. The saved raw log was rechecked by the committed verifier, which requires window-start < window-end < worker-group isolation < JVM-ready < forward.
+
+The supervisor PGID was `1988314`; worker PID/PGID was `1988383`, distinct from the supervisor. A second foreground SIGQUIT was forwarded once during the **52,000 ms** exact region `pwrite64` delay. Three client KeepAlive replies arrived while the Server thread remained runnable and StorageIoWorker was blocked in that real Minecraft write. The exact write future, forces, readback, and durable receipt preceded packet release. A recovery-only restart confirmed the same world ID `73cca94b-3e19-4e26-8c63-851aff886057` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`, with the saved Air block and Diamond inventory read without a new write. Runtime/client/reload logs and hashes are recorded in the structured evidence.
+
+The separate run `d69691c5e68d4940963249c84d5b8c99` still corroborates a **30,001 ms** shutdown deadline, worker exit `-9`, authority quarantine, and same-world recovery after process-group isolation. It predates stdin relay and JVM readiness signaling; it is not claimed as an integration run of commit `52984a7d`. Runs `b863437bee3942079c45fb632303a313` and `0b1759209e86411da1e6c88dd7c7aae3` remain historical checkpoints; the new `dc3556...` run supersedes them for current startup/readiness verification.
+
+### Limits and PR state
+
+The 52-second delay is a controlled libc preload sleep immediately before `pwrite64`; it does not establish a kernel/device stall, hardware failure, or power-loss recovery. This evidence covers the opt-in installed M3 player-session path. Normal production Hybrid selection, full M3 Exit, compatibility outside the pinned fixture, long-duration stability, and M4–M12 remain open. The user reports Prism steals focus; no Prism/Minecraft GUI was launched and focus behavior is unverified. No focus-safety claim is made.
+
+Commit `52984a7d` and the headless run evidence are in private Draft PR #262. The earlier source push's automatic Actions run `41175639987` had three jobs fail with empty step lists; it was not retried. The exact-head review of docs snapshot `ec636eb6` scored 6/10 and found stale synchronization instructions in the current ledgers and a stale STATUS timestamp; this docs-only follow-up corrects those records. The live PR body carries the current exact head and review disposition. Do not merge PR #262 while M3 Exit and M4–M12 acceptance remain incomplete.
+
 <a id="m3-shutdown-deadline-and-same-world-recovery-2026-10-31"></a>
 ## M3 bounded shutdown deadline and same-world recovery — 2026-10-31
 
