@@ -3504,11 +3504,21 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             + kernel_output
         )
         kernel_output += (
+            "RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED pid=199 signal=SIGUSR1\n"
+            "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED "
+            "reason=forced_child_unreaped release=inherited_worker_descriptor "
+            "pid=200 parent_exit=required\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE "
+            "action=force-stop-and-detach-worker pid=200 "
+            "authority=inherited-descriptor parent_exit=required\n"
+        )
+        kernel_output += (
             f"RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 target={region} "
             "errno=EIO monotonic_ns=85000000000\n"
         )
         kernel_evidence = {
             "workerPid": 200,
+            "supervisorPid": 199,
             "worldId": "fixture-world",
             "workerWriteThread": {
                 "pid": 200,
@@ -3525,13 +3535,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "uninterruptible": True,
             },
             "workerWasStillAliveAfterSigkill": True,
-            "supervisorAliveAtExpiredDeadline": True,
+            "supervisorAliveAtDeadlineObservation": True,
+            "supervisorExitedBeforeFuseRelease": True,
+            "workerStillBlockedAfterSupervisorExit": True,
             "worldAuthorityUnavailableWhileWorkerBlocked": True,
+            "worldAuthorityUnavailableAfterSupervisorExit": True,
             "fuseReleaseError": "EIO",
             "releaseEioAfterDeadlineMarker": True,
-            "workerReapedBeforeSupervisorExit": True,
             "supervisorExitCode": -signal.SIGKILL,
-            "worldAuthorityAvailableOnlyAfterSupervisorExit": True,
+            "worldAuthorityReleasedAfterWorkerExit": True,
             "quarantineMarkerObserved": True,
             "secondWriteWaitLimitMilliseconds": 120000,
             "secondWriteBlockedMilliseconds": 31000,
@@ -3552,6 +3564,26 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(120000, kernel_result["kernelStall"]["secondWriteWaitLimitMilliseconds"])
         self.assertEqual(31000, kernel_result["kernelStall"]["secondWriteBlockedMilliseconds"])
+
+        for field in (
+            "supervisorExitedBeforeFuseRelease",
+            "workerStillBlockedAfterSupervisorExit",
+            "worldAuthorityUnavailableAfterSupervisorExit",
+            "worldAuthorityReleasedAfterWorkerExit",
+        ):
+            invalid_kernel_runner = {
+                **kernel_runner,
+                "kernelStall": {**kernel_evidence, field: False},
+            }
+            with self.assertRaisesRegex(RuntimeError, "FUSE kernel-stall evidence"):
+                smoke.verify_m3_shutdown_deadline(
+                    kernel_output,
+                    {"durableReceipt": True, "worldId": "fixture-world", "position": [39, 70, 53]},
+                    "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                    invalid_kernel_runner,
+                    kernel_stall=True,
+                    kernel_stall_world_id="fixture-world",
+                )
 
         with self.assertRaisesRegex(RuntimeError, "World IDs do not match"):
             smoke.verify_m3_shutdown_deadline(

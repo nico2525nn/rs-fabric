@@ -4448,6 +4448,26 @@ def verify_m3_shutdown_deadline(
             runtime_output,
             re.MULTILINE,
         )
+        deadline_supervisor_notices = re.findall(
+            r"^RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED "
+            r"pid=(\d+) signal=SIGUSR1$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        detached_supervisors = re.findall(
+            r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE "
+            r"action=force-stop-and-detach-worker pid=(\d+) "
+            r"authority=inherited-descriptor parent_exit=required$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        inherited_quarantines = re.findall(
+            r"^RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED "
+            r"reason=forced_child_unreaped release=inherited_worker_descriptor "
+            r"pid=(\d+) parent_exit=required$",
+            runtime_output,
+            re.MULTILINE,
+        )
         started = [
             (
                 "fuse-write-request",
@@ -4470,6 +4490,12 @@ def verify_m3_shutdown_deadline(
             len(_marker_lines(runtime_output, M3_FUSE_WRITE_STARTED)) != 2
             or len(fuse_errors) != 1
             or not isinstance(kernel_evidence, dict)
+            or len(deadline_supervisor_notices) != 1
+            or int(deadline_supervisor_notices[0]) != kernel_evidence.get("supervisorPid")
+            or len(detached_supervisors) != 1
+            or len(inherited_quarantines) != 1
+            or int(detached_supervisors[0]) != kernel_evidence.get("workerPid")
+            or int(inherited_quarantines[0]) != kernel_evidence.get("workerPid")
             or not isinstance(blocked_thread, dict)
             or blocked_thread.get("pid") != kernel_evidence.get("workerPid")
             or blocked_thread.get("tid") != fuse_started[1]["callerTid"]
@@ -4483,10 +4509,12 @@ def verify_m3_shutdown_deadline(
             or blocked_thread.get("wchan") != "request_wait_answer"
             or blocked_thread.get("uninterruptible") is not True
             or kernel_evidence.get("workerWasStillAliveAfterSigkill") is not True
-            or kernel_evidence.get("supervisorAliveAtExpiredDeadline") is not True
+            or kernel_evidence.get("supervisorAliveAtDeadlineObservation") is not True
             or kernel_evidence.get("worldAuthorityUnavailableWhileWorkerBlocked") is not True
-            or kernel_evidence.get("workerReapedBeforeSupervisorExit") is not True
-            or kernel_evidence.get("worldAuthorityAvailableOnlyAfterSupervisorExit") is not True
+            or kernel_evidence.get("supervisorExitedBeforeFuseRelease") is not True
+            or kernel_evidence.get("workerStillBlockedAfterSupervisorExit") is not True
+            or kernel_evidence.get("worldAuthorityUnavailableAfterSupervisorExit") is not True
+            or kernel_evidence.get("worldAuthorityReleasedAfterWorkerExit") is not True
             or kernel_evidence.get("quarantineMarkerObserved") is not True
             or kernel_evidence.get("fuseReleaseError") != "EIO"
             or kernel_evidence.get("releaseEioAfterDeadlineMarker") is not True
@@ -4586,7 +4614,23 @@ def verify_m3_shutdown_deadline(
     deadline_marker = "RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session "
     eio_marker = "RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 "
     deadline_offset = runtime_output.find(deadline_marker)
+    supervisor_notice_marker = "RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED "
+    supervisor_notice_offset = runtime_output.find(supervisor_notice_marker)
     eio_offset = runtime_output.find(eio_marker) if kernel_stall else -1
+    detach_marker = (
+        "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE "
+        "action=force-stop-and-detach-worker "
+        if kernel_stall
+        else ""
+    )
+    detach_offset = runtime_output.find(detach_marker) if kernel_stall else -1
+    quarantine_marker = (
+        "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED "
+        "reason=forced_child_unreaped release=inherited_worker_descriptor "
+        if kernel_stall
+        else ""
+    )
+    quarantine_offset = runtime_output.find(quarantine_marker) if kernel_stall else -1
     second_start_marker = (
         "RS_FABRIC_M3_FUSE_KERNEL_WRITE_STARTED request=2 "
         if kernel_stall
@@ -4626,6 +4670,16 @@ def verify_m3_shutdown_deadline(
         raise RuntimeError("server shutdown did not cross the 30-second stop deadline after the durable client action")
     if kernel_stall and (deadline_offset < 0 or eio_offset <= deadline_offset):
         raise RuntimeError("the FUSE request received EIO before the M3 stop deadline was observed")
+    if kernel_stall and (
+        deadline_offset < 0
+        or supervisor_notice_offset <= deadline_offset
+        or quarantine_offset <= supervisor_notice_offset
+        or detach_offset <= quarantine_offset
+        or eio_offset <= detach_offset
+    ):
+        raise RuntimeError(
+            "M3 deadline escalation, inherited lease quarantine, supervisor detachment, and FUSE EIO were not observed in order"
+        )
     if kernel_stall and (
         second_write_blocked_ms < int(deadline_lines[0])
         or runner_evidence["kernelStall"].get("secondWriteWaitLimitMilliseconds") != 120000
@@ -4754,8 +4808,6 @@ def capture_and_release_m3_kernel_stall(runtime, runtime_log, world_root, contro
     if len(worker_rows) != 1 or len(deadline_rows) != 1 or int(deadline_rows[0]) < 30_000:
         raise RuntimeError("kernel-stall proof requires one exact worker and an expired 30-second M3 stop deadline")
     worker_pid = int(worker_rows[0][0])
-    if runtime.poll() is not None:
-        raise RuntimeError("M3 supervisor exited before the blocked Java worker could be inspected")
     second_start = parse_m3_fuse_write_started(output, 2)
     blocked = wait_for_kernel_fuse_write_thread(
         worker_pid,
@@ -4765,22 +4817,37 @@ def capture_and_release_m3_kernel_stall(runtime, runtime_log, world_root, contro
     )
     if not Path(f"/proc/{worker_pid}").exists():
         raise RuntimeError("SIGKILL-pending M3 worker disappeared before the blocked pwrite was released")
-    if world_authority_lock_available(world_root):
-        raise RuntimeError("world authority lock became available while the killed Java worker remained in D state")
-    release_m3_fuse_region_writes(control_root)
+    supervisor_alive_at_deadline_observation = runtime.poll() is None
     try:
-        runtime.wait(timeout=15)
+        runtime.wait(timeout=5)
     except subprocess.TimeoutExpired as error:
-        raise TimeoutError("M3 supervisor did not reap the SIGKILL-pending worker after FUSE returned EIO") from error
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and Path(f"/proc/{worker_pid}").exists():
-        time.sleep(0.02)
-    if Path(f"/proc/{worker_pid}").exists():
-        raise RuntimeError("M3 supervisor exited without reaping the exact blocked Java worker")
+        raise TimeoutError("M3 supervisor did not exit within the bounded post-SIGKILL reap window") from error
     if runtime.returncode != -signal.SIGKILL:
-        raise RuntimeError(f"M3 supervisor exited with {runtime.returncode}, expected SIGKILL after worker reap")
+        raise RuntimeError(f"M3 supervisor exited with {runtime.returncode}, expected SIGKILL at the stop deadline")
+
+    blocked_after_supervisor_exit = wait_for_kernel_fuse_write_thread(
+        worker_pid,
+        request=second_start,
+        require_d_state=True,
+        timeout_seconds=5,
+    )
+    if blocked_after_supervisor_exit != blocked:
+        raise RuntimeError("the exact FUSE caller changed while the supervisor exited")
+    if world_authority_lock_available(world_root):
+        raise RuntimeError("world authority lock became available after the supervisor exited but before the worker left D state")
+
+    release_m3_fuse_region_writes(control_root)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not world_authority_lock_available(world_root):
+        time.sleep(0.02)
     if not world_authority_lock_available(world_root):
-        raise RuntimeError("world authority lock was not released after the worker and supervisor were reaped")
+        raise RuntimeError("world authority lock remained held after the FUSE request returned EIO")
+    worker_proc_stat = Path(f"/proc/{worker_pid}/stat")
+    if worker_proc_stat.exists():
+        stat_text = worker_proc_stat.read_text(encoding="ascii")
+        state_fields = stat_text[stat_text.rfind(")") + 1 :].split()
+        if not state_fields or state_fields[0] != "Z":
+            raise RuntimeError("world authority was released while the detached worker was still able to run")
     output = read_recent(runtime_log, limit=8 * 1024 * 1024)
     forced_errors = re.findall(
         r"^RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 target=(\S+) "
@@ -4788,20 +4855,45 @@ def capture_and_release_m3_kernel_stall(runtime, runtime_log, world_root, contro
         output,
         re.MULTILINE,
     )
-    quarantine = [
-        line for line in output.splitlines()
-        if line.startswith("RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED ")
-    ]
-    supervisor_exit = [
-        line for line in output.splitlines()
-        if line.startswith("RS_FABRIC_M3_EXTERNAL_SUPERVISOR_WORKER_SIGNAL_EXIT signal=9 ")
-    ]
-    if len(forced_errors) != 1 or len(quarantine) != 1 or len(supervisor_exit) != 1:
-        raise RuntimeError("kernel-stall recovery lacks the exact FUSE EIO, quarantine, and supervisor reap markers")
+    quarantine = re.findall(
+        r"^RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED "
+        r"reason=forced_child_unreaped release=inherited_worker_descriptor "
+        r"pid=(\d+) parent_exit=required$",
+        output,
+        re.MULTILINE,
+    )
+    deadline_supervisor_notice = re.findall(
+        r"^RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED "
+        r"pid=(\d+) signal=SIGUSR1$",
+        output,
+        re.MULTILINE,
+    )
+    detached_supervisor = re.findall(
+        r"^RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE "
+        r"action=force-stop-and-detach-worker pid=(\d+) "
+        r"authority=inherited-descriptor parent_exit=required$",
+        output,
+        re.MULTILINE,
+    )
+    if (
+        len(forced_errors) != 1
+        or len(quarantine) != 1
+        or int(quarantine[0]) != worker_pid
+        or len(deadline_supervisor_notice) != 1
+        or int(deadline_supervisor_notice[0]) != runtime.pid
+        or len(detached_supervisor) != 1
+        or int(detached_supervisor[0]) != worker_pid
+    ):
+        raise RuntimeError("kernel-stall recovery lacks the exact deadline notification, inherited-lease quarantine, EIO, and bounded supervisor exit markers")
     deadline_offset = output.find("RS_FABRIC_M3_SERVER_STOP_DEADLINE_EXCEEDED phase=player-session ")
+    notify_offset = output.find("RS_FABRIC_M3_SERVER_STOP_DEADLINE_SUPERVISOR_SIGNAL_REQUESTED ")
+    quarantine_offset = output.find("RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_unreaped ")
+    supervisor_exit_offset = output.find("RS_FABRIC_M3_EXTERNAL_SUPERVISOR_M3_DEADLINE ")
     eio_offset = output.find("RS_FABRIC_M3_FUSE_KERNEL_WRITE_FORCED_ERROR request=2 ")
-    if deadline_offset < 0 or eio_offset <= deadline_offset:
-        raise RuntimeError("FUSE returned EIO before the exact M3 stop deadline was observed")
+    if not (
+        0 <= deadline_offset < notify_offset < quarantine_offset < supervisor_exit_offset < eio_offset
+    ):
+        raise RuntimeError("M3 deadline notification, supervisor quarantine, exit, and FUSE EIO were not observed in order")
     second_write_blocked_ms = (
         int(forced_errors[0][1]) - second_start["startedMonotonicNs"]
     ) // 1_000_000
@@ -4809,16 +4901,19 @@ def capture_and_release_m3_kernel_stall(runtime, runtime_log, world_root, contro
         raise RuntimeError("the second FUSE write request was released before the measured M3 stop deadline")
     return {
         "workerPid": worker_pid,
+        "supervisorPid": runtime.pid,
         "worldId": worker_rows[0][1],
         "workerWriteThread": blocked,
         "workerWasStillAliveAfterSigkill": True,
-        "supervisorAliveAtExpiredDeadline": True,
+        "supervisorAliveAtDeadlineObservation": supervisor_alive_at_deadline_observation,
+        "supervisorExitedBeforeFuseRelease": True,
+        "workerStillBlockedAfterSupervisorExit": True,
         "worldAuthorityUnavailableWhileWorkerBlocked": True,
+        "worldAuthorityUnavailableAfterSupervisorExit": True,
         "fuseReleaseError": "EIO",
         "releaseEioAfterDeadlineMarker": True,
-        "workerReapedBeforeSupervisorExit": True,
         "supervisorExitCode": runtime.returncode,
-        "worldAuthorityAvailableOnlyAfterSupervisorExit": True,
+        "worldAuthorityReleasedAfterWorkerExit": True,
         "quarantineMarkerObserved": True,
         "blockedRegionFile": second_start["target"],
         "serverStopDeadlineMilliseconds": int(deadline_rows[0]),
@@ -10054,7 +10149,7 @@ def main():
                 "one headless Protocol 763 player committed a durable Overworld action while the exact Java-owned Nether region pwrite was delayed for 52 seconds. The Overworld receipt and packet gate completed during that Nether delay, KeepAlive remained matched, the Server thread stayed runnable while a StorageIoWorker was in pwrite, and the same Nether Stone plus Overworld Air and player inventory were read back after restarting the same world. The delay is injected at the local libc boundary; this does not model device-level stalls, licensed authentication, arbitrary Mod/Create compatibility, long-term production stability, visual review, or M3 Exit"
                 if cross_dimension_flush_profile
                 else
-                "one headless Protocol 763 player committed the exact callback/world receipt through real installed Fabric, then a FUSE backend held the exact Anvil pwrite through Minecraft shutdown. After the M3 process received SIGKILL, /proc showed the Java writer in D state at request_wait_answer; the external supervisor stayed alive and the world flock remained unavailable until the backend returned EIO and the supervisor reaped the worker. A fresh same-world runtime then read the committed Air block and Diamond inventory for the same player. This proves the injected local FUSE kernel-wait path on this Linux host; it does not prove a physical storage device failure, general Mod/Create compatibility, production endurance, or M3 Exit"
+                "one headless Protocol 763 player committed the exact callback/world receipt through real installed Fabric, then a FUSE backend held the exact Anvil pwrite through Minecraft shutdown. At the M3 deadline, the worker notified its external supervisor; the supervisor sent SIGKILL, detached after a bounded reap window, and exited while /proc still showed the Java writer in D state at request_wait_answer. The inherited world lease kept the flock unavailable until the backend returned EIO and the worker exited. A fresh same-world runtime then read the committed Air block and Diamond inventory for the same player. This proves the injected local FUSE kernel-wait path on this Linux host; it does not prove a physical storage device failure, general Mod/Create compatibility, production endurance, or M3 Exit"
                 if kernel_stall_profile
                 else
                 "one headless loopback Protocol 763 player committed the exact callback/world receipt, then held the connection while a second controlled 52-second same-region write was already in flight before session retirement and remained pending when real Fabric shutdown tried to drain it. A JVM thread dump correlated Minecraft's shutdown save wait with StorageIoWorker pwrite; the Rust runtime terminated at the 30-second deadline without a stop acknowledgement, and the explicit recovery-only runtime read the same world, Air block, and Diamond inventory for the same player UUID. The delay is injected at the local libc boundary and does not model an uninterruptible kernel/device failure, production restart supervision, licensed authentication, general Mod/Create compatibility, or M3 Exit"

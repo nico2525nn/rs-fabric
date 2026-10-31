@@ -18,6 +18,8 @@ use std::{
 
 pub(super) static SUPERVISOR_SHUTDOWN_SIGNALS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static SUPERVISOR_THREAD_DUMP_SIGNALS: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "jvm-callback")]
+pub(super) static SUPERVISOR_M3_DEADLINE_SIGNALS: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) unsafe extern "C" fn record_supervisor_shutdown_signal(_: libc::c_int) {
     let _ =
@@ -28,6 +30,15 @@ pub(super) unsafe extern "C" fn record_supervisor_shutdown_signal(_: libc::c_int
 
 pub(super) unsafe extern "C" fn record_supervisor_thread_dump_signal(_: libc::c_int) {
     let _ = SUPERVISOR_THREAD_DUMP_SIGNALS.fetch_update(
+        Ordering::SeqCst,
+        Ordering::SeqCst,
+        |signals| Some(signals.saturating_add(1)),
+    );
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(super) unsafe extern "C" fn record_supervisor_m3_deadline_signal(_: libc::c_int) {
+    let _ = SUPERVISOR_M3_DEADLINE_SIGNALS.fetch_update(
         Ordering::SeqCst,
         Ordering::SeqCst,
         |signals| Some(signals.saturating_add(1)),
@@ -95,6 +106,56 @@ impl Drop for SupervisorSignalGuard {
     }
 }
 
+#[cfg(feature = "jvm-callback")]
+pub(super) struct M3DeadlineSignalGuard {
+    previous_m3_deadline: libc::sigaction,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl M3DeadlineSignalGuard {
+    pub(super) fn install() -> Result<Self, String> {
+        SUPERVISOR_M3_DEADLINE_SIGNALS.store(0, Ordering::SeqCst);
+        // SAFETY: zero is a valid initial sigaction value; all fields are
+        // initialized before the handler is installed.
+        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        action.sa_sigaction = record_supervisor_m3_deadline_signal as *const () as usize;
+        action.sa_flags = libc::SA_RESTART;
+        // SAFETY: action is initialized and owned by this function.
+        if unsafe { libc::sigemptyset(&mut action.sa_mask) } == -1 {
+            return Err(format!(
+                "cannot initialize supervisor M3 deadline signal mask: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: this output is initialized by sigaction.
+        let mut previous_m3_deadline: libc::sigaction = unsafe { std::mem::zeroed() };
+        if unsafe { libc::sigaction(libc::SIGUSR1, &action, &mut previous_m3_deadline) } == -1 {
+            return Err(format!(
+                "cannot install supervisor M3 deadline handler: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(Self {
+            previous_m3_deadline,
+        })
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+impl Drop for M3DeadlineSignalGuard {
+    fn drop(&mut self) {
+        // SAFETY: this is the original handler returned by sigaction.
+        unsafe {
+            libc::sigaction(
+                libc::SIGUSR1,
+                &self.previous_m3_deadline,
+                std::ptr::null_mut(),
+            );
+        }
+        SUPERVISOR_M3_DEADLINE_SIGNALS.store(0, Ordering::SeqCst);
+    }
+}
+
 pub(super) struct SupervisorThreadDumpSignalGuard {
     previous_quit: libc::sigaction,
 }
@@ -138,12 +199,20 @@ impl Drop for SupervisorThreadDumpSignalGuard {
 
 const UNWIND_OUTPUT_DRAIN_BATCH_LIMIT: usize = 32;
 pub(super) const CHILD_GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+#[cfg(feature = "jvm-callback")]
+pub(super) const CHILD_FORCE_REAP_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ChildStopOutcome {
     AlreadyExited,
     Graceful,
     Forced,
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(super) enum BoundedForceStopOutcome {
+    Reaped(ExitStatus),
+    StillRunning { pid: u32 },
 }
 
 struct PendingChildReader<R> {
@@ -222,6 +291,12 @@ pub(super) struct ChildAuthorityGuard {
     world_authority: Option<WorldAuthorityLease>,
     output_receiver: mpsc::Receiver<ChildOutputChunk>,
     reaped: bool,
+    #[cfg(feature = "jvm-callback")]
+    detached: bool,
+    #[cfg(feature = "jvm-callback")]
+    child_inherits_world_authority: bool,
+    #[cfg(feature = "jvm-callback")]
+    inherited_worker_graceful_timeout: Option<Duration>,
 }
 
 impl ChildAuthorityGuard {
@@ -235,6 +310,36 @@ impl ChildAuthorityGuard {
             world_authority: Some(world_authority),
             output_receiver,
             reaped: false,
+            #[cfg(feature = "jvm-callback")]
+            detached: false,
+            #[cfg(feature = "jvm-callback")]
+            child_inherits_world_authority: false,
+            #[cfg(feature = "jvm-callback")]
+            inherited_worker_graceful_timeout: None,
+        }
+    }
+
+    /// Creates a guard for a worker started with the exact inherited world
+    /// descriptor and a SIGKILL parent-death signal. This permits bounded
+    /// supervisor exit while the worker is stuck in uninterruptible kernel
+    /// I/O: the worker's descriptor continues holding the same flock after
+    /// the supervisor exits.
+    #[cfg(feature = "jvm-callback")]
+    pub(super) fn new_with_inherited_world_authority_worker(
+        child: Child,
+        world_authority: WorldAuthorityLease,
+        output_receiver: mpsc::Receiver<ChildOutputChunk>,
+        graceful_timeout: Duration,
+    ) -> Self {
+        Self {
+            child,
+            world_authority: Some(world_authority),
+            output_receiver,
+            reaped: false,
+            #[cfg(feature = "jvm-callback")]
+            detached: false,
+            child_inherits_world_authority: true,
+            inherited_worker_graceful_timeout: Some(graceful_timeout),
         }
     }
 
@@ -307,9 +412,168 @@ impl ChildAuthorityGuard {
         status
     }
 
+    /// Sends SIGKILL, then waits only for `reap_timeout`. If the worker remains
+    /// alive, detach its process handle and quarantine the world until the
+    /// inherited worker descriptor closes. The caller must terminate this
+    /// supervisor immediately afterward; its own lease copy is deliberately
+    /// retained until process exit.
+    #[cfg(feature = "jvm-callback")]
+    pub(super) fn force_stop_and_quarantine_authority_bounded(
+        &mut self,
+        reap_timeout: Duration,
+    ) -> Result<BoundedForceStopOutcome, String> {
+        if !self.child_inherits_world_authority {
+            return Err("bounded child detach requires an inherited world-authority worker".into());
+        }
+        if self.reaped {
+            return Err("cannot force-stop a child that has already been reaped".into());
+        }
+
+        let pid = self.child.id();
+        match self.child.try_wait() {
+            Ok(Some(status)) => {
+                self.reaped = true;
+                self.quarantine_authority_until_supervisor_exit();
+                return Ok(BoundedForceStopOutcome::Reaped(status));
+            }
+            Ok(None) => {}
+            Err(error) => try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_STOP_STATUS_BEFORE_FORCE_FAILED pid={pid} error={error} world_authority=held"
+            )),
+        }
+
+        if let Err(error) = self.child.kill() {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_STOP_FORCE_REQUEST_FAILED pid={pid} error={error} world_authority=held"
+            ));
+        }
+
+        let deadline = Instant::now() + reap_timeout;
+        let mut last_status_error = None;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => {
+                    self.reaped = true;
+                    self.quarantine_authority_until_supervisor_exit();
+                    return Ok(BoundedForceStopOutcome::Reaped(status));
+                }
+                Ok(None) => last_status_error = None,
+                Err(error) => {
+                    let detail = error.to_string();
+                    if last_status_error.as_deref() != Some(detail.as_str()) {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_CHILD_STOP_STATUS_RETRY pid={pid} error={error} world_authority=held"
+                        ));
+                    }
+                    last_status_error = Some(detail);
+                }
+            }
+
+            let now = Instant::now();
+            if now >= deadline {
+                self.detach_inherited_worker_after_force(pid);
+                return Ok(BoundedForceStopOutcome::StillRunning { pid });
+            }
+            thread::sleep((deadline - now).min(Duration::from_millis(10)));
+        }
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn stop_inherited_worker_and_quarantine_authority(
+        &mut self,
+        graceful_timeout: Duration,
+        reap_timeout: Duration,
+    ) {
+        if !self.child_inherits_world_authority || self.reaped || self.detached {
+            return;
+        }
+
+        let pid = self.child.id();
+        let pid_t = match libc::pid_t::try_from(pid) {
+            Ok(pid_t) => pid_t,
+            Err(error) => {
+                try_write_stderr_line(format_args!(
+                    "RS_FABRIC_CHILD_UNWIND_PID_INVALID detail={error}"
+                ));
+                self.detach_inherited_worker_after_force(pid);
+                return;
+            }
+        };
+        if unsafe { libc::kill(pid_t, libc::SIGTERM) } == -1 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() != Some(libc::ESRCH) {
+                try_write_stderr_line(format_args!(
+                    "RS_FABRIC_CHILD_UNWIND_GRACEFUL_STOP_FAILED error={error}"
+                ));
+            }
+        }
+
+        let deadline = Instant::now() + graceful_timeout;
+        let mut last_status_error = None;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => {
+                    self.reaped = true;
+                    self.quarantine_authority_until_supervisor_exit();
+                    try_write_stderr_line(format_args!(
+                        "RS_FABRIC_CHILD_UNWIND_INHERITED_WORKER_EXITED status={status} authority=quarantined"
+                    ));
+                    return;
+                }
+                Ok(None) => last_status_error = None,
+                Err(error) => {
+                    let detail = error.to_string();
+                    if last_status_error.as_deref() != Some(detail.as_str()) {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_CHILD_UNWIND_STATUS_RETRY error={error} world_authority=held"
+                        ));
+                    }
+                    last_status_error = Some(detail);
+                }
+            }
+
+            let now = Instant::now();
+            if now >= deadline {
+                match self.force_stop_and_quarantine_authority_bounded(reap_timeout) {
+                    Ok(BoundedForceStopOutcome::Reaped(status)) => {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_CHILD_UNWIND_INHERITED_WORKER_FORCE_STOPPED status={status} authority=quarantined"
+                        ));
+                    }
+                    Ok(BoundedForceStopOutcome::StillRunning { pid }) => {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_CHILD_UNWIND_INHERITED_WORKER_DETACHED pid={pid} authority=inherited-descriptor parent_exit=required"
+                        ));
+                    }
+                    Err(error) => {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_CHILD_UNWIND_BOUNDED_REAP_FAILED error={error} action=kill-and-detach world_authority=held"
+                        ));
+                        let _ = self.child.kill();
+                        self.detach_inherited_worker_after_force(pid);
+                    }
+                }
+                return;
+            }
+            thread::sleep((deadline - now).min(Duration::from_millis(10)));
+        }
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn detach_inherited_worker_after_force(&mut self, pid: u32) {
+        self.detached = true;
+        if let Some(world_authority) = self.world_authority.take() {
+            std::mem::forget(world_authority);
+        }
+        try_write_stderr_line(format_args!(
+            "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_unreaped release=inherited_worker_descriptor pid={pid} parent_exit=required"
+        ));
+    }
+
     /// Keeps an already-reaped child's authority quarantined until the parent
     /// exits. Used when the child was terminated without a normal server-stop
     /// result and the supervisor must itself terminate immediately afterward.
+    #[cfg(feature = "jvm-callback")]
     pub(super) fn quarantine_authority_until_supervisor_exit(&mut self) {
         if let Some(world_authority) = self.world_authority.take() {
             std::mem::forget(world_authority);
@@ -322,7 +586,22 @@ impl ChildAuthorityGuard {
 
 impl Drop for ChildAuthorityGuard {
     fn drop(&mut self) {
+        #[cfg(feature = "jvm-callback")]
+        if self.detached {
+            self.world_authority.take();
+            return;
+        }
+
         if !self.reaped {
+            #[cfg(feature = "jvm-callback")]
+            if let Some(graceful_timeout) = self.inherited_worker_graceful_timeout {
+                self.stop_inherited_worker_and_quarantine_authority(
+                    graceful_timeout,
+                    CHILD_FORCE_REAP_TIMEOUT,
+                );
+                return;
+            }
+
             self.stop_reap_and_release_authority(CHILD_GRACEFUL_STOP_TIMEOUT);
         } else {
             self.world_authority.take();
