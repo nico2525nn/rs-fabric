@@ -1,5 +1,14 @@
 # Goal Verification Ledger
 
+<a id="m3-pr258-kernel-stall-blocker-correction-2026-11-01"></a>
+## PR #258 blocker wording correction and additional cache cleanup — 2026-11-01
+
+Independent exact-head review of PR #258 head `27157e180da34b295c8c9f0290100bd3d8453768` / tree `6c4ce1d25f9e8cf7a166548bf67085d92c2bedc5` scored **8/10** and found one actionable P3 in `BLOCKERS.md`: B-M3 said the work had not proven a real kernel stall. Merged child PR #265 provides evidence of an injected Linux FUSE request wait: Java's exact Anvil writer is in D state at `request_wait_answer` across the stop deadline, the supervisor retains world authority until that request returns EIO, and the same world/player state recovers on reload. This corrects the blocker row. It remains explicitly limited to a local FUSE kernel wait; it does not prove physical storage-device failure, power loss, or the cause/duration of the original `c946` 52-second stall.
+
+The exact evidence is run `47f1f4e2d22e4bc59b236296469a589e`, structured result SHA-256 `d4733a29528ecc60a799700f4603c3cb2f35be074ff880999b47217bd9c111fb`. `kernelStall.request2.workerWriteThread` records `state=D (disk sleep)`, `wchan=request_wait_answer`, `waitObject=fuse_request_wait_answer`; the write remained blocked 44,996 ms across the 30,001 ms measured stop deadline. This claim is already supported by the reviewed test code and retained run evidence; this docs-only correction does not rerun Minecraft.
+
+Disk cleanup continued after the review: `cargo clean` removed the obsolete `/home/nico/dev/rs-fabric-cache/goal-m3-kernel-stall-recovery/cargo-target` (3,166 files / 2,746,211,668 bytes). That cache's 13 MB evidence directory and retained FUSE helper were preserved. After both PR #265 target caches and its worktree were removed, `/home/nico/dev` reported 119,887,380,480 bytes available. No external disk or large `/tmp` output was used. PR #258 remains OPEN / Draft / unmerged; M3 Exit and M4–M12 remain open.
+
 <a id="m3-pr265-merge-and-cache-cleanup-2026-11-01"></a>
 ## M3 PR #265 merge and post-review cleanup — 2026-11-01
 
