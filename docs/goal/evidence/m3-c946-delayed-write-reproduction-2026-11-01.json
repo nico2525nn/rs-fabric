@@ -80,7 +80,11 @@
       "runtimeLogLineOrder": {
         "delayStarted": 381,
         "tickDeferred": 853,
-        "keepAliveRepliesSent": [854, 855, 856],
+        "keepAliveRepliesSent": [
+          854,
+          855,
+          856
+        ],
         "delayCompleted": 857,
         "dimensionWorkerBarrierAndForceCompleted": 860,
         "durableReceiptAccepted": 864,
@@ -163,5 +167,45 @@
     "This is a headless, offline loopback replay and one injected userspace write delay.",
     "It does not complete M3 Exit, production ownership transitions, physical-device failure, power-loss recovery, broad Fabric/Mixin/Create compatibility, performance, endurance, or M4-M12 acceptance.",
     "Java remains the physical Minecraft world and playerdata writer."
-  ]
+  ],
+  "pr271Lifecycle": {
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/271",
+    "repositoryVisibility": "PRIVATE",
+    "reviewedHead": "8a44741777c2058a16628b867940f3a02a704aac",
+    "reviewedTree": "e8baf6803fcb8ae0a4a455900d7346ec1b9ca998",
+    "baseHead": "b5bcfc4aa8c50362376aa8ea31b3c9b7f4aa0572",
+    "independentStrictReviewScoreOutOf10": 9,
+    "actionableFindings": 0,
+    "reviewerRecommendsMerge": true,
+    "mergeCommit": "cd4eea68c679f1e1dcc158a5a5e60886cf6f2d4c",
+    "mergedToFeatureBranch": "goal/m3-exact-world-durability",
+    "mergeTree": "e8baf6803fcb8ae0a4a455900d7346ec1b9ca998",
+    "mergeTreeMatchesReviewedTree": true,
+    "mergedAtUtc": "2026-10-31T18:49:07Z",
+    "actionsRunCount": 0,
+    "checkRunCount": 0,
+    "parentPr258State": "OPEN_DRAFT_UNMERGED",
+    "originMainAtCapture": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "postMergeVerification": {
+      "pythonCommand": "python3 -B -m unittest test_m3_installed_player_session_smoke -q",
+      "pythonWorkingDirectory": "scripts/",
+      "pythonPassed": 104,
+      "pythonFailed": 0,
+      "pythonLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-review-ledger/logs/postmerge-m3-python.log",
+      "pythonLogSha256": "34f83482a5330132694278dd1cd677ac05f48c61a0b2172d0df40ba3e97f1566",
+      "fullBuildAndMinecraftReplayRerun": false,
+      "reason": "The squash merge tree is byte-identical to the exact independently reviewed and already-built/tested/integrated PR head; the PR changes only documentation and evidence.",
+      "prismOrMinecraftGuiLaunched": false
+    },
+    "cleanup": {
+      "mergedPrWorktreeRemoved": true,
+      "mergedLocalBranchRemoved": true,
+      "mergedRemoteBranchDeleted": true,
+      "evidenceRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-save-callsite",
+      "externalDiskUsed": false,
+      "largeTmpOutputUsed": false
+    },
+    "lifecycleRecordedAt": "2026-11-01T03:55:59+09:00"
+  },
+  "recordedAtScope": "Timestamp of the original c946-derived replay evidence capture only; subsequent PR review and merge lifecycle timestamps are recorded separately in pr271Lifecycle."
 }
