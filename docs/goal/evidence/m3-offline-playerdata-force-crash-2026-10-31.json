@@ -1,0 +1,261 @@
+{
+  "goal": "RS-Fabric M0-M12; bounded M3 offline playerdata force crash recovery",
+  "implementation": {
+    "architectural_change": false,
+    "changed_source_files": [
+      "runtime-rust/src/java_bridge.rs",
+      "runtime-rust/src/main.rs",
+      "scripts/m3-installed-player-session-smoke.py",
+      "scripts/test_m3_installed_player_session_smoke.py"
+    ],
+    "plan_md_changed": false,
+    "source_commits": [
+      "ba9450a82d46d4db9270891ef2ffeaeb0e6c975c",
+      "b238b01bcff1a1064e52393a4265107742342c2b"
+    ]
+  },
+  "limits": [
+    "Synthetic offline loopback identity; not Mojang-authenticated client behavior.",
+    "Java remains the physical world and playerdata writer.",
+    "One pinned Linux Minecraft 1.20.1 / Fabric Loader 0.19.5 crash boundary only; not the full M3 fault matrix or M3 Exit.",
+    "No arbitrary Fabric Mod, Mixin, Create/addon compatibility, visual client review, performance benchmark, or soak claim.",
+    "Rust Only / Hybrid ordinary selector and M4-M12 remain unproven."
+  ],
+  "live_integration": {
+    "action_client_after_crash": {
+      "abrupt_disconnect": true,
+      "inventory_packets": 0,
+      "post_stop_block_updates": 0
+    },
+    "authentication_scope": "loopback-offline-test-only",
+    "boundary": "playerdata-force-before-region-force",
+    "durable_world_receipt": false,
+    "fabric_loader_version": "0.19.5",
+    "fixture_retention": "Raw run logs and the structured result are retained under the cache path. The generated world fixture was removed by the harness after verification; artifact fingerprints are in the structured result and this record.",
+    "inventory_callback_playerdata_receipt_accepted": true,
+    "minecraft_version": "1.20.1",
+    "packet_gate_released": false,
+    "physical_writer": "Java",
+    "playerdata_file_force_and_readback": true,
+    "playerdata_source": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+    "protocol": 763,
+    "raw_logs": {
+      "action_client": {
+        "bytes": 389,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/action-client.log",
+        "sha256": "50882e9483adcf99f9a9bd8baacfc40c0b529669c5edbc718abbb67181ce7f57"
+      },
+      "action_client_report": {
+        "bytes": 16612,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/action-client-report.json",
+        "sha256": "05ab85ea5d7dd774fc60a965d91f1f67a2810f60a5b12db13d3b50147fd06a42"
+      },
+      "action_runtime": {
+        "bytes": 32357,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/action-runtime.log",
+        "sha256": "00feeabbee5d58470c46710bfcb0bd0a22c9e3b77116a9a8ef4d605b230885df"
+      },
+      "recovery_client": {
+        "bytes": 397,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/reload-client.log",
+        "sha256": "a36046d16ef6048253ede216bdcc4516178c8c1e2eb953db1223444c25ce351a"
+      },
+      "recovery_client_report": {
+        "bytes": 15782,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/reload-client-report.json",
+        "sha256": "11f4dc1cff196ac1f800f20c33a30b44defb6d4e1f920eeece4eda1a2561bfce"
+      },
+      "recovery_observer_report": {
+        "bytes": 1410624,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/reload-observer-report.json",
+        "sha256": "7c6a57f772483f2c8fdb240bacf4e4a9c978661488ade556bc93f6d36c3705e0"
+      },
+      "recovery_runtime": {
+        "bytes": 28272,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/reload-runtime.log",
+        "sha256": "2a70bcd3edd048ab8c835da00244e506bebe17dc633f9b223f1bcf7a35600877"
+      }
+    },
+    "recovered_inventory": "empty",
+    "recovery_block_state_from_protocol_763_chunk_data": {
+      "all_matched": true,
+      "observations": 1,
+      "position": [
+        -242,
+        64,
+        -134
+      ],
+      "state_id": 519
+    },
+    "recovery_empty_inventory_packets": 2,
+    "recovery_runtime_exit_code": 0,
+    "region_force": false,
+    "result": {
+      "bytes": 12850,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/live/evidence/6180bd093a684201832e7c69a9c6e0d9/result.json",
+      "sha256": "b468e96bd74d86639016ba6a04dbcc82f3b7efb601f67a518a8b17d87149ed0f"
+    },
+    "runtime_artifacts": {
+      "bridgeJar": {
+        "bytes": 105866,
+        "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
+      },
+      "frontendJar": {
+        "bytes": 423214,
+        "sha256": "2a46741c6fd3fac4437fcf84822a08dcde9ac6a0bb67bb3b747f65e4c2690938"
+      },
+      "inventoryCallbackProbeMod": {
+        "build_artifact_sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+        "bytes": 6527,
+        "fixture_copy_matched_build": true,
+        "fixture_copy_sha256": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7",
+        "retention": "The run fixture was removed after the report was written; fingerprints are retained."
+      },
+      "observerAgentJar": {
+        "bytes": 314015,
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "rustRuntime": {
+        "bytes": 287932464,
+        "sha256": "def4b515bf120e2f580e4f6bb96efe063945c8103c4398de1312cb8213e993db"
+      },
+      "worldAuthorityNativeAgent": {
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    },
+    "runtime_exit_code_at_injected_cut": 86,
+    "same_world_and_player_uuid": true,
+    "server_bind": "127.0.0.1:55535",
+    "server_online_mode": false,
+    "server_ticks_before_crash": 370,
+    "startup_observer_note": "the intentional playerdata-force Runtime.halt bypassed the startup observer shutdown flush",
+    "terminal_marker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AFTER_PLAYERDATA_FORCE_CRASH_AND_RELOAD_OK",
+    "world_and_playerdata_intent": "discarded",
+    "world_owner": "java"
+  },
+  "pull_request": {
+    "base_commit": "fa82c7c39dd69afe754f1bee8b6bd2f6314bb5e8",
+    "base_ref": "goal/m3-exact-world-durability",
+    "draft_at_verification": true,
+    "head_commit_at_verification": "b238b01bcff1a1064e52393a4265107742342c2b",
+    "head_ref": "goal/m3-offline-playerdata-force-crash",
+    "merge_state_at_verification": "CLEAN",
+    "number": 263,
+    "parent_pr": 258,
+    "repository_private": true,
+    "state_at_verification": "OPEN",
+    "tested_source_tree": "562210d64c65444b87845686cca18d38840f2b74",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/263"
+  },
+  "recorded_at": "2026-10-31T19:22:23+09:00",
+  "schema": 1,
+  "status": "PR #263 open and draft; exact-head independent review pending; parent PR #258 remains draft; M3 and M4-M12 remain incomplete",
+  "verification": {
+    "corrected_build_attempt": "A --skip-build run before explicitly rebuilding the jvm-callback executable stopped at startup because the cached executable had default features. No world action ran. The required jvm-callback binary was then built and the final live integration below passed.",
+    "execution": "local only; no workflow was manually dispatched; no GUI launched",
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test build --rerun-tasks",
+      "junit": {
+        "errors": 0,
+        "failures": 0,
+        "reports": 58,
+        "skipped": 0,
+        "tests": 443
+      },
+      "junit_xml_archive": {
+        "bytes": 22749,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/junit-xml-pr263.tar.gz",
+        "sha256": "a88ebe9e88e17a5704b9104c9fbc3e49442aabdd136d81d2b646eb7a62a0e6bd"
+      },
+      "junit_xml_manifest": {
+        "bytes": 16224,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/junit-xml-pr263/manifest.json",
+        "sha256": "eabf3e460ea0120f7a27c5e2aa98a4a98f39e8847c04a24eab6b9070c979a51c"
+      },
+      "log": {
+        "bytes": 7039,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/gradle-final.log",
+        "sha256": "67afaf98acf558887f0aea62fdc797971f828860a90bf9b3a7b9ede69635b214"
+      },
+      "tasks_executed": 55
+    },
+    "persistent_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/tmp",
+    "python": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "failed": 0,
+      "log": {
+        "bytes": 196,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/python-final.log",
+        "sha256": "8559709b9c6367167127de8c9bf0cc52b64ddbb29cab7bef45b07d654f839bae"
+      },
+      "passed": 97
+    },
+    "rust_default": {
+      "binary": {
+        "failed": 0,
+        "passed": 22
+      },
+      "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml",
+      "doc": {
+        "failed": 0,
+        "passed": 1
+      },
+      "integration": {
+        "failed": 0,
+        "passed": 1
+      },
+      "library": {
+        "failed": 0,
+        "ignored_existing": 1,
+        "passed": 328
+      },
+      "log": {
+        "bytes": 51291,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/rust-default-final.log",
+        "sha256": "4d8b2d1ce81eaca657a377050487f94a2d3e3db836bff7bc24b7199ca155b220"
+      }
+    },
+    "rust_executable_build": {
+      "command": "cargo build --locked --features jvm-callback --manifest-path runtime-rust/Cargo.toml",
+      "exit_code": 0,
+      "log": {
+        "bytes": 72,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/jvm-callback-build-final.log",
+        "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
+      },
+      "runtime_sha256": "def4b515bf120e2f580e4f6bb96efe063945c8103c4398de1312cb8213e993db"
+    },
+    "rust_jvm_callback": {
+      "binary": {
+        "failed": 0,
+        "passed": 45
+      },
+      "command": "cargo test --locked --features jvm-callback --manifest-path runtime-rust/Cargo.toml",
+      "doc": {
+        "failed": 0,
+        "passed": 1
+      },
+      "integration": {
+        "failed": 0,
+        "passed": 1
+      },
+      "library": {
+        "failed": 0,
+        "ignored_existing": 1,
+        "passed": 389
+      },
+      "log": {
+        "bytes": 47080,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-playerdata-force-crash/jvm-callback-final.log",
+        "sha256": "6bf85f23b8b13664a0fa6db37623e1e632f4c5cffbd0bd2db6c74dc8b5ed020f"
+      }
+    },
+    "static": [
+      "cargo fmt --all -- --check",
+      "git diff --check",
+      "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py"
+    ],
+    "workspace": "/home/nico/dev/rs-fabric-m3-offline-playerdata-force-crash"
+  }
+}
