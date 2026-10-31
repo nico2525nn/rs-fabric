@@ -2654,6 +2654,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
         output = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+            "supervisor_pgid=100 worker_pid=200 worker_pgid=200 "
+            "parent_death=SIGKILL stdin=supervisor-relay\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
@@ -2693,6 +2697,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result["keepAliveResponsesDuringDelay"])
         self.assertTrue(result["storageIoWorkerBlockedInRegionWrite"])
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
+        self.assertEqual(200, result["workerProcessGroupId"])
+        self.assertTrue(result["foregroundSigquitForwardedExactlyOnce"])
+
+        with self.assertRaisesRegex(RuntimeError, "not isolated"):
+            smoke.verify_live_tick_region_write_delay(
+                output.replace("worker_pgid=200", "worker_pgid=100"), report
+            )
+        with self.assertRaisesRegex(RuntimeError, "forwarded exactly once"):
+            smoke.verify_live_tick_region_write_delay(
+                output.replace(
+                    "signal=SIGQUIT worker_pid=200\n",
+                    "signal=SIGQUIT worker_pid=200\n"
+                    "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n",
+                ),
+                report,
+            )
 
         missing_worker_completion = output.replace(
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
@@ -2712,6 +2732,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
         output = (
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_PROCESS_GROUP_ISOLATED "
+            "supervisor_pgid=100 worker_pid=200 worker_pgid=200 "
+            "parent_death=SIGKILL stdin=supervisor-relay\n"
+            "RS_FABRIC_M3_EXTERNAL_SUPERVISOR_SIGNAL_FORWARDED signal=SIGQUIT worker_pid=200\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
