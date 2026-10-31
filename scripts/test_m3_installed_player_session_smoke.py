@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m3-installed-player-session-smoke.py")
@@ -5297,6 +5298,59 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 previous_action=previous_action,
                 previous_player_identity=previous_identity,
             )
+
+
+class M3RuntimeLogFinalizationTests(unittest.TestCase):
+    def test_fuse_cleanup_finishes_before_final_runtime_log_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime_log = Path(directory) / "runtime.log"
+            runtime_log.write_bytes(b"runtime output\n")
+            mountpoint = Path(directory) / "region"
+            control_root = Path(directory) / "control"
+            fuse_process = object()
+            seed = {"regionDirectory": mountpoint}
+
+            def stop_and_append(process, stopped_mountpoint, stopped_control_root):
+                self.assertIs(process, fuse_process)
+                self.assertEqual(stopped_mountpoint, mountpoint)
+                self.assertEqual(stopped_control_root, control_root)
+                with runtime_log.open("ab") as log:
+                    log.write(b"RS_FABRIC_M3_FUSE_MOUNT_STOP result=0\n")
+
+            with mock.patch.object(
+                smoke,
+                "stop_m3_fuse_region_mount",
+                side_effect=stop_and_append,
+            ):
+                evidence = smoke.finalize_m3_runtime_log(
+                    runtime_log,
+                    fuse_process=fuse_process,
+                    fuse_stall_seed=seed,
+                    fuse_control_root=control_root,
+                )
+
+            final_bytes = runtime_log.read_bytes()
+            self.assertIn(b"RS_FABRIC_M3_FUSE_MOUNT_STOP", final_bytes)
+            self.assertEqual(evidence["path"], runtime_log.name)
+            self.assertEqual(evidence["bytes"], len(final_bytes))
+            self.assertEqual(evidence["sha256"], hashlib.sha256(final_bytes).hexdigest())
+
+    def test_fuse_cleanup_failure_does_not_return_a_partial_log_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime_log = Path(directory) / "runtime.log"
+            runtime_log.write_bytes(b"runtime output\n")
+            with mock.patch.object(
+                smoke,
+                "stop_m3_fuse_region_mount",
+                side_effect=RuntimeError("injected FUSE cleanup failure"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "injected FUSE cleanup failure"):
+                    smoke.finalize_m3_runtime_log(
+                        runtime_log,
+                        fuse_process=object(),
+                        fuse_stall_seed={"regionDirectory": Path(directory) / "region"},
+                        fuse_control_root=Path(directory) / "control",
+                    )
 
 
 if __name__ == "__main__":
