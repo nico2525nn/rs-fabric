@@ -2758,7 +2758,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "released before"):
             smoke.verify_live_tick_region_write_delay(output, report)
 
-    def test_shutdown_deadline_requires_exact_second_region_write_and_quarantine_boundary(self):
+    def test_shutdown_deadline_requires_exact_inflight_second_write_and_termination_boundary(self):
         region = "/fixture/world/region/r.2.3.mca"
         output = (
             f"RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region={region}\n"
@@ -2800,8 +2800,36 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(region, evidence["targetRegionFile"])
         self.assertEqual(-signal.SIGKILL, evidence["serverProcessExitCode"])
+        self.assertTrue(evidence["secondDelayStartedBeforeStopRequest"])
+        self.assertTrue(evidence["secondDelayPendingDuringShutdownSave"])
+        self.assertFalse(evidence["secondDelayCompleted"])
         self.assertTrue(evidence["serverThreadWaitingForRegionSave"])
         self.assertTrue(evidence["storageIoWorkerInRegionPwrite"])
+
+        reordered_lines = output.splitlines()
+        delay_indices = [
+            index
+            for index, line in enumerate(reordered_lines)
+            if line.startswith(smoke.M3_REGION_WRITE_DELAY_STARTED)
+        ]
+        second_delay_line = reordered_lines.pop(delay_indices[1])
+        stop_request_index = next(
+            index
+            for index, line in enumerate(reordered_lines)
+            if line.startswith("RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED ")
+        )
+        reordered_lines.insert(stop_request_index + 1, second_delay_line)
+        with self.assertRaisesRegex(RuntimeError, "server shutdown did not cross"):
+            smoke.verify_m3_shutdown_deadline(
+                "\n".join(reordered_lines),
+                {"durableReceipt": True, "position": [39, 70, 53]},
+                "M3_CLIENT_HOLD_OPEN seconds=15\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+                {
+                    "secondActiveFileArmed": True,
+                    "shutdownThreadDumpSignalMonotonicNs": 55,
+                    "shutdownSaveStartedObserved": True,
+                },
+            )
 
         intermediary_output = (
             output
@@ -2864,11 +2892,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "marker_prepared=false marker_registered=false owner=java world_time_owner=rust\n"
             f"{smoke.TRANSPORT_READY} rust_clock_opportunities=40 clock_matched_grants=40 "
             "rust_grants=40 java_acks=40 address=127.0.0.1:25565\n"
+            "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions=1 required_sessions=1 "
+            "acknowledged_ticks=670 completion=runtime-profile\n"
         )
 
         evidence = smoke.verify_m3_world_domain_ownership_at_shutdown_deadline(output)
 
-        self.assertEqual(smoke.M3_REQUIRED_ACKNOWLEDGED_TICKS, evidence["acknowledgedTicksBeforeShutdown"])
+        self.assertEqual(smoke.M3_REQUIRED_ACKNOWLEDGED_TICKS, evidence["startupAcknowledgedTicks"])
+        self.assertEqual(670, evidence["acknowledgedTicksBeforeShutdown"])
+        with self.assertRaisesRegex(RuntimeError, "valid stop-request tick count"):
+            smoke.verify_m3_world_domain_ownership_at_shutdown_deadline(
+                output.replace("acknowledged_ticks=670", "acknowledged_ticks=39")
+            )
         with self.assertRaisesRegex(RuntimeError, "lacks its exact Java/Rust domain owner"):
             smoke.verify_m3_world_domain_ownership_at_shutdown_deadline(
                 output.replace("java_acks=40", "java_acks=39")
