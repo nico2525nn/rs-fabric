@@ -194,6 +194,29 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void disconnectDropsQueuedPacketsButKeepsTheExactDurableReceiptGateUntilCommit() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] frame = {2, 0, 1};
+
+        assertTrue(mailbox.open(12, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(12, 43));
+        assertTrue(mailbox.offerOutbound(12, frame));
+        assertNull(mailbox.pollOutbound(12), "the durable frame must remain held before receipt");
+
+        assertTrue(mailbox.requestClose(12));
+        assertEquals(0, mailbox.outboundFrames(), "disconnect must discard queued packets");
+        assertEquals(0, mailbox.outboundBytes());
+        assertFalse(mailbox.offerOutbound(12, frame), "a disconnected session cannot accept new packets");
+        assertNull(mailbox.pollOutbound(12));
+        assertNull(mailbox.failure(12));
+
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "the exact durable receipt remains valid");
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "receipt delivery remains idempotent");
+        assertNull(mailbox.pollOutbound(12), "a released receipt must not send packets to a closed client");
+        assertNull(mailbox.failure(12));
+    }
+
+    @Test
     void durableOutboundGateIsSessionScopedAcrossCloseAndReopen() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         byte[] frame = {2, 0, 1};

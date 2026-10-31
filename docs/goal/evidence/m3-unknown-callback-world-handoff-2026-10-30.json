@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-29T15:46:42Z",
+  "goal": {
+    "objective": "Complete RS-Fabric M0-M12 using PLAN.md as architecture source",
+    "status": "active",
+    "currentPhase": "M3",
+    "m3Exit": "open"
+  },
+  "source": {
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "branch": "goal/m3-unknown-callback-handoff",
+    "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+    "testedCodeHead": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "testedCodeTree": "1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7",
+    "productCommit": "97d3e526018098644b9e5a6844052cd65479d88a",
+    "probeCommit": "98021f4c811c60384a654ff2734919bbe2e155a0",
+    "candidateStatus": "private Draft PR #256; code checkpoint pushed; ledger update and independent exact-head review pending; c946 blocks merge",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "harnessCommits": [
+      "c364272d",
+      "c13deb6a"
+    ]
+  },
+  "pullRequestCheckpoint": {
+    "number": 256,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/256",
+    "visibility": "private",
+    "state": "open-draft",
+    "initialPushedHead": "f7edce148ab415644fc434256d93f325f5f90fe3",
+    "initialPushedTree": "79c72b702ac755776599c31e11ef3d15a832e0bc",
+    "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
+    "checkRuns": 0,
+    "actionsRuns": 0,
+    "note": "The code checkpoint is pushed with [skip ci]. This ledger update advances the branch; refresh the PR body to the final head/tree and obtain new exact-head reviews. Keep Draft/unmerged while c946 is unresolved.",
+    "latestPushedCodeHead": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "latestPushedCodeTree": "1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7"
+  },
+  "localGates": {
+    "cargoTest": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass: 383 library, 45 binary, 1 integration, 1 doctest; 1 existing ignored",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-final.log",
+      "sha256": "41dc99c9ca6a9cca3a44abd04c8dfc912b8f9617d999002d3b3e38b6b8946b5d"
+    },
+    "cargoBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "pass",
+      "logSha256": "bc22255f7df4370bf9487bb3b34b2f5123d48856c0f79bc58c192ea5a68e6658",
+      "runtimeSha256": "bee75896714cb449bc9a3190af0f5bdf6a27b89196734e2a6bf373242e0224aa"
+    },
+    "gradle": {
+      "command": "./gradlew --offline clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "pass: 56 tasks; 437 JUnit tests in 58 reports, zero failures/errors/skips",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-test-build-forced-final.log",
+      "sha256": "3ffd37223edb4c73d380c8726d51fc5c015341731297fd1329b251c63358e9e4"
+    },
+    "pythonM2": {
+      "command": "python3 -B scripts/test_m2_real_client_smoke.py",
+      "result": "pass: 20 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final-retest.log",
+      "sha256": "9fe4c99f4b0e96b79230c982c962579290edee65e348501aeb63d3a47320cbb6"
+    },
+    "pythonM3": {
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "pass: 71 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final-retest.log",
+      "sha256": "7ef8f81501f3d45509ad269c196e92b21f47f160024987f7ba189c5b59031219"
+    },
+    "syntaxAndDiff": "py_compile passed for M2/M3 scripts and tests; git diff --check passed on exact code checkpoint c13deb6a"
+  },
+  "runtimeArtifacts": {
+    "runtime": "bee75896714cb449bc9a3190af0f5bdf6a27b89196734e2a6bf373242e0224aa",
+    "frontendJar": "38f65f91c54e2dbfe99a7f71d86a75083b1bd164aee8753180d75e3e73fa70ff",
+    "bridgeJar": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6",
+    "observerAgentJar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+    "worldAuthorityNativeAgent": "5b99b58acc40aadddcd9c4a5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "unknownCallbackProbeMod": "3daa83e732e28dccaccbcd44b361a461d6c4c844b51b88456403d64a0af2ffb7"
+  },
+  "minecraftRuns": [
+    {
+      "runId": "a9ee2a1a4f3743c6b3b98bf088278774",
+      "capturedAtUtc": "2026-10-29T15:03:45.210293Z",
+      "mode": "unknown callback handoff success and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/a9ee2a1a4f3743c6b3b98bf088278774/result.json",
+      "resultJsonSha256": "ed55bd0b079f5a062d6eefea7adf90959fbad55753abb63ca24d05c3edc7f25f",
+      "actionRuntimeLogSha256": "03a977e9418226cfba40688aed2cc0f8e341e77d0340f7bd1accaa3c4e189633",
+      "reloadRuntimeLogSha256": "1ec1b0a7ae94c37129e0e530fb63615a18c9ddd5f07fa71ca78729744a8518bc",
+      "action": "licensed Glass-to-Air durable receipt, followed by unrecognized END_SERVER_TICK callback Glass-cell Java handoff and Gold setter",
+      "reload": "same world and same authenticated identity read Gold with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated"
+    },
+    {
+      "runId": "123459078fd742ffae6613aa7a87b23a",
+      "capturedAtUtc": "2026-10-29T15:06:47.545911Z",
+      "mode": "participant-readback handoff failure and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/123459078fd742ffae6613aa7a87b23a/result.json",
+      "resultJsonSha256": "841c83607d68ccc783fb14d47f1ae6f1af86654b529a28ced84cb7bc98ec8bdc",
+      "runtimeExitCodeAfterAction": 1,
+      "handoffFailureStage": "post-read injected abort after successful decode; exact comparison not exercised",
+      "actionRuntimeLogSha256": "88214667c2b9a5c31df3039d9faaba558f244225b4237a1f1ea12f5803e21a9b",
+      "reloadRuntimeLogSha256": "bb50303bb696d922f3fe4f8dfc382f8bb559351eee194103bdd113abb69209ad",
+      "action": "durable receipt and gate release, then inject an abort after successful participant decode but before exact comparison; the unknown setter is rejected, Air is preserved, and the exact world is quarantined",
+      "reload": "same world and same authenticated identity read Air with write=false; persisted owner Java; no Rust cell restore; Rust map invalidated; 497 grants/ACKs"
+    },
+    {
+      "runId": "2a0ecdcaaaeb475e98e76e24f4e2be93",
+      "capturedAtUtc": "2026-10-29T15:40:45.424798Z",
+      "completedAtUtc": "2026-10-29T15:41:46.591680Z",
+      "mode": "corrected 0.45-second client action, private Wayland-denied display, unknown callback handoff and same-world reload",
+      "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/2a0ecdcaaaeb475e98e76e24f4e2be93/result.json",
+      "resultJsonSha256": "b7aa12989f8a747d5449fe87d97cf06e40c6be80eb97d5e617263606b832f975",
+      "actionRuntimeLogSha256": "7d173a77b7bbc2b0a5f3b84b598fe177d6a60dd0d7e3256133da7d37353a459f",
+      "reloadRuntimeLogSha256": "55cd4eb2b64155a3ca30cac4b976727e9dc83cbe0f1891b9c58352f965066dd5",
+      "actionClientReportSha256": "0f9fe5ef8a950c6147b556b37f88639bcda3e0e94b2946b8f8ecc1e00f6b16ae",
+      "reloadClientReportSha256": "9474aad6f0f462724b14a8b4f36d083f6f0b40b9afa2f4d9da7fb0551341b40f",
+      "action": "licensed Minecraft client broke Glass to Air with holdSeconds=0.45; durable Rust receipt and packet-gate release preceded Java ownership transfer; delayed unrecognized END_SERVER_TICK callback wrote Gold through ServerWorld.setBlockState with no Rust callback permit",
+      "reload": "same world and licensed identity read Gold with write=false; persisted owner Java; checkpoint empty; no Rust cell restore; Rust map invalidated; 499/499 grants and ACKs",
+      "privateDisplay": ":2",
+      "flatpakWaylandSocketDenied": true,
+      "actualMinecraftJavaEnvironment": {
+        "DISPLAY": ":2",
+        "waylandVariablesPresent": false,
+        "QT_QPA_PLATFORM": "xcb",
+        "PULSE_SINK": "rsfabric_silent_2a75861ea8bc",
+        "ALSOFT_DRIVERS": "null"
+      },
+      "audioSinksUnloaded": true,
+      "taskProcessesCleanedUp": true
+    }
+  ],
+  "prismIsolation": {
+    "removedLauncherFlag": "--show-window",
+    "flatpakWaylandSocketDenied": true,
+    "hostWaylandVariablesForwarded": false,
+    "qtPlatform": "xcb",
+    "privateDisplay": ":2",
+    "observedPrismAndMinecraftDisplay": ":2",
+    "audioEnvironment": {
+      "PULSE_SINK": "unique per-run rsfabric_silent_* sink",
+      "ALSOFT_DRIVERS": "null"
+    },
+    "observedHostX11PrismOrMinecraftWindows": false,
+    "observedPrismPhysicalAudioStream": false,
+    "taskProcessesAndNullSinksCleanedUp": true
+  },
+  "knownLimits": [
+    "The callback proof covers one deliberately unrecognized test callback, not arbitrary Fabric, Mixin, Create, addon, or Mod behavior.",
+    "The licensed client authenticates through Rust Valence Online on loopback; direct Java Mojang authentication is untested.",
+    "Automated world-load verdict and screenshot-based block verification remain unverified.",
+    "Run 123459078fd742ffae6613aa7a87b23a injected an abort after successful participant decoding; it did not exercise the exact readback equality comparison. The 2026-10-31 headless run separately injects a decoded in-memory mismatch immediately before that comparison.",
+    "The user reports Prism aggressively takes desktop focus. Private-display and process-endpoint evidence does not establish compositor-global focus, and no GUI was launched for the 2026-10-31 headless verification.",
+    "Earlier run c946 timed out before the unknown callback; the later same-artifact runs did not reproduce it, but its blocking stack and exact root cause remain unknown.",
+    "This work does not prove M3 Exit, hardware power-loss recovery, ordinary Hybrid or Rust Only, performance, soak, or M4-M12 acceptance."
+  ],
+  "operationLimitDiagnostic": {
+    "failedRunId": "98d94881ec4548a8b96c63a803a513b7",
+    "oldHoldSeconds": 1.5,
+    "observedFailure": "After operation 1 committed Glass to Air and its durable receipt was accepted, Rust rejected a later START because operation sequence 2 exceeded the configured maximum of 1; the unknown callback write was not reached.",
+    "fixCommit": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
+    "newHoldSeconds": 0.45,
+    "verificationRunId": "2a0ecdcaaaeb475e98e76e24f4e2be93",
+    "result": "pass: one START/STOP pair, delayed Gold callback, and same-world Gold reload",
+    "inferredMechanism": "The 1.5-second click likely queued a second START while overlapping the durable server stall. The failed run did not retain a client-side packet timestamp, so the timing link is an inference; the Rust error does confirm a later START at operation sequence 2.",
+    "evidence": "The Rust tracker raises this exact error in its ActionPhase::Start branch when the next operation sequence exceeds the configured maximum. The client report records holdSeconds=1.5; the successful 0.45-second retest records one START/STOP and completes the delayed setter and reload."
+  },
+  "flatpakPrivateDisplayProbe": {
+    "command": "flatpak run --nosocket=wayland --socket=x11 --unset-env=WAYLAND_DISPLAY --unset-env=WAYLAND_SOCKET --unset-env=XDG_SESSION_TYPE --env=QT_QPA_PLATFORM=xcb --command=sh org.prismlauncher.PrismLauncher ...",
+    "result": "pass: real private Xvfb DISPLAY=:2; no Wayland variables; host Wayland socket absent in sandbox; XCB and null-audio environment preserved",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-xvfb-wayland-denial-probe.log",
+    "sha256": "7b58fc73a99b053c3e4f5936796f3999b85d4b7a03e7b543164e1e50d41e845b"
+  }
+}
