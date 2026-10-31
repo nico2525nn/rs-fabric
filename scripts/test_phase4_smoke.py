@@ -20,6 +20,9 @@ smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 expected_m3_world_time_divergence_failure = smoke_module.expected_m3_world_time_divergence_failure
 expected_m3_player_action_world_write_failure = smoke_module.expected_m3_player_action_world_write_failure
+expected_m3_unknown_callback_readback_mismatch_shutdown = (
+    smoke_module.expected_m3_unknown_callback_readback_mismatch_shutdown
+)
 read_until = smoke_module.read_until
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
@@ -764,6 +767,80 @@ class M3DurableHotbarSelectionTest(unittest.TestCase):
                 m3_require_empty_hotbar_slot(Path("player.dat"), slot)
 
 
+class M3UnknownCallbackProbeModStagingTest(unittest.TestCase):
+    def setUp(self):
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_directory.name)
+        self.cache_root = self.root / "cache"
+        self.cache_root.mkdir()
+        self.scenario = self.cache_root / "phase4-runs" / "m3-player-action-persistence-prepare-test"
+        self.scenario.mkdir(parents=True)
+        (self.scenario / smoke_module.SCENARIO_DIRECTORY_MARKER).write_text(
+            smoke_module.SCENARIO_DIRECTORY_MARKER_CONTENT,
+            encoding="utf-8",
+        )
+        (self.scenario / "mods").mkdir()
+        self.mod_jar = self.root / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+        self.mod_jar.write_bytes(b"test-only M3 callback Mod artifact")
+
+    def tearDown(self):
+        self.temp_directory.cleanup()
+
+    def test_stages_exact_probe_mod_into_existing_prepared_scenario_idempotently(self):
+        destination = self.scenario / "mods" / self.mod_jar.name
+        expected = hashlib.sha256(self.mod_jar.read_bytes()).hexdigest()
+
+        self.assertEqual(
+            expected,
+            smoke_module.stage_m3_unknown_callback_probe_mod(
+                self.scenario,
+                self.cache_root,
+                self.mod_jar,
+            ),
+        )
+        self.assertEqual(self.mod_jar.read_bytes(), destination.read_bytes())
+        self.assertEqual(
+            expected,
+            smoke_module.stage_m3_unknown_callback_probe_mod(
+                self.scenario,
+                self.cache_root,
+                self.mod_jar,
+            ),
+        )
+
+    def test_refuses_unowned_scenarios_symlinks_and_conflicting_existing_mods(self):
+        destination = self.scenario / "mods" / self.mod_jar.name
+        destination.write_bytes(b"different artifact")
+        with self.assertRaisesRegex(RuntimeError, "different bytes"):
+            smoke_module.stage_m3_unknown_callback_probe_mod(
+                self.scenario,
+                self.cache_root,
+                self.mod_jar,
+            )
+
+        destination.unlink()
+        marker = self.scenario / smoke_module.SCENARIO_DIRECTORY_MARKER
+        marker.unlink()
+        with self.assertRaisesRegex(RuntimeError, "unowned scenario"):
+            smoke_module.stage_m3_unknown_callback_probe_mod(
+                self.scenario,
+                self.cache_root,
+                self.mod_jar,
+            )
+
+        marker.write_text(smoke_module.SCENARIO_DIRECTORY_MARKER_CONTENT, encoding="utf-8")
+        outside_mods = self.root / "outside-mods"
+        outside_mods.mkdir()
+        (self.scenario / "mods").rmdir()
+        (self.scenario / "mods").symlink_to(outside_mods, target_is_directory=True)
+        with self.assertRaisesRegex(RuntimeError, "symbolic link"):
+            smoke_module.stage_m3_unknown_callback_probe_mod(
+                self.scenario,
+                self.cache_root,
+                self.mod_jar,
+            )
+
+
 class SmokeModeSelectionTest(unittest.TestCase):
     def test_pristine_no_receipt_assertion_excludes_persisted_receipt_restarts(self):
         self.assertTrue(
@@ -981,6 +1058,33 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(30, process.wait_timeout)
         self.assertEqual(1, process.returncode)
 
+    def test_only_the_exact_unknown_callback_readback_mismatch_shutdown_is_tolerated(self):
+        expected = (
+            "PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: "
+            "ready=true stop_requested=false active_session=true completed_sessions=0 required_sessions=1 "
+            "clock_opportunities=379 clock_matched_grants=379 grants=379 acknowledgements=379 "
+            "minimum_grant_interval_micros=Some(50069) required_interval_micros=50000 "
+            "accepted_action_receipts=1 required_action_receipts=None tick_failure=None; "
+            "M3 server shutdown=already-stopped, acknowledged_ticks=Some(379), "
+            "stop_error=None, observation_error=None\n"
+        )
+        match = expected_m3_unknown_callback_readback_mismatch_shutdown(expected, True)
+        self.assertIsNotNone(match)
+        self.assertEqual("379", match.group("ticks"))
+        self.assertIsNone(expected_m3_unknown_callback_readback_mismatch_shutdown(expected, False))
+        for invalid in (
+            expected.replace("grants=379", "grants=378"),
+            expected.replace("minimum_grant_interval_micros=Some(50069)",
+                             "minimum_grant_interval_micros=Some(49999)"),
+            expected.replace("accepted_action_receipts=1", "accepted_action_receipts=2"),
+            expected.replace("acknowledged_ticks=Some(379)", "acknowledged_ticks=Some(378)"),
+            expected.rstrip() + " with extra context",
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(
+                    expected_m3_unknown_callback_readback_mismatch_shutdown(invalid, True)
+                )
+
     def test_action_persistence_selects_seed_and_same_world_reload(self):
         modes = selected_smoke_modes(m3_player_action_persistence=True)
 
@@ -1012,6 +1116,90 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
         self.assertTrue(m3_rust_world_time_mode_sequence_supported(modes))
+
+    def test_headless_unknown_callback_readback_mismatch_requires_exact_ordered_failure_evidence(self):
+        position = (-31, 80, 1)
+        coordinates = ",".join(map(str, position))
+        callback_id = smoke_module.M3_UNKNOWN_CALLBACK_ID
+        failure_stage = smoke_module.M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE
+        lines = [
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=true callback_id={callback_id} "
+            f"handoff_failure={failure_stage} deferred_ticks=12",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED callback_id={callback_id} "
+            f"event=PlayerBlockBreakEvents.AFTER position={coordinates} before=minecraft:glass "
+            "after=minecraft:air setter_deferred=true rust_write_permit=none",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT callback_id={callback_id} "
+            f"event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState position={coordinates} "
+            f"before=minecraft:air after=minecraft:gold_block delay_ticks=12 handoff_failure={failure_stage} "
+            "rust_write_permit=none",
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+            "stage=participant-readback-mismatch field=encoded-committed-receipt",
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+            "field=encoded-committed-receipt",
+            f"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position={coordinates} "
+            "cause=java.lang.IllegalStateException",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT callback_id={callback_id} "
+            "setter_result=false applied=false after=minecraft:air state_id=0 failure_expected=true",
+        ]
+
+        self.assertEqual(
+            {
+                "callbackId": callback_id,
+                "position": list(position),
+                "failureStage": failure_stage,
+                "setterResult": "rejected",
+                "resultingBlock": "minecraft:air",
+                "resultingStateId": 0,
+            },
+            smoke_module.m3_unknown_callback_readback_mismatch_evidence(lines, position),
+        )
+
+    def test_headless_unknown_callback_readback_mismatch_rejects_missing_or_reordered_proof(self):
+        position = (-31, 80, 1)
+        coordinates = ",".join(map(str, position))
+        callback_id = smoke_module.M3_UNKNOWN_CALLBACK_ID
+        failure_stage = smoke_module.M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE
+        lines = [
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=true callback_id={callback_id} "
+            f"handoff_failure={failure_stage} deferred_ticks=12",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED callback_id={callback_id} "
+            f"event=PlayerBlockBreakEvents.AFTER position={coordinates} before=minecraft:glass "
+            "after=minecraft:air setter_deferred=true rust_write_permit=none",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT callback_id={callback_id} "
+            f"event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState position={coordinates} "
+            f"before=minecraft:air after=minecraft:gold_block delay_ticks=12 handoff_failure={failure_stage} "
+            "rust_write_permit=none",
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+            "stage=participant-readback-mismatch field=encoded-committed-receipt",
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+            "field=encoded-committed-receipt",
+            f"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position={coordinates} "
+            "cause=java.lang.IllegalStateException",
+            f"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT callback_id={callback_id} "
+            "setter_result=false applied=false after=minecraft:air state_id=0 failure_expected=true",
+        ]
+        without_comparison_rejection = [
+            line for line in lines if "READBACK_MISMATCH_REJECTED" not in line
+        ]
+        with self.assertRaisesRegex(AssertionError, "readback-mismatch evidence"):
+            smoke_module.m3_unknown_callback_readback_mismatch_evidence(
+                without_comparison_rejection, position
+            )
+
+        reordered = list(lines)
+        rejected = reordered.pop(4)
+        reordered.insert(2, rejected)
+        with self.assertRaisesRegex(AssertionError, "out of order"):
+            smoke_module.m3_unknown_callback_readback_mismatch_evidence(reordered, position)
+
+        with self.assertRaisesRegex(AssertionError, "success fallback"):
+            smoke_module.m3_unknown_callback_readback_mismatch_evidence(
+                lines + [
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write "
+                    "participant_readback=true rust_map_invalidated=true before_write=true"
+                ],
+                position,
+            )
 
     def test_rust_player_action_cross_target_durable_commit_selects_the_same_isolated_world_sequence(self):
         modes = selected_smoke_modes(m3_rust_player_action_durable_cross_target_commit=True)

@@ -3101,12 +3101,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException(operation + " could not force its participant file and directory", error);
         }
         M3WorldCommitPersistentState persisted = readPersistedState(server);
-        if ("M3 Rust authority downgrade before Java write".equals(operation)
-                && "participant-readback".equals(System.getProperty(
-                        PLAYER_ACTION_HANDOFF_FAILURE_INJECTION_PROPERTY))) {
+        boolean injectHandoffReadbackMismatch =
+                "M3 Rust authority downgrade before Java write".equals(operation)
+                        && "participant-readback-mismatch".equals(System.getProperty(
+                                PLAYER_ACTION_HANDOFF_FAILURE_INJECTION_PROPERTY));
+        if (injectHandoffReadbackMismatch) {
             System.err.println(
-                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage=participant-readback");
-            throw new IllegalStateException("injected M3 authority handoff participant readback failure");
+                    "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+                            + "stage=participant-readback-mismatch field=encoded-committed-receipt");
+            // Exercise the production equality check using the successfully decoded but mismatched readback.
+            persisted.encodedCommittedReceipt += "injected-readback-mismatch";
         }
         if (!expectedCommitted.equals(persisted.encodedCommittedReceipt)
                 || !expectedPending.equals(persisted.encodedPendingReceipt)
@@ -3116,6 +3120,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || state.committedAuthorityOwner != persisted.committedAuthorityOwner
                 || state.pendingAuthorityOwner != persisted.pendingAuthorityOwner) {
             state.markDirty();
+            if (injectHandoffReadbackMismatch) {
+                System.err.println(
+                        "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+                                + "field=encoded-committed-receipt");
+            }
             throw new IllegalStateException(operation + " failed exact compressed-NBT readback");
         }
     }
