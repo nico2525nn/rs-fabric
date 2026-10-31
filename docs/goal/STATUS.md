@@ -1,3 +1,9 @@
+## Ledger snapshot — 2026-10-31T09:06:56Z
+
+Independent strict review of PR #256's exact head `fbc43001fd48091f762a53ea01a4a80e6497072c` / tree `f45a65c3c08c23072afa3b77e9bc4dc666ee10a8` scored **8/10**. It confirmed the prior stale PR-body-sync P3 was removed and that the PR #258 diagnostic is accurately distinguished from original `c946`, but found one P3 evidence-provenance defect: the related PR #258 JSON path was not pinned to a commit containing it. This follow-up adds immutable PR #258 commit/tree/blob URL metadata and an immutable Markdown link. The follow-up advances the PR head again, so its body and independent review must bind the final pushed head.
+
+PR #256 remains private, OPEN, Draft, and unmerged. Focus remains unresolved; no Prism or Minecraft GUI was used. The original `c946` write duration and subsequent shutdown stall remain open; the separate PR #258 diagnostic narrows the wait path without explaining the original duration. M3 Exit and M4–M12 remain open.
+
 ## Ledger snapshot — 2026-10-31T09:02:22Z
 
 Independent strict review of PR #256's then-current exact head `0a637b16d93c0e1dd73c9cb6cce8904058951a60` / tree `cd853b22b96064488be7aba12e2b22de278fe81e` scored **8/10**. It found no product-code issue in the decoded in-memory receipt mismatch injection or headless callback/reload proof, and one P3 stale-status issue: BLOCKERS.md still listed the already-completed PR-body sync as a next action. The body was synchronized to that head at `2026-10-31T08:53:19Z`. This documentation follow-up removes the stale action and adds related c946 diagnostic evidence; after pushing, synchronize the body to this new final head and obtain another exact-head review.
