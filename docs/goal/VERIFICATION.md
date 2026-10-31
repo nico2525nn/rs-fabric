@@ -1,5 +1,29 @@
 # Goal Verification Ledger
 
+<a id="m3-overworld-owner-admission-2026-11-01"></a>
+## M3 exact Overworld owner admission — 2026-11-01
+
+### Source and scope
+
+This bounded M3 slice was built from `main` `4c0c67138df33436f35c848193800d8df8fd50e9` in dedicated worktree `/home/nico/dev/rs-fabric-m3-overworld-owner-admission-main`, branch `goal/m3-overworld-owner-admission-main`. Product commit `4357123945e4ac6468602dcc2c97f567dea337ff` / tree `df6cd2e6c2b84f97827a03c653f9e9f64f32480e` adds a fail-closed Rust owner-map constructor for a missing exact Overworld and propagates that rejection through the tick gate before any permit is granted. Java validates the decoded owner assignment against the explicit Rust-world-time opt-in: precisely the Overworld `time` bit may be Rust-owned; all other domains and dimensions remain Java-owned. Normal startup behavior and `PLAN.md` architecture are unchanged. This is not a production world-owner transition or an M3 Exit claim.
+
+### Exact-source local verification
+
+All persistent outputs were placed under `/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission`; temporary files used `/home/nico/dev/rs-fabric-cache/tmp`. Gradle ran on Java 25 and Minecraft/toolchain compilation used Java 17.
+
+| Gate | Result |
+|---|---|
+| `cargo test --workspace` | Passed: 329 library tests (1 existing ignored), 22 binary tests, 1 CLI feature-gate integration test, 1 doctest. Log SHA-256 `d33c0ae7ab66052257a1e5f3c01fa81692c6f7a1f88ce92d8e23d3f6aabfa16a`. |
+| `cargo test --workspace --features jvm-callback` | Passed: 385 library tests (1 existing ignored), 45 binary tests, 1 pre-bind integration test, 1 doctest. Log SHA-256 `314c2e86c295c4ac967e7cb59717d002571fd5b8278ccc16f1b26d83f1a52981`. |
+| `python3 scripts/phase4-smoke.py --m3-rust-world-time-domain` | Passed, including two successful Gradle/Fabric artifact build invocations (56 s and 53 s), 439 JUnit tests across 58 XML reports with zero failures/errors/skips, Rust default and `jvm-callback` suites, and the headless live-server integration below. Full log SHA-256 `ca6b7d2eac6c8ec0dc5cfe924d507b881ae2532c8579f8b56af3b9f380b60124`. |
+| Whitespace and scope | `git diff --check origin/main...HEAD` passed before this verification-ledger update; the final PR diff is checked again after the ledger is added. Product diff: 7 source/test files, +149/−14. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. |
+
+### Headless live Minecraft result
+
+The Phase 4 harness ran Minecraft 1.20.1 with Fabric Loader 0.19.5 and a Protocol 763 client. The run reached `PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK`; the client login and chunk exchange succeeded. Across 228 server ticks, the exact Overworld time assignment produced 228 Rust time commits and 228 Rust grants matched by 228 Java acknowledgements. The Overworld owner map was `rust_mask=4` / `java_mask=2043`; `the_end` and `the_nether` each remained `rust_mask=0` / `java_mask=2047`. All 684 per-world domain dispatches were traced, with all non-Overworld time ownership staying Java-side. Stop and all three world saves completed. The startup/tick path rejects the missing exact Overworld through Rust unit tests, Java permit tests, and the live admission path; no listener-visible permission is inferred from a missing or differently named dimension.
+
+No Prism or Minecraft GUI client was launched. Focus acceptance remains failed/unverified from the user's report of aggressive focus theft. No GitHub Actions run was used. Generated frontend build output, Rust target, and empty runtime logs are removed after verification; only the three hashed logs are retained in the internal cache. The PR remains unmerged pending an independent exact-head review.
+
 <a id="m3-pr258-integration-closure-2026-11-01"></a>
 ## PR #258 cumulative M3 integration snapshot closure — 2026-11-01
 

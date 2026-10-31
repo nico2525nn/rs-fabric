@@ -1,0 +1,90 @@
+{
+  "schema": "rs-fabric.goal.m3-overworld-owner-admission.v1",
+  "capturedAt": "2026-10-31T21:12:39Z",
+  "source": {
+    "baseBranch": "main",
+    "baseCommit": "4c0c67138df33436f35c848193800d8df8fd50e9",
+    "productCommit": "4357123945e4ac6468602dcc2c97f567dea337ff",
+    "productTree": "df6cd2e6c2b84f97827a03c653f9e9f64f32480e",
+    "worktree": "/home/nico/dev/rs-fabric-m3-overworld-owner-admission-main",
+    "branch": "goal/m3-overworld-owner-admission-main",
+    "changedProductFiles": 7,
+    "productInsertions": 149,
+    "productDeletions": 14
+  },
+  "scope": {
+    "requiresExactOverworldForRustTimeAdmission": true,
+    "missingOverworldFailsClosedBeforeGrant": true,
+    "rustOwnedDomainMask": 4,
+    "rustOwnedDomain": "time",
+    "rustOwnedDimension": "minecraft:overworld",
+    "allOtherDimensionsAndDomainsRemainJavaOwned": true,
+    "productionOwnerTransitionImplemented": false,
+    "m3ExitComplete": false
+  },
+  "verification": {
+    "rustDefault": {
+      "command": "cargo test --workspace",
+      "libraryPassed": 329,
+      "libraryIgnored": 1,
+      "binaryPassed": 22,
+      "cliGateIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-default.log",
+      "sha256": "d33c0ae7ab66052257a1e5f3c01fa81692c6f7a1f88ce92d8e23d3f6aabfa16a"
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --workspace --features jvm-callback",
+      "libraryPassed": 385,
+      "libraryIgnored": 1,
+      "binaryPassed": 45,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-jvm-callback.log",
+      "sha256": "314c2e86c295c4ac967e7cb59717d002571fd5b8278ccc16f1b26d83f1a52981"
+    },
+    "phase4Smoke": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-domain",
+      "gradleBuildsPassed": 2,
+      "gradleBuildSeconds": [56, 53],
+      "junitReports": 58,
+      "junitTests": 439,
+      "junitFailures": 0,
+      "junitErrors": 0,
+      "junitSkipped": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "serverTicks": 228,
+      "worldDomainDispatches": 684,
+      "rustWorldTimeCommits": 228,
+      "rustGrants": 228,
+      "javaAcknowledgements": 228,
+      "overworldRustMask": 4,
+      "overworldJavaMask": 2043,
+      "endRustMask": 0,
+      "endJavaMask": 2047,
+      "netherRustMask": 0,
+      "netherJavaMask": 2047,
+      "marker": "PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/phase4-rust-overworld-time.log",
+      "sha256": "ca6b7d2eac6c8ec0dc5cfe924d507b881ae2532c8579f8b56af3b9f380b60124"
+    }
+  },
+  "focus": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "acceptance": "failed-unverified by user report of aggressive focus theft"
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "planChanged": false,
+    "masterPlanChanged": false
+  },
+  "integration": {
+    "actionsUsed": false,
+    "privatePullRequest": "pending creation",
+    "independentExactHeadReview": "pending"
+  }
+}
