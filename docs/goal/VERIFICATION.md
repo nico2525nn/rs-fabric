@@ -1,9 +1,18 @@
 # Goal Verification Ledger
 
-<a id="m3-stop-deadline-supervisor-quarantine-2026-11-01"></a>
-## M3 stop-deadline supervisor quarantine — PR #269 — 2026-11-01
+<a id="m3-stop-deadline-supervisor-post-merge-2026-11-01"></a>
+## M3 supervisor quarantine PR #269 merge and post-merge verification — 2026-11-01
 
-Private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) is stacked on PR #258's `goal/m3-exact-world-durability` branch and remains Draft pending independent review. Product/test source commit `b63a7d524718decf930cfd9ba6654a10a02b58c2` / tree `b060da732e977480c2e00301877f84f4abdffb3e` is based on PR #258 head `0028f1a4114989c9351da0b530aa6bb453fe6979`. `PLAN.md` and the single-World-Authority topology are unchanged.
+Private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) received independent exact-head strict review at **9/10 with zero actionable findings**. The reviewer verified private/open Draft metadata before merge, the full code/evidence diff and all nested artifact hashes. PR #269 was squash-merged into `goal/m3-exact-world-durability` as `f9eddd4ea9c00d8cee106ea3a4d9e36175932550`; its tree `5e7ca95d299b7528a3aa8f1e98b235c02ba7aafb` exactly equals reviewed PR head `051f66435dd768a4a721377054910701f74d7ede`. The parent PR #258 remains OPEN / Draft / unmerged; `main` and `PLAN.md` are unchanged. GitHub CLI reported an error only while trying to update the local branch, which was already checked out in its dedicated worktree; the remote merge succeeded and was verified before the parent worktree was fast-forwarded.
+
+On the exact merged tree, local post-merge regression checks passed: Python M3 **104/104** (log SHA-256 `0752d2a030b8912f9b069ea2158d951a233aa68b4ce5c25b5ba3cba9db5ead37`), Rust default library **328 passed / 1 ignored** (SHA-256 `eb290bf4a1ec990e0c114199295472ef9cb6b43283decee5f5f7e886150daf74`), and Rust `jvm-callback` library **389 passed / 1 ignored** (SHA-256 `d329b768930ce20bed168df1c16abf88570f2b46a75ee0c85b200d39a3806675`). The full headless real Minecraft/Fabric/FUSE integration was not rerun after merge because the merge tree is byte-identical to the independently reviewed and already-tested PR head; run `f72afbe2077f4faebc7a21080511af5f` remains the exact-tree integration evidence.
+
+The result report, 30-second stop deadline, exact D-state FUSE writer, supervisor exit before EIO, inherited World Authority hold, and same-world recovery reads are in [the structured evidence](evidence/m3-supervisor-bounded-fuse-quarantine-2026-11-01.json). Hash-verified copies of the runtime, frontend/bridge/agent/native artifacts, callback fixture Mod, and FUSE helper are retained under the run's `artifacts/` directory on `/home/nico/dev`. The docs-only post-merge PR records cleanup of this task's generated Cargo/Gradle targets, helper build, Python cache, temporary directory, and fixture; seven hash-verified runtime/test artifacts remain on persistent `/home/nico/dev` storage. The 73 MB ledger worktree is retained only for this review and is removed after the docs-only PR merges. No Actions or GUI were used. Device-level failure, power loss, original `c946` root cause, M3 Exit, and M4–M12 remain open.
+
+<a id="m3-stop-deadline-supervisor-quarantine-2026-11-01"></a>
+## M3 stop-deadline supervisor quarantine — pre-merge verification — 2026-11-01
+
+At the time of this pre-merge evidence capture, private child PR [#269](https://github.com/nico2525nn/rs-fabric/pull/269) was OPEN / Draft on PR #258's `goal/m3-exact-world-durability` branch. Product/test source commit `b63a7d524718decf930cfd9ba6654a10a02b58c2` / tree `b060da732e977480c2e00301877f84f4abdffb3e` was based on PR #258 head `0028f1a4114989c9351da0b530aa6bb453fe6979`. `PLAN.md` and the single-World-Authority topology are unchanged.
 
 ### Root cause and bounded correction
 
