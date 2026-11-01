@@ -6075,3 +6075,38 @@ The exact candidate worktree passed this local workflow-equivalent matrix on Lin
 | Frontend `./gradlew --no-daemon ... clean test build` | Pass: 445 tests / 58 suites, zero failures/errors/skips; 56 actionable tasks executed | `/home/nico/dev/rs-fabric-cache/goal-m0-clippy-hygiene/logs/gradle-clean-test-build.log` (7,868; `b702f1a646986c9e597e897114fd970f8a6a3a5c39fa9b34aa5799a102ea3e6d`) |
 
 `git diff --check` passed. Cargo targets, Go build/temp directories, Gradle user home, Python bytecode, and `TMPDIR` were directed to `/home/nico/dev/rs-fabric-cache`; no output was placed on external storage or in `/tmp`. A first actionlint bootstrap exposed an inherited `GOTMPDIR` pointing at a missing old external-mount path and exited before writing there; setting `GOTMPDIR` and the other Go cache roots to the internal task cache fixed the environment, after which actionlint built and passed. No GitHub Actions run or Minecraft/Prism GUI was used. This closes only B-M0-W; M3 and M4–M12 remain open.
+
+## M3 offline playerdata-force crash recovery — 2026-11-01
+
+### Source scope and architecture
+
+The bounded product/test change is on dedicated branch/worktree `goal/m3-offline-playerdata-force-crash` / `/home/nico/dev/rs-fabric-m3-playerdata-force-crash`, based on `origin/main` `9cac0ce861697ab9c6dcf54526909065f68d4cdf`. Latest product/test source is `32a52a59f1d10fd041d2464495194aa4520ab05c` / tree `c7390c6ef163d968ee42fdfde695c446b3f0ba05`. The smoke runner now requires and records a clean Git commit/tree for all seven durable-evidence profiles, covering the existing normal durable profiles plus offline/online playerdata-force crashes, the vanilla backup crash, and Fabric callback crash. Java remains the physical Minecraft world/playerdata writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
+
+### Review findings and remediation
+
+The full Rust/Gradle matrix ran on initial product source `3f4373a3e64da40e43dbb47e402c9ef2e0d790a7`; Rust, Java, and artifact inputs are byte-identical through the later Python-only source/test commits. Independent exact-head review of `d9c3bd3f0a74a82a81aa351b09ec0c902282d992` scored 6/10 and found a stale Glass coordinate, missing recovery profile/auth/transport assertions, and crash-boundary wording. Commit `e932dfd69983b04fa84c544ae5f16d3e6bef51a5` fixed those. Later exact-head reviews corrected stale ledger wording at `c7bf901b` and found a clean-source provenance P3 at `5ec3457165efa8934e0ade853a79879d99252eaf` (8/10). Commit `a06000c85c52badef8a93baee912842692eea778` adds the clean-source gate; `32a52a59f1d10fd041d2464495194aa4520ab05c` expands tests to all seven bound profiles. M3 Python, Phase 4 Python, and the exact live integration all passed on `32a52a59`. The new integration report asserts source commit/tree and `workingTreeClean=true`.
+
+### Local build, test, and integration verification
+
+| Check | Result |
+|---|---|
+| M3 installed-player-session Python suite | 91 passed on `32a52a59` |
+| Phase 4 Python suite | 182 passed on `32a52a59` |
+| Rust default | 329 library passed (one existing ignored), 22 binary passed, one CLI-gate test and one doctest passed on the full-matrix source |
+| Rust `jvm-callback` | 386 library passed (one existing ignored), 45 binary passed, one M3 prebind integration and one doctest passed on the full-matrix source |
+| JNI-enabled Clippy with `correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied | Pass; existing non-gating style/complexity warnings remain visible |
+| Gradle `clean test build` | 445 JUnit tests / 58 reports, zero failures/errors/skips; all 56 actionable tasks executed |
+| Dedicated `m3InventoryCallbackProbeModJar` build | Pass |
+| Rust `jvm-callback` production binary build | Pass |
+| Exact participant save source contract | Pass on unchanged Rust/Java participant-save source |
+| Real Minecraft integration | Pass on `32a52a59`; exact clean source revision present in report |
+
+Final headless run `94bdf66204a843edbf545ec50d51f803` has raw report SHA-256 `f5f6327a4fb7b838bf93a8d8719a436febe462ceeece90316a5796ef2a4dc97d`. It used Minecraft 1.20.1, Fabric Loader 0.19.5, and an offline loopback Protocol 763 client. `sourceRevision` is commit `32a52a59f1d10fd041d2464495194aa4520ab05c`, tree `c7390c6ef163d968ee42fdfde695c446b3f0ba05`, `workingTreeClean=true`. The action server exited 86 after exact canonical playerdata file/directory force and readback, before region force, durable receipt, or packet-gate release. Recovery discarded the unreceipted intent. The same UUID (`39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`) recovered with empty inventory in the same world (`0100e1db-d9df-4715-b463-368940529fb4`); the client observed Glass state 519 in Chunk Data at `[4,65,8]`. Recovery's observer report flushed normally. The intentional `Runtime.halt` bypassed the action process's shutdown observer flush; this is recorded in evidence.
+
+The seven-profile unit regression confirms clean source capture and dirty-tree rejection. The verifier also rejects wrong recovery runtime profile, authentication profile, ONLINE mode, non-loopback bind, and transport port mismatch; it accepts `view_match=false` only when the independent Protocol 763 Chunk Data report still observes Glass. The runner removes its disposable fixture in `finally` unless `--keep-fixture` is passed; raw report and logs remain. The fixture-copy probe JAR path is transient, while the retained 6,534-byte build artifact has the matching SHA. Caches, `TMPDIR`, logs, reports, and artifacts are under internal `/home/nico/dev/rs-fabric-cache`; no large output used `/tmp` or external storage. No Actions, Prism, Minecraft GUI, or Xvfb was used. The user's report that Prism steals focus remains authoritative; focus acceptance stays failed/unverified.
+
+This evidence covers one offline identity, one known callback, and one Linux process-halt boundary only. It does not prove Mojang/session authentication, power-loss durability, arbitrary Fabric/Mixin/Create compatibility, production Rust physical writes, or M3 Exit. M3 Exit and M4–M12 remain open; the long-term Goal remains active.
+
+### Private Draft PR checkpoint
+
+Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) is OPEN/Draft against `main`. Its historical reviews are recorded in structured evidence. Historical review of head `5ec3457165efa8934e0ade853a79879d99252eaf` / tree `f5adba71096ce3d8641df5382fc692875a3df2e6` scored 8/10 and found the missing provenance gate; source/test commits `a06000c` and `32a52a59` fix it and the final run above records clean provenance. Any Ready/merge decision requires checking that the PR body, GitHub head/tree, and fresh independent strict review all identify the exact same candidate with zero actionable findings. Actions/check runs remain unused; the repository is private.

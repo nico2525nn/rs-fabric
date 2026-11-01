@@ -1,3 +1,14 @@
+<a id="m3-offline-playerdata-force-crash-recovery-2026-11-01"></a>
+## M3 offline playerdata-force crash recovery candidate — 2026-11-01
+
+Latest product/test source commit `32a52a59f1d10fd041d2464495194aa4520ab05c` / tree `c7390c6ef163d968ee42fdfde695c446b3f0ba05` is on dedicated branch `goal/m3-offline-playerdata-force-crash`, based on `origin/main` `9cac0ce861697ab9c6dcf54526909065f68d4cdf`. The runner now requires a clean Git commit/tree for all seven durable-evidence profiles, including offline/online playerdata crashes, and writes that identity into the report. Tests assert each profile captures clean commit/tree and fails closed on a dirty source tree. On this exact source, M3 Python passed 91 tests, Phase 4 Python passed 182, and headless Minecraft integration passed. Java remains the physical Minecraft writer; `PLAN.md` and the master plan are unchanged.
+
+Final installed-server run `94bdf66204a843edbf545ec50d51f803` used Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 and records clean source commit/tree. The action process exited 86 after canonical playerdata file+directory force and exact readback, before region force or durable receipt; a fresh recovery-only runtime discarded the unreceipted intent and restored the same UUID's empty inventory. The headless client observed saved Glass state 519 at `[4,65,8]`. Raw result SHA-256: `f5f6327a4fb7b838bf93a8d8719a436febe462ceeece90316a5796ef2a4dc97d`. Full lineage, logs, and limitations are in [the exact-source verification entry](VERIFICATION.md#m3-offline-playerdata-force-crash-recovery-2026-11-01) and [structured evidence](evidence/m3-playerdata-force-crash-recovery-2026-11-01.json). Rust/Gradle inputs remain identical to the source used for the full matrix; all verification ran locally with Actions avoided.
+
+This proves one offline identity, one known callback, and one Linux process-halt boundary only. It does not prove Mojang authentication, broad Fabric/Mixin/Create compatibility, power-loss durability, or M3 Exit. No Prism, Minecraft GUI, or Xvfb was launched; the user's report that Prism steals focus remains an open acceptance item.
+
+Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) remains OPEN/Draft. The prior independent review of head `5ec3457165efa8934e0ade853a79879d99252eaf` / tree `f5adba71096ce3d8641df5382fc692875a3df2e6` scored 8/10 and found the missing source-provenance gate; source commit `a06000c` and expanded regression commit `32a52a59` fix it, and the report above verifies the exact clean source. Any Ready/merge decision requires a fresh strict review of the exact current PR head with zero actionable findings and matching PR body/remote head/tree identities. The M0–M12 Goal remains active; M3 Exit and M4–M12 remain open.
+
 <a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
 ## M3 asynchronous exact-region durability and live-player delay — PR #284 — 2026-11-01
 
