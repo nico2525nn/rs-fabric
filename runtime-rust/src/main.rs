@@ -167,6 +167,15 @@ fn main() {
                 config.network,
                 config.action_observation,
             ),
+            RuntimeCommand::M3InstalledPlayerSession {
+                mode: M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
+                ..
+            } => rs_fabric_runtime::m3_player_transport::run_on_app_until_playerdata_receipt_rejection(
+                &mut app,
+                runtime,
+                config.network,
+                config.action_observation,
+            ),
             _ => rs_fabric_runtime::m3_player_transport::run_on_app_until_required_sessions_finish(
                 &mut app,
                 runtime,
@@ -319,6 +328,7 @@ enum M3InstalledPlayerSessionMode {
     OnlineDurableInventoryCallback,
     OfflineDurableInventoryCallback,
     OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
+    OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
     OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
     OnlineDurableInventoryCallbackAfterPlayerDataForceCrash,
     OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash,
@@ -355,12 +365,18 @@ fn validate_m3_test_probe_environment(
     ];
     const PLAYERDATA_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    const PLAYERDATA_FORCE_DELAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
+    const PLAYERDATA_RECEIPT_REJECTION_ENVIRONMENT: &str =
+        "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT";
 
     let allows_region_write_delay =
         mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
     let requires_playerdata_force_failure = mode
         == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure;
+    let requires_playerdata_receipt_rejection = mode
+        == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection;
     let mut playerdata_force_failure_configured = false;
+    let mut playerdata_receipt_rejection_configured = false;
 
     for (name, value) in environment {
         if name.starts_with("RS_FABRIC_PHASE4_") {
@@ -376,11 +392,29 @@ fn validate_m3_test_probe_environment(
         if allows_region_write_delay && REGION_WRITE_DELAY_ENVIRONMENT.contains(&name.as_str()) {
             continue;
         }
+        if allows_region_write_delay && name == PLAYERDATA_FORCE_DELAY_ENVIRONMENT {
+            let delay_millis = value.parse::<u64>().ok();
+            if delay_millis.is_some_and(|delay| {
+                delay > 0 && delay <= 120_000 && delay.to_string() == value.as_str()
+            }) {
+                continue;
+            }
+            return Err(format!(
+                "{PLAYERDATA_FORCE_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
+            ));
+        }
         if requires_playerdata_force_failure
             && name == PLAYERDATA_FORCE_FAILURE_ENVIRONMENT
             && value == "playerdata-file"
         {
             playerdata_force_failure_configured = true;
+            continue;
+        }
+        if requires_playerdata_receipt_rejection
+            && name == PLAYERDATA_RECEIPT_REJECTION_ENVIRONMENT
+            && value == "operation-sequence"
+        {
+            playerdata_receipt_rejection_configured = true;
             continue;
         }
         return Err(
@@ -392,6 +426,11 @@ fn validate_m3_test_probe_environment(
     if requires_playerdata_force_failure && !playerdata_force_failure_configured {
         return Err(format!(
             "the playerdata file-force failure profile requires {PLAYERDATA_FORCE_FAILURE_ENVIRONMENT}=playerdata-file"
+        ));
+    }
+    if requires_playerdata_receipt_rejection && !playerdata_receipt_rejection_configured {
+        return Err(format!(
+            "the playerdata receipt-rejection profile requires {PLAYERDATA_RECEIPT_REJECTION_ENVIRONMENT}=operation-sequence"
         ));
     }
     Ok(())
@@ -546,6 +585,7 @@ fn parse_runtime_command(
         | Some("--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-playerdata-file-force-failure-smoke")
+        | Some("--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke")
         | Some("--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke")
         | Some("--m3-player-inventory-callback-online-smoke")
         | Some("--m3-player-action-online-smoke-reload")
@@ -601,6 +641,9 @@ fn parse_runtime_command(
                 }
                 Some("--m3-player-action-offline-durable-inventory-callback-playerdata-file-force-failure-smoke") => {
                     M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+                }
+                Some("--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke") => {
+                    M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
                 }
                 Some("--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke") => {
                     M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
@@ -979,6 +1022,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::OnlineInventoryCallback
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
@@ -999,6 +1043,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
                 | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. }
                 | M3InstalledPlayerSessionMode::OnlineVerifySavedAirAndInventory { .. }
@@ -1119,6 +1164,9 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure => {
                 "offline-playerdata-file-force-failure"
             }
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection => {
+                "offline-playerdata-readback-receipt-rejection"
+            }
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash => {
                 "offline-playerdata-force-before-region-force-crash"
             }
@@ -1197,6 +1245,7 @@ fn start_optional_java_runtime(
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
                         | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
                         | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
@@ -1356,6 +1405,8 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -2984,6 +3035,7 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
                     rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
@@ -3240,6 +3292,7 @@ mod tests {
             M3InstalledPlayerSessionMode::GlassBreak,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
             M3InstalledPlayerSessionMode::PrepareSavedGlass,
             M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery {
@@ -3329,6 +3382,66 @@ mod tests {
         assert!(validate_m3_test_probe_environment(
             failure_mode,
             [("RS_FABRIC_PHASE4_MODE".to_string(), "tick".to_string())]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn installed_m3_playerdata_receipt_rejection_probe_is_exactly_scoped() {
+        const REJECTION_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT";
+        let rejection_mode =
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection;
+        let exact_probe = [(
+            REJECTION_ENVIRONMENT.to_string(),
+            "operation-sequence".to_string(),
+        )];
+        assert!(validate_m3_test_probe_environment(rejection_mode, exact_probe.clone()).is_ok());
+        assert!(validate_m3_test_probe_environment(rejection_mode, [])
+            .unwrap_err()
+            .contains(
+                "requires RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT=operation-sequence"
+            ));
+        assert!(validate_m3_test_probe_environment(
+            rejection_mode,
+            [(REJECTION_ENVIRONMENT.to_string(), "world-id".to_string())]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+            exact_probe
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn installed_m3_playerdata_force_delay_probe_is_bounded_and_exactly_scoped() {
+        const DELAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
+        let durable_inventory_mode = M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+
+        for delay in ["1", "52000", "120000"] {
+            assert!(validate_m3_test_probe_environment(
+                durable_inventory_mode,
+                [(DELAY_ENVIRONMENT.to_string(), delay.to_string())]
+            )
+            .is_ok());
+        }
+        for delay in ["", "0", "-1", "+1", "052000", "120001", " 10", "1s"] {
+            let error = validate_m3_test_probe_environment(
+                durable_inventory_mode,
+                [(DELAY_ENVIRONMENT.to_string(), delay.to_string())],
+            )
+            .unwrap_err();
+            assert!(error.contains("canonical millisecond value from 1 to 120000"));
+        }
+
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::TransportOnly,
+            [(DELAY_ENVIRONMENT.to_string(), "52000".to_string())]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
+            [(DELAY_ENVIRONMENT.to_string(), "52000".to_string())]
         )
         .is_err());
     }
@@ -4060,6 +4173,35 @@ mod tests {
         ));
         assert!(super::m3_installed_profile_offline_auth(
             playerdata_file_force_failure_mode,
+            Some("1")
+        )
+        .unwrap());
+
+        let playerdata_receipt_rejection_action = parse_runtime_command(
+            [
+                "--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        let playerdata_receipt_rejection_mode =
+            super::M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection;
+        assert!(matches!(
+            playerdata_receipt_rejection_action,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+        assert!(!super::m3_installed_profile_uses_online_auth(
+            playerdata_receipt_rejection_mode
+        ));
+        assert!(!super::m3_installed_profile_java_online_mode(
+            playerdata_receipt_rejection_mode
+        ));
+        assert!(super::m3_installed_profile_offline_auth(
+            playerdata_receipt_rejection_mode,
             Some("1")
         )
         .unwrap());

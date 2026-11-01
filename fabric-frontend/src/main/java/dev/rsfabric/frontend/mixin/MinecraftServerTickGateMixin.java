@@ -54,7 +54,7 @@ public abstract class MinecraftServerTickGateMixin {
             expect = 1)
     private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
         MinecraftServer server = (MinecraftServer) (Object) this;
-        if (M3WorldCommitPersistentState.shouldDeferM3TickForExactRegionWrite(server)) {
+        if (M3WorldCommitPersistentState.shouldDeferM3TickForDurableCommitIo(server)) {
             M3PlayerSessionBridge.serviceKeepAliveWhileWorldTickDeferred(server);
             callbackInfo.cancel();
             return;
@@ -187,6 +187,9 @@ public abstract class MinecraftServerTickGateMixin {
                                     vehicleId);
                         }
                         playerManager.saveAllPlayerData();
+                        if (M3PlayerSessionBridge.deferWorldSaveUntilPlayerDataReadback(server)) {
+                            return;
+                        }
                         if (!server.saveAll(true, false, false)) {
                             System.err.println(
                                     "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "

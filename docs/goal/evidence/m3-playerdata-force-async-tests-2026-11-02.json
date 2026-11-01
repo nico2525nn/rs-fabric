@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "title": "M3 asynchronous durable playerdata force and receipt handoff",
+  "date": "2026-11-02",
+  "sourceRevision": {
+    "commit": "0a6e2d098d8180ea96a66548678da5cbf2ddb47e",
+    "tree": "bca1818cb461e1f4a489e00a2d77999287876e15",
+    "workingTreeClean": true
+  },
+  "branch": "goal/m3-playerdata-async-force",
+  "baseCommit": "8815c98c4d1df593ca9fd863dc8e1e0a93957fba",
+  "architecture": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "checks": [
+    {
+      "name": "M3 smoke Python tests",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "96 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-python-m3.log",
+        "bytes": 195,
+        "sha256": "d4412636781087f210623a93f8d6633477469e71c3d411785025972094c8ee67"
+      }
+    },
+    {
+      "name": "Gradle frontend tests",
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon test",
+      "result": "451 JUnit tests / 59 suites; zero failures, errors, or skipped tests",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-gradle-test.log",
+        "bytes": 5850,
+        "sha256": "79a7b4ea2235bf5580ca27d4f5bb559c8752665e8d0251362d0061bbea39f074"
+      }
+    },
+    {
+      "name": "Rust default tests",
+      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/cargo-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 cargo test --locked -p rs-fabric-runtime",
+      "result": "329 library passed, 1 ignored; 24 binary passed; 1 CLI gate passed; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-rust-default-test.log",
+        "bytes": 49054,
+        "sha256": "0c31a53780ee2f4a32ab6cf93347fc8e31f60767e4be20ba55f7501a8ce1ca17"
+      }
+    },
+    {
+      "name": "Rust jvm-callback tests",
+      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/cargo-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "388 library passed, 1 ignored; 47 binary passed; 1 M3 prebind integration passed; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-rust-jvm-callback-test.log",
+        "bytes": 47194,
+        "sha256": "7abeeaeb86646f58b11deaa708f5f8a93d0ce8788a147d1ee0ac95a3063190a8"
+      }
+    },
+    {
+      "name": "Rust format",
+      "command": "cargo fmt --all -- --check",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-cargo-fmt.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "Committed diff whitespace",
+      "command": "git diff --check origin/main...HEAD",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/final-diff-check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "Exact source frontend and Rust runtime build for live integration",
+      "command": "scripts/m3-installed-player-session-smoke.py build phase: Gradle bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar and cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "passed; exact frontend hash is pinned in Rust",
+      "gradleLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/gradle.log",
+        "bytes": 1645,
+        "sha256": "29b21726e1f89db9a28e567f0d86ecaeb57fa7a385cb7539665bfcbd31e1458d"
+      },
+      "cargoLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/cargo.log",
+        "bytes": 60,
+        "sha256": "1b06c206522a9ad6653edd56b1bb9e19254f4cd592480fbc8b10cbddc2b994e9"
+      }
+    }
+  ],
+  "headlessMinecraftIntegration": {
+    "command": "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS=52000 TMPDIR=/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/cargo-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/m3-playerdata-async-force --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-inventory-callback-and-reload",
+    "report": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/result.json",
+      "bytes": 11388,
+      "sha256": "1eb7a8a471cfc5026de3b0620d5737e900172227b7ec8a743ce5753b5686ac71"
+    },
+    "reportInRepository": "docs/goal/evidence/m3-playerdata-force-async-2026-11-02.json",
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/action-runtime.log",
+      "bytes": 40644,
+      "sha256": "afdc76f50bdf54696e53f8a94e49e7879483dd3ba20e70670d4aca7ad10389cd"
+    },
+    "clientLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/action-client.log",
+      "bytes": 539,
+      "sha256": "5e2e975cc9c4f316607dd0370a8277bdab76e5ebee24379b43b46db3585a8aea"
+    },
+    "reloadRuntimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/reload-runtime.log",
+      "bytes": 25480,
+      "sha256": "dd34a917336a2fc2b10731424b786c61091c7e1e86eb042c1af381503d3d77c8"
+    },
+    "reloadClientLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833/reload-client.log",
+      "bytes": 413,
+      "sha256": "b13d2a3013d4fe2d00211d25156f1083b8099e60731e3c9068548afd2d320bc5"
+    },
+    "configuration": "Minecraft 1.20.1, Fabric Loader 0.19.5, loopback Protocol 763 synthetic offline identity; no Prism or Minecraft GUI",
+    "result": {
+      "rustGrants": 371,
+      "javaAcknowledgements": 371,
+      "worldTicks": 1113,
+      "playerdataForceDelayMillis": 52000,
+      "playerdataForceElapsedMillis": 52000,
+      "workerThread": "rsfabric-m3-playerdata-readback",
+      "serverThreadWait": false,
+      "keepAlivePacketsSent": 3,
+      "duplicatePlayerdataSaveSuppressed": true,
+      "durableReceiptSequence": 369,
+      "sameWorldReload": true,
+      "savedAirReloaded": true,
+      "savedDiamondReloaded": true,
+      "recoveryOnlyCapability": true
+    },
+    "runtimeArtifacts": {
+      "rustRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 75061336,
+        "sha256": "cf2e894269d9bd5e27f8c1ab7090e3a31a740a54bd4c841effc86ec8e997b2a1"
+      },
+      "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 427987,
+        "sha256": "61dd96526505136deed8540839fcd3ec7123317a9f594bb1457dc4122924f345"
+      },
+      "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "bytes": 105866,
+        "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
+      },
+      "observerAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "bytes": 314015,
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "worldAuthorityNativeAgent": {
+        "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "inventoryCallbackProbeMod": {
+        "buildArtifact": {
+          "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "bytes": 6534,
+          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+        },
+        "fixtureCopy": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/fixtures/af2b81552755414b815b14ed31413833/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "bytes": 6534,
+          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+        }
+      }
+    },
+    "actionsRun": false
+  },
+  "limitations": [
+    "Java remains the physical Minecraft world and playerdata writer.",
+    "This proves one bounded offline identity, one registered Fabric inventory callback, one 52-second playerdata delay, and same-world restart recovery only.",
+    "It does not establish licensed Mojang authentication, power-loss behavior, arbitrary Fabric or Mixin behavior, Create compatibility, production Rust physical writes, focus-safe GUI launch, M3 Exit, or M4-M12 completion."
+  ]
+}
