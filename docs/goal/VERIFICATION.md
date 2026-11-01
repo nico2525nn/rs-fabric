@@ -27,7 +27,7 @@ All commands ran on local internal storage. `TMPDIR`, Gradle/Cargo cache and ret
 | Rust default suite within the smoke | 329 library tests passed, 1 existing ignored; 22 binary tests, 1 integration test, and 1 doctest passed. |
 | Rust `jvm-callback` suite within the smoke | 385 library tests passed, 1 existing ignored; 45 binary tests, 1 integration test, and 1 doctest passed. |
 
-No hosted Actions run/check is attached to the pushed source head. `gh pr checks 282` returned no reported checks. `gh run list` showed two old failed four-second/zero-step `phase4-smoke-selection` runs dated 2026-10-24 for the reused branch name; they predate PR #282 and source commit `2e63ba48`. The repository is private. The PR is OPEN/Draft pending exact-head review of the final evidence-bearing branch head.
+No hosted Actions run/check was attached to the pushed source head. `gh pr checks 282` returned no reported checks. `gh run list` showed two old failed four-second/zero-step `phase4-smoke-selection` runs dated 2026-10-24 for the reused branch name; they predate PR #282 and source commit `2e63ba48`. The repository is private. PR #282 was initially OPEN/Draft while evidence and final review were pending; its final state is recorded below.
 
 ### Headless same-world crash and recovery evidence
 
@@ -40,7 +40,13 @@ Both crash boundaries and the intervening normal callback/write-failure recovery
 
 ### Limits and next gate
 
-This is a verifier correction for an opt-in M3 callback crash profile. Java remains Minecraft's physical region writer. The test does not prove physical power loss, production Rust world writes, ordinary Rust Only or Hybrid selection, broad Fabric/Mixin/Create compatibility, M3 Exit, or any M4–M12 acceptance condition. Keep the long-term Goal active and continue in `PLAN.md` dependency order. Do not merge until an independent strict exact-head review reports zero actionable findings.
+This is a verifier correction for an opt-in M3 callback crash profile. Java remains Minecraft's physical region writer. The bounded NBT reader is ASCII-only and fails closed on non-ASCII strings; this behavior predates PR #282 in the base reader and callback verifier, and this slice makes no arbitrary modded-chunk compatibility claim. The test does not prove physical power loss, production Rust world writes, ordinary Rust Only or Hybrid selection, broad Fabric/Mixin/Create compatibility, M3 Exit, or any M4–M12 acceptance condition. Keep the long-term Goal active and continue in `PLAN.md` dependency order.
+
+### Final exact-head review and merge
+
+The independent strict review compared the complete PR diff and evidence at final head `fb77e8877da50f630c39cad9f1caa1cac16e923b` / tree `fca17ebba5a905c731f53ae4d622b2d1488de212` against base `126c691bd2e19874471748e2a740fe12f51b5566`. It found **zero actionable findings** and scored **10/10**. It confirmed that the P1 involving omitted non-target chunk contents and the P2 involving counter-tag presence were fixed, the final test/integration log hashes matched the evidence ledger, and the ASCII-only parser boundary predates this change and fails closed. No source or test file changed after the tested commit `b4a52268edc35779d1682d700b6e59c79b8fa202`; the later PR commit `fb77e8877da50f630c39cad9f1caa1cac16e923b` adds only the evidence ledger and status entry.
+
+After the exact-head review, the PR body was updated to record the review and the pre-existing parser boundary. The PR was marked ready and squash-merged at `2026-11-01T09:24:49Z` as `e1c7544ad30adb9ec74d3e948f13817987a61e4f`. The merge commit tree is `fca17ebba5a905c731f53ae4d622b2d1488de212`, identical to the reviewed head tree; fetched `origin/main` points to this merge commit and has the same tree. GitHub reports the PR `MERGED`, with zero current Actions checks. No GUI, Prism, Minecraft graphical client, or Xvfb was launched. The merge closes only this verifier correction; M3 Exit and M4–M12 remain open.
 
 <a id="m3-offline-durable-inventory-callback-recovery-2026-11-01"></a>
 ## M3 offline durable Fabric inventory callback and same-world reload — PR #280 — 2026-11-01
