@@ -1,7 +1,44 @@
 # Goal Verification Ledger
 
+<a id="m3-durable-participant-receipt-save-boundary-pr-278-2026-11-01"></a>
+## M3 durable participant receipt save boundary — PR #278 — 2026-11-01
+
+### Source and scope
+
+Private PR [#278](https://github.com/nico2525nn/rs-fabric/pull/278) is based on the PR #277 merge `05ca680b2daf64d3757c59582581c99939d4e344` (tree `f400f1dba1b42e2bd565c6c5256e1ecf809df699`). Product commit `afeb0d323c09b312081c0dbc7b924fc345123743` and test commit `b0926e86f56b788a8523007e7c1a551449064bac` / tree `27b05371cd157eada3e311a895c490e5ae205427` are the exact source tested here. The base-to-tested-source/test diff is 11 files, +339/−119. Worktree: `/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary`, branch `goal/m3-participant-receipt-save-boundary`.
+
+The tick gate invokes the normal save path as `server.saveAll(true, false, false)`. Receipt acceptance no longer waits on Minecraft's cross-dimension global flush. The exact marker chunk write joins the shared Overworld storage I/O worker barrier; that barrier can include earlier writes queued for the same dimension, so this record does not describe a chunk-private worker or a strictly single-chunk wait. The receipt separately forces and reads back the exact participant and marker region files, verifies the WAL-cleared state, records Rust's matching durable receipt, and releases the player packet gate only afterward. Java remains the physical region writer; no architecture plan or production Rust region writer was added.
+
+`PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+
+### Local build and test results
+
+All outputs and `TMPDIR` used `/home/nico/dev/rs-fabric-cache`. Gradle used Temurin Java 25.0.4+7; the Minecraft test toolchain used Temurin Java 17.0.20.1.
+
+| Gate | Result |
+|---|---|
+| `python3 -B -u scripts/test_phase4_smoke.py` | **176 passed.** Log SHA-256 `73cece584779fc50366686374c761d7b6f42f333cf1157c1bb66998a7f1e3be7`. |
+| `python3 -B -u scripts/test_m3_installed_player_session_smoke.py` | **73 passed.** Log SHA-256 `f50b9d54dc4623e1dbb9d8ade2c2ee7234a62b865e95c344a6942a15eecc267f`. |
+| `python3 -B scripts/check_m3_exact_participant_save_contract.py` | **PASS.** It checks that the source and emitted evidence distinguish the shared Overworld barrier from the exact forced receipt artifacts. Log SHA-256 `b2bd053c63a03f04fb945250c666f595fe40f65a8393071e0d684c648787bd3a`. |
+| Gradle `clean test build` | **BUILD SUCCESSFUL**, 56 actionable tasks, 441 JUnit tests in 58 reports, zero failures/errors/skips. Run-log SHA-256 `f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e`. Per-report counts and SHA-256 values are in the [JUnit evidence manifest](evidence/m3-participant-receipt-save-boundary-junit-2026-11-01.json), SHA-256 `b27e67111a7b97d153aaaccd3acbf3d52b53826cc46a918d9b98e977c7be2550`. |
+| `git diff --check` | Passed on the complete source, test, and documentation PR diff before the ledger commit. |
+
+### Headless Minecraft integration
+
+Command: `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit`. It exited 0 on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763. The complete log is `/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/phase4-durable-fabric-mod-commit-final-review.log`, 619,971 bytes, SHA-256 `58ede7176f5b8559338f2bff24dc45cd8e976c171afd57ab7136cb2e1e543e59`.
+
+The live receipt was sequence 372 / revision 1 at `(-2,67,-32)`, Glass → Gold Block (state 2091). Its scope marker reported `global_flush=false`, `overworld_storage_io_barrier_completed=true`, `exact_marker_chunk_forced=true`, participant/region force and readback, and a cleared participant WAL. The Rust durable receipt preceded `RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED`; a same-world reload read Gold. This demonstrates the tested save/receipt order without enabling the all-dimension flush.
+
+The matrix also exercised two rejected callbacks: the Java `World.setBlockState.head` writer failure before live mutation, and durable-commit property revocation before Fabric callback projection. Both injected cases produced the expected `InvalidWorldSnapshot` rejection, saved Glass, and same-world reload resolution `discarded`. A separate crash after the region write resolved the participant as `promoted` and reloaded Gold. The four exact reload outcomes are retained in the [structured evidence](evidence/m3-participant-receipt-save-boundary-2026-11-01.json); these are deterministic process fault fixtures, not physical power-loss tests.
+
+### PR and limits
+
+At evidence capture `2026-11-01T04:45:36Z`, PR #278 was private, OPEN/Draft, at tested source/test head `b0926e86f56b788a8523007e7c1a551449064bac` / tree `27b05371cd157eada3e311a895c490e5ae205427`; it had zero Actions runs/checks. The ledger commit that records this evidence advances the PR head, so this exact final tree requires fresh independent strict review before any Ready or merge action. All commits use `[skip ci]`; verification was run locally. No Prism, Minecraft client GUI, or Xvfb display was launched. Focus acceptance remains failed by the user's direct report.
+
+This bounded slice does not close B-M3 or M3 Exit. Rust remains non-physical for region persistence; ordinary startup remains Java-owned. It does not prove broad Fabric/Mixin/Create compatibility, every persistence failure cut, physical power-loss behavior, performance improvement, long-duration stability, release readiness, or M4–M12.
+
 <a id="m3-overworld-owner-admission-2026-11-01"></a>
-## M3 exact Overworld owner admission — 2026-11-01
+## Historical PR #277 — exact Overworld owner admission — 2026-11-01
 
 ### Source and scope
 
@@ -23,9 +60,9 @@ All persistent outputs were placed under `/home/nico/dev/rs-fabric-cache/goal-m3
 
 The Phase 4 harness ran Minecraft 1.20.1 with Fabric Loader 0.19.5 and a Protocol 763 client. The run reached `PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK`; the client login and chunk exchange succeeded. Across 228 server ticks, the exact Overworld time assignment produced 228 Rust time commits and 228 Rust grants matched by 228 Java acknowledgements. The Overworld owner map was `rust_mask=4` / `java_mask=2043`; `the_end` and `the_nether` each remained `rust_mask=0` / `java_mask=2047`. All 684 per-world domain dispatches were traced, with all non-Overworld time ownership staying Java-side. Stop and all three world saves completed. The negative case—missing exact Overworld or assigning the time bit to a modded dimension—is covered by Rust and Java unit tests. The live Minecraft run proves the positive three-dimension admission path; it does not claim to execute the missing-Overworld case live.
 
-The first independent strict review of PR #277 head `ab12d0cb4ae25db172eaee2abd3ef6db6e752853` scored 8/10 and found three P3 issues: missing Java regression coverage for Rust time assigned to a modded dimension, an overstatement about live negative-case coverage, and missing retained JUnit totals. A second review of `ad35dd477e4aaddf0b4fb9d90bd2944e1c2c53ee` scored 9/10 and confirmed the documentation/evidence corrections, but found that the Java regression test still removed Overworld and could pass due to the missing-Overworld check. The current test keeps Overworld in the loaded set, assigns mask 4 only to `modded:moon`, and directly exercises `decodePermitFields`; the permit test and exact decoder rejection both pass. The complete Gradle JUnit suite passed on commit `32a9af032cf596d69041c4a7ee909597a087cde4`, and its 58-report/440-test per-suite summary and report hashes are retained. Production sources are unchanged from the headless Minecraft run above. A third review of `57bb1a5cf0831b59df36d9b2fd7ba89c72e81a68` scored 9/10 and found that +149/−14 described the initial product commit while the current base-to-head source/test diff is 7 files, +178/−14. Commit `96ed1dbf2a50d8bcdde622e15b3fd819337dad7f` now labels both counts explicitly; the exact updated head awaits review.
+The first independent strict review of PR #277 head `ab12d0cb4ae25db172eaee2abd3ef6db6e752853` scored 8/10 and found three P3 issues: missing Java regression coverage for Rust time assigned to a modded dimension, an overstatement about live negative-case coverage, and missing retained JUnit totals. A second review of `ad35dd477e4aaddf0b4fb9d90bd2944e1c2c53ee` scored 9/10 and confirmed the documentation/evidence corrections, but found that the Java regression test still removed Overworld and could pass due to the missing-Overworld check. The current test keeps Overworld in the loaded set, assigns mask 4 only to `modded:moon`, and directly exercises `decodePermitFields`; the permit test and exact decoder rejection both pass. The complete Gradle JUnit suite passed on commit `32a9af032cf596d69041c4a7ee909597a087cde4`, and its 58-report/440-test per-suite summary and report hashes are retained. Production sources are unchanged from the headless Minecraft run above. A third review of `57bb1a5cf0831b59df36d9b2fd7ba89c72e81a68` scored 9/10 and found that +149/−14 described the initial product commit while the current base-to-head source/test diff is 7 files, +178/−14. Commit `96ed1dbf2a50d8bcdde622e15b3fd819337dad7f` now labels both counts explicitly. The final exact head `5cfa41ecbe61f4a6aaa709c6bf1d00987c39c67d` received independent strict review at 10/10 with zero actionable findings and squash-merged unchanged as `05ca680b2daf64d3757c59582581c99939d4e344` (tree `f400f1dba1b42e2bd565c6c5256e1ecf809df699`).
 
-No Prism or Minecraft GUI client was launched during the recorded verification. Focus acceptance is failed based on the user's direct report that Prism aggressively steals focus; further checks remain headless. No GitHub Actions run was used. Generated frontend build output, Rust targets, Gradle project cache, Python bytecode, and empty runtime logs are removed after verification; the four hashed logs are retained in the internal cache and the compact JUnit summary is committed here. Private [PR #277](https://github.com/nico2525nn/rs-fabric/pull/277) was opened as Draft at `2026-10-31T21:15:19Z`; at this status capture its head was `c3ec32f5f4623fa8849d480c025613fe8ff2a3c3` / tree `0923620ae3c6a4c959ac42673bbba42610091004`, with independent exact-head review pending and zero Actions runs. Consult the live PR for later review and integration updates.
+No Prism or Minecraft GUI client was launched during PR #277 verification. Focus acceptance is failed based on the user's direct report that Prism aggressively steals focus; further checks remain headless. PR #277 merged with zero Actions runs/checks. Its evidence does not prove production owner transitions or M3 Exit. The exact review/merge identity is recorded above and in the live PR.
 
 <a id="m3-pr258-integration-closure-2026-11-01"></a>
 ## PR #258 cumulative M3 integration snapshot closure — 2026-11-01

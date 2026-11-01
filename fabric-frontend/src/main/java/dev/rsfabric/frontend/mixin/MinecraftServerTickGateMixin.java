@@ -178,13 +178,10 @@ public abstract class MinecraftServerTickGateMixin {
                                 vehicleId);
                     }
                     playerManager.saveAllPlayerData();
-                    boolean requiresDurablePlayerActionFlush =
-                            M3PlayerSessionBridge.durablePlayerActionOutboundPending(server)
-                                    || Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
-                    if (!server.saveAll(true, requiresDurablePlayerActionFlush, false)) {
+                    if (!server.saveAll(true, false, false)) {
                         System.err.println(
                                 "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "
-                                        + "flush=" + requiresDurablePlayerActionFlush);
+                                        + "flush=false scope=normal-world-save");
                     }
                 },
                 () -> M3DeferredChunkUnloads.retryAll(server));
@@ -297,15 +294,15 @@ public abstract class MinecraftServerTickGateMixin {
             cancellable = true,
             require = 1,
             expect = 1)
-    private void rsfabric$acknowledgeM3DurableCommitAfterFlush(
+    private void rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave(
             boolean suppressLogs,
             boolean flush,
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
-        if (!Boolean.getBoolean("rsfabric.m3.tickGate")
-                || (Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
-                        && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"))
-                || !flush) {
+        if (!M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                Boolean.getBoolean("rsfabric.m3.tickGate"),
+                Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
+                Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"))) {
             return;
         }
         MinecraftServer server = (MinecraftServer) (Object) this;
@@ -318,7 +315,7 @@ public abstract class MinecraftServerTickGateMixin {
                 server.stop(false);
                 return;
             }
-            M3WorldCommitPersistentState.acknowledgeAfterSuccessfulFlush(server);
+            M3WorldCommitPersistentState.acknowledgeAfterSuccessfulExactSave(server, flush);
         } catch (RuntimeException error) {
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=participant-rejected error=%s message=%s%n",

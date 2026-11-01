@@ -862,21 +862,19 @@ public final class M3TickTransactionApplier {
         interactionPrimaryPosition = null;
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
-        if (crossTargetFixtureProbe) {
-            if (persistenceMode.equals("prepare")) {
-                prepareAirCrossTargetView(world, player);
-            } else {
-                // Re-publish the saved authoritative orientation so the protocol client can
-                // derive the same exact target after the player's normal persistence reload.
-                player.networkHandler.requestTeleport(
-                        player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
-            }
+        boolean prepareSafePlayerActionView = persistenceMode.equals("prepare");
+        if (prepareSafePlayerActionView) {
+            prepareAirPlayerActionView(world, player);
+        } else if (crossTargetFixtureProbe) {
+            // Re-publish the saved authoritative orientation so the protocol client can
+            // derive the same exact target after the player's normal persistence reload.
+            player.networkHandler.requestTeleport(
+                    player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
         }
         Vec3d eye = player.getEyePos();
-        // The cross-target fixture has just applied an absolute cardinal server teleport. Use
-        // that selected cardinal explicitly instead of the cached rotation vector, which can
-        // still describe the player's pre-teleport view during this same tick.
-        Vec3d look = crossTargetFixtureProbe ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
+        // The preparation fixture has just applied an absolute cardinal server teleport. Use
+        // that selected cardinal explicitly instead of the player's pre-teleport view.
+        Vec3d look = prepareSafePlayerActionView ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
         // Keep the test fixture in the first block cell entered by the view ray. A farther
         // point can sit behind terrain and fail the actual ServerPlayerEntity raycast.
         BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
@@ -1458,7 +1456,7 @@ public final class M3TickTransactionApplier {
         }
     }
 
-    private static void prepareAirCrossTargetView(ServerWorld world, ServerPlayerEntity player) {
+    private static void prepareAirPlayerActionView(ServerWorld world, ServerPlayerEntity player) {
         BlockPos originalPosition = player.getBlockPos();
         double eyeHeight = player.getStandingEyeHeight();
         float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
@@ -1508,7 +1506,7 @@ public final class M3TickTransactionApplier {
                             }
                             player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
                             System.out.printf(
-                                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_VIEW_SELECTED yaw=%.1f pitch=0.0 "
+                                    "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED yaw=%.1f pitch=0.0 "
                                             + "player_position=%.1f,%.1f,%.1f primary=%s secondary=%s "
                                             + "loaded_air_corridor=true exact_player=true%n",
                                     yaw,
@@ -1524,7 +1522,7 @@ public final class M3TickTransactionApplier {
             }
         }
         throw new IllegalStateException(
-                "M3 cross-target fixture found no safe standing position with a loaded, in-bounds Air view corridor "
+                "M3 player-action fixture found no safe standing position with an unobstructed loaded view corridor "
                         + "within 64 blocks of the Rust-bound player; no world blocks were changed");
     }
 

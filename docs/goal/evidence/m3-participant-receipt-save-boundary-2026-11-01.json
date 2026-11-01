@@ -1,0 +1,196 @@
+{
+  "architecture": {
+    "masterPlanChanged": false,
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "planChanged": false,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
+  },
+  "capturedAt": "2026-11-01T04:45:36Z",
+  "cleanup": {
+    "capturedAt": "2026-11-01T04:47:37Z",
+    "emptyRuntimeLogRemoved": true,
+    "externalDiskUsed": false,
+    "filesystem": {
+      "availableBytesAfter": 119883657216,
+      "availableBytesBefore": 115856449536,
+      "availableBytesDelta": 4027207680,
+      "device": "/dev/nvme0n1p2",
+      "path": "/home/nico/dev"
+    },
+    "frontendBuild": {
+      "allocatedBytesBeforeRemoval": 13127680,
+      "apparentBytesBeforeRemoval": 10184948,
+      "path": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary/fabric-frontend/build",
+      "removed": true
+    },
+    "largeOutputPlacedInTmp": false,
+    "preservedEvidenceLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary",
+    "pythonBytecodeRemoved": true,
+    "sharedPhase4CargoTarget": {
+      "allocatedBytesBeforeRemoval": 4004323328,
+      "apparentBytesBeforeRemoval": 3992060149,
+      "filesBeforeRemoval": 4716,
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "removed": true
+    },
+    "taskTmpDir": {
+      "bytesRemoved": 2200,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp",
+      "remainingTestJarsRemoved": 2,
+      "removed": true
+    }
+  },
+  "focus": {
+    "minecraftGuiLaunched": false,
+    "prismLaunched": false,
+    "userReportedFocusTheft": "Treat GUI focus acceptance as failed; all verification stayed headless."
+  },
+  "integration": {
+    "actionsRunCountAtCapture": 0,
+    "draftAtCapture": true,
+    "headCommitAtCapture": "b0926e86f56b788a8523007e7c1a551449064bac",
+    "hostedActionsUsed": false,
+    "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/278",
+    "repositoryVisibility": "PRIVATE",
+    "stateAtCapture": "OPEN",
+    "treeAtCapture": "27b05371cd157eada3e311a895c490e5ae205427"
+  },
+  "schema": "rs-fabric.goal.m3-participant-receipt-save-boundary.v1",
+  "scope": {
+    "completionBarrier": "shared Overworld storage I/O worker barrier; may include earlier queued writes for that dimension",
+    "globalWorldFlushDisabledForDurableReceipt": true,
+    "javaRemainsPhysicalRegionWriter": true,
+    "m3ExitComplete": false,
+    "normalSaveInvocation": "server.saveAll(true, false, false)",
+    "productionRustWorldMutationImplemented": false,
+    "receiptArtifactScope": "exact participant state and exact marker region file, forced and read back",
+    "wholeServerCrossDimensionFlushRequired": false
+  },
+  "source": {
+    "baseBranch": "main",
+    "baseCommit": "05ca680b2daf64d3757c59582581c99939d4e344",
+    "branch": "goal/m3-participant-receipt-save-boundary",
+    "changedFiles": 11,
+    "deletions": 119,
+    "insertions": 339,
+    "productCommit": "afeb0d323c09b312081c0dbc7b924fc345123743",
+    "testedCommit": "b0926e86f56b788a8523007e7c1a551449064bac",
+    "testedTree": "27b05371cd157eada3e311a895c490e5ae205427",
+    "worktree": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary"
+  },
+  "verification": {
+    "diffCheck": {
+      "command": "git diff --cached --check",
+      "result": "passed",
+      "scope": "complete STATUS.md, VERIFICATION.md, BLOCKERS.md and both structured evidence files staged for the ledger commit"
+    },
+    "gradle": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/home/nico/jdk -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "errors": 0,
+      "failures": 0,
+      "junitLog": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
+      "junitLogSha256": "f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e",
+      "junitSummary": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary/docs/goal/evidence/m3-participant-receipt-save-boundary-junit-2026-11-01.json",
+      "junitSummarySha256": "b27e67111a7b97d153aaaccd3acbf3d52b53826cc46a918d9b98e977c7be2550",
+      "reports": 58,
+      "result": "BUILD SUCCESSFUL",
+      "skipped": 0,
+      "tasks": 56,
+      "tests": 441
+    },
+    "headlessMinecraftIntegration": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "durableReceiptMarker": "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=08354c95-3eeb-40a9-9cd7-77ea848edaa3 sequence=372 revision=1 dimension=minecraft:overworld position=-2,67,-32 after=minecraft:gold_block after_state_id=2091 global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true participant_wal_cleared=true participant_file_force=true participant_directory_force=true region_file_force=true region_directory_force=true receipt_participant_file_force=true receipt_participant_directory_force=true receipt_region_file_force=true receipt_region_directory_force=true chunk_clean_at_region_save=true digest=583da5c16745325b4f1f977582c157554b31be6124093c73bb5ff629f87f86d7 durable=true",
+      "exitCode": 0,
+      "expectedFailureReason": "InvalidWorldSnapshot; both harness cases saved Glass and discarded the pending receipt on same-world reload",
+      "expectedRejectedFailureEvents": 2,
+      "fabricLoader": "0.19.5",
+      "failureInjectionBoundaries": [
+        "World.setBlockState.head before live mutation",
+        "Rust commit followed by durable-commit property revocation before Fabric callback projection"
+      ],
+      "finalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "log": {
+        "bytes": 619971,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/phase4-durable-fabric-mod-commit-final-review.log",
+        "sha256": "58ede7176f5b8559338f2bff24dc45cd8e976c171afd57ab7136cb2e1e543e59"
+      },
+      "minecraft": "1.20.1",
+      "packetGateReleaseMarker": "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=372 operation_sequence=1 generation=1 position=-2,67,-32 durable_receipt=true",
+      "protocol": 763,
+      "reloadResults": [
+        {
+          "participantResolution": "discarded",
+          "persistedBlock": "minecraft:glass",
+          "phase": "callback-world-write-failure-reload",
+          "position": "(-16, 67, -40)"
+        },
+        {
+          "participantResolution": "discarded",
+          "persistedBlock": "minecraft:glass",
+          "phase": "callback-world-write-failure-reload",
+          "position": "(-26, 64, 220)"
+        },
+        {
+          "participantResolution": "discarded",
+          "persistedBlock": "minecraft:glass",
+          "phase": "callback-after-write-reload",
+          "position": "(-2, 66, 24)"
+        },
+        {
+          "participantResolution": "promoted",
+          "persistedBlock": "minecraft:gold_block",
+          "phase": "callback-region-write-reload",
+          "position": "(250, 66, 24)"
+        }
+      ],
+      "scopeMarker": "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=372 revision=1 receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_and_region_forced=true playerdata_forced_if_transition=true persisted_state_readback=true"
+    },
+    "logArtifacts": [
+      {
+        "bytes": 768,
+        "name": "test-phase4-smoke-final-review.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
+        "sha256": "73cece584779fc50366686374c761d7b6f42f333cf1157c1bb66998a7f1e3be7"
+      },
+      {
+        "bytes": 172,
+        "name": "test-m3-installed-player-session-final-review.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
+        "sha256": "f50b9d54dc4623e1dbb9d8ade2c2ee7234a62b865e95c344a6942a15eecc267f"
+      },
+      {
+        "bytes": 115,
+        "name": "check-m3-save-contract-final-review.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
+        "sha256": "b2bd053c63a03f04fb945250c666f595fe40f65a8393071e0d684c648787bd3a"
+      },
+      {
+        "bytes": 7062,
+        "name": "gradle-clean-test-build-final-review.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
+        "sha256": "f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e"
+      }
+    ],
+    "pythonInstalledPlayerSession": {
+      "command": "python3 -B -u scripts/test_m3_installed_player_session_smoke.py",
+      "failures": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
+      "sha256": "f50b9d54dc4623e1dbb9d8ade2c2ee7234a62b865e95c344a6942a15eecc267f",
+      "tests": 73
+    },
+    "pythonPhase4": {
+      "command": "python3 -B -u scripts/test_phase4_smoke.py",
+      "failures": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
+      "sha256": "73cece584779fc50366686374c761d7b6f42f333cf1157c1bb66998a7f1e3be7",
+      "tests": 176
+    },
+    "sourceContract": {
+      "command": "python3 -B scripts/check_m3_exact_participant_save_contract.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
+      "result": "PASS",
+      "sha256": "b2bd053c63a03f04fb945250c666f595fe40f65a8393071e0d684c648787bd3a"
+    }
+  }
+}
