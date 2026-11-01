@@ -53,9 +53,14 @@ public abstract class MinecraftServerTickGateMixin {
             require = 1,
             expect = 1)
     private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        if (M3WorldCommitPersistentState.shouldDeferM3TickForExactRegionWrite(server)) {
+            callbackInfo.cancel();
+            return;
+        }
         final String loadedWorldSnapshot;
         try {
-            loadedWorldSnapshot = M3TickTransactionApplier.loadedWorldSnapshot((MinecraftServer) (Object) this);
+            loadedWorldSnapshot = M3TickTransactionApplier.loadedWorldSnapshot(server);
         } catch (RuntimeException error) {
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_OWNER_MAP_CAPTURE_FAILED error=%s%n",
@@ -86,7 +91,7 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         rsfabric$m3TickSequence = sequence;
-        if (!M3PlayerSessionBridge.serverTick((MinecraftServer) (Object) this)) {
+        if (!M3PlayerSessionBridge.serverTick(server)) {
             // The permit has been consumed and its transaction is staged. The
             // player bridge closes its failed connection before returning, but
             // cancelling here would leave the admitted tick without its normal
