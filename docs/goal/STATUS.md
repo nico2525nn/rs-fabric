@@ -1,3 +1,14 @@
+<a id="m3-offline-playerdata-force-crash-recovery-2026-11-01"></a>
+## M3 offline playerdata-force crash recovery candidate — 2026-11-01
+
+Source/test commit `72fbd0ab249c8d84943a68cfc61ef740f0f4dc19` / tree `46b2de36a6f2f2187240870eed341c978f3546e0` is on dedicated branch `goal/m3-offline-playerdata-force-crash`, based on current `origin/main` `9cac0ce861697ab9c6dcf54526909065f68d4cdf`. It adds an offline loopback Protocol 763 test that halts an installed Fabric server after canonical playerdata file+directory force and exact readback, before region force or durable receipt, then restarts the same world in recovery-only mode and verifies the same UUID's empty inventory and saved Glass block. Java remains the physical Minecraft writer; `PLAN.md` and the master plan are unchanged.
+
+The full Rust/Gradle matrix passed on the initial product/test commit; after the Python-only validator cleanup, M3 Python 90, Phase 4 Python 182, the exact StorageIoWorker source contract, and headless Minecraft integration all passed again on final commit `72fbd0ab`. Full commands, source identities, run reports, limitations, and retained log hashes are in [the exact-source verification entry](VERIFICATION.md#m3-offline-playerdata-force-crash-recovery-2026-11-01) and [structured evidence](evidence/m3-playerdata-force-crash-recovery-2026-11-01.json). No Actions were run; the product commit has `[skip ci]`.
+
+The integration's action server exited 86 at `playerdata-force-before-region-force` with `file_force=true`, `directory_force=true`, no region force, no durable receipt, and the packet gate unreleased. A fresh recovery-only runtime discarded the intent and verified the same UUID's empty inventory and the same saved Glass at `(42,94,43)`; the Protocol 763 client observed Glass state ID 519 in Chunk Data. This is one offline fixture callback/crash boundary only. It proves no Mojang authentication, broad mod compatibility, power-loss behavior, or M3 Exit. No Prism, Minecraft GUI, or Xvfb was launched; the user's repeated focus-theft report remains an unresolved acceptance item.
+
+Next gate: push this evidence-bearing candidate as a private Draft PR and obtain an independent strict review of its exact pushed head before any merge. The M0–M12 Goal remains active; M3 Exit and M4–M12 remain open.
+
 <a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
 ## M3 asynchronous exact-region durability and live-player delay — PR #284 — 2026-11-01
 

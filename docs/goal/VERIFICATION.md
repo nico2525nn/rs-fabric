@@ -6075,3 +6075,35 @@ The exact candidate worktree passed this local workflow-equivalent matrix on Lin
 | Frontend `./gradlew --no-daemon ... clean test build` | Pass: 445 tests / 58 suites, zero failures/errors/skips; 56 actionable tasks executed | `/home/nico/dev/rs-fabric-cache/goal-m0-clippy-hygiene/logs/gradle-clean-test-build.log` (7,868; `b702f1a646986c9e597e897114fd970f8a6a3a5c39fa9b34aa5799a102ea3e6d`) |
 
 `git diff --check` passed. Cargo targets, Go build/temp directories, Gradle user home, Python bytecode, and `TMPDIR` were directed to `/home/nico/dev/rs-fabric-cache`; no output was placed on external storage or in `/tmp`. A first actionlint bootstrap exposed an inherited `GOTMPDIR` pointing at a missing old external-mount path and exited before writing there; setting `GOTMPDIR` and the other Go cache roots to the internal task cache fixed the environment, after which actionlint built and passed. No GitHub Actions run or Minecraft/Prism GUI was used. This closes only B-M0-W; M3 and M4–M12 remain open.
+
+## M3 offline playerdata-force crash recovery — 2026-11-01
+
+### Source scope and architecture
+
+Product/test commit `72fbd0ab249c8d84943a68cfc61ef740f0f4dc19` / tree `46b2de36a6f2f2187240870eed341c978f3546e0` is based directly on `origin/main` `9cac0ce861697ab9c6dcf54526909065f68d4cdf`, on dedicated branch/worktree `goal/m3-offline-playerdata-force-crash` / `/home/nico/dev/rs-fabric-m3-playerdata-force-crash`. The four-file product/test change adds explicit offline crash and recovery profiles, strict action/participant/player/world/packet verifiers, and negative regression cases. The crash is injected after the canonical vanilla playerdata file and directory were forced and read back, but before region force or durable receipt release. Recovery is explicitly recovery-only and verifies the same player UUID and world. Java remains the physical Minecraft writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` were not changed (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
+
+### Local build, test, and integration verification
+
+The full Rust/Gradle matrix below ran on initial product/test commit `3f4373a3e64da40e43dbb47e402c9ef2e0d790a7`. A strict source re-read then removed an unused, unsupported receipt-after-crash branch from the Python validator, producing final product/test commit `72fbd0ab249c8d84943a68cfc61ef740f0f4dc19`; that follow-up changed only the two Python scripts. The Python M3/Phase 4 suites and full headless Minecraft integration were rerun on the final commit, while Rust, Java, and artifact inputs were byte-identical. Per-check source identities, full commands, and retained log paths/hashes are in [structured evidence](evidence/m3-playerdata-force-crash-recovery-2026-11-01.json):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Pass |
+| Python M3 installed-player-session suite | 90 passed |
+| Python Phase 4 suite | 182 passed |
+| Rust default | 329 library passed (one existing ignored), 22 binary passed, one CLI-gate test and one doctest passed |
+| Rust `jvm-callback` | 386 library passed (one existing ignored), 45 binary passed, one M3 prebind integration and one doctest passed |
+| JNI-enabled Clippy with `correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied | Pass; existing non-gating style/complexity warnings remain visible |
+| Gradle `clean test build` | 445 JUnit tests / 58 reports, zero failures/errors/skips; all 56 actionable tasks executed |
+| Dedicated `m3InventoryCallbackProbeModJar` build | Pass |
+| Rust `jvm-callback` production binary build | Pass |
+| Exact participant save source contract | Pass; receipt awaits the exact `StorageIoWorker` future without blocking the server thread |
+| Real Minecraft integration | Pass, `M3_INSTALLED_OFFLINE_PLAYERDATA_FORCE_CRASH_RECOVERY_OK` |
+
+The successful headless integration run is `62217ed0257f48b38de747e40c9f1525`; full report SHA-256 is `169432fd9cc8b8cd00aa6c998ae745b5e3d4197e9e5f6309b93913b5f9888764`. It used Minecraft 1.20.1, Fabric Loader 0.19.5, and a Protocol 763 offline loopback client. The action server halted with exit 86 after exact playerdata force/readback and before region force, durable receipt, or packet-gate release. A fresh recovery-only process discarded the unreceipted intent. The same UUID recovered with empty inventory from its canonical vanilla `.dat`; a headless client received the empty-inventory packet and exact Glass state 519 in Chunk Data at `(42,94,43)`. Recovery's observer report flushed normally. The intentional `Runtime.halt` bypassed the first process's shutdown observer flush; this is explicitly recorded in the evidence.
+
+After `clean`, one first integration attempt stopped at preflight because `build` does not include the standalone inventory probe Mod JAR. It stopped before starting Minecraft. Running the dedicated `m3InventoryCallbackProbeModJar` task restored that declared prerequisite; the final exact-source integration above then passed. The verifier was also tightened before the final run to remove a stale, unsupported receipt-after-crash branch and expose a playerdata-force-before-region-specific validator; the M3 Python suite and headless integration passed again on the resulting source commit.
+
+No Prism, Minecraft GUI, or Xvfb was launched, and the post-run process check found no Prism or GUI Minecraft process. This does not prove focus preservation: the user's report that Prism aggressively steals focus remains authoritative, so that acceptance item stays failed/unverified. All Rust targets, Gradle state, temporary files, and retained logs are under `/home/nico/dev/rs-fabric-cache`; no large output was written to `/tmp` or external storage. No hosted Actions run was used. The commit includes `[skip ci]` to avoid consuming Actions time.
+
+This is one offline test identity, one known inventory callback, and one Linux process-halt boundary. It does not prove Mojang/session authentication, power-loss durability, arbitrary Fabric/Mixin/Create compatibility, production Rust physical writes, or M3 Exit. M3 Exit and M4–M12 remain open; the long-term Goal remains active.
