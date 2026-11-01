@@ -54,7 +54,10 @@
       {
         "command": "scripts/check_m3_exact_participant_save_contract.py",
         "result": "PASS",
-        "logSha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-contract.log",
+          "sha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
+        }
       },
       {
         "commands": [
