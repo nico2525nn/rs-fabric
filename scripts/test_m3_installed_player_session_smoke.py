@@ -1577,8 +1577,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "requires a clean source tree"):
                 smoke.verified_source_revision(repository)
 
-    def test_playerdata_crash_profiles_bind_report_to_clean_source_revision(self):
+    def test_evidence_profiles_bind_reports_to_clean_source_revision(self):
         profile_flags = (
+            "online_auth_player_inventory_callback_and_reload",
+            "player_durable_inventory_callback_and_reload",
+            "player_durable_inventory_callback_live_tick_save_delay_and_reload",
             "player_durable_inventory_callback_after_playerdata_force_crash_and_reload",
             "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
             "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
