@@ -1,7 +1,7 @@
 # Goal Verification Ledger
 
 <a id="m3-offline-durable-inventory-callback-recovery-2026-11-01"></a>
-## M3 offline durable Fabric inventory callback and same-world reload — local candidate — 2026-11-01
+## M3 offline durable Fabric inventory callback and same-world reload — PR #280 candidate — 2026-11-01
 
 ### Source and scope
 
@@ -34,7 +34,7 @@ The runner report is [`m3-offline-durable-inventory-callback-recovery-2026-11-01
 
 The task-marked server fixture was removed after the successful run. No Prism, Minecraft GUI, or Xvfb process was launched; the focus-theft report remains a failed/unverified GUI criterion. Commits use `[skip ci]`; this local validation did not create or consume GitHub Actions runs.
 
-The PR candidate is not merged. Obtain an independent exact-head strict review and resolve all actionable findings before merge. Keep this Goal active.
+Private PR [#280](https://github.com/nico2525nn/rs-fabric/pull/280) is Draft and not merged. Obtain an independent exact-head strict review and resolve all actionable findings before merge. Keep this Goal active.
 
 <a id="m3-durable-participant-receipt-save-boundary-pr-278-2026-11-01"></a>
 ## M3 durable participant receipt save boundary — PR #278 — 2026-11-01
