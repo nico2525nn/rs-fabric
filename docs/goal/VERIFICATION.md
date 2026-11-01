@@ -1,5 +1,20 @@
 # Goal Verification Ledger
 
+<a id="m3-c946-offline-save-timing-replay-2026-11-02"></a>
+## M3 c946 offline save timing replay — historical diagnostic evidence — 2026-11-02
+
+This entry preserves an already completed, headless Minecraft 1.20.1 / Fabric Loader 0.19.5 run against a copied c946-named world. A synthetic offline Protocol 763 loopback client completed one Glass-to-Air action at sequence 364. Runtime exit code was 0, Rust grants and Java acknowledgements matched at 366, the durable receipt was accepted, the client observed Air, and the action packet gate released after that receipt. No Prism process or Minecraft GUI was started.
+
+### Timing and limits
+
+The correlated action `MinecraftServer.saveAll(flush=true)` took **0.727 seconds**. The Overworld worker `completeAll(flush=true)` within that action took **0.207 seconds**. During the later ordinary shutdown, the Overworld `completeAll(flush=true)` took **8.388 seconds** and the enclosing server save took **8.932 seconds**; shutdown completed. These measurements show a wait on the Overworld worker barrier in this replay. They do not explain the original authenticated c946 run, whose approximately 52-second interval has no `completeAll()` timing instrumentation or thread dump.
+
+The replay did not reproduce that interval. It used offline synthetic authentication and regenerated session/M3 state. The retained `result.json` also does not record a source revision or runtime binary digest. The prior PR #257 ledger identifies workspace commit `7a4d955993091cdc81fb83a3d9b4c2af5feabddd` / tree `3d6d4d97d0e4d67c0154d829a659db2393df6c38` as diagnostic lineage, but that does not cryptographically bind the run to that source. The evidence therefore does not establish the original root cause or prove a fix. B-M3 remains Critical/Open.
+
+The original event timestamps are `2026-10-29T23:37:27+09:00` for the durable action stage and `2026-10-29T23:38:19+09:00` for all dimensions saved. Its runtime log SHA-256 is `45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19`. Replay `f0f0a05e24844c1ea7f92589b1f86d7b` was captured at `2026-10-30T08:57:05+09:00`. Result, runtime, client, observer, and invocation log paths, sizes, hashes, raw timing markers, and limitations are preserved in [the structured evidence record](evidence/m3-c946-offline-save-timing-2026-11-02.json); hashes were checked against the retained local artifacts before this ledger update.
+
+`PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged. This docs-only update adds no product or test source; no Actions, Prism, Minecraft GUI, or Xvfb was used. The user reports that Prism strongly steals foreground focus, so focus acceptance remains unmet and GUI launch stays disabled.
+
 <a id="m3-playerdata-close-deferral-and-receipt-rejection-2026-11-02"></a>
 ## M3 playerdata close deferral and receipt rejection — exact-source local verification — 2026-11-02
 

@@ -1,3 +1,12 @@
+<a id="m3-c946-offline-save-timing-2026-11-02"></a>
+## M3 c946 offline save timing — diagnostic evidence recorded — 2026-11-02
+
+A previously completed headless replay of the c946-named world is now recorded in [the exact log and hash manifest](evidence/m3-c946-offline-save-timing-2026-11-02.json) and [verification ledger](VERIFICATION.md#m3-c946-offline-save-timing-replay-2026-11-02). The offline synthetic Protocol 763 action completed with a durable receipt and matching 366/366 Rust grants and Java acknowledgements. Its action `saveAll(flush=true)` took 0.727 seconds; a separate ordinary shutdown Overworld `completeAll(flush=true)` took 8.388 seconds and the enclosing save took 8.932 seconds.
+
+This docs-only record is under private [PR #296](https://github.com/nico2525nn/rs-fabric/pull/296), currently OPEN/Draft on `goal/m3-c946-diagnostics` from base `3f897c1c9b6664e5977bb6c32a54ade7fb5bf54`. Independent exact-head review of initial head `984fecc6255ad3cb1ff6cb687babc26ba8a3c1c0` scored **8/10** and found two P3 ledger gaps: the original log's byte count was omitted, and this status did not identify the PR. The corrected head `2ffbb7df0357f82c55c9511a12569bd5851ad070` / tree `276e302547e083a69b8d247887ccd842bea0ba69` then passed independent follow-up review at **9/10 with no actionable P0–P3 findings**. The review confirmed the 40,352-byte original-log record, all artifact hashes/timings, qualified source lineage, private OPEN/Draft state, zero Actions, and unchanged PLAN hashes. This status update records that result; keep the PR Draft until the resulting exact head receives its final review.
+
+This did not reproduce the original authenticated c946 run's approximately 52-second interval. The original has no save-barrier timings, and the replay uses synthetic offline identity plus regenerated session/M3 state. Its retained result does not pin a source revision or runtime binary digest, so the old PR #257 workspace commit is recorded only as lineage context. No root cause or fix is claimed. Prism and Minecraft GUI were not launched; the user's focus-theft report remains authoritative and GUI validation stays disabled. B-M3, M3 Exit, and M4–M12 remain open.
+
 <a id="m3-playerdata-close-deferral-receipt-rejection-2026-11-02"></a>
 ## M3 playerdata close deferral and receipt rejection — exact-source recovery verified, reviewed, and merged — 2026-11-02
 
