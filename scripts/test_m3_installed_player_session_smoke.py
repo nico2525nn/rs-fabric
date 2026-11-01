@@ -722,6 +722,7 @@ def durable_inventory_callback_action_evidence(
         forbidden = {
             smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
             smoke.WORLD_DURABLE_RECEIPT,
+            smoke.WORLD_DURABLE_RECEIPT_SCOPE,
             smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED,
             smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
             smoke.PROFILE_COMPLETE,
@@ -729,6 +730,7 @@ def durable_inventory_callback_action_evidence(
             smoke.RUST_PLAYER_RETIRED,
             "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
             "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED",
         }
         runtime_output = "\n".join(
             line for line in runtime_output.splitlines()
@@ -843,10 +845,10 @@ def durable_inventory_callback_action_evidence(
     return runtime_output, "", client_report, auth_evidence
 
 
-def offline_durable_inventory_callback_action_evidence():
-    runtime_output, _, _, _ = durable_inventory_callback_action_evidence()
-    # Java and Rust print from different threads, so their stage and snapshot
-    # receipt markers may appear in either order in the combined log.
+def offline_durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
+    runtime_output, _, _, _ = durable_inventory_callback_action_evidence(
+        playerdata_force_crash=playerdata_force_crash
+    )
     runtime_output = "\n".join(
         "[04:00:00] [Server thread/INFO]: [STDOUT]: " + line
         if line.startswith(smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED)
@@ -854,16 +856,30 @@ def offline_durable_inventory_callback_action_evidence():
         for line in runtime_output.splitlines()
     )
     runtime_output = runtime_output.replace("M3Online", "M3Installed")
-    runtime_output = runtime_output.replace(
-        "profile=online-authenticated-durable-fabric-inventory-callback-with-rust-receipt",
-        "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
+    if playerdata_force_crash:
+        runtime_output = runtime_output.replace(
+            "profile=online-authenticated-playerdata-force-before-region-force-crash",
+            "profile=offline-playerdata-force-before-region-force-crash",
+        ).replace(
+            "profile=OnlineDurableInventoryCallbackAfterPlayerDataForceCrash mode=ONLINE",
+            "profile=OfflineDurableInventoryCallbackAfterPlayerDataForceCrash mode=OFFLINE",
+        )
+    else:
+        runtime_output = runtime_output.replace(
+            "profile=online-authenticated-durable-fabric-inventory-callback-with-rust-receipt",
+            "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
+        )
+    offline_profile = (
+        "OfflineDurableInventoryCallbackAfterPlayerDataForceCrash"
+        if playerdata_force_crash
+        else "OfflineDurableInventoryCallback"
     )
     runtime_output = "\n".join(
         line for line in runtime_output.splitlines()
         if not line.startswith(smoke.ONLINE_AUTH_MODE)
     ) + "\n" + "\n".join(
         (
-            "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OfflineDurableInventoryCallback "
+            f"RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile={offline_profile} "
             "mode=OFFLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
             "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:25565 protocol=763 "
             "authentication=valence active_java_players=1 authenticated_client_limit=1 "
@@ -872,7 +888,105 @@ def offline_durable_inventory_callback_action_evidence():
         )
     ) + "\n"
     _, client_output = action_evidence(with_inventory_callback=True)
+    if playerdata_force_crash:
+        action_line = next(
+            line for line in client_output.splitlines()
+            if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+        )
+        crash_client_line = (
+            f"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_sent=True stop_sent=True "
+            "start_ack=True stop_ack=False packets=3"
+        )
+        client_output = "\n".join(
+            crash_client_line if line == action_line else line
+            for line in client_output.splitlines()
+            if not line.startswith(smoke.INVENTORY_SYNC_RECEIVED)
+        ) + "\n"
     return runtime_output, client_output
+
+
+def offline_playerdata_force_crash_recovery_evidence(action):
+    intent = action["durableIntent"]
+    world_id = action["worldId"]
+    world_name = action["worldName"]
+    player_uuid = action["playerUuid"]
+    position = action["position"]
+    position_text = ",".join(map(str, position))
+    state_id = intent["beforeStateId"]
+    runtime_output = "\n".join(
+        (
+            f"{smoke.WORLD_READY} world_id={world_id} level={world_name} "
+            "marker_prepared=false marker_registered=false owner=java",
+            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+            "authority=one-leased-world owner=java transport=Rust "
+            "profile=offline-playerdata-force-durable-recovery",
+            f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
+            "java_policy_enabled=false recovery_only=true",
+            "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE "
+            f"uuid={player_uuid} source=canonical file={player_uuid}.dat",
+            "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED "
+            f"world_id={world_id} sequence={intent['sequence']} revision={intent['revision']} "
+            f"operation_sequence={intent['operationSequence']} player_uuid={player_uuid} "
+            "outcome=discarded inventory=empty file_force=true directory_force=true exact_readback=true",
+            "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty "
+            f"uuid={player_uuid} packet_id=18 window_id=0 slot_count=46 "
+            "all_slots_empty=true exact_player=true",
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded "
+            f"revision={intent['revision']} live_matches=initial-before world_id={world_id} "
+            f"sequence={intent['sequence']} dimension={intent['dimension']} position={position_text} "
+            f"before={intent['beforeBlock']} before_state_id={intent['beforeStateId']} "
+            f"after={intent['afterBlock']} after_state_id={intent['afterStateId']} digest={intent['digest']}",
+            f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=discarded revision={intent['revision']} "
+            "block=minecraft:glass region_file_force=true region_directory_force=true "
+            "participant_readback=true participant_file_force=true participant_directory_force=true "
+            f"region_file_absent=false digest={intent['digest']} world_id={world_id} "
+            f"sequence={intent['sequence']} dimension={intent['dimension']} position={position_text} "
+            f"before={intent['beforeBlock']} before_state_id={intent['beforeStateId']} "
+            f"after={intent['afterBlock']} after_state_id={intent['afterStateId']}",
+            f"{smoke.SESSION_COMPLETE} generation={action['sessionGenerations'][0]} "
+            f"uuid={player_uuid} username=M3Installed rust_packets_to_java=20 "
+            "java_packets_to_rust=12 java_outbound_bytes=1024 rust_disconnect=true java_close=true",
+            f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
+            f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
+            f"block=minecraft:glass state_id={state_id} loaded=true write=false view_match=true "
+            f"exact_player=true player_uuid={player_uuid}",
+        )
+    )
+    client_output = (
+        "INVENTORY_SYNC_RECEIVED packet_id=18 window_id=0 revision=3 slot_count=46 "
+        "all_slots_empty=true observations=1\n"
+    )
+    chunk_x, chunk_z = position[0] // 16, position[2] // 16
+    client_report = {
+        "status": {"version": {"protocol": 763}},
+        "login": {
+            "inventoryUpdates": [
+                {
+                    "packetId": 18,
+                    "windowId": 0,
+                    "revision": 3,
+                    "slotCount": 46,
+                    "screenSlot": None,
+                    "itemId": None,
+                    "itemCount": 0,
+                    "allEmpty": True,
+                },
+            ],
+            "uniqueChunkCoordinates": [[chunk_x, chunk_z]],
+            "chunkBlockStates": [
+                {
+                    "position": position,
+                    "chunk": [chunk_x, chunk_z],
+                    "stateId": state_id,
+                    "packetBodySha256": "a" * 64,
+                },
+            ],
+        },
+    }
+    return runtime_output, client_output, client_report
+
+
 
 
 def offline_durable_inventory_callback_recovery_evidence(action):
@@ -2039,6 +2153,118 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 durable_inventory_callback=True,
                 playerdata_force_crash=True,
             )
+
+    def test_offline_playerdata_force_crash_correlates_file_force_before_region_and_recovers_same_player(self):
+        output, client_output = offline_durable_inventory_callback_action_evidence(
+            playerdata_force_crash=True
+        )
+        action = smoke.verify_offline_playerdata_force_before_region_crash_action_identity(
+            output,
+            client_output,
+        )
+        with self.assertRaisesRegex(RuntimeError, "explicit Protocol 763 loopback profile"):
+            smoke.verify_offline_playerdata_force_before_region_crash_action_identity(
+                output.replace("mode=OFFLINE", "mode=ONLINE", 1),
+                client_output,
+            )
+        offline_client_report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {
+                "inventoryUpdates": [],
+                "playerAction": {
+                    "startSequence": 2,
+                    "stopSequence": 3,
+                    "acknowledgedSequences": [2],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": 519},
+                    ],
+                    "glassUpdateObserved": True,
+                    "expectedInitialStateId": 519,
+                    "expectedFinalStateId": 0,
+                    "finalStateId": None,
+                    "postStopBlockUpdates": [],
+                    "inventoryUpdates": [],
+                    "abruptDisconnect": True,
+                    "stopSent": True,
+                    "unpairedAbortSent": True,
+                    "position": list(POSITION),
+                    "packetsObserved": 3,
+                },
+            },
+        }
+        action = smoke.verify_offline_playerdata_force_before_region_crash(output, action)
+        action["clientDisconnect"].update(
+            smoke.verify_offline_durable_inventory_crash_client_report(
+                offline_client_report,
+                action,
+            )
+        )
+
+        self.assertFalse(action["durableReceipt"])
+        self.assertTrue(action["forcedPlayerDataReadback"])
+        self.assertFalse(action["regionFileForce"])
+        self.assertEqual("playerdata-force-before-region-force", action["expectedFaultBoundary"])
+        self.assertTrue(action["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+        self.assertEqual(86, action["processExitCode"])
+        self.assertFalse(action["packetGateReleased"])
+
+        recovery_output, recovery_client_output, recovery_report = (
+            offline_playerdata_force_crash_recovery_evidence(action)
+        )
+        recovery = smoke.verify_offline_playerdata_force_crash_recovery(
+            recovery_output,
+            recovery_client_output,
+            recovery_report,
+            action,
+        )
+        self.assertTrue(recovery["recoveryOnlyCapability"])
+        self.assertTrue(recovery["sameWorld"])
+        self.assertTrue(recovery["samePlayerUuid"])
+        self.assertEqual("discarded", recovery["durableIntentOutcome"])
+        self.assertTrue(recovery["savedGlassReadbackWithoutWrite"])
+        self.assertTrue(recovery["savedGlassReadbackViewMatch"])
+        self.assertTrue(recovery["sameClientIdentitySawGlassInChunkData"])
+        self.assertEqual("canonical", recovery["playerdataRecovery"]["recoverySource"])
+        self.assertEqual(1, recovery["emptyInventoryPacketsObserved"])
+
+        nonempty_inventory_report = {
+            **recovery_report,
+            "login": {
+                **recovery_report["login"],
+                "inventoryUpdates": [
+                    {
+                        **recovery_report["login"]["inventoryUpdates"][0],
+                        "itemId": 764,
+                        "itemCount": 1,
+                        "allEmpty": False,
+                    },
+                ],
+            },
+        }
+        with self.assertRaisesRegex(RuntimeError, "non-empty or mismatched Protocol 763 player inventory"):
+            smoke.verify_offline_playerdata_force_crash_recovery(
+                recovery_output,
+                recovery_client_output,
+                nonempty_inventory_report,
+                action,
+            )
+
+        leaked_receipt = output + "\n" + smoke.WORLD_DURABLE_RECEIPT + "world_id=bad"
+        with self.assertRaisesRegex(RuntimeError, "before world receipt"):
+            smoke.verify_offline_playerdata_force_before_region_crash_action_identity(
+                leaked_receipt,
+                client_output,
+            )
+        wrong_playerdata_hash = output.replace("sha256=" + "d" * 64, "sha256=" + "e" * 64, 1)
+        with self.assertRaisesRegex(RuntimeError, "do not share one exact identity"):
+            smoke.verify_offline_playerdata_force_before_region_crash(
+                wrong_playerdata_hash,
+                smoke.verify_offline_playerdata_force_before_region_crash_action_identity(
+                    wrong_playerdata_hash,
+                    client_output,
+                ),
+            )
+
 
     def test_vanilla_playerdata_backup_crash_correlates_exact_backup_rename_boundary(self):
         output, _, client_report, _ = durable_inventory_callback_action_evidence(
