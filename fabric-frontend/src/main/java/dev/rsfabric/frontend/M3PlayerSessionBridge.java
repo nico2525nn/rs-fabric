@@ -1059,9 +1059,8 @@ public final class M3PlayerSessionBridge {
                 Throwable cause = workerFailure instanceof CompletionException && workerFailure.getCause() != null
                         ? workerFailure.getCause()
                         : workerFailure;
-                throw cause instanceof RuntimeException runtimeError
-                        ? runtimeError
-                        : new IllegalStateException("M3 playerdata force/readback worker failed", cause);
+                failPlayerDataReadback(server, expected, cause);
+                return;
             }
             if (pendingInventoryCallbackPlayerDataReadback != expected || readback == null) {
                 throw new IllegalStateException("M3 playerdata readback completion lost its transaction identity");
