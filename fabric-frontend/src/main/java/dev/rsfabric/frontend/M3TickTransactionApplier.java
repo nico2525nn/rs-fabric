@@ -787,13 +787,14 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air")
                 && !persistenceMode.equals("reload-gold")
+                && !persistenceMode.equals("reload-stone")
                 && !persistenceMode.equals("reload-next-rust")
                 && !persistenceMode.equals("reload-java-fallback-write")
                 && !persistenceMode.equals("reload-java-fallback")
                 && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
-                            + "reload-glass, reload-glass-readback, reload-air, reload-gold, reload-next-rust, "
+                            + "reload-glass, reload-glass-readback, reload-air, reload-gold, reload-stone, reload-next-rust, "
                             + "reload-java-fallback-write, reload-java-fallback, "
                             + "reload-java-fallback-final): " + persistenceMode);
         }
@@ -1260,6 +1261,7 @@ public final class M3TickTransactionApplier {
             case "reload-glass-readback" -> "minecraft:glass";
             case "reload-air" -> "minecraft:air";
             case "reload-gold" -> "minecraft:gold_block";
+            case "reload-stone" -> "minecraft:stone";
             case "reload" -> "minecraft:air";
             case "reload-next-rust" -> "minecraft:air";
             case "reload-java-fallback-write" -> "minecraft:air";
@@ -1270,7 +1272,8 @@ public final class M3TickTransactionApplier {
     }
 
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
-        return !persistenceMode.equals("reload-glass-readback");
+        return !persistenceMode.equals("reload-glass-readback")
+                && !persistenceMode.equals("reload-stone");
     }
 
     static boolean shouldRetainPlayerInteractionTarget(
@@ -1541,7 +1544,8 @@ public final class M3TickTransactionApplier {
                             BlockPos secondary = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
                             if (!isImmediatelyAdjacent(primary, secondary)
                                     || !isWithinSameRegion(primary, secondary)
-                                    || !isAirViewCorridor(world, eye, look, primary)) {
+                                    || !isAirViewCorridor(world, eye, look, primary)
+                                    || !isSafeLoadedAir(world, primary.up())) {
                                 continue;
                             }
                             player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);

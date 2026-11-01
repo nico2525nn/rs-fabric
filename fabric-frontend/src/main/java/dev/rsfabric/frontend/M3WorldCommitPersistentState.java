@@ -121,20 +121,28 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             String afterItemId,
             int afterCount) {
         PlayerInventoryTransition {
+            boolean callbackTransition = callbackVersion == M3PlayerInventoryCallbackReceipt.VERSION
+                    && M3PlayerInventoryCallbackReceipt.CALLBACK_ID.equals(callbackId)
+                    && "minecraft:air".equals(beforeItemId)
+                    && beforeCount == 0
+                    && "minecraft:diamond".equals(afterItemId)
+                    && afterCount == 1;
+            boolean placementTransition = callbackVersion == M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION
+                    && M3PlayerInventoryCallbackReceipt.PLACEMENT_CALLBACK_ID.equals(callbackId)
+                    && "minecraft:stone".equals(beforeItemId)
+                    && beforeCount == 1
+                    && "minecraft:air".equals(afterItemId)
+                    && afterCount == 0;
             if (operationSequence <= 0
                     || actionIdempotencyKey == null
                     || actionIdempotencyKey.equals(new UUID(0, 0))
                     || sessionGeneration <= 0
                     || playerUuid == null
                     || playerUuid.equals(new UUID(0, 0))
-                    || callbackVersion != M3PlayerInventoryCallbackReceipt.VERSION
-                    || !M3PlayerInventoryCallbackReceipt.CALLBACK_ID.equals(callbackId)
+                    || (!callbackTransition && !placementTransition)
                     || !M3PlayerInventoryCallbackReceipt.DOMAIN_ID.equals(domainId)
                     || slot != M3PlayerInventoryCallbackReceipt.SLOT
-                    || !"minecraft:air".equals(beforeItemId)
-                    || beforeCount != 0
-                    || !"minecraft:diamond".equals(afterItemId)
-                    || afterCount != 1) {
+                    ) {
                 throw new IllegalArgumentException("M3 playerdata WAL transition is outside its exact callback allowlist");
             }
         }
@@ -149,7 +157,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     transaction.idempotencyKey(),
                     transaction.sessionGeneration(),
                     transaction.playerUuid(),
-                    M3PlayerInventoryCallbackReceipt.VERSION,
+                    permit.version(),
                     permit.callbackId(),
                     permit.domainId(),
                     permit.slot(),
@@ -158,6 +166,50 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     permit.afterItemId(),
                     permit.afterCount());
         }
+    }
+
+    private static boolean validInventoryWorldTransition(
+            PlayerInventoryTransition transition,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId) {
+        if (transition.callbackVersion() == M3PlayerInventoryCallbackReceipt.VERSION) {
+            return "minecraft:glass".equals(beforeBlockId)
+                    && beforeBlockStateId > 0
+                    && "minecraft:air".equals(afterBlockId)
+                    && afterBlockStateId == 0;
+        }
+        return transition.callbackVersion() == M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION
+                && "minecraft:air".equals(beforeBlockId)
+                && beforeBlockStateId == 0
+                && "minecraft:stone".equals(afterBlockId)
+                && afterBlockStateId == Block.STATE_IDS.getRawId(Blocks.STONE.getDefaultState());
+    }
+
+    private static boolean validPlayerActionBlockTransition(
+            M3PlayerActionTransaction transaction,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId) {
+        if (transaction == null
+                || !transaction.expectedBlock().equals(beforeBlockId)
+                || !transaction.resultBlock().equals(afterBlockId)) {
+            return false;
+        }
+        if ("minecraft:glass".equals(beforeBlockId)) {
+            return beforeBlockStateId > 0
+                    && (("minecraft:air".equals(afterBlockId) && afterBlockStateId == 0)
+                            || ("minecraft:gold_block".equals(afterBlockId) && afterBlockStateId > 0));
+        }
+        return "minecraft:air".equals(beforeBlockId)
+                && beforeBlockStateId == 0
+                && "minecraft:stone".equals(afterBlockId)
+                && afterBlockStateId == Block.STATE_IDS.getRawId(Blocks.STONE.getDefaultState())
+                && transaction.inventoryCallbackPermit() != null
+                && transaction.inventoryCallbackPermit().version()
+                        == M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION;
     }
 
     record LiveBlockState(String blockId, int blockStateId) {}
@@ -211,8 +263,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     || !validBlockStateId(beforeBlockStateId)
                     || !validBlockStateId(afterBlockStateId)
                     || (playerInventoryTransition != null
-                            && (!"minecraft:glass".equals(beforeBlockId)
-                                    || !"minecraft:air".equals(afterBlockId)))) {
+                            && !validInventoryWorldTransition(
+                                    playerInventoryTransition,
+                                    beforeBlockId,
+                                    beforeBlockStateId,
+                                    afterBlockId,
+                                    afterBlockStateId))) {
                 throw new IllegalArgumentException("M3 persisted commit snapshot contains an invalid field");
             }
             String expected = sha256(payload(
@@ -550,7 +606,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return stageSnapshot(server, snapshot, AuthorityOwner.JAVA);
     }
 
-    /** Forces the exact Rust-selected Glass result before Vanilla or its admitted Fabric callback can write. */
+    /** Forces the exact Rust-selected player block result before Vanilla or its admitted callback can write. */
     static Snapshot preparePlayerActionCommitIntent(
             MinecraftServer server,
             long tickSequence,
@@ -559,6 +615,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             long reservedRevision,
             boolean rustAuthorityMutation) {
         requireServerThread(server, "prepare an M3 player-action write intent");
+        boolean glassBreak = transaction != null
+                && "minecraft:glass".equals(transaction.expectedBlock())
+                && ("minecraft:air".equals(transaction.resultBlock())
+                        || ("minecraft:gold_block".equals(transaction.resultBlock())
+                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")));
+        boolean stonePlacement = transaction != null
+                && "minecraft:air".equals(transaction.expectedBlock())
+                && "minecraft:stone".equals(transaction.resultBlock())
+                && transaction.inventoryCallbackPermit() != null
+                && transaction.inventoryCallbackPermit().version()
+                        == M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION;
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
                 || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
@@ -567,11 +634,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || reservedRevision <= 0
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
-                || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !("minecraft:air".equals(transaction.resultBlock())
-                        || ("minecraft:gold_block".equals(transaction.resultBlock())
-                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")))
-                || beforeBlockStateId <= 0
+                || (!glassBreak && !stonePlacement)
+                || beforeBlockStateId < 0
+                || (glassBreak && beforeBlockStateId == 0)
+                || (stonePlacement && beforeBlockStateId != 0)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
             throw new IllegalStateException("M3 player-action write intent has an invalid authority or action identity");
@@ -585,17 +651,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 player-action write intent has no exact loaded Overworld target");
         }
         BlockState before = world.getBlockState(position);
-        BlockState after = "minecraft:air".equals(transaction.resultBlock())
-                ? Blocks.AIR.getDefaultState()
-                : Blocks.GOLD_BLOCK.getDefaultState();
+        BlockState after = switch (transaction.resultBlock()) {
+            case "minecraft:air" -> Blocks.AIR.getDefaultState();
+            case "minecraft:gold_block" -> Blocks.GOLD_BLOCK.getDefaultState();
+            case "minecraft:stone" -> Blocks.STONE.getDefaultState();
+            default -> throw new IllegalStateException("M3 player-action result block is outside its exact allowlist");
+        };
+        String beforeBlockId = Registries.BLOCK.getId(before.getBlock()).toString();
         String afterBlockId = Registries.BLOCK.getId(after.getBlock()).toString();
         int afterBlockStateId = Block.STATE_IDS.getRawId(after);
-        if (!before.isOf(Blocks.GLASS)
+        if (!beforeBlockId.equals(transaction.expectedBlock())
                 || Block.STATE_IDS.getRawId(before) != beforeBlockStateId
                 || !afterBlockId.equals(transaction.resultBlock())
-                || ("minecraft:air".equals(afterBlockId) && afterBlockStateId != 0)
-                || ("minecraft:gold_block".equals(afterBlockId) && afterBlockStateId <= 0)) {
-            throw new IllegalStateException("M3 player-action write intent does not match its exact Glass result");
+                || !validPlayerActionBlockTransition(
+                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId)) {
+            throw new IllegalStateException("M3 player-action write intent does not match its exact before/result pair");
         }
 
         String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
@@ -621,7 +691,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         transaction.x(),
                         transaction.y(),
                         transaction.z(),
-                        "minecraft:glass",
+                        beforeBlockId,
                         beforeBlockStateId,
                         afterBlockId,
                         afterBlockStateId)
@@ -635,7 +705,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         transaction.x(),
                         transaction.y(),
                         transaction.z(),
-                        "minecraft:glass",
+                        beforeBlockId,
                         beforeBlockStateId,
                         afterBlockId,
                         afterBlockStateId,
@@ -663,7 +733,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=%d revision=%d "
                         + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
-                        + "dimension=minecraft:overworld position=%d,%d,%d before=minecraft:glass "
+                        + "dimension=minecraft:overworld position=%d,%d,%d before=%s "
                         + "before_state_id=%d after=%s after_state_id=%d "
                         + "revision_authority=rust participant_readback=true file_force=true directory_force=true "
                         + "chunk_save_held_until_ack=true before_vanilla_write=true digest=%s%n",
@@ -675,6 +745,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 staged.x(),
                 staged.y(),
                 staged.z(),
+                staged.beforeBlockId(),
                 staged.beforeBlockStateId(),
                 staged.afterBlockId(),
                 staged.afterBlockStateId(),
@@ -744,15 +815,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || tickSequence <= 0
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
-                || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !("minecraft:air".equals(transaction.resultBlock())
-                        || ("minecraft:gold_block".equals(transaction.resultBlock())
-                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")))
-                || !"minecraft:glass".equals(beforeBlockId)
-                || !transaction.resultBlock().equals(afterBlockId)
-                || beforeBlockStateId <= 0
-                || ("minecraft:air".equals(afterBlockId) && afterBlockStateId != 0)
-                || ("minecraft:gold_block".equals(afterBlockId) && afterBlockStateId <= 0)
+                || ("minecraft:gold_block".equals(transaction.resultBlock())
+                        && !Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe"))
+                || !validPlayerActionBlockTransition(
+                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId)
                 || !M3PlayerSessionBridge.hasConsumedDurablePlayerActionWrite(server, transaction)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
@@ -4209,7 +4275,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         System.out.printf(
                 "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=%s sequence=%d revision=%d "
-                        + "operation_sequence=%d player_uuid=%s outcome=%s inventory=%s "
+                        + "operation_sequence=%d player_uuid=%s outcome=%s inventory_state=%s "
                         + "file_force=true directory_force=true exact_readback=true%n",
                 pending.worldId(),
                 pending.sequence(),
@@ -4217,7 +4283,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 transition.operationSequence(),
                 transition.playerUuid(),
                 outcome,
-                commitAfterState ? "minecraft:diamondx1" : "empty");
+                commitAfterState
+                        ? transition.afterCount() == 0
+                                ? "empty"
+                                : transition.afterItemId() + "x" + transition.afterCount()
+                        : transition.beforeCount() == 0
+                                ? "empty"
+                                : transition.beforeItemId() + "x" + transition.beforeCount());
     }
 
     private Snapshot rollbackSnapshot() {

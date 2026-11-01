@@ -1,5 +1,33 @@
 # Goal Verification Ledger
 
+<a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
+## M3 durable Vanilla Stone placement and same-world recovery — source-bound local verification — 2026-11-02
+
+### Source and report provenance
+
+Product changes are on dedicated branch/worktree `goal/m3-single-block-place`, based on `origin/main` `cd4e03bf2f19819ec1392e1b6abbb6118e23825a`. Product commit `ed643a67f806b286534d0253955ee02f57b32e95` contains the runtime, Fabric bridge, placement implementation, and feature tests. A review of the first runtime report found that the placement profile was missing from the harness's clean-source binding list. Verification commit `0c5e15ea8828c30c5e815a6fefe32cd455268d4e` adds that profile to both the binding and its regression test. The final runtime report records this clean commit, tree `b56fcac26d6d58fd844136c68b9dfc07085c460b`, and `workingTreeClean=true`.
+
+The exact report is [here](evidence/m3-durable-stone-placement-recovery-result-2026-11-02.json), SHA-256 `fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482`. The structured [evidence manifest](evidence/m3-durable-stone-placement-recovery-2026-11-02.json) includes the source identities, PLAN hashes, exact result hash, local test logs and limits. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
+
+### Local build, test, and integration
+
+All generated build output and caches remained under `/home/nico/dev/rs-fabric-cache`; `/tmp`, external storage, GitHub Actions, Prism, and Minecraft desktop GUI were not used.
+
+| Gate | Result |
+|---|---|
+| Python `PYTHONPATH=scripts python3 -m unittest test_phase1_smoke test_m3_installed_player_session_smoke` | **174 passed** on verification commit `0c5e15ea8828c30c5e815a6fefe32cd455268d4e`; log SHA-256 `cd8241d44810fe80b1d528b82cc26461d9b6db32068717f779e002fccd9c2092`. |
+| Rust `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | **398 library passed, 1 existing ignored; 49 binary; 1 pre-bind integration; 1 doctest**; log SHA-256 `30bac1ff3e56b6c45fb8e808c6de78b7718b2c5f52a4bb8df12892a789d325fc`. |
+| Rust default `cargo test --locked -p rs-fabric-runtime` | **337 library passed, 1 existing ignored; 26 binary; 1 CLI gate; 1 doctest**; log SHA-256 `b7a9c317b7ec122c557d7438b8043f7bf2b95ea446258b64d2f6322bdadce03a`. |
+| Rust build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` and `cargo fmt --all -- --check` passed; build log SHA-256 `b3ec47fc1be28e8147e4d3e5543d5846e887741b2bf3a3993ab4c7b4769dd64a`. |
+| Rust Clippy | Passed for all targets with `clippy::correctness`, `clippy::suspicious`, and `unsafe_op_in_unsafe_fn` denied; non-denied baseline lint warnings remain; log SHA-256 `8c74bb00efc470a84b3242d66bc4afe05a0c3adf701cf12df49c0faacb0285c4`. |
+| Gradle `test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar` | **BUILD SUCCESSFUL; 457 JUnit tests across 59 XML reports, zero failures/errors/skips**; product sources were unchanged from `ed643a67f806b286534d0253955ee02f57b32e95`; log SHA-256 `3a8edc52e84366c6edb1183590638d85e6b92a51a5e0e91a2c31cb32447a97e0`. |
+| Installed-server integration | Headless offline Protocol 763 placement and same-world restart both exited 0; Rust and Vanilla durability receipts were accepted before packet release. Result SHA-256 `fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482`; invocation log SHA-256 `9fd1e08207d3f7736972627120e400397ca6f9336cfb26a34ead90f5a6f1cf79`. |
+| Format and whitespace | `cargo fmt --all -- --check` and `git diff --check` passed. |
+
+### Scope limits
+
+This proves one bounded Vanilla Stone placement under an offline loopback identity. It does not prove Mojang authentication, compatibility with arbitrary Fabric/Mixin/Create mods, physical power-loss behavior, M3 Exit, long-duration stability, release readiness, or M4–M12 acceptance. Java remains the physical Minecraft world and playerdata writer; Rust validates and owns the durable action authority for this path. Prism strongly steals the user's foreground focus, so desktop focus behavior is unverified and no Prism or Minecraft GUI launch is performed.
+
 <a id="m3-sequential-durable-two-cell-2026-11-02"></a>
 ## M3 sequential durable two-cell action and same-world recovery — source-bound verification and reviewed merge — 2026-11-02
 

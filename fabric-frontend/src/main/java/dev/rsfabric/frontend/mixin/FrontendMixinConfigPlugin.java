@@ -31,6 +31,7 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_WORLD_PROPERTIES_ACCESSOR_MIXIN = "M3ServerWorldPropertiesAccessor";
     private static final String M3_SERVER_WORLD_DISPATCH_TRACE_MIXIN = "MinecraftServerWorldDispatchTraceMixin";
     private static final String M3_PLAYER_ACTION_PROPERTY = "rsfabric.m3.playerInteractionProbe";
+    private static final String M3_PLAYER_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
@@ -90,7 +91,8 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_PLAYER_ACTION_MIXIN)) {
-            return Boolean.getBoolean(M3_PLAYER_ACTION_PROPERTY);
+            return Boolean.getBoolean(M3_PLAYER_ACTION_PROPERTY)
+                    || Boolean.getBoolean(M3_PLAYER_PLACEMENT_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_PLAYER_ACTION_WORLD_WRITE_MIXIN)) {
             return m3PlayerActionWorldWriteGuardInstalled;

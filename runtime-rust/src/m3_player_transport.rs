@@ -230,6 +230,7 @@ struct CompletedSession {
 pub enum M3WorldSnapshotExpectation {
     Air,
     GoldBlock,
+    Stone,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -353,6 +354,20 @@ impl M3PlayerActionObservation {
         Ok(observation)
     }
 
+    pub fn with_exact_single_stone_placement_receipt_count(
+        exact_world_receipt_count: u64,
+    ) -> Result<Self, String> {
+        if exact_world_receipt_count == 0 {
+            return Err("M3 required player-placement receipt count must be positive".into());
+        }
+        Ok(Self {
+            expected_world_snapshot: Some(M3WorldSnapshotExpectation::Stone),
+            require_world_receipt: true,
+            require_inventory_callback_receipt: true,
+            exact_world_receipt_count: Some(exact_world_receipt_count),
+        })
+    }
+
     fn expected_world_snapshot(self) -> Option<M3WorldSnapshotExpectation> {
         self.expected_world_snapshot
     }
@@ -407,6 +422,7 @@ impl M3WorldSnapshotExpectation {
         match self {
             Self::Air => block_id == "minecraft:air" && block_state_id == 0,
             Self::GoldBlock => block_id == "minecraft:gold_block" && block_state_id > 0,
+            Self::Stone => block_id == "minecraft:stone" && block_state_id > 0,
         }
     }
 }
@@ -594,9 +610,17 @@ fn run_on_app_profile(
             let result = match expected {
                 M3WorldSnapshotExpectation::Air => M3PlayerActionResult::Air,
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
+                M3WorldSnapshotExpectation::Stone => M3PlayerActionResult::Stone,
             };
             if let Some(maximum_operation_count) = required_action_receipts {
                 if require_inventory_callback_receipt {
+                    if result == M3PlayerActionResult::Stone {
+                        return M3PlayerActionTracker::new_with_single_stone_placement_receipts(
+                            world_id,
+                            epoch,
+                            maximum_operation_count,
+                        );
+                    }
                     return M3PlayerActionTracker::new_with_inventory_callback_receipt_limit(
                         world_id,
                         epoch,
@@ -920,7 +944,8 @@ fn run_on_app_profile(
                         snapshot.player_action_receipt().map_or_else(
                             || "none".to_string(),
                             |receipt| format!(
-                                "v1:{}:{}:{}:{}:{}:{}",
+                                "v{}:{}:{}:{}:{}:{}:{}",
+                                receipt.version(),
                                 receipt.operation_sequence(),
                                 receipt.idempotency_key(),
                                 receipt.start_packet_sequence(),
@@ -1494,9 +1519,12 @@ fn collect_player_packets(
         }
         if state.pause_packet_drain_after_player_action
             && !state.packet_drain_paused
-            && packet
+            && (packet
                 .decode::<valence::protocol::packets::play::PlayerActionC2s>()
                 .is_some()
+                || packet
+                    .decode::<valence::protocol::packets::play::PlayerInteractBlockC2s>()
+                    .is_some())
         {
             state.packet_drain_paused = true;
             println!(
@@ -1505,7 +1533,49 @@ fn collect_player_packets(
         }
         let require_action_receipt = state.require_player_action_world_receipt;
         let action_permit = if let Some(tracker) = state.player_action_tracker.as_mut() {
-            if let Some(action) =
+            if let Some(interaction) =
+                packet.decode::<valence::protocol::packets::play::PlayerInteractBlockC2s>()
+            {
+                match tracker.observe_placement(
+                    generation,
+                    player_uuid,
+                    interaction,
+                    Instant::now(),
+                ) {
+                    Ok(Some(permit)) => {
+                        let encoded = permit.encode();
+                        let (x, y, z) = permit.position();
+                        println!(
+                            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={} epoch={} operation_sequence={} idempotency_key={} generation={} uuid={} phase={} target={x},{y},{z} packet_sequence={}",
+                            permit.world_id(),
+                            permit.epoch(),
+                            permit.operation_sequence(),
+                            permit.idempotency_key(),
+                            permit.session_generation(),
+                            permit.player_uuid(),
+                            permit.phase(),
+                            permit.packet_sequence(),
+                        );
+                        let expectation = if require_action_receipt {
+                            permit.world_commit_expectation()
+                        } else {
+                            None
+                        };
+                        Some((encoded, expectation))
+                    }
+                    Ok(None) => None,
+                    Err(error) => {
+                        let failure = format!(
+                            "M3 Rust player-placement transaction rejected generation={generation} uuid={player_uuid}: {error}"
+                        );
+                        eprintln!("{failure}");
+                        state.failure = Some(failure);
+                        state.inbound_to_java.clear();
+                        state.inbound_bytes = 0;
+                        return;
+                    }
+                }
+            } else if let Some(action) =
                 packet.decode::<valence::protocol::packets::play::PlayerActionC2s>()
             {
                 match tracker.observe(generation, player_uuid, action, Instant::now()) {
@@ -2303,6 +2373,15 @@ mod tests {
         assert!(inventory_receipt_count.requires_world_receipt());
         assert!(inventory_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(inventory_receipt_count.exact_world_receipt_count(), Some(1));
+        let placement_receipt_count =
+            M3PlayerActionObservation::with_exact_single_stone_placement_receipt_count(1).unwrap();
+        assert_eq!(
+            placement_receipt_count.expected_world_snapshot(),
+            Some(M3WorldSnapshotExpectation::Stone)
+        );
+        assert!(placement_receipt_count.requires_world_receipt());
+        assert!(placement_receipt_count.requires_inventory_callback_receipt());
+        assert_eq!(placement_receipt_count.exact_world_receipt_count(), Some(1));
         assert!(M3PlayerActionObservation::from_snapshot_probe(None, true)
             .unwrap_err()
             .contains("require the live world snapshot"));
@@ -2320,6 +2399,9 @@ mod tests {
         assert!(M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:gold_block", 2091));
         assert!(!M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:gold_block", 0));
         assert!(!M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:air", 0));
+        assert!(M3WorldSnapshotExpectation::Stone.matches("minecraft:stone", 1));
+        assert!(!M3WorldSnapshotExpectation::Stone.matches("minecraft:stone", 0));
+        assert!(!M3WorldSnapshotExpectation::Stone.matches("minecraft:air", 0));
     }
 
     #[test]

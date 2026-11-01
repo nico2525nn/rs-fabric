@@ -63,6 +63,39 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
+    void forcesAndReadsBackTheExactStoneConsumptionTransitionWithAnEmptyResultInventory(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory());
+
+        M3PlayerDataFileReadback.Result result = M3PlayerDataFileReadback.forceAndVerifyTransition(
+                playerDataDirectory, placementInventoryTransition());
+
+        assertEquals(0, result.inventoryEntries());
+        assertEquals(Files.size(playerDataDirectory.resolve(PLAYER_UUID + ".dat")), result.byteLength());
+        assertEquals(64, result.sha256().length());
+    }
+
+    @Test
+    void placementWALRecoveryRestoresExactlyOneStoneBeforeStateAndEmptyCommittedState(@TempDir Path directory)
+            throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path playerFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
+        var transition = placementInventoryTransition();
+        writePlayerData(playerDataDirectory, PLAYER_UUID, inventory());
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, false);
+        NbtCompound rolledBack = readPlayerFile(playerFile);
+        NbtList beforeInventory = rolledBack.getList("Inventory", NbtElement.COMPOUND_TYPE);
+        assertEquals(1, beforeInventory.size());
+        assertEquals("minecraft:stone", beforeInventory.getCompound(0).getString("id"));
+        assertEquals(1, beforeInventory.getCompound(0).getByte("Count"));
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, transition, true);
+        assertEquals(0, readPlayerFile(playerFile).getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+    }
+
+    @Test
     void callbackWALRecoveryAtomicallyRestoresEitherExactInventoryState(@TempDir Path directory) throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
         Path playerFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
@@ -655,6 +688,22 @@ final class M3PlayerDataFileReadbackTest {
                 0,
                 "minecraft:diamond",
                 1);
+    }
+
+    private static M3WorldCommitPersistentState.PlayerInventoryTransition placementInventoryTransition() {
+        return new M3WorldCommitPersistentState.PlayerInventoryTransition(
+                1,
+                UUID.fromString("01adcfb0-97bb-49a2-8a42-03df9c4e6f12"),
+                1,
+                PLAYER_UUID,
+                M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION,
+                M3PlayerInventoryCallbackReceipt.PLACEMENT_CALLBACK_ID,
+                M3PlayerInventoryCallbackReceipt.DOMAIN_ID,
+                M3PlayerInventoryCallbackReceipt.SLOT,
+                "minecraft:stone",
+                1,
+                "minecraft:air",
+                0);
     }
 
     private static NbtCompound readPlayerFile(Path file) throws IOException {

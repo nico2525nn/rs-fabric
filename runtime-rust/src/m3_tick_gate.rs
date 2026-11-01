@@ -72,13 +72,29 @@ struct ActivePlayerActionWorldExpectation {
     rust_world_mutation: bool,
 }
 
-struct RustPlayerActionWorldMutationInput {
+struct RustPlayerGlassBreakMutationInput {
     before_block_id: String,
     before_block_state_id: i32,
     result_block_state_id: i32,
     main_hand_empty: bool,
     off_hand_empty: bool,
     survival_mode: bool,
+}
+
+struct RustPlayerStonePlacementMutationInput {
+    before_block_id: String,
+    before_block_state_id: i32,
+    result_block_state_id: i32,
+    main_hand_item_id: String,
+    main_hand_count: u8,
+    off_hand_item_id: String,
+    off_hand_count: u8,
+    survival_mode: bool,
+}
+
+enum RustPlayerActionWorldMutationInput {
+    GlassBreak(RustPlayerGlassBreakMutationInput),
+    StonePlacement(RustPlayerStonePlacementMutationInput),
 }
 
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
@@ -449,7 +465,7 @@ impl<'world> M3TickGate<'world> {
             && state.coordinator.epoch() == Some(observation.epoch)
             && matches!(
                 observation.result_block_id.as_str(),
-                "minecraft:air" | "minecraft:gold_block"
+                "minecraft:air" | "minecraft:gold_block" | "minecraft:stone"
             );
         let previous_revision_is_durable =
             state.last_world_revision == state.last_durable_world_revision;
@@ -617,14 +633,60 @@ impl<'world> M3TickGate<'world> {
             position,
             start_packet_sequence,
             completion_packet_sequence,
-            Some(RustPlayerActionWorldMutationInput {
-                before_block_id,
-                before_block_state_id,
-                main_hand_empty,
-                off_hand_empty,
-                survival_mode,
-                result_block_state_id,
-            }),
+            Some(RustPlayerActionWorldMutationInput::GlassBreak(
+                RustPlayerGlassBreakMutationInput {
+                    before_block_id,
+                    before_block_state_id,
+                    result_block_state_id,
+                    main_hand_empty,
+                    off_hand_empty,
+                    survival_mode,
+                },
+            )),
+        )
+    }
+
+    /// Binds one Rust-authorized, single-packet Stone placement to its exact inventory facts.
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_rust_player_block_placement_world_mutation(
+        &self,
+        tick_sequence: u64,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        packet_sequence: u32,
+        before_block_id: String,
+        before_block_state_id: i32,
+        main_hand_item_id: String,
+        main_hand_count: u8,
+        off_hand_item_id: String,
+        off_hand_count: u8,
+        survival_mode: bool,
+        result_block_state_id: i32,
+    ) -> Result<u64, TickGateFault> {
+        self.begin_player_action_world_commit_inner(
+            tick_sequence,
+            operation_sequence,
+            idempotency_key,
+            session_generation,
+            player_uuid,
+            position,
+            packet_sequence,
+            packet_sequence,
+            Some(RustPlayerActionWorldMutationInput::StonePlacement(
+                RustPlayerStonePlacementMutationInput {
+                    before_block_id,
+                    before_block_state_id,
+                    result_block_state_id,
+                    main_hand_item_id,
+                    main_hand_count,
+                    off_hand_item_id,
+                    off_hand_count,
+                    survival_mode,
+                },
+            )),
         )
     }
 
@@ -671,12 +733,18 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
-        if mutation_input.is_some()
-            && (!self.require_rust_player_action_world_mutation
-                || !matches!(
-                    expectation.result_block_id(),
-                    "minecraft:air" | "minecraft:gold_block"
-                ))
+        let mutation_matches_result = match mutation_input.as_ref() {
+            Some(RustPlayerActionWorldMutationInput::GlassBreak(_)) => matches!(
+                expectation.result_block_id(),
+                "minecraft:air" | "minecraft:gold_block"
+            ),
+            Some(RustPlayerActionWorldMutationInput::StonePlacement(_)) => {
+                expectation.result_block_id() == "minecraft:stone"
+            }
+            None => true,
+        };
+        if (!self.require_rust_player_action_world_mutation && mutation_input.is_some())
+            || !mutation_matches_result
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             self.wake.notify_all();
@@ -709,25 +777,51 @@ impl<'world> M3TickGate<'world> {
                 .as_ref()
                 .expect("valid active tick has a permit")
                 .idempotency_key();
-            let prepared = state.world_block_authority.prepare_vanilla_glass_break(
-                tick_sequence,
-                tick_idempotency_key,
-                operation_sequence,
-                idempotency_key,
-                session_generation,
-                player_uuid,
-                position,
-                start_packet_sequence,
-                completion_packet_sequence,
-                &input.before_block_id,
-                input.before_block_state_id,
-                input.main_hand_empty,
-                input.off_hand_empty,
-                input.survival_mode,
-                expectation.result_block_id(),
-                input.result_block_state_id,
-                commit_revision,
-            );
+            let prepared = match input {
+                RustPlayerActionWorldMutationInput::GlassBreak(input) => {
+                    state.world_block_authority.prepare_vanilla_glass_break(
+                        tick_sequence,
+                        tick_idempotency_key,
+                        operation_sequence,
+                        idempotency_key,
+                        session_generation,
+                        player_uuid,
+                        position,
+                        start_packet_sequence,
+                        completion_packet_sequence,
+                        &input.before_block_id,
+                        input.before_block_state_id,
+                        input.main_hand_empty,
+                        input.off_hand_empty,
+                        input.survival_mode,
+                        expectation.result_block_id(),
+                        input.result_block_state_id,
+                        commit_revision,
+                    )
+                }
+                RustPlayerActionWorldMutationInput::StonePlacement(input) => {
+                    state.world_block_authority.prepare_vanilla_stone_placement(
+                        tick_sequence,
+                        tick_idempotency_key,
+                        operation_sequence,
+                        idempotency_key,
+                        session_generation,
+                        player_uuid,
+                        position,
+                        start_packet_sequence,
+                        &input.before_block_id,
+                        input.before_block_state_id,
+                        &input.main_hand_item_id,
+                        input.main_hand_count,
+                        &input.off_hand_item_id,
+                        input.off_hand_count,
+                        input.survival_mode,
+                        expectation.result_block_id(),
+                        input.result_block_state_id,
+                        commit_revision,
+                    )
+                }
+            };
             if prepared.is_err() {
                 fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
                 self.wake.notify_all();
@@ -2502,8 +2596,9 @@ mod tests {
         m3_world_mutation::{M3PlayerActionStartObservation, M3WorldBlockState},
         m3_world_snapshot::{
             M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt,
-            M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
-            M3_PLAYER_INVENTORY_DOMAIN_ID,
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION, M3_PLAYER_INVENTORY_CALLBACK_ID,
+            M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_DOMAIN_ID,
+            M3_PLAYER_INVENTORY_PLACEMENT_ID, M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
         },
         m3_world_time::{
             M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField,
@@ -2516,8 +2611,9 @@ mod tests {
 
     use super::M3TickGate;
     use valence::protocol::{
+        packets::play::PlayerInteractBlockC2s,
         packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
-        BlockPos, Direction, VarInt,
+        BlockPos, Direction, Hand, VarInt,
     };
 
     const TEST_MARKER_POSITION: (i32, i32, i32) = (32, 80, -64);
@@ -2636,6 +2732,44 @@ mod tests {
         stop.world_commit_expectation().unwrap()
     }
 
+    fn player_stone_placement_expectation(
+        gate: &M3TickGate<'_>,
+    ) -> (
+        M3PlayerActionTracker,
+        M3PlayerActionWorldExpectation,
+        Uuid,
+        (i32, i32, i32),
+    ) {
+        let player_uuid = Uuid::from_u128(5);
+        let support = BlockPos::new(-16, 69, 32);
+        let position = (-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_single_stone_placement_receipts(
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            1,
+        )
+        .unwrap();
+        let permit = tracker
+            .observe_placement(
+                7,
+                player_uuid,
+                PlayerInteractBlockC2s {
+                    hand: Hand::Main,
+                    position: support,
+                    face: Direction::Up,
+                    cursor_pos: Default::default(),
+                    head_inside_block: false,
+                    sequence: VarInt(41),
+                },
+                Instant::now(),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(permit.position(), position);
+        let expectation = permit.world_commit_expectation().unwrap();
+        (tracker, expectation, player_uuid, position)
+    }
+
     fn begin_player_action_commit(
         gate: &M3TickGate<'_>,
         expectation: &M3PlayerActionWorldExpectation,
@@ -2690,6 +2824,7 @@ mod tests {
         let (block_id, block_state_id) = match result {
             M3PlayerActionResult::Air => ("minecraft:air", 0),
             M3PlayerActionResult::GoldBlock => ("minecraft:gold_block", 2091),
+            M3PlayerActionResult::Stone => ("minecraft:stone", 1),
         };
         let receipt = M3PlayerActionWorldReceipt::new(
             1,
@@ -2756,6 +2891,52 @@ mod tests {
             position.2,
             "minecraft:air".into(),
             0,
+            Some(action),
+            Instant::now(),
+        )
+        .unwrap();
+    }
+
+    fn record_player_stone_placement_snapshot(
+        gate: &M3TickGate<'_>,
+        sequence: u64,
+        expectation: &M3PlayerActionWorldExpectation,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+    ) {
+        let inventory = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_PLACEMENT_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:stone".into(),
+            1,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let action = M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            expectation.operation_sequence(),
+            expectation.idempotency_key(),
+            expectation.start_packet_sequence(),
+            expectation.completion_packet_sequence(),
+            "minecraft:air".into(),
+            0,
+            Some(inventory),
+        )
+        .unwrap()
+        .unwrap();
+        gate.record_world_snapshot_at(
+            sequence,
+            7,
+            player_uuid,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:stone".into(),
+            1,
             Some(action),
             Instant::now(),
         )
@@ -3122,6 +3303,117 @@ mod tests {
             Some(TickGateFault::InvalidWorldCommitReceipt)
         );
         assert!(after_tick_gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn rust_player_world_authority_commits_one_exact_stone_placement_receipt() {
+        let directory = TestDirectory::new("m3-rust-stone-placement-commit");
+        let prepared = prepare_world_root(&directory, "m3-rust-stone-placement-commit").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (mut tracker, expectation, player_uuid, position) =
+            player_stone_placement_expectation(&gate);
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        gate.observe_player_action_start(
+            sequence,
+            M3PlayerActionStartObservation {
+                world_id: gate.world_id(),
+                epoch: gate.epoch().unwrap(),
+                operation_sequence: expectation.operation_sequence(),
+                idempotency_key: expectation.idempotency_key(),
+                session_generation: 7,
+                player_uuid,
+                dimension: "minecraft:overworld".into(),
+                position,
+                start_packet_sequence: expectation.start_packet_sequence(),
+                result_block_id: "minecraft:stone".into(),
+                block_id: "minecraft:air".into(),
+                block_state_id: 0,
+            },
+        )
+        .unwrap();
+        let revision = gate
+            .begin_rust_player_block_placement_world_mutation(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                "minecraft:air".into(),
+                0,
+                "minecraft:stone".into(),
+                1,
+                "minecraft:air".into(),
+                0,
+                true,
+                1,
+            )
+            .unwrap();
+        assert_eq!(revision, 1);
+        gate.authorize_rust_player_action_world_write(
+            sequence,
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            "minecraft:overworld",
+            position,
+            "minecraft:air",
+            0,
+            "minecraft:stone",
+            1,
+        )
+        .unwrap();
+        record_player_stone_placement_snapshot(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+        );
+        gate.record_world_commit_receipt(
+            sequence,
+            revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:air".into(),
+            0,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(&gate, sequence);
+        assert!(gate.acknowledge_tick(sequence, 1));
+        tracker
+            .confirm_world_snapshot(&gate.last_world_snapshot().unwrap())
+            .unwrap();
+        let durable_receipt = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(durable_receipt.before_block(), ("minecraft:air", 0));
+        assert_eq!(durable_receipt.after_block(), ("minecraft:stone", 1));
+        let playerdata = M3PlayerDataReadbackReceipt::decode(&format!(
+            "RSFPR|1|{}|{}|{}|{}|{}|7|{}|{}|{}|{}|0|minecraft:stone|1|minecraft:air|0|874|{}|true|true|true",
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            sequence,
+            expectation.operation_sequence(),
+            expectation.idempotency_key(),
+            player_uuid,
+            M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_PLACEMENT_ID,
+            M3_PLAYER_INVENTORY_DOMAIN_ID,
+            "a".repeat(64),
+        ))
+        .unwrap();
+        gate.record_playerdata_readback_receipt(playerdata).unwrap();
+        gate.record_world_durable_receipt(durable_receipt).unwrap();
+        assert_eq!(gate.durable_world_revision(), 1);
+        assert_eq!(tracker.accepted_world_receipts(), 1);
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
     }
 
     #[test]

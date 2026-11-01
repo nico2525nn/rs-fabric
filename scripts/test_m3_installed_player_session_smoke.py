@@ -1870,6 +1870,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_durable_stone_placement_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
             "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
             "player_durable_inventory_callback_playerdata_receipt_rejection_and_reload",
