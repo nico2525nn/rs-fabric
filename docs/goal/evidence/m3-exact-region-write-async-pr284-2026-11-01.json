@@ -233,5 +233,18 @@
       "the original c946 GUI/focus incident itself or the full-world shutdown stall"
     ]
   },
-  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async"
+  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async",
+  "independentStrictReview": {
+    "reviewedCommit": "eeaee875373774622f89c99534672789adbce57b",
+    "reviewedTree": "c3fa07750c8ba9364616b10046b12542fd1a46e0",
+    "baseCommit": "228410f0e8db8dd652549dda087d3af42fb21d73",
+    "scoreOutOf10": 8,
+    "actionableFindings": 0,
+    "recommendation": "merge after updating the review record and completing a fresh exact-head review of that documentation-only update",
+    "verified": "JUnit manifest (58 files, 445 tests), live-player and ENOSPC log/report digests, PLAN hashes, PR scope and private OPEN/Draft/no-Actions state",
+    "reviewedLimitations": [
+      "M3 tick admission is globally deferred while the exact write future is pending; only one KeepAlive path was exercised.",
+      "Exact file force and region readback remain synchronous on the server thread; this test did not inject delay into force/readback."
+    ]
+  }
 }
