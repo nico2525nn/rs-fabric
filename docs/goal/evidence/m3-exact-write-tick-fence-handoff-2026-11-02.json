@@ -129,5 +129,21 @@
     "githubActionsUsed": false,
     "largeOutputLocation": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
     "externalStorageUsed": false
+  },
+  "independentReviewOfSourceEvidenceHead": {
+    "reviewedHead": "61e4a3b709580697b1ccc26d0762e57eabb7bfe1",
+    "reviewedTree": "66a9f7e93e76be97d09d98f8370b23fee9426700",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "recommendation": "merge the exact reviewed source/evidence head",
+    "checkedRemoteState": {
+      "repositoryVisibility": "PRIVATE",
+      "pullRequestState": "OPEN",
+      "pullRequestDraft": true,
+      "checkRuns": 0,
+      "commitStatuses": 0,
+      "actionsRuns": 0
+    },
+    "note": "This documentation-only record changes the PR head; a fresh independent strict review of the resulting exact head is required before merge."
   }
 }
