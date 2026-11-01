@@ -1345,6 +1345,56 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "did not match"):
             run(519)
 
+    def test_login_probe_reads_two_exact_block_states_from_distinct_chunks(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        first = (15, 64, 0)
+        second = (16, 64, 0)
+        frames = chunk_login_frames(first, 0)
+        second_body = test_chunk_packet(second, 0, "single")
+        frames[4] = phase1.packet(
+            phase1.encode_varint(len(second_body)) + zlib.compress(second_body)
+        )
+        fake_socket = ScriptedSocket(b"".join(frames))
+        with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_block_in_chunk=(*first, 0),
+                expect_second_block_in_chunk=(*second, 0),
+            )
+
+        self.assertEqual(
+            [
+                {"position": list(first), "chunk": [0, 0], "stateId": 0,
+                 "packetBodySha256": hashlib.sha256(test_chunk_packet(first, 0, "single")).hexdigest()},
+                {"position": list(second), "chunk": [1, 0], "stateId": 0,
+                 "packetBodySha256": hashlib.sha256(second_body).hexdigest()},
+            ],
+            result["chunkBlockStates"],
+        )
+
     def test_offline_client_username_is_bounded_to_protocol_identity_characters(self):
         for username in ("", "has space", "punctuation!", "é", "A" * 17, None):
             with self.subTest(username=username), self.assertRaisesRegex(

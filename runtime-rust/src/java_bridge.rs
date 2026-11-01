@@ -667,6 +667,44 @@ fn m3_player_action_persistence_jvm_options(
     }
 }
 
+fn m3_player_action_cross_target_jvm_options(
+    enabled: bool,
+    position: Option<&str>,
+) -> Result<Vec<String>, String> {
+    const ENABLED_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
+    const POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
+    if !enabled {
+        return if position.is_none() {
+            Ok(Vec::new())
+        } else {
+            Err(format!("{POSITION_ENV} requires {ENABLED_ENV}=1"))
+        };
+    }
+    let mut options = vec!["-Drsfabric.m3.playerActionCrossTargetProbe=true".into()];
+    if let Some(position) = position {
+        let coordinates = position
+            .split(',')
+            .map(str::parse::<i32>)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| format!("{POSITION_ENV} must contain canonical x,y,z integers"))?;
+        if coordinates.len() != 3
+            || !(-29_999_984..=29_999_984).contains(&coordinates[0])
+            || !(-64..=319).contains(&coordinates[1])
+            || !(-29_999_984..=29_999_984).contains(&coordinates[2])
+            || format!("{},{},{}", coordinates[0], coordinates[1], coordinates[2]) != position
+        {
+            return Err(format!(
+                "{POSITION_ENV} is not a canonical in-bounds position"
+            ));
+        }
+        options.push(format!(
+            "-Drsfabric.m3.playerActionCrossTargetPosition={position}"
+        ));
+        options.push("-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true".into());
+    }
+    Ok(options)
+}
+
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
 
@@ -3294,6 +3332,20 @@ impl JavaCallbackRuntime {
                 std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
                 action_persistence_mode.as_deref(),
                 action_persistence_position.as_deref(),
+            )?);
+            let cross_target_position =
+                std::env::var_os("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")
+                    .map(|value| {
+                        value.into_string().map_err(|_| {
+                            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION must be valid UTF-8"
+                                .to_string()
+                        })
+                    })
+                    .transpose()?;
+            jvm_options.extend(m3_player_action_cross_target_jvm_options(
+                std::env::var("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE").as_deref()
+                    == Ok("1"),
+                cross_target_position.as_deref(),
             )?);
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
@@ -8367,7 +8419,36 @@ mod m3_player_persistence_probe_tests {
 
 #[cfg(test)]
 mod m3_player_action_persistence_probe_tests {
-    use super::m3_player_action_persistence_jvm_options;
+    use super::{
+        m3_player_action_cross_target_jvm_options, m3_player_action_persistence_jvm_options,
+    };
+
+    #[test]
+    fn cross_target_probe_requires_a_canonical_optional_reload_position() {
+        assert_eq!(
+            m3_player_action_cross_target_jvm_options(false, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert!(m3_player_action_cross_target_jvm_options(false, Some("1,2,3")).is_err());
+        assert_eq!(
+            m3_player_action_cross_target_jvm_options(true, None).unwrap(),
+            ["-Drsfabric.m3.playerActionCrossTargetProbe=true"]
+        );
+        assert_eq!(
+            m3_player_action_cross_target_jvm_options(true, Some("1,72,-3")).unwrap(),
+            [
+                "-Drsfabric.m3.playerActionCrossTargetProbe=true",
+                "-Drsfabric.m3.playerActionCrossTargetPosition=1,72,-3",
+                "-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true",
+            ]
+        );
+        for position in ["+1,72,-3", "01,72,-3", "30000000,72,0", "1,320,-3", "1,72"] {
+            assert!(
+                m3_player_action_cross_target_jvm_options(true, Some(position)).is_err(),
+                "position {position:?} must be rejected"
+            );
+        }
+    }
 
     #[test]
     fn action_persistence_prepare_and_restart_modes_bind_the_expected_options() {

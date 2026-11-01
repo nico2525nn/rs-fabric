@@ -800,15 +800,27 @@ public final class M3TickTransactionApplier {
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
         }
+        boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe;
+        boolean crossTargetReloadProbe =
+                persistenceMode.equals("reload") || persistenceMode.equals("reload-air");
         if (crossTargetProbe
+                && !sequentialActionProbe
                 && !persistenceMode.equals("seed")
-                && !persistenceMode.equals("reload")) {
+                && !crossTargetReloadProbe) {
             throw new IllegalStateException(
-                    "M3 cross-target player-action probe is valid only for durable seed and reload modes");
+                    "M3 cross-target player-action probe is valid only for the durable action, seed, and reload modes");
         }
-        if (crossTargetProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+        if (crossTargetProbe
+                && !crossTargetReloadProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             throw new IllegalStateException(
-                    "M3 cross-target player-action probe requires durable receipts");
+                    "M3 cross-target player-action and seed probes require durable receipts");
+        }
+        if (crossTargetProbe
+                && sequentialActionProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")) {
+            throw new IllegalStateException(
+                    "M3 cross-target action requires the Rust player-action transaction probe");
         }
         if (crossTargetProbe
                 && persistenceMode.equals("seed")
@@ -819,11 +831,13 @@ public final class M3TickTransactionApplier {
         if (crossTargetFixtureProbe
                 && !persistenceMode.equals("prepare")
                 && !persistenceMode.equals("seed")
-                && !persistenceMode.equals("reload")) {
+                && !crossTargetReloadProbe) {
             throw new IllegalStateException(
                     "M3 cross-target fixture probe is valid only for prepare, seed, and reload modes");
         }
-        if (crossTargetFixtureProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+        if (crossTargetFixtureProbe
+                && !crossTargetReloadProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             throw new IllegalStateException(
                     "M3 cross-target fixture probe requires the durable player-action persistence probe");
         }
@@ -1190,6 +1204,32 @@ public final class M3TickTransactionApplier {
                 player.getZ(),
                 player.getYaw(),
                 player.getPitch());
+        if (crossTargetProbe && sequentialActionProbe) {
+            BlockPos crossTarget = playerActionForwardTarget(player, target);
+            BlockState previousCrossState = world.getBlockState(crossTarget);
+            if (!previousCrossState.isAir()) {
+                throw new IllegalStateException(
+                        "M3 sequential player-action fixture refuses to overwrite a non-Air adjacent block: "
+                                + "position=" + crossTarget + " actual=" + previousCrossState);
+            }
+            if (!world.setBlockState(crossTarget, Blocks.GLASS.getDefaultState(), 0)
+                    || !world.getBlockState(crossTarget).isOf(Blocks.GLASS)) {
+                throw new IllegalStateException(
+                        "M3 sequential player-action fixture could not install exact adjacent Glass: "
+                                + crossTarget);
+            }
+            interactionPrimaryPosition = target.toImmutable();
+            interactionCrossTargetPosition = crossTarget.toImmutable();
+            interactionCrossTargetStep = 0;
+            BlockState crossGlass = world.getBlockState(crossTarget);
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossGlass));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED position=%s block=minecraft:glass "
+                            + "state_id=%d loaded=true write=true exact_player=true player_uuid=%s%n",
+                    crossTarget,
+                    Block.STATE_IDS.getRawId(crossGlass),
+                    player.getUuid());
+        }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
                 && Boolean.getBoolean("rsfabric.m3.rustWorldTime")

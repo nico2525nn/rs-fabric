@@ -3414,7 +3414,18 @@ def verify_player_action_identity(
     *,
     require_inventory_callback=False,
     expected_completed_sessions=1,
+    expected_action_count=1,
 ):
+    if expected_action_count == 2:
+        if require_inventory_callback:
+            raise RuntimeError("sequential durable block actions cannot request inventory callback evidence")
+        return verify_sequential_player_action_identity(
+            output,
+            client_output,
+            expected_completed_sessions=expected_completed_sessions,
+        )
+    if expected_action_count != 1:
+        raise ValueError("installed player-action identity verifier supports one or two exact actions")
     accepted_snapshots = [
         line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
     ]
@@ -3611,6 +3622,190 @@ def verify_player_action_identity(
     if inventory_callback_evidence is not None:
         evidence["inventoryCallback"] = inventory_callback_evidence
     return evidence
+
+
+def verify_sequential_player_action_identity(output, client_output, *, expected_completed_sessions=1):
+    """Bind two real sequential client actions to two Java commits and two Rust receipts."""
+    accepted_snapshots = [
+        line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
+    ]
+    completed_sessions = [line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)]
+    committed_actions = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    ]
+    client_actions = [
+        line for line in client_output.splitlines() if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+    ]
+    sequence_markers = [
+        line
+        for line in client_output.splitlines()
+        if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
+    ]
+    if (
+        len(accepted_snapshots) != 2
+        or len(completed_sessions) != expected_completed_sessions
+        or len(committed_actions) != 2
+        or len(client_actions) != 2
+        or len(sequence_markers) != 1
+    ):
+        raise RuntimeError(
+            "sequential action evidence must contain exactly two Rust snapshots, Java commits, "
+            "and Protocol client actions in the expected completed session"
+        )
+
+    snapshot_pattern = re.compile(
+        r"world_id=([^ ]+) epoch=([^ ]+) idempotency_key=([^ ]+) sequence=(\d+) "
+        r"generation=(\d+) player_uuid=([^ ]+) dimension=minecraft:overworld "
+        r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:air state_id=0 "
+        r"action_receipt=v1:([^ ]+)"
+    )
+    commit_pattern = re.compile(
+        r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
+        r"idempotency_key=([^ ]+) generation=(\d+) uuid=([^ ]+) "
+        r"dimension=minecraft:overworld position=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"expected=minecraft:glass result=minecraft:air state_id=0 "
+        r"vanilla_handler=true server_thread=true durable=false"
+    )
+    client_pattern = re.compile(
+        r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
+        r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=\d+"
+    )
+    snapshots = [snapshot_pattern.search(line) for line in accepted_snapshots]
+    commits = [commit_pattern.search(line) for line in committed_actions]
+    clients = [client_pattern.fullmatch(line) for line in client_actions]
+    if any(item is None for item in (*snapshots, *commits, *clients)):
+        raise RuntimeError("sequential action evidence contains a malformed snapshot, commit, or client record")
+
+    world_id, world_name = installed_world_identity(output, "action")
+    session_rows = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) uuid=([^ ]+) "
+            r"username=([^ ]+) rust_packets_to_java=\d+ java_packets_to_rust=\d+ "
+            r"java_outbound_bytes=\d+ rust_disconnect=true java_close=true",
+            line,
+        )
+        for line in completed_sessions
+    ]
+    if any(row is None for row in session_rows):
+        raise RuntimeError("sequential action evidence is missing its completed Rust player session")
+    session_uuids = {row.group(2) for row in session_rows}
+    if len(session_uuids) != 1:
+        raise RuntimeError("sequential actions unexpectedly crossed Rust player identities")
+    player_uuid = session_rows[0].group(2)
+    if [int(row.group(1)) for row in session_rows] != list(
+        range(1, expected_completed_sessions + 1)
+    ) or any(row.group(3) != "M3Installed" for row in session_rows):
+        raise RuntimeError("sequential actions did not remain in the expected Protocol 763 session")
+
+    positions = []
+    world_receipts = []
+    operation_sequences = []
+    snapshot_idempotency_keys = []
+    for index, (snapshot, commit, client) in enumerate(zip(snapshots, commits, clients), start=1):
+        position = tuple(map(int, snapshot.groups()[6:9]))
+        receipt = re.fullmatch(
+            r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)", snapshot.group(10)
+        )
+        try:
+            snapshot_key = str(uuid.UUID(snapshot.group(3)))
+            receipt_key = str(uuid.UUID(receipt.group(2))) if receipt is not None else None
+            str(uuid.UUID(commit.group(4)))
+        except ValueError as error:
+            raise RuntimeError(f"sequential action {index} has a malformed idempotency key") from error
+        if receipt is None:
+            raise RuntimeError(f"sequential action {index} has a malformed Rust action receipt")
+        committed_position = tuple(map(int, commit.groups()[6:9]))
+        client_position = tuple(map(int, client.groups()[0:3]))
+        identity_matches = (
+            snapshot.group(1) == commit.group(1) == world_id
+            and snapshot.group(2) == commit.group(2)
+            and snapshot.group(5) == commit.group(5)
+            and snapshot.group(6) == commit.group(6) == player_uuid
+            and receipt.group(1) == commit.group(3)
+            and receipt.group(2) == commit.group(4) == receipt_key
+            and receipt.group(5) == "minecraft:glass"
+            and int(receipt.group(6)) == int(client.group(4))
+            and committed_position == client_position == position
+            and receipt.group(3) == client.group(7)
+            and receipt.group(4) == client.group(8)
+            and int(client.group(6)) == int(client.group(5)) + 2
+            and int(client.group(7)) == int(client.group(5)) + 1
+            and int(client.group(8)) == int(client.group(6))
+            and int(snapshot.group(5)) == int(session_rows[0].group(1))
+            and "durable=false" in committed_actions[index - 1]
+        )
+        if not identity_matches:
+            raise RuntimeError(
+                f"sequential action {index} Java commit, Rust receipt, session, and real client action diverged"
+            )
+        positions.append(position)
+        world_receipts.append(f"v1:{snapshot.group(10)}")
+        operation_sequences.append(int(commit.group(3)))
+        snapshot_idempotency_keys.append(snapshot_key)
+
+    if (
+        positions[0] == positions[1]
+        or sum(abs(left - right) for left, right in zip(positions[0], positions[1])) != 1
+        or operation_sequences != [1, 2]
+        or snapshots[0].group(2) != snapshots[1].group(2)
+        or len(set(snapshot_idempotency_keys)) != 2
+    ):
+        raise RuntimeError("sequential actions were not two distinct adjacent cells in monotonic Rust order")
+    sequence = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
+        r"first=\((-?\d+), (-?\d+), (-?\d+)\) "
+        r"second=\((-?\d+), (-?\d+), (-?\d+)\) final_state_ids=0 "
+        r"second_final_state_id=0 second_handoff_failure_disconnect=false "
+        r"same_connection=true sequence_ranges=1-3,4-6",
+        sequence_markers[0],
+    )
+    if (
+        sequence is None
+        or tuple(map(int, sequence.groups()[0:3])) != positions[0]
+        or tuple(map(int, sequence.groups()[3:6])) != positions[1]
+        or [(int(row.group(5)), int(row.group(6))) for row in clients] != [(1, 3), (4, 6)]
+    ):
+        raise RuntimeError("Protocol 763 client did not prove the exact two-action same-connection sequence")
+
+    accepted_receipt_markers = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED ")
+    ]
+    action_summaries = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
+    ]
+    if accepted_receipt_markers != [
+        "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
+    ] or action_summaries != [
+        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=2 stop_packets=2 "
+        "world_change=true action_transaction_committed=true"
+    ]:
+        raise RuntimeError("Rust did not accept exactly two bounded actions in the one Java session")
+
+    return {
+        "worldId": world_id,
+        "worldName": world_name,
+        "epoch": snapshots[0].group(2),
+        "playerUuid": player_uuid,
+        "sessionGenerations": [int(row.group(1)) for row in session_rows],
+        "completedSessions": expected_completed_sessions,
+        "position": list(positions[0]),
+        "positions": [list(position) for position in positions],
+        "snapshotIdempotencyKeys": snapshot_idempotency_keys,
+        "worldReceipt": world_receipts[0],
+        "worldReceipts": world_receipts,
+        "clientSawAirAfterBreak": True,
+        "acceptedReceiptCount": 2,
+        "sameConnectionSequentialActions": True,
+    }
 
 
 def verify_offline_playerdata_force_boundary_action_identity(
@@ -5092,6 +5287,382 @@ def verify_offline_durable_inventory_callback(
     if force_delay_evidence is not None:
         action_evidence["inventoryCallback"]["playerDataForceDelay"] = force_delay_evidence
     return action_evidence
+
+
+def verify_offline_durable_sequential_break(runtime_output, action_evidence):
+    """Bind both sequential block writes to independently forced Rust durable receipts."""
+    if action_evidence.get("acceptedReceiptCount") != 2:
+        raise RuntimeError("sequential durability requires exactly two accepted Rust world receipts")
+
+    def exact_rows(marker, expected_count=2):
+        rows = _marker_lines(runtime_output, marker)
+        if len(rows) != expected_count:
+            raise RuntimeError(f"sequential durable action requires {expected_count} {marker.strip()} rows")
+        return rows
+
+    runtime_profile = exact_rows(
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ", expected_count=1
+    )[0]
+    auth_mode = exact_rows(ONLINE_AUTH_MODE, expected_count=1)[0]
+    auth_match = re.fullmatch(
+        r"RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OfflineDurableSequentialBlockBreak "
+        r"mode=OFFLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false",
+        auth_mode,
+    )
+    transport_rows = exact_rows("RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", expected_count=1)
+    if (
+        "profile=offline-durable-sequential-two-cell-glass-break-with-rust-receipts" not in runtime_profile
+        or auth_match is None
+        or transport_rows[0].split()[:4]
+        != [
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING",
+            f"address={auth_match.group(1) if auth_match is not None else ''}",
+            "protocol=763",
+            "authentication=valence",
+        ]
+    ):
+        raise RuntimeError("sequential durable actions did not use the explicit offline loopback profile")
+
+    capability = exact_rows(PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY, expected_count=1)[0]
+    if capability != f"{PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}java_policy_enabled=true recovery_only=false":
+        raise RuntimeError("sequential durable actions did not enable their Java durability policy")
+
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    baseline = re.fullmatch(
+        re.escape(PLAYER_ACTION_BASELINE_PREPARED)
+        + rf"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:glass state_id=(\d+) "
+        + rf"region_file_force=true region_directory_force=true region_readback=true "
+        + rf"pre_mutation=true exact_player=true player_uuid=({uuid_pattern})",
+        exact_rows(PLAYER_ACTION_BASELINE_PREPARED, expected_count=1)[0],
+    )
+    prepared_cross_target = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
+        r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"block=minecraft:glass state_id=(\d+) loaded=true write=true exact_player=true "
+        + rf"player_uuid=({uuid_pattern})",
+        exact_rows("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED ", expected_count=1)[0],
+    )
+    if baseline is None or prepared_cross_target is None:
+        raise RuntimeError("sequential Glass fixture did not retain its forced baseline and adjacent cell")
+
+    intent_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABLE_INTENT)
+        + r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
+        + r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"revision_authority=rust participant_readback=true file_force=true directory_force=true "
+        + r"chunk_save_held_until_ack=true before_vanilla_write=true digest=([0-9a-f]{64})"
+    )
+    armed_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+        + r"position=(-?\d+),(-?\d+),(-?\d+)"
+    )
+    staged_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        + r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
+        + r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
+        + r"durable=false digest=([0-9a-f]{64})"
+    )
+    accepted_pattern = re.compile(
+        re.escape(WORLD_COMMIT_DURABLE_ACCEPTED)
+        + r"sequence=(\d+) revision=(\d+) durable_revision=(\d+)"
+    )
+    scope_pattern = re.compile(
+        re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
+        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
+        + r"persisted_state_readback=true"
+    )
+    durable_receipt_pattern = re.compile(
+        re.escape(WORLD_DURABLE_RECEIPT)
+        + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"after=minecraft:air after_state_id=0 global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        + r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        + r"receipt_region_file_force=true receipt_region_directory_force=true "
+        + r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true"
+    )
+    release_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true"
+    )
+    commits = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
+            + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
+            + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
+            + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            + r"expected=minecraft:glass result=minecraft:air state_id=0 "
+            + r"vanilla_handler=true server_thread=true durable=false",
+            line,
+        )
+        for line in exact_rows("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    ]
+    snapshots = [
+        re.fullmatch(
+            re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
+            + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
+            + r"sequence=(\d+) generation=(\d+) player_uuid=([^ ]+) "
+            + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            + r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+) "
+            + r"inventory_callback_receipt=none",
+            line,
+        )
+        for line in exact_rows(PLAYER_ACTION_WORLD_SNAPSHOT)
+    ]
+    intents = [intent_pattern.fullmatch(line) for line in exact_rows(PLAYER_ACTION_DURABLE_INTENT)]
+    armed = [armed_pattern.fullmatch(line) for line in exact_rows(PLAYER_ACTION_DURABILITY_GATE_ARMED)]
+    staged = [staged_pattern.fullmatch(line) for line in exact_rows(PLAYER_ACTION_DURABLE_COMMIT_STAGED)]
+    accepted = [accepted_pattern.fullmatch(line) for line in exact_rows(WORLD_COMMIT_DURABLE_ACCEPTED)]
+    scopes = [scope_pattern.fullmatch(line) for line in exact_rows(WORLD_DURABLE_RECEIPT_SCOPE)]
+    receipts = [durable_receipt_pattern.fullmatch(line) for line in exact_rows(WORLD_DURABLE_RECEIPT)]
+    releases = [release_pattern.fullmatch(line) for line in exact_rows(PLAYER_ACTION_DURABILITY_GATE_RELEASED)]
+    parsed = (*commits, *snapshots, *intents, *armed, *staged, *accepted, *scopes, *receipts, *releases)
+    if any(item is None for item in parsed):
+        raise RuntimeError("one of the two sequential durability receipts is malformed")
+
+    expected_world = str(action_evidence["worldId"]).lower()
+    expected_player = str(action_evidence["playerUuid"]).lower()
+    expected_positions = [tuple(position) for position in action_evidence["positions"]]
+    if (
+        tuple(map(int, baseline.groups()[:3])) != expected_positions[0]
+        or baseline.group(5).lower() != expected_player
+        or tuple(map(int, prepared_cross_target.groups()[:3])) != expected_positions[1]
+        or prepared_cross_target.group(5).lower() != expected_player
+    ):
+        raise RuntimeError("the forced first Glass and Java seeded adjacent Glass differ from the client actions")
+
+    durable_actions = []
+    for index, position in enumerate(expected_positions):
+        intent = intents[index]
+        gate = armed[index]
+        commit = commits[index]
+        snapshot = snapshots[index]
+        staged_receipt = staged[index]
+        acceptance = accepted[index]
+        scope = scopes[index]
+        receipt = receipts[index]
+        release = releases[index]
+        action_receipt = re.fullmatch(
+            r"(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)", snapshot.group(10)
+        )
+        try:
+            action_key = str(uuid.UUID(intent.group(4)))
+            snapshot_key = str(uuid.UUID(snapshot.group(3)))
+            committed_key = str(uuid.UUID(commit.group(4)))
+        except ValueError as error:
+            raise RuntimeError(f"durable action {index + 1} has a malformed identity key") from error
+        if action_receipt is None:
+            raise RuntimeError(f"durable action {index + 1} has a malformed Rust action receipt")
+
+        positions = (
+            tuple(map(int, intent.groups()[5:8])),
+            tuple(map(int, commit.groups()[6:9])),
+            tuple(map(int, snapshot.groups()[6:9])),
+            tuple(map(int, gate.groups()[3:6])),
+            tuple(map(int, receipt.groups()[3:6])),
+            tuple(map(int, release.groups()[3:6])),
+        )
+        if any(observed != position for observed in positions):
+            raise RuntimeError(f"durable action {index + 1} receipts disagree on their exact block position")
+
+        expected_identity = (
+            int(intent.group(2)) == index + 1
+            and int(intent.group(3)) == index + 1
+            and int(commit.group(3)) == int(intent.group(3))
+            and int(snapshot.group(5)) == int(commit.group(5)) == 1
+            and commit.group(1).lower() == snapshot.group(1).lower() == expected_world
+            and commit.group(2).lower() == snapshot.group(2).lower()
+            and commit.group(6).lower() == snapshot.group(6).lower() == expected_player
+            and action_key == committed_key == str(uuid.UUID(commit.group(4)))
+            and action_receipt.group(1) == intent.group(3) == commit.group(3)
+            and action_receipt.group(2) == intent.group(4) == commit.group(4)
+            and int(action_receipt.group(5)) == int(intent.group(9))
+            and int(intent.group(9)) == int(baseline.group(4))
+            and intent.group(5) == snapshot.group(3)
+            and intent.groups() == staged_receipt.groups()
+            and intent.group(10) == receipt.group(7)
+            and int(gate.group(1)) == int(intent.group(1))
+            and int(gate.group(2)) == int(intent.group(3))
+            and int(gate.group(3)) == int(snapshot.group(5))
+            and int(acceptance.group(1)) == int(receipt.group(2)) == int(intent.group(1))
+            and int(acceptance.group(2)) == int(receipt.group(3)) == int(intent.group(2))
+            and int(acceptance.group(3)) == int(intent.group(2))
+            and int(scope.group(1)) == int(acceptance.group(1))
+            and int(scope.group(2)) == int(acceptance.group(2))
+            and receipt.group(1).lower() == expected_world
+            and int(release.group(1)) == int(intent.group(1))
+            and int(release.group(2)) == int(intent.group(3))
+            and int(release.group(3)) == int(snapshot.group(5))
+            and len({action_key, committed_key}) == 1
+        )
+        if not expected_identity:
+            raise RuntimeError(f"durable action {index + 1} does not bind all participant and client identities")
+        if index > 0 and int(intents[index - 1].group(1)) >= int(intent.group(1)):
+            raise RuntimeError("the second durable intent did not advance the participant sequence")
+
+        def event_offset(marker):
+            row = _marker_lines(runtime_output, marker)[index]
+            return runtime_output.index(row)
+
+        intent_offset = event_offset(PLAYER_ACTION_DURABLE_INTENT)
+        gate_offset = event_offset(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        commit_offset = event_offset("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        staged_offset = event_offset(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        snapshot_offset = event_offset(PLAYER_ACTION_WORLD_SNAPSHOT)
+        accepted_offset = event_offset(WORLD_COMMIT_DURABLE_ACCEPTED)
+        scope_offset = event_offset(WORLD_DURABLE_RECEIPT_SCOPE)
+        receipt_offset = event_offset(WORLD_DURABLE_RECEIPT)
+        release_offset = event_offset(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        if not (
+            intent_offset < gate_offset < commit_offset < min(staged_offset, snapshot_offset)
+            and max(staged_offset, snapshot_offset) < accepted_offset < scope_offset < receipt_offset < release_offset
+        ):
+            raise RuntimeError(f"durable action {index + 1} released its client gate before its exact receipt")
+        if index == 0:
+            first_release = release_offset
+        elif first_release >= intent_offset:
+            raise RuntimeError("the second block action started before the first durable gate was released")
+
+        durable_actions.append(
+            {
+                "durableSequence": int(intent.group(1)),
+                "operationSequence": int(intent.group(3)),
+                "revision": int(intent.group(2)),
+                "position": list(position),
+                "beforeBlock": "minecraft:glass",
+                "beforeStateId": int(intent.group(9)),
+                "afterBlock": "minecraft:air",
+                "afterStateId": 0,
+                "durableReceipt": True,
+                "gateReleasedAfterReceipt": True,
+                "receiptDigest": receipt.group(7),
+            }
+        )
+
+    action_evidence["durableReceipt"] = True
+    action_evidence["durableCommit"] = {
+        "initialBaselineForcedAndReadBack": True,
+        "durableReceiptCount": 2,
+        "durableActions": durable_actions,
+        "twoCellCheckpointExpectedAfterRevision": 2,
+        "clientPacketsReleasedOnlyAfterTheirOwnDurableReceipt": True,
+    }
+    return action_evidence
+
+
+def verify_offline_durable_sequential_break_recovery(runtime_output, action_evidence, chunk_states):
+    """Require Rust to restore both authority cells and Java/Vanilla to read both saved Air cells."""
+    if (
+        action_evidence.get("durableReceipt") is not True
+        or action_evidence.get("acceptedReceiptCount") != 2
+        or not isinstance(chunk_states, list)
+        or len(chunk_states) != 2
+    ):
+        raise RuntimeError("sequential recovery requires both prior durable receipts and both client chunk readbacks")
+    runtime_profile = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ")
+    ]
+    checkpoint = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ")
+    ]
+    baseline = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ")
+    ]
+    cross_target = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED ")
+    ]
+    primary = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith(PLAYER_ACTION_PERSISTENCE_RELOADED)
+    ]
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    restored = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=2 cells=2 bytes=(\d+) complete=true",
+        checkpoint[0] if len(checkpoint) == 1 else "",
+    )
+    last_receipt = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=({uuid_pattern}) sequence=(\d+) "
+        + r"revision=(\d+) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"after=minecraft:air after_state_id=0 checkpoint_present=true digest=([0-9a-f]{64})",
+        baseline[0] if len(baseline) == 1 else "",
+    )
+    cross = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
+        + rf"player_uuid=({uuid_pattern})",
+        cross_target[0] if len(cross_target) == 1 else "",
+    )
+    primary_match = re.fullmatch(
+        re.escape(PLAYER_ACTION_PERSISTENCE_RELOADED)
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
+        + rf"player_uuid=({uuid_pattern})",
+        primary[0] if len(primary) == 1 else "",
+    )
+    expected_positions = [tuple(position) for position in action_evidence["positions"]]
+    chunk_state_by_position = {
+        tuple(item.get("position", ())): item
+        for item in chunk_states
+        if isinstance(item, dict)
+    }
+    expected_world = str(action_evidence["worldId"]).lower()
+    expected_player = str(action_evidence["playerUuid"]).lower()
+    if (
+        len(runtime_profile) != 1
+        or "profile=offline-sequential-two-cell-durable-recovery" not in runtime_profile[0]
+        or restored is None
+        or int(restored.group(1)) > 44 * 1024
+        or last_receipt is None
+        or last_receipt.group(1).lower() != expected_world
+        or last_receipt.group(2) != str(action_evidence["durableCommit"]["durableActions"][1]["durableSequence"])
+        or last_receipt.group(3) != "2"
+        or tuple(map(int, last_receipt.groups()[3:6])) != expected_positions[1]
+        or cross is None
+        or tuple(map(int, cross.groups()[:3])) != expected_positions[1]
+        or cross.group(4).lower() != expected_player
+        or primary_match is None
+        or tuple(map(int, primary_match.groups()[:3])) != expected_positions[0]
+        or primary_match.group(4).lower() != expected_player
+        or len(chunk_state_by_position) != 2
+        or set(chunk_state_by_position) != set(expected_positions)
+        or any(chunk_state_by_position[position].get("stateId") != 0 for position in expected_positions)
+    ):
+        raise RuntimeError(
+            "same-world recovery did not restore the complete two-cell Rust checkpoint and read both saved Air states"
+        )
+    return {
+        "sameWorld": True,
+        "checkpointRevision": int(last_receipt.group(3)),
+        "checkpointCellCount": 2,
+        "restoredCheckpointBytes": int(restored.group(1)),
+        "positions": [list(position) for position in expected_positions],
+        "serverReadBothSavedAirWithoutWrite": True,
+        "protocol763ChunkDataReadback": [chunk_state_by_position[position] for position in expected_positions],
+        "samePlayerUuid": expected_player,
+        "durableReceiptCount": 2,
+    }
 
 
 def verify_offline_durable_inventory_callback_recovery(runtime_output, client_output, action_evidence):
@@ -6827,6 +7398,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-sequential-break-and-reload",
+        action="store_true",
+        help=(
+            "run two adjacent headless Protocol 763 Glass breaks through separate Rust durable receipts, "
+            "then verify both Air cells after same-world recovery"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-after-playerdata-force-crash-and-reload",
         action="store_true",
         help=(
@@ -6889,6 +7468,7 @@ def main():
             args.player_action_reconnect_and_reload,
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
+            args.player_durable_sequential_break_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload,
             args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload,
@@ -6917,6 +7497,7 @@ def main():
         or args.player_action_reconnect_and_reload
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
+        or args.player_durable_sequential_break_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload
         or args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload
@@ -6941,6 +7522,7 @@ def main():
         or args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
         or live_tick_save_delay_profile
     )
+    offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
     offline_durable_inventory_callback_after_playerdata_force_crash = (
         args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
     )
@@ -7176,6 +7758,9 @@ def main():
             environment.pop("RS_FABRIC_OFFLINE_AUTH", None)
         else:
             environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
+        if offline_durable_sequential_break_profile:
+            environment["RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE"] = "1"
+            environment.pop("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION", None)
         if online_unknown_callback_handoff:
             environment["RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE"] = "1"
             if unknown_callback_handoff_failure is not None:
@@ -7233,6 +7818,8 @@ def main():
                         if online_durable_inventory_callback_after_playerdata_force_crash
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
                         if online_durable_inventory_callback_and_reload
+                        else "--m3-player-action-offline-durable-sequential-smoke"
+                        if offline_durable_sequential_break_profile
                         else "--m3-player-action-offline-durable-inventory-callback-smoke"
                         if offline_durable_inventory_callback_and_reload
                         else "--m3-player-inventory-callback-online-smoke"
@@ -7823,6 +8410,8 @@ def main():
             inventory_packet_ids = (int(mod_match.group(2)), int(mod_match.group(1)))
         if action_profile:
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+            if offline_durable_sequential_break_profile:
+                client_command.append("--m3-break-second-block-forward")
             if offline_playerdata_force_boundary_profile:
                 if action_client_report is None:
                     raise RuntimeError("offline playerdata force-boundary profile did not reserve its client report")
@@ -7980,7 +8569,11 @@ def main():
                     f"{client_output[-8000:]}"
                 )
             if not offline_playerdata_force_boundary_profile and (
-                PLAYER_ACTION_RECEIPTS_ACCEPTED not in output
+                (
+                    "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
+                    if offline_durable_sequential_break_profile
+                    else PLAYER_ACTION_RECEIPTS_ACCEPTED
+                ) not in output
                 or PLAYER_ACTION_WORLD_SNAPSHOT not in output
                 or "action_receipt=v1:" not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
@@ -8180,6 +8773,7 @@ def main():
                     client_output,
                     require_inventory_callback=inventory_callback_profile,
                     expected_completed_sessions=expected_completed_sessions,
+                    expected_action_count=(2 if offline_durable_sequential_break_profile else 1),
                 )
             if offline_durable_inventory_callback_and_reload:
                 action_evidence = verify_offline_durable_inventory_callback(
@@ -8190,6 +8784,11 @@ def main():
                         if offline_playerdata_close_deferral_profile
                         else environment.get("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS")
                     ),
+                )
+            if offline_durable_sequential_break_profile:
+                action_evidence = verify_offline_durable_sequential_break(
+                    output,
+                    action_evidence,
                 )
             if live_tick_save_delay_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
@@ -8230,17 +8829,25 @@ def main():
                 if reconnect_profile
                 or offline_playerdata_force_boundary_profile
                 or offline_playerdata_close_deferral_profile
+                or offline_durable_sequential_break_profile
                 else None
             )
             reload_chunk_state = None
+            reload_chunk_states = None
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
             environment.pop("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS", None)
+            if offline_durable_sequential_break_profile:
+                environment["RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION"] = ",".join(
+                    map(str, action_evidence["positions"][1])
+                )
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
                     [
                         runtime,
                         (
-                            "--m3-player-action-glass-durable-recovery-smoke-reload"
+                            "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
+                            if offline_durable_sequential_break_profile
+                            else "--m3-player-action-glass-durable-recovery-smoke-reload"
                             if offline_playerdata_force_boundary_profile
                             else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
                             if offline_durable_inventory_callback_and_reload
@@ -8269,6 +8876,7 @@ def main():
                     *(
                         [PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY]
                         if offline_durable_inventory_callback_and_reload
+                        or offline_durable_sequential_break_profile
                         or offline_playerdata_force_boundary_profile
                         else []
                     ),
@@ -8303,6 +8911,12 @@ def main():
                         else 0
                     ),
                 ))
+                if offline_durable_sequential_break_profile:
+                    second_position = action_evidence["positions"][1]
+                    reload_client_command.extend((
+                        "--expect-second-block-in-chunk",
+                        f"{second_position[0]},{second_position[1]},{second_position[2]}:0",
+                    ))
             if inventory_callback_profile:
                 reload_client_command.extend((
                     "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
@@ -8334,7 +8948,12 @@ def main():
                 reload_output,
                 label="saved-world reload runtime",
             )
-            if reconnect_profile or offline_playerdata_force_boundary_profile or offline_playerdata_close_deferral_profile:
+            if (
+                reconnect_profile
+                or offline_playerdata_force_boundary_profile
+                or offline_playerdata_close_deferral_profile
+                or offline_durable_sequential_break_profile
+            ):
                 if reload_client_report is None:
                     raise RuntimeError("recovery profile did not retain its Protocol 763 chunk report")
                 if reconnect_profile and reconnect_client_report is None:
@@ -8347,6 +8966,16 @@ def main():
                     else 0,
                     "offline playerdata force recovery" if offline_playerdata_force_boundary_profile else "saved-world reload",
                 )
+                if offline_durable_sequential_break_profile:
+                    reload_chunk_states = [
+                        reload_chunk_state,
+                        target_chunk_block_state(
+                            json.loads(reload_client_report.read_text(encoding="utf-8")),
+                            action_evidence["positions"][1],
+                            0,
+                            "second sequential cell recovery",
+                        ),
+                    ]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
             reload_completed_sessions = [
@@ -8403,6 +9032,12 @@ def main():
                     reload_client_output,
                     action_evidence,
                 )
+            if offline_durable_sequential_break_profile:
+                durable_reload_evidence = verify_offline_durable_sequential_break_recovery(
+                    reload_output,
+                    action_evidence,
+                    reload_chunk_states,
+                )
             if offline_playerdata_force_boundary_profile:
                 durable_reload_evidence = verify_offline_playerdata_force_crash_recovery(
                     reload_output,
@@ -8448,6 +9083,8 @@ def main():
                 )
                 or (inventory_callback_profile and not reload_inventory_readback)
                 or (offline_playerdata_force_boundary_profile and not reload_inventory_readback)
+                or (offline_durable_sequential_break_profile and not reload_air_update)
+                or (offline_durable_sequential_break_profile and durable_reload_evidence is None)
                 or "All dimensions are saved" not in reload_output
             ):
                 raise RuntimeError(
@@ -8481,7 +9118,9 @@ def main():
             reload_observer_source.with_name(reload_observer_source.name + ".lock").unlink(missing_ok=True)
             reload_evidence = {
                 "runtimeCommand": (
-                    "--m3-player-action-glass-durable-recovery-smoke-reload"
+                    "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
+                    if offline_durable_sequential_break_profile
+                    else "--m3-player-action-glass-durable-recovery-smoke-reload"
                     if offline_playerdata_force_boundary_profile
                     else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
                     if offline_durable_inventory_callback_and_reload
@@ -8506,6 +9145,7 @@ def main():
                     else None
                 ),
                 "chunkStateFromChunkData": reload_chunk_state,
+                "chunkStatesFromChunkData": reload_chunk_states,
                 "serverReadDiamondFromSavedPlayerdata": reload_inventory_readback if inventory_callback_profile else None,
                 "sameClientIdentitySawDiamond": reload_inventory_readback if inventory_callback_profile else None,
                 "durableStartupRecovery": durable_reload_evidence,
@@ -8522,6 +9162,7 @@ def main():
                             }
                         }
                         if offline_playerdata_force_boundary_profile
+                        or offline_durable_sequential_break_profile
                         else {}
                     ),
                 },
@@ -8544,6 +9185,8 @@ def main():
                 else
                 "--m3-player-action-offline-durable-inventory-callback-smoke"
                 if offline_durable_inventory_callback_and_reload
+                else "--m3-player-action-offline-durable-sequential-smoke"
+                if offline_durable_sequential_break_profile
                 else "--m3-player-inventory-callback-smoke"
                 if inventory_callback_profile
                 else "--m3-player-action-reconnect-smoke"
@@ -8602,7 +9245,11 @@ def main():
                 ),
                 *(
                     [
-                        PLAYER_ACTION_RECEIPTS_ACCEPTED,
+                        (
+                            "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
+                            if offline_durable_sequential_break_profile
+                            else PLAYER_ACTION_RECEIPTS_ACCEPTED
+                        ),
                         PLAYER_ACTION_WORLD_SNAPSHOT,
                         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
                         PLAYER_ACTION_PERSISTENCE_RELOADED,
@@ -8611,7 +9258,17 @@ def main():
                         args.player_action_and_reload
                         or reconnect_profile
                         or offline_durable_inventory_callback_and_reload
+                        or offline_durable_sequential_break_profile
                     )
+                    else []
+                ),
+                *(
+                    [
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED ",
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED ",
+                    ]
+                    if offline_durable_sequential_break_profile
                     else []
                 ),
                 *(
@@ -8637,6 +9294,7 @@ def main():
                         PLAYER_ACTION_DURABILITY_GATE_RELEASED,
                     ]
                     if offline_durable_inventory_callback_and_reload
+                    or offline_durable_sequential_break_profile
                     else []
                 ),
                 *(
@@ -8731,6 +9389,7 @@ def main():
                         offline_durable_inventory_callback_after_playerdata_force_crash
                         or offline_durable_inventory_callback_playerdata_receipt_rejection
                         or offline_playerdata_close_deferral_profile
+                        or offline_durable_sequential_break_profile
                     )
                     and reload_client_report is not None
                     else {}
@@ -8750,6 +9409,9 @@ def main():
                 else
                 "one offline Protocol 763 inventory-callback action reached the exact vanilla playerdata force/readback, then Rust deliberately rejected a receipt with a mismatched operation sequence. The action failed closed before world durability receipt or packet release; a fresh same-world recovery read back Glass and empty inventory for the same player UUID. Java remained the physical writer. This proves this injected receipt-refusal path only, not power-loss behavior, licensed authentication, arbitrary Mod/Create compatibility, or M3 Exit"
                 if offline_durable_inventory_callback_playerdata_receipt_rejection
+                else
+                "one offline, headless Protocol 763 player broke two adjacent Glass cells over one Rust-bridged Fabric session. Each cell received its own exact Rust durable world receipt before its action packets were released; after a same-world restart, Rust restored the complete two-cell authority checkpoint and Java plus Protocol 763 Chunk Data reported both cells as Air without fixture writes. Java remained the physical world writer. This bounded run proves the two-cell Vanilla break and recovery path only; it does not prove placement, arbitrary Mod/Create compatibility, power-loss behavior, licensed authentication, visual review, or M3 Exit"
+                if offline_durable_sequential_break_profile
                 else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload
@@ -8781,6 +9443,8 @@ def main():
             if offline_playerdata_close_deferral_profile
             else "M3_INSTALLED_OFFLINE_PLAYERDATA_FORCE_CRASH_RECOVERY_OK"
             if offline_durable_inventory_callback_after_playerdata_force_crash
+            else "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK"
+            if offline_durable_sequential_break_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"
             if offline_durable_inventory_callback_and_reload
             else "M3_INSTALLED_PLAYER_SESSION_OK"
