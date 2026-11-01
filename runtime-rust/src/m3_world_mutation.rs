@@ -117,12 +117,18 @@ impl M3WorldBlockAuthority {
         )?;
         validate_position(observation.position)?;
         validate_block_state(&observation.block_id, observation.block_state_id)?;
+        let supported_baseline = match observation.result_block_id.as_str() {
+            "minecraft:air" | "minecraft:gold_block" => {
+                observation.block_id == "minecraft:glass" && observation.block_state_id > 0
+            }
+            "minecraft:stone" => {
+                observation.block_id == "minecraft:air" && observation.block_state_id == 0
+            }
+            _ => false,
+        };
         if observation.dimension != "minecraft:overworld"
             || observation.start_packet_sequence == u32::MAX
-            || !matches!(
-                observation.result_block_id.as_str(),
-                "minecraft:air" | "minecraft:gold_block"
-            )
+            || !supported_baseline
         {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
@@ -268,6 +274,96 @@ impl M3WorldBlockAuthority {
                 block_state_id: result_block_state_id,
                 revision,
             },
+        };
+        self.pending = Some(mutation.clone());
+        self.write_authorized = false;
+        self.callback_write_authorized = false;
+        Ok(mutation)
+    }
+
+    /// Prepares one Vanilla Stone placement into an exact Rust-observed Air cell.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare_vanilla_stone_placement(
+        &mut self,
+        tick_sequence: u64,
+        tick_idempotency_key: Uuid,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        packet_sequence: u32,
+        before_block_id: &str,
+        before_block_state_id: i32,
+        main_hand_item_id: &str,
+        main_hand_count: u8,
+        off_hand_item_id: &str,
+        off_hand_count: u8,
+        survival_mode: bool,
+        result_block_id: &str,
+        result_block_state_id: i32,
+        revision: u64,
+    ) -> Result<M3WorldBlockMutation, M3WorldMutationError> {
+        if self.pending.is_some() {
+            return Err(M3WorldMutationError::MutationAlreadyPending);
+        }
+        let start = self
+            .start
+            .as_ref()
+            .ok_or(M3WorldMutationError::StartObservationMismatch)?;
+        let before = self
+            .start_state
+            .as_ref()
+            .ok_or(M3WorldMutationError::ExistingStateMismatch)?;
+        let valid = tick_sequence > 0
+            && start.operation_sequence == operation_sequence
+            && start.idempotency_key == idempotency_key
+            && start.session_generation == session_generation
+            && start.player_uuid == player_uuid
+            && start.position == position
+            && start.start_packet_sequence == packet_sequence
+            && before.world_id == start.world_id
+            && before.dimension == start.dimension
+            && before.position == position
+            && before.block_id == before_block_id
+            && before.block_state_id == before_block_state_id
+            && before.block_id == "minecraft:air"
+            && before.block_state_id == 0
+            && start.result_block_id == "minecraft:stone"
+            && main_hand_item_id == "minecraft:stone"
+            && main_hand_count == 1
+            && off_hand_item_id == "minecraft:air"
+            && off_hand_count == 0
+            && survival_mode
+            && result_block_id == "minecraft:stone"
+            && (1..=1_048_575).contains(&result_block_state_id)
+            && self
+                .start_world_revision
+                .is_some_and(|world_revision| world_revision.checked_add(1) == Some(revision));
+        if !valid {
+            return Err(M3WorldMutationError::UnsupportedTransition);
+        }
+
+        let after = M3WorldBlockState {
+            world_id: before.world_id,
+            dimension: before.dimension.clone(),
+            position: before.position,
+            block_id: "minecraft:stone".into(),
+            block_state_id: result_block_state_id,
+            revision,
+        };
+        let mutation = M3WorldBlockMutation {
+            tick_sequence,
+            epoch: start.epoch,
+            tick_idempotency_key,
+            operation_sequence,
+            idempotency_key,
+            expected_world_revision: self
+                .start_world_revision
+                .ok_or(M3WorldMutationError::RevisionMismatch)?,
+            before: before.clone(),
+            vanilla_after: after.clone(),
+            after,
         };
         self.pending = Some(mutation.clone());
         self.write_authorized = false;
@@ -890,6 +986,15 @@ mod tests {
         }
     }
 
+    fn placement_observation() -> M3PlayerActionStartObservation {
+        M3PlayerActionStartObservation {
+            result_block_id: "minecraft:stone".into(),
+            block_id: "minecraft:air".into(),
+            block_state_id: 0,
+            ..observation()
+        }
+    }
+
     fn prepare(authority: &mut M3WorldBlockAuthority) -> super::M3WorldBlockMutation {
         authority
             .observe_player_action_start(observation(), 0)
@@ -1100,6 +1205,133 @@ mod tests {
             .record_applied_receipt(&receipt(&mutation))
             .unwrap();
         assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn exact_stone_placement_requires_the_rust_observed_air_cell_and_one_main_hand_stone() {
+        let mut authority = M3WorldBlockAuthority::default();
+        authority
+            .observe_player_action_start(placement_observation(), 0)
+            .unwrap();
+        let mutation = authority
+            .prepare_vanilla_stone_placement(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                "minecraft:air",
+                0,
+                "minecraft:stone",
+                1,
+                "minecraft:air",
+                0,
+                true,
+                "minecraft:stone",
+                1,
+                1,
+            )
+            .unwrap();
+
+        assert_eq!(mutation.before.block_id, "minecraft:air");
+        assert_eq!(mutation.before.block_state_id, 0);
+        assert_eq!(mutation.vanilla_after.block_id, "minecraft:stone");
+        assert_eq!(mutation.vanilla_after.block_state_id, 1);
+        assert_eq!(mutation.after, mutation.vanilla_after);
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                "minecraft:air",
+                0,
+                "minecraft:stone",
+                1,
+            )
+            .unwrap();
+        let receipt = M3WorldCommitReceipt::new(
+            mutation.before.world_id,
+            mutation.epoch,
+            mutation.tick_idempotency_key,
+            mutation.tick_sequence,
+            mutation.after.revision,
+            mutation.before.dimension.clone(),
+            POSITION.0,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:air".into(),
+            0,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        authority.record_applied_receipt(&receipt).unwrap();
+        authority.record_durable_receipt(&receipt).unwrap();
+        assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn stone_placement_rejects_non_exact_items_game_mode_state_and_packet_target() {
+        let invalid_facts = [
+            ("minecraft:air", 0, "minecraft:air", 0, true, 6, POSITION),
+            ("minecraft:stone", 2, "minecraft:air", 0, true, 6, POSITION),
+            (
+                "minecraft:stone",
+                1,
+                "minecraft:stone",
+                1,
+                true,
+                6,
+                POSITION,
+            ),
+            ("minecraft:stone", 1, "minecraft:air", 0, false, 6, POSITION),
+            ("minecraft:stone", 1, "minecraft:air", 0, true, 7, POSITION),
+            (
+                "minecraft:stone",
+                1,
+                "minecraft:air",
+                0,
+                true,
+                6,
+                (POSITION.0 + 1, POSITION.1, POSITION.2),
+            ),
+        ];
+        for (main_id, main_count, off_id, off_count, survival, packet_sequence, position) in
+            invalid_facts
+        {
+            let mut authority = M3WorldBlockAuthority::default();
+            authority
+                .observe_player_action_start(placement_observation(), 0)
+                .unwrap();
+            assert_eq!(
+                authority.prepare_vanilla_stone_placement(
+                    9,
+                    Uuid::from_u128(8),
+                    1,
+                    Uuid::from_u128(3),
+                    4,
+                    Uuid::from_u128(5),
+                    position,
+                    packet_sequence,
+                    "minecraft:air",
+                    0,
+                    main_id,
+                    main_count,
+                    off_id,
+                    off_count,
+                    survival,
+                    "minecraft:stone",
+                    1,
+                    1,
+                ),
+                Err(M3WorldMutationError::UnsupportedTransition)
+            );
+        }
     }
 
     #[test]
@@ -1751,6 +1983,7 @@ mod tests {
             "the reconstructed cell may only resume from its exact durable state"
         );
         let mut exact = observation_at(POSITION, 2, 9, 10);
+        exact.result_block_id = "minecraft:stone".into();
         exact.block_id = "minecraft:air".into();
         exact.block_state_id = 0;
         restored.observe_player_action_start(exact, 1).unwrap();
@@ -1896,6 +2129,7 @@ mod tests {
             "a prior Rust-owned cell cannot be silently reseeded from a divergent Java state"
         );
         let mut revisited_first = observation_at(POSITION, 3, 10, 12);
+        revisited_first.result_block_id = "minecraft:stone".into();
         revisited_first.block_id = "minecraft:air".into();
         revisited_first.block_state_id = 0;
         restored
@@ -1906,6 +2140,7 @@ mod tests {
             .unwrap();
 
         let mut revisited_second = observation_at(second_position, 2, 9, 10);
+        revisited_second.result_block_id = "minecraft:stone".into();
         revisited_second.block_id = "minecraft:air".into();
         revisited_second.block_state_id = 0;
         restored

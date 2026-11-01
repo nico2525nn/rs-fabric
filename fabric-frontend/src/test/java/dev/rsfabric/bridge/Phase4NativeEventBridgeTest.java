@@ -22,6 +22,62 @@ import org.junit.jupiter.api.io.TempDir;
 
 final class Phase4NativeEventBridgeTest {
     @Test
+    void m3SnapshotAdmissionValidatesGlassBreakAndStonePlacementReceiptVersionsSeparately() {
+        String idempotencyKey = "00000000-0000-0000-0000-000000000003";
+        assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                0, 0, "", 0, 0, "", -1));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                1, 1, idempotencyKey, 1, 2, "minecraft:glass", 519));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                1, 1, idempotencyKey, 1, 1, "minecraft:glass", 519));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                2, 1, idempotencyKey, 1, 1, "minecraft:air", 0));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                2, 1, idempotencyKey, 1, 2, "minecraft:air", 0));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                2, 1, idempotencyKey, 1, 1, "minecraft:glass", 519));
+
+        assertTrue(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
+                0, "", "", 0, "", 0, "", 0));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
+                1,
+                "rsfabric_m3_inventory_probe:player_block_break_after",
+                "player_inventory",
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
+                2,
+                "minecraft:vanilla_block_placement",
+                "player_inventory",
+                0,
+                "minecraft:stone",
+                1,
+                "minecraft:air",
+                0));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
+                2,
+                "minecraft:vanilla_block_placement",
+                "player_inventory",
+                0,
+                "minecraft:stone",
+                1,
+                "minecraft:stone",
+                1));
+
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(0, 0));
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 0));
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 1));
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 2));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(0, 2));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 2));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 0));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 1));
+    }
+
+    @Test
     void installedM3ListenerRequiresTheExactLoopbackEndpoint() throws Exception {
         InetAddress expected = InetAddress.getByName("127.0.0.1");
         assertEquals(

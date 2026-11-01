@@ -2,6 +2,7 @@ package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,6 +22,25 @@ public abstract class M3PlayerActionProbeMixin {
             expect = 1)
     private void rsfabric$observeM3PlayerAction(PlayerActionC2SPacket packet, CallbackInfo callbackInfo) {
         if (!M3PlayerSessionBridge.observePlayerAction((ServerPlayNetworkHandler) (Object) this, packet)) {
+            callbackInfo.cancel();
+        }
+    }
+
+    @Inject(
+            method = "onPlayerInteractBlock(Lnet/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket;)V",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/network/ServerPlayerInteractionManager;interactBlock"
+                            + "(Lnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/world/World;"
+                            + "Lnet/minecraft/item/ItemStack;Lnet/minecraft/util/Hand;"
+                            + "Lnet/minecraft/util/hit/BlockHitResult;)Lnet/minecraft/util/ActionResult;"),
+            cancellable = true,
+            require = 1,
+            expect = 1)
+    private void rsfabric$observeM3PlayerBlockPlacement(
+            PlayerInteractBlockC2SPacket packet, CallbackInfo callbackInfo) {
+        if (!M3PlayerSessionBridge.observePlayerBlockPlacement(
+                (ServerPlayNetworkHandler) (Object) this, packet)) {
             callbackInfo.cancel();
         }
     }

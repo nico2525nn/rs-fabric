@@ -35,12 +35,13 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // implementation. The frontend pin also binds asynchronous StorageIoWorker completion and the
 // process-local exact-region M3 tick fence, and the bounded asynchronous playerdata force/readback
 // worker with its combined durable-I/O tick fence, post-force duplicate-save suppression, and player
-// close deferral through the matching durable receipt.
+// close deferral through the matching durable receipt. It also binds Vanilla's bounded Stone
+// placement to the Rust world permit, the exact playerdata transition, and post-receipt packet release.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "d0b16484d6d33a185df5fcc6185486868d2e9ca2a14e27a6fc1b1d6734d530f8";
+    "473bd030bc6712ec8409e76fcc686ffab4154f1a9648e530e055b7afe3e20a00";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
+    "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -842,7 +843,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "d0b16484d6d33a185df5fcc6185486868d2e9ca2a14e27a6fc1b1d6734d530f8"
+            "473bd030bc6712ec8409e76fcc686ffab4154f1a9648e530e055b7afe3e20a00"
         );
     }
 
@@ -850,7 +851,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
+            "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
         );
     }
 

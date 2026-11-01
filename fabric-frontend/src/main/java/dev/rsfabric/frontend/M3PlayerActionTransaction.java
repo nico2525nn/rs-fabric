@@ -5,7 +5,11 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
+import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.hit.BlockHitResult;
 
 /** Strict decoder for one Rust-authorized Protocol 763 block action. */
 record M3PlayerActionTransaction(
@@ -88,7 +92,7 @@ record M3PlayerActionTransaction(
         long maxAgeMillis = parsePositiveLong(fields[19], "maximum age");
         long worldReceiptMaxAgeMillis = parsePositiveLong(fields[20], "world receipt maximum age");
         M3PlayerInventoryCallbackPermit inventoryCallbackPermit = inventoryCallbackExpected
-                ? M3PlayerInventoryCallbackPermit.decode(fields)
+                ? M3PlayerInventoryCallbackPermit.decode(fields, 1)
                 : null;
         String expectedAction = actionName(packet.getAction().name());
         String direction = packet.getDirection().name().toLowerCase(java.util.Locale.ROOT);
@@ -134,6 +138,90 @@ record M3PlayerActionTransaction(
                 fields[18],
                 maxAgeMillis,
                 worldReceiptMaxAgeMillis,
+                inventoryCallbackPermit);
+    }
+
+    static M3PlayerActionTransaction decodePlacement(
+            String encoded,
+            String expectedWorldId,
+            String expectedEpoch,
+            long expectedGeneration,
+            UUID expectedPlayer,
+            PlayerInteractBlockC2SPacket packet) {
+        if (encoded == null || encoded.isEmpty() || expectedGeneration <= 0 || expectedPlayer == null || packet == null) {
+            throw new IllegalArgumentException("M3 placement permit is missing its identity or packet");
+        }
+        if (encoded.length() > MAX_ENCODED_BYTES
+                || encoded.getBytes(StandardCharsets.UTF_8).length > MAX_ENCODED_BYTES) {
+            throw new IllegalArgumentException("M3 placement permit exceeds its byte bound");
+        }
+        for (int index = 0; index < encoded.length(); index++) {
+            if (encoded.charAt(index) > 0x7f) {
+                throw new IllegalArgumentException("M3 placement permit is not canonical ASCII");
+            }
+        }
+        String[] fields = encoded.split("\\|", -1);
+        if (fields.length != 28 || !HEADER.equals(fields[0]) || !"4".equals(fields[1])
+                || !PROTOCOL.equals(fields[2])) {
+            throw new IllegalArgumentException("M3 placement permit has an unsupported header or field count");
+        }
+        UUID worldId = requireCanonicalUuid(fields[3], "world ID");
+        UUID epoch = requireCanonicalUuid(fields[4], "epoch");
+        UUID idempotencyKey = requireCanonicalUuid(fields[6], "idempotency key");
+        UUID playerUuid = requireCanonicalUuid(fields[8], "player UUID");
+        long operationSequence = parsePositiveLong(fields[5], "operation sequence");
+        long sessionGeneration = parsePositiveLong(fields[7], "session generation");
+        int x = parseCanonicalInt(fields[10], "x");
+        int y = parseCanonicalInt(fields[11], "y");
+        int z = parseCanonicalInt(fields[12], "z");
+        int startPacketSequence = parseNonnegativeInt(fields[14], "start packet sequence");
+        int packetSequence = parseNonnegativeInt(fields[16], "packet sequence");
+        BlockHitResult hit = packet.getBlockHitResult();
+        BlockPos support = hit.getBlockPos();
+        Direction face = hit.getSide();
+        BlockPos target = support.offset(face);
+        M3PlayerInventoryCallbackPermit inventoryCallbackPermit = M3PlayerInventoryCallbackPermit.decode(fields, 2);
+        String direction = face.getName();
+
+        if (packet.getHand() != Hand.MAIN_HAND
+                || hit.isInsideBlock()
+                || !worldId.toString().equals(expectedWorldId)
+                || !epoch.toString().equals(expectedEpoch)
+                || sessionGeneration != expectedGeneration
+                || !playerUuid.equals(expectedPlayer)
+                || !"minecraft:overworld".equals(fields[9])
+                || x != target.getX()
+                || y != target.getY()
+                || z != target.getZ()
+                || !direction.equals(fields[13])
+                || packetSequence != packet.getSequence()
+                || !"place".equals(fields[15])
+                || packetSequence != startPacketSequence
+                || !"minecraft:air".equals(fields[17])
+                || !"minecraft:stone".equals(fields[18])
+                || parsePositiveLong(fields[19], "maximum age") != MAX_ACTION_AGE_MILLIS
+                || parsePositiveLong(fields[20], "world receipt maximum age") != MAX_WORLD_RECEIPT_AGE_MILLIS) {
+            throw new IllegalArgumentException("M3 placement permit does not match the exact live packet identity");
+        }
+        return new M3PlayerActionTransaction(
+                worldId,
+                epoch,
+                operationSequence,
+                idempotencyKey,
+                sessionGeneration,
+                playerUuid,
+                fields[9],
+                x,
+                y,
+                z,
+                direction,
+                startPacketSequence,
+                fields[15],
+                packetSequence,
+                fields[17],
+                fields[18],
+                MAX_ACTION_AGE_MILLIS,
+                MAX_WORLD_RECEIPT_AGE_MILLIS,
                 inventoryCallbackPermit);
     }
 
@@ -224,6 +312,7 @@ record M3PlayerActionTransaction(
 }
 
 record M3PlayerInventoryCallbackPermit(
+        int version,
         String callbackId,
         String domainId,
         int slot,
@@ -231,23 +320,31 @@ record M3PlayerInventoryCallbackPermit(
         int beforeCount,
         String afterItemId,
         int afterCount) {
-    private static final String CALLBACK_ID = "rsfabric_m3_inventory_probe:player_block_break_after";
     private static final String DOMAIN_ID = "player_inventory";
+    private static final String CALLBACK_ID = "rsfabric_m3_inventory_probe:player_block_break_after";
+    private static final String PLACEMENT_ID = "minecraft:vanilla_block_placement";
 
     M3PlayerInventoryCallbackPermit {
-        if (!CALLBACK_ID.equals(callbackId)
-                || !DOMAIN_ID.equals(domainId)
-                || slot != 0
-                || !"minecraft:air".equals(beforeItemId)
-                || beforeCount != 0
-                || !"minecraft:diamond".equals(afterItemId)
-                || afterCount != 1) {
+        boolean breakTransition = version == 1
+                && CALLBACK_ID.equals(callbackId)
+                && "minecraft:air".equals(beforeItemId)
+                && beforeCount == 0
+                && "minecraft:diamond".equals(afterItemId)
+                && afterCount == 1;
+        boolean placementTransition = version == 2
+                && PLACEMENT_ID.equals(callbackId)
+                && "minecraft:stone".equals(beforeItemId)
+                && beforeCount == 1
+                && "minecraft:air".equals(afterItemId)
+                && afterCount == 0;
+        if ((!breakTransition && !placementTransition) || !DOMAIN_ID.equals(domainId) || slot != 0) {
             throw new IllegalArgumentException("M3 player-action inventory callback permit is outside its exact allowlist");
         }
     }
 
-    static M3PlayerInventoryCallbackPermit decode(String[] fields) {
+    static M3PlayerInventoryCallbackPermit decode(String[] fields, int version) {
         return new M3PlayerInventoryCallbackPermit(
+                version,
                 fields[21],
                 fields[22],
                 M3PlayerActionTransaction.parseNonnegativeInt(fields[23], "inventory slot"),
