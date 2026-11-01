@@ -5177,12 +5177,6 @@ def main():
         raise SystemExit(
             "partial vanilla playerdata temp injection requires the playerdata-force crash-and-reload profile"
         )
-    source_revision = (
-        verified_source_revision(REPOSITORY)
-        if args.online_auth_player_inventory_callback_and_reload
-        else None
-    )
-
     selected_profiles = sum(
         (
             args.player_action_and_reload,
@@ -5206,6 +5200,14 @@ def main():
     )
     if selected_profiles > 1:
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
+    source_revision = (
+        verified_source_revision(REPOSITORY)
+        if (
+            args.online_auth_player_inventory_callback_and_reload
+            or args.player_durable_inventory_callback_and_reload
+        )
+        else None
+    )
     action_profile = (
         args.player_action_and_reload
         or args.player_action_reconnect_and_reload
@@ -6506,6 +6508,7 @@ def main():
 
         report = {
             "schema": 1,
+            **({"sourceRevision": source_revision} if source_revision is not None else {}),
             "runtimeCommand": (
                 "--m3-player-action-offline-durable-inventory-callback-smoke"
                 if offline_durable_inventory_callback_and_reload
