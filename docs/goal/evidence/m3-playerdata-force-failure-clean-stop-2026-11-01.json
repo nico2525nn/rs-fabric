@@ -1,11 +1,14 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-11-01T14:08:25Z",
+  "capturedAtUtc": "2026-11-01T14:28:04Z",
   "candidateSource": {
-    "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
-    "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+    "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
+    "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
     "workingTreeClean": true,
-    "base": "80b40bdb44b08fa61bf16ca20a8cdadae1ad64c1"
+    "base": "80b40bdb44b08fa61bf16ca20a8cdadae1ad64c1",
+    "productCodeCommit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
+    "productCodeTree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+    "productCodeUnchangedAfterBuild": true
   },
   "architectureSources": {
     "PLAN.md": {
@@ -51,11 +54,11 @@
     {
       "name": "python-m3",
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
-      "result": "92 tests passed",
+      "result": "93 tests passed, including both Nether/End shutdown-save orders",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-exact.log",
-        "bytes": 191,
-        "sha256": "d2adfab291a549e123cae5eda80e727be1fe420e0c834d876cac4768a1b5ebf6"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-dimension-save-order-regression.log",
+        "bytes": 192,
+        "sha256": "79506f2c8d69b5926fb100dae1007a16ef5491f5782229e205430af27c02dcf2"
       }
     },
     {
@@ -90,13 +93,13 @@
     "injectedPlayerDataFileForceFailure": {
       "report": {
         "path": "docs/goal/evidence/m3-playerdata-file-force-failure-2026-11-01.json",
-        "bytes": 12743,
-        "sha256": "135a1674ed9a4c0c0aa64cf31c041b80e9d1af2571fec3600e7af569c33aedff",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/ac4581b84b0b418f962e9a1e222cba13/result.json"
+        "bytes": 13135,
+        "sha256": "487d3f034e993c2d945f52375cec3194143fc4052e197c38a851d90d4c463968",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/cd50cdde459644c5aa50abcbe922ff46/result.json"
       },
       "sourceRevision": {
-        "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
-        "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+        "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
+        "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
         "workingTreeClean": true
       },
       "minecraftVersion": "1.20.1",
@@ -104,12 +107,12 @@
       "protocol": 763,
       "auth": "offline loopback test only",
       "runtimeExitCode": 0,
-      "worldId": "12c7beee-5f83-45f7-bdd3-a35b12e24aac",
+      "worldId": "8682b321-d3b5-4292-8b9a-bf4358f4ceb5",
       "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
-      "tickSequence": 370,
-      "rustGrants": 370,
-      "javaAcknowledgements": 370,
-      "failurePoint": "playerdata-file",
+      "tickSequence": 373,
+      "rustGrants": null,
+      "javaAcknowledgements": null,
+      "failurePoint": "playerdata-file-force-failure",
       "durableReceipt": false,
       "packetGateReleased": false,
       "crashReportWritten": false,
@@ -120,18 +123,25 @@
         "inventory": "empty",
         "savedGlassReadback": true,
         "emptyInventoryReadback": true
-      }
+      },
+      "acceptedActionReceiptCount": 1,
+      "nonDurableActionWorldSnapshotAccepted": true,
+      "playerDataParticipantReceiptAccepted": false,
+      "durableWorldCommitReceiptAccepted": false,
+      "playerDataReadbackAttempted": false,
+      "playerUuidMatch": null,
+      "inventoryEntries": null
     },
     "normalDurableInventoryCallbackPositiveControl": {
       "report": {
         "path": "docs/goal/evidence/m3-offline-durable-inventory-callback-positive-control-2026-11-01.json",
         "bytes": 11147,
-        "sha256": "211fbe5f0addaa547d77727c2fc28f626a2ef34e75888d32d3b462e2bf6292b9",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/c93f12071ffa40069298c2a2ecee3323/result.json"
+        "sha256": "d6e77c8201b93e585b17f9e9c6898645456755df754d96a62e3597273e648234",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/d0106e532efe4ff8b522045281f03701/result.json"
       },
       "sourceRevision": {
-        "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
-        "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+        "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
+        "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
         "workingTreeClean": true
       },
       "minecraftVersion": "1.20.1",
@@ -139,16 +149,19 @@
       "protocol": 763,
       "auth": "offline loopback test only",
       "runtimeExitCode": 0,
-      "worldId": "e76ffb51-c4bb-4f03-b8b7-a589c519e8a2",
+      "worldId": "64215144-a728-49ae-a8c2-154c2425aaac",
       "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
       "durableReceipt": true,
       "packetGateReleased": true,
       "recovery": {
         "runtimeExitCode": 0,
         "sameWorld": true,
+        "samePlayerUuid": true,
         "blockAir": true,
         "diamondInventory": true
-      }
+      },
+      "rustGrants": 372,
+      "javaAcknowledgements": 372
     }
   },
   "actions": {
