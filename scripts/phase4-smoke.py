@@ -639,12 +639,12 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
     )
     started = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+)",
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
         text,
     )
     completed = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
-        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+)",
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
         text,
     )
     async_queued = re.findall(
@@ -678,7 +678,9 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
         and (chunk_x, chunk_z) == expected_chunk_coordinates
         and active[0] == armed[0]
         and async_queued[0] == async_completed[0] == expected_chunk_coordinates
-        and started[0][1:] == completed[0][1:] == expected_delay_target
+        and started[0][1:3] == completed[0][1:3] == expected_delay_target
+        and int(started[0][3]) > 0
+        and int(completed[0][3]) > int(started[0][3])
         and started[0][0] == completed[0][0]
         and m3_delay_server_thread_dump_captured(text)
         and not m3_delay_server_thread_joined_region_worker(text)

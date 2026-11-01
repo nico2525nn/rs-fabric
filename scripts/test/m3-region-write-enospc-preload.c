@@ -19,6 +19,14 @@ _Static_assert(sizeof(void *) == 8, "The M3 write-fault shim requires a 64-bit p
 
 static int injected;
 
+static unsigned long long monotonic_ns(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        return 0;
+    }
+    return (unsigned long long)now.tv_sec * 1000000000ULL + (unsigned long long)now.tv_nsec;
+}
+
 static int read_exact_path(int fd, char *path, size_t path_capacity) {
     char proc_path[64];
     int proc_length = snprintf(proc_path, sizeof(proc_path), "/proc/self/fd/%d", fd);
@@ -54,10 +62,11 @@ static int read_active_region(char *path, size_t path_capacity) {
 static void write_marker(const char *format, const char *api, unsigned long delay_ms, const char *path) {
     char message[PATH_MAX + 384];
     int message_length;
+    unsigned long long timestamp = monotonic_ns();
     if (delay_ms == 0) {
-        message_length = snprintf(message, sizeof(message), format, api, path);
+        message_length = snprintf(message, sizeof(message), format, api, path, timestamp);
     } else {
-        message_length = snprintf(message, sizeof(message), format, api, delay_ms, path);
+        message_length = snprintf(message, sizeof(message), format, api, delay_ms, path, timestamp);
     }
     if (message_length > 0) {
         size_t bounded_length = (size_t)message_length < sizeof(message)
@@ -99,7 +108,7 @@ static int apply_region_write_probe(int fd, const char *api) {
             return 1;
         }
         write_marker(
-                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s\n",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
                 api,
                 delay_ms,
                 actual_path);
@@ -113,14 +122,14 @@ static int apply_region_write_probe(int fd, const char *api) {
         }
         if (sleep_result != 0) {
             write_marker(
-                    "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s\n",
+                    "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
                     api,
                     delay_ms,
                     actual_path);
             return 0;
         }
         write_marker(
-                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s\n",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
                 api,
                 delay_ms,
                 actual_path);
@@ -128,14 +137,13 @@ static int apply_region_write_probe(int fd, const char *api) {
     }
 
     write_marker(
-            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=%s errno=ENOSPC target=%s\n",
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=%s errno=ENOSPC target=%s monotonic_ns=%llu\n",
             api,
             0,
             actual_path);
     errno = ENOSPC;
     return 1;
 }
-
 ssize_t write(int fd, const void *buffer, size_t count) {
     if (apply_region_write_probe(fd, "write") == 1) {
         return -1;

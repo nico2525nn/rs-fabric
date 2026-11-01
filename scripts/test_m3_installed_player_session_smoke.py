@@ -2411,6 +2411,114 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
+    def test_live_tick_save_delay_requires_keepalive_and_real_io_worker_dump(self):
+        started_ns = 8_000_000_000
+        completed_ns = started_ns + 52_000_000_000
+        output = (
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
+            "region=/fixture/world/region/r.0.0.mca\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
+            f"monotonic_ns={started_ns + 8_000_000_000}\n"
+            "2026-10-31 00:00:00\nFull thread dump OpenJDK\n"
+            '"Server thread" #1\njava.lang.Thread.State: RUNNABLE\n'
+            "at net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:1)\n"
+            '"IO-Worker-1" #2\njava.lang.Thread.State: RUNNABLE\n'
+            "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "at net.minecraft.class_4698.method_23701(class_4698.java:1)\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
+        )
+        report = {
+            "status": "ok",
+            "login": {
+                "playerAction": {
+                    "position": [39, 70, 53],
+                    "keepAliveResponseMonotonicNs": [started_ns - 1, started_ns + 9_000_000_000],
+                    "keepAliveResponses": [
+                        {"id": 123, "monotonicNs": started_ns + 9_000_000_000}
+                    ],
+                }
+            },
+        }
+
+        result = smoke.verify_live_tick_region_write_delay(output, report)
+
+        self.assertEqual("/fixture/world/region/r.0.0.mca", result["targetRegionFile"])
+        self.assertEqual(1, result["keepAliveResponsesDuringDelay"])
+        self.assertTrue(result["storageIoWorkerBlockedInRegionWrite"])
+        self.assertTrue(result["durabilityGateReleasedAfterWrite"])
+
+        missing_worker_completion = output.replace(
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n",
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "completed StorageIoWorker region write"):
+            smoke.verify_live_tick_region_write_delay(missing_worker_completion, report)
+
+        report["login"]["playerAction"]["keepAliveResponseMonotonicNs"] = [started_ns - 1]
+        report["login"]["playerAction"]["keepAliveResponses"][0]["monotonicNs"] = started_ns - 1
+        with self.assertRaisesRegex(RuntimeError, "no KeepAlive response"):
+            smoke.verify_live_tick_region_write_delay(output, report)
+
+    def test_live_tick_save_delay_rejects_server_thread_join_and_early_gate_release(self):
+        started_ns = 8_000_000_000
+        completed_ns = started_ns + 52_000_000_000
+        output = (
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
+            "region=/fixture/world/region/r.0.0.mca\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
+            f"monotonic_ns={started_ns + 1}\n"
+            '"Server thread" #1\njava.lang.Thread.State: WAITING\n'
+            "at java.util.concurrent.CompletableFuture.join(CompletableFuture.java:1)\n"
+            '"IO-Worker-1" #2\njava.lang.Thread.State: RUNNABLE\n'
+            "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "at net.minecraft.world.storage.StorageIoWorker.write(StorageIoWorker.java:1)\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
+        )
+        report = {
+            "status": "ok",
+            "login": {
+                "playerAction": {
+                    "position": [39, 70, 53],
+                    "keepAliveResponseMonotonicNs": [started_ns + 2],
+                    "keepAliveResponses": [{"id": 123, "monotonicNs": started_ns + 2}],
+                }
+            },
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "Server thread was blocked"):
+            smoke.verify_live_tick_region_write_delay(output, report)
+
+        output = output.replace("java.lang.Thread.State: WAITING", "java.lang.Thread.State: RUNNABLE")
+        output = output.replace("at java.util.concurrent.CompletableFuture.join(CompletableFuture.java:1)\n", "")
+
+        completion_line = (
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n"
+        )
+        release_line = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
+        output = output.replace(completion_line + release_line, release_line + completion_line)
+        with self.assertRaisesRegex(RuntimeError, "released before"):
+            smoke.verify_live_tick_region_write_delay(output, report)
+
     def test_offline_durable_inventory_callback_rejects_snapshot_before_java_action_commit(self):
         runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
         runtime_output = smoke_test_move_marker_after(
@@ -2663,6 +2771,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertNotEqual(0, result.returncode)
         self.assertIn("profiles are mutually exclusive", result.stderr)
+
+        delay_and_success = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--server-directory",
+                "/fixture-not-read",
+                "--player-durable-inventory-callback-and-reload",
+                "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(0, delay_and_success.returncode)
+        self.assertIn("profiles are mutually exclusive", delay_and_success.stderr)
 
     def test_rejects_a_client_inventory_packet_with_a_different_item_id(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

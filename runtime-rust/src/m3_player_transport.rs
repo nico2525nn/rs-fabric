@@ -30,7 +30,10 @@ use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
 const MAX_PROTOCOL_FRAME_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SESSION_QUEUE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_SESSION_QUEUE_FRAMES: usize = 128;
+// A durability-fenced world tick may pause Java packet dispatch while the Rust
+// network loop remains live. Bound the resulting per-session input backlog so
+// KeepAlive replies can be serviced without dropping ordinary client packets.
+const MAX_SESSION_QUEUE_FRAMES: usize = 4096;
 const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_OUTBOUND_BYTES_PER_LOOP: usize = 256 * 1024;
@@ -2115,7 +2118,10 @@ mod tests {
 
         let error = enqueue_inbound_frame(&mut state, 7, frame).unwrap_err();
         assert!(error.contains("reason=frame-limit"), "{error}");
-        assert!(error.contains("queued_frames=128"), "{error}");
+        assert!(
+            error.contains(&format!("queued_frames={MAX_SESSION_QUEUE_FRAMES}")),
+            "{error}"
+        );
         assert_eq!(state.failure.as_deref(), Some(error.as_str()));
         assert!(state.inbound_to_java.is_empty());
         assert_eq!(state.inbound_bytes, 0);

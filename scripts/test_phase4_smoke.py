@@ -5849,7 +5849,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             + region
             + "\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite "
-            "delay_ms=52000 target=" + region + "\n"
+            "delay_ms=52000 target=" + region + " monotonic_ns=1000000000\n"
             '"Server thread" #82 prio=8 elapsed=40s runnable\n'
             "   java.lang.Thread.State: RUNNABLE\n"
             "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n"
@@ -5859,7 +5859,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=-13 chunk_z=24 "
             "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
-            "delay_ms=52000 target=" + region + "\n"
+            "delay_ms=52000 target=" + region + " monotonic_ns=53000000000\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
             "storage_worker_batch_future_completed=true region_file_force=true "
@@ -5872,6 +5872,16 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(m3_region_worker_delay_probe_matches(text, "/fixture/world/region/r.0.0.mca", (-13, 24)))
         self.assertFalse(m3_region_worker_delay_probe_matches(text, region, (0, 0)))
         self.assertFalse(m3_region_worker_delay_probe_matches(text.replace("delay_ms=52000", "delay_ms=51999"), region, (-13, 24)))
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text.replace("monotonic_ns=53000000000", "monotonic_ns=999999999"), region, (-13, 24)
+            )
+        )
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text.replace("monotonic_ns=1000000000", "monotonic_ns=0"), region, (-13, 24)
+            )
+        )
         self.assertFalse(m3_region_worker_delay_probe_matches(text + "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED\n", region, (-13, 24)))
         joined = text.replace(
             '"Server thread" #82 prio=8 elapsed=40s runnable',
