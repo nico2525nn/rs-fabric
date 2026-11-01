@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-11-01T19:20:25Z",
+  "purpose": "Preserve an already completed headless diagnostic replay. This is not a product fix or M3 acceptance record.",
+  "originalRun": {
+    "runId": "c946ce912e4e4885a2969e1e94bad22a",
+    "durableActionStagedAtLocal": "2026-10-29T23:37:27+09:00",
+    "allDimensionsSavedAtLocal": "2026-10-29T23:38:19+09:00",
+    "observedIntervalSeconds": 52,
+    "timingInstrumentationPresent": false,
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/action-runtime.log",
+      "bytes": 40352,
+      "sha256": "45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19"
+    }
+  },
+  "replay": {
+    "runId": "f0f0a05e24844c1ea7f92589b1f86d7b",
+    "capturedAtLocal": "2026-10-30T08:57:05+09:00",
+    "worldName": "rs-fabric-m3-c946ce912e4e4885a2969e1e94bad22a",
+    "runtimeCommand": "--m3-player-action-offline-durable-smoke",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "onlineMode": false,
+    "client": "synthetic loopback client; no Prism or Minecraft GUI",
+    "runtimeExitCode": 0,
+    "reportedWorkspaceLineage": {
+      "branch": "goal/m3-offline-durable-probe",
+      "commit": "7a4d955993091cdc81fb83a3d9b4c2af5feabddd",
+      "tree": "3d6d4d97d0e4d67c0154d829a659db2393df6c38",
+      "qualification": "The retained result.json does not contain a source revision or runtime binary digest. This workspace identity is reported in the contemporaneous PR #257 ledger and is lineage context, not a cryptographic binding between this run and a source tree."
+    },
+    "action": {
+      "sequence": 364,
+      "operationSequence": 1,
+      "position": [170, 79, -266],
+      "before": "minecraft:glass",
+      "after": "minecraft:air",
+      "rustGrants": 366,
+      "javaAcknowledgements": 366,
+      "durableReceiptAccepted": true,
+      "clientSawAirAfterBreak": true,
+      "packetGateReleasedAfterReceipt": true
+    },
+    "timing": {
+      "actionOverworldCompleteAllFlushTrueSeconds": 0.206636793,
+      "actionOverworldChunkBatchSaveSeconds": 0.278225236,
+      "actionServerSaveSeconds": 0.709275940,
+      "actionSaveAllSeconds": 0.726964992,
+      "shutdownOverworldCompleteAllFlushTrueSeconds": 8.388465260,
+      "shutdownOverworldChunkBatchSaveSeconds": 8.388613669,
+      "shutdownServerSaveSeconds": 8.932050485,
+      "shutdownCompleted": true
+    },
+    "artifacts": {
+      "result": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/f0f0a05e24844c1ea7f92589b1f86d7b/result.json",
+        "bytes": 3676,
+        "sha256": "d53ea7837878c70b8c36b86e0b1bbe86804f721a4f516369c8b1d7a3503f50e6"
+      },
+      "runtimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/f0f0a05e24844c1ea7f92589b1f86d7b/action-runtime.log",
+        "bytes": 41983,
+        "sha256": "c33fcd412842fce4f4e167605f3d6b9da22b420b880784da9ac207cb4d008d1c"
+      },
+      "clientLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/f0f0a05e24844c1ea7f92589b1f86d7b/action-client.log",
+        "bytes": 424,
+        "sha256": "f1b95a39569464e0d1ed1d7ad2f90693ff8393ba4577cdd287fe6176592ad679"
+      },
+      "observerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/evidence/f0f0a05e24844c1ea7f92589b1f86d7b/observer-report.json",
+        "bytes": 1374910,
+        "sha256": "1e2eaf4a6a5d6c8ec37023d1de9a064706d61bed8e066917b262ef17d76ecb3b"
+      },
+      "invocationLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-probe/logs/c946-verified-source-offline-replay.log",
+        "bytes": 1089,
+        "sha256": "46816e35b63263bd7da68cc19fd24560fdec1919f539f5e69af178033a54c390"
+      }
+    }
+  },
+  "conclusion": "The offline replay did not reproduce the original approximately 52-second interval. Its action saveAll completed in about 0.727 seconds; a later ordinary shutdown Overworld completeAll took about 8.388 seconds and the enclosing server save about 8.932 seconds. This identifies a measurable synchronous worker-barrier wait in this replay, but does not establish the cause of the original authenticated run's delay or hang. Offline synthetic authentication, regenerated session/M3 state, missing timing in the original run, and the replay result's missing source attestation prevent an exact reproduction claim. B-M3 remains open.",
+  "focus": {
+    "userReportsPrismStealsForeground": true,
+    "prismOrMinecraftGuiLaunchedForThisRecord": false,
+    "status": "Unresolved; desktop GUI validation remains disabled."
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "changed": false
+  }
+}
