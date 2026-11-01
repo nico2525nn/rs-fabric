@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "title": "M3 asynchronous playerdata failure and same-world recovery verification",
+  "date": "2026-11-02",
+  "sourceRevision": {
+    "commit": "85cf7d258c2189c510f7e8e955c746c920b3bee1",
+    "tree": "96a1852a876e157f64f053f134a6b545b0137fc8",
+    "workingTreeClean": true
+  },
+  "baseCommit": "8815c98c4d1df593ca9fd863dc8e1e0a93957fba",
+  "architecture": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "checks": [
+    {
+      "name": "M3 installed-session smoke tests",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "96 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-async-failure-verifier-test.log",
+        "bytes": 195,
+        "sha256": "549d03ca2dd81cf777947bd1c73df7dafc3e329d49d42660ba74c74ec201dabd"
+      }
+    },
+    {
+      "name": "Gradle frontend tests and exact runtime artifacts",
+      "command": "./gradlew --no-daemon test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "451 tests / 59 suites; zero failures, errors, or skips; exact frontend artifact built",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-async-failure-gradle-test-build.log",
+        "bytes": 7029,
+        "sha256": "cabb8d3471e6a48b0d7df91a50c60b38e5fae918b65038b187a4eb02a2c7c290"
+      }
+    },
+    {
+      "name": "Rust default suite",
+      "command": "cargo test --locked -p rs-fabric-runtime",
+      "result": "329 library passed, 1 existing ignored; 24 binary; 1 CLI gate; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-async-failure-rust-default-test.log",
+        "bytes": 49158,
+        "sha256": "1855b588a12baa37cd6538585fb42418617fbf5a0cbd63c137bf3c6feed4029b"
+      }
+    },
+    {
+      "name": "Rust jvm-callback suite",
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "388 library passed, 1 existing ignored; 47 binary; 1 M3 prebind integration; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-async-failure-rust-jvm-callback-test.log",
+        "bytes": 47298,
+        "sha256": "b3a413d892b3745b407dd6a31c2d8d28d56601dda4d7a27ae4472e31f93f721c"
+      }
+    },
+    {
+      "name": "Formatting and whitespace",
+      "command": "cargo fmt --all -- --check && git diff --check origin/main...HEAD",
+      "result": "passed"
+    },
+    {
+      "name": "Exact-source headless Minecraft playerdata force failure and recovery",
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/m3-playerdata-async-force --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-inventory-callback-playerdata-file-force-failure-and-reload",
+      "result": "52-second delay not used in this fault profile; the injected playerdata-file IOException was preserved through async completion, no playerdata/world durable receipt or packet gate release occurred, server stopped cleanly, and recovery-only same-world restart restored Glass plus empty inventory for the same player UUID; exit codes 0/0",
+      "report": {
+        "path": "docs/goal/evidence/m3-playerdata-async-failure-recovery-2026-11-02.json",
+        "bytes": 13036,
+        "sha256": "f2b6d4e8910f4600d9bec063fef7b92d6f5d009825b5b1b4680566499a659051"
+      },
+      "actionRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/80fb2bcef7af4f05a20276c30793cf8e/action-runtime.log",
+        "bytes": 36304,
+        "sha256": "3c4111d19386a230eb24665dbb10ead82218f80963b69ce1e12d38cee4cde55b"
+      },
+      "actionClientLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/80fb2bcef7af4f05a20276c30793cf8e/action-client.log",
+        "bytes": 379,
+        "sha256": "c0d268c1b502c811665f21d64edaa919aa89482526a2bc60fe65adf129bf8078"
+      },
+      "recoveryRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/80fb2bcef7af4f05a20276c30793cf8e/reload-runtime.log",
+        "bytes": 27641,
+        "sha256": "2afc58d82189f0d7e7d31fe2178b9d9ddef31bc88f24d54bdfbb6d7693098580"
+      },
+      "recoveryClientLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/80fb2bcef7af4f05a20276c30793cf8e/reload-client.log",
+        "bytes": 385,
+        "sha256": "a032f1d2680eae68bb66a1b6934659af96f7793f2a8819450c50e3c261ac8f6e"
+      },
+      "frontendJarSha256": "3e1f9f868d00cf3fd681f66d3d4a106335090b1604f7e5cd24033b4f125e283f",
+      "rustRuntimeSha256": "868c62cf6a19bf10328520e99fb1ba153ce20da4dfe92b9929848b04916ce644",
+      "noPrismOrMinecraftGui": true,
+      "noHostedActions": true
+    }
+  ],
+  "diagnostics": [
+    {
+      "status": "superseded failure; root cause fixed in e3786b31",
+      "finding": "The first exact-source fault run showed the asynchronous path wrapped the injected IOException in IllegalStateException, so Rust rejected the expected-failure classification.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-force-failure-recovery.log",
+        "bytes": 37181,
+        "sha256": "726498bcbd89dfbbef509fae10ee04d1bb64f0c302f7d99a4a42add531fe24d0"
+      }
+    },
+    {
+      "status": "superseded verifier failure; async-specific marker and assertion added in 85cf7d25",
+      "finding": "The next run reached clean Rust failure classification, but the Python verifier still required the legacy synchronous post-ACK replay marker and did not continue to recovery.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/logs/pr294-force-failure-recovery-fixed.log",
+        "bytes": 1202,
+        "sha256": "31e38f9693e728aaac0362f1dff470e51da01cd997cb1f37b0037d86bf4c9415"
+      }
+    }
+  ],
+  "scopeLimits": [
+    "One synthetic offline loopback identity and one registered Fabric inventory callback only.",
+    "This error-path restart test does not simulate physical power loss or arbitrary hardware failure.",
+    "Java remains the physical Minecraft world and playerdata writer.",
+    "No Mojang-authenticated client, broad Fabric/Mixin/Create compatibility, M3 Exit, or M4-M12 acceptance is claimed."
+  ]
+}

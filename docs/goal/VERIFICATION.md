@@ -1,5 +1,31 @@
 # Goal Verification Ledger
 
+<a id="m3-asynchronous-playerdata-force-failure-and-recovery-2026-11-02"></a>
+## M3 asynchronous playerdata force failure and same-world recovery — exact-source local verification — 2026-11-02
+
+### Review finding and correction
+
+The first independent exact-head review of private PR [#294](https://github.com/nico2525nn/rs-fabric/pull/294) scored 7/10 and found one P2: the new asynchronous failure, receipt-rejection, and close-deferral paths lacked exact-source Minecraft runtime coverage. PR #294 stayed Draft. The first fault-injection run exposed a real error-propagation defect: the worker's injected `java.io.IOException` was rewrapped as `IllegalStateException`, so Rust could not classify the precise failed force boundary. Product commit `e3786b31` now passes the original worker cause into the fail-closed session path. The next run reached Rust's exact expected-failure classification, but the pre-existing Python verifier still required a synchronous post-ACK marker and stopped before recovery. Product/harness commit `85cf7d258c2189c510f7e8e955c746c920b3bee1` / tree `96a1852a876e157f64f053f134a6b545b0137fc8` adds a sequence- and operation-bound async fail-closed marker and makes the verifier require the exact `IOException`, withheld durable receipt, unreleased packet gate, and server-stop request. The two superseded attempts and their retained local log hashes are listed in the [test manifest](evidence/m3-playerdata-async-failure-recovery-tests-2026-11-02.json); neither is counted as a passing run.
+
+### Exact-source headless Minecraft failure and recovery
+
+The final command used `--player-durable-inventory-callback-playerdata-file-force-failure-and-reload` on Minecraft 1.20.1, Fabric Loader 0.19.5, and a headless offline loopback Protocol 763 client. The active session reached one exact Fabric inventory callback and injected an `IOException` at `playerdata-file` force. The async completion retained that exact cause, requested a clean fail-closed server stop, emitted no playerdata participant receipt or durable world receipt, and did not release the action packet gate. Rust grants and Java acknowledgements matched at **372/372** through the failure boundary. The action runtime and runner both exited 0 for the expected failure profile.
+
+A fresh recovery-only runtime reopened the same world `236e52b1-ce78-4ab1-a9f5-a587d61ddadf` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`. Rust discarded the uncommitted WAL intent. The loopback client and server read Glass from the saved chunk and empty inventory from the canonical playerdata file; recovery forced and read back that file and directory, with gameplay writes disabled. Both server and same-world restart returned exit code 0. This validates the injected userspace force-error path and recovery boundary only; it is not a physical power-loss or device-failure test.
+
+The committed [structured integration report](evidence/m3-playerdata-async-failure-recovery-2026-11-02.json) is 13,036 bytes, SHA-256 `f2b6d4e8910f4600d9bec063fef7b92d6f5d009825b5b1b4680566499a659051`, and binds to clean product/test commit `85cf7d25` / tree `96a1852a`. The complete check manifest, including local test logs, all runtime log hashes, exact artifact digests, and superseded diagnostic attempts, is [here](evidence/m3-playerdata-async-failure-recovery-tests-2026-11-02.json), SHA-256 `9bdc1fe884487eb8054ffaf4eddf17e0ed3ba572d8d7b16c8ba364475ecd5516`.
+
+| Local gate | Result |
+|---|---|
+| M3 installed-session Python tests | **96 passed**. |
+| Gradle frontend `test` plus `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar` | **451 tests / 59 suites**, no failures/errors/skips; exact runtime artifacts rebuilt successfully. |
+| Rust default | **329 library passed, 1 existing ignored; 24 binary; 1 CLI gate; 1 doctest** passed. |
+| Rust `jvm-callback` | **388 library passed, 1 existing ignored; 47 binary; 1 M3 prebind integration; 1 doctest** passed. |
+| Rust format and whitespace | `cargo fmt --all -- --check` and `git diff --check` passed. |
+| Frontend artifact pinned by Rust | SHA-256 `3e1f9f868d00cf3fd681f66d3d4a106335090b1604f7e5cd24033b4f125e283f`; the bridge JAR pin remains `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`. |
+
+No GitHub Actions, Prism, Minecraft GUI, or Xvfb was used; all generated files and caches remained on internal storage under `/home/nico/dev`. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. This slice does not prove Mojang authentication, physical power-loss behavior, the separate historical `c946` region-I/O/shutdown stall, broad Fabric/Mixin/Create compatibility, production Rust physical world writes, M3 Exit, soak, release, or M4–M12 completion. Java remains the physical Minecraft world and playerdata writer. PR #294 stays Draft until an independent strict review of its final pushed head reports zero actionable findings.
+
 <a id="m3-asynchronous-durable-playerdata-force-2026-11-02"></a>
 ## M3 asynchronous durable playerdata force — exact-source local verification — 2026-11-02
 
