@@ -1,5 +1,41 @@
 # Goal Verification Ledger
 
+<a id="m3-offline-durable-inventory-callback-recovery-2026-11-01"></a>
+## M3 offline durable Fabric inventory callback and same-world reload — local candidate — 2026-11-01
+
+### Source and scope
+
+This isolated slice is based on PR #279's merge `6c3d737223791c78981e7310f718412183170f20`; worktree `/home/nico/dev/rs-fabric-m3-offline-durable-callback-main`, branch `goal/m3-offline-durable-callback-main`. The exact tested source/test head is `72cd49496b620acda8c4e3c4551ddd0d9912c6e9`, tree `4e36bb45f8a3eda75419f0333adfabf363e174a9`. Product commits are `76212069` (offline loopback inventory callback and restart profile), `940954e0` (receipt scope parser aligned with the existing Overworld storage-I/O barrier), and `17e6cb6a` (pin the actual current frontend JAR); test/harness correction `72cd4949` verifies the emitted stage/snapshot order and reload Mod marker. The full base-to-head diff is dedicated to this callback/recovery slice and its evidence.
+
+The initial installed-server run found two harness mismatches before or after exercising the intended behavior: the expected frontend JAR SHA was stale for the freshly built source, and the durability verifier required the asynchronous Rust transport confirmation marker before Java's stage log even though Java logs `rust_accepted=true` after the synchronous Rust receipt call and the transport observer emits its confirmation afterward. The recovery verifier also omitted `off_thread_fault=false` from its exact Mod marker pattern. The pinned artifact and both parsers/tests now match the current emitted contract; the final full run passed. No product persistence behavior was weakened to make the verifier pass.
+
+The proof is one synthetic offline Protocol 763 identity on loopback, one real Fabric 1.20.1 `PlayerBlockBreakEvents.AFTER` callback (slot 0 Air ×0 → Diamond ×1), Rust participant/region receipt and forced playerdata readback before releasing the gated packets, then a fresh recovery-only runtime loading the same saved world and playerdata without a new write. Java remains the physical world and inventory writer. This does not prove Mojang online authentication, licensed GUI play, broad Fabric/Mixin/Create compatibility, physical power-loss recovery, Rust physical-world ownership, B-M3, M3 Exit, or M4–M12 acceptance.
+
+`PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
+
+### Local verification
+
+All temporary output and `TMPDIR` stayed under `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main`; no large output went to `/tmp` or external storage.
+
+| Gate | Result |
+|---|---|
+| `python3 -B scripts/test_m3_installed_player_session_smoke.py` | **81 passed.** Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/evidence/python-player-session-tests-final.log`, SHA-256 `489212ce3e04cc3e3bc7efa86635c832bef337f9cd4f6bcec8eab1bf8c7177ff`. |
+| `cargo test --manifest-path runtime-rust/Cargo.toml --all-targets --quiet` | **329 library passed, 1 existing ignored; 22 binary; 1 integration passed.** Log SHA-256 `0b9bf012d76b059fe5320527ab0674d557bda6c1535c78f638df9f0af78b82de`. |
+| `cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback --all-targets --quiet` | **385 library passed, 1 existing ignored; 45 binary; 1 integration passed.** Final pin-fix log SHA-256 `83bdaea182360caccf1535dd0dc083aaf5e76d6eef2d44bbee0c7438d74323ec`. |
+| `cargo fmt --all -- --check` | Passed after the Rust pin change. |
+| Gradle `test build --rerun-tasks --console=plain` | **BUILD SUCCESSFUL**, 55 tasks; 441 JUnit tests in 58 reports, zero failures/errors/skips. Log SHA-256 `021ac5b1a687ea55ebe96e47ac3dede51d10f8e536dcc0a56f0d1b7709aa4a47`. Gradle ran on Java 25 with the Java 17 Minecraft toolchain explicitly selected. |
+| `git diff --check` | Passed on the final code/test changes. |
+
+### Headless Minecraft integration
+
+The command `python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/gradle-home --skip-build --player-durable-inventory-callback-and-reload` exited 0 on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763. The Rust/Java run matched **373 grants, 373 Java acknowledgements, 373 server ticks, and 1,119 world ticks**. The durability record was sequence 371 / revision 1; the same synthetic player received slot-0 Diamond, and a fresh runtime restored the same world/sequence/revision, read Air and Diamond without writing either, and reported the same Protocol 763 packet/item IDs. The recovery capability was `recovery_only=true` and durable writes stayed disabled.
+
+The runner report is [`m3-offline-durable-inventory-callback-recovery-2026-11-01.json`](evidence/m3-offline-durable-inventory-callback-recovery-2026-11-01.json), 8,433 bytes, SHA-256 `66be4eed53ba5c593fe3fd31b9a16fe4cf12cb26f5c51d0b44f3511046bbaca6`. Retained raw evidence remains on the persistent local cache: final runner output 264 bytes / SHA-256 `def87ab119f62f9dbeb91a0b4273c804e8ec6993755bad1785ac0f7c13b689b0`; action runtime 39,383 bytes / `9a1bcd1c9e0d607335674239609d6afadbbdff204c7da46a4b6e97db2cbab5a0`; reload runtime 25,547 bytes / `f54919b09e790867558cf8b93c85a0711d1863e79e522f8c026b3e5b0df6d52b`; action client 537 bytes / `55f65a23a8d2ddd6950d2b859d182e63f08bba3424dc80493797b031e7a2294e`; reload client 411 bytes / `e4bc3336db4b348575e0cde839a421b65ba40b7d8ea5ee9694917ec6d08d88f0`.
+
+The task-marked server fixture was removed after the successful run. No Prism, Minecraft GUI, or Xvfb process was launched; the focus-theft report remains a failed/unverified GUI criterion. Commits use `[skip ci]`; this local validation did not create or consume GitHub Actions runs.
+
+The PR candidate is not merged. Obtain an independent exact-head strict review and resolve all actionable findings before merge. Keep this Goal active.
+
 <a id="m3-durable-participant-receipt-save-boundary-pr-278-2026-11-01"></a>
 ## M3 durable participant receipt save boundary — PR #278 — 2026-11-01
 
