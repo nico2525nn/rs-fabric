@@ -21,7 +21,8 @@
     "finalReviewedTree": "fca17ebba5a905c731f53ae4d622b2d1488de212",
     "mergeCommit": "e1c7544ad30adb9ec74d3e948f13817987a61e4f",
     "mergeCommitTree": "fca17ebba5a905c731f53ae4d622b2d1488de212",
-    "originMainTreeAfterMerge": "fca17ebba5a905c731f53ae4d622b2d1488de212"
+    "originMainTreeAfterMerge": "fca17ebba5a905c731f53ae4d622b2d1488de212",
+    "postMergeDescriptionStatus": "updated to state merged; metadata-only, no Git commit or tree changed"
   },
   "change": {
     "files": [
