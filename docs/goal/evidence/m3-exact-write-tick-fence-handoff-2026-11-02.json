@@ -1,14 +1,25 @@
 {
   "schema": 1,
   "recordedDate": "2026-11-02",
-  "recordType": "m3-exact-write-tick-fence-through-handoff-candidate",
+  "recordType": "m3-exact-write-tick-fence-through-handoff-merged-pr-292",
   "pullRequest": {
     "number": 292,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/292",
-    "status": "OPEN",
-    "draft": true,
+    "status": "MERGED",
+    "draft": false,
     "visibility": "private",
-    "requiredBeforeMerge": "independent strict review of the final exact PR head"
+    "baseRef": "main",
+    "headRef": "goal/m3-world-mutation-remaining-guards",
+    "finalReviewedHead": "936fe24d6fe23abff846cb724e28dbcb8ee84b9f",
+    "finalReviewedTree": "25be574b41fb8c29fddb01910cd3cc17a2b138da",
+    "mergeCommit": "27143619b5b438d36e7d2c401bc8ac642bda4a25",
+    "mergedAt": "2026-11-01T16:29:40Z",
+    "mergeMethod": "squash",
+    "mergeCommitTreeEqualsReviewedHeadTree": true,
+    "mergeCommitParent": "4437dafd847d6c14d51a614447fd78b6973d15b0",
+    "githubCheckRuns": 0,
+    "githubCommitStatuses": 0,
+    "githubActionsRuns": 0
   },
   "sourceRevision": {
     "branch": "goal/m3-world-mutation-remaining-guards",
@@ -17,7 +28,10 @@
     "productCommit": "ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6",
     "productTree": "8aebe0049238dc783613077522e499c272c863f7",
     "runtimeIntegrationTiming": "Both live runs occurred after the final product/test edit and before commit; no product/test files changed after those runs. The committed product tree is the one used by the post-commit Python and Gradle suite reruns.",
-    "workingTreeCleanAfterCommit": true
+    "workingTreeCleanAfterCommit": true,
+    "worktreeRemovedAfterMerge": true,
+    "localBranchDeletedAfterMerge": true,
+    "remoteBranchDeletedAfterMerge": true
   },
   "architectureDocuments": {
     "PLAN.md": {
@@ -144,6 +158,76 @@
       "commitStatuses": 0,
       "actionsRuns": 0
     },
-    "note": "This documentation-only record changes the PR head; a fresh independent strict review of the resulting exact head is required before merge."
+    "note": "The product/evidence source head received an independent review; the docs-only review-result head was independently reviewed again before merge."
+  },
+  "independentReviewOfFinalHead": {
+    "reviewedHead": "936fe24d6fe23abff846cb724e28dbcb8ee84b9f",
+    "reviewedTree": "25be574b41fb8c29fddb01910cd3cc17a2b138da",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "recommendation": "merge",
+    "githubRemoteHeadAndTreeMatchedLocal": true,
+    "baseCommit": "4437dafd847d6c14d51a614447fd78b6973d15b0",
+    "repositoryVisibility": "PRIVATE",
+    "pullRequestStateBeforeMerge": "OPEN",
+    "pullRequestDraftBeforeMerge": true,
+    "checkRuns": 0,
+    "commitStatuses": 0,
+    "actionsRuns": 0
+  },
+  "postMergeVerification": {
+    "mainCommit": "27143619b5b438d36e7d2c401bc8ac642bda4a25",
+    "mainTree": "25be574b41fb8c29fddb01910cd3cc17a2b138da",
+    "reviewedHeadTree": "25be574b41fb8c29fddb01910cd3cc17a2b138da",
+    "treesIdentical": true,
+    "soleParent": "4437dafd847d6c14d51a614447fd78b6973d15b0",
+    "actionsRunsOnMainAfterMerge": 0
+  },
+  "cleanup": {
+    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
+    "removedPaths": [
+      {
+        "path": "cargo-target",
+        "allocatedBytes": 1319346176,
+        "regularFiles": 2636
+      },
+      {
+        "path": "phase4-runs",
+        "allocatedBytes": 55382016,
+        "regularFiles": 173
+      },
+      {
+        "path": "tmp",
+        "allocatedBytes": 61440,
+        "regularFiles": 15
+      },
+      {
+        "path": "pycache",
+        "allocatedBytes": 1949696,
+        "regularFiles": 69
+      },
+      {
+        "path": "pr-body.md",
+        "allocatedBytes": 4096,
+        "regularFiles": 1
+      }
+    ],
+    "removedPathAllocatedBytesSum": 1376743424,
+    "taskCacheApparentBytesRetained": 1460222,
+    "retainedLogFiles": 9,
+    "filesystemAvailableBytesBefore": 118422728704,
+    "filesystemAvailableBytesAfter": 119666454528,
+    "filesystemAvailableBytesDelta": 1243725824,
+    "unattributedDifferenceBytes": 133017600,
+    "differenceNote": "The per-file allocated-byte sum and statvfs free-space delta do not match; filesystem accounting and unrelated activity are not attributed to specific removed paths.",
+    "featureWorktreeRemoved": true,
+    "featureLocalBranchDeleted": true,
+    "featureRemoteBranchDeleted": true,
+    "mainRootUserFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "externalStorageUsed": false,
+    "largeOutputUnderTmp": false
   }
 }
