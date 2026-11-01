@@ -365,9 +365,11 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             rsfabric$clearPendingMarkerWrite(future);
             return;
         }
+        boolean durableReceiptAccepted = false;
         try {
             M3WorldCommitPersistentState.recordSuccessfulChunkSave(server, world, chunk);
-            M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server);
+            durableReceiptAccepted =
+                    M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server);
         } catch (RuntimeException error) {
             System.err.printf(
                     "RS_FABRIC_M3_CHUNK_SAVE_PARTICIPANT_FAILED error=%s message=%s%n",
@@ -375,7 +377,18 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
             server.stop(false);
         } finally {
-            rsfabric$clearPendingMarkerWrite(future);
+            rsfabric$clearPendingMarkerWrite(future, !durableReceiptAccepted);
+        }
+        if (durableReceiptAccepted) {
+            try {
+                M3WorldCommitPersistentState.runRuntimeDisableJavaOwnershipHandoffProbeAfterDurableAck(server);
+            } catch (RuntimeException error) {
+                System.err.printf(
+                        "RS_FABRIC_M3_POST_ACK_HANDOFF_PROBE_FAILED error=%s message=%s%n",
+                        error.getClass().getName(),
+                        String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+                server.stop(false);
+            }
         }
     }
 
@@ -443,8 +456,17 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
 
     @Unique
     private void rsfabric$clearPendingMarkerWrite(CompletableFuture<Void> future) {
+        rsfabric$clearPendingMarkerWrite(future, true);
+    }
+
+    @Unique
+    private void rsfabric$clearPendingMarkerWrite(CompletableFuture<Void> future, boolean releaseTickFence) {
         if (future == rsfabric$m3PendingMarkerWriteFuture) {
-            M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false);
+            if (releaseTickFence) {
+                M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false);
+            } else {
+                M3WorldCommitPersistentState.markExactRegionWriteFutureCompleted(world.getServer());
+            }
             rsfabric$m3PendingMarkerWriteChunk = null;
             rsfabric$m3PendingMarkerWriteFuture = null;
             rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
