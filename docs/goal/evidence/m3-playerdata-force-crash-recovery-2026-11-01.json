@@ -13,7 +13,7 @@
     }
   },
   "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash",
-  "capturedAtUtc": "2026-11-01T12:17:35Z",
+  "capturedAtUtc": "2026-11-01T12:19:45Z",
   "checks": [
     {
       "command": "cargo fmt --all -- --check",
@@ -505,7 +505,7 @@
     "creationTree": "123c3de92ae1967e43ffa787f4428a1ce3bf834b",
     "headRefName": "goal/m3-offline-playerdata-force-crash",
     "isDraft": true,
-    "note": "Historical checkpoint: the PR was created at the recorded creation head/tree; after the initial review the body was refreshed to checkpoint ad7bc38c20666b85d3aedf838fc582a461459106 / d25f8082857602f393daefa34e33efebb37c52cf. Independent review of that checkpoint scored 8/10 and found a stale ledger claim that the body still named the earlier head. This update corrects that claim. Before any Ready/merge decision, require the PR body, GitHub head/tree, and independent review to identify the same exact current candidate, with zero actionable findings.",
+    "note": "Historical checkpoint: the PR creation identity is retained above. The PR body matched checkpoint ad7bc38c20666b85d3aedf838fc582a461459106 / d25f8082857602f393daefa34e33efebb37c52cf; a later independent review found a P3 stale ledger sentence, corrected at c7bf901b49be4b7f7632201eddb7eeac9545c52c. Strict exact-head review of c7bf901b49be4b7f7632201eddb7eeac9545c / 8d0372b8bdbaa765828627a21f80a0dee4822fef then scored 9/10 with zero actionable findings. This record is a historical checkpoint; every merge decision requires a new exact current-head identity check and review.",
     "number": 287,
     "repositoryPrivate": true,
     "reviews": 0,
@@ -566,9 +566,8 @@
       }
     ],
     "remediationCommit": "e932dfd69983b04fa84c544ae5f16d3e6bef51a5",
-    "exactHeadReviewPending": true,
     "viewMatchFalseBehavior": "Retained intentionally: view_match=false is accepted only when the independent Protocol 763 Chunk Data report still observes the exact target Glass state.",
-    "latestExactHeadReview": {
+    "historicalLedgerStateReview": {
       "head": "ad7bc38c20666b85d3aedf838fc582a461459106",
       "tree": "d25f8082857602f393daefa34e33efebb37c52cf",
       "score": "8/10",
@@ -580,7 +579,16 @@
         }
       ],
       "reviewResult": "Prior product/verifier findings remained resolved; no P0/P1 or new product defect was found."
-    }
+    },
+    "latestExactHeadReview": {
+      "head": "c7bf901b49be4b7f7632201eddb7eeac9545c52c",
+      "tree": "8d0372b8bdbaa765828627a21f80a0dee4822fef",
+      "score": "9/10",
+      "actionableFindings": [],
+      "reviewResult": "Zero P0-P3 actionable findings. Prior stale PR-state assertion is corrected; exact body/API/Git identity, artifact and log hashes, plan hashes, and unchanged product/verifier source were verified.",
+      "reviewedState": "Private PR #287 OPEN/Draft, exact head in PR body, checks/statuses/reviews/workflow runs each zero."
+    },
+    "mergeGate": "Before Ready or merge, require a fresh strict review of the exact current pushed PR head with zero actionable findings, and verify the PR body/API/Git tree all identify that same head."
   },
   "postRunCleanup": {
     "disposableFixtureDirectoryRemoved": true,
