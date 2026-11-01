@@ -85,7 +85,7 @@
   "focus": {
     "prismLaunched": false,
     "minecraftGuiLaunched": false,
-    "acceptance": "failed-unverified by user report of aggressive focus theft"
+    "acceptance": "failed based on the user's direct report that Prism aggressively steals focus; no GUI client was launched during this verification"
   },
   "architecture": {
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -119,6 +119,12 @@
     "secondActionableFindings": 1,
     "secondFinding": "wrong-dimension Java test also removed Overworld, so missing-owner rejection could make it pass",
     "secondFindingCorrection": "test retains Overworld, assigns the exact time mask to modded:moon, and directly asserts owner-map decoder rejection",
-    "currentCorrectedExactHeadReview": "pending"
+    "currentCorrectedExactHeadReview": "pending fresh exact-head review after documentation correction in 96ed1dbf2a50d8bcdde622e15b3fd819337dad7f",
+    "thirdExactHead": "57bb1a5cf0831b59df36d9b2fd7ba89c72e81a68",
+    "thirdScoreOutOf10": 9,
+    "thirdActionableFindings": 1,
+    "thirdFindingSeverity": "P3",
+    "thirdFinding": "verification ledger could present the initial product commit's +149/-14 as the cumulative source/test diff; current base-to-head source/test diff is 7 files, +178/-14",
+    "thirdFindingCorrection": "VERIFICATION.md distinguishes the initial product commit diff from the cumulative base-to-head source/test diff"
   }
 }
