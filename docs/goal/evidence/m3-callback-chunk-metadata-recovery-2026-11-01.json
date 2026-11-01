@@ -11,20 +11,22 @@
     "branch": "goal/m3-production-mutation",
     "baseBranch": "main",
     "baseCommit": "126c691bd2e19874471748e2a740fe12f51b5566",
-    "testedSourceCommit": "2e63ba48405534871f1effe437b3910ac19ed077",
-    "testedSourceTree": "2dc586d6d8dd8a63c6cbfb0f726ad8864bff0595",
-    "headAtCapture": "verification ledger committed above the tested source/test commit"
+    "testedSourceCommit": "ad3e94ba011dc02a011cba817511542b3ce37b2b",
+    "testedSourceTree": "9b49022fed6c5365ca6295f36778e2dc364ae5ee",
+    "headAtCapture": "ad3e94ba011dc02a011cba817511542b3ce37b2b",
+    "headCaptureStage": "exact tested source and regression tests, before this evidence-ledger commit"
   },
   "change": {
     "files": [
       "scripts/phase4-smoke.py",
       "scripts/test_phase4_smoke.py"
     ],
-    "summary": "For callback-after-write recovery only, verify the exact Glass block state from persisted chunk NBT instead of comparing a stale whole-chunk payload digest that includes independently changing vanilla metadata. All other recovery paths retain their existing exact payload digest requirements.",
+    "summary": "For callback-after-write recovery only, hash the complete typed target-chunk NBT after normalizing compound-key order and excluding only top-level nonnegative Long InhabitedTime and LastUpdate counters; also require the exact Glass target state. All other recovery paths retain their existing exact chunk-payload digest requirements.",
     "regressionCases": [
-      "Metadata-only chunk payload change with Glass is accepted for callback-after-write recovery.",
+      "InhabitedTime and LastUpdate changes with all other chunk NBT unchanged are accepted for callback-after-write recovery.",
+      "An adjacent block change in the same chunk is rejected even when the target Glass block remains unchanged.",
       "A changed target block is rejected for callback-after-write recovery.",
-      "Metadata-only payload change is still rejected for callback-region-write recovery, which remains digest-strict."
+      "Callback-region-write recovery remains digest-strict and rejects a changed chunk payload."
     ]
   },
   "plan": {
@@ -34,17 +36,17 @@
   },
   "localVerification": {
     "pythonPhase4": {
-      "command": "python3 -m unittest discover -s scripts -p 'test_phase4_smoke.py'",
-      "passed": 176,
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "passed": 177,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-tests-final.log",
-      "logBytes": 768,
-      "logSha256": "1090cdbc192044c443456b25245d94ad306189f44b67af87afb93eb629767bb6"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-final.log",
+      "logBytes": 769,
+      "logSha256": "2e5604fbf8ceb0ea0a4359845b355d565a86a673cc05a90af1312874e5795890"
     },
     "pythonBytecodeCompilation": {
-      "command": "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
+      "command": "python3 -B -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
       "passed": true,
-      "pycachePrefix": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/python-pycache"
+      "pycachePrefix": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/pycache"
     },
     "diffCheck": true,
     "headlessSmoke": {
@@ -53,9 +55,9 @@
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
       "protocol": 763,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-restart-retest.log",
-      "logBytes": 621120,
-      "logSha256": "5924809bf7855a651b3ed5e7d2ec70220de9be7f00bf367e974a3411be1b02bd",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-final.log",
+      "logBytes": 622331,
+      "logSha256": "280b591e52e0d71e77225bccdb4880c202862d1c294332cdb551200e3ef7e66d",
       "gradle": {
         "embeddedBuild": "BUILD SUCCESSFUL; 64 actionable tasks (22 executed, 42 up-to-date)",
         "standaloneBuild": "BUILD SUCCESSFUL; 20 actionable tasks (2 executed, 18 up-to-date)",
@@ -81,10 +83,10 @@
   "crashRecoveryEvidence": [
     {
       "phase": "callback-after-write-reload",
-      "worldId": "b707309e-e378-48af-a73b-86cd2f34a25e",
-      "sequence": 360,
+      "worldId": "ce9b7530-f242-4b50-8fec-5df2bac67e0b",
+      "sequence": 370,
       "revision": 1,
-      "position": [-6, 67, 10],
+      "position": [-89, 65, -149],
       "beforeBlock": "minecraft:glass",
       "beforeStateId": 519,
       "liveAfterSetter": "minecraft:gold_block",
@@ -95,14 +97,14 @@
       "clientReloadBlock": "minecraft:glass",
       "clientReloadStateId": 519,
       "clientWrite": false,
-      "walDigest": "fdd4f0c35d783f081f5218eccd62b25f526b5fe9e6e9ffcf1c662d4adf2a4a06"
+      "walDigest": "4e54d237d2bd1319c212c34e56fc47cddf9aabf1a0535e3053055306c3353c83"
     },
     {
       "phase": "callback-region-write-reload",
-      "worldId": "0215fab7-1fe2-42a7-9d03-59113423cfc6",
-      "sequence": 369,
+      "worldId": "b6d52eda-3118-4c61-b653-f4f67ee82910",
+      "sequence": 370,
       "revision": 1,
-      "position": [-13, 87, 9],
+      "position": [42, 65, 24],
       "beforeBlock": "minecraft:glass",
       "beforeStateId": 519,
       "diskAfterRegionWrite": "minecraft:gold_block",
@@ -111,7 +113,7 @@
       "clientReloadBlock": "minecraft:gold_block",
       "clientReloadStateId": 2091,
       "clientWrite": false,
-      "walDigest": "d2d7e9e0871a29bf9101395bff442f6d4733d4bd0666f66ecec4ef0f60492103"
+      "walDigest": "af360926c426472a1720b45a125485193e860a334ad21252990617af7705ba8b"
     }
   ],
   "hostedActions": {
@@ -136,7 +138,7 @@
   "gui": {
     "prismLaunched": false,
     "minecraftGuiLaunched": false,
-    "focusAcceptance": "not performed; user reports Prism steals focus"
+    "focusAcceptance": "failed by direct user report; no GUI launched during verification"
   },
   "goalState": {
     "m3ExitSatisfied": false,
