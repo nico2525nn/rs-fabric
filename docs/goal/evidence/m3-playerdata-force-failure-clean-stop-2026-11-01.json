@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-11-01T14:49:37Z",
+  "capturedAtUtc": "2026-11-01T14:53:52Z",
   "candidateSource": {
     "commit": "b446034e6a1286830356ac33178efe9b893d3671",
     "tree": "2a22357c2435b21e2a967b9743abe32aa5e644ba",
@@ -75,6 +75,16 @@
       "name": "cargo-format-and-diff-check",
       "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check && git diff --check",
       "result": "passed; empty output"
+    },
+    {
+      "name": "shutdown-marker-verifier-differential",
+      "command": "in-memory run of the same adversarial recovery log through ce9c660 (pre-fix verifier) and b446034 (fixed verifier)",
+      "result": "Pre-fix verifier accepted; fixed verifier rejected only because all-dimensions completion preceded players/worlds/Overworld. All saves were placed after both readbacks; valid Nether/End permutations pass the current verifier.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/shutdown-order-old-vs-new.log",
+        "bytes": 70,
+        "sha256": "b2a4fe8a666c577a5b2f42fbaa3958cd78bd53a37f1f9b832e32ddaf7f52a946"
+      }
     }
   ],
   "artifacts": {

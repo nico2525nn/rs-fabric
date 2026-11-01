@@ -23,6 +23,7 @@ Actions were not used. Commands and logs are retained under `/home/nico/dev/rs-f
 | M3 Python verifier/tests | **94/94 passed** on verification commit `b446034e6a1286830356ac33178efe9b893d3671`. This includes exact fault-environment scoping, clean-source/dirty-tree checks, both Nether/End shutdown-save orders, and a completion-marker regression that places every shutdown-save log after both readbacks and before the marker. Log SHA-256 `857ce271c49818f5dd3c277e735d4d3e6ab4bb8071346aa28926b0381684a33a`. |
 | Gradle `clean test build` | **445 tests / 58 XML reports**, zero failures/errors/skips; all 56 actionable tasks executed. Log SHA-256 `aaf8eecb12a5349dde51bc316cf679e22ceafe0ebab4ca80771df6f8875d5c3a`. |
 | `cargo fmt --check`; `git diff --check` | Passed, empty output. |
+| Shutdown-marker verifier differential | In-memory adversarial recovery logs were run through the pre-fix `ce9c660` verifier and current `b446034` verifier, with every save event after both readbacks and the all-dimensions marker before players/worlds/Overworld. The old verifier accepted; the current verifier rejected the invalid completion order. Log SHA-256 `b2a4fe8a666c577a5b2f42fbaa3958cd78bd53a37f1f9b832e32ddaf7f52a946`. |
 
 ### Headless live Minecraft integrations
 
@@ -36,7 +37,7 @@ An intermediate exact-source positive-control rerun reached successful Air/Diamo
 
 ### Scope limits and review gate
 
-The evidence covers one offline identity, one known Fabric inventory callback, and one Linux playerdata-file-force failure boundary. It is not Mojang authentication, physical power-loss evidence, broad Mod/Create compatibility, M3 Exit, or completion of M4–M12. The user's direct report that Prism steals focus remains authoritative; GUI focus acceptance is unmet, and future verification continues headless. This candidate is not merge-ready until the pushed private PR receives independent strict exact-head review with no actionable findings. Do not start Actions.
+The evidence covers one offline identity, one known Fabric inventory callback, and one Linux playerdata-file-force failure boundary. It is not Mojang authentication, physical power-loss evidence, broad Mod/Create compatibility, M3 Exit, or completion of M4–M12. The user's direct report that Prism steals focus remains authoritative; GUI focus acceptance is unmet, and future verification continues headless. Independent strict review of code/evidence head `c781a1fef5301221f2fcc7bf0c6e5c3bdd61f20e` / tree `c52a92fb95d5b2a5152e19e8222f0debefc0e110` scored **9/10 with zero actionable findings** and verified the artifact hashes. This ledger/evidence update follows that review and changes only documentation/evidence; the PR remains Draft pending a clean independent review of the final exact pushed head. Do not start Actions.
 
 Structured local commands, artifact digests, exact-source identities, report hashes, scope limits, and desktop-GUI state are in [the evidence manifest](evidence/m3-playerdata-force-failure-clean-stop-2026-11-01.json).
 
