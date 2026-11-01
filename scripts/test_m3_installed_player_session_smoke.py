@@ -919,6 +919,7 @@ def offline_durable_inventory_callback_recovery_evidence(action):
             f"[14:58:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_end",
             f"[14:58:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_nether",
             "[14:58:25] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved",
+            f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false",
         )
     )
     client_output = "\n".join(
@@ -2573,6 +2574,43 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 reload_client,
                 action,
             )
+
+    def test_offline_durable_inventory_reload_rejects_new_callback_mutation(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+        callback_commit = next(
+            line for line in action_runtime.splitlines()
+            if line.startswith(smoke.INVENTORY_CALLBACK_COMMITTED)
+        )
+        valid_summary = f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false"
+        invalid_outputs = {
+            "nonzero mutation count": reload_runtime.replace(
+                valid_summary,
+                f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=1 receipt_pending=false",
+                1,
+            ),
+            "pending callback receipt": reload_runtime.replace(
+                valid_summary,
+                f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=true",
+                1,
+            ),
+            "committed callback marker": f"{reload_runtime}\n{callback_commit}",
+            "missing callback summary": reload_runtime.replace(f"\n{valid_summary}", "", 1),
+        }
+        for reason, runtime_output in invalid_outputs.items():
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(RuntimeError, "offline durable restart"):
+                    smoke.verify_offline_durable_inventory_callback_recovery(
+                        runtime_output,
+                        reload_client,
+                        action,
+                    )
 
     def test_offline_durable_inventory_reload_rejects_wrong_revision_or_new_write(self):
         action_runtime, action_client = offline_durable_inventory_callback_action_evidence()

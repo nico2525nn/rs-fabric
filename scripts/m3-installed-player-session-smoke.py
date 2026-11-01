@@ -49,6 +49,7 @@ PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURA
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
+INVENTORY_CALLBACK_SUMMARY = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY "
 UNKNOWN_WORLD_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED "
 UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED = "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED "
 UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT = "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT "
@@ -3589,7 +3590,12 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         WORLD_DURABLE_RECEIPT_SCOPE,
         WORLD_COMMIT_INTENT_RECOVERED,
         WORLD_COMMIT_RECOVERY_RESOLVED,
+        INVENTORY_CALLBACK_COMMITTED,
     )
+    inventory_callback_summary = [
+        line for line in runtime_output.splitlines()
+        if line.startswith(INVENTORY_CALLBACK_SUMMARY)
+    ]
     runtime_profile = next(
         (line for line in runtime_output.splitlines()
          if line.startswith("RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ")),
@@ -3609,6 +3615,8 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         or any(offset <= readback_complete_offset for offset in shutdown_save_offsets)
         or tuple(sorted(shutdown_save_offsets)) != shutdown_save_offsets
         or any(marker in runtime_output for marker in forbidden_markers)
+        or inventory_callback_summary
+        != [f"{INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false"]
         or "profile=offline-durable-callback-recovery" not in runtime_profile
         or world_id.lower() != expected_world
         or world_name != action_evidence["worldName"]
