@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-11-01T19:29:37Z",
+  "repository": {
+    "private": true,
+    "defaultBranch": "main"
+  },
+  "pullRequest": {
+    "number": 296,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/296",
+    "state": "MERGED",
+    "mergeMethod": "squash",
+    "base": "3f897c1c9b6664e5977bb6c32a54ade7fb5bf54",
+    "finalReviewedHead": "92a4611cd2f4814d8cf69837970552d6cccf8a57",
+    "finalReviewedTree": "304f0f1928d00f0b33d13ba3c25b80d63ae5a186",
+    "mergeCommit": "1bc3ae0617721990ef394e6362ffdb50e529bb7d",
+    "mergeCommitParent": "3f897c1c9b6664e5977bb6c32a54ade7fb5bf54",
+    "mergeTree": "304f0f1928d00f0b33d13ba3c25b80d63ae5a186",
+    "mergeTreeEqualsReviewedTree": true,
+    "mergedAtUtc": "2026-11-01T19:29:37Z",
+    "reviewHistory": [
+      {
+        "head": "984fecc6255ad3cb1ff6cb687babc26ba8a3c1c0",
+        "scoreOutOf10": 8,
+        "actionableFindings": [
+          "P3: original c946 runtime log byte count missing from evidence manifest",
+          "P3: current PR identity and state missing from STATUS.md"
+        ]
+      },
+      {
+        "head": "2ffbb7df0357f82c55c9511a12569bd5851ad070",
+        "tree": "276e302547e083a69b8d247887ccd842bea0ba69",
+        "scoreOutOf10": 9,
+        "actionableFindings": []
+      },
+      {
+        "head": "92a4611cd2f4814d8cf69837970552d6cccf8a57",
+        "tree": "304f0f1928d00f0b33d13ba3c25b80d63ae5a186",
+        "scoreOutOf10": 10,
+        "actionableFindings": []
+      }
+    ],
+    "hostedChecks": {
+      "checkRuns": 0,
+      "commitStatuses": 0,
+      "actionsRuns": 0
+    }
+  },
+  "changeScope": {
+    "changedFiles": [
+      "docs/goal/BLOCKERS.md",
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-c946-offline-save-timing-2026-11-02.json"
+    ],
+    "productSourceChanged": false,
+    "testSourceChanged": false,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "localVerification": {
+    "jsonParsed": true,
+    "evidenceArtifactSizesAndHashesMatched": true,
+    "markdownLocalLinksChecked": true,
+    "gitDiffCheckPassed": true,
+    "buildOrTestsRerun": false,
+    "reasonTestsNotRerun": "The PR changed only documentation and evidence; it did not change product or test source."
+  },
+  "cleanup": {
+    "taskWorktreeRemoved": true,
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "userRootMainModified": false,
+    "prismOrMinecraftGuiLaunched": false
+  },
+  "evidenceManifestSha256": "e5733c2e7cfebc86f63ec003628fd5e711534d3b075543417e798f1275d4b364",
+  "projectStatus": "This PR preserves one offline synthetic diagnostic only. It did not reproduce or identify the original c946 approximately 52-second authenticated save delay. B-M3, M3 Exit, and M4-M12 remain open; no Prism/Minecraft GUI is launched while the user reports focus theft."
+}

@@ -3,6 +3,8 @@
 <a id="m3-c946-offline-save-timing-replay-2026-11-02"></a>
 ## M3 c946 offline save timing replay — historical diagnostic evidence — 2026-11-02
 
+Private [PR #296](https://github.com/nico2525nn/rs-fabric/pull/296) was merged by squash as `1bc3ae0617721990ef394e6362ffdb50e529bb7d` at `2026-11-01T19:29:37Z`. Its final head `92a4611cd2f4814d8cf69837970552d6cccf8a57` / tree `304f0f1928d00f0b33d13ba3c25b80d63ae5a186` received independent exact-head review at **10/10 with no actionable findings**. The merge commit's only parent is base `3f897c1c9b6664e5977bb6c32a54ade7fb5bf54`; its tree is identical to the reviewed tree. The review history and zero-Action/check state are in [the structured merge record](evidence/m3-c946-offline-save-timing-merge-2026-11-02.json). This PR changed documentation and evidence only.
+
 This entry preserves an already completed, headless Minecraft 1.20.1 / Fabric Loader 0.19.5 run against a copied c946-named world. A synthetic offline Protocol 763 loopback client completed one Glass-to-Air action at sequence 364. Runtime exit code was 0, Rust grants and Java acknowledgements matched at 366, the durable receipt was accepted, the client observed Air, and the action packet gate released after that receipt. No Prism process or Minecraft GUI was started.
 
 ### Timing and limits
