@@ -921,6 +921,13 @@ def offline_playerdata_force_crash_recovery_evidence(action):
             "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
             "authority=one-leased-world owner=java transport=Rust "
             "profile=offline-playerdata-force-durable-recovery",
+            f"{smoke.ONLINE_AUTH_MODE}profile=VerifySavedGlassDurableRecovery "
+            f"{{ position: ({position[0]}, {position[1]}, {position[2]}) }} "
+            "mode=OFFLINE bind=127.0.0.1:54621 proxy_ip_validation=false",
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:54621 protocol=763 "
+            "authentication=valence active_java_players=1 authenticated_client_limit=1 "
+            "required_sessions=1 inbound_queue_max_frames=4096 inbound_queue_max_bytes=8388608 "
+            "queue_probe_book_update_packet_id=14 compression=disabled",
             f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}"
             "java_policy_enabled=false recovery_only=true",
             "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE "
@@ -2226,6 +2233,44 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(recovery["sameClientIdentitySawGlassInChunkData"])
         self.assertEqual("canonical", recovery["playerdataRecovery"]["recoverySource"])
         self.assertEqual(1, recovery["emptyInventoryPacketsObserved"])
+
+        wrong_recovery_profiles = (
+            recovery_output.replace(
+                "profile=offline-playerdata-force-durable-recovery",
+                "profile=offline-playerdata-force-recovery-unverified",
+                1,
+            ),
+            recovery_output.replace(
+                "VerifySavedGlassDurableRecovery",
+                "VerifySavedGlass",
+                1,
+            ),
+            recovery_output.replace("mode=OFFLINE", "mode=ONLINE", 1),
+            recovery_output.replace("bind=127.0.0.1:54621", "bind=0.0.0.0:54621", 1),
+            recovery_output.replace(
+                "address=127.0.0.1:54621", "address=127.0.0.1:54622", 1
+            ),
+        )
+        for invalid_recovery_profile in wrong_recovery_profiles:
+            with self.assertRaisesRegex(RuntimeError, "exact recovery-only Protocol 763"):
+                smoke.verify_offline_playerdata_force_crash_recovery(
+                    invalid_recovery_profile,
+                    recovery_client_output,
+                    recovery_report,
+                    action,
+                )
+
+        readback_without_view_match = recovery_output.replace(
+            "view_match=true", "view_match=false", 1
+        )
+        readback_without_view_match_result = smoke.verify_offline_playerdata_force_crash_recovery(
+            readback_without_view_match,
+            recovery_client_output,
+            recovery_report,
+            action,
+        )
+        self.assertFalse(readback_without_view_match_result["savedGlassReadbackViewMatch"])
+        self.assertTrue(readback_without_view_match_result["sameClientIdentitySawGlassInChunkData"])
 
         nonempty_inventory_report = {
             **recovery_report,

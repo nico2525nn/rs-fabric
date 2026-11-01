@@ -1959,6 +1959,48 @@ def verify_offline_playerdata_force_crash_recovery(runtime_output, client_output
         or re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", expected_player) is None
     ):
         raise RuntimeError("offline playerdata recovery has an invalid exact player or Glass state")
+
+    expected_runtime_profile = (
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+        "authority=one-leased-world owner=java transport=Rust "
+        "profile=offline-playerdata-force-durable-recovery"
+    )
+    runtime_profile_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED "
+    )
+    auth_rows = _marker_lines(runtime_output, ONLINE_AUTH_MODE)
+    expected_auth_profile = (
+        "VerifySavedGlassDurableRecovery { position: "
+        f"({expected_position[0]}, {expected_position[1]}, {expected_position[2]}) }}"
+    )
+    offline_auth = re.fullmatch(
+        rf"{re.escape(ONLINE_AUTH_MODE)}profile={re.escape(expected_auth_profile)} "
+        r"mode=OFFLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false",
+        auth_rows[0] if len(auth_rows) == 1 else "",
+    )
+    transport_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "
+    )
+    transport_identity = (
+        transport_rows[0].split()[:4]
+        if len(transport_rows) == 1
+        else []
+    )
+    if (
+        runtime_profile_rows != [expected_runtime_profile]
+        or offline_auth is None
+        or transport_identity
+        != [
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING",
+            f"address={offline_auth.group(1) if offline_auth is not None else ''}",
+            "protocol=763",
+            "authentication=valence",
+        ]
+    ):
+        raise RuntimeError(
+            "offline crash recovery did not use its exact recovery-only Protocol 763 loopback profile/auth/transport"
+        )
+
     readback = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
@@ -2032,6 +2074,7 @@ def verify_offline_playerdata_force_crash_recovery(runtime_output, client_output
     )
     if client_chunk.get("position") != list(expected_position):
         raise RuntimeError("offline recovery client chunk report does not cover the exact interrupted action cell")
+    # `view_match` is diagnostic; the independent Protocol 763 Chunk Data check above proves the client-visible state.
     return {
         "recoveryOnlyCapability": True,
         "sameWorld": True,
@@ -3613,7 +3656,9 @@ def verify_offline_playerdata_force_before_region_crash_action_identity(runtime_
     )
     if snapshot is None or committed is None or client_action is None:
         raise RuntimeError("durable-action crash evidence contains a malformed snapshot, Java action, or client disconnect")
-    action_world_id, action_level = installed_world_identity(runtime_output, "post-receipt crash")
+    action_world_id, action_level = installed_world_identity(
+        runtime_output, "offline playerdata-force-before-region crash"
+    )
     action_receipt = re.fullmatch(r"(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)", snapshot.group(10))
     inventory_receipt = (
         "rsfabric_m3_inventory_probe:player_block_break_after:player_inventory:0:"
@@ -3964,10 +4009,14 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         else None
     )
     if protocol != 763 or not isinstance(action, dict):
-        raise RuntimeError("post-receipt crash client report has no player action result")
+        raise RuntimeError(
+            "playerdata-force-before-region crash client report has no player action result"
+        )
     inventory_updates = login.get("inventoryUpdates") if isinstance(login, dict) else None
     if not isinstance(inventory_updates, list) or inventory_updates:
-        raise RuntimeError("post-receipt crash client report observed an inventory packet")
+        raise RuntimeError(
+            "playerdata-force-before-region crash client report observed an inventory packet"
+        )
     receipt = re.fullmatch(
         r"v1:(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)",
         action_evidence.get("worldReceipt", ""),
@@ -3990,7 +4039,7 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         or client_disconnect.get("stopAcknowledged") is not False
     ):
         raise RuntimeError(
-            "post-receipt crash client acknowledged the STOP response or sequences differ from the action receipt"
+            "playerdata-force-before-region crash client acknowledged STOP or sequences differ from the action receipt"
         )
     initial_updates = action.get("initialBlockUpdates")
     if not isinstance(initial_updates, list) or not any(
@@ -3999,7 +4048,9 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         and update.get("stateId") == action_evidence["initialGlassStateId"]
         for update in initial_updates
     ):
-        raise RuntimeError("post-receipt crash client report lacks the exact initial Glass update")
+        raise RuntimeError(
+            "playerdata-force-before-region crash client report lacks the exact initial Glass update"
+        )
     if (
         action.get("abruptDisconnect") is not True
         or action.get("glassUpdateObserved") is not True
@@ -4014,7 +4065,9 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         or not isinstance(action.get("packetsObserved"), int)
         or action["packetsObserved"] < 0
     ):
-        raise RuntimeError("post-receipt crash client observed a post-gate state update or malformed disconnect")
+        raise RuntimeError(
+            "playerdata-force-before-region crash client observed a post-gate state update or malformed disconnect"
+        )
     return {
         "abruptDisconnect": True,
         "position": action["position"],
