@@ -1,7 +1,7 @@
 # Goal Verification Ledger
 
 <a id="m3-playerdata-file-force-failure-clean-stop-2026-11-01"></a>
-## M3 playerdata file-force failure clean stop — exact-source candidate — 2026-11-01
+## M3 playerdata file-force failure clean stop — merged PR #290 — 2026-11-01
 
 ### Scope and exact source
 
@@ -37,7 +37,7 @@ An intermediate exact-source positive-control rerun reached successful Air/Diamo
 
 ### Scope limits and review gate
 
-The evidence covers one offline identity, one known Fabric inventory callback, and one Linux playerdata-file-force failure boundary. It is not Mojang authentication, physical power-loss evidence, broad Mod/Create compatibility, M3 Exit, or completion of M4–M12. The user's direct report that Prism steals focus remains authoritative; GUI focus acceptance is unmet, and future verification continues headless. Independent strict review of code/evidence head `c781a1fef5301221f2fcc7bf0c6e5c3bdd61f20e` / tree `c52a92fb95d5b2a5152e19e8222f0debefc0e110` scored **9/10 with zero actionable findings** and verified the artifact hashes. This ledger/evidence update follows that review and changes only documentation/evidence; the PR remains Draft pending a clean independent review of the final exact pushed head. Do not start Actions.
+The evidence covers one offline identity, one known Fabric inventory callback, and one Linux playerdata-file-force failure boundary. It is not Mojang authentication, physical power-loss evidence, broad Mod/Create compatibility, M3 Exit, or completion of M4–M12. The user's direct report that Prism steals focus remains authoritative; GUI focus acceptance is unmet, and future verification continues headless. Independent strict review of code/evidence head `c781a1fef5301221f2fcc7bf0c6e5c3bdd61f20e` / tree `c52a92fb95d5b2a5152e19e8222f0debefc0e110` scored **9/10 with zero actionable findings** and verified the artifact hashes. Documentation/evidence head `1cd01d65d3b461223b3a83e20ef33095e847f07d` / tree `d56044b2fd358a1df346ccae94f195b312fdbbcb` also passed independent strict review at **9/10 with zero findings**. Private PR #290 was squash-merged on 2026-11-01 as `4474cd5711b3c83bfbb98ffc7b69df99fdc592de`; its exact head had no GitHub check runs, statuses, or Actions workflow runs, so verification remained local. Any later PR head still requires its own independent exact-head review before merge. Do not launch desktop GUI tests; no Actions were used for PR #290.
 
 Structured local commands, artifact digests, exact-source identities, report hashes, scope limits, and desktop-GUI state are in [the evidence manifest](evidence/m3-playerdata-force-failure-clean-stop-2026-11-01.json).
 
