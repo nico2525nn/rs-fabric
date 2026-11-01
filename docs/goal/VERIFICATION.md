@@ -28,7 +28,7 @@ All generated build output and caches remained under `/home/nico/dev/rs-fabric-c
 
 ### Scope limits
 
-This proves one bounded Vanilla Stone placement under an offline loopback identity. It does not prove Mojang authentication, compatibility with arbitrary Fabric/Mixin/Create mods, physical power-loss behavior, M3 Exit, long-duration stability, release readiness, or M4–M12 acceptance. Java remains the physical Minecraft world and playerdata writer; Rust validates and owns the durable action authority for this path. Prism strongly steals the user's foreground focus, so desktop focus behavior is unverified and no Prism or Minecraft GUI launch is performed.
+This proves one bounded Vanilla Stone placement under an offline loopback identity. Placement-boundary fault/crash injection is untested; the recovery run follows a fully completed durable placement and does not establish recovery from an abrupt stop before its durable receipt. It does not prove Mojang authentication, compatibility with arbitrary Fabric/Mixin/Create mods, physical power-loss behavior, M3 Exit, long-duration stability, release readiness, or M4–M12 acceptance. Java remains the physical Minecraft world and playerdata writer; Rust validates and owns the durable action authority for this path. Prism strongly steals the user's foreground focus, so desktop focus behavior is unverified and no Prism or Minecraft GUI launch is performed.
 
 <a id="m3-sequential-durable-two-cell-2026-11-02"></a>
 ## M3 sequential durable two-cell action and same-world recovery — source-bound verification and reviewed merge — 2026-11-02

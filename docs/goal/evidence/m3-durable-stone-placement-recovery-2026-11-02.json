@@ -141,6 +141,7 @@
   "scopeLimitations": [
     "Offline loopback identity; Mojang or Microsoft online authentication is not proved.",
     "One bounded Vanilla Stone placement only; arbitrary Fabric, Mixin, and Create compatibility is not proved.",
+    "Placement-boundary fault/crash injection is untested; recovery was verified only after a completed durable placement and does not prove recovery after an abrupt stop before its durable receipt.",
     "User-visible Prism focus behavior is unverified. Prism and all Minecraft desktop GUI launches remain disabled because the user reports severe focus stealing.",
     "No physical power-loss test, long-duration soak, M3 Exit, release, or M4-M12 acceptance is claimed.",
     "Java remains the physical Minecraft world and playerdata writer; Rust validates and owns durable action authority for this path."
