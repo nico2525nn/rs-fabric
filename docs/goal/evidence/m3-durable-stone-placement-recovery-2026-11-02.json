@@ -85,9 +85,15 @@
       "tests": "398 library passed, 1 existing ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed",
       "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-test.log",
       "testLogSha256": "30bac1ff3e56b6c45fb8e808c6de78b7718b2c5f52a4bb8df12892a789d325fc",
+      "defaultTests": "337 library passed, 1 existing ignored; 26 binary passed; 1 CLI gate passed; 1 doctest passed",
+      "defaultTestLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-default-test.log",
+      "defaultTestLogSha256": "b7a9c317b7ec122c557d7438b8043f7bf2b95ea446258b64d2f6322bdadce03a",
       "build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
       "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-build.log",
-      "buildLogSha256": "b3ec47fc1be28e8147e4d3e5543d5846e887741b2bf3a3993ab4c7b4769dd64a"
+      "buildLogSha256": "b3ec47fc1be28e8147e4d3e5543d5846e887741b2bf3a3993ab4c7b4769dd64a",
+      "clippy": "passed with correctness, suspicious, and unsafe_op_in_unsafe_fn denied; non-denied lint warnings remain",
+      "clippyLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-clippy.log",
+      "clippyLogSha256": "8c74bb00efc470a84b3242d66bc4afe05a0c3adf701cf12df49c0faacb0285c4"
     },
     "gradle": {
       "tasks": "test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
