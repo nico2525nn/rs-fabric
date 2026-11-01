@@ -1577,6 +1577,46 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "requires a clean source tree"):
                 smoke.verified_source_revision(repository)
 
+    def test_playerdata_crash_profiles_bind_report_to_clean_source_revision(self):
+        profile_flags = (
+            "player_durable_inventory_callback_after_playerdata_force_crash_and_reload",
+            "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
+            "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
+            "online_auth_durable_fabric_callback_after_write_crash_and_reload",
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repository = Path(temporary_directory)
+            subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+            subprocess.run(["git", "config", "user.name", "M3 smoke test"], cwd=repository, check=True)
+            subprocess.run(
+                ["git", "config", "user.email", "m3-smoke@example.invalid"],
+                cwd=repository,
+                check=True,
+            )
+            (repository / "tracked.txt").write_text("verified source\n", encoding="ascii")
+            subprocess.run(["git", "add", "tracked.txt"], cwd=repository, check=True)
+            subprocess.run(
+                ["git", "commit", "--no-gpg-sign", "-m", "test source"],
+                cwd=repository,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+            for flag in profile_flags:
+                args = SimpleNamespace(**{name: name == flag for name in profile_flags})
+                revision = smoke.source_revision_for_profile(repository, args)
+                self.assertTrue(revision["workingTreeClean"], flag)
+                self.assertRegex(revision["commit"], r"^[0-9a-f]{40}$", flag)
+                self.assertRegex(revision["tree"], r"^[0-9a-f]{40}$", flag)
+
+            (repository / "untracked.txt").write_text("dirty source\n", encoding="ascii")
+            for flag in profile_flags:
+                args = SimpleNamespace(**{name: name == flag for name in profile_flags})
+                with self.subTest(profile=flag):
+                    with self.assertRaisesRegex(RuntimeError, "requires a clean source tree"):
+                        smoke.source_revision_for_profile(repository, args)
+
     def test_online_client_log_is_retained_before_mutable_prism_log_rotates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

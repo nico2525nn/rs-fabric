@@ -3045,6 +3045,21 @@ def verified_source_revision(repository):
     return {"commit": commit, "tree": tree, "workingTreeClean": True}
 
 
+def source_revision_for_profile(repository, args):
+    source_bound_profiles = (
+        "online_auth_player_inventory_callback_and_reload",
+        "player_durable_inventory_callback_and_reload",
+        "player_durable_inventory_callback_live_tick_save_delay_and_reload",
+        "player_durable_inventory_callback_after_playerdata_force_crash_and_reload",
+        "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
+        "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
+        "online_auth_durable_fabric_callback_after_write_crash_and_reload",
+    )
+    if any(getattr(args, name, False) for name in source_bound_profiles):
+        return verified_source_revision(repository)
+    return None
+
+
 def retain_online_client_log(client_report, report_path, evidence_directory, name):
     source_value = client_report.get("clientLogPath")
     expected_sha256 = client_report.get("clientLogSha256")
@@ -6196,15 +6211,7 @@ def main():
     )
     if selected_profiles > 1:
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
-    source_revision = (
-        verified_source_revision(REPOSITORY)
-        if (
-            args.online_auth_player_inventory_callback_and_reload
-            or args.player_durable_inventory_callback_and_reload
-            or args.player_durable_inventory_callback_live_tick_save_delay_and_reload
-        )
-        else None
-    )
+    source_revision = source_revision_for_profile(REPOSITORY, args)
     action_profile = (
         args.player_action_and_reload
         or args.player_action_reconnect_and_reload
