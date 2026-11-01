@@ -1136,6 +1136,8 @@ public final class M3PlayerSessionBridge {
 
     private static void failPlayerDataReadback(
             MinecraftServer server, PendingInventoryCallbackPlayerDataReadback expected, Throwable error) {
+        PendingInventoryCallbackPlayerDataIo failedIo = pendingInventoryCallbackPlayerDataIo;
+        boolean asynchronousFailure = failedIo != null && failedIo.expected() == expected;
         if (pendingInventoryCallbackPlayerDataReadback == expected) {
             pendingInventoryCallbackPlayerDataReadback = null;
         }
@@ -1153,6 +1155,20 @@ public final class M3PlayerSessionBridge {
                 expected.transaction().playerUuid(),
                 error.getClass().getName());
         server.stop(false);
+        if (asynchronousFailure) {
+            String message = String.valueOf(error.getMessage())
+                    .replace(' ', '_')
+                    .replace('\n', '_')
+                    .replace('\r', '_');
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED sequence=%d "
+                            + "operation_sequence=%d error=%s message=%s durable_receipt=false "
+                            + "packet_gate_released=false server_stop_requested=true%n",
+                    expected.tickSequence(),
+                    expected.transaction().operationSequence(),
+                    error.getClass().getName(),
+                    message);
+        }
     }
 
     private static String encodePlayerDataReadbackReceipt(

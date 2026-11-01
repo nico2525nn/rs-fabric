@@ -3994,13 +3994,14 @@ def verify_offline_playerdata_force_before_region_crash(
             "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
         )
         expected_save_failure_closed = re.fullmatch(
-            r"RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED "
-            + rf"sequence={re.escape(snapshot.group(4))} "
-            + r"error=java\.lang\.IllegalStateException "
-            + r"message=M3 callback playerdata file did not match the admitted inventory",
+            r"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED "
+            + rf"sequence={re.escape(snapshot.group(4))} operation_sequence="
+            + rf"{re.escape(callback.group(3))} error=java\.io\.IOException "
+            + r"message=injected_M3_durability_force_failure_at_playerdata-file "
+            + r"durable_receipt=false packet_gate_released=false server_stop_requested=true",
             one(
-                "RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED ",
-                "controlled server-stop boundary",
+                "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED ",
+                "asynchronous fail-closed server-stop boundary",
             ),
         )
         if (

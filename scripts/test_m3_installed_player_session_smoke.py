@@ -917,9 +917,10 @@ def offline_durable_inventory_callback_action_evidence(
             f"generation={snapshot.group(2)} world_snapshot_sequence={snapshot.group(1)} "
             f"accepted_action_receipts=1 rust_grants={ticks.group(1)} java_acks={ticks.group(2)} "
             "durable_receipt=false packet_gate_released=false"
-            f"\nRS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED sequence={snapshot.group(1)} "
-            "error=java.lang.IllegalStateException "
-            "message=M3 callback playerdata file did not match the admitted inventory"
+            f"\nRS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED sequence={snapshot.group(1)} "
+            "operation_sequence=1 error=java.io.IOException "
+            "message=injected_M3_durability_force_failure_at_playerdata-file "
+            "durable_receipt=false packet_gate_released=false server_stop_requested=true"
             f"\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={snapshot.group(2)} "
             "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
             "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false\n"
@@ -2445,6 +2446,21 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertIsNone(action["inventoryCallback"]["playerDataFileReadback"]["inventoryEntries"])
         self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["fileForce"])
         self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+
+        async_failure_marker = (
+            f"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED sequence="
+            f"{action['durableIntent']['sequence']} operation_sequence=1 error=java.io.IOException "
+            "message=injected_M3_durability_force_failure_at_playerdata-file durable_receipt=false "
+            "packet_gate_released=false server_stop_requested=true\n"
+        )
+        without_async_failure_marker = output.replace(async_failure_marker, "")
+        with self.assertRaisesRegex(RuntimeError, "asynchronous fail-closed server-stop boundary"):
+            smoke.verify_offline_playerdata_force_before_region_crash(
+                without_async_failure_marker,
+                action,
+                force_failure=True,
+                process_exit_code=0,
+            )
 
         client_report = {
             "status": {"version": {"protocol": 763}},
