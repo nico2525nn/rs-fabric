@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-11-01T14:28:04Z",
+  "capturedAtUtc": "2026-11-01T14:39:21Z",
   "candidateSource": {
-    "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
-    "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
+    "commit": "13d67ddd83abb9df47a4742881682549867a641c",
+    "tree": "ab59c490a267e08f91d8ad804ecb8458281e33c8",
     "workingTreeClean": true,
     "base": "80b40bdb44b08fa61bf16ca20a8cdadae1ad64c1",
     "productCodeCommit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
@@ -54,11 +54,11 @@
     {
       "name": "python-m3",
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
-      "result": "93 tests passed, including both Nether/End shutdown-save orders",
+      "result": "94 tests passed, including both Nether/End shutdown-save orders and completion-after-all-save-events",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-dimension-save-order-regression.log",
-        "bytes": 192,
-        "sha256": "79506f2c8d69b5926fb100dae1007a16ef5491f5782229e205430af27c02dcf2"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-shutdown-marker-order-regression.log",
+        "bytes": 193,
+        "sha256": "857ce271c49818f5dd3c277e735d4d3e6ab4bb8071346aa28926b0381684a33a"
       }
     },
     {
@@ -93,13 +93,13 @@
     "injectedPlayerDataFileForceFailure": {
       "report": {
         "path": "docs/goal/evidence/m3-playerdata-file-force-failure-2026-11-01.json",
-        "bytes": 13135,
-        "sha256": "487d3f034e993c2d945f52375cec3194143fc4052e197c38a851d90d4c463968",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/cd50cdde459644c5aa50abcbe922ff46/result.json"
+        "bytes": 13108,
+        "sha256": "0447dd9c99590d9ccfc4239615c850dce0e6614e3792a92f393fc7d21b188d5a",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/7c1e7e15cab644c5a3b5a3cee3577faa/result.json"
       },
       "sourceRevision": {
-        "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
-        "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
+        "commit": "13d67ddd83abb9df47a4742881682549867a641c",
+        "tree": "ab59c490a267e08f91d8ad804ecb8458281e33c8",
         "workingTreeClean": true
       },
       "minecraftVersion": "1.20.1",
@@ -107,9 +107,9 @@
       "protocol": 763,
       "auth": "offline loopback test only",
       "runtimeExitCode": 0,
-      "worldId": "8682b321-d3b5-4292-8b9a-bf4358f4ceb5",
+      "worldId": "810fd1f6-68ec-4458-a6ec-ea6f8b855a5d",
       "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
-      "tickSequence": 373,
+      "tickSequence": 336,
       "rustGrants": null,
       "javaAcknowledgements": null,
       "failurePoint": "playerdata-file-force-failure",
@@ -135,13 +135,13 @@
     "normalDurableInventoryCallbackPositiveControl": {
       "report": {
         "path": "docs/goal/evidence/m3-offline-durable-inventory-callback-positive-control-2026-11-01.json",
-        "bytes": 11147,
-        "sha256": "d6e77c8201b93e585b17f9e9c6898645456755df754d96a62e3597273e648234",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/d0106e532efe4ff8b522045281f03701/result.json"
+        "bytes": 11150,
+        "sha256": "54f11f17fd3783db46b4bfe62b747092de9eba1188ff66d2cb293482ec1decc1",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/d04ca33b56eb499dba4bdbb42a0f9813/result.json"
       },
       "sourceRevision": {
-        "commit": "5877dadec8bf1ec2d491964573de4b2b9ddd7dd1",
-        "tree": "e086cc5cecb919f8917ebb1b7e355b8926d82a3c",
+        "commit": "13d67ddd83abb9df47a4742881682549867a641c",
+        "tree": "ab59c490a267e08f91d8ad804ecb8458281e33c8",
         "workingTreeClean": true
       },
       "minecraftVersion": "1.20.1",
@@ -149,7 +149,7 @@
       "protocol": 763,
       "auth": "offline loopback test only",
       "runtimeExitCode": 0,
-      "worldId": "64215144-a728-49ae-a8c2-154c2425aaac",
+      "worldId": "57513b0b-3b95-4155-83d5-f90e1dc97a7e",
       "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
       "durableReceipt": true,
       "packetGateReleased": true,
@@ -160,8 +160,8 @@
         "blockAir": true,
         "diamondInventory": true
       },
-      "rustGrants": 372,
-      "javaAcknowledgements": 372
+      "rustGrants": 370,
+      "javaAcknowledgements": 370
     }
   },
   "actions": {
