@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "recordedDate": "2026-11-02",
+  "recordType": "m3-exact-write-tick-fence-through-handoff-candidate",
+  "pullRequest": {
+    "status": "not-created",
+    "visibility": "private",
+    "requiredBeforeMerge": "independent strict review of the final exact PR head"
+  },
+  "sourceRevision": {
+    "branch": "goal/m3-world-mutation-remaining-guards",
+    "worktree": "/home/nico/dev/rs-fabric-m3-world-mutation-remaining-guards",
+    "baseCommit": "4437dafd847d6c14d51a614447fd78b6973d15b0",
+    "productCommit": "ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6",
+    "productTree": "8aebe0049238dc783613077522e499c272c863f7",
+    "runtimeIntegrationTiming": "Both live runs occurred after the final product/test edit and before commit; no product/test files changed after those runs. The committed product tree is the one used by the post-commit Python and Gradle suite reruns.",
+    "workingTreeCleanAfterCommit": true
+  },
+  "architectureDocuments": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "verification": {
+    "pythonPhaseSmoke": {
+      "command": "python3 -B -m unittest discover -s scripts -p 'test_phase*_smoke.py'",
+      "result": "PASS",
+      "tests": 250,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/python-phase-smoke-tests.log",
+        "bytes": 2358,
+        "sha256": "2b8883da60c6817b13018282b6c2c93e94a50cc51a338a2480781121b454248f"
+      }
+    },
+    "gradleTestBuild": {
+      "command": "./gradlew --no-daemon test build --rerun-tasks",
+      "result": "PASS",
+      "actionableTasks": 55,
+      "junit": {
+        "reports": 58,
+        "tests": 445,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "gradleJvm": "25",
+      "minecraftToolchainJvm": "17",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/gradle-test-build-rerun.log",
+        "bytes": 7040,
+        "sha256": "8c59d0c570f3e5bc62de94ed64cac5c45cbbcdfd06d87db28873de5fc2913e80"
+      }
+    },
+    "gitDiffCheck": "PASS"
+  },
+  "headlessMinecraftIntegrations": [
+    {
+      "name": "participant-force failure during post-ACK ownership handoff",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-runtime-disable-handoff-failure participant-force",
+      "result": "PASS",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "client": "Python headless loopback client",
+      "requiredEvidence": [
+        "revision=2 durable receipt accepted before failure injection",
+        "exact_write_future_pending=false tick_fence_held=true",
+        "both durable client actions acknowledged before later handoff failure",
+        "server-thread and off-thread retry setters denied while tick fence remains held",
+        "actual server EOF observed by the client",
+        "fresh restart reads Air at the failed handoff target",
+        "M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK"
+      ],
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/participant-force-nested-save-fence.log",
+        "bytes": 253434,
+        "sha256": "e5b8a65d8f13cfe7b37990e829dfa82e733273e9cec655d2df79799c761fd097"
+      }
+    },
+    {
+      "name": "successful durable cross-target ownership transfer",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit",
+      "result": "PASS",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "client": "Python headless loopback client",
+      "requiredEvidence": [
+        "revision=2 durable receipt precedes Java ownership handoff",
+        "forced region readback and tick_fence_held=true during handoff",
+        "fresh restart reads Stone at the Java-owned target",
+        "fresh restart reads Air at the primary action position",
+        "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
+      ],
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/durable-cross-target-nested-save-fence.log",
+        "bytes": 254034,
+        "sha256": "1a72ed39576eb84586d5ea75eaeaf4275585e138dcae13b9db16b214ad45c23b"
+      }
+    }
+  ],
+  "desktopFocus": {
+    "status": "unmet",
+    "userReport": "PrismLauncher steals foreground focus aggressively.",
+    "prismLaunchedForThisVerification": false,
+    "minecraftGuiLaunchedForThisVerification": false,
+    "xvfbLaunchedForThisVerification": false,
+    "futurePolicy": "Do not launch Prism or Minecraft GUI for verification."
+  },
+  "scopeLimits": [
+    "Java remains the physical Minecraft world writer.",
+    "The live tests use one synthetic offline loopback identity and bounded M3 handoff/failure paths.",
+    "Process restart is not physical power-loss testing.",
+    "The exact-write tick fence pauses authoritative M3 world ticks through post-ACK ownership handoff; broader multi-player/dimension progress during that interval is not established.",
+    "M3 Exit and M4-M12 acceptance remain incomplete."
+  ],
+  "automation": {
+    "verificationLocation": "local",
+    "githubActionsUsed": false,
+    "largeOutputLocation": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
+    "externalStorageUsed": false
+  }
+}

@@ -1,3 +1,12 @@
+<a id="m3-exact-write-tick-fence-handoff-candidate-2026-11-02"></a>
+## M3 exact-write tick fence through ownership handoff — PR candidate — 2026-11-02
+
+Product commit `ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6` / tree `8aebe0049238dc783613077522e499c272c863f7` is on dedicated branch/worktree `goal/m3-world-mutation-remaining-guards`, based on `origin/main` `4437dafd847d6c14d51a614447fd78b6973d15b0`. It keeps the authoritative tick fence until all exact-region-write post-ACK handling returns, including nested Java saves during runtime-disable ownership handoff. The smoke tests now require a real disconnect for injected handoff failure and assert the actual post-durable-ACK contract. This candidate has not yet been pushed or opened as a PR; it is not merged.
+
+The committed source passed 250 Phase smoke Python tests and Gradle `test build --rerun-tasks` (445 JUnit tests in 58 reports, zero failures/errors/skips; all 55 actionable tasks executed). Two real Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 headless loopback integrations passed: participant-force failure remained fenced and recovered Air after restart; the positive control durably transferred ownership to Java, persisted Stone, and reloaded Stone plus the primary Air action. Raw log paths, hashes, exact markers, and commands are recorded in [the verification entry](VERIFICATION.md#m3-exact-write-tick-fence-through-handoff-2026-11-02) and [evidence manifest](evidence/m3-exact-write-tick-fence-handoff-2026-11-02.json).
+
+All verification was local. No Actions, Prism, Minecraft GUI, or Xvfb was used. The user reports that Prism steals foreground aggressively; GUI focus acceptance is therefore still unmet, and GUI launch remains disabled. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. Java remains the physical world writer; the evidence covers one offline loopback identity and these bounded handoff/failure paths only. M3 Exit and M4–M12 remain incomplete. The M0–M12 Goal remains active.
+
 <a id="m3-playerdata-file-force-failure-clean-stop-2026-11-01"></a>
 ## M3 playerdata file-force failure clean stop — merged PR #290 — 2026-11-01
 
