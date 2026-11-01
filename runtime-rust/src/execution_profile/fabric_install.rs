@@ -33,9 +33,10 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // readiness identity, plus receipt-gate preservation when a client disconnects during a durable
 // world commit and Java-owned revision-only same-world startup recovery, to the reviewed runtime
 // implementation. The frontend pin also binds asynchronous StorageIoWorker completion and the
-// process-local exact-region M3 tick fence. Update these hashes only with a reviewed frontend/bridge build.
+// process-local exact-region M3 tick fence, and the bounded asynchronous playerdata force/readback
+// worker with its combined durable-I/O tick fence. Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb";
+    "7e0f9667b4900c6cf2d556055b999e5a7d27ca02919652627234a9cf259a0445";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -839,7 +840,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb"
+            "7e0f9667b4900c6cf2d556055b999e5a7d27ca02919652627234a9cf259a0445"
         );
     }
 
