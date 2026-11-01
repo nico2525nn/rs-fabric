@@ -42,7 +42,7 @@ Post-merge local verification ran from the clean feature worktree whose tree is 
 |---|---|
 | `python3 -B scripts/test_phase4_smoke.py` | **182 passed**; log SHA-256 `791fa61e6c6ee7b301be9e2c4936cf97eeb1f7eb452ec6a8a5dbf0e7d4954814`. |
 | `python3 -B scripts/test_m3_installed_player_session_smoke.py` | **89 passed**; log SHA-256 `f8ceb3dca2b4051bbd4d1ee8fe7771f2d922c8d40b3e9fe7e50fc16c72ec65e0`. |
-| `scripts/check_m3_exact_participant_save_contract.py` | Passed; log SHA-256 `81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717`. |
+| `scripts/check_m3_exact_participant_save_contract.py` | Passed; post-merge log `/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-contract.log`, SHA-256 `81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717`. |
 | `cargo fmt --all -- --check` and `git diff --check` | Passed on the exact merge tree. |
 
 The PR remained private, and no Actions checks ran. No Prism, Minecraft GUI, or Xvfb was launched. The commit subject includes `[skip ci]`.
