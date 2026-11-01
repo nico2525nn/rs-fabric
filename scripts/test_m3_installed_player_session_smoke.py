@@ -980,6 +980,97 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_rust_overworld_time_ownership_accepts_the_exact_three_dimension_contract(self):
+        evidence = rust_time_world_ownership_evidence(ticks=5)
+
+        result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
+
+        self.assertEqual("java-per-domain", result["worldAuthority"])
+        self.assertEqual("rust-overworld-java-other-dimensions", result["worldTimeAuthority"])
+        self.assertEqual(5, result["ticks"])
+        self.assertEqual(15, result["worldTicks"])
+        self.assertEqual(
+            {
+                "minecraft:overworld": [4, 2043],
+                "minecraft:the_end": [0, 2047],
+                "minecraft:the_nether": [0, 2047],
+            },
+            result["owners"],
+        )
+
+    def test_rust_overworld_time_ownership_rejects_incomplete_or_divergent_receipts(self):
+        evidence = rust_time_world_ownership_evidence(ticks=5)
+        lines = evidence.splitlines()
+        nether_row = next(
+            line for line in lines
+            if line.startswith("RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether ")
+        )
+        without_nether = "\n".join(line for line in lines if line != nether_row) + "\n"
+        malformed = (
+            (
+                "wrong Overworld owner mask",
+                evidence.replace(
+                    "dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+                    "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                    1,
+                ),
+                "diverged",
+            ),
+            ("missing dimension", without_nether, "diverged"),
+            ("duplicate dimension", evidence + nether_row + "\n", "malformed or duplicate"),
+            (
+                "wrong world-domain count",
+                evidence.replace("minecraft:overworld/time=5", "minecraft:overworld/time=4", 1),
+                "diverged",
+            ),
+            (
+                "wrong Java fallback count",
+                evidence.replace("minecraft:the_end=5|minecraft:the_nether=5", "minecraft:the_end=4|minecraft:the_nether=5", 1),
+                "diverged",
+            ),
+            (
+                "wrong dispatch count",
+                evidence.replace(
+                    "dimension_counts=minecraft:overworld=5",
+                    "dimension_counts=minecraft:overworld=4",
+                    1,
+                ),
+                "diverged",
+            ),
+            (
+                "wrong final owner map",
+                evidence.replace("minecraft:overworld,4,2043", "minecraft:overworld,4,2047", 1),
+                "diverged",
+            ),
+        )
+        for label, output, expected_error in malformed:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(RuntimeError, expected_error):
+                    smoke.verify_m3_world_domain_ownership(output, label="fixture")
+
+    def test_java_owned_world_time_requires_a_zero_rust_mask_summary(self):
+        evidence = rust_time_world_ownership_evidence(ticks=5).replace(
+            "world_time_owner=rust", "world_time_owner=java", 1
+        )
+        java_only_rows = (
+            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL ",
+            "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY ",
+            "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY ",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP ",
+        )
+        evidence = "\n".join(
+            line for line in evidence.splitlines()
+            if not line.startswith(java_only_rows)
+        ) + "\nRS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=5 " \
+            "rust_owned_domain_mask=0 java_owned_domain_mask=2047\n"
+
+        result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
+
+        self.assertEqual("java", result["worldAuthority"])
+        self.assertEqual("java", result["worldTimeAuthority"])
+        self.assertEqual(5, result["ticks"])
+
     def test_non_inventory_profile_allows_only_a_registered_but_disabled_inventory_probe(self):
         disabled = (
             f"{smoke.INVENTORY_CALLBACK_MOD_LOADED}enabled=false "
