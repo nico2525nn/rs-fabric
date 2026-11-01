@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-02T05:46:48+09:00",
+  "recordedAt": "2026-11-02T05:51:38+09:00",
   "pr": {
     "number": 298,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/298",
     "visibility": "private",
-    "state": "OPEN",
-    "draft": true,
+    "state": "MERGED",
+    "draft": false,
     "hostedActionsDispatched": false,
-    "base": "5a7c9db04979c03f445db5223c09395a1eb4c8d4"
+    "base": "5a7c9db04979c03f445db5223c09395a1eb4c8d4",
+    "mergedAt": "2026-11-01T20:49:52Z",
+    "mergeCommit": "50f61530dc1fd8a3f0a2b56e051b218716cf4541",
+    "reviewedHead": "92d4c4cada32a157f0e74296fb4cf03db43052f7",
+    "reviewedTree": "a827f493ad656653977467fa710637023d1151fc",
+    "mergeParent": "5a7c9db04979c03f445db5223c09395a1eb4c8d4",
+    "mergeTree": "a827f493ad656653977467fa710637023d1151fc",
+    "hostedActionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0
   },
   "source": {
     "branch": "goal/m3-owner-transaction",
@@ -227,35 +236,45 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target/debug/rs-fabric-runtime",
         "bytes": 287798000,
         "sha256": "a3c1a76db9c3a33321c5bb01ca3d5b6c70e2be9f2344b9e9fa713add32691ae7",
-        "retainedAtCapture": true
+        "retainedAtCapture": true,
+        "currentlyRetained": false,
+        "retentionNote": "Path, size, and SHA-256 were checked against the live artifact before PR #298 merge; binary was removed from this task cache after verification to reclaim disk space."
       },
       {
         "name": "frontendJar",
         "path": "/home/nico/dev/rs-fabric-m3-owner-transaction/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 428852,
         "sha256": "d0b16484d6d33a185df5fcc6185486868d2e9ca2a14e27a6fc1b1d6734d530f8",
-        "retainedAtCapture": true
+        "retainedAtCapture": true,
+        "currentlyRetained": false,
+        "retentionNote": "Path, size, and SHA-256 were checked against the live artifact before PR #298 merge; binary was removed from this task cache after verification to reclaim disk space."
       },
       {
         "name": "bridgeJar",
         "path": "/home/nico/dev/rs-fabric-m3-owner-transaction/fabric-frontend/build/libs/rs-fabric-bridge.jar",
         "bytes": 105866,
         "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
-        "retainedAtCapture": true
+        "retainedAtCapture": true,
+        "currentlyRetained": false,
+        "retentionNote": "Path, size, and SHA-256 were checked against the live artifact before PR #298 merge; binary was removed from this task cache after verification to reclaim disk space."
       },
       {
         "name": "observerAgentJar",
         "path": "/home/nico/dev/rs-fabric-m3-owner-transaction/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
         "bytes": 314015,
         "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
-        "retainedAtCapture": true
+        "retainedAtCapture": true,
+        "currentlyRetained": false,
+        "retentionNote": "Path, size, and SHA-256 were checked against the live artifact before PR #298 merge; binary was removed from this task cache after verification to reclaim disk space."
       },
       {
         "name": "worldAuthorityNativeAgent",
         "path": "/home/nico/dev/rs-fabric-m3-owner-transaction/fabric-frontend/build/libs/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
-        "retainedAtCapture": true
+        "retainedAtCapture": true,
+        "currentlyRetained": false,
+        "retentionNote": "Path, size, and SHA-256 were checked against the live artifact before PR #298 merge; binary was removed from this task cache after verification to reclaim disk space."
       }
     ],
     "captureId": "a39899de69d84d899634f67ec1d06a72",
@@ -737,7 +756,7 @@
           "addressedBy": "current evidence update"
         }
       ],
-      "status": "superseded after corrections; exact-head re-review pending"
+    "status": "superseded after corrections and the final exact-head review"
     },
     {
       "head": "d68e97fd63ae4941052db1c274b0bb5f06cd0059",
@@ -752,7 +771,41 @@
           "addressedBy": "13aff0e514f1839b2fd46f784604f5202787d979"
         }
       ],
-      "status": "superseded after source-bound profile run; exact-head re-review pending"
+    "status": "superseded after source-bound profile run and the final exact-head review"
+    },
+    {
+      "head": "92d4c4cada32a157f0e74296fb4cf03db43052f7",
+      "tree": "a827f493ad656653977467fa710637023d1151fc",
+      "reviewer": "independent subagent",
+      "scoreOutOf10": 9,
+      "recommendation": "Ready; merge permitted",
+      "findings": [],
+      "status": "final exact-head review; all P0-P3 findings resolved"
     }
-  ]
+  ],
+  "merge": {
+    "method": "squash",
+    "commit": "50f61530dc1fd8a3f0a2b56e051b218716cf4541",
+    "parent": "5a7c9db04979c03f445db5223c09395a1eb4c8d4",
+    "tree": "a827f493ad656653977467fa710637023d1151fc",
+    "reviewedHead": "92d4c4cada32a157f0e74296fb4cf03db43052f7",
+    "reviewedTree": "a827f493ad656653977467fa710637023d1151fc",
+    "mergedAt": "2026-11-01T20:49:52Z",
+    "reviewScoreOutOf10": 9,
+    "actionableFindings": 0
+  },
+  "cleanup": {
+    "sourceWorktreeRemoved": true,
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "generatedFixtureDirectoriesRemaining": 0,
+    "cargoTargetRemoved": true,
+    "cargoTargetTreeBytesReportedByDu": 3022031364,
+    "externalDiskUsed": false,
+    "rootMainWorktreeModified": false,
+    "artifactBinariesCurrentlyRetained": false,
+    "artifactBinariesRemovedWithTaskWorktree": true,
+    "junitReportsRetained": true,
+    "runtimeAndClientLogsRetained": true
+  }
 }
