@@ -1157,9 +1157,9 @@ def decode_inventory_contents(
         offset += 1
         if item_id < 0 or item_count < 1:
             raise ValueError("invalid Protocol 763 ItemStack item ID or count")
-        # Diamonds are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
+        # Fixture items are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
         if offset >= len(body) or body[offset] != 0:
-            raise ValueError("M3 diamond inventory packet contained unexpected ItemStack NBT")
+            raise ValueError("M3 inventory packet contained unexpected ItemStack NBT")
         offset += 1
         stacks.append((location, item_id, item_count))
 
@@ -1268,6 +1268,7 @@ def perform_m3_player_block_placement(
     *,
     face="up",
     sequence=1,
+    await_disconnect_after_crash=False,
 ):
     if len(support_position) != 3 or not all(
         isinstance(value, int) and not isinstance(value, bool) for value in support_position
@@ -1332,6 +1333,26 @@ def perform_m3_player_block_placement(
             packet_id, body, threshold, compressed_frame = read_play_packet(sock, compression_enabled)
         except socket.timeout:
             break
+        except (EOFError, ConnectionResetError):
+            if not await_disconnect_after_crash:
+                raise
+            print(
+                "M3_CLIENT_PLACEMENT_CRASH_DISCONNECT observed=true sequence_ack=false "
+                "target_block_update=false inventory_update=false durability_receipt=false",
+                flush=True,
+            )
+            return {
+                "support": list(support_position),
+                "target": list(target),
+                "face": face,
+                "sequence": sequence,
+                "acknowledgedSequences": [],
+                "blockUpdates": [],
+                "inventoryUpdates": [],
+                "packetsObserved": packet_count,
+                "keepAliveResponseMonotonicNs": keep_alive_responses,
+                "crashDisconnectObserved": True,
+            }
         if threshold is not None:
             raise ValueError("M3 placement received a second Set Compression packet")
         packet_count += 1
@@ -1356,6 +1377,24 @@ def perform_m3_player_block_placement(
                 compression_enabled,
                 compression_threshold,
             )
+        elif await_disconnect_after_crash:
+            if packet_id in (PLAYER_ACTION_RESPONSE_PACKET_ID, expected_slot_update_packet_id):
+                raise ValueError(
+                    "M3 placement crash profile received a durability-gated action or inventory packet "
+                    f"before disconnect: packet_id={packet_id}"
+                )
+            response_packet_id, _ = decode_varint(body)
+            if response_packet_id == expected_inventory_packet_id:
+                raise ValueError(
+                    "M3 placement crash profile received an InventoryS2CPacket before disconnect"
+                )
+            if packet_id == BLOCK_UPDATE_PACKET_ID:
+                update = decode_block_update(body, target)
+                if update is not None:
+                    raise ValueError(
+                        "M3 placement crash profile received a target Block Update before disconnect: "
+                        f"{update}"
+                    )
         elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
             _, offset = decode_varint(body)
             acknowledged_sequence, end = decode_varint(body, offset)
@@ -1385,6 +1424,12 @@ def perform_m3_player_block_placement(
             and inventory_updates[0].get("allEmpty")
         ):
             break
+    if await_disconnect_after_crash:
+        raise TimeoutError(
+            "M3 placement crash profile did not observe the forced Java process disconnect; "
+            f"packets={packet_count} acknowledgements={sorted(acknowledgements)} "
+            f"block_updates={block_updates[-4:]} inventory_updates={inventory_updates[-4:]}"
+        )
     if sequence not in acknowledgements:
         raise TimeoutError(
             f"M3 placement did not receive the exact Vanilla sequence acknowledgement {sequence}: "
@@ -1442,6 +1487,7 @@ def verify_login_and_chunks(
     place_block_face="up",
     place_block_final_state_id=0,
     place_block_slot_update_packet_id=None,
+    place_await_disconnect=False,
     break_block_state_id=None,
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
@@ -1483,6 +1529,8 @@ def verify_login_and_chunks(
             raise ValueError("M3 placement cannot be combined with a block-break disconnect or sequential-action probe")
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
+    if place_await_disconnect and (hold_open_until_disconnect or hold_open_seconds):
+        raise ValueError("M3 placement crash disconnect cannot be combined with a client hold")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
@@ -1980,6 +2028,7 @@ def verify_login_and_chunks(
                 compression_threshold,
                 max_response_packet_count,
                 face=place_block_face,
+                await_disconnect_after_crash=place_await_disconnect,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         player_actions = [player_action] if player_action is not None else []
@@ -2259,6 +2308,11 @@ def main():
         help="exact clientbound PLAY ScreenHandlerSlotUpdate packet ID from the pinned protocol registry",
     )
     parser.add_argument(
+        "--m3-place-await-disconnect",
+        action="store_true",
+        help="require a crash disconnect before placement ACK, target update, or inventory update (M3 fault injection)",
+    )
+    parser.add_argument(
         "--m3-break-block-state-id",
         help="expected exact initial protocol block-state ID, or auto to use the block the client just observed",
     )
@@ -2453,6 +2507,10 @@ def main():
             raise SystemExit("--m3-place-block cannot be combined with block-break or empty-login inventory expectations")
     elif args.m3_place_final_state_id is not None or args.m3_place_slot_update_packet_id is not None:
         raise SystemExit("placement state and slot packet arguments require --m3-place-block")
+    if args.m3_place_await_disconnect and place_block_position is None:
+        raise SystemExit("--m3-place-await-disconnect requires --m3-place-block")
+    if args.m3_place_await_disconnect and (args.hold_open_until_disconnect or args.hold_open_seconds):
+        raise SystemExit("--m3-place-await-disconnect cannot be combined with a client hold")
     if break_block_state_id is not None and break_block_state_id != "auto":
         try:
             break_block_state_id = int(break_block_state_id)
@@ -2547,6 +2605,7 @@ def main():
                 0 if args.m3_place_final_state_id is None else args.m3_place_final_state_id
             ),
             place_block_slot_update_packet_id=args.m3_place_slot_update_packet_id,
+            place_await_disconnect=args.m3_place_await_disconnect,
             break_block_state_id=break_block_state_id,
             break_block_final_state_id=(
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
