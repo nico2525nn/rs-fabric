@@ -38,7 +38,9 @@ final class M3DurableCommitIoFenceTest {
 
         fence.markPlayerDataReadbackCompleted();
         assertTrue(fence.shouldDeferTick(), "server-thread receipt handling must remain fenced");
+        assertTrue(fence.playerDataReadbackCompletionHandling());
         fence.releasePlayerDataReadbackCompletionHandling();
+        assertFalse(fence.playerDataReadbackCompletionHandling());
         assertFalse(fence.shouldDeferTick());
     }
 

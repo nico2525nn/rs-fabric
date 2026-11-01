@@ -1190,6 +1190,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return state(server).durableCommitIoFence.playerDataReadbackActive();
     }
 
+    public static boolean isPlayerDataReadbackIoCompletionHandling(MinecraftServer server) {
+        requireServerThread(server, "inspect M3 playerdata readback completion handling");
+        return state(server).durableCommitIoFence.playerDataReadbackCompletionHandling();
+    }
+
     /**
      * Advances the in-memory baseline only after Vanilla's region storage worker completed the
      * exact chunk write. The durable journal remains the pre-write intent for restart recovery.

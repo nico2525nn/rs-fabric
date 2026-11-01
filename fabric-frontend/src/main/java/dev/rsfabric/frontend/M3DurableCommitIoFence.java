@@ -60,6 +60,10 @@ final class M3DurableCommitIoFence {
         return playerDataReadbackPending;
     }
 
+    synchronized boolean playerDataReadbackCompletionHandling() {
+        return playerDataReadbackCompletionHandling;
+    }
+
     synchronized boolean playerDataReadbackActive() {
         return playerDataReadbackPending || playerDataReadbackCompletionHandling;
     }

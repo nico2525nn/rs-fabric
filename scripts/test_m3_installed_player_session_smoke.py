@@ -677,13 +677,18 @@ def durable_inventory_callback_action_evidence(
         f"generation=1 player_uuid={PLAYER_UUID} file_bytes=256 sha256={digest} "
         "file_force=true directory_force=true exact_readback=true"
     )
+    duplicate_player_save = (
+        f"RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=single:{PLAYER_UUID} "
+        "reason=exact-playerdata-file-readback-owned"
+    )
     durable_acceptance_marker = smoke.WORLD_COMMIT_DURABLE_ACCEPTED
     durable_acceptance_offset = runtime_output.index(durable_acceptance_marker)
+    playerdata_readback_events = [rust_readback, readback]
+    if not playerdata_force_crash and not vanilla_playerdata_backup_crash:
+        playerdata_readback_events.append(duplicate_player_save)
     runtime_output = (
         runtime_output[:durable_acceptance_offset]
-        + rust_readback
-        + "\n"
-        + readback
+        + "\n".join(playerdata_readback_events)
         + "\n"
         + runtime_output[durable_acceptance_offset:]
     )
@@ -2880,6 +2885,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result["durableCommit"]["durableRevision"])
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+
+        without_duplicate_save_suppression = runtime_output.replace(
+            f"RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=single:{PLAYER_UUID} "
+            "reason=exact-playerdata-file-readback-owned\n",
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "post-force playerdata save suppression"):
+            smoke.verify_offline_durable_inventory_callback(without_duplicate_save_suppression, action)
 
     def test_playerdata_force_delay_requires_worker_tick_fence_and_keepalive(self):
         runtime_output = "\n".join((

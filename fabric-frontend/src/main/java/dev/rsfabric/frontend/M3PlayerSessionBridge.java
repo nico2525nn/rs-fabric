@@ -1053,7 +1053,6 @@ public final class M3PlayerSessionBridge {
             return;
         }
         M3WorldCommitPersistentState.markPlayerDataReadbackIoCompleted(server);
-        pendingInventoryCallbackPlayerDataIo = null;
         boolean worldSaveCompleted = false;
         try {
             if (workerFailure != null) {
@@ -1078,6 +1077,12 @@ public final class M3PlayerSessionBridge {
         } catch (ReflectiveOperationException | RuntimeException error) {
             failPlayerDataReadback(server, expected, error);
         } finally {
+            PendingInventoryCallbackPlayerDataIo completionPending = pendingInventoryCallbackPlayerDataIo;
+            if (completionPending != null
+                    && completionPending.expected() == expected
+                    && completionPending.future() == future) {
+                pendingInventoryCallbackPlayerDataIo = null;
+            }
             M3WorldCommitPersistentState.releasePlayerDataReadbackIoFence(server);
         }
         if (worldSaveCompleted) {
@@ -1211,7 +1216,8 @@ public final class M3PlayerSessionBridge {
                 && pending.transaction().playerUuid().equals(playerUuid);
     }
 
-    public static boolean isPlayerDataReadbackPendingFor(MinecraftServer server, ServerPlayerEntity player) {
+    public static boolean shouldSuppressPlayerDataSaveForDurableReadback(
+            MinecraftServer server, ServerPlayerEntity player) {
         PendingInventoryCallbackPlayerDataIo pending = pendingInventoryCallbackPlayerDataIo;
         return pending != null
                 && server != null
@@ -3201,11 +3207,16 @@ public final class M3PlayerSessionBridge {
         if (boundGeneration != generation) {
             return;
         }
+        PendingInventoryCallbackPlayerDataIo pendingPlayerDataIo = pendingInventoryCallbackPlayerDataIo;
+        if (pendingPlayerDataIo == null
+                || !M3WorldCommitPersistentState.isPlayerDataReadbackIoCompletionHandling(
+                        pendingPlayerDataIo.expected().server())) {
+            pendingInventoryCallbackPlayerDataIo = null;
+        }
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
         pendingInventoryCallbackPlayerDataReadback = null;
-        pendingInventoryCallbackPlayerDataIo = null;
         deferredWorldSaveAfterPlayerDataReadback = false;
         closeRequestedDuringDurableCommitIo = false;
         postAckReplayFaultInvocation = null;

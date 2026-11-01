@@ -4555,9 +4555,15 @@ def verify_offline_durable_inventory_callback(
         + r"directory_force=true exact_readback=true",
         one("RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ", "Rust playerdata acceptance"),
     )
+    duplicate_player_save = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=single:({uuid_pattern}) "
+        r"reason=exact-playerdata-file-readback-owned",
+        one("RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED ", "post-force playerdata save suppression"),
+    )
 
     parsed = (capability, baseline, intent, armed, callback, action_commit, snapshot, staged,
-              accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata)
+              accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata,
+              duplicate_player_save)
     if any(item is None for item in parsed) or summaries != [
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
         "world_change=true action_transaction_committed=true"
@@ -4636,6 +4642,7 @@ def verify_offline_durable_inventory_callback(
         and rust_playerdata.group(4).lower() == expected_uuid
         and int(rust_playerdata.group(5)) == int(playerdata.group(8)) > 0
         and rust_playerdata.group(6) == playerdata.group(9)
+        and duplicate_player_save.group(1).lower() == expected_uuid
     )
     order = (
         PLAYER_ACTION_BASELINE_PREPARED,
@@ -4645,6 +4652,7 @@ def verify_offline_durable_inventory_callback(
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
+        "RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
         WORLD_DURABLE_RECEIPT_SCOPE,
         WORLD_DURABLE_RECEIPT,
