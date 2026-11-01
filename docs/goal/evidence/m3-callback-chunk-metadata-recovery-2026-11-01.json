@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-01",
+  "goal": "RS-Fabric M0-M12",
+  "pullRequest": {
+    "number": 282,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/282",
+    "repositoryVisibility": "private",
+    "stateAtCapture": "OPEN",
+    "draftAtCapture": true,
+    "branch": "goal/m3-production-mutation",
+    "baseBranch": "main",
+    "baseCommit": "126c691bd2e19874471748e2a740fe12f51b5566",
+    "testedSourceCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
+    "testedSourceTree": "00fb34b48354dec8f2fb4e1365ac1da63df90599",
+    "headAtCapture": "b4a52268edc35779d1682d700b6e59c79b8fa202",
+    "headCaptureStage": "exact tested source and regression tests, before this evidence-ledger commit"
+  },
+  "change": {
+    "files": [
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ],
+    "summary": "For callback-after-write recovery only, hash the complete typed target-chunk NBT after normalizing compound-key order and replacing the value of each present top-level nonnegative Long InhabitedTime and LastUpdate tag with zero, retaining tag presence and type; also require the exact Glass target state. All other recovery paths retain their existing exact chunk-payload digest requirements.",
+    "regressionCases": [
+      "InhabitedTime and LastUpdate value changes with all other chunk NBT unchanged are accepted for callback-after-write recovery.",
+      "Deleting either counter from a baseline chunk that contains both is rejected.",
+      "Adding either counter to a baseline chunk that contains neither is rejected.",
+      "An adjacent block change in the same chunk is rejected even when the target Glass block remains unchanged.",
+      "A changed target block is rejected for callback-after-write recovery.",
+      "Callback-region-write recovery remains digest-strict and rejects a changed chunk payload."
+    ]
+  },
+  "plan": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureChanged": false
+  },
+  "localVerification": {
+    "pythonPhase4": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "passed": 177,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-presence-final.log",
+      "logBytes": 769,
+      "logSha256": "75f7ba0494c7a9ae23a3ba1ff51098f63f90c3b1ea9e53aca29a641e834fdfdd"
+    },
+    "pythonBytecodeCompilation": {
+      "command": "python3 -B -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
+      "passed": true,
+      "pycachePrefix": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/pycache"
+    },
+    "diffCheck": true,
+    "headlessSmoke": {
+      "command": "RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/tmp RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_JDK25_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "exitCode": 0,
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocol": 763,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-presence-final.log",
+      "logBytes": 621119,
+      "logSha256": "4b0aa86c6defc7424709958c33bd0a825af973d1b32de3c0e0e924ea4cec1044",
+      "gradle": {
+        "embeddedBuild": "BUILD SUCCESSFUL; 64 actionable tasks (22 executed, 42 up-to-date)",
+        "standaloneBuild": "BUILD SUCCESSFUL; 20 actionable tasks (2 executed, 18 up-to-date)",
+        "testTask": "UP-TO-DATE"
+      },
+      "rustDefault": {
+        "libraryPassed": 329,
+        "libraryIgnored": 1,
+        "binaryPassed": 22,
+        "integrationPassed": 1,
+        "doctestsPassed": 1
+      },
+      "rustJvmCallback": {
+        "libraryPassed": 385,
+        "libraryIgnored": 1,
+        "binaryPassed": 45,
+        "integrationPassed": 1,
+        "doctestsPassed": 1
+      },
+      "terminalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK"
+    }
+  },
+  "crashRecoveryEvidence": [
+    {
+      "phase": "callback-after-write-reload",
+      "worldId": "d2e553aa-ba4f-4f93-a3e8-bfa7a0e39ce4",
+      "sequence": 372,
+      "revision": 1,
+      "position": [9, 85, 1],
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "liveAfterSetter": "minecraft:gold_block",
+      "liveAfterStateId": 2091,
+      "exitCode": 84,
+      "diskBeforeRestart": "minecraft:glass",
+      "recoveryResolution": "discarded",
+      "clientReloadBlock": "minecraft:glass",
+      "clientReloadStateId": 519,
+      "clientWrite": false,
+      "walDigest": "a72af64bc0936a5860ddaa1cb6388177435c6d80f8319605e62b9f7033a54478"
+    },
+    {
+      "phase": "callback-region-write-reload",
+      "worldId": "08bf9f51-2c01-424f-ae7d-91553add7466",
+      "sequence": 369,
+      "revision": 1,
+      "position": [17, 64, 63],
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "diskAfterRegionWrite": "minecraft:gold_block",
+      "diskAfterStateId": 2091,
+      "recoveryResolution": "promoted",
+      "clientReloadBlock": "minecraft:gold_block",
+      "clientReloadStateId": 2091,
+      "clientWrite": false,
+      "walDigest": "25378da0d1011b411d4cce88b337c813e31416ec1c05795f13e72de4dca8fa4c"
+    }
+  ],
+  "independentReviewHistory": [
+    {
+      "head": "f3cc5d5736b3312060f7bbb6e159131a84f77bb2",
+      "score": 8,
+      "finding": "P2: normalization omitted counter-tag presence, allowing a tag to be added or removed without changing the stable digest",
+      "resolutionCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
+      "resolution": "Normalize each present counter value to Long zero while retaining key and type; regression cases reject deleting either present tag and adding either absent tag."
+    }
+  ],
+  "hostedActions": {
+    "checksReportedForTestedHead": 0,
+    "historicalRunsOnReusedBranchName": [
+      {
+        "databaseId": 40102382417,
+        "createdAt": "2026-10-24T14:24:53Z",
+        "conclusion": "failure",
+        "steps": 0,
+        "relation": "predates PR #282 and its tested head"
+      },
+      {
+        "databaseId": 40102255118,
+        "createdAt": "2026-10-24T14:23:11Z",
+        "conclusion": "failure",
+        "steps": 0,
+        "relation": "predates PR #282 and its tested head"
+      }
+    ]
+  },
+  "gui": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "focusAcceptance": "failed by direct user report; no GUI launched during verification"
+  },
+  "goalState": {
+    "m3ExitSatisfied": false,
+    "m4ThroughM12Satisfied": false,
+    "goalRemainsActive": true,
+    "mergeGate": "independent strict exact-head review with zero actionable findings"
+  }
+}

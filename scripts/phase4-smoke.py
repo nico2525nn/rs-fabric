@@ -823,7 +823,7 @@ def stream_output(process, lines):
         lines.put(line)
 
 
-def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
+def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1, preserve_tag_types=False):
     """Read the bounded, ASCII-only NBT schema written by the Phase 8 fixture."""
     maximum_uncompressed_bytes = 1024 * 1024
     maximum_compressed_bytes = 1024 * 1024
@@ -910,26 +910,31 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
             raise ValueError(f"Phase 8 state fixture contains a NUL NBT string: {path}")
         return value
 
+    def preserve(tag_id, payload):
+        return (tag_id, payload) if preserve_tag_types else payload
+
     def read_payload(tag_id, depth=0):
         if depth > 64:
             raise ValueError(f"NBT nesting exceeds 64 levels: {path}")
         if tag_id == 1:
-            return int.from_bytes(take(1), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(1), "big", signed=True))
         if tag_id == 2:
-            return int.from_bytes(take(2), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(2), "big", signed=True))
         if tag_id == 3:
-            return int.from_bytes(take(4), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(4), "big", signed=True))
         if tag_id == 4:
-            return int.from_bytes(take(8), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(8), "big", signed=True))
         if tag_id == 5:
-            return struct.unpack(">f", take(4))[0]
+            raw = take(4)
+            return preserve(tag_id, raw if preserve_tag_types else struct.unpack(">f", raw)[0])
         if tag_id == 6:
-            return struct.unpack(">d", take(8))[0]
+            raw = take(8)
+            return preserve(tag_id, raw if preserve_tag_types else struct.unpack(">d", raw)[0])
         if tag_id == 7:
             size = int.from_bytes(take(4), "big", signed=True)
-            return take(size)
+            return preserve(tag_id, take(size))
         if tag_id == 8:
-            return read_string()
+            return preserve(tag_id, read_string())
         if tag_id == 9:
             element_id = take(1)[0]
             count = int.from_bytes(take(4), "big", signed=True)
@@ -940,13 +945,14 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
                 or (element_id == 0 and count)
             ):
                 raise ValueError(f"invalid NBT list length or element type: {path}")
-            return [read_payload(element_id, depth + 1) for _ in range(count)]
+            elements = [read_payload(element_id, depth + 1) for _ in range(count)]
+            return preserve(tag_id, (element_id, elements) if preserve_tag_types else elements)
         if tag_id == 10:
             compound = {}
             while True:
                 child_id = take(1)[0]
                 if child_id == 0:
-                    return compound
+                    return preserve(tag_id, compound)
                 if child_id > 12:
                     raise ValueError(f"invalid NBT tag type {child_id}: {path}")
                 name = read_string()
@@ -958,16 +964,16 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
             element_size = 4 if tag_id == 11 else 8
             if count < 0 or count > maximum_uncompressed_bytes // element_size:
                 raise ValueError(f"invalid NBT array length: {path}")
-            return take(count * element_size)
+            return preserve(tag_id, take(count * element_size))
         raise ValueError(f"invalid NBT tag type {tag_id}: {path}")
 
     if take(1) != b"\x0a":
         raise ValueError(f"NBT root is not a compound: {path}")
-    read_string()
+    root_name = read_string()
     root = read_payload(10)
     if offset != len(data):
         raise ValueError(f"trailing bytes follow the root NBT compound: {path}")
-    return root
+    return (root_name, root) if preserve_tag_types else root
 
 
 def m3_persisted_receipt_fields(encoded):
@@ -2081,10 +2087,13 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         raise ValueError("M3 player-action persistence manifest has an unsupported expected block")
     is_object = isinstance(manifest, dict)
     durable_rollback = is_object and expected_block == "minecraft:glass" and manifest.get("schema") == 4
+    stable_chunk_digest = is_object and "region_chunk_stable_sha256" in manifest
     expected_keys = {
         "schema", "position", "block", "state_id", "world_identity_sha256", "region_file",
         "region_sha256", "region_chunk_sha256", "player_uuid", "playerdata_file", "playerdata_sha256",
     }
+    if stable_chunk_digest:
+        expected_keys.add("region_chunk_stable_sha256")
     durable_commit = expected_block in ("minecraft:gold_block", "minecraft:stone") or (
         expected_block == "minecraft:air"
         and is_object
@@ -2135,6 +2144,12 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_sha256"])
         or not isinstance(manifest["region_chunk_sha256"], str)
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_chunk_sha256"])
+        or (stable_chunk_digest and (
+            expected_block != "minecraft:glass"
+            or manifest["schema"] != 2
+            or not isinstance(manifest["region_chunk_stable_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_chunk_stable_sha256"])
+        ))
         or not isinstance(manifest["player_uuid"], str)
         or not isinstance(manifest["playerdata_file"], str)
         or not isinstance(manifest["playerdata_sha256"], str)
@@ -2871,7 +2886,7 @@ def validate_m3_cross_target_prior_chunk(prior_region, target_region, prior_mani
     return m3_region_chunk_payload_sha256(prior_region, position)
 
 
-def m3_region_chunk_nbt(region_file, position):
+def m3_region_chunk_nbt(region_file, position, *, preserve_tag_types=False):
     """Read one bounded MCA chunk NBT compound, supporting vanilla compression types 1 to 3."""
     record = m3_region_chunk_record(region_file, position)
     chunk_x, chunk_z = position[0] >> 4, position[2] >> 4
@@ -2879,6 +2894,7 @@ def m3_region_chunk_nbt(region_file, position):
         f"{region_file} chunk {chunk_x},{chunk_z}",
         compressed_bytes=record[1:],
         compression_type=record[0],
+        preserve_tag_types=preserve_tag_types,
     )
 
 
@@ -2934,6 +2950,114 @@ def m3_region_chunk_block_state(region_file, position):
 def m3_region_chunk_block_name(region_file, position):
     """Read the block name at a world coordinate from its persisted chunk NBT."""
     return m3_region_chunk_block_state(region_file, position)[0]
+
+
+def m3_region_chunk_stable_sha256(region_file, position):
+    """Hash the complete chunk NBT while omitting only changing vanilla tick counters."""
+    root_name, root_tag = m3_region_chunk_nbt(region_file, position, preserve_tag_types=True)
+    if (
+        not isinstance(root_name, str)
+        or not isinstance(root_tag, tuple)
+        or len(root_tag) != 2
+        or root_tag[0] != 10
+        or not isinstance(root_tag[1], dict)
+    ):
+        raise ValueError("M3 persisted chunk has an invalid typed NBT root")
+
+    def canonical_tag(tag):
+        if not isinstance(tag, tuple) or len(tag) != 2:
+            raise ValueError("M3 persisted chunk contains an invalid typed NBT value")
+        tag_id, payload = tag
+        if not isinstance(tag_id, int) or isinstance(tag_id, bool) or not 1 <= tag_id <= 12:
+            raise ValueError("M3 persisted chunk contains an invalid NBT type ID")
+        if tag_id in (1, 2, 3, 4):
+            if not isinstance(payload, int) or isinstance(payload, bool):
+                raise ValueError("M3 persisted chunk contains an invalid integral NBT value")
+            return [tag_id, payload]
+        if tag_id in (5, 6):
+            expected_size = 4 if tag_id == 5 else 8
+            if not isinstance(payload, bytes) or len(payload) != expected_size:
+                raise ValueError("M3 persisted chunk contains an invalid floating-point NBT value")
+            return [tag_id, payload.hex()]
+        if tag_id in (7, 11, 12):
+            if not isinstance(payload, bytes):
+                raise ValueError("M3 persisted chunk contains an invalid NBT array")
+            element_size = 4 if tag_id == 11 else 8 if tag_id == 12 else 1
+            if len(payload) % element_size:
+                raise ValueError("M3 persisted chunk contains a truncated numeric-array NBT payload")
+            return [tag_id, payload.hex()]
+        if tag_id == 8:
+            if not isinstance(payload, str):
+                raise ValueError("M3 persisted chunk contains an invalid string NBT value")
+            return [tag_id, payload]
+        if tag_id == 9:
+            if (
+                not isinstance(payload, tuple)
+                or len(payload) != 2
+                or not isinstance(payload[0], int)
+                or isinstance(payload[0], bool)
+                or not 0 <= payload[0] <= 12
+                or not isinstance(payload[1], list)
+            ):
+                raise ValueError("M3 persisted chunk contains an invalid typed NBT list")
+            element_id, values = payload
+            if any(
+                not isinstance(value, tuple) or len(value) != 2 or value[0] != element_id
+                for value in values
+            ):
+                raise ValueError("M3 persisted chunk list element has a mismatched NBT type")
+            return [tag_id, element_id, [canonical_tag(value) for value in values]]
+        if not isinstance(payload, dict):
+            raise ValueError("M3 persisted chunk contains an invalid compound NBT payload")
+        return [tag_id, {name: canonical_tag(value) for name, value in payload.items()}]
+
+    root_payload = dict(root_tag[1])
+    for volatile_name in ("InhabitedTime", "LastUpdate"):
+        volatile_tag = root_payload.get(volatile_name)
+        if volatile_tag is not None and (
+            not isinstance(volatile_tag, tuple)
+            or len(volatile_tag) != 2
+            or volatile_tag[0] != 4
+            or not isinstance(volatile_tag[1], int)
+            or isinstance(volatile_tag[1], bool)
+            or volatile_tag[1] < 0
+        ):
+            raise ValueError(f"M3 persisted chunk has invalid {volatile_name} metadata")
+        if volatile_tag is not None:
+            # Preserve whether each vanilla counter exists and its NBT type, while ignoring
+            # only its independently changing value.
+            root_payload[volatile_name] = (4, 0)
+    canonical_nbt = json.dumps(
+        [root_name, canonical_tag((10, root_payload))],
+        ensure_ascii=True,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    return hashlib.sha256(canonical_nbt).hexdigest()
+
+
+def m3_player_action_region_chunk_matches_manifest(
+    region_file,
+    position,
+    manifest,
+    *,
+    durable_crash_phase,
+):
+    """Check the recovery target, tolerating vanilla metadata churn only after callback-before-force."""
+    if durable_crash_phase == "callback-after-write-reload":
+        expected_stable_digest = manifest.get("region_chunk_stable_sha256")
+        return (
+            manifest.get("block") == "minecraft:glass"
+            and isinstance(expected_stable_digest, str)
+            and re.fullmatch(r"[0-9a-f]{64}", expected_stable_digest) is not None
+            and m3_region_chunk_stable_sha256(region_file, position) == expected_stable_digest
+            and m3_region_chunk_block_state(region_file, position) == ("minecraft:glass", ())
+        )
+    return (
+        m3_region_chunk_payload_sha256(region_file, position)
+        == manifest.get("region_chunk_sha256")
+    )
 
 
 def m3_player_interaction_target(lines):
@@ -8253,8 +8377,12 @@ def launch_scenario(
                     "callback-world-write-failure-reload",
                     "callback-after-write-reload", "callback-region-write-reload",
                 )
-                and m3_region_chunk_payload_sha256(region_file, action_persistence_position)
-                != action_persistence_manifest_data["region_chunk_sha256"]
+                and not m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    action_persistence_position,
+                    action_persistence_manifest_data,
+                    durable_crash_phase=m3_player_action_durable_crash_phase,
+                )
             )
         ):
             raise RuntimeError(
@@ -15056,6 +15184,11 @@ def launch_scenario(
                 "playerdata_file": playerdata_file_name,
                 "playerdata_sha256": playerdata_digest,
             }
+            if is_baseline:
+                manifest["region_chunk_stable_sha256"] = m3_region_chunk_stable_sha256(
+                    region_file,
+                    observed_action_persistence_position,
+                )
             if cross_target_position is not None:
                 manifest["cross_target_position"] = list(cross_target_position)
             if (m3_rust_player_action_durable_commit or m3_rust_player_action_durable_fabric_mod_commit) and not is_baseline:
