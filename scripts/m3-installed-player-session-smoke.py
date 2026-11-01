@@ -3258,9 +3258,10 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
     )
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
-        + r"sequence=(\d+) revision=(\d+) flush_scope=exact_participants "
-        + r"whole_world_flush_required=false global_flush=false exact_chunk_worker_joined=true "
-        + r"world_commit_participant_and_region_forced=true playerdata_forced_if_transition=true "
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
+        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         one(WORLD_DURABLE_RECEIPT_SCOPE, "scoped durability evidence"),
     )
@@ -3268,7 +3269,8 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         re.escape(WORLD_DURABLE_RECEIPT)
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-        + r"after=minecraft:air after_state_id=0 global_flush=false exact_chunk_worker_joined=true "
+        + r"after=minecraft:air after_state_id=0 global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
