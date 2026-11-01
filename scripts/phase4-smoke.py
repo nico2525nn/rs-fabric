@@ -2936,6 +2936,25 @@ def m3_region_chunk_block_name(region_file, position):
     return m3_region_chunk_block_state(region_file, position)[0]
 
 
+def m3_player_action_region_chunk_matches_manifest(
+    region_file,
+    position,
+    manifest,
+    *,
+    durable_crash_phase,
+):
+    """Check the recovery target, tolerating vanilla metadata churn only after callback-before-force."""
+    if durable_crash_phase == "callback-after-write-reload":
+        return (
+            manifest.get("block") == "minecraft:glass"
+            and m3_region_chunk_block_state(region_file, position) == ("minecraft:glass", ())
+        )
+    return (
+        m3_region_chunk_payload_sha256(region_file, position)
+        == manifest.get("region_chunk_sha256")
+    )
+
+
 def m3_player_interaction_target(lines):
     for line in lines:
         if "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET " not in line:
@@ -8253,8 +8272,12 @@ def launch_scenario(
                     "callback-world-write-failure-reload",
                     "callback-after-write-reload", "callback-region-write-reload",
                 )
-                and m3_region_chunk_payload_sha256(region_file, action_persistence_position)
-                != action_persistence_manifest_data["region_chunk_sha256"]
+                and not m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    action_persistence_position,
+                    action_persistence_manifest_data,
+                    durable_crash_phase=m3_player_action_durable_crash_phase,
+                )
             )
         ):
             raise RuntimeError(

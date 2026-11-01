@@ -133,6 +133,7 @@ m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
 m3_region_chunk_payload_sha256 = smoke_module.m3_region_chunk_payload_sha256
 m3_region_chunk_block_state = smoke_module.m3_region_chunk_block_state
 m3_region_chunk_block_name = smoke_module.m3_region_chunk_block_name
+m3_player_action_region_chunk_matches_manifest = smoke_module.m3_player_action_region_chunk_matches_manifest
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 m3_player_action_durable_commit_evidence = smoke_module.m3_player_action_durable_commit_evidence
 m3_rust_world_projection_evidence = smoke_module.m3_rust_world_projection_evidence
@@ -4538,6 +4539,18 @@ class SmokeModeSelectionTest(unittest.TestCase):
             baseline_chunk_digest = m3_region_chunk_payload_sha256(region_file, position)
             baseline_block_state = m3_region_chunk_block_state(region_file, position)
             self.assertEqual(("minecraft:glass", ()), baseline_block_state)
+            glass_manifest = {
+                "block": "minecraft:glass",
+                "region_chunk_sha256": baseline_chunk_digest,
+            }
+            self.assertTrue(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
 
             # Vanilla updates InhabitedTime independently of the block state. The chunk record
             # hash therefore changes even though the exact target state remains untouched.
@@ -4547,12 +4560,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 m3_region_chunk_payload_sha256(region_file, position),
             )
             self.assertEqual(baseline_block_state, m3_region_chunk_block_state(region_file, position))
+            self.assertTrue(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-region-write-reload",
+                )
+            )
 
             write_chunk(1, 1351)
             self.assertEqual("minecraft:gold_block", m3_region_chunk_block_name(region_file, position))
             self.assertEqual(
                 ("minecraft:gold_block", ()),
                 m3_region_chunk_block_state(region_file, position),
+            )
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
             )
 
     @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
