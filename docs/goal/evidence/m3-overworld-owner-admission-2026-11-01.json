@@ -47,11 +47,6 @@
       "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-domain",
       "gradleBuildsPassed": 2,
       "gradleBuildSeconds": [56, 53],
-      "junitReports": 58,
-      "junitTests": 439,
-      "junitFailures": 0,
-      "junitErrors": 0,
-      "junitSkipped": 0,
       "minecraft": "1.20.1",
       "fabricLoader": "0.19.5",
       "protocol": 763,
@@ -69,6 +64,22 @@
       "marker": "PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/phase4-rust-overworld-time.log",
       "sha256": "ca6b7d2eac6c8ec0dc5cfe924d507b881ae2532c8579f8b56af3b9f380b60124"
+    },
+    "postReviewJUnit": {
+      "command": "Gradle test task with Java 25 runtime and Java 17 test toolchain",
+      "sourceCommit": "c934ce4f80111b7a3f7175d5f119c1e28b51b654",
+      "sourceTree": "ac666755c54c4fd5ea671cad945f7a1f639669c5",
+      "reports": 58,
+      "tests": 440,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-review-fix.log",
+      "runLogSha256": "c570104ef60502017a245c2936330620e0a4f5b7d9c04bb3303e3d79be72cde4",
+      "summaryFile": "docs/goal/evidence/m3-overworld-owner-admission-junit-2026-11-01.json",
+      "summarySha256": "1d995f5119d43a9d88f0d1859f155e75d1e9915ffc7bc45aab03d28f29898556",
+      "summarySourceReportHashes": true,
+      "newModdedDimensionOwnerCase": "rejected"
     }
   },
   "focus": {
@@ -92,5 +103,17 @@
     "headTreeAtStatusObservation": "0923620ae3c6a4c959ac42673bbba42610091004",
     "actionsRunCountAtStatusObservation": 0,
     "independentExactHeadReviewAtStatusObservation": "pending"
+  },
+  "review": {
+    "firstExactHead": "ab12d0cb4ae25db172eaee2abd3ef6db6e752853",
+    "firstScoreOutOf10": 8,
+    "actionableFindings": 3,
+    "findingSeverities": ["P3", "P3", "P3"],
+    "corrections": [
+      "Java test rejects the exact Rust time bit assigned to a modded dimension",
+      "Live Minecraft evidence is described as positive-path admission only",
+      "Per-suite JUnit results and per-report hashes are retained in a compact summary"
+    ],
+    "correctedExactHeadReview": "pending"
   }
 }
