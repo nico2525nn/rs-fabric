@@ -22,6 +22,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.GZIPInputStream;
 
@@ -40,6 +42,10 @@ final class M3PlayerDataFileReadback {
     private static final String EXPECTED_ITEM = "minecraft:diamond";
     private static final String FORCE_FAILURE_INJECTION_ENV =
             "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    private static final String PLAYERDATA_FORCE_DELAY_PROPERTY =
+            "rsfabric.m3.testPlayerDataForceDelayMillis";
+    private static final long MAX_PLAYERDATA_FORCE_DELAY_MILLIS = 120_000;
+    private static final AtomicBoolean PLAYERDATA_FORCE_DELAY_CONSUMED = new AtomicBoolean();
 
     @FunctionalInterface
     interface ForceFailureInjector {
@@ -92,7 +98,7 @@ final class M3PlayerDataFileReadback {
     static Result forceAndVerifySingleDiamondCallback(Path playerDataDirectory, UUID expectedPlayerUuid)
             throws IOException {
         return forceAndVerifySingleDiamondCallback(
-                playerDataDirectory, expectedPlayerUuid, M3PlayerDataFileReadback::injectForceFailure);
+                playerDataDirectory, expectedPlayerUuid, M3PlayerDataFileReadback::injectActionForceBehavior);
     }
 
     static Result forceAndVerifySingleDiamondCallback(
@@ -429,6 +435,49 @@ final class M3PlayerDataFileReadback {
             System.err.printf("RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s%n", point);
             throw new IOException("injected M3 durability force failure at " + point);
         }
+    }
+
+    static long parsePlayerDataForceDelayMillis(String value) {
+        if (value == null) {
+            return 0;
+        }
+        try {
+            long parsed = Long.parseLong(value);
+            if (parsed <= 0
+                    || parsed > MAX_PLAYERDATA_FORCE_DELAY_MILLIS
+                    || !Long.toString(parsed).equals(value)) {
+                throw new NumberFormatException("delay is outside its canonical positive bound");
+            }
+            return parsed;
+        } catch (NumberFormatException error) {
+            throw new IllegalArgumentException("M3 playerdata force delay is invalid", error);
+        }
+    }
+
+    private static void injectActionForceBehavior(String point) throws IOException {
+        long delayMillis = parsePlayerDataForceDelayMillis(System.getProperty(PLAYERDATA_FORCE_DELAY_PROPERTY));
+        if (point.equals("playerdata-file")
+                && delayMillis > 0
+                && PLAYERDATA_FORCE_DELAY_CONSUMED.compareAndSet(false, true)) {
+            long started = System.nanoTime();
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=%s delay_ms=%d thread=%s%n",
+                    point,
+                    delayMillis,
+                    Thread.currentThread().getName());
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException("M3 playerdata force delay was interrupted", error);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=%s elapsed_ms=%d thread=%s%n",
+                    point,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                    Thread.currentThread().getName());
+        }
+        injectForceFailure(point);
     }
 
     private static byte[] readBoundedFile(Path file) throws IOException {

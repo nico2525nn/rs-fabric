@@ -502,13 +502,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** Save return captured while the exact marker-region StorageIoWorker future is incomplete. */
     private String deferredAsyncRegionSaveReceipt = "";
     private boolean deferredAsyncRegionSaveGlobalFlush;
-    /** Process-local completion state for the exact marker-region worker future. */
-    private transient boolean exactRegionWriteFuturePending;
-    /** Prevents nested saves from releasing the outer exact-write completion callback's tick fence. */
-    private transient boolean exactRegionWriteCompletionHandling;
-    /** Keeps Rust ticks held until exact-write completion handling has returned on the server thread. */
-    private transient boolean exactRegionWriteTickFenceHeld;
-    private transient boolean exactRegionWriteTickDeferralReported;
+    /** Process-local fences for exact region and playerdata commit I/O and completion handoffs. */
+    private transient M3DurableCommitIoFence durableCommitIoFence = new M3DurableCommitIoFence();
+    private transient boolean durableCommitIoTickDeferralReported;
 
     private M3WorldCommitPersistentState() {}
 
@@ -1107,18 +1103,22 @@ public final class M3WorldCommitPersistentState extends PersistentState {
      * Defers the next authoritative world tick from marker-write enqueue through its server-thread
      * completion handling. The server thread remains free to service the worker completion task.
      */
-    public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server) {
-        requireServerThread(server, "check the M3 exact-region-write tick fence");
+    public static boolean shouldDeferM3TickForDurableCommitIo(MinecraftServer server) {
+        requireServerThread(server, "check the M3 durable-commit I/O tick fence");
         M3WorldCommitPersistentState participant = state(server);
-        if (!participant.exactRegionWriteTickFenceHeld) {
+        if (!participant.durableCommitIoFence.shouldDeferTick()) {
+            participant.durableCommitIoTickDeferralReported = false;
             return false;
         }
-        if (!participant.exactRegionWriteTickDeferralReported) {
-            participant.exactRegionWriteTickDeferralReported = true;
+        if (!participant.durableCommitIoTickDeferralReported) {
+            participant.durableCommitIoTickDeferralReported = true;
             Snapshot pending = participant.pendingSnapshot();
             Snapshot latest = pending == null ? participant.committedSnapshot() : pending;
             System.out.printf(
-                    "RS_FABRIC_M3_TICK_DEFERRED reason=exact-region-write-future-pending revision=%d%n",
+                    "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
+                            + "region_write_pending=%s playerdata_readback_pending=%s revision=%d%n",
+                    participant.durableCommitIoFence.regionWritePending(),
+                    participant.durableCommitIoFence.playerDataReadbackPending(),
                     latest == null ? 0 : latest.revision());
         }
         return true;
@@ -1128,12 +1128,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending) {
         requireServerThread(server, "update the M3 exact-region-write tick fence");
         M3WorldCommitPersistentState participant = state(server);
-        participant.exactRegionWriteFuturePending = pending;
-        if (pending) {
-            participant.exactRegionWriteTickFenceHeld = true;
-        } else if (!participant.exactRegionWriteCompletionHandling) {
-            participant.exactRegionWriteTickFenceHeld = false;
-            participant.exactRegionWriteTickDeferralReported = false;
+        participant.durableCommitIoFence.setRegionWritePending(pending);
+        if (!participant.durableCommitIoFence.shouldDeferTick()) {
+            participant.durableCommitIoTickDeferralReported = false;
         }
     }
 
@@ -1141,32 +1138,56 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static void markExactRegionWriteFutureCompleted(MinecraftServer server) {
         requireServerThread(server, "complete the M3 exact-region-write future");
         M3WorldCommitPersistentState participant = state(server);
-        participant.exactRegionWriteFuturePending = false;
-        participant.exactRegionWriteCompletionHandling = true;
-        participant.exactRegionWriteTickFenceHeld = true;
+        participant.durableCommitIoFence.markRegionWriteCompleted();
     }
 
     /** Holds the tick fence across the synchronous post-receipt completion callback. */
     public static void beginExactRegionWriteCompletionHandling(MinecraftServer server) {
         requireServerThread(server, "begin M3 exact-region-write completion handling");
         M3WorldCommitPersistentState participant = state(server);
-        if (participant.exactRegionWriteFuturePending) {
-            throw new IllegalStateException("M3 completion handling cannot begin before exact region I/O completes");
-        }
-        participant.exactRegionWriteCompletionHandling = true;
-        participant.exactRegionWriteTickFenceHeld = true;
+        participant.durableCommitIoFence.beginRegionWriteCompletionHandling();
     }
 
     /** Releases the tick fence after all exact-write completion handling has returned. */
     public static void releaseExactRegionWriteTickFence(MinecraftServer server) {
         requireServerThread(server, "release the M3 exact-region-write tick fence");
         M3WorldCommitPersistentState participant = state(server);
-        if (participant.exactRegionWriteFuturePending) {
-            throw new IllegalStateException("M3 tick fence cannot be released before exact region I/O completes");
+        participant.durableCommitIoFence.releaseRegionWriteCompletionHandling();
+        if (!participant.durableCommitIoFence.shouldDeferTick()) {
+            participant.durableCommitIoTickDeferralReported = false;
         }
-        participant.exactRegionWriteCompletionHandling = false;
-        participant.exactRegionWriteTickFenceHeld = false;
-        participant.exactRegionWriteTickDeferralReported = false;
+    }
+
+    /** Arms a bounded playerdata readback operation before its file force leaves the server thread. */
+    public static void beginPlayerDataReadbackIo(MinecraftServer server) {
+        requireServerThread(server, "begin M3 playerdata readback I/O");
+        state(server).durableCommitIoFence.beginPlayerDataReadback();
+    }
+
+    /** Moves completed playerdata I/O into its server-thread receipt handoff without dropping the tick fence. */
+    public static void markPlayerDataReadbackIoCompleted(MinecraftServer server) {
+        requireServerThread(server, "complete M3 playerdata readback I/O");
+        state(server).durableCommitIoFence.markPlayerDataReadbackCompleted();
+    }
+
+    /** Releases the playerdata portion of the commit fence after receipt and continuation handling return. */
+    public static void releasePlayerDataReadbackIoFence(MinecraftServer server) {
+        requireServerThread(server, "release M3 playerdata readback I/O fence");
+        M3WorldCommitPersistentState participant = state(server);
+        participant.durableCommitIoFence.releasePlayerDataReadbackCompletionHandling();
+        if (!participant.durableCommitIoFence.shouldDeferTick()) {
+            participant.durableCommitIoTickDeferralReported = false;
+        }
+    }
+
+    public static boolean isPlayerDataReadbackIoPending(MinecraftServer server) {
+        requireServerThread(server, "inspect M3 playerdata readback I/O");
+        return state(server).durableCommitIoFence.playerDataReadbackPending();
+    }
+
+    public static boolean isPlayerDataReadbackIoActive(MinecraftServer server) {
+        requireServerThread(server, "inspect active M3 playerdata readback I/O");
+        return state(server).durableCommitIoFence.playerDataReadbackActive();
     }
 
     /**
@@ -2242,6 +2263,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return false;
         }
         if (expected.playerInventoryTransition() != null
+                && participant.durableCommitIoFence.playerDataReadbackPending()) {
+            participant.deferredAsyncRegionSaveReceipt = expected.encode();
+            participant.deferredAsyncRegionSaveGlobalFlush = globalFlush;
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d "
+                            + "reason=playerdata-force-and-readback-pending%n",
+                    expected.revision());
+            return false;
+        }
+        if (expected.playerInventoryTransition() != null
                 && !participant.forcedPlayerDataReadbackReceipt.startsWith(expected.encode() + "|")) {
             M3PlayerSessionBridge.rejectPendingDurablePlayerActionOutboundWithoutReceipt(
                     server, "player-action-packet-gate-has-no-matching-forced-playerdata-readback");
@@ -2355,7 +2386,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         requireServerThread(server, "acknowledge an asynchronously completed M3 chunk save");
         M3WorldCommitPersistentState participant = state(server);
         String deferredReceipt = participant.deferredAsyncRegionSaveReceipt;
-        if (deferredReceipt.isEmpty() || participant.pendingSnapshot() != null) {
+        if (deferredReceipt.isEmpty()
+                || participant.pendingSnapshot() != null
+                || participant.durableCommitIoFence.playerDataReadbackPending()) {
             return false;
         }
         Snapshot committed = participant.committedSnapshot();
@@ -2374,7 +2407,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static void runRuntimeDisableJavaOwnershipHandoffProbeAfterDurableAck(MinecraftServer server) {
         requireServerThread(server, "run the post-acknowledgement M3 ownership handoff probe");
         M3WorldCommitPersistentState participant = state(server);
-        if (participant.exactRegionWriteFuturePending) {
+        if (participant.durableCommitIoFence.regionWritePending()) {
             throw new IllegalStateException("M3 post-acknowledgement handoff started before exact region I/O completed");
         }
         beginExactRegionWriteCompletionHandling(server);
@@ -2426,7 +2459,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 position.getY(),
                 position.getZ(),
                 FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled(),
-                participant.exactRegionWriteTickFenceHeld);
+                participant.durableCommitIoFence.shouldDeferTick());
 
         String injectedFailure = System.getProperty(PLAYER_ACTION_HANDOFF_FAILURE_INJECTION_PROPERTY);
         if (injectedFailure != null) {
@@ -2484,7 +2517,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 position.getZ(),
                 Block.STATE_IDS.getRawId(stone),
                 setterResult,
-                participant.exactRegionWriteTickFenceHeld);
+                participant.durableCommitIoFence.shouldDeferTick());
     }
 
     private static void exerciseFailedRuntimeDisableHandoffForTest(
@@ -2565,7 +2598,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 position.getY(),
                 position.getZ(),
                 failureStage,
-                participant.exactRegionWriteTickFenceHeld);
+                participant.durableCommitIoFence.shouldDeferTick());
     }
 
     static Snapshot decodeSnapshot(String encoded) {
