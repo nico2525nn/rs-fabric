@@ -8639,6 +8639,24 @@ def main():
                     if offline_durable_inventory_callback_and_reload
                     else []
                 ),
+                *(
+                    [
+                        "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ",
+                        "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ",
+                        "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending ",
+                        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ",
+                        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
+                        "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ",
+                        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ",
+                        "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
+                        WORLD_COMMIT_DURABLE_ACCEPTED,
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
+                        "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+                    ]
+                    if offline_playerdata_close_deferral_profile
+                    else []
+                ),
             ],
             **m3_java_server_listener_evidence(
                 bind=expected_java_bind,
