@@ -845,14 +845,8 @@ def durable_inventory_callback_action_evidence(
 
 def offline_durable_inventory_callback_action_evidence():
     runtime_output, _, _, _ = durable_inventory_callback_action_evidence()
-    # Java logs the accepted commit stage after the synchronous Rust receipt
-    # call. The transport loop emits its world-snapshot confirmation marker
-    # only after that Java callback returns, so preserve the observed order.
-    runtime_output = smoke_test_move_marker_after(
-        runtime_output,
-        smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
-        smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED,
-    )
+    # Java and Rust print from different threads, so their stage and snapshot
+    # receipt markers may appear in either order in the combined log.
     runtime_output = "\n".join(
         "[04:00:00] [Server thread/INFO]: [STDOUT]: " + line
         if line.startswith(smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED)
@@ -975,12 +969,12 @@ def rust_time_world_ownership_evidence(ticks=5):
 
 def smoke_test_move_marker_after(output, marker, after_marker):
     lines = output.splitlines()
-    source = [index for index, line in enumerate(lines) if line.startswith(marker)]
-    target = [index for index, line in enumerate(lines) if line.startswith(after_marker)]
+    source = [index for index, line in enumerate(lines) if marker in line]
+    target = [index for index, line in enumerate(lines) if after_marker in line]
     if len(source) != 1 or len(target) != 1:
         raise AssertionError("durable inventory fixture must contain one snapshot and one action commit")
     line = lines.pop(source[0])
-    target = [index for index, item in enumerate(lines) if item.startswith(after_marker)]
+    target = [index for index, item in enumerate(lines) if after_marker in item]
     lines.insert(target[0] + 1, line)
     return "\n".join(lines) + "\n"
 
@@ -2416,12 +2410,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
-    def test_offline_durable_inventory_callback_checks_transport_confirmation_order(self):
+    def test_offline_durable_inventory_callback_rejects_snapshot_before_java_action_commit(self):
         runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
         runtime_output = smoke_test_move_marker_after(
             runtime_output,
-            smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+            smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
         )
         action = smoke.verify_player_action_identity(
             runtime_output,
@@ -2480,6 +2474,33 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(RuntimeError, "malformed|ordered Rust/Java action"):
                 smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+
+    def test_offline_durable_inventory_callback_accepts_either_stage_snapshot_log_order(self):
+        for move_snapshot_after_stage in (False, True):
+            with self.subTest(move_snapshot_after_stage=move_snapshot_after_stage):
+                runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+                if move_snapshot_after_stage:
+                    runtime_output = smoke_test_move_marker_after(
+                        runtime_output,
+                        smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
+                        smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                    )
+                else:
+                    runtime_output = smoke_test_move_marker_after(
+                        runtime_output,
+                        smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                        smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
+                    )
+                action = smoke.verify_player_action_identity(
+                    runtime_output,
+                    client_output,
+                    require_inventory_callback=True,
+                )
+                self.assertTrue(
+                    smoke.verify_offline_durable_inventory_callback(runtime_output, action)[
+                        "durableReceipt"
+                    ]
+                )
 
     def test_offline_durable_inventory_reload_requires_same_world_player_and_recovery_only_mode(self):
         action_runtime, action_client = offline_durable_inventory_callback_action_evidence()

@@ -3409,8 +3409,6 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         PLAYER_ACTION_DURABILITY_GATE_ARMED,
         INVENTORY_CALLBACK_COMMITTED,
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
-        PLAYER_ACTION_DURABLE_COMMIT_STAGED,
-        PLAYER_ACTION_WORLD_SNAPSHOT,
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
@@ -3418,9 +3416,20 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         WORLD_DURABLE_RECEIPT,
         PLAYER_ACTION_DURABILITY_GATE_RELEASED,
     )
-    if not world_action_matches or any(marker not in runtime_output for marker in order) or any(
-        runtime_output.index(left) >= runtime_output.index(right)
-        for left, right in zip(order, order[1:])
+    if any(marker not in runtime_output for marker in order):
+        raise RuntimeError(
+            "offline durable receipt, saved playerdata, callback, and packet gate do not share one ordered Rust/Java action"
+        )
+    ordered_positions = tuple(runtime_output.index(marker) for marker in order)
+    staged_offset = runtime_output.index(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+    snapshot_offset = runtime_output.index(PLAYER_ACTION_WORLD_SNAPSHOT)
+    callback_commit_offset = runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    rust_playerdata_offset = runtime_output.index("RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ")
+    if (
+        not world_action_matches
+        or any(left >= right for left, right in zip(ordered_positions, ordered_positions[1:]))
+        or not callback_commit_offset < min(staged_offset, snapshot_offset)
+        or not max(staged_offset, snapshot_offset) < rust_playerdata_offset
     ):
         raise RuntimeError(
             "offline durable receipt, saved playerdata, callback, and packet gate do not share one ordered Rust/Java action"
