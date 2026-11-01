@@ -30,11 +30,24 @@ All caches, `TMPDIR`, large artifacts, and retained logs were kept under `/home/
 
 ### Independent exact-head review
 
-The independent strict review of private PR #284 head `eeaee875373774622f89c99534672789adbce57b` / tree `c3fa07750c8ba9364616b10046b12542fd1a46e0`, based on `228410f0e8db8dd652549dda087d3af42fb21d73`, scored **8/10 with zero actionable findings** and recommended merge. It verified all 58 JUnit report hashes and totals (445 tests), the headless ENOSPC and active-player log/report hashes, the PLAN hashes, PR scope, and the Draft/no-Actions state. The review accepts the global tick pause as the opt-in M3 fail-closed durability fence and confirms that only KeepAlive continuity was demonstrated. It also calls out that exact file force and region readback still run synchronously on the server thread and were not delay-injected by this test; the PR claims asynchronous waiting for the exact `StorageIoWorker` future, not asynchronous force/readback. These bounds are stated here and in the PR body; they do not establish M3 Exit.
+An earlier independent review of PR #284 head `eeaee875373774622f89c99534672789adbce57b` / tree `c3fa07750c8ba9364616b10046b12542fd1a46e0`, based on `228410f0e8db8dd652549dda087d3af42fb21d73`, scored **8/10 with zero actionable findings**. It checked the 58 JUnit report hashes and totals (445 tests), the headless ENOSPC and active-player log/report hashes, PLAN hashes, PR scope, and the then-current Draft/no-Actions state. The final exact-head review is recorded below. The accepted scope limits remain: the global tick pause is the opt-in M3 fail-closed durability fence, only KeepAlive continuity was demonstrated, and exact file force and region readback still run synchronously on the server thread without an injected delay. The PR claims asynchronous waiting for the exact `StorageIoWorker` future, not asynchronous force/readback. These bounds do not establish M3 Exit.
 
-This ledger update is documentation-only after the reviewed head. Obtain a fresh strict review of the resulting pushed head before marking the PR ready or merging it.
+The PR was marked Ready after the final exact-head review, then squash-merged on 2026-11-01 as `9478614e8617256828baafe8ead1fe86804db4ae`. The merge tree `46f9cda74da4e2128c1094ae647597b0f0a108a1` is identical to reviewed head `85e4f905a158a0352d153fb282e67c926d4288b6`.
 
-The full local artifact paths and digests are summarized in [the structured PR #284 evidence](evidence/m3-exact-region-write-async-pr284-2026-11-01.json). No Actions checks are attached. The current pushed head still requires independent exact-head review; superseded-head review `6bb4637e` scored 5/10, so its result is not reused as approval. Keep PR #284 Draft and unmerged until the current head receives a strict review with no actionable findings and adequate score.
+### Post-merge exact-tree verification
+
+Post-merge local verification ran from the clean feature worktree whose tree is identical to the merge tree. These checks are quick regressions after integration; the full Rust, Gradle, fault-injection, active-player, and Minecraft restart evidence above was produced against the same product/test tree before squash merge.
+
+| Gate | Result |
+|---|---|
+| `python3 -B scripts/test_phase4_smoke.py` | **182 passed**; log SHA-256 `791fa61e6c6ee7b301be9e2c4936cf97eeb1f7eb452ec6a8a5dbf0e7d4954814`. |
+| `python3 -B scripts/test_m3_installed_player_session_smoke.py` | **89 passed**; log SHA-256 `f8ceb3dca2b4051bbd4d1ee8fe7771f2d922c8d40b3e9fe7e50fc16c72ec65e0`. |
+| `scripts/check_m3_exact_participant_save_contract.py` | Passed; post-merge log `/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-contract.log`, SHA-256 `81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717`. |
+| `cargo fmt --all -- --check` and `git diff --check` | Passed on the exact merge tree. |
+
+The PR remained private, and no Actions checks ran. No Prism, Minecraft GUI, or Xvfb was launched. The commit subject includes `[skip ci]`.
+
+The full local artifact paths and digests are summarized in [the structured PR #284 evidence](evidence/m3-exact-region-write-async-pr284-2026-11-01.json) and [post-merge record](evidence/m3-exact-region-write-async-merge-2026-11-01.json). The reviewed/merged tree match, merge commit, post-merge local checks, no-Actions state, and remaining M3 limitations are recorded here. Superseded-head review `6bb4637e` scored 5/10 and is not treated as approval; final exact head `85e4f905` was independently reviewed at 8/10 with zero actionable findings before merge.
 
 The live-player test uses a synthetic offline-only loopback identity and one installed Fabric fixture; it is not licensed authentication, arbitrary Mod/Create compatibility, or visual GUI validation. The 52-second `pwrite64` delay reproduces the storage wait class, but it does not independently establish the cause of the original `c946` session or its full-world shutdown stall. No test here proves M3 Exit, production Rust physical world writes, normal Rust Only/Hybrid selection, gameplay continuity for other dimensions or players during the deferred tick, physical power-loss recovery, performance gains, or soak stability.
 
