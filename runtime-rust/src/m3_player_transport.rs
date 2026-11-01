@@ -40,6 +40,8 @@ const MAX_OUTBOUND_BYTES_PER_LOOP: usize = 256 * 1024;
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
+const EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE: &str =
+    "java.io.IOException: injected M3 durability force failure at playerdata-file";
 /// Allows Minecraft's world and region saves to finish before an M3 smoke fails closed.
 pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -240,6 +242,55 @@ struct M3PlayerTransportRunConfig {
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
     stop_after_required_sessions: bool,
+    expected_playerdata_file_force_failure: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ExpectedPlayerDataFileForceFailureEvidence<'a> {
+    player_session_failure: Option<&'a str>,
+    ready_reported: bool,
+    stop_requested: bool,
+    active_session: bool,
+    completed_sessions: usize,
+    world_snapshot_sequence: u64,
+    required_action_receipts: Option<u64>,
+    accepted_action_receipts: u64,
+    tick_failure: bool,
+    tick_counts_match: bool,
+    acknowledged_ticks: u64,
+    minimum_grant_interval_micros: Option<u128>,
+}
+
+fn validate_expected_playerdata_file_force_failure(
+    evidence: ExpectedPlayerDataFileForceFailureEvidence<'_>,
+) -> Result<(), &'static str> {
+    if evidence.player_session_failure != Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE) {
+        return Err(
+            "Java player session did not report the exact injected playerdata-file force failure",
+        );
+    }
+    if !evidence.ready_reported || evidence.stop_requested || !evidence.active_session {
+        return Err("playerdata-file force failure did not stop an active ready session before a normal stop");
+    }
+    if evidence.completed_sessions != 0 || evidence.world_snapshot_sequence == 0 {
+        return Err("playerdata-file force failure crossed session completion or lacked its exact world snapshot");
+    }
+    if evidence.required_action_receipts != Some(1) || evidence.accepted_action_receipts != 1 {
+        return Err("playerdata-file force failure did not preserve exactly one correlated callback action receipt");
+    }
+    if evidence.tick_failure || !evidence.tick_counts_match {
+        return Err(
+            "playerdata-file force failure had a Rust tick-gate fault or mismatched grant counts",
+        );
+    }
+    if evidence.acknowledged_ticks < REQUIRED_ACKNOWLEDGED_TICKS
+        || evidence
+            .minimum_grant_interval_micros
+            .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
+    {
+        return Err("playerdata-file force failure did not preserve the bounded Rust tick cadence");
+    }
+    Ok(())
 }
 
 impl M3PlayerActionObservation {
@@ -436,6 +487,7 @@ pub fn run_on_app(
             required_sessions,
             pause_packet_drain_after_player_action,
             stop_after_required_sessions: false,
+            expected_playerdata_file_force_failure: false,
         },
         action_observation,
     )
@@ -457,6 +509,28 @@ pub fn run_on_app_until_required_sessions_finish(
             required_sessions,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
+            expected_playerdata_file_force_failure: false,
+        },
+        action_observation,
+    )
+}
+
+pub fn run_on_app_until_playerdata_file_force_failure(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    action_observation: M3PlayerActionObservation,
+) -> Result<(), String> {
+    run_on_app_profile(
+        app,
+        runtime,
+        M3PlayerTransportRunConfig {
+            network,
+            failure_injection: FailureInjection::None,
+            required_sessions: 1,
+            pause_packet_drain_after_player_action: false,
+            stop_after_required_sessions: true,
+            expected_playerdata_file_force_failure: true,
         },
         action_observation,
     )
@@ -474,6 +548,7 @@ fn run_on_app_profile(
         required_sessions,
         pause_packet_drain_after_player_action,
         stop_after_required_sessions,
+        expected_playerdata_file_force_failure,
     } = config;
     let expected_world_snapshot = action_observation.expected_world_snapshot();
     let require_player_action_world_receipt = action_observation.requires_world_receipt();
@@ -557,7 +632,7 @@ fn run_on_app_profile(
     let mut rust_tick_clock = RustTickPermitScheduler::default();
     let mut clock_matched_grants = 0_u64;
     let mut last_grant_at = None;
-    let mut minimum_grant_interval = None;
+    let mut minimum_grant_interval: Option<Duration> = None;
     let mut ready_reported = false;
     let mut last_observed_world_snapshot_sequence = 0;
     let mut stop_requested = false;
@@ -604,15 +679,72 @@ fn run_on_app_profile(
             // The Java bridge has already asked Minecraft to stop after this
             // failed session. Read its generation-scoped failure once at the
             // terminal boundary instead of polling JNI on every transport loop.
-            if let Some(active) = app
+            let active_generation = app
                 .world()
                 .resource::<M3PlayerTransportState>()
                 .active
                 .as_ref()
-            {
-                if let Some(failure) = java_player_session_failure(runtime, active.generation)? {
-                    return Err(format!("M3 Java player session failed: {failure}"));
+                .map(|active| active.generation);
+            let player_session_failure = active_generation
+                .map(|generation| runtime.m3_player_session_failure(generation))
+                .transpose()?
+                .flatten();
+            if expected_playerdata_file_force_failure {
+                let state = app.world().resource::<M3PlayerTransportState>();
+                let active = state.active.as_ref();
+                let accepted_action_receipts = state
+                    .player_action_tracker
+                    .as_ref()
+                    .map(M3PlayerActionTracker::accepted_world_receipts)
+                    .unwrap_or(0);
+                let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks()?;
+                let granted_ticks = runtime.m3_tick_gate_granted_ticks()?;
+                let minimum_grant_interval_micros =
+                    minimum_grant_interval.map(|interval| interval.as_micros());
+                let tick_failure = runtime.m3_tick_gate_failure()?;
+                if let Err(reason) = validate_expected_playerdata_file_force_failure(
+                    ExpectedPlayerDataFileForceFailureEvidence {
+                        player_session_failure: player_session_failure.as_deref(),
+                        ready_reported,
+                        stop_requested,
+                        active_session: active.is_some_and(|session| {
+                            session.java_opened
+                                && !session.rust_disconnected
+                                && session.generation > 0
+                        }),
+                        completed_sessions: state.completed_sessions.len(),
+                        world_snapshot_sequence: last_observed_world_snapshot_sequence,
+                        required_action_receipts,
+                        accepted_action_receipts,
+                        tick_failure: tick_failure.is_some(),
+                        tick_counts_match: player_session_tick_counts_match(
+                            rust_tick_clock.issued_opportunities(),
+                            clock_matched_grants,
+                            granted_ticks,
+                            acknowledged_ticks,
+                        ),
+                        acknowledged_ticks,
+                        minimum_grant_interval_micros,
+                    },
+                ) {
+                    return Err(format!(
+                        "M3 playerdata file-force failure did not stop at its exact expected session boundary: {reason}; player_session_failure={player_session_failure:?} ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} world_snapshot_sequence={last_observed_world_snapshot_sequence} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} tick_failure={tick_failure:?}",
+                        active.is_some(),
+                        state.completed_sessions.len(),
+                    ));
                 }
+                println!(
+                    "RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED generation={} world_snapshot_sequence={} accepted_action_receipts={} rust_grants={} java_acks={} durable_receipt=false packet_gate_released=false",
+                    active.expect("validated active failed player session").generation,
+                    last_observed_world_snapshot_sequence,
+                    accepted_action_receipts,
+                    granted_ticks,
+                    acknowledged_ticks,
+                );
+                return Ok(());
+            }
+            if let Some(failure) = player_session_failure {
+                return Err(format!("M3 Java player session failed: {failure}"));
             }
             break;
         }
@@ -966,6 +1098,75 @@ fn ensure_transport_profile_can_be_added(app: &App) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod expected_playerdata_file_force_failure_tests {
+    use super::{
+        validate_expected_playerdata_file_force_failure,
+        ExpectedPlayerDataFileForceFailureEvidence, EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE,
+    };
+
+    fn valid_evidence() -> ExpectedPlayerDataFileForceFailureEvidence<'static> {
+        ExpectedPlayerDataFileForceFailureEvidence {
+            player_session_failure: Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE),
+            ready_reported: true,
+            stop_requested: false,
+            active_session: true,
+            completed_sessions: 0,
+            world_snapshot_sequence: 374,
+            required_action_receipts: Some(1),
+            accepted_action_receipts: 1,
+            tick_failure: false,
+            tick_counts_match: true,
+            acknowledged_ticks: 80,
+            minimum_grant_interval_micros: Some(50_010),
+        }
+    }
+
+    #[test]
+    fn only_the_exact_playerdata_force_failure_can_finish_the_fault_profile() {
+        assert!(validate_expected_playerdata_file_force_failure(valid_evidence()).is_ok());
+    }
+
+    #[test]
+    fn unexpected_or_incomplete_failure_evidence_stays_a_runtime_error() {
+        let mut mismatched = valid_evidence();
+        mismatched.player_session_failure = Some("java.io.IOException: another failure");
+        assert!(validate_expected_playerdata_file_force_failure(mismatched).is_err());
+
+        let mut early_stop = valid_evidence();
+        early_stop.ready_reported = false;
+        assert!(validate_expected_playerdata_file_force_failure(early_stop).is_err());
+
+        let mut normal_stop = valid_evidence();
+        normal_stop.stop_requested = true;
+        assert!(validate_expected_playerdata_file_force_failure(normal_stop).is_err());
+
+        let mut completed_session = valid_evidence();
+        completed_session.completed_sessions = 1;
+        assert!(validate_expected_playerdata_file_force_failure(completed_session).is_err());
+
+        let mut missing_snapshot = valid_evidence();
+        missing_snapshot.world_snapshot_sequence = 0;
+        assert!(validate_expected_playerdata_file_force_failure(missing_snapshot).is_err());
+
+        let mut wrong_receipt_count = valid_evidence();
+        wrong_receipt_count.accepted_action_receipts = 0;
+        assert!(validate_expected_playerdata_file_force_failure(wrong_receipt_count).is_err());
+
+        let mut tick_failure = valid_evidence();
+        tick_failure.tick_failure = true;
+        assert!(validate_expected_playerdata_file_force_failure(tick_failure).is_err());
+
+        let mut incomplete_tick_window = valid_evidence();
+        incomplete_tick_window.acknowledged_ticks = 39;
+        assert!(validate_expected_playerdata_file_force_failure(incomplete_tick_window).is_err());
+
+        let mut short_interval = valid_evidence();
+        short_interval.minimum_grant_interval_micros = Some(49_999);
+        assert!(validate_expected_playerdata_file_force_failure(short_interval).is_err());
+    }
 }
 
 #[cfg(test)]

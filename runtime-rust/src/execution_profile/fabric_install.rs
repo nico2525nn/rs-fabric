@@ -35,7 +35,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // implementation. The frontend pin also binds asynchronous StorageIoWorker completion and the
 // process-local exact-region M3 tick fence. Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "338c5b4572820f8ff821b49a522e0a3467d55e9b7d8469445d429125bc121ce9";
+    "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -839,7 +839,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "338c5b4572820f8ff821b49a522e0a3467d55e9b7d8469445d429125bc121ce9"
+            "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb"
         );
     }
 
