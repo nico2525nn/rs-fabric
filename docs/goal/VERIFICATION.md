@@ -1,7 +1,7 @@
 # Goal Verification Ledger
 
 <a id="m3-offline-durable-inventory-callback-recovery-2026-11-01"></a>
-## M3 offline durable Fabric inventory callback and same-world reload — PR #280 candidate — 2026-11-01
+## M3 offline durable Fabric inventory callback and same-world reload — PR #280 — 2026-11-01
 
 ### Source and scope
 
@@ -38,7 +38,7 @@ The runner report is [`m3-offline-durable-inventory-callback-recovery-2026-11-01
 
 The verifier-only follow-up was exercised against the exact retained runtime/client logs from that successful run; no new Minecraft process was needed because runtime/product code did not change. The task-marked server fixture was removed after the successful run. No Prism, Minecraft GUI, or Xvfb process was launched; the focus-theft report remains a failed/unverified GUI criterion. Commits use `[skip ci]`; this local validation did not create or consume GitHub Actions runs.
 
-Private PR [#280](https://github.com/nico2525nn/rs-fabric/pull/280) is Draft and not merged. Obtain an independent exact-head strict review and resolve all actionable findings before merge. Keep this Goal active.
+Private PR [#280](https://github.com/nico2525nn/rs-fabric/pull/280) final head `401c79d75edda2f6de2b1a569a69ba01a1127771` / tree `a257e0fb8bb318825fc1d297caf8d1a663f8efc4` passed independent exact-head strict review at 10/10 with zero actionable findings. The PR was marked Ready and squash-merged as `44b353def0675405607f7558785d86e45b436dee` at `2026-11-01T06:34:13Z`; local `origin/main` points to that merge and its tree equals the reviewed tree. The repository is private, and the PR head had zero Actions runs, check runs, or status contexts. The merge closes only this bounded offline callback/recovery slice; B-M3, M3 Exit, and M4–M12 remain open. See [the structured merge record](evidence/m3-offline-durable-inventory-callback-merge-2026-11-01.json). Keep this Goal active.
 
 <a id="m3-durable-participant-receipt-save-boundary-pr-278-2026-11-01"></a>
 ## M3 durable participant receipt save boundary — PR #278 — 2026-11-01
