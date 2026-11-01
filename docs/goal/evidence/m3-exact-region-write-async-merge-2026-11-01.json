@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-01T10:24:03Z",
-  "recordedAtBasis": "merge evidence file creation time; pullRequest.mergedAt records the earlier GitHub merge time",
+  "recordedAt": "2026-11-01T10:24:13Z",
+  "recordedAtBasis": "original commit time that introduced this merge record; pullRequest.mergedAt separately records the earlier PR #284 merge time",
   "recordType": "m3-exact-region-async-durable-write-pr-284-merge",
   "pullRequest": {
     "number": 284,
