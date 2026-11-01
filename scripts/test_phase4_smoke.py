@@ -4535,9 +4535,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "sections",
                 b"\x0a" + (1).to_bytes(4, "big", signed=True) + section,
             )
+            counters = []
+            if inhabited_time is not None:
+                counters.append(
+                    named_tag(4, "InhabitedTime", inhabited_time.to_bytes(8, "big", signed=True))
+                )
+            if last_update is not None:
+                counters.append(named_tag(4, "LastUpdate", last_update.to_bytes(8, "big", signed=True)))
             return b"\x0a" + nbt_string("") + compound((
-                named_tag(4, "InhabitedTime", inhabited_time.to_bytes(8, "big", signed=True)),
-                named_tag(4, "LastUpdate", last_update.to_bytes(8, "big", signed=True)),
+                *counters,
                 named_tag(3, "xPos", (position[0] >> 4).to_bytes(4, "big", signed=True)),
                 named_tag(3, "zPos", (position[2] >> 4).to_bytes(4, "big", signed=True)),
                 sections,
@@ -4600,6 +4606,62 @@ class SmokeModeSelectionTest(unittest.TestCase):
                     position,
                     glass_manifest,
                     durable_crash_phase="callback-region-write-reload",
+                )
+            )
+
+            # Counter values may change, but the baseline's tag-presence shape is part of the
+            # chunk state: deleting either counter must fail the full-chunk verifier.
+            write_chunk(0, None, 1700)
+            self.assertNotEqual(baseline_stable_digest, m3_region_chunk_stable_sha256(region_file, position))
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+            write_chunk(0, 1351, None)
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+
+            # The reverse transition is also rejected: a counter absent at capture cannot be
+            # introduced during callback recovery, even though its value would be normalized.
+            write_chunk(0, None, None)
+            absent_counters_manifest = {
+                **glass_manifest,
+                "region_chunk_stable_sha256": m3_region_chunk_stable_sha256(region_file, position),
+            }
+            self.assertTrue(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    absent_counters_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+            write_chunk(0, 1351, None)
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    absent_counters_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+            write_chunk(0, None, 1700)
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    absent_counters_manifest,
+                    durable_crash_phase="callback-after-write-reload",
                 )
             )
 

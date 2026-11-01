@@ -3013,7 +3013,7 @@ def m3_region_chunk_stable_sha256(region_file, position):
 
     root_payload = dict(root_tag[1])
     for volatile_name in ("InhabitedTime", "LastUpdate"):
-        volatile_tag = root_payload.pop(volatile_name, None)
+        volatile_tag = root_payload.get(volatile_name)
         if volatile_tag is not None and (
             not isinstance(volatile_tag, tuple)
             or len(volatile_tag) != 2
@@ -3023,6 +3023,10 @@ def m3_region_chunk_stable_sha256(region_file, position):
             or volatile_tag[1] < 0
         ):
             raise ValueError(f"M3 persisted chunk has invalid {volatile_name} metadata")
+        if volatile_tag is not None:
+            # Preserve whether each vanilla counter exists and its NBT type, while ignoring
+            # only its independently changing value.
+            root_payload[volatile_name] = (4, 0)
     canonical_nbt = json.dumps(
         [root_name, canonical_tag((10, root_payload))],
         ensure_ascii=True,
