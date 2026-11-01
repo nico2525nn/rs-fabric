@@ -11,9 +11,9 @@
     "branch": "goal/m3-production-mutation",
     "baseBranch": "main",
     "baseCommit": "126c691bd2e19874471748e2a740fe12f51b5566",
-    "testedSourceCommit": "ad3e94ba011dc02a011cba817511542b3ce37b2b",
-    "testedSourceTree": "9b49022fed6c5365ca6295f36778e2dc364ae5ee",
-    "headAtCapture": "ad3e94ba011dc02a011cba817511542b3ce37b2b",
+    "testedSourceCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
+    "testedSourceTree": "00fb34b48354dec8f2fb4e1365ac1da63df90599",
+    "headAtCapture": "b4a52268edc35779d1682d700b6e59c79b8fa202",
     "headCaptureStage": "exact tested source and regression tests, before this evidence-ledger commit"
   },
   "change": {
@@ -21,9 +21,11 @@
       "scripts/phase4-smoke.py",
       "scripts/test_phase4_smoke.py"
     ],
-    "summary": "For callback-after-write recovery only, hash the complete typed target-chunk NBT after normalizing compound-key order and excluding only top-level nonnegative Long InhabitedTime and LastUpdate counters; also require the exact Glass target state. All other recovery paths retain their existing exact chunk-payload digest requirements.",
+    "summary": "For callback-after-write recovery only, hash the complete typed target-chunk NBT after normalizing compound-key order and replacing the value of each present top-level nonnegative Long InhabitedTime and LastUpdate tag with zero, retaining tag presence and type; also require the exact Glass target state. All other recovery paths retain their existing exact chunk-payload digest requirements.",
     "regressionCases": [
-      "InhabitedTime and LastUpdate changes with all other chunk NBT unchanged are accepted for callback-after-write recovery.",
+      "InhabitedTime and LastUpdate value changes with all other chunk NBT unchanged are accepted for callback-after-write recovery.",
+      "Deleting either counter from a baseline chunk that contains both is rejected.",
+      "Adding either counter to a baseline chunk that contains neither is rejected.",
       "An adjacent block change in the same chunk is rejected even when the target Glass block remains unchanged.",
       "A changed target block is rejected for callback-after-write recovery.",
       "Callback-region-write recovery remains digest-strict and rejects a changed chunk payload."
@@ -39,9 +41,9 @@
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "passed": 177,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-final.log",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-presence-final.log",
       "logBytes": 769,
-      "logSha256": "2e5604fbf8ceb0ea0a4359845b355d565a86a673cc05a90af1312874e5795890"
+      "logSha256": "75f7ba0494c7a9ae23a3ba1ff51098f63f90c3b1ea9e53aca29a641e834fdfdd"
     },
     "pythonBytecodeCompilation": {
       "command": "python3 -B -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
@@ -55,9 +57,9 @@
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
       "protocol": 763,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-final.log",
-      "logBytes": 622331,
-      "logSha256": "280b591e52e0d71e77225bccdb4880c202862d1c294332cdb551200e3ef7e66d",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-presence-final.log",
+      "logBytes": 621119,
+      "logSha256": "4b0aa86c6defc7424709958c33bd0a825af973d1b32de3c0e0e924ea4cec1044",
       "gradle": {
         "embeddedBuild": "BUILD SUCCESSFUL; 64 actionable tasks (22 executed, 42 up-to-date)",
         "standaloneBuild": "BUILD SUCCESSFUL; 20 actionable tasks (2 executed, 18 up-to-date)",
@@ -83,10 +85,10 @@
   "crashRecoveryEvidence": [
     {
       "phase": "callback-after-write-reload",
-      "worldId": "ce9b7530-f242-4b50-8fec-5df2bac67e0b",
-      "sequence": 370,
+      "worldId": "d2e553aa-ba4f-4f93-a3e8-bfa7a0e39ce4",
+      "sequence": 372,
       "revision": 1,
-      "position": [-89, 65, -149],
+      "position": [9, 85, 1],
       "beforeBlock": "minecraft:glass",
       "beforeStateId": 519,
       "liveAfterSetter": "minecraft:gold_block",
@@ -97,14 +99,14 @@
       "clientReloadBlock": "minecraft:glass",
       "clientReloadStateId": 519,
       "clientWrite": false,
-      "walDigest": "4e54d237d2bd1319c212c34e56fc47cddf9aabf1a0535e3053055306c3353c83"
+      "walDigest": "a72af64bc0936a5860ddaa1cb6388177435c6d80f8319605e62b9f7033a54478"
     },
     {
       "phase": "callback-region-write-reload",
-      "worldId": "b6d52eda-3118-4c61-b653-f4f67ee82910",
-      "sequence": 370,
+      "worldId": "08bf9f51-2c01-424f-ae7d-91553add7466",
+      "sequence": 369,
       "revision": 1,
-      "position": [42, 65, 24],
+      "position": [17, 64, 63],
       "beforeBlock": "minecraft:glass",
       "beforeStateId": 519,
       "diskAfterRegionWrite": "minecraft:gold_block",
@@ -113,7 +115,16 @@
       "clientReloadBlock": "minecraft:gold_block",
       "clientReloadStateId": 2091,
       "clientWrite": false,
-      "walDigest": "af360926c426472a1720b45a125485193e860a334ad21252990617af7705ba8b"
+      "walDigest": "25378da0d1011b411d4cce88b337c813e31416ec1c05795f13e72de4dca8fa4c"
+    }
+  ],
+  "independentReviewHistory": [
+    {
+      "head": "f3cc5d5736b3312060f7bbb6e159131a84f77bb2",
+      "score": 8,
+      "finding": "P2: normalization omitted counter-tag presence, allowing a tag to be added or removed without changing the stable digest",
+      "resolutionCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
+      "resolution": "Normalize each present counter value to Long zero while retaining key and type; regression cases reject deleting either present tag and adding either absent tag."
     }
   ],
   "hostedActions": {
