@@ -1834,6 +1834,7 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
             if fault_boundary in (
                 "playerdata-force-before-region-force",
                 "playerdata-file-force-failure",
+                "playerdata-readback-receipt-rejection",
             )
             else None
         )
@@ -1928,15 +1929,17 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
 
 
 def verify_offline_playerdata_force_crash_recovery(
-    runtime_output, client_output, client_report, previous_action, *, force_failure=False
+    runtime_output, client_output, client_report, previous_action, *, force_failure=False, receipt_rejection=False
 ):
     """Prove a failed or interrupted playerdata force recovers the same player's Glass and inventory."""
     durable_intent = previous_action.get("durableIntent")
     callback = previous_action.get("inventoryCallback")
     expected_fault_boundary = (
-        "playerdata-file-force-failure" if force_failure else "playerdata-force-before-region-force"
+        "playerdata-readback-receipt-rejection" if receipt_rejection
+        else "playerdata-file-force-failure" if force_failure
+        else "playerdata-force-before-region-force"
     )
-    expected_process_exit_code = 0 if force_failure else 86
+    expected_process_exit_code = 0 if force_failure or receipt_rejection else 86
     if (
         not isinstance(durable_intent, dict)
         or previous_action.get("durableReceipt") is not False
@@ -3060,6 +3063,8 @@ def source_revision_for_profile(repository, args):
         "player_durable_inventory_callback_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
         "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
+        "player_durable_inventory_callback_playerdata_receipt_rejection_and_reload",
+        "player_durable_inventory_callback_close_during_playerdata_force_and_reload",
         "player_durable_inventory_callback_after_playerdata_force_crash_and_reload",
         "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
         "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
@@ -3609,17 +3614,23 @@ def verify_player_action_identity(
 
 
 def verify_offline_playerdata_force_boundary_action_identity(
-    runtime_output, client_output, *, force_failure=False
+    runtime_output, client_output, *, force_failure=False, receipt_rejection=False
 ):
     """Correlate an offline action disconnect with the exact playerdata force boundary."""
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-    fault_label = "playerdata file-force failure" if force_failure else "playerdata-force crash"
+    fault_label = (
+        "playerdata receipt rejection" if receipt_rejection
+        else "playerdata file-force failure" if force_failure
+        else "playerdata-force crash"
+    )
     offline_auth_profile = (
-        "OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure" if force_failure
+        "OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection" if receipt_rejection
+        else "OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure" if force_failure
         else "OfflineDurableInventoryCallbackAfterPlayerDataForceCrash"
     )
     offline_runtime_profile = (
-        "offline-playerdata-file-force-failure" if force_failure
+        "offline-playerdata-readback-receipt-rejection" if receipt_rejection
+        else "offline-playerdata-file-force-failure" if force_failure
         else "offline-playerdata-force-before-region-force-crash"
     )
     runtime_profile_rows = _marker_lines(
@@ -3661,7 +3672,7 @@ def verify_offline_playerdata_force_boundary_action_identity(
             raise RuntimeError(f"playerdata {fault_label} requires exactly one {label}; got {len(rows)}")
         return rows[0]
 
-    if not force_failure:
+    if not force_failure and not receipt_rejection:
         for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
             if any(line.startswith(marker) for line in runtime_output.splitlines()):
                 raise RuntimeError(
@@ -3749,6 +3760,55 @@ def verify_offline_playerdata_force_boundary_action_identity(
             raise RuntimeError(
                 "playerdata file-force failure must precede every readback receipt, world receipt, and packet release"
             )
+    elif receipt_rejection:
+        injected = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED "
+        )
+        rust_rejected = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+        )
+        readback_failures = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED "
+        )
+        async_failures = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED "
+        )
+        rejection_expected = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED "
+        )
+        if (
+            len(injected) != 1
+            or injected[0] != (
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED "
+                f"sequence={snapshot.group(4)} expected_operation_sequence={committed.group(3)} "
+                f"received_operation_sequence={int(committed.group(3)) + 1} mutation=operation-sequence"
+            )
+            or rust_rejected != [
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+                "error=M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt"
+            ]
+            or readback_failures != [
+                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED "
+                f"uuid={snapshot.group(6)} error=java.lang.IllegalStateException"
+            ]
+            or len(async_failures) != 1
+            or f"sequence={snapshot.group(4)} operation_sequence={committed.group(3)}" not in async_failures[0]
+            or "error=java.lang.IllegalStateException" not in async_failures[0]
+            or "durable_receipt=false packet_gate_released=false server_stop_requested=true" not in async_failures[0]
+            or len(rejection_expected) != 1
+            or "durable_receipt=false packet_gate_released=false" not in rejection_expected[0]
+            or _marker_lines(runtime_output, "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ")
+            or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
+            or _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+            or _marker_lines(runtime_output, WORLD_COMMIT_DURABLE_ACCEPTED)
+            or _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT_SCOPE)
+            or _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+            or _marker_lines(runtime_output, PLAYER_ACTION_RECEIPTS_ACCEPTED)
+            or _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED ")
+        ):
+            raise RuntimeError(
+                "Rust playerdata receipt rejection must fail closed after exact force/readback and before world receipt or packet release"
+            )
     else:
         force_crashes = _marker_lines(
             runtime_output, "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED "
@@ -3803,7 +3863,19 @@ def verify_offline_playerdata_force_boundary_action_identity(
                     "failureInjectedAt": "playerdata-file",
                     "readbackFailure": "java.io.IOException",
                 },
-            } if force_failure else {}),
+            } if force_failure else {
+                "playerUuid": snapshot.group(6),
+                "clientObservedInActionSession": False,
+                "playerDataFileReadback": {
+                    "normalSaveReadback": True,
+                    "playerUuidMatch": True,
+                    "inventoryEntries": 1,
+                    "fileForce": True,
+                    "directoryForce": True,
+                    "rustReceiptAccepted": False,
+                    "rustReceiptRejected": receipt_rejection,
+                },
+            } if receipt_rejection else {}),
         },
         "clientDisconnect": {
             "abrupt": True,
@@ -3816,13 +3888,220 @@ def verify_offline_playerdata_force_boundary_action_identity(
     }
 
 
+def verify_offline_playerdata_close_deferral_action_identity(runtime_output, client_output):
+    """Prove a client close is observed while playerdata I/O is pending and completed after receipt release."""
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+
+    def one(marker, label):
+        rows = _marker_lines(runtime_output, marker)
+        if len(rows) != 1:
+            raise RuntimeError(f"close-during-playerdata profile requires exactly one {label}; got {len(rows)}")
+        return rows[0]
+
+    snapshot = re.fullmatch(
+        re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
+        + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
+        + rf"sequence=(\d+) generation=(\d+) player_uuid=({uuid_pattern}) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+) "
+        + r"inventory_callback_receipt=v1:([^ ]+)",
+        one(PLAYER_ACTION_WORLD_SNAPSHOT, "Rust world snapshot"),
+    )
+    action_commit = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
+        + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
+        + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"expected=minecraft:glass result=minecraft:air state_id=0 "
+        + r"vanilla_handler=true server_thread=true durable=false",
+        one("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java action commit"),
+    )
+    client_action = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        + r"initial_state_id=(\d+) unpaired_abort_sent=True start_sent=True stop_sent=True "
+        + r"start_ack=(True|False) stop_ack=(True|False) wait_after_stop_ms=(\d+) packets=(\d+)",
+        next((line for line in client_output.splitlines()
+              if line.startswith("M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP ")), ""),
+    )
+    if snapshot is None or action_commit is None or client_action is None:
+        raise RuntimeError("client close-during-playerdata evidence contains a malformed action or disconnect")
+
+    world_id, world_name = installed_world_identity(runtime_output, "close-during-playerdata action")
+    action_receipt = re.fullmatch(
+        r"(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)", snapshot.group(10)
+    )
+    inventory_receipt = (
+        "rsfabric_m3_inventory_probe:player_block_break_after:player_inventory:0:"
+        "minecraft:air:0:minecraft:diamond:1"
+    )
+    if (
+        action_receipt is None
+        or snapshot.group(1) != world_id
+        or action_commit.group(1) != world_id
+        or snapshot.group(2) != action_commit.group(2)
+        or snapshot.group(6) != action_commit.group(6)
+        or int(snapshot.group(5)) != int(action_commit.group(5))
+        or int(action_receipt.group(1)) != int(action_commit.group(3))
+        or action_receipt.group(2) != action_commit.group(4)
+        or snapshot.group(11) != inventory_receipt
+        or tuple(map(int, action_commit.groups()[6:9])) != tuple(map(int, snapshot.groups()[6:9]))
+        or tuple(map(int, client_action.groups()[0:3])) != tuple(map(int, snapshot.groups()[6:9]))
+        or int(client_action.group(4)) != int(action_receipt.group(5))
+        or client_action.group(5) != "True"
+        or client_action.group(6) != "False"
+        or int(client_action.group(7)) != 250
+        or "M3_PLAYER_BLOCK_BREAK_OK " in client_output
+        or "INVENTORY_SYNC_RECEIVED " in client_output
+    ):
+        raise RuntimeError("close-during-playerdata action, player, world, or withheld client ACK did not match")
+
+    queued = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED sequence=(\d+) operation_sequence=(\d+) "
+        r"server_thread_wait=false bounded_executor=true world_save_deferred=true",
+        one("RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ", "async readback queue"),
+    )
+    world_save_deferred = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=(\d+) operation_sequence=(\d+) "
+        r"reason=playerdata-force-readback-pending",
+        one("RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ", "playerdata-gated world save"),
+    )
+    tick_fences = [
+        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_DEFERRED ")
+        if re.fullmatch(
+            r"RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
+            r"region_write_pending=(?:true|false) playerdata_readback_pending=true revision=\d+",
+            line,
+        )
+    ]
+    disconnected = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+) dropped_java_frames=\d+ dropped_java_bytes=\d+",
+        one("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ", "Rust transport disconnect"),
+    )
+    close_deferred = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT sequence=(\d+) "
+        r"operation_sequence=(\d+) generation=(\d+)",
+        one("RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ", "deferred Java close"),
+    )
+    delay_started = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file delay_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ", "playerdata worker delay"),
+    )
+    delay_completed = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=playerdata-file elapsed_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ", "playerdata worker completion"),
+    )
+    accepted = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED sequence=(\d+) operation_sequence=(\d+) "
+        r"generation=(\d+) player_uuid=([^ ]+) file_bytes=(\d+) sha256=([0-9a-f]{64}) "
+        r"file_force=true directory_force=true exact_readback=true",
+        one("RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ", "Rust playerdata receipt"),
+    )
+    close_completed = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT sequence=(\d+) "
+        r"operation_sequence=(\d+) generation=(\d+) durable_receipt=true",
+        one("RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ", "post-receipt Java close"),
+    )
+    retired = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=(\d+) uuid=([^ ]+) username=M3Installed "
+        r"rust_packets_to_java=\d+ java_packets_to_rust=\d+ java_outbound_bytes=\d+ "
+        r"rust_disconnect=true java_close=true",
+        one("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ", "completed Rust/Java session close"),
+    )
+    sequence = int(snapshot.group(4))
+    operation_sequence = int(action_commit.group(3))
+    generation = int(snapshot.group(5))
+    if (
+        any(value is None for value in (queued, disconnected, close_deferred, delay_started,
+                                        delay_completed, accepted, close_completed, retired, world_save_deferred))
+        or (int(queued.group(1)), int(queued.group(2))) != (sequence, operation_sequence)
+        or (int(world_save_deferred.group(1)), int(world_save_deferred.group(2)))
+        != (sequence, operation_sequence)
+        or not tick_fences
+        or (int(close_deferred.group(1)), int(close_deferred.group(2)), int(close_deferred.group(3)))
+        != (sequence, operation_sequence, generation)
+        or int(disconnected.group(1)) != generation
+        or int(delay_started.group(1)) != 5000
+        or int(delay_completed.group(1)) < 5000
+        or (int(accepted.group(1)), int(accepted.group(2)), int(accepted.group(3)))
+        != (sequence, operation_sequence, generation)
+        or accepted.group(4).lower() != snapshot.group(6).lower()
+        or (int(close_completed.group(1)), int(close_completed.group(2)), int(close_completed.group(3)))
+        != (sequence, operation_sequence, generation)
+        or int(retired.group(1)) != generation
+        or retired.group(2).lower() != snapshot.group(6).lower()
+    ):
+        raise RuntimeError("close deferral, playerdata receipt, and action do not share one session identity")
+    ordered_markers = (
+        "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ",
+        "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ",
+        "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending ",
+        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ",
+        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
+        "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ",
+        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ",
+        "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
+        WORLD_COMMIT_DURABLE_ACCEPTED,
+        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+        "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
+        "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+    )
+    offsets = [runtime_output.index(marker) for marker in ordered_markers]
+    if any(left >= right for left, right in zip(offsets, offsets[1:])):
+        raise RuntimeError("player close did not remain deferred until the exact durable gate release")
+
+    action_receipt_text = snapshot.group(10)
+    action_evidence = {
+        "worldId": world_id,
+        "worldName": world_name,
+        "epoch": snapshot.group(2),
+        "snapshotIdempotencyKey": snapshot.group(3),
+        "playerUuid": snapshot.group(6),
+        "sessionGenerations": [generation],
+        "completedSessions": 1,
+        "position": [int(value) for value in snapshot.groups()[6:9]],
+        "worldReceipt": f"v1:{action_receipt_text}",
+        "clientSawAirAfterBreak": False,
+        "acceptedReceiptCount": 1,
+        "initialGlassStateId": int(action_receipt.group(5)),
+        "inventoryCallback": {
+            "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+            "domain": "player_inventory",
+            "slot": 0,
+            "before": {"item": "minecraft:air", "count": 0},
+            "after": {"item": "minecraft:diamond", "count": 1},
+            "sameActionIdentity": True,
+            "clientObservedInActionSession": False,
+        },
+        "clientDisconnect": {
+            "abrupt": True,
+            "clientInitiated": True,
+            "glassUpdateObserved": True,
+            "inventoryPackets": 0,
+            "startAcknowledged": True,
+            "stopAcknowledged": False,
+        },
+        "closeDeferral": {
+            "requestedWhileReadbackPending": True,
+            "completedAfterDurableReceipt": True,
+            "worldSaveDeferred": True,
+            "tickDeferredForDurableIo": True,
+            "delayMillis": int(delay_started.group(1)),
+            "elapsedMillis": int(delay_completed.group(1)),
+        },
+    }
+    verify_offline_durable_inventory_callback(runtime_output, action_evidence)
+    return action_evidence
+
+
 def verify_offline_playerdata_force_before_region_crash_action_identity(runtime_output, client_output):
     """Preserve the crash-specific entry point for existing evidence and callers."""
     return verify_offline_playerdata_force_boundary_action_identity(runtime_output, client_output)
 
 
 def verify_offline_playerdata_force_before_region_crash(
-    runtime_output, action_evidence, *, force_failure=False, process_exit_code=86
+    runtime_output, action_evidence, *, force_failure=False, receipt_rejection=False, process_exit_code=86
 ):
     """Bind playerdata force success or failure, withheld receipt, and the exact callback action."""
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
@@ -3830,7 +4109,7 @@ def verify_offline_playerdata_force_before_region_crash(
     def one(marker, label):
         rows = _marker_lines(runtime_output, marker)
         if len(rows) != 1:
-            raise RuntimeError(f"playerdata force crash requires exactly one {label}; got {len(rows)}")
+            raise RuntimeError(f"playerdata failure boundary requires exactly one {label}; got {len(rows)}")
         return rows[0]
 
     capability = re.fullmatch(
@@ -3912,7 +4191,7 @@ def verify_offline_playerdata_force_before_region_crash(
         + r"durable=false digest=([0-9a-f]{64})",
         one(PLAYER_ACTION_DURABLE_COMMIT_STAGED, "staged nondurable world commit"),
     )
-    if force_failure:
+    if force_failure or receipt_rejection:
         playerdata = None
         rust_playerdata = None
         crash = None
@@ -3953,7 +4232,7 @@ def verify_offline_playerdata_force_before_region_crash(
         PLAYER_ACTION_DURABILITY_GATE_RELEASED,
         PLAYER_ACTION_RECEIPTS_ACCEPTED,
     )
-    if not force_failure:
+    if not force_failure and not receipt_rejection:
         forbidden += (
             "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
             "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
@@ -3961,30 +4240,71 @@ def verify_offline_playerdata_force_before_region_crash(
     required = (capability, baseline, intent, armed, callback, inventory_state, commit, snapshot, world_change, staged, mod)
     if any(value is None for value in required) or any(marker in runtime_output for marker in forbidden):
         raise RuntimeError("offline playerdata force boundary emitted malformed action evidence or crossed region durability")
-    if force_failure:
-        expected_failure = "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=playerdata-file"
+    if force_failure or receipt_rejection:
+        expected_readback_error = "java.io.IOException" if force_failure else "java.lang.IllegalStateException"
         expected_readback_failure = (
             "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED "
-            f"uuid={snapshot.group(6)} error=java.io.IOException"
+            f"uuid={snapshot.group(6)} error={expected_readback_error}"
         )
+        if force_failure:
+            expected_failure = "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=playerdata-file"
+            failure_marker_matches = (
+                _marker_lines(runtime_output, "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED ")
+                == [expected_failure]
+            )
+            expected_runtime_marker = "RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED "
+            expected_runtime_re = (
+                r"RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED generation=(\d+) "
+                r"world_snapshot_sequence=(\d+) accepted_action_receipts=1 "
+                r"rust_grants=(\d+) java_acks=\3 durable_receipt=false packet_gate_released=false"
+            )
+            expected_error_pattern = (
+                r"error=java\.io\.IOException message=injected_M3_durability_force_failure_at_playerdata-file "
+            )
+            rust_rejection_matches = True
+        else:
+            expected_injection = (
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED "
+                f"sequence={snapshot.group(4)} expected_operation_sequence={callback.group(3)} "
+                f"received_operation_sequence={int(callback.group(3)) + 1} mutation=operation-sequence"
+            )
+            failure_marker_matches = (
+                _marker_lines(
+                    runtime_output,
+                    "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED ",
+                )
+                == [expected_injection]
+                and not _marker_lines(runtime_output, "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED ")
+            )
+            expected_runtime_marker = "RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED "
+            expected_runtime_re = (
+                r"RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED generation=(\d+) "
+                r"world_snapshot_sequence=(\d+) accepted_action_receipts=1 "
+                r"rust_grants=(\d+) java_acks=\3 durable_receipt=false packet_gate_released=false"
+            )
+            expected_error_pattern = (
+                r"error=java\.lang\.IllegalStateException "
+                r"message=Rust_rejected_the_exact_forced_M3_playerdata_readback_receipt "
+            )
+            rust_rejection_matches = _marker_lines(
+                runtime_output, "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+            ) == [
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+                "error=M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt"
+            ]
         if (
-            _marker_lines(runtime_output, "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED ")
-            != [expected_failure]
+            not failure_marker_matches
+            or not rust_rejection_matches
             or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED ")
             != [expected_readback_failure]
             or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
             or _marker_lines(runtime_output, "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ")
             or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED ")
         ):
-            raise RuntimeError("injected playerdata-file force failure lacks the exact failed receipt boundary")
+            raise RuntimeError("playerdata failure profile lacks the exact failed receipt boundary")
         expected_runtime_boundary = re.fullmatch(
-            r"RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED generation=(\d+) "
-            r"world_snapshot_sequence=(\d+) accepted_action_receipts=1 "
-            r"rust_grants=(\d+) java_acks=\3 durable_receipt=false packet_gate_released=false",
-            one(
-                "RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED ",
-                "Rust expected-failure classification",
-            ),
+            expected_runtime_re,
+            one(expected_runtime_marker, "Rust expected-failure classification"),
         )
         expected_action_summary = (
             f"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={snapshot.group(5)} "
@@ -3994,13 +4314,13 @@ def verify_offline_playerdata_force_before_region_crash(
             "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
         )
         expected_save_failure_closed = re.fullmatch(
-            r"RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED "
-            + rf"sequence={re.escape(snapshot.group(4))} "
-            + r"error=java\.lang\.IllegalStateException "
-            + r"message=M3 callback playerdata file did not match the admitted inventory",
+            r"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED "
+            + rf"sequence={re.escape(snapshot.group(4))} operation_sequence="
+            + rf"{re.escape(callback.group(3))} {expected_error_pattern}"
+            + r"durable_receipt=false packet_gate_released=false server_stop_requested=true",
             one(
-                "RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED ",
-                "controlled server-stop boundary",
+                "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED ",
+                "asynchronous fail-closed server-stop boundary",
             ),
         )
         if (
@@ -4018,7 +4338,7 @@ def verify_offline_playerdata_force_before_region_crash(
             or "crash report has been saved" in runtime_output
         ):
             raise RuntimeError(
-                "Rust or Java did not classify the exact playerdata force failure as a clean, receipt-free stop"
+                "Rust or Java did not classify the exact playerdata failure as a clean, receipt-free stop"
             )
         playerdata = rust_playerdata = crash = None
     elif any(value is None for value in (playerdata, rust_playerdata, crash)):
@@ -4095,6 +4415,47 @@ def verify_offline_playerdata_force_before_region_crash(
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED ",
             "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED ",
         )
+    elif receipt_rejection:
+        injection_rows = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED "
+        )
+        rejection_rows = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+        )
+        failure_readback_rows = _marker_lines(
+            runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED "
+        )
+        identity_matches = identity_matches and (
+            int(intent.group(1)) == int(snapshot.group(4))
+            and int(intent.group(3)) == int(commit.group(3)) == int(callback.group(3))
+            and intent.group(4) == commit.group(4) == callback.group(4)
+            and injection_rows == [
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED "
+                f"sequence={snapshot.group(4)} expected_operation_sequence={callback.group(3)} "
+                f"received_operation_sequence={int(callback.group(3)) + 1} mutation=operation-sequence"
+            ]
+            and rejection_rows == [
+                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true "
+                "error=M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt"
+            ]
+            and failure_readback_rows == [
+                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED "
+                f"uuid={expected_player} error=java.lang.IllegalStateException"
+            ]
+        )
+        boundary_order = (
+            PLAYER_ACTION_BASELINE_PREPARED,
+            PLAYER_ACTION_DURABLE_INTENT,
+            PLAYER_ACTION_DURABILITY_GATE_ARMED,
+            INVENTORY_CALLBACK_COMMITTED,
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+            PLAYER_ACTION_WORLD_CHANGE,
+            PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+            "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED ",
+            "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true ",
+            "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED ",
+            "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED ",
+        )
     else:
         identity_matches = identity_matches and (
             int(intent.group(1)) == int(snapshot.group(4)) == int(playerdata.group(7)) == int(crash.group(1))
@@ -4123,7 +4484,7 @@ def verify_offline_playerdata_force_before_region_crash(
             "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
             "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED ",
         )
-    if force_failure:
+    if force_failure or receipt_rejection:
         identity_matches = identity_matches and (
             not any(
                 _marker_lines(runtime_output, marker)
@@ -4151,7 +4512,9 @@ def verify_offline_playerdata_force_before_region_crash(
         "afterBlock": "minecraft:air",
         "afterStateId": 0,
         "expectedFaultBoundary": (
-            "playerdata-file-force-failure" if force_failure else "playerdata-force-before-region-force"
+            "playerdata-readback-receipt-rejection" if receipt_rejection
+            else "playerdata-file-force-failure" if force_failure
+            else "playerdata-force-before-region-force"
         ),
         "acceptedActionReceiptCount": 1,
         "nonDurableActionWorldSnapshotAccepted": True,
@@ -4182,19 +4545,15 @@ def verify_offline_playerdata_force_before_region_crash(
         "expectedInventoryPacketId": int(mod.group(2)),
         "expectedInventoryItemId": int(mod.group(1)),
         "clientObservedInActionSession": False,
-        "playerDataFileReadback": {
-            "normalSaveReadback": True,
-            "playerDataReadbackAttempted": True,
-            "playerUuidMatch": True,
-            "inventoryEntries": 1,
-            **({
+        "playerDataFileReadback": (
+            {
                 "normalSaveReadback": True,
                 "fileBytes": int(playerdata.group(8)),
                 "sha256": playerdata.group(9),
                 "fileForce": True,
                 "directoryForce": True,
                 "rustReceiptAccepted": True,
-            } if not force_failure else {
+            } if not force_failure and not receipt_rejection else {
                 "normalSaveReadback": False,
                 "playerDataReadbackAttempted": False,
                 "playerUuidMatch": None,
@@ -4204,8 +4563,17 @@ def verify_offline_playerdata_force_before_region_crash(
                 "rustReceiptAccepted": False,
                 "failureInjectedAt": "playerdata-file",
                 "readbackFailure": "java.io.IOException",
-            }),
-        },
+            } if force_failure else {
+                "normalSaveReadback": True,
+                "playerDataReadbackAttempted": True,
+                "playerUuidMatch": True,
+                "inventoryEntries": 1,
+                "fileForce": True,
+                "directoryForce": True,
+                "rustReceiptAccepted": False,
+                "rustReceiptRejected": "InvalidPlayerDataReadbackReceipt",
+            }
+        ),
     })
     action_evidence["durableCommit"] = {
         "durableReceipt": False,
@@ -4219,7 +4587,9 @@ def verify_offline_playerdata_force_before_region_crash(
     return action_evidence
 
 
-def verify_offline_durable_inventory_crash_client_report(client_report, action_evidence):
+def verify_offline_durable_inventory_crash_client_report(
+    client_report, action_evidence, *, client_initiated_disconnect=False
+):
     login = client_report.get("login") if isinstance(client_report, dict) else None
     action = login.get("playerAction") if isinstance(login, dict) else None
     protocol = (
@@ -4272,6 +4642,7 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         )
     if (
         action.get("abruptDisconnect") is not True
+        or (client_initiated_disconnect and action.get("clientInitiatedDisconnect") is not True)
         or action.get("glassUpdateObserved") is not True
         or action.get("finalStateId") is not None
         or action.get("expectedFinalStateId") != 0
@@ -4289,6 +4660,7 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
         )
     return {
         "abruptDisconnect": True,
+        "clientInitiated": client_initiated_disconnect,
         "position": action["position"],
         "initialGlassStateId": action["expectedInitialStateId"],
         "startSequence": start_sequence,
@@ -4302,7 +4674,79 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
     }
 
 
-def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
+def verify_playerdata_force_delay(runtime_output, expected_delay_millis):
+    if expected_delay_millis is None:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]*", expected_delay_millis):
+        raise RuntimeError("playerdata force delay must use canonical positive milliseconds")
+    delay_millis = int(expected_delay_millis)
+    if delay_millis > 120_000:
+        raise RuntimeError("playerdata force delay exceeds the bounded 120000 millisecond limit")
+
+    def one(marker, label):
+        rows = _marker_lines(runtime_output, marker)
+        if len(rows) != 1:
+            raise RuntimeError(f"playerdata force delay requires exactly one {label}; got {len(rows)}")
+        return rows[0]
+
+    queued = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED sequence=(\d+) operation_sequence=(\d+) "
+        r"server_thread_wait=false bounded_executor=true world_save_deferred=true",
+        one("RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ", "bounded async enqueue"),
+    )
+    started = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file delay_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ", "worker-thread delay start"),
+    )
+    completed = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=playerdata-file elapsed_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ", "worker-thread delay completion"),
+    )
+    deferred = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=(\d+) "
+        r"operation_sequence=(\d+) reason=playerdata-force-readback-pending",
+        one("RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ", "post-ack world-save deferral"),
+    )
+    tick_fences = [
+        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_DEFERRED ")
+        if re.fullmatch(
+            r"RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
+            r"region_write_pending=(?:true|false) playerdata_readback_pending=true revision=\d+",
+            line,
+        )
+    ]
+    keepalives = _marker_lines(runtime_output, "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT ")
+    if (
+        queued is None
+        or started is None
+        or completed is None
+        or deferred is None
+        or int(started.group(1)) != delay_millis
+        or int(completed.group(1)) < delay_millis
+        or int(queued.group(1)) != int(deferred.group(1))
+        or int(queued.group(2)) != int(deferred.group(2))
+        or not tick_fences
+        or not keepalives
+    ):
+        raise RuntimeError(
+            "playerdata force delay did not keep I/O off the server thread while deferring world save and servicing keepalives"
+        )
+    return {
+        "delayMillis": delay_millis,
+        "elapsedMillis": int(completed.group(1)),
+        "workerThread": "rsfabric-m3-playerdata-readback",
+        "serverThreadWait": False,
+        "worldSaveDeferred": True,
+        "tickDeferred": True,
+        "keepAlivePacketsSent": len(keepalives),
+    }
+
+
+def verify_offline_durable_inventory_callback(
+    runtime_output, action_evidence, *, playerdata_force_delay_millis=None
+):
     """Require one loopback action, its exact inventory save, and a scoped durable receipt."""
     callback_evidence = action_evidence.get("inventoryCallback")
     if not isinstance(callback_evidence, dict) or action_evidence.get("acceptedReceiptCount") != 1:
@@ -4483,9 +4927,15 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         + r"directory_force=true exact_readback=true",
         one("RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ", "Rust playerdata acceptance"),
     )
+    duplicate_player_save = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=single:({uuid_pattern}) "
+        r"reason=exact-playerdata-file-readback-owned",
+        one("RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED ", "post-force playerdata save suppression"),
+    )
 
     parsed = (capability, baseline, intent, armed, callback, action_commit, snapshot, staged,
-              accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata)
+              accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata,
+              duplicate_player_save)
     if any(item is None for item in parsed) or summaries != [
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
         "world_change=true action_transaction_committed=true"
@@ -4564,6 +5014,7 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         and rust_playerdata.group(4).lower() == expected_uuid
         and int(rust_playerdata.group(5)) == int(playerdata.group(8)) > 0
         and rust_playerdata.group(6) == playerdata.group(9)
+        and duplicate_player_save.group(1).lower() == expected_uuid
     )
     order = (
         PLAYER_ACTION_BASELINE_PREPARED,
@@ -4573,6 +5024,7 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
+        "RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
         WORLD_DURABLE_RECEIPT_SCOPE,
         WORLD_DURABLE_RECEIPT,
@@ -4630,6 +5082,15 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         "directoryForce": True,
         "rustReceiptAccepted": True,
     }
+    action_evidence["inventoryCallback"].update({
+        "expectedInventoryPacketId": int(mod.group(2)),
+        "expectedInventoryItemId": int(mod.group(1)),
+    })
+    force_delay_evidence = verify_playerdata_force_delay(
+        runtime_output, playerdata_force_delay_millis
+    )
+    if force_delay_evidence is not None:
+        action_evidence["inventoryCallback"]["playerDataForceDelay"] = force_delay_evidence
     return action_evidence
 
 
@@ -4650,8 +5111,15 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
     expected_uuid = str(action_evidence["playerUuid"]).lower()
     expected_position = tuple(action_evidence["position"])
     generation = action_evidence["sessionGenerations"][0]
-    expected_packet = callback["clientObservedPacketId"]
-    expected_item = callback["clientObservedItemId"]
+    expected_packet = callback.get("clientObservedPacketId", callback.get("expectedInventoryPacketId"))
+    expected_item = callback.get("clientObservedItemId", callback.get("expectedInventoryItemId"))
+    if (
+        type(expected_packet) is not int
+        or not 0 <= expected_packet <= 255
+        or type(expected_item) is not int
+        or expected_item <= 0
+    ):
+        raise RuntimeError("offline durable reload lacks exact inventory packet and item registry IDs")
 
     capability_rows = [
         line for line in runtime_output.splitlines()
@@ -6375,6 +6843,22 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-inventory-callback-playerdata-receipt-rejection-and-reload",
+        action="store_true",
+        help=(
+            "force and read back the exact playerdata file, have Rust reject a mismatched operation-sequence "
+            "receipt, require fail-closed packet gating, then verify same-world WAL recovery"
+        ),
+    )
+    parser.add_argument(
+        "--player-durable-inventory-callback-close-during-playerdata-force-and-reload",
+        action="store_true",
+        help=(
+            "disconnect the headless client after the server queues delayed playerdata force I/O, "
+            "prove Java defers close through receipt and gate release, then verify same-world reload"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
         action="store_true",
         help=(
@@ -6407,6 +6891,8 @@ def main():
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload,
+            args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload,
+            args.player_durable_inventory_callback_close_during_playerdata_force_and_reload,
             args.player_durable_inventory_callback_live_tick_save_delay_and_reload,
             args.player_inventory_callback_off_thread_fault,
             args.player_inventory_callback_post_ack_replay_fault,
@@ -6433,6 +6919,8 @@ def main():
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload
+        or args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload
+        or args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
         or args.player_durable_inventory_callback_live_tick_save_delay_and_reload
         or args.player_inventory_callback_off_thread_fault
         or args.player_inventory_callback_post_ack_replay_fault
@@ -6449,7 +6937,9 @@ def main():
     )
     live_tick_save_delay_profile = args.player_durable_inventory_callback_live_tick_save_delay_and_reload
     offline_durable_inventory_callback_and_reload = (
-        args.player_durable_inventory_callback_and_reload or live_tick_save_delay_profile
+        args.player_durable_inventory_callback_and_reload
+        or args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
+        or live_tick_save_delay_profile
     )
     offline_durable_inventory_callback_after_playerdata_force_crash = (
         args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -6457,9 +6947,16 @@ def main():
     offline_durable_inventory_callback_playerdata_file_force_failure = (
         args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload
     )
+    offline_durable_inventory_callback_playerdata_receipt_rejection = (
+        args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload
+    )
+    offline_playerdata_close_deferral_profile = (
+        args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
+    )
     offline_playerdata_force_boundary_profile = (
         offline_durable_inventory_callback_after_playerdata_force_crash
         or offline_durable_inventory_callback_playerdata_file_force_failure
+        or offline_durable_inventory_callback_playerdata_receipt_rejection
     )
     offline_durable_inventory_callback_profile = (
         offline_durable_inventory_callback_and_reload
@@ -6528,7 +7025,9 @@ def main():
     client_log = evidence / ("action-client.log" if action_profile else "client.log")
     action_client_report = (
         evidence / "action-client-report.json"
-        if live_tick_save_delay_profile or offline_playerdata_force_boundary_profile
+        if live_tick_save_delay_profile
+        or offline_playerdata_force_boundary_profile
+        or offline_playerdata_close_deferral_profile
         else None
     )
     gradle_log = evidence / "gradle.log"
@@ -6709,6 +7208,12 @@ def main():
         if offline_durable_inventory_callback_playerdata_file_force_failure:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "playerdata-file"
+        elif offline_durable_inventory_callback_playerdata_receipt_rejection:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT"] = "operation-sequence"
+        elif offline_playerdata_close_deferral_profile:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS"] = "5000"
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
                 [
@@ -6722,6 +7227,8 @@ def main():
                         if offline_durable_inventory_callback_after_playerdata_force_crash
                         else "--m3-player-action-offline-durable-inventory-callback-playerdata-file-force-failure-smoke"
                         if offline_durable_inventory_callback_playerdata_file_force_failure
+                        else "--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke"
+                        if offline_durable_inventory_callback_playerdata_receipt_rejection
                         else "--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke"
                         if online_durable_inventory_callback_after_playerdata_force_crash
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
@@ -7324,13 +7831,23 @@ def main():
                     "--report",
                     str(action_client_report),
                 ))
-            if inventory_callback_profile:
+            elif offline_playerdata_close_deferral_profile:
+                if action_client_report is None:
+                    raise RuntimeError("close-deferral profile did not reserve its client report")
                 client_command.extend((
-                    "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
-                    "--expect-inventory-item-id", str(inventory_packet_ids[1]),
-                    "--expect-inventory-item-count", "1",
-                    "--expect-inventory-after-m3-break",
+                    "--m3-break-disconnect-after-stop-ms",
+                    "250",
+                    "--report",
+                    str(action_client_report),
                 ))
+            if inventory_callback_profile:
+                if not offline_playerdata_close_deferral_profile:
+                    client_command.extend((
+                        "--expect-inventory-packet-id", str(inventory_packet_ids[0]),
+                        "--expect-inventory-item-id", str(inventory_packet_ids[1]),
+                        "--expect-inventory-item-count", "1",
+                        "--expect-inventory-after-m3-break",
+                    ))
                 if live_tick_save_delay_profile:
                     client_command.extend(("--report", str(action_client_report)))
         else:
@@ -7451,7 +7968,9 @@ def main():
             )
         if action_profile:
             expected_client_action_marker = (
-                "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
+                "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP"
+                if offline_playerdata_close_deferral_profile
+                else "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
                 if offline_playerdata_force_boundary_profile
                 else "M3_PLAYER_BLOCK_BREAK_OK"
             )
@@ -7621,11 +8140,13 @@ def main():
                     output,
                     client_output,
                     force_failure=offline_durable_inventory_callback_playerdata_file_force_failure,
+                    receipt_rejection=offline_durable_inventory_callback_playerdata_receipt_rejection,
                 )
                 action_evidence = verify_offline_playerdata_force_before_region_crash(
                     output,
                     action_evidence,
                     force_failure=offline_durable_inventory_callback_playerdata_file_force_failure,
+                    receipt_rejection=offline_durable_inventory_callback_playerdata_receipt_rejection,
                     process_exit_code=status,
                 )
                 action_client_report_data = json.loads(
@@ -7635,6 +8156,22 @@ def main():
                     verify_offline_durable_inventory_crash_client_report(
                         action_client_report_data,
                         action_evidence,
+                    )
+                )
+            elif offline_playerdata_close_deferral_profile:
+                if action_client_report is None or not action_client_report.is_file():
+                    raise RuntimeError("close-deferral run did not retain its Protocol 763 action report")
+                action_evidence = verify_offline_playerdata_close_deferral_action_identity(
+                    output, client_output
+                )
+                action_client_report_data = json.loads(
+                    action_client_report.read_text(encoding="utf-8")
+                )
+                action_evidence["clientDisconnect"].update(
+                    verify_offline_durable_inventory_crash_client_report(
+                        action_client_report_data,
+                        action_evidence,
+                        client_initiated_disconnect=True,
                     )
                 )
             else:
@@ -7648,6 +8185,11 @@ def main():
                 action_evidence = verify_offline_durable_inventory_callback(
                     output,
                     action_evidence,
+                    playerdata_force_delay_millis=(
+                        None
+                        if offline_playerdata_close_deferral_profile
+                        else environment.get("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS")
+                    ),
                 )
             if live_tick_save_delay_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
@@ -7685,11 +8227,14 @@ def main():
             reload_client_log = evidence / "reload-client.log"
             reload_client_report = (
                 evidence / "reload-client-report.json"
-                if reconnect_profile or offline_playerdata_force_boundary_profile
+                if reconnect_profile
+                or offline_playerdata_force_boundary_profile
+                or offline_playerdata_close_deferral_profile
                 else None
             )
             reload_chunk_state = None
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
+            environment.pop("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS", None)
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
                     [
@@ -7789,7 +8334,7 @@ def main():
                 reload_output,
                 label="saved-world reload runtime",
             )
-            if reconnect_profile or offline_playerdata_force_boundary_profile:
+            if reconnect_profile or offline_playerdata_force_boundary_profile or offline_playerdata_close_deferral_profile:
                 if reload_client_report is None:
                     raise RuntimeError("recovery profile did not retain its Protocol 763 chunk report")
                 if reconnect_profile and reconnect_client_report is None:
@@ -7865,6 +8410,7 @@ def main():
                     json.loads(reload_client_report.read_text(encoding="utf-8")),
                     action_evidence,
                     force_failure=offline_durable_inventory_callback_playerdata_file_force_failure,
+                    receipt_rejection=offline_durable_inventory_callback_playerdata_receipt_rejection,
                 )
             if inventory_callback_profile:
                 reload_mod_loaded = [
@@ -7989,6 +8535,10 @@ def main():
                 if offline_durable_inventory_callback_after_playerdata_force_crash
                 else "--m3-player-action-offline-durable-inventory-callback-playerdata-file-force-failure-smoke"
                 if offline_durable_inventory_callback_playerdata_file_force_failure
+                else "--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke"
+                if offline_durable_inventory_callback_playerdata_receipt_rejection
+                else "--m3-player-action-offline-durable-inventory-callback-smoke"
+                if offline_playerdata_close_deferral_profile
                 else "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke"
                 if live_tick_save_delay_profile
                 else
@@ -8032,6 +8582,14 @@ def main():
                                 "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED",
                             ]
                             if offline_durable_inventory_callback_playerdata_file_force_failure
+                            else [
+                                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED",
+                                "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION",
+                                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED",
+                                "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED",
+                                "RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED",
+                            ]
+                            if offline_durable_inventory_callback_playerdata_receipt_rejection
                             else [
                                 "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED",
                                 "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK",
@@ -8079,6 +8637,24 @@ def main():
                         PLAYER_ACTION_DURABILITY_GATE_RELEASED,
                     ]
                     if offline_durable_inventory_callback_and_reload
+                    else []
+                ),
+                *(
+                    [
+                        "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ",
+                        "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ",
+                        "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending ",
+                        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ",
+                        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
+                        "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ",
+                        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ",
+                        "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
+                        WORLD_COMMIT_DURABLE_ACCEPTED,
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
+                        "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
+                    ]
+                    if offline_playerdata_close_deferral_profile
                     else []
                 ),
             ],
@@ -8153,8 +8729,10 @@ def main():
                     }
                     if (
                         offline_durable_inventory_callback_after_playerdata_force_crash
-                        and reload_client_report is not None
+                        or offline_durable_inventory_callback_playerdata_receipt_rejection
+                        or offline_playerdata_close_deferral_profile
                     )
+                    and reload_client_report is not None
                     else {}
                 ),
             },
@@ -8166,6 +8744,12 @@ def main():
             "scope": (
                 "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact durable M3 region write by 52 seconds. The connected client answered KeepAlive during the delay; a captured JVM dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker in the real pwrite path. Rust withheld action packets until the exact durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
+                else
+                "one offline Protocol 763 session disconnected 250 ms after STOP while the exact playerdata force was delayed for five seconds. The live Fabric server deferred connection close and tick admission through the matching playerdata receipt and durable world receipt, released the gate, then retired the session; a recovery-only runtime and headless client read back Air and the Diamond callback inventory in the same world for the same player UUID. The action client's disconnect preceded its inventory packet, so same-world recovery supplies that inventory observation. Java remained the physical writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, power-loss behavior, or M3 Exit"
+                if offline_playerdata_close_deferral_profile
+                else
+                "one offline Protocol 763 inventory-callback action reached the exact vanilla playerdata force/readback, then Rust deliberately rejected a receipt with a mismatched operation sequence. The action failed closed before world durability receipt or packet release; a fresh same-world recovery read back Glass and empty inventory for the same player UUID. Java remained the physical writer. This proves this injected receipt-refusal path only, not power-loss behavior, licensed authentication, arbitrary Mod/Create compatibility, or M3 Exit"
+                if offline_durable_inventory_callback_playerdata_receipt_rejection
                 else
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload
@@ -8191,6 +8775,10 @@ def main():
         result_marker = (
             "M3_INSTALLED_OFFLINE_PLAYERDATA_FILE_FORCE_FAILURE_RECOVERY_OK"
             if offline_durable_inventory_callback_playerdata_file_force_failure
+            else "M3_INSTALLED_OFFLINE_PLAYERDATA_RECEIPT_REJECTION_RECOVERY_OK"
+            if offline_durable_inventory_callback_playerdata_receipt_rejection
+            else "M3_INSTALLED_OFFLINE_PLAYERDATA_CLOSE_DEFERRAL_RECOVERY_OK"
+            if offline_playerdata_close_deferral_profile
             else "M3_INSTALLED_OFFLINE_PLAYERDATA_FORCE_CRASH_RECOVERY_OK"
             if offline_durable_inventory_callback_after_playerdata_force_crash
             else "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK"

@@ -118,6 +118,14 @@ public abstract class PlayerManagerSaveGuardMixin
     @Unique
     private static void rsfabric$cancelM3PlayerSave(
             PlayerManager manager, String scope, ServerPlayerEntity player, CallbackInfo callbackInfo) {
+        if (M3PlayerSessionBridge.shouldSuppressPlayerDataSaveForDurableReadback(manager.getServer(), player)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=%s "
+                            + "reason=exact-playerdata-file-readback-owned%n",
+                    scope);
+            callbackInfo.cancel();
+            return;
+        }
         M3WorldTimeSaveFence.SaveDecision decision = player == null
                 ? M3WorldTimeSaveFence.beforePlayerSave(manager.getServer())
                 : M3WorldTimeSaveFence.beforePlayerSave(manager.getServer(), player);

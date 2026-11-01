@@ -21,6 +21,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 final class M3PlayerDataFileReadbackTest {
+    @Test
+    void playerDataForceDelayInjectionRequiresCanonicalBoundedPositiveMilliseconds() {
+        assertEquals(0, M3PlayerDataFileReadback.parsePlayerDataForceDelayMillis(null));
+        assertEquals(52_000, M3PlayerDataFileReadback.parsePlayerDataForceDelayMillis("52000"));
+        assertEquals(120_000, M3PlayerDataFileReadback.parsePlayerDataForceDelayMillis("120000"));
+        for (String invalid : new String[] {"", "0", "-1", "+1", "052000", "120001", " 10", "1s"}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> M3PlayerDataFileReadback.parsePlayerDataForceDelayMillis(invalid),
+                    invalid);
+        }
+    }
+
     private static final UUID PLAYER_UUID = UUID.fromString("01adcfb0-97bb-49a2-8a42-03df9c4e6f11");
 
     @Test

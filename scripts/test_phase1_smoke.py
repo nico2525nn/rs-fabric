@@ -693,6 +693,65 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
 
+    def test_player_block_break_can_close_the_client_after_stop_without_waiting_for_server_io(self):
+        position = (0, 65, 2)
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.sent = []
+                self.closed = False
+
+            def sendall(self, frame):
+                self.sent.append(frame)
+
+            def close(self):
+                self.closed = True
+
+        sock = ScriptedSocket()
+        output = io.StringIO()
+        with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0, 0.1, 0.1, 0.1, 0.4]
+        ), redirect_stdout(output):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                disconnect_after_stop_ms=250,
+            )
+
+        self.assertTrue(sock.closed)
+        self.assertTrue(result["clientInitiatedDisconnect"])
+        self.assertEqual([2, 3], [result["startSequence"], result["stopSequence"]])
+        self.assertEqual(3, len(sock.sent))
+        self.assertIn(
+            "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP position=(0, 65, 2) "
+            "initial_state_id=95 unpaired_abort_sent=True start_sent=True stop_sent=True "
+            "start_ack=False stop_ack=False wait_after_stop_ms=250 packets=0",
+            output.getvalue(),
+        )
+
+    def test_client_disconnect_after_stop_is_limited_to_one_block_break_profile(self):
+        with self.assertRaisesRegex(ValueError, "requires one isolated block-break profile"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, disconnect_after_stop_ms=250
+            )
+        with self.assertRaisesRegex(ValueError, "requires one isolated block-break profile"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position=(0, 65, 2),
+                break_block_state_id=95,
+                disconnect_after_stop_ms=250,
+                allow_abrupt_disconnect=True,
+            )
+
     def test_player_block_break_accepts_the_exact_inventory_packet_after_stop(self):
         position = (0, 65, 2)
         response_frames = b"".join(
