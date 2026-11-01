@@ -731,6 +731,159 @@ def m3_world_commit_durable_receipt_scope_matches(text, expected_sequence, expec
     )
 
 
+def m3_world_commit_durable_receipt_chain_matches(
+    text,
+    *,
+    expected_world_id,
+    expected_dimension,
+    expected_position,
+    baseline_revision,
+    final_sequence,
+    final_revision,
+):
+    """Validate every monotonic durable receipt emitted after a restored checkpoint."""
+    if (
+        not isinstance(expected_world_id, str)
+        or not expected_world_id
+        or not isinstance(expected_dimension, str)
+        or not expected_dimension
+        or not isinstance(expected_position, (tuple, list))
+        or len(expected_position) != 3
+        or any(type(value) is not int for value in expected_position)
+        or type(baseline_revision) is not int
+        or baseline_revision < 0
+        or type(final_sequence) is not int
+        or final_sequence <= 0
+        or type(final_revision) is not int
+        or final_revision <= baseline_revision
+    ):
+        return False
+
+    scopes = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=(\d+) revision=(\d+) "
+        r"receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+        r"whole_world_flush_required=(true|false) global_flush=(true|false) "
+        r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_and_region_forced=true",
+        text,
+    )
+    receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+        r"global_flush=(true|false) overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        r"receipt_region_file_force=true receipt_region_directory_force=true "
+        r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+        text,
+    )
+    accepted = re.findall(
+        r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
+        r"durable_revision=(\d+)",
+        text,
+    )
+    lines = text.splitlines()
+    if (
+        not receipts
+        or len(scopes) != len(receipts)
+        or len(accepted) != len(receipts)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ") for line in lines)
+        != len(scopes)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") for line in lines) != len(receipts)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ") for line in lines)
+        != len(accepted)
+    ):
+        return False
+
+    expected_accepts = []
+    previous_sequence = 0
+    previous_revision = baseline_revision
+    for scope, receipt in zip(scopes, receipts):
+        try:
+            sequence = int(receipt[1])
+            revision = int(receipt[2])
+            position = tuple(map(int, receipt[4:7]))
+            state_id = int(receipt[8])
+        except (TypeError, ValueError):
+            return False
+        if (
+            scope[0:2] != receipt[1:3]
+            or scope[2] != "false"
+            or scope[3] != receipt[9]
+            or receipt[0] != expected_world_id
+            or receipt[3] != expected_dimension
+            or position != tuple(expected_position)
+            or sequence <= previous_sequence
+            or sequence > final_sequence
+            or revision <= previous_revision
+            or revision != baseline_revision + sequence
+            or revision > final_revision
+            or (receipt[7] == "minecraft:air") != (state_id == 0)
+        ):
+            return False
+
+        chunk_x = expected_position[0] >> 4
+        chunk_z = expected_position[2] >> 4
+        digest = receipt[10]
+        scope_prefix = (
+            f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+        )
+        accepted_prefix = (
+            f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} "
+            f"durable_revision={revision}"
+        )
+        receipt_prefix = (
+            f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={expected_world_id} "
+            f"sequence={sequence} revision={revision} "
+        )
+        scope_lines = [(index, line) for index, line in enumerate(lines) if line.startswith(scope_prefix)]
+        accepted_lines = [
+            (index, line) for index, line in enumerate(lines) if line.startswith(accepted_prefix)
+        ]
+        receipt_lines = [(index, line) for index, line in enumerate(lines) if line.startswith(receipt_prefix)]
+        if (
+            len(scope_lines) != 1
+            or len(accepted_lines) != 1
+            or len(receipt_lines) != 1
+            or accepted_lines[0][0] >= scope_lines[0][0]
+            or scope_lines[0][0] >= receipt_lines[0][0]
+            or not m3_world_commit_durable_receipt_scope_matches(
+                scope_lines[0][1] + "\n" + receipt_lines[0][1], sequence, revision
+            )
+            or not markers_are_ordered(
+                text,
+                (
+                    f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} "
+                    f"chunk_x={chunk_x} chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} "
+                    f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x={chunk_x} "
+                    f"chunk_z={chunk_z} region_worker_complete=true region_file_force=true "
+                    f"region_directory_force=true participant_file_force=true participant_directory_force=true "
+                    f"participant_readback=true pending_wal_cleared=true digest={digest}",
+                    f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
+                    f"participant_file_force=true participant_directory_force=true region_file_force=true "
+                    f"region_directory_force=true digest={digest}",
+                    accepted_prefix,
+                    scope_lines[0][1],
+                    receipt_lines[0][1],
+                ),
+            )
+        ):
+            return False
+
+        expected_accepts.append((str(sequence), str(revision), str(revision)))
+        previous_sequence = sequence
+        previous_revision = revision
+
+    return (
+        accepted == expected_accepts
+        and previous_sequence == final_sequence
+        and previous_revision == final_revision
+    )
+
+
 def m3_disconnect_root_vehicle_restore_matches(text, manifest):
     """Require the relaunched JVM to restore the exact mounted vehicle tree from its manifest."""
     if not isinstance(manifest, dict):
@@ -13269,7 +13422,7 @@ def launch_scenario(
                         if len(java_owner_baseline_restored) == 1 and not baseline_restored
                         else None
                     )
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    durable_receipt = durable_receipts[-1] if durable_receipts else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
@@ -13299,8 +13452,15 @@ def launch_scenario(
                         or int(final_commit.group("revision")) != manifest["revision"] + java_acks
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or not m3_world_commit_durable_receipt_chain_matches(
+                            combined,
+                            expected_world_id=manifest["world_id"] if manifest else "",
+                            expected_dimension=manifest["dimension"] if manifest else "",
+                            expected_position=manifest["position"] if manifest else (),
+                            baseline_revision=manifest["revision"] if manifest else -1,
+                            final_sequence=durable_sequence,
+                            final_revision=durable_revision,
+                        )
                         or durable_receipt is None
                         or durable_receipt[0] != manifest["world_id"]
                         or int(durable_receipt[1]) != durable_sequence

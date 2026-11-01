@@ -49,6 +49,7 @@ phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
+m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -5924,6 +5925,91 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_world_commit_durable_receipt_scope_matches(
                 evidence("true").replace("global_flush=true", "global_flush=false", 1), 247, 247
+            )
+        )
+
+    def test_m3_restart_accepts_multiple_exact_monotonic_durable_receipts(self):
+        world_id = "01234567-89ab-cdef-0123-456789abcdef"
+        position = (1, 80, 0)
+        records = ((46, 283), (170, 407), (228, 465))
+        lines = []
+        for sequence, revision in records:
+            digest = "a" * 64
+            lines.extend((
+                f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x=0 chunk_z=0 "
+                "region_worker_complete=true region_file_force=true region_directory_force=true "
+                "participant_file_force=true participant_directory_force=true participant_readback=true "
+                f"pending_wal_cleared=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
+                f"participant_file_force=true participant_directory_force=true region_file_force=true "
+                f"region_directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} "
+                f"durable_revision={revision}",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                "whole_world_flush_required=false global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_and_region_forced=true",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} sequence={sequence} "
+                f"revision={revision} dimension=minecraft:overworld position=1,80,0 "
+                "after=minecraft:iron_block after_state_id=2092 global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+                "participant_directory_force=true region_file_force=true region_directory_force=true "
+                "receipt_participant_file_force=true receipt_participant_directory_force=true "
+                "receipt_region_file_force=true receipt_region_directory_force=true "
+                f"chunk_clean_at_region_save=true digest={digest} durable=true",
+            ))
+
+        evidence = "\n".join(lines)
+        expected = {
+            "expected_world_id": world_id,
+            "expected_dimension": "minecraft:overworld",
+            "expected_position": position,
+            "baseline_revision": 237,
+            "final_sequence": 228,
+            "final_revision": 465,
+        }
+        self.assertTrue(m3_world_commit_durable_receipt_chain_matches(evidence, **expected))
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("sequence=170 revision=407", "sequence=46 revision=407", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("durable_revision=407", "durable_revision=406", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+                **expected,
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("revision=407", "revision=408", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("minecraft:iron_block after_state_id=2092", "minecraft:air after_state_id=2092", 1),
+                **expected,
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("digest=" + "a" * 64, "digest=" + "g" * 64, 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence + "\nRS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=malformed", **expected
             )
         )
 
