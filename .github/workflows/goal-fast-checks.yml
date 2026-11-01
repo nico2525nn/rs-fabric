@@ -48,7 +48,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Lint Rust runtime with JNI callback enabled
-        run: cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback
+        run: cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn
 
       - name: Test Rust runtime without a JVM callback
         run: cargo test --locked -p rs-fabric-runtime
