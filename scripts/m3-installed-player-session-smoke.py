@@ -40,6 +40,7 @@ PLAYER_ACTION_DURABILITY_GATE_ARMED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABIL
 PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
 WORLD_COMMIT_DURABLE_ACCEPTED = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
 WORLD_DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+WORLD_DURABLE_RECEIPT_SCOPE = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE "
 WORLD_AUTHORITY_CHECKPOINT_ENCODED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED "
 WORLD_AUTHORITY_JAVA_FALLBACK = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK "
 WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
@@ -692,6 +693,7 @@ def verify_online_authenticated_player_action(
         staged = _marker_payloads(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_STAGED)
         accepted = _marker_payloads(runtime_output, WORLD_COMMIT_DURABLE_ACCEPTED)
         durable_receipts = _marker_payloads(runtime_output, WORLD_DURABLE_RECEIPT)
+        receipt_scopes = _marker_payloads(runtime_output, WORLD_DURABLE_RECEIPT_SCOPE)
         releases = _marker_payloads(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
         if (
             len(capability) != 1
@@ -716,6 +718,7 @@ def verify_online_authenticated_player_action(
             == len(staged)
             == len(accepted)
             == len(durable_receipts)
+            == len(receipt_scopes)
             == len(releases)
             == 1
         ):
@@ -754,13 +757,22 @@ def verify_online_authenticated_player_action(
         durable_receipt = re.fullmatch(
             r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) "
             r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-            rf"after={re.escape(expected_result_block)} after_state_id=(\d+) flush=true "
-            r"participant_readback=true participant_pending_wal=true participant_file_force=true "
+            rf"after={re.escape(expected_result_block)} after_state_id=(\d+) global_flush=false "
+            r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
             r"participant_directory_force=true region_file_force=true region_directory_force=true "
-            r"flush_participant_file_force=true flush_participant_directory_force=true "
-            r"flush_region_file_force=true flush_region_directory_force=true chunk_clean_at_region_save=true "
+            r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+            r"receipt_region_file_force=true receipt_region_directory_force=true chunk_clean_at_region_save=true "
             r"digest=([0-9a-f]{64}) durable=true",
             durable_receipts[0].strip(),
+        )
+        receipt_scope = re.fullmatch(
+            r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
+            r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
+            r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            r"participant_and_region_forced=true playerdata_forced_if_transition=true "
+            r"persisted_state_readback=true",
+            receipt_scopes[0].strip() if len(receipt_scopes) == 1 else "",
         )
         gate_release = re.fullmatch(
             r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
@@ -775,6 +787,7 @@ def verify_online_authenticated_player_action(
                 durable_acceptance,
                 armed_gate,
                 durable_receipt,
+                receipt_scope,
                 gate_release,
             )
         ):
@@ -805,6 +818,8 @@ def verify_online_authenticated_player_action(
             and durable_receipt.group(1) == world_id
             and int(durable_receipt.group(2)) == int(intent.group(1))
             and int(durable_receipt.group(3)) == int(intent.group(2))
+            and int(receipt_scope.group(1)) == int(intent.group(1))
+            and int(receipt_scope.group(2)) == int(intent.group(2))
             and int(durable_acceptance.group(1)) == int(intent.group(1))
             and int(durable_acceptance.group(2)) == int(intent.group(2))
             and int(durable_acceptance.group(3)) == int(intent.group(2))
@@ -821,6 +836,7 @@ def verify_online_authenticated_player_action(
         action_index = runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
         staged_index = runtime_output.index(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
         accepted_index = runtime_output.index(WORLD_COMMIT_DURABLE_ACCEPTED)
+        receipt_scope_index = runtime_output.index(WORLD_DURABLE_RECEIPT_SCOPE)
         receipt_index = runtime_output.index(WORLD_DURABLE_RECEIPT)
         release_index = runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
         if not (
@@ -832,6 +848,7 @@ def verify_online_authenticated_player_action(
             < action_index
             < staged_index
             < accepted_index
+            < receipt_scope_index
             < receipt_index
             < release_index
         ):
@@ -883,7 +900,7 @@ def verify_online_authenticated_player_action(
             or durable_receipts
             or releases
             or len(force_crashes) != 1
-            or "RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED" in runtime_output
+            or "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED" in runtime_output
             or client_report.get("expectedRuntimeExitCode") != 86
             or client_report.get("runtimeExitCodeAfterAction") != 86
         ):
@@ -2443,6 +2460,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         )
 
     durable_receipts = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+    receipt_scopes = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT_SCOPE)
     gate_releases = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
     checkpoints = _marker_lines(runtime_output, WORLD_AUTHORITY_CHECKPOINT_ENCODED)
     checkpoint_match = re.fullmatch(
@@ -2454,13 +2472,23 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         re.escape(WORLD_DURABLE_RECEIPT)
         + r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) dimension=minecraft:overworld "
         + r"position=(-?\d+),(-?\d+),(-?\d+) after=minecraft:air after_state_id=0 "
-        + r"flush=true participant_readback=true participant_pending_wal=true "
+        + r"global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_readback=true participant_wal_cleared=true "
         + r"participant_file_force=true participant_directory_force=true region_file_force=true "
-        + r"region_directory_force=true flush_participant_file_force=true "
-        + r"flush_participant_directory_force=true flush_region_file_force=true "
-        + r"flush_region_directory_force=true chunk_clean_at_region_save=true digest=[0-9a-f]{64} "
+        + r"region_directory_force=true receipt_participant_file_force=true "
+        + r"receipt_participant_directory_force=true receipt_region_file_force=true "
+        + r"receipt_region_directory_force=true chunk_clean_at_region_save=true digest=[0-9a-f]{64} "
         + r"durable=true",
         durable_receipts[0] if len(durable_receipts) == 1 else "",
+    )
+    receipt_scope_match = re.fullmatch(
+        re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
+        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
+        + r"persisted_state_readback=true",
+        receipt_scopes[0] if len(receipt_scopes) == 1 else "",
     )
     gate_release_match = re.fullmatch(
         re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
@@ -2469,15 +2497,18 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         gate_releases[0] if len(gate_releases) == 1 else "",
     )
     attempt_offset = runtime_output.find(UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT)
+    receipt_scope_offset = runtime_output.find(WORLD_DURABLE_RECEIPT_SCOPE)
     receipt_offset = runtime_output.find(WORLD_DURABLE_RECEIPT)
     gate_release_offset = runtime_output.find(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
     checkpoint_offset = runtime_output.find(WORLD_AUTHORITY_CHECKPOINT_ENCODED)
     if (
         len(durable_receipts) != 1
+        or len(receipt_scopes) != 1
         or len(gate_releases) != 1
         or len(checkpoints) != 1
         or checkpoint_match is None
         or receipt_match is None
+        or receipt_scope_match is None
         or gate_release_match is None
         or int(checkpoint_match.group(1)) != expected_revision
         or int(checkpoint_match.group(2)) != 1
@@ -2485,6 +2516,8 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         or receipt_match.group(1) != action_evidence.get("worldId")
         or int(receipt_match.group(2)) != durable_intent.get("sequence")
         or int(receipt_match.group(3)) != expected_revision
+        or int(receipt_scope_match.group(1)) != int(receipt_match.group(2))
+        or int(receipt_scope_match.group(2)) != int(receipt_match.group(3))
         or tuple(map(int, receipt_match.groups()[3:6])) != expected_position
         or tuple(map(int, gate_release_match.groups()[3:6])) != expected_position
         or durable_intent.get("position") != list(expected_position)
@@ -2492,7 +2525,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         raise RuntimeError(
             "unknown callback setter lacks the exact one-cell Rust checkpoint, receipt, or released action gate"
         )
-    if not 0 <= checkpoint_offset < receipt_offset < gate_release_offset < attempt_offset:
+    if not 0 <= checkpoint_offset < receipt_scope_offset < receipt_offset < gate_release_offset < attempt_offset:
         raise RuntimeError(
             "unknown callback setter did not run after the exact Rust durable world receipt and packet-gate release"
         )
