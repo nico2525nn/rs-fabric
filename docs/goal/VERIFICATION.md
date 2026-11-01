@@ -1,5 +1,43 @@
 # Goal Verification Ledger
 
+<a id="m3-playerdata-file-force-failure-clean-stop-2026-11-01"></a>
+## M3 playerdata file-force failure clean stop — exact-source candidate — 2026-11-01
+
+### Scope and exact source
+
+Product/test commit `e5e81380d7b35fdd00255049839d5c3cd8cd0847` / tree `dc976c2b5aa096b0419147dcc64e41cd0c8dda05` was built on dedicated branch/worktree `goal/m3-production-mutation-boundary`, based on `origin/main` `80b40bdb44b08fa61bf16ca20a8cdadae1ad64c1`. Both installed-server reports record that exact commit/tree and `workingTreeClean=true`. The frontend Mod digest is pinned to the exact built JAR SHA-256 `742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb`; the full Gradle clean build reproduced that digest. The bridge JAR remains pinned at `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`.
+
+The first live fault run exposed the real root cause: a playerdata force `IOException`, wrapped by `M3PlayerSessionBridge.afterPlayerDataSave`, escaped from `M3AcknowledgedTickPostCommit.finish` while the deferred save replay was running. The later save-hook catch could not intercept it, so Minecraft wrote a crash report and the Rust transport rejected the run. The fix catches `RuntimeException` around the entire post-ACK replay call, rejects and sequence-binds the M3 world-time save fence, emits an exact fail-closed marker, and stops the server before the exception reaches Minecraft's outer tick. The generation-scoped Java session failure remains visible to Rust. The dedicated fault profile validates an exact environment allowlist and accepts success only for this precise injected error, an active ready session, one correlated callback receipt, a matching world snapshot, no normal stop/session completion, and a healthy bounded Rust tick window. The failure profile is included in the runner's clean-source provenance gate and dirty-tree regression matrix.
+
+This is a bounded failure-handling correction. It does not change world ownership or the physical writer: Java remains the Minecraft world/playerdata writer, and Rust accepts durable receipts only after Java's force/readback evidence. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+
+### Exact-source local verification
+
+Actions were not used. Commands and logs are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary`; all build output and `TMPDIR` stayed on internal storage.
+
+| Gate | Result |
+|---|---|
+| `cargo test --locked -p rs-fabric-runtime` | Passed: 329 library tests (one existing ignored), 23 binary tests, one default CLI gate, one doctest. Log SHA-256 `ceb1be2b7c978b14d291212a50c5455209e42b9c0cba9055fc6dc50c41a4f7f1`. |
+| `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | Passed: 388 library tests (one existing ignored), 46 binary tests, one M3 pre-bind integration, one doctest. Log SHA-256 `e85f333eea49325442206245209dc09900874d5c57e652af6befbd5e6ad3b10b`. |
+| JNI Clippy | Passed with `clippy::correctness`, `clippy::suspicious`, and `unsafe_op_in_unsafe_fn` denied. Existing non-gating warnings remain; none point into the changed Rust lines. Log SHA-256 `5bcbbe4ee82dee4ad7a38b941e87e0e75dfea796b022c0966927eb319cb8a027`. |
+| M3 Python verifier/tests | **92/92 passed.** This includes exact fault-environment scoping and clean-source/dirty-tree checks for the new report profile. Log SHA-256 `d2adfab291a549e123cae5eda80e727be1fe420e0c834d876cac4768a1b5ebf6`. |
+| Gradle `clean test build` | **445 tests / 58 XML reports**, zero failures/errors/skips; all 56 actionable tasks executed. Log SHA-256 `aaf8eecb12a5349dde51bc316cf679e22ceafe0ebab4ca80771df6f8875d5c3a`. |
+| `cargo fmt --check`; `git diff --check` | Passed, empty output. |
+
+### Headless live Minecraft integrations
+
+Both live runs used the exact clean source above, Minecraft 1.20.1, Fabric Loader 0.19.5, a Protocol 763 Python client, and an offline loopback identity. No Prism, Minecraft GUI, or Xvfb was launched. The verified runtime reports are copied into [the failure evidence](evidence/m3-playerdata-file-force-failure-2026-11-01.json) and [the positive control](evidence/m3-offline-durable-inventory-callback-positive-control-2026-11-01.json); the raw result SHA-256 values below bind those reports to retained logs and full observer reports.
+
+The injected failure run `ac4581b84b0b418f962e9a1e222cba13` exited 0; its raw `result.json` SHA-256 is `135a1674ed9a4c0c0aa64cf31c041b80e9d1af2571fec3600e7af569c33aedff`. At tick sequence 370, Rust observed one exact player-action receipt and 370 matching Rust grants / Java ACKs. The injected `playerdata-file` force failed with the expected `java.io.IOException`; no playerdata receipt, durable world receipt, or packet-gate release occurred. The new `RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED` boundary stopped the server without `Encountered an unexpected exception` or a crash report. A recovery-only runtime exited 0 on the same world and UUID, read saved Glass state 519 without writing it, and verified the player's empty inventory. Its runtime/client logs and hashes are recorded in the copied result report and the [evidence manifest](evidence/m3-playerdata-force-failure-clean-stop-2026-11-01.json).
+
+The healthy positive-control run `c93f12071ffa40069298c2a2ecee3323` exited 0; raw `result.json` SHA-256 is `211fbe5f0addaa547d77727c2fc28f626a2ef34e75888d32d3b462e2bf6292b9`. The vanilla playerdata file and directory were forced and read back, Rust accepted the participant receipt, the exact world receipt was made durable, and only then was the packet gate released. Recovery-only restart exited 0 on the same world and UUID and read Air plus one Diamond from saved playerdata. This confirms the failure-boundary catch leaves the normal durability success path intact.
+
+### Scope limits and review gate
+
+The evidence covers one offline identity, one known Fabric inventory callback, and one Linux playerdata-file-force failure boundary. It is not Mojang authentication, physical power-loss evidence, broad Mod/Create compatibility, M3 Exit, or completion of M4–M12. The user's direct report that Prism steals focus remains authoritative; GUI focus acceptance is unmet, and future verification continues headless. This candidate is not merge-ready until the pushed private PR receives independent strict exact-head review with no actionable findings. Do not start Actions.
+
+Structured local commands, artifact digests, exact-source identities, report hashes, scope limits, and desktop-GUI state are in [the evidence manifest](evidence/m3-playerdata-force-failure-clean-stop-2026-11-01.json).
+
 <a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
 ## M3 exact-region asynchronous durable write, active-player KeepAlive, and failure recovery — private PR #284 — 2026-11-01
 

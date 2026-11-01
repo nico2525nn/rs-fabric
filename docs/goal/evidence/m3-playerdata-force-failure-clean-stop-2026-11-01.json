@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "capturedAtUtc": "2026-11-01T14:08:25Z",
+  "candidateSource": {
+    "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
+    "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+    "workingTreeClean": true,
+    "base": "80b40bdb44b08fa61bf16ca20a8cdadae1ad64c1"
+  },
+  "architectureSources": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "checks": [
+    {
+      "name": "rust-default",
+      "command": "cargo test --locked -p rs-fabric-runtime",
+      "result": "329 passed, 1 existing ignored; 23 binary tests passed; 1 default CLI feature gate passed; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-default-exact.log",
+        "bytes": 49514,
+        "sha256": "ceb1be2b7c978b14d291212a50c5455209e42b9c0cba9055fc6dc50c41a4f7f1"
+      }
+    },
+    {
+      "name": "rust-jvm-callback",
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "388 passed, 1 existing ignored; 46 binary tests passed; 1 M3 prebind integration passed; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-jvm-callback-exact.log",
+        "bytes": 47159,
+        "sha256": "e85f333eea49325442206245209dc09900874d5c57e652af6befbd5e6ad3b10b"
+      }
+    },
+    {
+      "name": "clippy-jvm-callback",
+      "command": "cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn",
+      "result": "passed; no warning points into changed Rust lines; existing non-gating warnings remain",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/clippy-jvm-callback-exact.log",
+        "bytes": 30769,
+        "sha256": "5bcbbe4ee82dee4ad7a38b941e87e0e75dfea796b022c0966927eb319cb8a027"
+      }
+    },
+    {
+      "name": "python-m3",
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "92 tests passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-exact.log",
+        "bytes": 191,
+        "sha256": "d2adfab291a549e123cae5eda80e727be1fe420e0c834d876cac4768a1b5ebf6"
+      }
+    },
+    {
+      "name": "gradle-clean-test-build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "result": "passed; 445 JUnit tests / 58 reports; zero failures, errors, or skips; 56 tasks executed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/gradle-clean-test-build-exact.log",
+        "bytes": 7047,
+        "sha256": "aaf8eecb12a5349dde51bc316cf679e22ceafe0ebab4ca80771df6f8875d5c3a"
+      }
+    },
+    {
+      "name": "cargo-format-and-diff-check",
+      "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check && git diff --check",
+      "result": "passed; empty output"
+    }
+  ],
+  "artifacts": {
+    "frontendJar": {
+      "sha256": "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb",
+      "matchesPinnedRuntimeDigest": true
+    },
+    "bridgeJar": {
+      "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
+    },
+    "inventoryCallbackProbeJar": {
+      "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+    }
+  },
+  "integrations": {
+    "injectedPlayerDataFileForceFailure": {
+      "report": {
+        "path": "docs/goal/evidence/m3-playerdata-file-force-failure-2026-11-01.json",
+        "bytes": 12743,
+        "sha256": "135a1674ed9a4c0c0aa64cf31c041b80e9d1af2571fec3600e7af569c33aedff",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/ac4581b84b0b418f962e9a1e222cba13/result.json"
+      },
+      "sourceRevision": {
+        "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
+        "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+        "workingTreeClean": true
+      },
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocol": 763,
+      "auth": "offline loopback test only",
+      "runtimeExitCode": 0,
+      "worldId": "12c7beee-5f83-45f7-bdd3-a35b12e24aac",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "tickSequence": 370,
+      "rustGrants": 370,
+      "javaAcknowledgements": 370,
+      "failurePoint": "playerdata-file",
+      "durableReceipt": false,
+      "packetGateReleased": false,
+      "crashReportWritten": false,
+      "recovery": {
+        "runtimeExitCode": 0,
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "inventory": "empty",
+        "savedGlassReadback": true,
+        "emptyInventoryReadback": true
+      }
+    },
+    "normalDurableInventoryCallbackPositiveControl": {
+      "report": {
+        "path": "docs/goal/evidence/m3-offline-durable-inventory-callback-positive-control-2026-11-01.json",
+        "bytes": 11147,
+        "sha256": "211fbe5f0addaa547d77727c2fc28f626a2ef34e75888d32d3b462e2bf6292b9",
+        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/c93f12071ffa40069298c2a2ecee3323/result.json"
+      },
+      "sourceRevision": {
+        "commit": "e5e81380d7b35fdd00255049839d5c3cd8cd0847",
+        "tree": "dc976c2b5aa096b0419147dcc64e41cd0c8dda05",
+        "workingTreeClean": true
+      },
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocol": 763,
+      "auth": "offline loopback test only",
+      "runtimeExitCode": 0,
+      "worldId": "e76ffb51-c4bb-4f03-b8b7-a589c519e8a2",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "durableReceipt": true,
+      "packetGateReleased": true,
+      "recovery": {
+        "runtimeExitCode": 0,
+        "sameWorld": true,
+        "blockAir": true,
+        "diamondInventory": true
+      }
+    }
+  },
+  "actions": {
+    "hostedRuns": 0,
+    "reason": "Local build, test, and live integration avoid GitHub Actions time limits."
+  },
+  "desktop": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "client": "Python Protocol 763 headless client",
+    "focusAcceptance": "unverified; follow the user report that Prism steals focus; do not launch desktop GUI"
+  },
+  "scopeLimits": [
+    "Java remains the physical Minecraft world/playerdata writer.",
+    "One offline loopback identity and one known inventory callback are exercised.",
+    "This does not prove direct Mojang authentication, physical power-loss durability, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, or M4-M12 completion."
+  ]
+}
