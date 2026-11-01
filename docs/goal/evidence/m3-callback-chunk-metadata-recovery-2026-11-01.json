@@ -14,7 +14,15 @@
     "testedSourceCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
     "testedSourceTree": "00fb34b48354dec8f2fb4e1365ac1da63df90599",
     "headAtCapture": "b4a52268edc35779d1682d700b6e59c79b8fa202",
-    "headCaptureStage": "exact tested source and regression tests, before this evidence-ledger commit"
+    "headCaptureStage": "exact tested source and regression tests, before this evidence-ledger commit",
+    "finalState": "MERGED",
+    "mergedAt": "2026-11-01T09:24:49Z",
+    "finalReviewedHead": "fb77e8877da50f630c39cad9f1caa1cac16e923b",
+    "finalReviewedTree": "fca17ebba5a905c731f53ae4d622b2d1488de212",
+    "mergeCommit": "e1c7544ad30adb9ec74d3e948f13817987a61e4f",
+    "mergeCommitTree": "fca17ebba5a905c731f53ae4d622b2d1488de212",
+    "originMainTreeAfterMerge": "fca17ebba5a905c731f53ae4d622b2d1488de212",
+    "postMergeDescriptionStatus": "updated to state merged; metadata-only, no Git commit or tree changed"
   },
   "change": {
     "files": [
@@ -125,6 +133,23 @@
       "finding": "P2: normalization omitted counter-tag presence, allowing a tag to be added or removed without changing the stable digest",
       "resolutionCommit": "b4a52268edc35779d1682d700b6e59c79b8fa202",
       "resolution": "Normalize each present counter value to Long zero while retaining key and type; regression cases reject deleting either present tag and adding either absent tag."
+    },
+    {
+      "head": "fb77e8877da50f630c39cad9f1caa1cac16e923b",
+      "tree": "fca17ebba5a905c731f53ae4d622b2d1488de212",
+      "base": "126c691bd2e19874471748e2a740fe12f51b5566",
+      "score": 10,
+      "actionableFindings": [],
+      "recommendation": "merge",
+      "verified": [
+        "complete typed chunk digest and exact target block state",
+        "counter value normalization preserves tag presence and NBT type",
+        "addition/deletion regressions for both counters",
+        "previous P1 and P2 resolutions",
+        "retained Python and headless integration log hashes",
+        "PR body, private state, exact head, and zero current Actions checks"
+      ],
+      "limitation": "The ASCII-only NBT reader predates this PR and fails closed on non-ASCII strings; no arbitrary modded-chunk compatibility claim is made."
     }
   ],
   "hostedActions": {
@@ -155,6 +180,6 @@
     "m3ExitSatisfied": false,
     "m4ThroughM12Satisfied": false,
     "goalRemainsActive": true,
-    "mergeGate": "independent strict exact-head review with zero actionable findings"
+    "mergeGate": "PR #282 merged after 10/10 zero-finding review; long-term Goal remains active and M3 Exit/M4-M12 remain open"
   }
 }
