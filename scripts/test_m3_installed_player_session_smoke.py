@@ -1390,6 +1390,75 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
+        self.assertEqual(
+            (
+                smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+            ),
+            smoke.STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS,
+        )
+
+    def test_stone_crash_recovery_requires_matching_durable_air_to_stone_wal_discard(self):
+        world_id = "99fca097-4020-43aa-baf9-16d9c692e9ab"
+        target = (73, 96, 7)
+        digest = "4eb5da74483430572bd0ab6c6865c6e48d4a9379eff4b6b6ebe8f3591cffdf5e"
+        intent = (
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded revision=1 "
+            f"live_matches=initial-before world_id={world_id} sequence=342 "
+            "dimension=minecraft:overworld position=73,96,7 "
+            f"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id=1 digest={digest}"
+        )
+        resolution = (
+            f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=discarded revision=1 block=minecraft:air "
+            "region_file_force=true region_directory_force=true participant_readback=true "
+            f"participant_file_force=true participant_directory_force=true region_file_absent=false digest={digest} "
+            f"world_id={world_id} sequence=342 dimension=minecraft:overworld position=73,96,7 "
+            "before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id=1"
+        )
+        output = f"{intent}\n{resolution}\n"
+
+        recovered = smoke.verify_uncommitted_stone_placement_wal_recovery(
+            output,
+            world_id=world_id,
+            target=target,
+            stone_state_id=1,
+        )
+
+        self.assertEqual("discarded", recovered["outcome"])
+        self.assertEqual(342, recovered["worldSequence"])
+        self.assertEqual(list(target), recovered["position"])
+        self.assertTrue(recovered["regionFileForce"])
+        self.assertTrue(recovered["participantReadback"])
+        self.assertFalse(recovered["checkpointRestored"])
+
+        wrong_sequence = output.replace("sequence=342", "sequence=343", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact revision-one Air-to-Stone intent"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                wrong_sequence,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
+        unforced_resolution = output.replace("region_file_force=true", "region_file_force=false", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact revision-one Air-to-Stone intent"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                unforced_resolution,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
+        unexpected_checkpoint = output + "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=1\n"
+        with self.assertRaisesRegex(RuntimeError, "unexpectedly restored a committed world checkpoint"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                unexpected_checkpoint,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
     def test_rust_overworld_time_ownership_accepts_the_exact_three_dimension_contract(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
 

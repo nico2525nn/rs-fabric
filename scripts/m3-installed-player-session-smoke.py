@@ -49,6 +49,10 @@ WORLD_AUTHORITY_CHECKPOINT_ENCODED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_EN
 WORLD_AUTHORITY_JAVA_FALLBACK = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK "
 WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
 WORLD_COMMIT_RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
+STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS = (
+    PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+    WORLD_COMMIT_RECOVERY_RESOLVED,
+)
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
@@ -7630,6 +7634,74 @@ def verify_offline_durable_stone_placement(
     }
 
 
+def verify_uncommitted_stone_placement_wal_recovery(runtime_output, *, world_id, target, stone_state_id):
+    """Require the pending Air-to-Stone transaction to be durably discarded before read-only reload."""
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    position = tuple(target)
+    if (
+        len(position) != 3
+        or any(type(value) is not int for value in position)
+        or type(stone_state_id) is not int
+        or stone_state_id <= 0
+    ):
+        raise RuntimeError("Stone placement WAL recovery requires an exact position and live Stone state ID")
+    x, y, z = position
+    intents = _marker_lines(runtime_output, WORLD_COMMIT_INTENT_RECOVERED)
+    resolutions = _marker_lines(runtime_output, WORLD_COMMIT_RECOVERY_RESOLVED)
+    if len(intents) != 1 or len(resolutions) != 1:
+        raise RuntimeError("Stone placement recovery requires exactly one intent and durable WAL resolution")
+    intent = re.fullmatch(
+        rf"{re.escape(WORLD_COMMIT_INTENT_RECOVERED)}outcome=discarded revision=(\d+) "
+        rf"live_matches=initial-before world_id=({uuid_pattern}) sequence=(\d+) "
+        rf"dimension=minecraft:overworld position={x},{y},{z} "
+        rf"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id={stone_state_id} "
+        r"digest=([0-9a-f]{64})",
+        intents[0],
+    )
+    resolved = re.fullmatch(
+        rf"{re.escape(WORLD_COMMIT_RECOVERY_RESOLVED)}outcome=discarded revision=(\d+) "
+        r"block=minecraft:air region_file_force=true region_directory_force=true "
+        r"participant_readback=true participant_file_force=true participant_directory_force=true "
+        rf"region_file_absent=false digest=([0-9a-f]{{64}}) world_id=({uuid_pattern}) sequence=(\d+) "
+        rf"dimension=minecraft:overworld position={x},{y},{z} "
+        rf"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id={stone_state_id}",
+        resolutions[0],
+    )
+    expected_world = str(world_id).lower()
+    if (
+        intent is None
+        or resolved is None
+        or int(intent.group(1)) != 1
+        or intent.group(2).lower() != expected_world
+        or int(resolved.group(1)) != int(intent.group(1))
+        or resolved.group(2) != intent.group(4)
+        or resolved.group(3).lower() != expected_world
+        or int(resolved.group(4)) != int(intent.group(3))
+    ):
+        raise RuntimeError(
+            "Stone placement WAL recovery did not durably discard the exact revision-one Air-to-Stone intent"
+        )
+    if _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "):
+        raise RuntimeError("uncommitted Stone placement recovery unexpectedly restored a committed world checkpoint")
+    return {
+        "outcome": "discarded",
+        "revision": int(intent.group(1)),
+        "worldId": expected_world,
+        "worldSequence": int(intent.group(3)),
+        "position": list(position),
+        "beforeBlock": "minecraft:air",
+        "afterBlock": "minecraft:stone",
+        "stoneStateId": stone_state_id,
+        "digest": intent.group(4),
+        "regionFileForce": True,
+        "regionDirectoryForce": True,
+        "participantReadback": True,
+        "participantFileForce": True,
+        "participantDirectoryForce": True,
+        "checkpointRestored": False,
+    }
+
+
 def run_offline_stone_placement_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, run_id,
     java_port, keep_fixture, runtime_artifacts, gradle_log, cargo_log, source_revision,
@@ -8021,8 +8093,7 @@ def run_offline_stone_placement_profile(
                     "--hold-open-seconds", "1",
                 ],
                 wait_markers=(
-                    PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
-                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ",
+                    *STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS,
                 ),
                 report_path=reload_report,
             )
@@ -8032,6 +8103,12 @@ def run_offline_stone_placement_profile(
                 or reload["playerUuid"] != action["playerUuid"]
             ):
                 raise RuntimeError("placement crash recovery changed the exact world or player identity")
+            world_wal_resolution = verify_uncommitted_stone_placement_wal_recovery(
+                reload["runtimeOutput"],
+                world_id=action["worldId"],
+                target=target,
+                stone_state_id=placement_registry["stoneStateId"],
+            )
             recovery_forbidden_markers = (
                 "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
                 WORLD_DURABLE_RECEIPT,
@@ -8115,13 +8192,6 @@ def run_offline_stone_placement_profile(
                 for line in reload["clientOutput"].splitlines()
             ):
                 raise RuntimeError("recovery client did not read exactly one Stone inventory item")
-            checkpoint = [
-                line for line in reload["runtimeOutput"].splitlines()
-                if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ")
-            ]
-            if len(checkpoint) != 1 or "complete=true" not in checkpoint[0]:
-                raise RuntimeError("fresh Rust authority did not report a complete post-crash recovery checkpoint")
-
             crash_report = {
                 "schemaVersion": 1,
                 **({"sourceRevision": source_revision} if source_revision is not None else {}),
@@ -8173,7 +8243,7 @@ def run_offline_stone_placement_profile(
                     "chunkStateFromChunkData": chunk_state,
                     "clientObservedAirBlockUpdate": True,
                     "clientObservedOneStoneInSlotZero": True,
-                    "rustAuthorityCheckpoint": checkpoint[0],
+                    "worldWalResolution": world_wal_resolution,
                     "runtimeLog": reload["runtimeLog"],
                     "clientLog": reload["clientLog"],
                     "clientReport": reload["clientReport"],
