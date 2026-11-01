@@ -978,6 +978,12 @@ public final class M3PlayerSessionBridge {
         } catch (java.io.IOException | ReflectiveOperationException | RuntimeException error) {
             pendingInventoryCallbackPlayerDataReadback = null;
             M3WorldTimeSaveFence.reject(server, "player-inventory-callback-playerdata-readback-failed");
+            String failure = error.getClass().getName() + ": " + String.valueOf(error.getMessage());
+            try {
+                invoke(FAIL_SESSION, expected.transaction().sessionGeneration(), failure);
+            } catch (ReflectiveOperationException reportingFailure) {
+                error.addSuppressed(reportingFailure);
+            }
             System.err.printf(
                     "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid=%s error=%s%n",
                     player.getUuid(),
