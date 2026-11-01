@@ -34,7 +34,7 @@ The runtime-disable injection is a test-only, revision-2 probe. The restart evid
 
 ### Review and desktop focus
 
-At this record, the product commit is a candidate on its dedicated branch; it has not yet been pushed or opened as a PR and has no independent exact-head review. Do not merge before private PR publication, exact-head strict review, and review-finding resolution. No GitHub Actions runs were used. The user reports that Prism steals focus aggressively. That direct report remains authoritative: desktop focus acceptance is unmet, and GUI launch is disabled for this work.
+Private Draft PR [#292](https://github.com/nico2525nn/rs-fabric/pull/292) contains this candidate. At this record, independent strict review of the final exact PR head is pending; do not merge before review and resolution of all actionable findings. No GitHub Actions runs were used. The user reports that Prism steals focus aggressively. That direct report remains authoritative: desktop focus acceptance is unmet, and GUI launch is disabled for this work.
 
 The structured paths, hashes, commands, exact-source lineage, and bounded acceptance scope are in [the evidence manifest](evidence/m3-exact-write-tick-fence-handoff-2026-11-02.json).
 

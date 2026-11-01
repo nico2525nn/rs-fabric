@@ -3,7 +3,10 @@
   "recordedDate": "2026-11-02",
   "recordType": "m3-exact-write-tick-fence-through-handoff-candidate",
   "pullRequest": {
-    "status": "not-created",
+    "number": 292,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/292",
+    "status": "OPEN",
+    "draft": true,
     "visibility": "private",
     "requiredBeforeMerge": "independent strict review of the final exact PR head"
   },
