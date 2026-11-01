@@ -5,6 +5,7 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -845,9 +846,13 @@ def durable_inventory_callback_action_evidence(
     return runtime_output, "", client_report, auth_evidence
 
 
-def offline_durable_inventory_callback_action_evidence(*, playerdata_force_crash=False):
+def offline_durable_inventory_callback_action_evidence(
+    *, playerdata_force_crash=False, playerdata_file_force_failure=False
+):
+    if playerdata_force_crash and playerdata_file_force_failure:
+        raise ValueError("playerdata callback fixtures select exactly one force boundary")
     runtime_output, _, _, _ = durable_inventory_callback_action_evidence(
-        playerdata_force_crash=playerdata_force_crash
+        playerdata_force_crash=playerdata_force_crash or playerdata_file_force_failure
     )
     runtime_output = "\n".join(
         "[04:00:00] [Server thread/INFO]: [STDOUT]: " + line
@@ -864,6 +869,56 @@ def offline_durable_inventory_callback_action_evidence(*, playerdata_force_crash
             "profile=OnlineDurableInventoryCallbackAfterPlayerDataForceCrash mode=ONLINE",
             "profile=OfflineDurableInventoryCallbackAfterPlayerDataForceCrash mode=OFFLINE",
         )
+    elif playerdata_file_force_failure:
+        runtime_output = runtime_output.replace(
+            "profile=online-authenticated-playerdata-force-before-region-force-crash",
+            "profile=offline-playerdata-file-force-failure",
+        ).replace(
+            "profile=OfflineDurableInventoryCallbackAfterPlayerDataForceCrash mode=OFFLINE",
+            "profile=OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure mode=OFFLINE",
+        )
+        playerdata_readback_markers = (
+            "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
+            "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
+            "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED ",
+        )
+        runtime_output = "\n".join(
+            line for line in runtime_output.splitlines()
+            if not any(line.startswith(marker) for marker in playerdata_readback_markers)
+        )
+        runtime_output += (
+            "\nRS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=playerdata-file"
+            f"\nRS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid={PLAYER_UUID} "
+            "error=java.io.IOException\n"
+        )
+        snapshot_rows = [
+            line for line in runtime_output.splitlines()
+            if line.startswith(smoke.PLAYER_ACTION_WORLD_SNAPSHOT)
+        ]
+        snapshot = re.search(
+            r"sequence=(\d+) generation=(\d+)", snapshot_rows[0]
+        ) if len(snapshot_rows) == 1 else None
+        ready_rows = [
+            line for line in runtime_output.splitlines()
+            if line.startswith(smoke.TRANSPORT_READY + " ")
+        ]
+        ticks = re.search(
+            r"rust_grants=(\d+) java_acks=(\d+)", ready_rows[0]
+        ) if len(ready_rows) == 1 else None
+        if snapshot is None or ticks is None:
+            raise AssertionError("offline playerdata failure fixture lacks its action and tick identities")
+        runtime_output += (
+            "\nRS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED "
+            f"generation={snapshot.group(2)} world_snapshot_sequence={snapshot.group(1)} "
+            f"accepted_action_receipts=1 rust_grants={ticks.group(1)} java_acks={ticks.group(2)} "
+            "durable_receipt=false packet_gate_released=false"
+            f"\nRS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED sequence={snapshot.group(1)} "
+            "error=java.lang.IllegalStateException "
+            "message=M3 callback playerdata file did not match the admitted inventory"
+            f"\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={snapshot.group(2)} "
+            "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
+            "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false\n"
+        )
     else:
         runtime_output = runtime_output.replace(
             "profile=online-authenticated-durable-fabric-inventory-callback-with-rust-receipt",
@@ -872,6 +927,8 @@ def offline_durable_inventory_callback_action_evidence(*, playerdata_force_crash
     offline_profile = (
         "OfflineDurableInventoryCallbackAfterPlayerDataForceCrash"
         if playerdata_force_crash
+        else "OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure"
+        if playerdata_file_force_failure
         else "OfflineDurableInventoryCallback"
     )
     runtime_output = "\n".join(
@@ -888,7 +945,7 @@ def offline_durable_inventory_callback_action_evidence(*, playerdata_force_crash
         )
     ) + "\n"
     _, client_output = action_evidence(with_inventory_callback=True)
-    if playerdata_force_crash:
+    if playerdata_force_crash or playerdata_file_force_failure:
         action_line = next(
             line for line in client_output.splitlines()
             if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
@@ -1582,6 +1639,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
+            "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
             "player_durable_inventory_callback_after_playerdata_force_crash_and_reload",
             "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
             "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
@@ -2351,6 +2409,97 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     wrong_playerdata_hash,
                     client_output,
                 ),
+            )
+
+    def test_offline_playerdata_file_force_failure_withholds_receipts_and_recovers_same_player(self):
+        output, client_output = offline_durable_inventory_callback_action_evidence(
+            playerdata_file_force_failure=True
+        )
+        action = smoke.verify_offline_playerdata_force_boundary_action_identity(
+            output,
+            client_output,
+            force_failure=True,
+        )
+        action = smoke.verify_offline_playerdata_force_before_region_crash(
+            output,
+            action,
+            force_failure=True,
+            process_exit_code=0,
+        )
+        self.assertEqual("playerdata-file-force-failure", action["expectedFaultBoundary"])
+        self.assertFalse(action["forcedPlayerDataReadback"])
+        self.assertFalse(action["durableReceipt"])
+        self.assertFalse(action["packetGateReleased"])
+        self.assertEqual(0, action["processExitCode"])
+        self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["fileForce"])
+        self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+
+        client_report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {
+                "inventoryUpdates": [],
+                "playerAction": {
+                    "startSequence": 2,
+                    "stopSequence": 3,
+                    "acknowledgedSequences": [2],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": 519},
+                    ],
+                    "glassUpdateObserved": True,
+                    "expectedInitialStateId": 519,
+                    "expectedFinalStateId": 0,
+                    "finalStateId": None,
+                    "postStopBlockUpdates": [],
+                    "inventoryUpdates": [],
+                    "abruptDisconnect": True,
+                    "stopSent": True,
+                    "unpairedAbortSent": True,
+                    "position": list(POSITION),
+                    "packetsObserved": 3,
+                },
+            },
+        }
+        action["clientDisconnect"].update(
+            smoke.verify_offline_durable_inventory_crash_client_report(client_report, action)
+        )
+
+        recovery_output, recovery_client_output, recovery_report = (
+            offline_playerdata_force_crash_recovery_evidence(action)
+        )
+        recovery = smoke.verify_offline_playerdata_force_crash_recovery(
+            recovery_output,
+            recovery_client_output,
+            recovery_report,
+            action,
+            force_failure=True,
+        )
+        self.assertEqual("discarded", recovery["durableIntentOutcome"])
+        self.assertEqual("canonical", recovery["playerdataRecovery"]["recoverySource"])
+        self.assertTrue(recovery["sameWorld"])
+        self.assertTrue(recovery["samePlayerUuid"])
+        self.assertTrue(recovery["savedGlassReadbackWithoutWrite"])
+        self.assertEqual(1, recovery["emptyInventoryPacketsObserved"])
+
+        missing_injection = output.replace(
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=playerdata-file\n",
+            "",
+        )
+        with self.assertRaisesRegex(RuntimeError, "every readback receipt, world receipt, and packet release"):
+            smoke.verify_offline_playerdata_force_boundary_action_identity(
+                missing_injection,
+                client_output,
+                force_failure=True,
+            )
+        leaked_readback = output + (
+            "\nRS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED sequence=374 operation_sequence=1 "
+            f"generation=1 player_uuid={PLAYER_UUID} file_bytes=256 sha256={'d' * 64} "
+            "file_force=true directory_force=true exact_readback=true\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "every readback receipt, world receipt, and packet release"):
+            smoke.verify_offline_playerdata_force_boundary_action_identity(
+                leaked_readback,
+                client_output,
+                force_failure=True,
             )
 
 

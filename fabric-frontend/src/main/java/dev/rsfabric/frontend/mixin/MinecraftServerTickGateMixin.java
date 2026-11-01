@@ -139,58 +139,71 @@ public abstract class MinecraftServerTickGateMixin {
         // grace ticks. It performs its forced save inside the replay callback after chunk holds
         // have been released, but before the ordinary post-ACK save promotes a durable receipt.
         M3ChunkSerializerRegionWriteCrashProbe.recordAcknowledgedTick(server);
-        boolean postCommitAccepted = M3AcknowledgedTickPostCommit.finish(
-                server,
-                sequence,
-                M3PlayerSessionBridge.playerActionWorldReceiptPending(server),
-                () -> M3PlayerSessionBridge.admitM3PostCommitPersistenceRelease(server, sequence),
-                () -> M3PlayerSessionBridge.admitM3DeferredPersistenceReplayStart(server, sequence),
-                () -> {
-                    M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server);
-                    // Replay explicit player saves while their retained objects are available,
-                    // then run vanilla removal only after ACK so mounted-player NBT is captured
-                    // before remove() dismounts the player and unloads the vehicle tree.
-                    var playerManager = server.getPlayerManager();
-                    for (Object deferred : M3WorldTimeSaveFence.deferredPlayerSaves(server)) {
-                        ServerPlayerEntity player = (ServerPlayerEntity) deferred;
-                        if (playerManager.getPlayer(player.getUuid()) == null) {
-                            ((M3PlayerManagerSaveInvoker) playerManager).rsfabric$invokeSavePlayerData(player);
-                            // PlayerManager.remove drops its UUID keyed stats/advancement maps
-                            // after the fenced save returns. Replay these still-live player-owned
-                            // handlers directly so disconnect cannot discard their final state.
-                            player.getStatHandler().save();
-                            player.getAdvancementTracker().save();
-                            System.err.printf(
-                                    "RS_FABRIC_M3_PLAYER_SAVE_REPLAYED_DISCONNECTED sequence=%d uuid=%s%n",
-                                    sequence,
-                                    player.getUuid());
+        boolean postCommitAccepted;
+        try {
+            postCommitAccepted = M3AcknowledgedTickPostCommit.finish(
+                    server,
+                    sequence,
+                    M3PlayerSessionBridge.playerActionWorldReceiptPending(server),
+                    () -> M3PlayerSessionBridge.admitM3PostCommitPersistenceRelease(server, sequence),
+                    () -> M3PlayerSessionBridge.admitM3DeferredPersistenceReplayStart(server, sequence),
+                    () -> {
+                        M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server);
+                        // Replay explicit player saves while their retained objects are available,
+                        // then run vanilla removal only after ACK so mounted-player NBT is captured
+                        // before remove() dismounts the player and unloads the vehicle tree.
+                        var playerManager = server.getPlayerManager();
+                        for (Object deferred : M3WorldTimeSaveFence.deferredPlayerSaves(server)) {
+                            ServerPlayerEntity player = (ServerPlayerEntity) deferred;
+                            if (playerManager.getPlayer(player.getUuid()) == null) {
+                                ((M3PlayerManagerSaveInvoker) playerManager)
+                                        .rsfabric$invokeSavePlayerData(player);
+                                // PlayerManager.remove drops its UUID keyed stats/advancement maps
+                                // after the fenced save returns. Replay these still-live player-owned
+                                // handlers directly so disconnect cannot discard their final state.
+                                player.getStatHandler().save();
+                                player.getAdvancementTracker().save();
+                                System.err.printf(
+                                        "RS_FABRIC_M3_PLAYER_SAVE_REPLAYED_DISCONNECTED sequence=%d uuid=%s%n",
+                                        sequence,
+                                        player.getUuid());
+                            }
                         }
-                    }
-                    for (Object deferred : M3WorldTimeSaveFence.deferredPlayerRemovals(server)) {
-                        ServerPlayerEntity player = (ServerPlayerEntity) deferred;
-                        UUID playerUuid = player.getUuid();
-                        boolean mounted = player.hasVehicle();
-                        String vehicleId = mounted
-                                ? net.minecraft.registry.Registries.ENTITY_TYPE
-                                        .getId(player.getRootVehicle().getType())
-                                        .toString()
-                                : "none";
-                        ((M3PlayerManagerRemoveInvoker) playerManager).rsfabric$invokeRemove(player);
-                        System.err.printf(
-                                "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=%d uuid=%s mounted=%s vehicle=%s%n",
-                                sequence,
-                                playerUuid,
-                                mounted,
-                                vehicleId);
-                    }
-                    playerManager.saveAllPlayerData();
-                    if (!server.saveAll(true, false, false)) {
-                        System.err.println(
-                                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "
-                                        + "flush=false scope=normal-world-save");
-                    }
-                },
-                () -> M3DeferredChunkUnloads.retryAll(server));
+                        for (Object deferred : M3WorldTimeSaveFence.deferredPlayerRemovals(server)) {
+                            ServerPlayerEntity player = (ServerPlayerEntity) deferred;
+                            UUID playerUuid = player.getUuid();
+                            boolean mounted = player.hasVehicle();
+                            String vehicleId = mounted
+                                    ? net.minecraft.registry.Registries.ENTITY_TYPE
+                                            .getId(player.getRootVehicle().getType())
+                                            .toString()
+                                    : "none";
+                            ((M3PlayerManagerRemoveInvoker) playerManager).rsfabric$invokeRemove(player);
+                            System.err.printf(
+                                    "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=%d uuid=%s mounted=%s vehicle=%s%n",
+                                    sequence,
+                                    playerUuid,
+                                    mounted,
+                                    vehicleId);
+                        }
+                        playerManager.saveAllPlayerData();
+                        if (!server.saveAll(true, false, false)) {
+                            System.err.println(
+                                    "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "
+                                            + "flush=false scope=normal-world-save");
+                        }
+                    },
+                    () -> M3DeferredChunkUnloads.retryAll(server));
+        } catch (RuntimeException error) {
+            M3WorldTimeSaveFence.reject(server, sequence, "post-ack-persistence-replay-failed");
+            System.err.printf(
+                    "RS_FABRIC_M3_POST_ACK_PERSISTENCE_REPLAY_FAILED_CLOSED sequence=%d error=%s message=%s%n",
+                    sequence,
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' '));
+            stop(false);
+            return;
+        }
         if (!postCommitAccepted) {
             M3WorldTimeSaveFence.reject(server, sequence, "post-commit-save-fence-rejected");
             rsfabric$replayQuarantinedM3PlayerRemovals(server, sequence);
@@ -200,7 +213,17 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
-        M3PlayerSessionBridge.savePendingInventoryCallbackPlayerDataAfterAcknowledgedTick(server);
+        try {
+            M3PlayerSessionBridge.savePendingInventoryCallbackPlayerDataAfterAcknowledgedTick(server);
+        } catch (RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_CALLBACK_SAVE_FAILED_CLOSED sequence=%d error=%s message=%s%n",
+                    sequence,
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' '));
+            stop(false);
+            return;
+        }
         try {
             M3TickTransactionApplier.afterAcknowledgedServerTick(server);
         } catch (RuntimeException error) {
