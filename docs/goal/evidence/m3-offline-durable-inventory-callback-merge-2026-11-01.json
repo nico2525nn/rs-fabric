@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "pullRequest": 280,
+  "repositoryPrivate": true,
+  "state": "merged",
+  "draftAtMerge": false,
+  "base": "6c3d737223791c78981e7310f718412183170f20",
+  "reviewedHead": "401c79d75edda2f6de2b1a569a69ba01a1127771",
+  "reviewedTree": "a257e0fb8bb318825fc1d297caf8d1a663f8efc4",
+  "independentReview": {
+    "score": 10,
+    "actionableFindings": 0
+  },
+  "mergeCommit": "44b353def0675405607f7558785d86e45b436dee",
+  "mergeTree": "a257e0fb8bb318825fc1d297caf8d1a663f8efc4",
+  "mergedAt": "2026-11-01T06:34:13Z",
+  "hostedActionsRuns": 0,
+  "checkRuns": 0,
+  "statusContexts": 0,
+  "scope": "One offline loopback Fabric 1.20.1 inventory callback and same-world durable recovery probe; Java remains the physical world and inventory writer. Does not close B-M3, M3 Exit, or M4\u2013M12."
+}
