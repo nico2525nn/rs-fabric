@@ -1,30 +1,30 @@
 # Goal Verification Ledger
 
 <a id="m3-sequential-durable-two-cell-2026-11-02"></a>
-## M3 sequential durable two-cell action and same-world recovery — exact-source headless verification — 2026-11-02
+## M3 sequential durable two-cell action and same-world recovery — corrected exact-source headless verification — 2026-11-02
 
 ### Source and PR state
 
-Private [PR #298](https://github.com/nico2525nn/rs-fabric/pull/298) is Draft and remains unmerged pending an independent exact-head strict review. Product/test source commit `6498305677b3a38dbeaa50ff52d862ecf67541b6` / tree `f752d24a09850e2696642fcb8aff6da16aa25c73` is based directly on `origin/main` `5a7c9db04979c03f445db5223c09395a1eb4c8d4`. GitHub reported an empty check rollup when the Draft was created; no hosted Actions were dispatched. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`, and `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+Private [PR #298](https://github.com/nico2525nn/rs-fabric/pull/298) remains Draft and unmerged pending a fresh independent exact-head strict review. Corrected product/test source commit `c46104897f20227b0a139d5766f9660335c6860a` / tree `1ec631b6b0a9c69b2d701e5e53f448ada5ba5a23` is based directly on `origin/main` `5a7c9db04979c03f445db5223c09395a1eb4c8d4`. The initial review of preceding head `4652fee09b30851097814648f2dbc7f415c2a21f` scored 7/10 and found one P2 and two P3 issues. Commit `c4610489` adds tests for early release and intent ordering, verifies cross-chunk Chunk Data without arrival-order assumptions, and records Rust/Python test commands and log hashes. GitHub reported an empty check rollup when the Draft was created; no hosted Actions were dispatched. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`, and `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
 ### Headless Minecraft result
 
-The exact-source run used Minecraft 1.20.1, Fabric Loader 0.19.5, and one offline loopback Protocol 763 client. It broke Glass at `[-57,70,-9]` and `[-57,70,-8]` over the same Rust player session (UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`). The two operations had separate sequence-bound receipts and participant revisions 1 and 2; each client packet gate was released only after its exact durable receipt. Rust grants and Java acknowledgements matched at **558/558**.
+The corrected exact-source run used Minecraft 1.20.1, Fabric Loader 0.19.5, and one offline loopback Protocol 763 client. It broke Glass at `[53,66,375]` and `[53,66,376]` over the same Rust player session (UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`). The two operations had separate sequence-bound receipts and participant revisions 1 and 2; each client packet gate was released only after its exact durable receipt. Rust grants and Java acknowledgements matched at **559/559**.
 
-After a same-world restart, Rust restored a complete **revision 2 / 2-cell / 211-byte** world-authority checkpoint. Java read both cells as Air with writes disabled, and the same Protocol 763 identity received Chunk Data containing Air for each exact position. The run exited 0. Result JSON SHA-256 is `910e56e844e20e19a036e3d4a8e001dfc45eed5e5fa368d606a88e37b8c185cb`; runtime, client, observer, reload, and artifact hashes are recorded in the [structured evidence record](evidence/m3-sequential-durable-two-cell-2026-11-02.json). The 59 Gradle JUnit XML reports are retained under the recorded internal cache path and individually hashed in that record.
+After a same-world restart, Rust restored a complete **revision 2 / 2-cell / 211-byte** world-authority checkpoint. Java read both cells as Air with writes disabled, and the same Protocol 763 identity received Chunk Data containing Air for each exact position. The run exited 0. Result JSON SHA-256 is `fd7be62687ba21beec9f5c050cb0b13e1034d8dde14dce8c82cfae97421c42d1`; runtime, client, observer, reload, and artifact hashes are recorded in the [structured evidence record](evidence/m3-sequential-durable-two-cell-2026-11-02.json). The 59 Gradle JUnit XML reports are retained under the recorded internal cache path and individually hashed in that record.
 
 ### Local gates and limits
 
 | Gate | Result |
 |---|---|
-| Python harness suites | **169 passed**; bytecode compilation passed. |
+| Python harness suites | **171 passed**; bytecode compilation passed. New negative cases reject each early gate release and the second intent before the first gate release; a reversed cross-chunk arrival test verifies order-independent lookup. |
 | Gradle/JUnit | **451 tests across 59 reports**, zero failures, errors, or skips. |
 | Rust `jvm-callback` | **390 library passed, 1 existing ignored; 49 binary; 1 pre-bind integration; 1 doctest** passed. |
 | Rust build/format and whitespace | Build, `cargo fmt --all -- --check`, and `git diff --check` passed. |
 | Real Minecraft integration | Headless offline Protocol 763 action and same-world two-cell recovery passed. |
 | Hosted Actions / GUI | No hosted Actions, Prism, Minecraft GUI, or Xvfb used. GUI focus behavior is not validated because the user reports Prism steals focus. |
 
-This bounded profile proves two sequential Vanilla block breaks and their userspace durable-receipt/recovery path only. It does not prove block placement, Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, long-duration stability, release, or M4–M12 completion. Java remains the physical Minecraft world writer; the long-term Goal stays active.
+The first strict review found missing direct regression coverage for the two receipt-ordering conditions, arrival-order dependence across chunks, and absent Rust/Python command/log hashes. All three findings were fixed in `c4610489`; the Python and headless integration suites were rerun successfully, and Rust tests/build/format were rerun on the corrected product/test source. The final exact-head review remains pending; PR #298 stays Draft and unmerged. This bounded profile proves two sequential Vanilla block breaks and their userspace durable-receipt/recovery path only. It does not prove block placement, Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, long-duration stability, release, or M4–M12 completion. Java remains the physical Minecraft world writer; the long-term Goal stays active.
 
 <a id="m3-c946-offline-save-timing-replay-2026-11-02"></a>
 ## M3 c946 offline save timing replay — historical diagnostic evidence — 2026-11-02
