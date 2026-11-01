@@ -1,3 +1,12 @@
+<a id="m3-sequential-durable-two-cell-2026-11-02"></a>
+## M3 sequential durable two-cell block action — local Minecraft verification complete, strict PR review pending — 2026-11-02
+
+Private [PR #298](https://github.com/nico2525nn/rs-fabric/pull/298) is Draft at source commit `6498305677b3a38dbeaa50ff52d862ecf67541b6` / tree `f752d24a09850e2696642fcb8aff6da16aa25c73`, based directly on `origin/main` `5a7c9db04979c03f445db5223c09395a1eb4c8d4`. It adds one headless offline Protocol 763 profile: two adjacent Vanilla Glass breaks in one player connection, each with an independent Rust durable receipt before packet-gate release, followed by same-world restart and read-only verification of both Air cells from the restored Rust checkpoint, Java, and client Chunk Data. Java remains the physical world writer. The exact source, local test totals, runtime/artifact hashes, retained JUnit reports, and result/log hashes are in the [evidence record](evidence/m3-sequential-durable-two-cell-2026-11-02.json).
+
+Local gates passed: Python **169/169**; Gradle/JUnit **451 tests across 59 reports**, zero failures/errors/skips; Rust `jvm-callback` **390 library tests, 49 binary tests, 1 pre-bind integration test, and 1 doctest** (one existing ignored library test); Rust build/format and whitespace checks passed. The headless Minecraft 1.20.1 / Fabric Loader 0.19.5 integration passed with 558/558 Rust grants and Java acknowledgements; same-world recovery restored a complete revision-2, two-cell checkpoint (211 bytes). Hosted Actions were not dispatched. The PR remains Draft while an independent exact-head strict review is pending.
+
+No Prism, Minecraft GUI, Xvfb, or external disk was used. The user reports Prism strongly steals foreground focus, so visual focus acceptance remains unproven and GUI launch remains disabled. This bounded offline Vanilla break profile does not prove placement, licensed authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, soak/release, or M4–M12 acceptance. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; the long-term Goal remains active.
+
 <a id="m3-c946-offline-save-timing-2026-11-02"></a>
 ## M3 c946 offline save timing — diagnostic evidence reviewed and merged — 2026-11-02
 
