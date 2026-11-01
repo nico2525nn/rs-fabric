@@ -1,0 +1,86 @@
+{
+  "schema": "rs-fabric-goal-evidence/v1",
+  "title": "PR 294 exact-head review, merge, and post-merge verification",
+  "recordedDate": "2026-11-02",
+  "privatePullRequest": {
+    "number": 294,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/294",
+    "baseCommit": "8815c98c4d1df593ca9fd863dc8e1e0a93957fba",
+    "reviewedHead": "64110f74b007098d4defe4f15eee06221d359ebf",
+    "reviewedTree": "527a85a22d286ee6f0bd0b05259e8c85cddff157",
+    "mergeCommit": "b80e1656ee0c02413dfa04207412f87173cfbb18",
+    "mergeTree": "527a85a22d286ee6f0bd0b05259e8c85cddff157",
+    "mergedAt": "2026-11-01T18:53:12Z",
+    "repositoryPrivate": true,
+    "treeIdenticalToReviewedHead": true
+  },
+  "independentReview": {
+    "result": "pass",
+    "score": 9,
+    "actionableFindings": 0,
+    "scopeAndRevertability": "The 27-file change is one coherent M3 playerdata durability protocol: asynchronous force, failure recovery, exact receipt validation, and close deferral are dependent parts of the same boundary. No unrelated product feature was bundled. Structured reports and test manifest account for 2764 added lines. The complete protocol remains independently revertible as this PR."
+  },
+  "preMergeVerification": {
+    "exactSourceCommit": "8d3864f52fcfd91c393fbf7537940fe06a2223ba",
+    "exactSourceTree": "6470482c3bd290c3666eadec8eaafb6c9d3bcb3e",
+    "pythonTests": "165 passed",
+    "gradle": "56 of 56 tasks; 451 JUnit tests in 59 reports; zero failures, errors, or skips",
+    "rustDefault": "329 library passed, 1 existing ignored; 25 binary; 1 CLI gate; 1 doctest",
+    "rustJvmCallback": "389 library passed, 1 existing ignored; 48 binary; 1 M3 prebind integration; 1 doctest",
+    "headlessMinecraftReports": [
+      {
+        "path": "docs/goal/evidence/m3-playerdata-close-deferral-2026-11-02.json",
+        "sha256": "cbb24068adc9ea5787fafe5e06a7c49af1299bfcabf1d0d1b5e648bb0d14e2f9"
+      },
+      {
+        "path": "docs/goal/evidence/m3-playerdata-receipt-rejection-2026-11-02.json",
+        "sha256": "8a6ff0b76c84fb7dbfba38afcc2e5b09bedcbe40aca92a01da15c9f59ca9e8c5"
+      }
+    ],
+    "testManifest": {
+      "path": "docs/goal/evidence/m3-playerdata-close-deferral-receipt-rejection-tests-2026-11-02.json",
+      "sha256": "2844c1b01b2a4aa14e1ac3bfb0cf94b9ec40f6e2017569e852c767686da7ba0e"
+    },
+    "actionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0
+  },
+  "postMergeVerification": {
+    "verifiedMainCommit": "b80e1656ee0c02413dfa04207412f87173cfbb18",
+    "verifiedMainTree": "527a85a22d286ee6f0bd0b05259e8c85cddff157",
+    "pythonTests": "165 passed",
+    "cargoFormat": "passed",
+    "gitDiffCheck": "passed",
+    "evidenceJsonAndHashes": "three reports parsed and all recorded report, manifest, PLAN.md, and MASTER_PLAN.md SHA-256 values matched",
+    "logs": [
+      {
+        "command": "python3 -m unittest scripts.test_phase1_smoke scripts.test_m3_installed_player_session_smoke",
+        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/python_m3_protocol_tests.log",
+        "bytes": 1781,
+        "sha256": "7e6e59ee7fcb66dcffb001f293730c0de997eb9dd77dadc408af04dfbc514094"
+      },
+      {
+        "command": "cargo fmt --all -- --check",
+        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/cargo_format.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "git diff --check",
+        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/git_diff_check.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "focusAcceptance": "unmet; the user reports Prism steals foreground focus. No Prism, Minecraft GUI, or Xvfb process was launched.",
+  "limits": [
+    "This bounded offline M3 slice does not prove Mojang authentication, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, production Rust physical world writes, M3 Exit, soak, release, or M4-M12 acceptance.",
+    "Java remains the physical Minecraft world and playerdata writer; unknown callbacks retain safe fallback behavior.",
+    "The long-term completion Goal remains active."
+  ],
+  "planFilesUnchanged": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  }
+}
