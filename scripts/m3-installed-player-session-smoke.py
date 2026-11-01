@@ -4775,7 +4775,7 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         or readback_complete_offset < 0
         or any(offset <= readback_complete_offset for offset in shutdown_save_offsets)
         or tuple(sorted(shutdown_save_offsets[:3])) != shutdown_save_offsets[:3]
-        or shutdown_save_offsets[-1] <= max(shutdown_save_offsets[3:5])
+        or shutdown_save_offsets[-1] <= max(shutdown_save_offsets[:-1])
         or any(marker in runtime_output for marker in forbidden_markers)
         or inventory_callback_summary
         != [f"{INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false"]

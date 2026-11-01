@@ -3135,6 +3135,58 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertTrue(result["normalVanillaShutdownSaveCompletedAfterReadback"])
 
+    def test_offline_durable_inventory_reload_requires_completion_after_every_save_event(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+        save_markers = (
+            "Saving players",
+            "Saving worlds",
+            "Saving chunks for level",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        save_lines = [
+            line for line in reload_runtime.splitlines()
+            if any(marker in line for marker in save_markers)
+        ]
+        by_marker = {
+            marker: next(line for line in save_lines if marker in line)
+            for marker in (
+                "Saving players",
+                "Saving worlds",
+                "/minecraft:overworld",
+                "/minecraft:the_end",
+                "/minecraft:the_nether",
+                "ThreadedAnvilChunkStorage: All dimensions are saved",
+            )
+        }
+        reordered_save_lines = [
+            by_marker["/minecraft:the_end"],
+            by_marker["/minecraft:the_nether"],
+            by_marker["ThreadedAnvilChunkStorage: All dimensions are saved"],
+            by_marker["Saving players"],
+            by_marker["Saving worlds"],
+            by_marker["/minecraft:overworld"],
+        ]
+        non_save_lines = [line for line in reload_runtime.splitlines() if line not in save_lines]
+        readback_index = next(
+            index for index, line in enumerate(non_save_lines)
+            if line.startswith(smoke.PLAYER_ACTION_PERSISTENCE_RELOADED)
+        )
+        non_save_lines[readback_index + 1:readback_index + 1] = reordered_save_lines
+
+        with self.assertRaisesRegex(RuntimeError, "normal vanilla shutdown save"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                "\n".join(non_save_lines),
+                reload_client,
+                action,
+            )
+
     def test_offline_durable_inventory_reload_requires_normal_save_after_readback(self):
         action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
         action = smoke.verify_player_action_identity(
