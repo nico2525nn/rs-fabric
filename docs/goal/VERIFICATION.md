@@ -1,5 +1,39 @@
 # Goal Verification Ledger
 
+<a id="m3-asynchronous-durable-playerdata-force-2026-11-02"></a>
+## M3 asynchronous durable playerdata force — exact-source local verification — 2026-11-02
+
+### Source and bounded change
+
+The candidate is on dedicated branch/worktree `goal/m3-playerdata-async-force`, based on `origin/main` `8815c98c4d1df593ca9fd863dc8e1e0a93957fba`. Product/test commits are `3ae0c0225ca7eeceb484591fc416464317e2ae5c`, `b797124e9087cdb668549308719f8324587a18c1`, `fe495305b2db8f515d13adf2f333d4718486ce49`, and final exact-source commit `0a6e2d098d8180ea96a66548678da5cbf2ddb47e` / tree `bca1818cb461e1f4a489e00a2d77999287876e15`. The final commit records `[skip ci]`. The final source tree was clean when the live report was captured.
+
+`M3PlayerDataFileReadback.forceAndVerifySingleDiamondCallback` now runs on a bounded one-thread `ThreadPoolExecutor` with a one-entry queue. `M3DurableCommitIoFence` composes that worker and the existing exact-region worker, retaining a server-thread completion-handling fence. The durable post-ACK replay saves the exact callback player's vanilla playerdata, defers the world save until the asynchronous force/readback has been accepted by Rust, then saves the world. The exact player's duplicate `PlayerManager.savePlayerData` call from vanilla `MinecraftServer.saveAll()` is suppressed until completion handling returns, so a subsequent rewrite cannot invalidate the forced file whose digest was receipted. A Rust close request is held until the durable receipt path settles; queue or readback failures stop the server and leave startup WAL recovery responsible for reconciliation. Unknown callbacks and ordinary startup policy are unchanged.
+
+The first live pass showed why strict review of save ordering matters: `javap` on the pinned mapped Minecraft 1.20.1 server confirmed `MinecraftServer.saveAll()` invokes `PlayerManager.saveAllPlayerData()` before world saves. The pass did not suppress that second target-player save, so it was treated as superseded even though item-state reload passed. The final implementation retained the exact-player save guard through completion handling. The final live log now contains `RS_FABRIC_M3_PLAYER_SAVE_DUPLICATE_SUPPRESSED scope=single:<same UUID> reason=exact-playerdata-file-readback-owned` between Rust playerdata acceptance and the durable world receipt.
+
+The frontend artifact pin in `runtime-rust/src/execution_profile/fabric_install.rs` was updated to the exact final JAR SHA-256 `61dd96526505136deed8540839fcd3ec7123317a9f594bb1457dc4122924f345`; the bridge pin remains `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`. The force-delay injection is accepted by Rust only for the offline durable inventory-callback profile, only in canonical integer milliseconds from 1 through 120000, and is removed before the recovery runtime starts. The initial attempt to set the delay with `JAVA_TOOL_OPTIONS` was rejected by the existing ambient-JVM-option guard before JVM startup; the probe was moved to this narrowly admitted environment setting. No launch guard was bypassed.
+
+### Local verification
+
+| Check | Result |
+|---|---|
+| M3 installed-session Python tests | **96 passed**. |
+| Gradle frontend test task | **451 tests / 59 suites**, zero failures, errors, or skips. `test remapJar` also passed with 53 actionable tasks (25 executed, 28 up-to-date). |
+| Rust default | **329 library passed, 1 existing ignored; 24 binary; 1 CLI feature-gate; 1 doctest** passed. |
+| Rust `jvm-callback` | **388 library passed, 1 existing ignored; 47 binary; 1 M3 prebind integration; 1 doctest** passed. |
+| Formatting and whitespace | `cargo fmt --all -- --check` and `git diff --check origin/main...HEAD` passed. |
+| Exact frontend/runtime artifacts | Local Gradle `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar` and Cargo `build --locked --features jvm-callback -p rs-fabric-runtime` passed. The generated frontend JAR hash matches the Rust pin. |
+
+The exact commands, retained local log paths, byte counts, and SHA-256 values are in [the structured test manifest](evidence/m3-playerdata-force-async-tests-2026-11-02.json). `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
+
+### Headless Minecraft and same-world recovery
+
+The local command used `RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS=52000` with `scripts/m3-installed-player-session-smoke.py --player-durable-inventory-callback-and-reload`. The report binds to clean source commit/tree above and records Minecraft 1.20.1, Fabric Loader 0.19.5, an offline loopback Protocol 763 client, and zero runtime/recovery exit codes. During the exact playerdata-file boundary, the 52,000 ms delay ran on `rsfabric-m3-playerdata-readback` with `serverThreadWait=false`; world saving and ticks were deferred and three KeepAlive packets were sent. The exact 876-byte playerdata file and directory were forced/read back (SHA-256 `c9b716f8fcd3e5ae3c4bd6167094b047510562a23dcb94cc7d86fb1311949419`), Rust accepted that receipt, and the target player's duplicate save was suppressed before the scoped world receipt and packet-gate release. The run matched **371 Rust grants and 371 Java acknowledgements**, with **1,113 world ticks**.
+
+A fresh recovery-only runtime loaded the same world `7844dccf-328e-46c5-a58c-fd5c7d35fd1e` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`; server and same loopback client both saw Air at `(-14,75,-50)` and one Diamond in slot 0. The report confirms the saved-world readback used `write=false`, startup capability was `recovery_only=true`, no new M3 action-write markers appeared, and subsequent normal vanilla shutdown saves completed. The raw 11,388-byte report SHA-256 is `1eb7a8a471cfc5026de3b0620d5737e900172227b7ec8a743ce5753b5686ac71`; the committed copy is [the structured integration report](evidence/m3-playerdata-force-async-2026-11-02.json). Its action/reload logs and 1.39 MB observer reports remain under `/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/af2b81552755414b815b14ed31413833` on internal storage.
+
+No GitHub Actions, Prism process, Minecraft GUI, or Xvfb was used. This proves one offline identity, one known inventory callback, one synthetic 52-second playerdata-force delay, and one same-world recovery path. It does not prove Mojang authentication, physical power-loss durability, the historical `c946` region-I/O/shutdown stall, arbitrary Fabric/Mixin or Create behavior, production Rust physical world writes, M3 Exit, or M4–M12 completion. Java remains the physical Minecraft world and playerdata writer. Focus acceptance remains unmet by the user's direct report that Prism steals foreground; GUI startup stays disabled.
+
 <a id="m3-exact-write-tick-fence-through-handoff-2026-11-02"></a>
 ## M3 exact-write tick fence through post-ACK ownership handoff — merged private PR #292 — 2026-11-02
 
