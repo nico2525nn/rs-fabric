@@ -3174,10 +3174,16 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             by_marker["/minecraft:overworld"],
         ]
         non_save_lines = [line for line in reload_runtime.splitlines() if line not in save_lines]
-        readback_index = next(
-            index for index, line in enumerate(non_save_lines)
-            if line.startswith(smoke.PLAYER_ACTION_PERSISTENCE_RELOADED)
+        readback_prefixes = (
+            smoke.PLAYER_ACTION_PERSISTENCE_RELOADED,
+            "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload ",
         )
+        readback_indices = [
+            index for index, line in enumerate(non_save_lines)
+            if line.startswith(readback_prefixes)
+        ]
+        self.assertEqual(len(readback_indices), 2)
+        readback_index = max(readback_indices)
         non_save_lines[readback_index + 1:readback_index + 1] = reordered_save_lines
 
         with self.assertRaisesRegex(RuntimeError, "normal vanilla shutdown save"):
