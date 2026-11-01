@@ -30,6 +30,68 @@ final class M3JavaWorldTickPermitTest {
     }
 
     @Test
+    void requiresExplicitRustTimeAdmissionAndTheExactOverworldOwner() {
+        String rustTimePermit = encoded(1, 7).replace(
+                "|minecraft:overworld|0|2047", "|minecraft:overworld|4|2043");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> decode(rustTimePermit, WORLD_ID, EPOCH, IDEMPOTENCY, 1, 7));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> decode(encoded(1, 7), WORLD_ID, EPOCH, IDEMPOTENCY, 1, 7, DIMENSIONS, true));
+
+        M3JavaWorldTickPermit permit = decode(
+                rustTimePermit, WORLD_ID, EPOCH, IDEMPOTENCY, 1, 7, DIMENSIONS, true);
+        assertEquals(4, permit.worldOwnership().assignmentFor("minecraft:overworld").rustOwnedMask());
+    }
+
+    @Test
+    void rejectsRustTimeAdmissionWhenTheExactOverworldIsAbsent() {
+        String withoutOverworld = encoded(1, 7).replace("minecraft:overworld", "modded:moon");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> decode(
+                        withoutOverworld,
+                        WORLD_ID,
+                        EPOCH,
+                        IDEMPOTENCY,
+                        1,
+                        7,
+                        List.of("modded:moon", "minecraft:the_end", "minecraft:the_nether"),
+                        true));
+    }
+
+    @Test
+    void rejectsRustTimeAssignedToAModdedDimensionWhileOverworldIsLoaded() {
+        String wrongDimensionOwner = encoded(1, 7).replace(
+                "|minecraft:the_end|0|2047", "|modded:moon|4|2043");
+        List<String> expectedDimensions =
+                List.of("minecraft:overworld", "modded:moon", "minecraft:the_nether");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> decode(
+                        wrongDimensionOwner,
+                        WORLD_ID,
+                        EPOCH,
+                        IDEMPOTENCY,
+                        1,
+                        7,
+                        expectedDimensions,
+                        true));
+
+        String[] wrongDimensionOwnerMap = {
+            "minecraft:overworld", "0", "2047",
+            "modded:moon", "4", "2043",
+            "minecraft:the_nether", "0", "2047"
+        };
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldOwnership.decodePermitFields(wrongDimensionOwnerMap, 0, 3));
+    }
+
+    @Test
     void rejectsAnyPermitIdentitySequenceOrCounterSubstitution() {
         String valid = encoded(1, 7);
         assertThrows(
@@ -118,7 +180,26 @@ final class M3JavaWorldTickPermitTest {
             long sequence,
             int tickCounterBefore,
             List<String> expectedDimensions) {
+        return decode(encoded, worldId, epoch, idempotencyKey, sequence, tickCounterBefore, expectedDimensions, false);
+    }
+
+    private static M3JavaWorldTickPermit decode(
+            String encoded,
+            String worldId,
+            String epoch,
+            String idempotencyKey,
+            long sequence,
+            int tickCounterBefore,
+            List<String> expectedDimensions,
+            boolean rustWorldTimeExpected) {
         return M3JavaWorldTickPermit.decode(
-                encoded, worldId, epoch, idempotencyKey, sequence, tickCounterBefore, expectedDimensions);
+                encoded,
+                worldId,
+                epoch,
+                idempotencyKey,
+                sequence,
+                tickCounterBefore,
+                expectedDimensions,
+                rustWorldTimeExpected);
     }
 }
