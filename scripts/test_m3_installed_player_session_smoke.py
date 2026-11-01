@@ -113,6 +113,123 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
     return runtime_output, client_output
 
 
+def sequential_durable_action_evidence():
+    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+    second_snapshot_key = "7d8af681-c8e2-4e4c-b550-4d33f154a2d1"
+    second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
+    runtime_lines = [
+        f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
+        "marker_prepared=false marker_registered=false owner=java",
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+        "authority=one-leased-world owner=java transport=Rust "
+        "profile=offline-durable-sequential-two-cell-glass-break-with-rust-receipts",
+        f"{smoke.ONLINE_AUTH_MODE}profile=OfflineDurableSequentialBlockBreak "
+        "mode=OFFLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:25565 protocol=763 "
+        "authentication=valence active_java_players=1 required_sessions=1",
+        f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}java_policy_enabled=true recovery_only=false",
+        f"{smoke.PLAYER_ACTION_BASELINE_PREPARED}position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+        "block=minecraft:glass state_id=519 region_file_force=true region_directory_force=true "
+        f"region_readback=true pre_mutation=true exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "block=minecraft:glass state_id=519 loaded=true write=true exact_player=true "
+        f"player_uuid={PLAYER_UUID}",
+        f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+        "rust_packets_to_java=80 java_packets_to_rust=40 java_outbound_bytes=1600 "
+        "rust_disconnect=true java_close=true",
+    ]
+    actions = (
+        (POSITION, ACTION_IDEMPOTENCY_KEY, SNAPSHOT_IDEMPOTENCY_KEY, 1, 2, 3),
+        (second_position, second_action_key, second_snapshot_key, 2, 5, 6),
+    )
+    for index, (position, action_key, snapshot_key, operation, first_ack, stop_ack) in enumerate(actions, start=1):
+        x, y, z = position
+        tick_sequence = 373 + index
+        digest = str(index) * 64
+        runtime_lines.extend(
+            (
+                f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence={tick_sequence} revision={index} "
+                f"operation_sequence={operation} action_idempotency_key={action_key} "
+                f"tick_idempotency_key={snapshot_key} dimension=minecraft:overworld position={x},{y},{z} "
+                "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+                "revision_authority=rust participant_readback=true file_force=true directory_force=true "
+                f"chunk_save_held_until_ack=true before_vanilla_write=true digest={digest}",
+                f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence={tick_sequence} "
+                f"operation_sequence={operation} generation=1 position={x},{y},{z}",
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+                f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence={operation} "
+                f"idempotency_key={action_key} generation=1 uuid={PLAYER_UUID} "
+                f"dimension=minecraft:overworld position=class_2338{{x={x}, y={y}, z={z}}} "
+                "expected=minecraft:glass result=minecraft:air state_id=0 "
+                "vanilla_handler=true server_thread=true durable=false",
+                f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}world_id={WORLD_ID} epoch={EPOCH} "
+                f"idempotency_key={snapshot_key} sequence={374 + index} generation=1 "
+                f"player_uuid={PLAYER_UUID} dimension=minecraft:overworld position={x},{y},{z} "
+                f"block=minecraft:air state_id=0 action_receipt=v1:{operation}:{action_key}:"
+                f"{first_ack}:{stop_ack}:minecraft:glass:519 inventory_callback_receipt=none",
+                f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED}sequence={tick_sequence} "
+                f"revision={index} operation_sequence={operation} action_idempotency_key={action_key} "
+                f"tick_idempotency_key={snapshot_key} dimension=minecraft:overworld position={x},{y},{z} "
+                "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+                f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
+                f"durable=false digest={digest}",
+                f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence={tick_sequence} "
+                f"revision={index} durable_revision={index}",
+                f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence={tick_sequence} revision={index} "
+                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                "whole_world_flush_required=false global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_and_region_forced=true playerdata_forced_if_transition=true "
+                "persisted_state_readback=true",
+                f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence={tick_sequence} "
+                f"revision={index} dimension=minecraft:overworld position={x},{y},{z} "
+                "after=minecraft:air after_state_id=0 global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+                "participant_directory_force=true region_file_force=true region_directory_force=true "
+                "receipt_participant_file_force=true receipt_participant_directory_force=true "
+                f"receipt_region_file_force=true receipt_region_directory_force=true "
+                f"chunk_clean_at_region_save=true digest={digest} durable=true",
+                f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence={tick_sequence} "
+                f"operation_sequence={operation} generation=1 position={x},{y},{z} durable_receipt=true",
+            )
+        )
+    runtime_lines.extend(
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2",
+            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=2 stop_packets=2 "
+            "world_change=true action_transaction_committed=true",
+            "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+            "rust_grants=375 java_acks=375 failure=None",
+        )
+    )
+    client_lines = []
+    for position, initial, start, end, first_ack, stop_ack in (
+        (POSITION, POSITION, 1, 3, 2, 3),
+        (second_position, POSITION, 4, 6, 5, 6),
+    ):
+        del initial
+        x, y, z = position
+        client_lines.append(
+            f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True "
+            f"initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            f"sequence_start={start} sequence_end={end} ack_sequences={first_ack},{stop_ack} "
+            "air_update=True final_state_id=0 packets=122"
+        )
+    client_lines.extend(
+        (
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
+            f"first=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            f"second=({second_position[0]}, {second_position[1]}, {second_position[2]}) "
+            "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=false "
+            "same_connection=true sequence_ranges=1-3,4-6",
+            "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77",
+        )
+    )
+    return "\n".join(runtime_lines), "\n".join(client_lines)
+
+
 def durable_action_evidence():
     runtime_output, client_output = action_evidence()
     digest = "a" * 64
@@ -1752,6 +1869,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         profile_flags = (
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
+            "player_durable_sequential_break_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
             "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
             "player_durable_inventory_callback_playerdata_receipt_rejection_and_reload",
@@ -2922,6 +3040,154 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 auth,
                 unknown_world_callback=True,
             )
+
+    def test_correlates_two_sequential_actions_each_with_its_own_durable_receipt(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+
+        self.assertEqual([list(POSITION), [POSITION[0] + 1, POSITION[1], POSITION[2]]], action["positions"])
+        self.assertEqual(2, action["acceptedReceiptCount"])
+        self.assertTrue(action["sameConnectionSequentialActions"])
+
+        action = smoke.verify_offline_durable_sequential_break(runtime_output, action)
+
+        self.assertTrue(action["durableReceipt"])
+        self.assertEqual(2, action["durableCommit"]["durableReceiptCount"])
+        self.assertEqual([1, 2], [row["revision"] for row in action["durableCommit"]["durableActions"]])
+        self.assertTrue(all(row["gateReleasedAfterReceipt"] for row in action["durableCommit"]["durableActions"]))
+
+    def test_sequential_durable_action_rejects_each_gate_release_before_its_receipt(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+        action = smoke.verify_offline_durable_sequential_break(runtime_output, action)
+        lines = runtime_output.splitlines()
+        release_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        ]
+        receipt_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+        ]
+        self.assertEqual(2, len(release_indexes))
+        self.assertEqual(2, len(receipt_indexes))
+
+        for action_index in range(2):
+            with self.subTest(action=action_index + 1):
+                mutated = list(lines)
+                released_line = mutated.pop(release_indexes[action_index])
+                matching_receipt = action["durableCommit"]["durableActions"][action_index]["durableSequence"]
+                receipt_index = next(
+                    index
+                    for index, line in enumerate(mutated)
+                    if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+                    and re.search(rf"\bsequence={matching_receipt}\b", line)
+                )
+                mutated.insert(receipt_index, released_line)
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    f"durable action {action_index + 1} released its client gate before its exact receipt",
+                ):
+                    smoke.verify_offline_durable_sequential_break("\n".join(mutated), action)
+
+    def test_sequential_durable_action_rejects_second_intent_before_first_gate_release(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+        lines = runtime_output.splitlines()
+        intent_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT)
+        ]
+        self.assertEqual(2, len(intent_indexes))
+        second_intent = lines.pop(intent_indexes[1])
+        first_release_index = next(
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        )
+        lines.insert(first_release_index, second_intent)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "the second block action started before the first durable gate was released",
+        ):
+            smoke.verify_offline_durable_sequential_break("\n".join(lines), action)
+
+    def test_sequential_action_identity_rejects_wrong_second_receipt_position(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        second = (POSITION[0] + 1, POSITION[1], POSITION[2])
+        runtime_output = runtime_output.replace(
+            f"position={second[0]},{second[1]},{second[2]} block=minecraft:air state_id=0 action_receipt=",
+            f"position={second[0] + 1},{second[1]},{second[2]} block=minecraft:air state_id=0 action_receipt=",
+            1,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "Java commit, Rust receipt, session, and real client action diverged"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                expected_action_count=2,
+            )
+
+    def test_sequential_durable_recovery_requires_exact_two_cell_checkpoint_and_client_chunk_data(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+        action = smoke.verify_offline_durable_sequential_break(runtime_output, action)
+        second = [POSITION[0] + 1, POSITION[1], POSITION[2]]
+        recovery_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
+                "marker_prepared=false marker_registered=false owner=java",
+                "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+                "authority=one-leased-world owner=java transport=Rust "
+                "profile=offline-sequential-two-cell-durable-recovery",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=2 cells=2 bytes=128 complete=true",
+                f"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id={WORLD_ID} sequence=375 revision=2 "
+                f"dimension=minecraft:overworld position={second[0]},{second[1]},{second[2]} "
+                "after=minecraft:air after_state_id=0 checkpoint_present=true digest=" + "2" * 64,
+                f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}position=BlockPos{{x={POSITION[0]}, "
+                f"y={POSITION[1]}, z={POSITION[2]}}} block=minecraft:air state_id=0 loaded=true "
+                f"write=false view_match=true exact_player=true player_uuid={PLAYER_UUID}",
+                "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+                f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
+                f"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
+                f"player_uuid={PLAYER_UUID}",
+            )
+        )
+        chunk_states = [
+            {"position": second, "stateId": 0},
+            {"position": list(POSITION), "stateId": 0},
+        ]
+
+        result = smoke.verify_offline_durable_sequential_break_recovery(
+            recovery_output,
+            action,
+            chunk_states,
+        )
+
+        self.assertEqual(2, result["checkpointCellCount"])
+        self.assertEqual([list(POSITION), second], [row["position"] for row in result["protocol763ChunkDataReadback"]])
+        with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
+            smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
 
     def test_correlates_distinct_snapshot_and_action_keys_on_intermediary_block_pos(self):
         runtime_output, client_output = action_evidence()
