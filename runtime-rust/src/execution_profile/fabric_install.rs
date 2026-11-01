@@ -38,7 +38,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // close deferral through the matching durable receipt.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9";
+    "d0b16484d6d33a185df5fcc6185486868d2e9ca2a14e27a6fc1b1d6734d530f8";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -842,7 +842,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9"
+            "d0b16484d6d33a185df5fcc6185486868d2e9ca2a14e27a6fc1b1d6734d530f8"
         );
     }
 
