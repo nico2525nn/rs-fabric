@@ -3104,6 +3104,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(result["newM3ActionWriteMarkersAbsent"])
         self.assertTrue(result["normalVanillaShutdownSaveCompletedAfterReadback"])
 
+    def test_offline_durable_inventory_reload_accepts_either_dimension_save_order(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+        end_save = next(
+            line for line in reload_runtime.splitlines()
+            if "Saving chunks for level" in line and "/minecraft:the_end" in line
+        )
+        nether_save = next(
+            line for line in reload_runtime.splitlines()
+            if "Saving chunks for level" in line and "/minecraft:the_nether" in line
+        )
+        reload_runtime = reload_runtime.replace(
+            f"{end_save}\n{nether_save}",
+            f"{nether_save}\n{end_save}",
+            1,
+        )
+
+        result = smoke.verify_offline_durable_inventory_callback_recovery(
+            reload_runtime,
+            reload_client,
+            action,
+        )
+
+        self.assertTrue(result["normalVanillaShutdownSaveCompletedAfterReadback"])
+
     def test_offline_durable_inventory_reload_requires_normal_save_after_readback(self):
         action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
         action = smoke.verify_player_action_identity(
