@@ -10,6 +10,7 @@
     "timingInstrumentationPresent": false,
     "runtimeLog": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/action-runtime.log",
+      "bytes": 40352,
       "sha256": "45fcb72edcb5eaa9404096dbd2e866371aed78eb79412521bb0c7908c7e11c19"
     }
   },
