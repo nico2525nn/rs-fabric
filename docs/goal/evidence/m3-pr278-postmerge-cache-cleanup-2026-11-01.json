@@ -1,0 +1,118 @@
+{
+  "additionalFreeSpaceObservedAfterMergedWorktreeRemoval": 65384448,
+  "basis": "PR #256 is merged; PR #258 is closed/unmerged; no Java/Minecraft/Prism/Gradle/Cargo test process was active; ten fixture directories carried the installed-M3-fixture ownership marker.",
+  "filesystem": "/home/nico/dev local NVMe; no external disk or /tmp used",
+  "freeBytesAfter": 122425110528,
+  "freeBytesAfterCacheCleanup": 122359726080,
+  "freeBytesBefore": 119900647424,
+  "freeBytesDelta": 2524463104,
+  "mergedPrWorktreeCleanup": {
+    "branch": "goal/m3-participant-receipt-save-boundary",
+    "localWorktreeAndBranchRemoved": true,
+    "mergedHead": "3a8496f0b41ab72c497ef2dfd43123ea36b64a6b",
+    "otherWorktreesAndBranchesPreserved": true,
+    "remoteBranchRemovedAfterMerge": true,
+    "squashMergeCommit": "341d147e3547bb30a31c110125a6703208e0ff3e",
+    "worktree": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary"
+  },
+  "preservedEvidence": "All pre-existing evidence directories and runtime logs outside the fixture tree were retained.",
+  "preservedFixtureLogs": [
+    {
+      "bytes": 9598,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/04cd89e08891498b8bd0f8f3fd18fb7f/fixture-logs/latest.log",
+      "sha256": "070908ba5c21f45642e75cb0b7c68d895ce30b2dfc7cd0402f3c3c7318c16170",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/04cd89e08891498b8bd0f8f3fd18fb7f/logs/latest.log"
+    },
+    {
+      "bytes": 8215,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/1566149ea739483d93c305d39c5f801d/fixture-logs/latest.log",
+      "sha256": "d601aaf0d016c226688d6ce36a2f552ace2b628c9ea6896efc3f5cc625dbef14",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/1566149ea739483d93c305d39c5f801d/logs/latest.log"
+    },
+    {
+      "bytes": 8648,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/207f3077fc084ef098e7306e95a25b57/fixture-logs/latest.log",
+      "sha256": "1b565f3d5ca82f87e583c93ac89ba7a88d008d7234ddf9fefe82e5a27cb9af33",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/207f3077fc084ef098e7306e95a25b57/logs/latest.log"
+    },
+    {
+      "bytes": 8272,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/7f146f1af7d74743baa1a6f4e8da73e9/fixture-logs/latest.log",
+      "sha256": "0334b79ed991f673147818d7c01d2a7bafb0cac9296e132664f8c194562b689c",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/7f146f1af7d74743baa1a6f4e8da73e9/logs/latest.log"
+    },
+    {
+      "bytes": 9597,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/8991d6cab80240acb67567d27e6dda77/fixture-logs/latest.log",
+      "sha256": "a0a43268c890fd982214e8cdeb8babf1742ffcb78df66562483c916803886770",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/8991d6cab80240acb67567d27e6dda77/logs/latest.log"
+    },
+    {
+      "bytes": 7799,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/9ef519e8e0d14d16995ea3b304bc66c2/fixture-logs/latest.log",
+      "sha256": "9429b4c5274b8940a355b796992f7e1039f4973fbd620478c940cf7714233603",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/9ef519e8e0d14d16995ea3b304bc66c2/logs/latest.log"
+    },
+    {
+      "bytes": 7742,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/ab04deb117a14272ad2ec228cd61f1e8/fixture-logs/latest.log",
+      "sha256": "8bba1c2d496dbb9b2d4058b53f748c46be15dc1520288a1884c74506485dfa41",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/ab04deb117a14272ad2ec228cd61f1e8/logs/latest.log"
+    },
+    {
+      "bytes": 10267,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/b1ebee64c77a4a67a3c4bc43ecce6a9c/fixture-logs/latest.log",
+      "sha256": "3734767e7d2b4313734840691c9136e82f5dafdd7ca89b4001512458eda9b67e",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/b1ebee64c77a4a67a3c4bc43ecce6a9c/logs/latest.log"
+    },
+    {
+      "bytes": 8056,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/fixture-logs/latest.log",
+      "sha256": "4e6fbad6304ad18b8b26e5734e3e3964862504825eecfa04d5c378217fed5bda",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/c946ce912e4e4885a2969e1e94bad22a/logs/latest.log"
+    },
+    {
+      "bytes": 7797,
+      "preserved": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/d5bb5d3c5d8d49c291fe228dd02d2e6a/fixture-logs/latest.log",
+      "sha256": "5c4a620ed0768c214a482b71a13fa58f80f9563dfeff95761d80ec2e62bef378",
+      "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/d5bb5d3c5d8d49c291fe228dd02d2e6a/logs/latest.log"
+    }
+  ],
+  "recordedAt": "2026-11-01T04:59:39Z",
+  "removed": [
+    {
+      "allocatedBytes": 1360797696,
+      "files": 1192,
+      "logicalBytes": 1357986415,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures"
+    },
+    {
+      "allocatedBytes": 534405120,
+      "files": 2737,
+      "logicalBytes": 527671120,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-dimension-flush/gradle-home"
+    },
+    {
+      "allocatedBytes": 543215616,
+      "files": 3069,
+      "logicalBytes": 535899847,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-world-durability/gradle-home"
+    },
+    {
+      "allocatedBytes": 4096,
+      "files": 1,
+      "logicalBytes": 0,
+      "path": "/home/nico/dev/rs-fabric-m3-cross-dimension-flush/fabric-frontend/logs/latest.log",
+      "untrackedEmptyLog": true
+    },
+    {
+      "allocatedBytes": 4096,
+      "files": 1,
+      "logicalBytes": 0,
+      "path": "/home/nico/dev/rs-fabric-m3-exact-world-durability/fabric-frontend/logs/latest.log",
+      "untrackedEmptyLog": true
+    }
+  ],
+  "scope": "post-PR-278 generated test fixture and duplicate per-task Gradle cache cleanup",
+  "worktrees": "The merged PR #278 worktree and local/remote branch were removed after confirming the squash tree exactly matches the reviewed head. All unrelated registered worktrees, branches, dirty edits, the root main checkout, and the user-owned PLAN2.md/plan.md files were preserved; only the two known empty untracked logs were removed."
+}
