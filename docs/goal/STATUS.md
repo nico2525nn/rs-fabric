@@ -1,3 +1,10 @@
+<a id="m3-c946-offline-save-timing-2026-11-02"></a>
+## M3 c946 offline save timing — diagnostic evidence recorded — 2026-11-02
+
+A previously completed headless replay of the c946-named world is now recorded in [the exact log and hash manifest](evidence/m3-c946-offline-save-timing-2026-11-02.json) and [verification ledger](VERIFICATION.md#m3-c946-offline-save-timing-replay-2026-11-02). The offline synthetic Protocol 763 action completed with a durable receipt and matching 366/366 Rust grants and Java acknowledgements. Its action `saveAll(flush=true)` took 0.727 seconds; a separate ordinary shutdown Overworld `completeAll(flush=true)` took 8.388 seconds and the enclosing save took 8.932 seconds.
+
+This did not reproduce the original authenticated c946 run's approximately 52-second interval. The original has no save-barrier timings, and the replay uses synthetic offline identity plus regenerated session/M3 state. Its retained result does not pin a source revision or runtime binary digest, so the old PR #257 workspace commit is recorded only as lineage context. No root cause or fix is claimed. Prism and Minecraft GUI were not launched; the user's focus-theft report remains authoritative and GUI validation stays disabled. B-M3, M3 Exit, and M4–M12 remain open.
+
 <a id="m3-playerdata-close-deferral-receipt-rejection-2026-11-02"></a>
 ## M3 playerdata close deferral and receipt rejection — exact-source recovery verified, reviewed, and merged — 2026-11-02
 
