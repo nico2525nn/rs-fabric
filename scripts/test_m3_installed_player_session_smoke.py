@@ -919,6 +919,12 @@ def offline_durable_inventory_callback_recovery_evidence(action):
             "domain=player_inventory slot=0 "
             f"item_id={callback['clientObservedItemId']} "
             f"inventory_packet_id={callback['clientObservedPacketId']} off_thread_fault=false",
+            "[14:58:17] [Server thread/INFO]: Saving players",
+            "[14:58:17] [Server thread/INFO]: Saving worlds",
+            f"[14:58:18] [Server thread/INFO]: Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:overworld",
+            f"[14:58:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_end",
+            f"[14:58:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_nether",
+            "[14:58:25] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved",
         )
     )
     client_output = "\n".join(
@@ -2493,8 +2499,59 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertTrue(result["recoveryOnlyCapability"])
         self.assertTrue(result["sameWorld"])
-        self.assertTrue(result["savedAirReadbackWithoutWrite"])
-        self.assertTrue(result["savedDiamondReadbackWithoutWrite"])
+        self.assertTrue(result["worldReadbackWriteFlagFalse"])
+        self.assertTrue(result["inventoryReadbackMatchesSavedPlayerdata"])
+        self.assertTrue(result["newM3ActionWriteMarkersAbsent"])
+        self.assertTrue(result["normalVanillaShutdownSaveCompletedAfterReadback"])
+
+    def test_offline_durable_inventory_reload_requires_normal_save_after_readback(self):
+        action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
+        action = smoke.verify_player_action_identity(
+            action_runtime,
+            action_client,
+            require_inventory_callback=True,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
+        reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
+
+        missing_save = "\n".join(
+            line for line in reload_runtime.splitlines()
+            if "Saving players" not in line
+        )
+        with self.assertRaisesRegex(RuntimeError, "normal vanilla shutdown save"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                missing_save,
+                reload_client,
+                action,
+            )
+
+        save_lines = [
+            line for line in reload_runtime.splitlines()
+            if any(
+                marker in line
+                for marker in (
+                    "Saving players",
+                    "Saving worlds",
+                    "Saving chunks for level",
+                    "ThreadedAnvilChunkStorage: All dimensions are saved",
+                )
+            )
+        ]
+        reordered = [
+            line for line in reload_runtime.splitlines()
+            if line not in save_lines
+        ]
+        readback_index = next(
+            index for index, line in enumerate(reordered)
+            if line.startswith(smoke.PLAYER_ACTION_PERSISTENCE_RELOADED)
+        )
+        reordered[readback_index:readback_index] = save_lines
+        with self.assertRaisesRegex(RuntimeError, "normal vanilla shutdown save"):
+            smoke.verify_offline_durable_inventory_callback_recovery(
+                "\n".join(reordered),
+                reload_client,
+                action,
+            )
 
     def test_offline_durable_inventory_reload_rejects_wrong_revision_or_new_write(self):
         action_runtime, action_client = offline_durable_inventory_callback_action_evidence()
@@ -2506,13 +2563,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         action = smoke.verify_offline_durable_inventory_callback(action_runtime, action)
         reload_runtime, reload_client = offline_durable_inventory_callback_recovery_evidence(action)
         wrong_revision = reload_runtime.replace("sequence=374 revision=1", "sequence=374 revision=2")
-        with self.assertRaisesRegex(RuntimeError, "recovery-only|same world"):
+        with self.assertRaisesRegex(RuntimeError, "offline durable restart"):
             smoke.verify_offline_durable_inventory_callback_recovery(
                 wrong_revision,
                 reload_client,
                 action,
             )
-        with self.assertRaisesRegex(RuntimeError, "recovery-only|same world"):
+        with self.assertRaisesRegex(RuntimeError, "offline durable restart"):
             smoke.verify_offline_durable_inventory_callback_recovery(
                 reload_runtime + f"\n{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}unexpected\n",
                 reload_client,
@@ -2523,7 +2580,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"{smoke.SESSION_COMPLETE}generation=",
             1,
         )
-        with self.assertRaisesRegex(RuntimeError, "same world and player read-only"):
+        with self.assertRaisesRegex(RuntimeError, "exact Air/Diamond readbacks"):
             smoke.verify_offline_durable_inventory_callback_recovery(
                 malformed_session,
                 reload_client,

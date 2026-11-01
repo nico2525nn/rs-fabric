@@ -3463,7 +3463,7 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
 
 
 def verify_offline_durable_inventory_callback_recovery(runtime_output, client_output, action_evidence):
-    """Verify same-world recovery-only startup and read-only Air/Diamond reload."""
+    """Verify recovery readbacks and the subsequent normal vanilla shutdown save."""
     durable_commit = action_evidence.get("durableCommit")
     intent = durable_commit.get("durableIntent") if isinstance(durable_commit, dict) else None
     callback = action_evidence.get("inventoryCallback")
@@ -3553,6 +3553,19 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         and "state_id=0" in line
     ]
     world_id, world_name = installed_world_identity(runtime_output, "offline durable callback reload")
+    readback_complete_offset = max(
+        runtime_output.find(readback_rows[0]) if readback_rows else -1,
+        runtime_output.find(inventory_rows[0]) if inventory_rows else -1,
+    )
+    shutdown_save_markers = (
+        "Saving players",
+        "Saving worlds",
+        f"Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:overworld",
+        f"Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_end",
+        f"Saving chunks for level 'ServerLevel[{world_name}]'/minecraft:the_nether",
+        "ThreadedAnvilChunkStorage: All dimensions are saved",
+    )
+    shutdown_save_offsets = tuple(runtime_output.find(marker) for marker in shutdown_save_markers)
     forbidden_markers = (
         PLAYER_ACTION_BASELINE_PREPARED,
         PLAYER_ACTION_WORLD_SNAPSHOT,
@@ -3582,6 +3595,10 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         or mod is None
         or inventory_packet is None
         or len(air_updates) != 1
+        or any(runtime_output.count(marker) != 1 for marker in shutdown_save_markers)
+        or readback_complete_offset < 0
+        or any(offset <= readback_complete_offset for offset in shutdown_save_offsets)
+        or tuple(sorted(shutdown_save_offsets)) != shutdown_save_offsets
         or any(marker in runtime_output for marker in forbidden_markers)
         or "profile=offline-durable-callback-recovery" not in runtime_profile
         or world_id.lower() != expected_world
@@ -3604,7 +3621,7 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         or int(inventory_packet.group(2)) != expected_item
     ):
         raise RuntimeError(
-            "offline durable restart did not recover the same world and player read-only with exact Air and Diamond state"
+            "offline durable restart did not verify exact Air/Diamond readbacks before the normal vanilla shutdown save"
         )
     return {
         "recoveryOnlyCapability": True,
@@ -3612,8 +3629,10 @@ def verify_offline_durable_inventory_callback_recovery(runtime_output, client_ou
         "samePlayerUuid": True,
         "baselineSequence": int(baseline.group(2)),
         "baselineRevision": int(baseline.group(3)),
-        "savedAirReadbackWithoutWrite": True,
-        "savedDiamondReadbackWithoutWrite": True,
+        "worldReadbackWriteFlagFalse": True,
+        "inventoryReadbackMatchesSavedPlayerdata": True,
+        "newM3ActionWriteMarkersAbsent": True,
+        "normalVanillaShutdownSaveCompletedAfterReadback": True,
         "clientSawAir": True,
         "clientSawDiamond": True,
         "inventoryPacketId": expected_packet,
