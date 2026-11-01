@@ -139,7 +139,7 @@
   ],
   "evidenceRetention": "Raw logs, reports, and build artifacts remain under the internal-disk cache root above; no build cache or generated output was placed in /tmp or external storage. The runner deletes the disposable fixture in its finally block unless --keep-fixture is set; its raw report and run logs are retained. The report’s transient fixtureCopy path no longer exists after cleanup, while the retained probe-Mod build artifact matches its captured byte count and SHA-256. Final clean-source provenance run 7b85965392c94f01a3481556a7956d1c and its result/logs are retained; disposable fixture remains removed by the runner. The final exact-source clean-provenance run 94bdf66204a843edbf545ec50d51f803 and its raw report/logs are retained; the generated fixture was removed by the runner.",
   "headlessIntegration": {
-    "focus": "No Prism, Minecraft GUI, or Xvfb was launched. The user reports that Prism aggressively steals desktop focus; this run is headless and does not establish focus safety or close that acceptance item.",
+    "focus": "No Prism, Minecraft GUI, or Xvfb was launched for this headless run. The user reports Prism actively steals foreground; focus acceptance is unmet and this run does not establish focus-safe GUI startup.",
     "limitations": [
       "Java remains the physical Minecraft world/playerdata writer.",
       "This is a loopback offline test identity, not Mojang/session authentication.",
@@ -535,12 +535,13 @@
     "creationTree": "123c3de92ae1967e43ffa787f4428a1ce3bf834b",
     "headRefName": "goal/m3-offline-playerdata-force-crash",
     "isDraft": true,
-    "note": "Historical review chain: initial creation identity is retained above; d9c3bd3 received a 6/10 review with three findings fixed by e932dfd; ad7bc38 received an 8/10 review for stale ledger state, fixed at c7bf901b; c7bf901b received a 9/10 zero-finding review; 5ec34571 exposed a P3 source-provenance gap fixed by a06000c and covered by the seven-profile regressions in 32a52a59. The final clean-source integration result at 94bdf66204a843edbf545ec50d51f803 binds to 32a52a59 and its tree. Each Ready/merge decision requires a fresh zero-finding review of the exact current pushed candidate.",
+    "note": "Historical review chain: initial creation identity is retained above; d9c3bd3 received a 6/10 review with three findings fixed by e932dfd; ad7bc38 received an 8/10 review for stale ledger state, fixed at c7bf901b; c7bf901b received a 9/10 zero-finding review; 5ec34571 exposed a P3 source-provenance gap fixed by a06000c and covered by the seven-profile regressions in 32a52a59. The final clean-source integration result at 94bdf66204a843edbf545ec50d51f803 binds to 32a52a59 and its tree. Each Ready/merge decision requires a fresh zero-finding review of the exact current pushed candidate. This object is the immutable pre-review/pre-merge snapshot at capturedAtUtc; final review and merge state are recorded in postMerge.",
     "number": 287,
     "repositoryPrivate": true,
     "reviews": 0,
     "state": "OPEN",
-    "url": "https://github.com/nico2525nn/rs-fabric/pull/287"
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/287",
+    "snapshotCapturedAtUtc": "2026-11-01T12:33:27Z"
   },
   "schema": 1,
   "source": {
@@ -668,5 +669,66 @@
     },
     "capturedFixtureCopyBytes": 6534,
     "capturedFixtureCopySha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+  },
+  "postMerge": {
+    "capturedAtUtc": "2026-11-01T12:41:28Z",
+    "pullRequest": {
+      "number": 287,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/287",
+      "repositoryPrivate": true,
+      "state": "MERGED",
+      "isDraft": false,
+      "headRefName": "goal/m3-offline-playerdata-force-crash",
+      "headCommit": "e076acef5978a5f721966b481d6780e7bc8a9be0",
+      "baseRefName": "main",
+      "baseCommit": "9cac0ce861697ab9c6dcf54526909065f68d4cdf",
+      "mergedAt": "2026-11-01T12:38:56Z",
+      "mergeCommit": "3b1d191d95e3045c9d43d1f5e58df4376da91496",
+      "reviewedHeadTree": "c15144d585eb40530b05d96cfbec68eb819de475",
+      "mergeTree": "c15144d585eb40530b05d96cfbec68eb819de475",
+      "mergeParents": [
+        "9cac0ce861697ab9c6dcf54526909065f68d4cdf"
+      ],
+      "originMainAtVerification": "3b1d191d95e3045c9d43d1f5e58df4376da91496"
+    },
+    "finalIndependentStrictReview": {
+      "head": "e076acef5978a5f721966b481d6780e7bc8a9be0",
+      "tree": "c15144d585eb40530b05d96cfbec68eb819de475",
+      "score": "9/10",
+      "actionableFindings": 0,
+      "verdict": "Approved; exact-head review passed before Ready and merge."
+    },
+    "hostedChecks": {
+      "checkRuns": 0,
+      "commitStatuses": 0,
+      "workflowRuns": 0,
+      "verificationMode": "All verification was local to avoid GitHub Actions time limits."
+    },
+    "prBodyUpdate": {
+      "updatedAfterMerge": true,
+      "purpose": "Replaced stale pre-merge Draft/Ready wording with the verified merged state, exact merge identity, final review, verification scope, and focus limitation.",
+      "bytes": 2627,
+      "sha256": "e62444363a5784a75fdebaca5e634b6488ae9d2db1d59ba441e673b44cd1f5d5",
+      "localAndRemoteBodyMatch": true
+    },
+    "postMergeLocalTests": [
+      {
+        "name": "python-m3-installed-player-session",
+        "result": "91 tests passed",
+        "sourceTree": "c15144d585eb40530b05d96cfbec68eb819de475",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-m3.log",
+        "bytes": 190,
+        "sha256": "2befad20ba026b3f8f06bde33afb8a3f9fd68aad0e4e287597af4e6d1778e1a7"
+      },
+      {
+        "name": "python-phase4",
+        "result": "182 tests passed",
+        "sourceTree": "c15144d585eb40530b05d96cfbec68eb819de475",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-phase4.log",
+        "bytes": 774,
+        "sha256": "0c501406c67b827c88aa856e8c9933fa7878ed64bf48096fbe8e0f657393c6b1"
+      }
+    ],
+    "focusAcceptance": "Unmet. User reports Prism actively steals foreground. This headless run did not launch Prism, Minecraft GUI, or Xvfb and does not prove focus-safe GUI startup."
   }
 }
