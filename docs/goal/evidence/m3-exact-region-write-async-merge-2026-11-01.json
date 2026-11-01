@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-01T10:20:28Z",
+  "recordType": "m3-exact-region-async-durable-write-pr-284-merge",
+  "pullRequest": {
+    "number": 284,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/284",
+    "visibility": "private",
+    "state": "MERGED",
+    "draft": false,
+    "baseCommit": "228410f0e8db8dd652549dda087d3af42fb21d73",
+    "finalHead": "85e4f905a158a0352d153fb282e67c926d4288b6",
+    "mergeCommit": "9478614e8617256828baafe8ead1fe86804db4ae",
+    "mergedAt": "2026-11-01T10:20:28Z"
+  },
+  "review": {
+    "reviewedCommit": "85e4f905a158a0352d153fb282e67c926d4288b6",
+    "reviewedTree": "46f9cda74da4e2128c1094ae647597b0f0a108a1",
+    "baseCommit": "228410f0e8db8dd652549dda087d3af42fb21d73",
+    "scoreOutOf10": 8,
+    "actionableFindings": 0,
+    "recommendation": "merge",
+    "independent": true
+  },
+  "merge": {
+    "strategy": "squash",
+    "commit": "9478614e8617256828baafe8ead1fe86804db4ae",
+    "tree": "46f9cda74da4e2128c1094ae647597b0f0a108a1",
+    "reviewedHeadTreeMatchesMergeTree": true,
+    "githubActionsUsed": false
+  },
+  "postMergeVerification": {
+    "performedOnExactMergeTree": true,
+    "checks": [
+      {
+        "command": "python3 -B scripts/test_phase4_smoke.py",
+        "result": "PASS",
+        "tests": 182,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-phase4.log",
+          "sha256": "791fa61e6c6ee7b301be9e2c4936cf97eeb1f7eb452ec6a8a5dbf0e7d4954814"
+        }
+      },
+      {
+        "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+        "result": "PASS",
+        "tests": 89,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-player.log",
+          "sha256": "f8ceb3dca2b4051bbd4d1ee8fe7771f2d922c8d40b3e9fe7e50fc16c72ec65e0"
+        }
+      },
+      {
+        "command": "scripts/check_m3_exact_participant_save_contract.py",
+        "result": "PASS",
+        "logSha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
+      },
+      {
+        "commands": [
+          "cargo fmt --all -- --check",
+          "git diff --check"
+        ],
+        "result": "PASS"
+      }
+    ],
+    "actionsChecks": 0
+  },
+  "focus": {
+    "prismOrMinecraftGuiLaunchedForThisVerification": false,
+    "xvfbLaunched": false,
+    "userReportedFocusTheft": true,
+    "focusAcceptance": "failed/unverified"
+  },
+  "remainingLimitations": [
+    "MinecraftServer.tick globally defers all world progression while the exact write future is pending; only one connected client's KeepAlive path was demonstrated.",
+    "Exact file force and region readback remain synchronous on the server thread and were not delay-injected.",
+    "The offline loopback fixture does not prove licensed authentication or broad Fabric, Mixin, or Create compatibility.",
+    "The evidence does not establish physical power-loss recovery, production Rust physical world writes, ordinary Rust Only or Hybrid selection, performance gains, soak stability, M3 Exit, or M12 acceptance.",
+    "The test does not establish that the original c946 focus event or full-world shutdown stall is resolved."
+  ],
+  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async"
+}
