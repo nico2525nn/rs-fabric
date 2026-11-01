@@ -630,6 +630,7 @@ def perform_m3_player_block_break(
     initial_block_updates=None,
     expected_final_state_id=0,
     allow_abrupt_disconnect=False,
+    disconnect_after_stop_ms=None,
     allow_handoff_failure_disconnect=False,
     select_hotbar_slot=None,
     action_sequence_start=1,
@@ -722,6 +723,7 @@ def perform_m3_player_block_break(
     )
     start_sent_at = time.monotonic()
     stop_sent = False
+    stop_sent_at = None
     # The server runs the client in Survival with an empty hand. Give Vanilla enough
     # 20 TPS ticks to finish breaking Glass before sending STOP, including a small
     # margin for the real server's loaded-world tick scheduling.
@@ -772,6 +774,44 @@ def perform_m3_player_block_break(
         )
         return result
 
+    def client_initiated_disconnect_result():
+        result = {
+            "position": list(position),
+            "unmatchedAbortSequence": action_sequence_start,
+            "startSequence": abort_sequence,
+            "stopSequence": stop_sequence,
+            "unpairedAbortSent": True,
+            "stopSent": True,
+            "acknowledgedSequences": sorted(action_ack_sequences),
+            "initialBlockUpdates": initial_block_updates,
+            "glassUpdateObserved": any(
+                update["stateId"] == expected_initial_state_id for update in initial_block_updates
+            ),
+            "expectedInitialStateId": expected_initial_state_id,
+            "expectedFinalStateId": expected_final_state_id,
+            "postStopBlockUpdates": post_stop_block_updates,
+            "blockUpdates": post_stop_block_updates,
+            "finalStateId": None,
+            "packetsObserved": packet_count,
+            "abruptDisconnect": True,
+            "clientInitiatedDisconnect": True,
+            "additionalBlockUpdates": [
+                {"position": list(other_position), "updates": updates}
+                for other_position, updates in additional_block_updates.items()
+            ],
+        }
+        sock.close()
+        print(
+            "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP "
+            f"position={position} initial_state_id={expected_initial_state_id} "
+            f"unpaired_abort_sent=True start_sent=True stop_sent=True "
+            f"start_ack={abort_sequence in action_ack_sequences} "
+            f"stop_ack={stop_sequence in action_ack_sequences} "
+            f"wait_after_stop_ms={disconnect_after_stop_ms} packets={packet_count}",
+            flush=True,
+        )
+        return result
+
     while time.monotonic() < deadline:
         if not stop_sent and time.monotonic() - start_sent_at >= stop_delay_seconds:
             send_play_packet(
@@ -782,6 +822,14 @@ def perform_m3_player_block_break(
                 compression_threshold,
             )
             stop_sent = True
+            stop_sent_at = time.monotonic() if disconnect_after_stop_ms is not None else None
+        if (
+            disconnect_after_stop_ms is not None
+            and stop_sent
+            and stop_sent_at is not None
+            and time.monotonic() - stop_sent_at >= disconnect_after_stop_ms / 1000
+        ):
+            return client_initiated_disconnect_result()
         remaining = deadline - time.monotonic()
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
@@ -1144,6 +1192,7 @@ def verify_login_and_chunks(
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
     allow_abrupt_disconnect=False,
+    disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
@@ -1170,6 +1219,11 @@ def verify_login_and_chunks(
         raise ValueError("M3 handoff-failure disconnect requires the second block break")
     if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
         raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
+    if disconnect_after_stop_ms is not None:
+        if not isinstance(disconnect_after_stop_ms, int) or not 1 <= disconnect_after_stop_ms <= 30_000:
+            raise ValueError("M3 client disconnect delay after STOP must be between 1 and 30000 milliseconds")
+        if break_block_position is None or allow_abrupt_disconnect or allow_second_action_handoff_failure_disconnect:
+            raise ValueError("M3 client disconnect after STOP requires one isolated block-break profile")
     if m3_queue_overflow_packet_count is not None:
         if not 1 <= m3_queue_overflow_packet_count <= 1024:
             raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
@@ -1585,6 +1639,7 @@ def verify_login_and_chunks(
                 player_action_block_updates,
                 expected_final_state_id=break_block_final_state_id,
                 allow_abrupt_disconnect=allow_abrupt_disconnect,
+                disconnect_after_stop_ms=disconnect_after_stop_ms,
                 select_hotbar_slot=break_block_select_hotbar_slot,
                 additional_positions=(second_break_block_position,) if break_second_block else (),
                 expected_inventory_packet_id=(
@@ -1867,6 +1922,14 @@ def main():
         help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
     )
     parser.add_argument(
+        "--m3-break-disconnect-after-stop-ms",
+        type=int,
+        help=(
+            "close the client socket after this bounded delay following STOP, for an isolated "
+            "M3 close-during-I/O probe"
+        ),
+    )
+    parser.add_argument(
         "--m3-break-second-block-allow-handoff-failure-disconnect",
         action="store_true",
         help="close the client after a bounded response wait when a tested Java ownership handoff failure fences the second block break",
@@ -2005,6 +2068,13 @@ def main():
         raise SystemExit("--m3-select-hotbar-slot requires --m3-break-block and a slot between 0 and 8")
     if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
         raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
+    if args.m3_break_disconnect_after_stop_ms is not None:
+        if not 1 <= args.m3_break_disconnect_after_stop_ms <= 30_000:
+            raise SystemExit("--m3-break-disconnect-after-stop-ms must be between 1 and 30000")
+        if break_block_position is None:
+            raise SystemExit("--m3-break-disconnect-after-stop-ms requires --m3-break-block")
+        if args.m3_break_allow_abrupt_disconnect or args.m3_break_second_block_forward:
+            raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
     if args.m3_break_second_block_forward and args.m3_break_allow_abrupt_disconnect:
@@ -2075,6 +2145,7 @@ def main():
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
+            disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(
                 args.m3_break_second_block_allow_handoff_failure_disconnect
             ),

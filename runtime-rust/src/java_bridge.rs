@@ -6998,6 +6998,31 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     &encoded_receipt,
                     "M3 playerdata readback receipt",
                 )?;
+                let reject_receipt =
+                    std::env::var("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").ok();
+                let encoded = if reject_receipt.as_deref() == Some("operation-sequence") {
+                    let original = crate::m3_playerdata::M3PlayerDataReadbackReceipt::decode(&encoded)?;
+                    let expected_operation_sequence = original.operation_sequence();
+                    let received_operation_sequence = expected_operation_sequence
+                        .checked_add(1)
+                        .ok_or_else(|| "M3 playerdata receipt rejection probe sequence overflowed".to_string())?;
+                    let mut fields: Vec<String> = encoded.split('|').map(str::to_owned).collect();
+                    if fields.len() != 22 {
+                        return Err("M3 playerdata receipt rejection probe received a malformed receipt".into());
+                    }
+                    fields[5] = received_operation_sequence.to_string();
+                    println!(
+                        "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION_INJECTED sequence={} expected_operation_sequence={} received_operation_sequence={} mutation=operation-sequence",
+                        original.tick_sequence(),
+                        expected_operation_sequence,
+                        received_operation_sequence,
+                    );
+                    fields.join("|")
+                } else if reject_receipt.is_some() {
+                    return Err("M3 playerdata receipt rejection probe has an unsupported mode".into());
+                } else {
+                    encoded
+                };
                 let receipt = crate::m3_playerdata::M3PlayerDataReadbackReceipt::decode(&encoded)?;
                 let sequence = receipt.tick_sequence();
                 let operation_sequence = receipt.operation_sequence();
@@ -7017,6 +7042,11 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     Ok(true)
                 }
                 Err(error) => {
+                    if std::env::var_os("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").is_some() {
+                        println!(
+                            "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true error={error}"
+                        );
+                    }
                     callbacks.fail(error);
                     Ok(false)
                 }

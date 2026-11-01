@@ -34,10 +34,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // world commit and Java-owned revision-only same-world startup recovery, to the reviewed runtime
 // implementation. The frontend pin also binds asynchronous StorageIoWorker completion and the
 // process-local exact-region M3 tick fence, and the bounded asynchronous playerdata force/readback
-// worker with its combined durable-I/O tick fence and suppression of a post-force duplicate player save.
+// worker with its combined durable-I/O tick fence, post-force duplicate-save suppression, and player
+// close deferral through the matching durable receipt.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "3e1f9f868d00cf3fd681f66d3d4a106335090b1604f7e5cd24033b4f125e283f";
+    "a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -841,7 +842,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "3e1f9f868d00cf3fd681f66d3d4a106335090b1604f7e5cd24033b4f125e283f"
+            "a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9"
         );
     }
 

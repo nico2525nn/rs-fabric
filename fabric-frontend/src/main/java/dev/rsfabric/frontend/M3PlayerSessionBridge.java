@@ -309,13 +309,41 @@ public final class M3PlayerSessionBridge {
             }
             if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
                 PendingInventoryCallbackPlayerDataIo pendingIo = pendingInventoryCallbackPlayerDataIo;
-                if (pendingIo != null && pendingIo.expected().server() == server) {
-                    closeRequestedDuringDurableCommitIo = true;
-                    System.out.printf(
-                            "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT sequence=%d "
-                                    + "operation_sequence=%d%n",
-                            pendingIo.expected().tickSequence(),
-                            pendingIo.expected().transaction().operationSequence());
+                boolean playerDataReadbackPending = pendingIo != null && pendingIo.expected().server() == server;
+                boolean durablePlayerActionPending =
+                        pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null;
+                if (playerDataReadbackPending || durablePlayerActionPending) {
+                    M3PlayerActionTransaction transaction = playerDataReadbackPending
+                            ? pendingIo.expected().transaction()
+                            : pendingDurableOutboundTransaction;
+                    long tickSequence = playerDataReadbackPending
+                            ? pendingIo.expected().tickSequence()
+                            : pendingDurableOutboundCandidate == null
+                                    ? 0
+                                    : pendingDurableOutboundCandidate.sequence();
+                    if (transaction == null
+                            || transaction.sessionGeneration() != generation
+                            || tickSequence <= 0
+                            || (durablePlayerActionPending
+                                    && (pendingDurableOutboundTransaction == null
+                                            || pendingDurableOutboundCandidate == null
+                                            || pendingDurableOutboundCandidate.sequence() != tickSequence
+                                            || !durablePlayerActionSnapshotMatches(
+                                                    pendingDurableOutboundCandidate,
+                                                    pendingDurableOutboundTransaction,
+                                                    tickSequence)))) {
+                        throw new IllegalStateException(
+                                "Rust requested player close while the pending durable action identity was incomplete");
+                    }
+                    if (!closeRequestedDuringDurableCommitIo) {
+                        closeRequestedDuringDurableCommitIo = true;
+                        System.out.printf(
+                                "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT sequence=%d "
+                                        + "operation_sequence=%d generation=%d%n",
+                                tickSequence,
+                                transaction.operationSequence(),
+                                transaction.sessionGeneration());
+                    }
                     return;
                 }
                 Throwable cleanupFailure = close(server, "Rust transport closed during durable commit I/O", false);
@@ -2309,6 +2337,13 @@ public final class M3PlayerSessionBridge {
             if (cleanupFailure != null) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, "deferred-player-close-after-durable-commit-failed");
                 server.stop(false);
+            } else {
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT sequence=%d "
+                                + "operation_sequence=%d generation=%d durable_receipt=true%n",
+                        tickSequence,
+                        transaction.operationSequence(),
+                        transaction.sessionGeneration());
             }
         }
     }
