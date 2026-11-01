@@ -659,7 +659,7 @@
         "tree": "c7390c6ef163d968ee42fdfde695c446b3f0ba05",
         "workingTreeClean": true
       },
-      "resolution": "Resolved in code and verified in the live integration report; fresh exact-head review remains pending."
+      "resolution": "Resolved in code and verified in the live integration report. At this 5ec34571 finding checkpoint, the final candidate review had not yet occurred; it later passed on exact head e076acef5978a5f721966b481d6780e7bc8a9be0 / tree c15144d585eb40530b05d96cfbec68eb819de475 with 9/10 and zero actionable findings before PR #287 was merged."
     },
     "verificationSourceCommit": "32a52a59f1d10fd041d2464495194aa4520ab05c",
     "historicalProvenanceReview": {
