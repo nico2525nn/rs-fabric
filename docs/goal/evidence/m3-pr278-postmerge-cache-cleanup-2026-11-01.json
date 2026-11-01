@@ -1,13 +1,24 @@
 {
   "additionalFreeSpaceObservedAfterMergedWorktreeRemoval": 65384448,
   "basis": "PR #256 is merged; PR #258 is closed/unmerged; no Java/Minecraft/Prism/Gradle/Cargo test process was active; ten fixture directories carried the installed-M3-fixture ownership marker.",
+  "cleanupAccounting": {
+    "cacheCheckpointAccountingResidualBytes": 20652032,
+    "cacheCheckpointObservedFreeSpaceDeltaBytes": 2459078656,
+    "listedRemovedFileAllocatedBytes": 2438426624,
+    "note": "The per-path allocation totals sum regular-file st_blocks only and exclude directory metadata. At the cache-cleanup checkpoint, statvfs free-space change exceeds that listed file-block sum by the residual above. The captured data does not attribute the residual to individual paths or background filesystem activity. The later merged-worktree cleanup is represented by its separately observed free-space delta only; no per-file count/allocation snapshot was captured.",
+    "postMergedWorktreeRemovalObservedFreeSpaceDeltaBytes": 65384448,
+    "totalObservedFreeSpaceDeltaBytes": 2524463104,
+    "worktreePerFileAllocationSnapshotCaptured": false
+  },
   "filesystem": "/home/nico/dev local NVMe; no external disk or /tmp used",
   "freeBytesAfter": 122425110528,
   "freeBytesAfterCacheCleanup": 122359726080,
   "freeBytesBefore": 119900647424,
   "freeBytesDelta": 2524463104,
   "mergedPrWorktreeCleanup": {
+    "additionalFreeSpaceObservedBytes": 65384448,
     "branch": "goal/m3-participant-receipt-save-boundary",
+    "fileCountAndAllocatedBytesSnapshotCaptured": false,
     "localWorktreeAndBranchRemoved": true,
     "mergedHead": "3a8496f0b41ab72c497ef2dfd43123ea36b64a6b",
     "otherWorktreesAndBranchesPreserved": true,
@@ -78,7 +89,7 @@
       "source": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/fixtures/d5bb5d3c5d8d49c291fe228dd02d2e6a/logs/latest.log"
     }
   ],
-  "recordedAt": "2026-11-01T04:59:39Z",
+  "recordedAt": "2026-11-01T05:07:22Z",
   "removed": [
     {
       "allocatedBytes": 1360797696,
