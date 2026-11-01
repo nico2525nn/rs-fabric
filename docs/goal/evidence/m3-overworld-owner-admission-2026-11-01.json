@@ -67,19 +67,19 @@
     },
     "postReviewJUnit": {
       "command": "Gradle test task with Java 25 runtime and Java 17 test toolchain",
-      "sourceCommit": "c934ce4f80111b7a3f7175d5f119c1e28b51b654",
-      "sourceTree": "ac666755c54c4fd5ea671cad945f7a1f639669c5",
+      "sourceCommit": "32a9af032cf596d69041c4a7ee909597a087cde4",
+      "sourceTree": "0f8e1e17be00b30008fa0b75f8f49e576fd6227a",
       "reports": 58,
       "tests": 440,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-review-fix.log",
-      "runLogSha256": "c570104ef60502017a245c2936330620e0a4f5b7d9c04bb3303e3d79be72cde4",
+      "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-final-review-fix.log",
+      "runLogSha256": "b62699b3f21b9f1c04d64eb0cd450d5e7fb598598b4bde085801f4502f204797",
       "summaryFile": "docs/goal/evidence/m3-overworld-owner-admission-junit-2026-11-01.json",
-      "summarySha256": "1d995f5119d43a9d88f0d1859f155e75d1e9915ffc7bc45aab03d28f29898556",
+      "summarySha256": "9c62999833396ed2dc269784d7b6686c39608f8189b64c466f174affde718dd8",
       "summarySourceReportHashes": true,
-      "newModdedDimensionOwnerCase": "rejected"
+      "newModdedDimensionOwnerCase": "rejected with Overworld present; direct decoder assertion"
     }
   },
   "focus": {
@@ -114,6 +114,11 @@
       "Live Minecraft evidence is described as positive-path admission only",
       "Per-suite JUnit results and per-report hashes are retained in a compact summary"
     ],
-    "correctedExactHeadReview": "pending"
+    "secondExactHead": "ad35dd477e4aaddf0b4fb9d90bd2944e1c2c53ee",
+    "secondScoreOutOf10": 9,
+    "secondActionableFindings": 1,
+    "secondFinding": "wrong-dimension Java test also removed Overworld, so missing-owner rejection could make it pass",
+    "secondFindingCorrection": "test retains Overworld, assigns the exact time mask to modded:moon, and directly asserts owner-map decoder rejection",
+    "currentCorrectedExactHeadReview": "pending"
   }
 }
