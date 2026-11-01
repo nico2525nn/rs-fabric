@@ -1,3 +1,12 @@
+<a id="m3-playerdata-close-deferral-receipt-rejection-2026-11-02"></a>
+## M3 playerdata close deferral and receipt rejection — exact-source recovery verified — 2026-11-02
+
+Private [PR #294](https://github.com/nico2525nn/rs-fabric/pull/294) remains Draft for a final independent exact-head review. Product/test source commit `8d3864f52fcfd91c393fbf7537940fe06a2223ba` / tree `6470482c3bd290c3666eadec8eaafb6c9d3bcb3e` is based on `origin/main` `8815c98c4d1df593ca9fd863dc8e1e0a93957fba`. On that clean source, the headless Minecraft matrix passed both (1) client close during a five-second playerdata force, with close/tick deferral until durable receipt and same-world Air/Diamond recovery, and (2) injected Rust receipt rejection, with no participant/world receipt or packet release and same-world Glass/empty-inventory recovery. Exact reports and local test logs are in [the verification record](VERIFICATION.md#m3-playerdata-close-deferral-and-receipt-rejection-2026-11-02) and [the evidence manifest](evidence/m3-playerdata-close-deferral-receipt-rejection-tests-2026-11-02.json).
+
+Python passed **165/165**; Gradle/JUnit passed **451 tests in 59 reports** with no failures/errors/skips; Rust default passed **329 library tests, 25 binary tests, 1 CLI gate, and 1 doctest** (one existing ignored library test); `jvm-callback` passed **389 library tests, 48 binary tests, 1 prebind integration, and 1 doctest** (one existing ignored library test). The frontend artifact matches pinned SHA-256 `a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9`; the bridge matches `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`.
+
+No Actions, Prism, Minecraft GUI, or Xvfb was used. The user reports that Prism steals foreground focus, so focus acceptance remains unmet and GUI testing stays disabled. Build outputs and caches stayed on internal storage; the generated 2 GiB worktree Cargo target was removed after verification. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged. Java remains the physical world and playerdata writer; this bounded slice does not complete M3 Exit or M4–M12.
+
 <a id="m3-async-playerdata-force-failure-recovery-2026-11-02"></a>
 ## M3 asynchronous playerdata force — failure recovery verified — 2026-11-02
 

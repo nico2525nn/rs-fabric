@@ -1,5 +1,36 @@
 # Goal Verification Ledger
 
+<a id="m3-playerdata-close-deferral-and-receipt-rejection-2026-11-02"></a>
+## M3 playerdata close deferral and receipt rejection — exact-source local verification — 2026-11-02
+
+### Source and correction
+
+This M3 slice is on private Draft [PR #294](https://github.com/nico2525nn/rs-fabric/pull/294), branch/worktree `goal/m3-playerdata-async-force`, based on `origin/main` `8815c98c4d1df593ca9fd863dc8e1e0a93957fba`. The product/test source is clean commit `8d3864f52fcfd91c393fbf7537940fe06a2223ba` / tree `6470482c3bd290c3666eadec8eaafb6c9d3bcb3e`. The change defers Java player close through the exact pending playerdata and durable-world receipt, and adds an opt-in Rust receipt-rejection probe for the operation-sequence mismatch. The probe is accepted only by its explicit offline profile with `RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT=operation-sequence`; it changes the in-memory encoded receipt after Java has forced/read back the canonical file. It never modifies world/playerdata bytes. Normal server startup and probe-free profiles do not opt into it.
+
+The first live receipt-rejection attempt (`c41af621fa3d4ed4aa08a81a18441325`) reached the intended fail-closed state but exited 1 because the Rust verifier conflated two distinct error strings: the low-level callback's `InvalidPlayerDataReadbackReceipt` and Java's wrapping `IllegalStateException`. The code now checks each exact layer independently. That attempt is retained as a superseded diagnostic and is not counted as a passing run. The exact-source final receipt-rejection profile and the close-deferral profile both bind to the source commit/tree above.
+
+### Headless Minecraft evidence
+
+The close-deferral profile used Minecraft 1.20.1, Fabric Loader 0.19.5, and a headless offline loopback Protocol 763 client. The client sent STOP and disconnected 250 ms later without a STOP ACK or inventory packet. During the five-second delay in `rsfabric-m3-playerdata-readback`, the server deferred the matching world save, tick admission, and Java connection close. It accepted the exact playerdata readback and durable region/world receipt, released the packet gate, completed the deferred close, and retired the same Rust session. Runtime exit was 0 with **374 Rust grants / 374 Java acknowledgements**. Same-world recovery reopened world `098c542c-da46-41a9-989e-1b0abd496b03` and player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`; server and client read Air at `[97,68,-405]` and the saved Diamond callback inventory. Since the action client disconnected before the inventory packet, the recovery session provides the inventory observation. The exact report is [here](evidence/m3-playerdata-close-deferral-2026-11-02.json), SHA-256 `cbb24068adc9ea5787fafe5e06a7c49af1299bfcabf1d0d1b5e648bb0d14e2f9`.
+
+The receipt-rejection profile injected an operation-sequence mismatch from expected `1` to received `2` after playerdata force/readback. Rust rejected it as `InvalidPlayerDataReadbackReceipt`; Java fail-closed with `durable_receipt=false packet_gate_released=false server_stop_requested=true`. The action emitted no Rust playerdata receipt acceptance, durable world receipt, durable commit acceptance, or packet-gate release. The expected-failure runtime exited 0 with no completed player session. Recovery-only startup reopened the same world `f4d6420e-c2fd-4276-8d1e-a3a20a33c98b` and player UUID; it read Glass state 519 at `[8,99,17]` and empty inventory with gameplay writes disabled. The exact report is [here](evidence/m3-playerdata-receipt-rejection-2026-11-02.json), SHA-256 `8a6ff0b76c84fb7dbfba38afcc2e5b09bedcbe40aca92a01da15c9f59ca9e8c5`.
+
+### Local build and test gates
+
+| Gate | Result |
+|---|---|
+| Python installed-session and Protocol 763 unit suites | **165 passed**. |
+| Rust format | `cargo fmt --all -- --check` passed. |
+| Rust default | **329 library passed, 1 existing ignored; 25 binary; 1 CLI gate; 1 doctest** passed. |
+| Rust `jvm-callback` | **389 library passed, 1 existing ignored; 48 binary; 1 M3 prebind integration; 1 doctest** passed. |
+| Gradle `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar test` | **BUILD SUCCESSFUL, 56/56 tasks executed; 451 JUnit tests / 59 reports; zero failures, errors, or skips.** |
+| Python bytecode and whitespace | `py_compile` and `git diff --check` passed. |
+| Pinned runtime artifacts | Frontend SHA-256 `a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9`; bridge SHA-256 `c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193`. |
+
+The [test manifest](evidence/m3-playerdata-close-deferral-receipt-rejection-tests-2026-11-02.json), SHA-256 `2844c1b01b2a4aa14e1ac3bfb0cf94b9ec40f6e2017569e852c767686da7ba0e`, records exact test commands, all 59 JUnit report hashes, local test-log hashes, retained runtime logs/reports, artifact digests, and the superseded diagnostic. Caches and temporary files stayed under `/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force`; no large generated file was put under `/tmp` or on external storage. The generated 2 GiB worktree `target/` was removed.
+
+No GitHub Actions, Prism, Minecraft GUI, or Xvfb was used. The user directly reports that Prism steals foreground focus, so focus acceptance remains unmet and GUI launch remains disabled. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. This bounded offline slice does not prove Mojang authentication, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, production Rust physical world writes, M3 Exit, soak, release, or M4–M12. Java remains the physical Minecraft world/playerdata writer. PR #294 stays Draft until a fresh independent exact-head review reports zero actionable findings.
+
 <a id="m3-asynchronous-playerdata-force-failure-and-recovery-2026-11-02"></a>
 ## M3 asynchronous playerdata force failure and same-world recovery — exact-source local verification — 2026-11-02
 
