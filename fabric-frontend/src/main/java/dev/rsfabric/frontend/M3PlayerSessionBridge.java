@@ -823,27 +823,6 @@ public final class M3PlayerSessionBridge {
         return server != null && actionReceiptPendingServer == server;
     }
 
-    /** Requests an immediate full flush while a player-action packet gate awaits its durable receipt. */
-    public static boolean durablePlayerActionOutboundPending(MinecraftServer server) {
-        M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
-        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
-        if (transaction == null && candidate == null) {
-            return false;
-        }
-        if (transaction == null
-                || candidate == null
-                || server == null
-                || server != boundServer
-                || !server.isOnThread()
-                || transaction.sessionGeneration() != boundGeneration
-                || !durablePlayerActionSnapshotMatches(candidate, transaction, candidate.sequence())) {
-            rejectPendingDurablePlayerActionOutboundWithoutReceipt(
-                    server, "durable-player-action-flush-lost-its-exact-packet-gate");
-            return false;
-        }
-        return true;
-    }
-
     /** Verifies the exact vanilla playerdata file after the admitted callback's vanilla save. */
     public static void afterPlayerDataSave(MinecraftServer server, ServerPlayerEntity player) {
         PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
