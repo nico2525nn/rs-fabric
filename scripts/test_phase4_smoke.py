@@ -910,7 +910,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
-    def test_cross_target_client_sequence_summary_matches_success_or_fenced_failure(self):
+    def test_cross_target_client_sequence_summary_requires_both_durable_actions(self):
         primary = (31, 70, -64)
         secondary = (31, 70, -63)
         success = (
@@ -918,7 +918,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=False "
             "same_connection=true sequence_ranges=1-3,4-6"
         )
-        failure = (
+        fenced_failure = (
             "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 first=(31, 70, -64) second=(31, 70, -63) "
             "final_state_ids=0 second_final_state_id=None second_handoff_failure_disconnect=True "
             "same_connection=true sequence_ranges=1-3,4-6"
@@ -928,16 +928,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "final_state_ids=0,0 same_connection=true sequence_ranges=1-3,4-6"
         )
         self.assertTrue(
-            m3_player_action_client_sequence_summary_matches(success, primary, secondary, 0, False)
+            m3_player_action_client_sequence_summary_matches(success, primary, secondary, 0)
         )
         self.assertFalse(
-            m3_player_action_client_sequence_summary_matches(success, primary, secondary, 0, True)
-        )
-        self.assertTrue(
-            m3_player_action_client_sequence_summary_matches(failure, primary, secondary, 0, True)
+            m3_player_action_client_sequence_summary_matches(fenced_failure, primary, secondary, 0)
         )
         self.assertFalse(
-            m3_player_action_client_sequence_summary_matches(legacy_success_summary, primary, secondary, 0, False)
+            m3_player_action_client_sequence_summary_matches(legacy_success_summary, primary, secondary, 0)
         )
 
     def test_cross_target_persisted_state_tracks_runtime_handoff_outcome(self):
@@ -3303,24 +3300,46 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_runtime_disable_handoff_evidence_requires_post_ack_transfer_and_durable_readback(self):
         seed = [
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+            "sequence=1 revision=1 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
+            "after_state_id=0 durable=true",
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-1 chunk_z=0 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false",
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
             "sequence=2 revision=2 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
             "after_state_id=0 durable=true",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-            "revision=2 position=-2,69,9 property_enabled=false guard_installed=true",
+            "revision=2 position=-2,69,9 property_enabled=false guard_installed=true "
+            "exact_write_future_pending=false tick_fence_held=true",
             "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write "
             "participant_readback=true rust_map_invalidated=true before_write=true",
             "RS_FABRIC_M3_REGION_CHUNK_READBACK position=-2,69,9 block=minecraft:stone state_id=1 "
             "region_file=r.-1.0.mca exact_chunk_entry=true purpose=runtime-disable-authority-handoff",
             "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2 position=-2,69,9 "
             "block=minecraft:stone state_id=1 participant_owner=java participant_readback=true "
-            "checkpoint_empty=true rust_map_invalidated=true setter_result=true region_force=true region_readback=true",
+            "checkpoint_empty=true rust_map_invalidated=true setter_result=true region_force=true "
+            "region_readback=true tick_fence_held=true",
         ]
         self.assertEqual(
             ((-2, 69, 9), 1),
             m3_player_action_runtime_disable_handoff_evidence(seed, "seed", expected_position=(-2, 69, 9)),
         )
+        pending_write = list(seed)
+        pending_write[3] = pending_write[3].replace(
+            "exact_write_future_pending=false", "exact_write_future_pending=true"
+        )
+        with self.assertRaisesRegex(AssertionError, "post-ack Java ownership handoff"):
+            m3_player_action_runtime_disable_handoff_evidence(
+                pending_write, "seed", expected_position=(-2, 69, 9)
+            )
+        missing_completion = list(seed)
+        del missing_completion[1]
+        with self.assertRaisesRegex(AssertionError, "completed forced region write"):
+            m3_player_action_runtime_disable_handoff_evidence(
+                missing_completion, "seed", expected_position=(-2, 69, 9)
+            )
         wrong_readback_position = list(seed)
-        wrong_readback_position[3] = wrong_readback_position[3].replace(
+        wrong_readback_position[5] = wrong_readback_position[5].replace(
             "position=-2,69,9", "position=-1,69,9"
         )
         with self.assertRaisesRegex(AssertionError, "ownership transfer, and region readback"):
@@ -3328,7 +3347,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 wrong_readback_position, "seed", expected_position=(-2, 69, 9)
             )
         wrong_readback_state_id = list(seed)
-        wrong_readback_state_id[3] = wrong_readback_state_id[3].replace("state_id=1", "state_id=2")
+        wrong_readback_state_id[5] = wrong_readback_state_id[5].replace("state_id=1", "state_id=2")
         with self.assertRaisesRegex(AssertionError, "ownership transfer, and region readback"):
             m3_player_action_runtime_disable_handoff_evidence(
                 wrong_readback_state_id, "seed", expected_position=(-2, 69, 9)
@@ -3345,7 +3364,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         with self.assertRaisesRegex(AssertionError, "post-ack Java ownership handoff"):
-            m3_player_action_runtime_disable_handoff_evidence(seed[1:], "seed")
+            m3_player_action_runtime_disable_handoff_evidence([*seed[:2], *seed[3:]], "seed")
 
     def test_startup_disabled_handoff_binds_transfer_and_region_readback_to_exact_cell(self):
         position = (-2, 69, 9)
@@ -3523,32 +3542,55 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_runtime_disable_handoff_failure_evidence_requires_on_and_off_thread_rejection(self):
         position = (-2, 69, 9)
+        client = "\n".join(
+            (
+                "M3_PLAYER_BLOCK_BREAK_OK position=(-3, 69, 9) glass_update=True initial_state_id=519 "
+                "unpaired_abort_sent=True start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
+                "ack_sequences=2,3 air_update=True final_state_id=0 packets=120",
+                "M3_PLAYER_BLOCK_BREAK_OK position=(-2, 69, 9) glass_update=True initial_state_id=519 "
+                "unpaired_abort_sent=True start_ack=True stop_ack=True sequence_start=4 sequence_end=6 "
+                "ack_sequences=5,6 air_update=True final_state_id=0 packets=120",
+                "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 first=(-3, 69, 9) second=(-2, 69, 9) "
+                "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=False "
+                "same_connection=true sequence_ranges=1-3,4-6",
+            )
+        )
         for stage in ("participant-force", "participant-readback", "rust-invalidation"):
             seed = [
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+                "sequence=1 revision=1 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
+                "after_state_id=0 durable=true",
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-1 chunk_z=0 "
+                "storage_worker_batch_future_completed=true region_file_force=true "
+                "region_directory_force=true server_thread_wait=false",
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
                 "sequence=2 revision=2 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
                 "after_state_id=0 durable=true",
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-                "revision=2 position=-2,69,9 property_enabled=false guard_installed=true",
+                "revision=2 position=-2,69,9 property_enabled=false guard_installed=true "
+                "exact_write_future_pending=false tick_fence_held=true",
                 f"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage={stage}",
                 "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED revision=2 position=-2,69,9 "
                 f"failure_stage={stage} server_setter_attempts=2 server_setter_results=false,false "
                 "off_thread_attempts=1 off_thread_result=false off_thread_latch_observed=true "
                 "participant_owner=java checkpoint_empty=true handoff_latched=true "
-                "rust_authority_available=false world_after=minecraft:air",
-                "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT position=(-2, 69, 9) initial_state_id=519 "
-                "start_sent=True stop_sent=True start_ack=False stop_ack=False "
-                "final_state_update_observed=False packets=0",
+                "rust_authority_available=false world_after=minecraft:air tick_fence_held=true",
+                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 dropped_java_frames=0 dropped_java_bytes=0",
             ]
             self.assertEqual(
                 (position, 0),
                 m3_player_action_runtime_disable_handoff_failure_evidence(
-                    seed, "seed", stage, expected_position=position
+                    seed, "seed", stage, expected_position=position, client_output=client
                 ),
             )
-            with self.assertRaisesRegex(AssertionError, "block repeated and off-thread"):
+            with self.assertRaisesRegex(AssertionError, "preserve the durable client result"):
                 m3_player_action_runtime_disable_handoff_failure_evidence(
-                    seed[:-1], "seed", stage, expected_position=position
+                    seed[:-1], "seed", stage, expected_position=position, client_output=client
+                )
+            invalid_client = client.replace("start_ack=True stop_ack=True", "start_ack=True stop_ack=False")
+            with self.assertRaisesRegex(AssertionError, "preserve the durable client result"):
+                m3_player_action_runtime_disable_handoff_failure_evidence(
+                    seed, "seed", stage, expected_position=position, client_output=invalid_client
                 )
         reloaded = [
             "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED revision=2 "

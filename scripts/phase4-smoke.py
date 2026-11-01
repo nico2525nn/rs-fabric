@@ -3525,12 +3525,42 @@ def m3_player_action_cross_target_evidence(lines, phase, expected_reload_block="
     return position, observed_state_id, player_uuid
 
 
+def m3_player_action_exact_write_completion_index(lines, position, durable_ack_index):
+    normalized = m3_normalize_marker_lines(lines)
+    completion_pattern = re.compile(
+        r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false"
+    )
+    target_chunk = (position[0] >> 4, position[2] >> 4)
+    matching_completions = []
+    for index, line in enumerate(normalized):
+        match = completion_pattern.fullmatch(line)
+        if match is not None and tuple(map(int, match.groups())) == target_chunk:
+            matching_completions.append(index)
+    prior_durable_acks = [
+        index
+        for index, line in enumerate(normalized[:durable_ack_index])
+        if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=1 " in line
+    ]
+    previous_ack = max(prior_durable_acks, default=-1)
+    exact_revision_completion = [
+        index for index in matching_completions if previous_ack < index < durable_ack_index
+    ]
+    if not exact_revision_completion:
+        raise AssertionError(
+            "M3 runtime-disable handoff lacks the exact marker chunk's completed forced region write before its durable receipt"
+        )
+    return max(exact_revision_completion)
+
+
 def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_position=None):
     normalized = m3_normalize_marker_lines(lines)
     if phase == "seed":
         pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true "
+            r"exact_write_future_pending=false tick_fence_held=true"
         )
         cleared = [
             (index, pattern.fullmatch(line))
@@ -3562,7 +3592,8 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
             r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2 "
             r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:stone state_id=(\d+) "
             r"participant_owner=java participant_readback=true checkpoint_empty=true "
-            r"rust_map_invalidated=true setter_result=true region_force=true region_readback=true"
+            r"rust_map_invalidated=true setter_result=true region_force=true region_readback=true "
+            r"tick_fence_held=true"
         )
         final = [
             (index, final_pattern.fullmatch(line))
@@ -3588,12 +3619,16 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
                 "M3 runtime-disable seed did not prove one exact post-ack Java ownership handoff and forced Stone write"
             )
         position = tuple(map(int, cleared[0][1].groups()))
+        write_completed = m3_player_action_exact_write_completion_index(
+            normalized, position, durable_acks[0]
+        )
         if (
             position != tuple(map(int, final[0][1].groups()[:3]))
             or position != tuple(map(int, readbacks[0][1].groups()[:3]))
             or int(readbacks[0][1].group(4)) != int(final[0][1].group(4))
             or (expected_position is not None and position != tuple(expected_position))
-            or not durable_acks[0]
+            or not write_completed
+                    < durable_acks[0]
                     < cleared[0][0]
                     < fallbacks[0]
                     < readbacks[0][0]
@@ -4000,7 +4035,8 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             normalized.extend(m3_normalize_marker_lines(client_output.splitlines()))
         cleared_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true "
+            r"exact_write_future_pending=false tick_fence_held=true"
         )
         cleared = [
             (index, cleared_pattern.fullmatch(line))
@@ -4019,23 +4055,41 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             r"server_setter_attempts=2 server_setter_results=false,false off_thread_attempts=1 "
             r"off_thread_result=false off_thread_latch_observed=true "
             r"participant_owner=java checkpoint_empty=true handoff_latched=true "
-            r"rust_authority_available=false world_after=minecraft:air"
+            r"rust_authority_available=false world_after=minecraft:air tick_fence_held=true"
         )
         blocked = [
             (index, blocked_pattern.fullmatch(line))
             for index, line in enumerate(normalized)
             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED ")
         ]
-        client_disconnect_pattern = re.compile(
-            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
-            r"initial_state_id=\d+ start_sent=True stop_sent=True start_ack=(?:True|False) "
-            r"stop_ack=(?:True|False) final_state_update_observed=(?:True|False) packets=\d+"
+        client_action_pattern = re.compile(
+            r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
+            r"glass_update=True initial_state_id=([1-9]\d*) unpaired_abort_sent=True "
+            r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
+            r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=([1-9]\d*)"
         )
-        client_disconnects = [
-            client_disconnect_pattern.fullmatch(line)
-            for line in normalized
-            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+        client_actions = [
+            client_action_pattern.fullmatch(line)
+            for line in (client_output or "").splitlines()
+            if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
         ]
+        successful_client_sequence = False
+        if len(client_actions) == 2 and all(client_actions):
+            primary_target = tuple(map(int, client_actions[0].groups()[:3]))
+            secondary_target = tuple(map(int, client_actions[1].groups()[:3]))
+            successful_client_sequence = (
+                (expected_position is None or secondary_target == tuple(expected_position))
+                and tuple(map(int, client_actions[0].groups()[4:8])) == (1, 3, 2, 3)
+                and tuple(map(int, client_actions[1].groups()[4:8])) == (4, 6, 5, 6)
+                and m3_player_action_client_sequence_summary_matches(
+                    client_output or "", primary_target, secondary_target, 0
+                )
+            )
+        fail_closed_transport_closed = any(
+            index > blocked[0][0]
+            and line.startswith("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=")
+            for index, line in enumerate(normalized)
+        ) if blocked and blocked[0][1] is not None else False
         durable_acks = [
             index for index, line in enumerate(normalized)
             if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=2 " in line
@@ -4047,18 +4101,26 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             or len(blocked) != 1
             or blocked[0][1] is None
             or len(durable_acks) != 1
-            or len(client_disconnects) != 1
-            or client_disconnects[0] is None
+            or not successful_client_sequence
+            or not fail_closed_transport_closed
+            or any(
+                line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+                for line in (client_output or "").splitlines()
+            )
             or not durable_acks[0] < cleared[0][0] < injected[0] < blocked[0][0]
         ):
             raise AssertionError(
-                "M3 failed runtime-disable handoff did not block repeated and off-thread setters after injection"
+                "M3 failed runtime-disable handoff did not preserve the durable client result, block later setters, "
+                "and close the Rust transport"
             )
         position = tuple(map(int, cleared[0][1].groups()))
+        write_completed = m3_player_action_exact_write_completion_index(
+            normalized, position, durable_acks[0]
+        )
         if (
             position != tuple(map(int, blocked[0][1].groups()[:3]))
+            or not write_completed < durable_acks[0] < cleared[0][0]
             or blocked[0][1].group(4) != failure_stage
-            or tuple(map(int, client_disconnects[0].groups())) != position
             or (expected_position is not None and position != tuple(expected_position))
             or any(
                 line.startswith(
@@ -6346,19 +6408,18 @@ def m3_player_action_identity_matches(
 
 
 def m3_player_action_client_sequence_summary_matches(
-    client_output, primary_target, secondary_target, expected_final_state_id, handoff_failure
+    client_output, primary_target, secondary_target, expected_final_state_id
 ):
     summaries = [
         line
         for line in client_output.splitlines()
         if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
     ]
-    second_result = "None" if handoff_failure else str(expected_final_state_id)
     expected = (
         "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
         f"first={tuple(primary_target)} second={tuple(secondary_target)} "
-        f"final_state_ids={expected_final_state_id} second_final_state_id={second_result} "
-        f"second_handoff_failure_disconnect={'True' if handoff_failure else 'False'} "
+        f"final_state_ids={expected_final_state_id} second_final_state_id={expected_final_state_id} "
+        "second_handoff_failure_disconnect=False "
         "same_connection=true sequence_ranges=1-3,4-6"
     )
     return len(summaries) == 1 and summaries[0] == expected
@@ -6372,7 +6433,6 @@ def m3_player_action_cross_target_session_evidence(
     primary_target,
     secondary_target,
     world_identity,
-    handoff_failure=False,
 ):
     if (
         len(primary_target) != 3
@@ -6474,41 +6534,6 @@ def m3_player_action_cross_target_session_evidence(
     ]
     client_primary_position = str(tuple(primary_target))
     client_secondary_position = str(tuple(secondary_target))
-    if handoff_failure:
-        failure_pattern = re.compile(
-            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-            r"position=\((-?\d+), (-?\d+), (-?\d+)\) initial_state_id=(\d+) "
-            r"start_sent=True stop_sent=True start_ack=True stop_ack=True "
-            r"final_state_update_observed=False packets=(\d+)"
-        )
-        failure_disconnects = [
-            failure_pattern.fullmatch(line)
-            for line in client_output.splitlines()
-            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
-        ]
-        if (
-            len(client_actions) != 1
-            or f"position={client_primary_position} " not in client_actions[0]
-            or "sequence_start=1 sequence_end=3 ack_sequences=2,3" not in client_actions[0]
-            or f"final_state_id={expected_final_state_id}" not in client_actions[0]
-            or len(failure_disconnects) != 1
-            or failure_disconnects[0] is None
-            or tuple(map(int, failure_disconnects[0].groups()[:3])) != tuple(secondary_target)
-            or int(failure_disconnects[0].group(4)) != expected_initial_state_id
-            or int(failure_disconnects[0].group(5)) <= 0
-            or not m3_player_action_client_sequence_summary_matches(
-                client_output,
-                primary_target,
-                secondary_target,
-                expected_final_state_id,
-                handoff_failure=True,
-            )
-        ):
-            raise AssertionError(
-                "M3 Protocol 763 client did not close its second action after the exact tested handoff failure: "
-                f"client={client_output[-3000:]}"
-            )
-        return
     if (
         len(client_actions) != 2
         or f"position={client_primary_position} " not in client_actions[0]
@@ -6522,7 +6547,6 @@ def m3_player_action_cross_target_session_evidence(
             primary_target,
             secondary_target,
             expected_final_state_id,
-            handoff_failure=False,
         )
     ):
         raise AssertionError(
@@ -10959,21 +10983,10 @@ def launch_scenario(
                                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                             ):
                                 normal_breaks = client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ")
-                                if m3_rust_player_action_runtime_disable_handoff_failure is None:
-                                    if normal_breaks != 2:
-                                        raise AssertionError(
-                                            "M3 cross-target seed did not complete exactly two Protocol 763 block actions"
-                                        )
-                                elif (
-                                    normal_breaks != 1
-                                    or client_result.stdout.count(
-                                        "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-                                    ) != 1
-                                    or "second_handoff_failure_disconnect=True" not in client_result.stdout
-                                ):
+                                if normal_breaks != 2:
                                     raise AssertionError(
-                                        "M3 failed-handoff seed did not complete its first action and close the "
-                                        "second Protocol 763 action after the fenced ownership failure"
+                                        "M3 durable cross-target seed did not complete both Protocol 763 actions "
+                                        "before the post-ACK runtime handoff probe"
                                     )
                             if (
                                 m3_rust_player_action_durable_commit
@@ -14098,9 +14111,6 @@ def launch_scenario(
                             target,
                             secondary_target,
                             run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json",
-                            handoff_failure=(
-                                m3_rust_player_action_runtime_disable_handoff_failure is not None
-                            ),
                         )
                     action_lines = [
                         line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line

@@ -1,5 +1,43 @@
 # Goal Verification Ledger
 
+<a id="m3-exact-write-tick-fence-through-handoff-2026-11-02"></a>
+## M3 exact-write tick fence through post-ACK ownership handoff — 2026-11-02
+
+### Source and scope
+
+Product commit `ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6` / tree `8aebe0049238dc783613077522e499c272c863f7` is on dedicated worktree `/home/nico/dev/rs-fabric-m3-world-mutation-remaining-guards`, branch `goal/m3-world-mutation-remaining-guards`, based on `origin/main` `4437dafd847d6c14d51a614447fd78b6973d15b0`. The exact-write state now distinguishes the worker future from the tick fence and its server-thread completion handler. An accepted async durable receipt clears the I/O-pending state while retaining the tick fence; ownership handoff and its nested synchronous save run under that fence; a `finally` releases it after completion handling. This prevents the nested save's pending-state clear from releasing the enclosing fence prematurely. The failure-injection client also waits for actual EOF instead of treating a short quiet interval as proof of disconnect.
+
+The revised failure test reflects the intended ordering: the injected participant-force failure occurs during the Java ownership handoff **after** revision 2 has a durable Rust ACK. Both client actions must therefore be acknowledged before the later handoff failure; retry setters remain denied, transport closes, and restart recovers Air. The positive control verifies successful Java ownership, forced region readback, and restart recovery. This is a bounded M3 correction; it changes no protocol or architecture contract.
+
+`PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+
+### Local verification on the committed source
+
+All build outputs, temporary files, caches, and retained logs used the internal path `/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards`; no large output was placed under `/tmp` or on external storage. Gradle ran on Java 25 with the Minecraft toolchain on Java 17.
+
+| Gate | Result |
+|---|---|
+| `python3 -B -m unittest discover -s scripts -p 'test_phase*_smoke.py'` | **250 passed.** Log: `/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/python-phase-smoke-tests.log`, 2,358 bytes, SHA-256 `2b8883da60c6817b13018282b6c2c93e94a50cc51a338a2480781121b454248f`. |
+| Gradle `./gradlew --no-daemon test build --rerun-tasks` | **BUILD SUCCESSFUL**, all 55 actionable tasks executed. JUnit: **445 tests in 58 reports; zero failures, errors, or skips**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/gradle-test-build-rerun.log`, 7,040 bytes, SHA-256 `8c59d0c570f3e5bc62de94ed64cac5c45cbbcdfd06d87db28873de5fc2913e80`. |
+| `git diff --check` on product/test commit | Passed. |
+
+### Headless Minecraft integrations
+
+Both installed-server runs used Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 and a Python headless Protocol 763 client on loopback. These runs were made after the final product/test edit and before committing those unchanged tracked bytes as `ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6`; there were no product or test edits after the runs. No Prism, Minecraft desktop client, or Xvfb was launched.
+
+| Scenario | Result |
+|---|---|
+| Injected participant-force failure during runtime-disable handoff | `scripts/phase4-smoke.py --m3-rust-player-action-runtime-disable-handoff-failure participant-force` exited 0. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/participant-force-nested-save-fence.log`, 253,434 bytes, SHA-256 `e5b8a65d8f13cfe7b37990e829dfa82e733273e9cec655d2df79799c761fd097`. Revision 2's durable receipt precedes the marker `exact_write_future_pending=false tick_fence_held=true`; both completed client actions are acknowledged; subsequent server-thread and off-thread retries are rejected with the tick fence held; the client observes server EOF; fresh restart reads Air. Terminal marker: `M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK`. |
+| Successful durable cross-target ownership transfer | `scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit` exited 0. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/durable-cross-target-nested-save-fence.log`, 254,034 bytes, SHA-256 `1a72ed39576eb84586d5ea75eaeaf4275585e138dcae13b9db16b214ad45c23b`. The revision 2 durable receipt precedes the Java ownership handoff; forced region readback succeeds while `tick_fence_held=true`; restart reads Stone at the Java-owned target and Air at the primary action position. Terminal marker: `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`. |
+
+The runtime-disable injection is a test-only, revision-2 probe. The restart evidence is process-level recovery on the same local world, not physical power-loss durability. The client is synthetic and offline; this does not establish Mojang online authentication, arbitrary Fabric/Mixin/Create compatibility, Rust as the physical Minecraft writer, M3 Exit, or any M4–M12 acceptance condition. The current tick fence deliberately pauses authoritative M3 world ticks through this synchronous post-ACK save/ownership handoff; this work does not establish broader dimension or multi-player progress during that interval.
+
+### Review and desktop focus
+
+Private Draft PR [#292](https://github.com/nico2525nn/rs-fabric/pull/292) contains this candidate. Independent strict review of source/evidence head `61e4a3b709580697b1ccc26d0762e57eabb7bfe1` / tree `66a9f7e93e76be97d09d98f8370b23fee9426700` scored **9/10 with zero actionable findings** and recommended merge. The review confirmed the PR was private, OPEN/Draft, with zero check runs, commit statuses, and Actions runs. This docs-only review record creates a new PR head; require a fresh strict review of that exact head before merge. No GitHub Actions runs were used. The user reports that Prism steals focus aggressively. That direct report remains authoritative: desktop focus acceptance is unmet, and GUI launch is disabled for this work.
+
+The structured paths, hashes, commands, exact-source lineage, and bounded acceptance scope are in [the evidence manifest](evidence/m3-exact-write-tick-fence-handoff-2026-11-02.json).
+
 <a id="m3-playerdata-file-force-failure-clean-stop-2026-11-01"></a>
 ## M3 playerdata file-force failure clean stop — merged PR #290 — 2026-11-01
 
