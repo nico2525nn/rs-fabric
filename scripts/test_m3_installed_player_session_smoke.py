@@ -845,6 +845,14 @@ def durable_inventory_callback_action_evidence(
 
 def offline_durable_inventory_callback_action_evidence():
     runtime_output, _, _, _ = durable_inventory_callback_action_evidence()
+    # Java logs the accepted commit stage after the synchronous Rust receipt
+    # call. The transport loop emits its world-snapshot confirmation marker
+    # only after that Java callback returns, so preserve the observed order.
+    runtime_output = smoke_test_move_marker_after(
+        runtime_output,
+        smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
+        smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+    )
     runtime_output = "\n".join(
         "[04:00:00] [Server thread/INFO]: [STDOUT]: " + line
         if line.startswith(smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED)
@@ -2310,6 +2318,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result["durableCommit"]["durableRevision"])
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
+
+    def test_offline_durable_inventory_callback_checks_transport_confirmation_order(self):
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        runtime_output = smoke_test_move_marker_after(
+            runtime_output,
+            smoke.PLAYER_ACTION_WORLD_SNAPSHOT,
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+        )
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "ordered Rust/Java action"):
+            smoke.verify_offline_durable_inventory_callback(runtime_output, action)
 
     def test_offline_durable_inventory_callback_requires_matching_loopback_auth_and_transport(self):
         for auth_mode, transport_address in (

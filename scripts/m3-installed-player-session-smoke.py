@@ -3409,8 +3409,8 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         PLAYER_ACTION_DURABILITY_GATE_ARMED,
         INVENTORY_CALLBACK_COMMITTED,
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
-        PLAYER_ACTION_WORLD_SNAPSHOT,
         PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+        PLAYER_ACTION_WORLD_SNAPSHOT,
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
@@ -6423,7 +6423,8 @@ def main():
                 reload_mod = re.fullmatch(
                     r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=true "
                     r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
-                    r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+)",
+                    r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+) "
+                    r"off_thread_fault=false",
                     reload_mod_loaded[0] if len(reload_mod_loaded) == 1 else "",
                 )
                 if (
