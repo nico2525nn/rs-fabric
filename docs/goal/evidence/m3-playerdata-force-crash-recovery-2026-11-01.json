@@ -13,7 +13,7 @@
     }
   },
   "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash",
-  "capturedAtUtc": "2026-11-01T12:11:39Z",
+  "capturedAtUtc": "2026-11-01T12:17:35Z",
   "checks": [
     {
       "command": "cargo fmt --all -- --check",
@@ -137,7 +137,7 @@
       "sourceCommit": "e932dfd69983b04fa84c544ae5f16d3e6bef51a5"
     }
   ],
-  "evidenceRetention": "Raw logs, reports, and build artifacts remain under the internal-disk cache root above; no build cache or generated output was placed in /tmp or external storage.",
+  "evidenceRetention": "Raw logs, reports, and build artifacts remain under the internal-disk cache root above; no build cache or generated output was placed in /tmp or external storage. The runner deletes the disposable fixture in its finally block unless --keep-fixture is set; its raw report and run logs are retained. The report’s transient fixtureCopy path no longer exists after cleanup, while the retained probe-Mod build artifact matches its captured byte count and SHA-256.",
   "headlessIntegration": {
     "focus": "No Prism, Minecraft GUI, or Xvfb was launched. The user reports that Prism aggressively steals desktop focus; this run is headless and does not establish focus safety or close that acceptance item.",
     "limitations": [
@@ -505,7 +505,7 @@
     "creationTree": "123c3de92ae1967e43ffa787f4428a1ce3bf834b",
     "headRefName": "goal/m3-offline-playerdata-force-crash",
     "isDraft": true,
-    "note": "The original PR creation head/tree are retained as a historical checkpoint. The candidate branch contains the verifier remediation and updated evidence/status record; the PR body must be refreshed to the exact pushed head/tree and the new exact head independently reviewed before Ready or merge.",
+    "note": "Historical checkpoint: the PR was created at the recorded creation head/tree; after the initial review the body was refreshed to checkpoint ad7bc38c20666b85d3aedf838fc582a461459106 / d25f8082857602f393daefa34e33efebb37c52cf. Independent review of that checkpoint scored 8/10 and found a stale ledger claim that the body still named the earlier head. This update corrects that claim. Before any Ready/merge decision, require the PR body, GitHub head/tree, and independent review to identify the same exact current candidate, with zero actionable findings.",
     "number": 287,
     "repositoryPrivate": true,
     "reviews": 0,
@@ -567,6 +567,33 @@
     ],
     "remediationCommit": "e932dfd69983b04fa84c544ae5f16d3e6bef51a5",
     "exactHeadReviewPending": true,
-    "viewMatchFalseBehavior": "Retained intentionally: view_match=false is accepted only when the independent Protocol 763 Chunk Data report still observes the exact target Glass state."
+    "viewMatchFalseBehavior": "Retained intentionally: view_match=false is accepted only when the independent Protocol 763 Chunk Data report still observes the exact target Glass state.",
+    "latestExactHeadReview": {
+      "head": "ad7bc38c20666b85d3aedf838fc582a461459106",
+      "tree": "d25f8082857602f393daefa34e33efebb37c52cf",
+      "score": "8/10",
+      "actionableFindings": [
+        {
+          "priority": "P3",
+          "finding": "Committed STATUS.md, VERIFICATION.md, and the evidence checkpoint said the PR body still named superseded head d9c3bd3, although GitHub and PR body were already current at ad7bc38.",
+          "resolution": "This ledger update records the 8/10 review as historical and replaces the stale active-state assertions with exact-head readiness criteria."
+        }
+      ],
+      "reviewResult": "Prior product/verifier findings remained resolved; no P0/P1 or new product defect was found."
+    }
+  },
+  "postRunCleanup": {
+    "disposableFixtureDirectoryRemoved": true,
+    "cleanupMechanism": "The smoke runner removes its owned fixture in its finally block unless --keep-fixture is passed.",
+    "rawReportAndLogsRetained": true,
+    "transientFixtureProbeJarPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/c25be5f955c54d63ab5c3f4734f3fdb5/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+    "transientFixtureProbeJarNoLongerExists": true,
+    "retainedBuildArtifact": {
+      "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "bytes": 6534,
+      "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+    },
+    "capturedFixtureCopyBytes": 6534,
+    "capturedFixtureCopySha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
   }
 }
