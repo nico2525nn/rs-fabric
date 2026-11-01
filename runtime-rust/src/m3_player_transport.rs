@@ -42,8 +42,10 @@ const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
 const EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE: &str =
     "java.io.IOException: injected M3 durability force failure at playerdata-file";
-const EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION: &str =
+const EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE: &str =
     "M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt";
+const EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION: &str =
+    "java.lang.IllegalStateException: Rust rejected the exact forced M3 playerdata readback receipt";
 /// Allows Minecraft's world and region saves to finish before an M3 smoke fails closed.
 pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -671,7 +673,7 @@ fn run_on_app_profile(
     loop {
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
-                || failure != EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION
+                || failure != EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE
             {
                 return Err(format!("M3 Java server callback failed: {failure}"));
             }
