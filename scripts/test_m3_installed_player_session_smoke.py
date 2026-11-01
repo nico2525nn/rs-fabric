@@ -2881,6 +2881,44 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(256, result["inventoryCallback"]["playerDataFileReadback"]["fileBytes"])
         self.assertTrue(result["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 
+    def test_playerdata_force_delay_requires_worker_tick_fence_and_keepalive(self):
+        runtime_output = "\n".join((
+            "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED sequence=367 operation_sequence=1 "
+            "server_thread_wait=false bounded_executor=true world_save_deferred=true",
+            "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file "
+            "delay_ms=52000 thread=rsfabric-m3-playerdata-readback",
+            "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=playerdata-file "
+            "elapsed_ms=52001 thread=rsfabric-m3-playerdata-readback",
+            "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=367 "
+            "operation_sequence=1 reason=playerdata-force-readback-pending",
+            "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
+            "region_write_pending=false playerdata_readback_pending=true revision=1",
+            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=52000 monotonic_ns=1",
+        ))
+
+        evidence = smoke.verify_playerdata_force_delay(runtime_output, "52000")
+
+        self.assertEqual(52_000, evidence["delayMillis"])
+        self.assertGreaterEqual(evidence["elapsedMillis"], 52_000)
+        self.assertFalse(evidence["serverThreadWait"])
+        self.assertTrue(evidence["worldSaveDeferred"])
+        self.assertTrue(evidence["tickDeferred"])
+        self.assertEqual(1, evidence["keepAlivePacketsSent"])
+
+        with self.assertRaisesRegex(RuntimeError, "keepalives"):
+            smoke.verify_playerdata_force_delay(
+                runtime_output.replace(
+                    "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT", "KEEPALIVE_REMOVED"
+                ),
+                "52000",
+            )
+
+    def test_playerdata_force_delay_rejects_noncanonical_or_unbounded_duration(self):
+        for invalid in ("", "0", "052000", "120001", "+1", "1s"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(RuntimeError):
+                    smoke.verify_playerdata_force_delay("", invalid)
+
     def test_live_tick_save_delay_requires_keepalive_and_real_io_worker_dump(self):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000

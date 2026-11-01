@@ -4302,7 +4302,79 @@ def verify_offline_durable_inventory_crash_client_report(client_report, action_e
     }
 
 
-def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
+def verify_playerdata_force_delay(runtime_output, expected_delay_millis):
+    if expected_delay_millis is None:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]*", expected_delay_millis):
+        raise RuntimeError("playerdata force delay must use canonical positive milliseconds")
+    delay_millis = int(expected_delay_millis)
+    if delay_millis > 120_000:
+        raise RuntimeError("playerdata force delay exceeds the bounded 120000 millisecond limit")
+
+    def one(marker, label):
+        rows = _marker_lines(runtime_output, marker)
+        if len(rows) != 1:
+            raise RuntimeError(f"playerdata force delay requires exactly one {label}; got {len(rows)}")
+        return rows[0]
+
+    queued = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED sequence=(\d+) operation_sequence=(\d+) "
+        r"server_thread_wait=false bounded_executor=true world_save_deferred=true",
+        one("RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ", "bounded async enqueue"),
+    )
+    started = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file delay_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ", "worker-thread delay start"),
+    )
+    completed = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=playerdata-file elapsed_ms=(\d+) "
+        r"thread=rsfabric-m3-playerdata-readback",
+        one("RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ", "worker-thread delay completion"),
+    )
+    deferred = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=(\d+) "
+        r"operation_sequence=(\d+) reason=playerdata-force-readback-pending",
+        one("RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ", "post-ack world-save deferral"),
+    )
+    tick_fences = [
+        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_DEFERRED ")
+        if re.fullmatch(
+            r"RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
+            r"region_write_pending=(?:true|false) playerdata_readback_pending=true revision=\d+",
+            line,
+        )
+    ]
+    keepalives = _marker_lines(runtime_output, "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT ")
+    if (
+        queued is None
+        or started is None
+        or completed is None
+        or deferred is None
+        or int(started.group(1)) != delay_millis
+        or int(completed.group(1)) < delay_millis
+        or int(queued.group(1)) != int(deferred.group(1))
+        or int(queued.group(2)) != int(deferred.group(2))
+        or not tick_fences
+        or not keepalives
+    ):
+        raise RuntimeError(
+            "playerdata force delay did not keep I/O off the server thread while deferring world save and servicing keepalives"
+        )
+    return {
+        "delayMillis": delay_millis,
+        "elapsedMillis": int(completed.group(1)),
+        "workerThread": "rsfabric-m3-playerdata-readback",
+        "serverThreadWait": False,
+        "worldSaveDeferred": True,
+        "tickDeferred": True,
+        "keepAlivePacketsSent": len(keepalives),
+    }
+
+
+def verify_offline_durable_inventory_callback(
+    runtime_output, action_evidence, *, playerdata_force_delay_millis=None
+):
     """Require one loopback action, its exact inventory save, and a scoped durable receipt."""
     callback_evidence = action_evidence.get("inventoryCallback")
     if not isinstance(callback_evidence, dict) or action_evidence.get("acceptedReceiptCount") != 1:
@@ -4630,6 +4702,11 @@ def verify_offline_durable_inventory_callback(runtime_output, action_evidence):
         "directoryForce": True,
         "rustReceiptAccepted": True,
     }
+    force_delay_evidence = verify_playerdata_force_delay(
+        runtime_output, playerdata_force_delay_millis
+    )
+    if force_delay_evidence is not None:
+        action_evidence["inventoryCallback"]["playerDataForceDelay"] = force_delay_evidence
     return action_evidence
 
 
@@ -7648,6 +7725,9 @@ def main():
                 action_evidence = verify_offline_durable_inventory_callback(
                     output,
                     action_evidence,
+                    playerdata_force_delay_millis=environment.get(
+                        "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS"
+                    ),
                 )
             if live_tick_save_delay_profile:
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
@@ -7690,6 +7770,7 @@ def main():
             )
             reload_chunk_state = None
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
+            environment.pop("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS", None)
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
                     [
