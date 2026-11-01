@@ -1370,9 +1370,13 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         first = (15, 64, 0)
         second = (16, 64, 0)
         frames = chunk_login_frames(first, 0)
+        first_body = test_chunk_packet(first, 0, "single")
         second_body = test_chunk_packet(second, 0, "single")
-        frames[4] = phase1.packet(
+        frames[3] = phase1.packet(
             phase1.encode_varint(len(second_body)) + zlib.compress(second_body)
+        )
+        frames[4] = phase1.packet(
+            phase1.encode_varint(len(first_body)) + zlib.compress(first_body)
         )
         fake_socket = ScriptedSocket(b"".join(frames))
         with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):

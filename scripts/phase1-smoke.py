@@ -1598,12 +1598,26 @@ def verify_login_and_chunks(
             expected_chunk_positions = [expect_block_in_chunk[:3]]
             if expect_second_block_in_chunk is not None:
                 expected_chunk_positions.append(expect_second_block_in_chunk[:3])
-            observed_chunk_positions = [entry["position"] for entry in chunk_block_states]
-            assert observed_chunk_positions == [list(position) for position in expected_chunk_positions], (
+            observed_by_position = {}
+            duplicate_positions = []
+            for entry in chunk_block_states:
+                position = tuple(entry["position"])
+                if position in observed_by_position:
+                    duplicate_positions.append(position)
+                observed_by_position[position] = entry
+            expected_positions = set(expected_chunk_positions)
+            observed_positions = set(observed_by_position)
+            assert (
+                len(chunk_block_states) == len(expected_chunk_positions)
+                and not duplicate_positions
+                and observed_positions == expected_positions
+            ), (
                 "the expected block Chunk Data readbacks were not received exactly once; "
-                f"expected={expected_chunk_positions} observed={observed_chunk_positions} "
+                f"expected={expected_chunk_positions} observed={sorted(observed_positions)} "
+                f"duplicates={duplicate_positions} "
                 f"packet_counts={dict(packet_counts)}"
             )
+            chunk_block_states = [observed_by_position[position] for position in expected_chunk_positions]
         assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
         if allow_uncompressed:
             assert not compression_packets, "uncompressed transport unexpectedly received Set Compression"

@@ -3059,6 +3059,74 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual([1, 2], [row["revision"] for row in action["durableCommit"]["durableActions"]])
         self.assertTrue(all(row["gateReleasedAfterReceipt"] for row in action["durableCommit"]["durableActions"]))
 
+    def test_sequential_durable_action_rejects_each_gate_release_before_its_receipt(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+        action = smoke.verify_offline_durable_sequential_break(runtime_output, action)
+        lines = runtime_output.splitlines()
+        release_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        ]
+        receipt_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+        ]
+        self.assertEqual(2, len(release_indexes))
+        self.assertEqual(2, len(receipt_indexes))
+
+        for action_index in range(2):
+            with self.subTest(action=action_index + 1):
+                mutated = list(lines)
+                released_line = mutated.pop(release_indexes[action_index])
+                matching_receipt = action["durableCommit"]["durableActions"][action_index]["durableSequence"]
+                receipt_index = next(
+                    index
+                    for index, line in enumerate(mutated)
+                    if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+                    and re.search(rf"\bsequence={matching_receipt}\b", line)
+                )
+                mutated.insert(receipt_index, released_line)
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    f"durable action {action_index + 1} released its client gate before its exact receipt",
+                ):
+                    smoke.verify_offline_durable_sequential_break("\n".join(mutated), action)
+
+    def test_sequential_durable_action_rejects_second_intent_before_first_gate_release(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            expected_action_count=2,
+        )
+        lines = runtime_output.splitlines()
+        intent_indexes = [
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT)
+        ]
+        self.assertEqual(2, len(intent_indexes))
+        second_intent = lines.pop(intent_indexes[1])
+        first_release_index = next(
+            index
+            for index, line in enumerate(lines)
+            if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        )
+        lines.insert(first_release_index, second_intent)
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "the second block action started before the first durable gate was released",
+        ):
+            smoke.verify_offline_durable_sequential_break("\n".join(lines), action)
+
     def test_sequential_action_identity_rejects_wrong_second_receipt_position(self):
         runtime_output, client_output = sequential_durable_action_evidence()
         second = (POSITION[0] + 1, POSITION[1], POSITION[2])
