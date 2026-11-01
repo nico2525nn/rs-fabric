@@ -20,7 +20,8 @@ record M3JavaWorldTickPermit(
             String expectedIdempotencyKey,
             long expectedSequence,
             int expectedTickCounterBefore,
-            List<String> expectedDimensionIds) {
+            List<String> expectedDimensionIds,
+            boolean rustWorldTimeExpected) {
         if (encoded == null || encoded.isEmpty() || expectedSequence <= 0) {
             throw new IllegalArgumentException("M3 Java-world tick permit is missing its payload or sequence");
         }
@@ -70,6 +71,11 @@ record M3JavaWorldTickPermit(
         }
         M3WorldOwnership ownership = M3WorldOwnership.decodePermitFields(fields, 10, worldCount);
         ownership.requireExactDimensions(expectedDimensionIds);
+        if (rustWorldTimeExpected) {
+            ownership.requireRustOverworldTimeDomain();
+        } else {
+            ownership.requireJavaOwnedDomains();
+        }
         return new M3JavaWorldTickPermit(worldId, epoch, idempotencyKey, sequence, tickCounterBefore, ownership);
     }
 

@@ -1,0 +1,130 @@
+{
+  "schema": "rs-fabric.goal.m3-overworld-owner-admission.v1",
+  "capturedAt": "2026-10-31T21:12:39Z",
+  "source": {
+    "baseBranch": "main",
+    "baseCommit": "4c0c67138df33436f35c848193800d8df8fd50e9",
+    "productCommit": "4357123945e4ac6468602dcc2c97f567dea337ff",
+    "productTree": "df6cd2e6c2b84f97827a03c653f9e9f64f32480e",
+    "worktree": "/home/nico/dev/rs-fabric-m3-overworld-owner-admission-main",
+    "branch": "goal/m3-overworld-owner-admission-main",
+    "changedProductFiles": 7,
+    "productInsertions": 149,
+    "productDeletions": 14
+  },
+  "scope": {
+    "requiresExactOverworldForRustTimeAdmission": true,
+    "missingOverworldFailsClosedBeforeGrant": true,
+    "rustOwnedDomainMask": 4,
+    "rustOwnedDomain": "time",
+    "rustOwnedDimension": "minecraft:overworld",
+    "allOtherDimensionsAndDomainsRemainJavaOwned": true,
+    "productionOwnerTransitionImplemented": false,
+    "m3ExitComplete": false
+  },
+  "verification": {
+    "rustDefault": {
+      "command": "cargo test --workspace",
+      "libraryPassed": 329,
+      "libraryIgnored": 1,
+      "binaryPassed": 22,
+      "cliGateIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-default.log",
+      "sha256": "d33c0ae7ab66052257a1e5f3c01fa81692c6f7a1f88ce92d8e23d3f6aabfa16a"
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --workspace --features jvm-callback",
+      "libraryPassed": 385,
+      "libraryIgnored": 1,
+      "binaryPassed": 45,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-jvm-callback.log",
+      "sha256": "314c2e86c295c4ac967e7cb59717d002571fd5b8278ccc16f1b26d83f1a52981"
+    },
+    "phase4Smoke": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-domain",
+      "gradleBuildsPassed": 2,
+      "gradleBuildSeconds": [56, 53],
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "serverTicks": 228,
+      "worldDomainDispatches": 684,
+      "rustWorldTimeCommits": 228,
+      "rustGrants": 228,
+      "javaAcknowledgements": 228,
+      "overworldRustMask": 4,
+      "overworldJavaMask": 2043,
+      "endRustMask": 0,
+      "endJavaMask": 2047,
+      "netherRustMask": 0,
+      "netherJavaMask": 2047,
+      "marker": "PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/phase4-rust-overworld-time.log",
+      "sha256": "ca6b7d2eac6c8ec0dc5cfe924d507b881ae2532c8579f8b56af3b9f380b60124"
+    },
+    "postReviewJUnit": {
+      "command": "Gradle test task with Java 25 runtime and Java 17 test toolchain",
+      "sourceCommit": "32a9af032cf596d69041c4a7ee909597a087cde4",
+      "sourceTree": "0f8e1e17be00b30008fa0b75f8f49e576fd6227a",
+      "reports": 58,
+      "tests": 440,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-final-review-fix.log",
+      "runLogSha256": "b62699b3f21b9f1c04d64eb0cd450d5e7fb598598b4bde085801f4502f204797",
+      "summaryFile": "docs/goal/evidence/m3-overworld-owner-admission-junit-2026-11-01.json",
+      "summarySha256": "9c62999833396ed2dc269784d7b6686c39608f8189b64c466f174affde718dd8",
+      "summarySourceReportHashes": true,
+      "newModdedDimensionOwnerCase": "rejected with Overworld present; direct decoder assertion"
+    }
+  },
+  "focus": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "acceptance": "failed based on the user's direct report that Prism aggressively steals focus; no GUI client was launched during this verification"
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "planChanged": false,
+    "masterPlanChanged": false
+  },
+  "integration": {
+    "actionsUsed": false,
+    "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/277",
+    "prStatusObservedAt": "2026-10-31T21:15:19Z",
+    "stateAtStatusObservation": "OPEN",
+    "draftAtStatusObservation": true,
+    "headCommitAtStatusObservation": "c3ec32f5f4623fa8849d480c025613fe8ff2a3c3",
+    "headTreeAtStatusObservation": "0923620ae3c6a4c959ac42673bbba42610091004",
+    "actionsRunCountAtStatusObservation": 0,
+    "independentExactHeadReviewAtStatusObservation": "pending"
+  },
+  "review": {
+    "firstExactHead": "ab12d0cb4ae25db172eaee2abd3ef6db6e752853",
+    "firstScoreOutOf10": 8,
+    "actionableFindings": 3,
+    "findingSeverities": ["P3", "P3", "P3"],
+    "corrections": [
+      "Java test rejects the exact Rust time bit assigned to a modded dimension",
+      "Live Minecraft evidence is described as positive-path admission only",
+      "Per-suite JUnit results and per-report hashes are retained in a compact summary"
+    ],
+    "secondExactHead": "ad35dd477e4aaddf0b4fb9d90bd2944e1c2c53ee",
+    "secondScoreOutOf10": 9,
+    "secondActionableFindings": 1,
+    "secondFinding": "wrong-dimension Java test also removed Overworld, so missing-owner rejection could make it pass",
+    "secondFindingCorrection": "test retains Overworld, assigns the exact time mask to modded:moon, and directly asserts owner-map decoder rejection",
+    "currentCorrectedExactHeadReview": "pending fresh exact-head review after documentation correction in 96ed1dbf2a50d8bcdde622e15b3fd819337dad7f",
+    "thirdExactHead": "57bb1a5cf0831b59df36d9b2fd7ba89c72e81a68",
+    "thirdScoreOutOf10": 9,
+    "thirdActionableFindings": 1,
+    "thirdFindingSeverity": "P3",
+    "thirdFinding": "verification ledger could present the initial product commit's +149/-14 as the cumulative source/test diff; current base-to-head source/test diff is 7 files, +178/-14",
+    "thirdFindingCorrection": "VERIFICATION.md distinguishes the initial product commit diff from the cumulative base-to-head source/test diff"
+  }
+}
