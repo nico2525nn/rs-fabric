@@ -2431,6 +2431,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertFalse(action["durableReceipt"])
         self.assertFalse(action["packetGateReleased"])
         self.assertEqual(0, action["processExitCode"])
+        self.assertEqual(1, action["acceptedActionReceiptCount"])
+        self.assertTrue(action["nonDurableActionWorldSnapshotAccepted"])
+        self.assertFalse(action["playerDataParticipantReceiptAccepted"])
+        self.assertFalse(action["durableWorldCommitReceiptAccepted"])
+        self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["playerDataReadbackAttempted"])
+        self.assertIsNone(action["inventoryCallback"]["playerDataFileReadback"]["playerUuidMatch"])
+        self.assertIsNone(action["inventoryCallback"]["playerDataFileReadback"]["inventoryEntries"])
         self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["fileForce"])
         self.assertFalse(action["inventoryCallback"]["playerDataFileReadback"]["rustReceiptAccepted"])
 

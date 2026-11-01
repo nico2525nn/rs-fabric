@@ -4153,6 +4153,10 @@ def verify_offline_playerdata_force_before_region_crash(
         "expectedFaultBoundary": (
             "playerdata-file-force-failure" if force_failure else "playerdata-force-before-region-force"
         ),
+        "acceptedActionReceiptCount": 1,
+        "nonDurableActionWorldSnapshotAccepted": True,
+        "playerDataParticipantReceiptAccepted": False,
+        "durableWorldCommitReceiptAccepted": False,
         "durableReceipt": False,
         "forcedPlayerDataReadback": not force_failure,
         "regionFileForce": False,
@@ -4180,6 +4184,7 @@ def verify_offline_playerdata_force_before_region_crash(
         "clientObservedInActionSession": False,
         "playerDataFileReadback": {
             "normalSaveReadback": True,
+            "playerDataReadbackAttempted": True,
             "playerUuidMatch": True,
             "inventoryEntries": 1,
             **({
@@ -4191,6 +4196,9 @@ def verify_offline_playerdata_force_before_region_crash(
                 "rustReceiptAccepted": True,
             } if not force_failure else {
                 "normalSaveReadback": False,
+                "playerDataReadbackAttempted": False,
+                "playerUuidMatch": None,
+                "inventoryEntries": None,
                 "fileForce": False,
                 "directoryForce": False,
                 "rustReceiptAccepted": False,
@@ -8161,7 +8169,7 @@ def main():
                 "one offline loopback Protocol 763 session exercised a real installed Fabric 1.20.1 server and its separately loaded PlayerBlockBreakEvents.AFTER inventory Mod; Rust durably committed the exact callback playerdata readback and Glass-to-Air world receipt before releasing packets, then a fresh recovery-only runtime read back the same saved world, Air block, and Diamond inventory for the same synthetic player UUID. Java remained the physical world and inventory writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, or M3 Exit"
                 if offline_durable_inventory_callback_and_reload
                 else
-                "one offline loopback Protocol 763 session reached the exact vanilla playerdata file-force call for a Fabric inventory callback. The injected playerdata-file force failure was rejected before Java readback or a Rust participant receipt, no world receipt or action packet was released, and same-world restart discarded the WAL and restored Glass plus empty inventory for the same synthetic UUID. This demonstrates local error-path recovery only, not power-loss behavior, broad Mod/Create compatibility, or M3 Exit"
+                "one offline loopback Protocol 763 session reached the exact vanilla playerdata file-force call for a Fabric inventory callback. Rust accepted one correlated non-durable action/world snapshot and one inventory-callback receipt; the injected playerdata-file force failure occurred before playerdata readback, so no Rust playerdata participant receipt, durable world-commit receipt, or action packet was released. Same-world restart discarded the uncommitted WAL and restored Glass plus empty inventory for the same synthetic UUID. This demonstrates local error-path recovery only, not power-loss behavior, broad Mod/Create compatibility, or M3 Exit"
                 if offline_durable_inventory_callback_playerdata_file_force_failure
                 else
                 "one offline Protocol 763 callback action halted after the exact canonical vanilla playerdata file and directory were forced and read back but before region durability or receipt release; a fresh recovery-only runtime discarded the unreceipted WAL intent, proved the same offline UUID's empty inventory and saved Glass state via chunk data from a headless client, while Java remained the physical world writer. This does not prove general Mod/Create compatibility or M3 Exit"
