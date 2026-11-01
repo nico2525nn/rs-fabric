@@ -197,6 +197,20 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void durableReceiptDoesNotRequireGlobalWorldFlushAfterExactVanillaSave() {
+        assertFalse(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                false, false, true));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, false, false));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, false, true));
+        assertFalse(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, true, false));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, true, true));
+    }
+
+    @Test
     void javaOwnedBaselineUsesRevisionOnlyRestoreOnlyForDurableOrRecoveryModes() {
         assertFalse(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, false));
         assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, true));

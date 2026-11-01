@@ -167,13 +167,20 @@ def durable_action_evidence():
             "before_state_id=519 after=minecraft:air after_state_id=0 "
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
+            f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
+            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "whole_world_flush_required=false global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "participant_and_region_forced=true "
+            "playerdata_forced_if_transition=true persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
-            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
-            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
-            "flush_participant_directory_force=true flush_region_file_force=true "
-            f"flush_region_directory_force=true chunk_clean_at_region_save=true digest={digest} durable=true",
+            "after=minecraft:air after_state_id=0 global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
+            "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            f"receipt_region_directory_force=true chunk_clean_at_region_save=true digest={digest} durable=true",
             f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "
             f"operation_sequence=1 generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "durable_receipt=true",
@@ -876,6 +883,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 disabled + "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1"
             )
 
+    def test_online_authenticated_durable_action_rejects_global_flush_scope(self):
+        runtime_output, _, client_report, auth_evidence = durable_action_evidence()
+        for wrong_scope in (
+            runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+            runtime_output.replace("global_flush=false", "global_flush=true", 1),
+            runtime_output.replace(
+                "completion_scope=overworld_storage_io_barrier",
+                "completion_scope=exact_marker_chunk_only",
+                1,
+            ),
+        ):
+            with self.subTest(scope=wrong_scope.splitlines()[0]):
+                with self.assertRaisesRegex(RuntimeError, "malformed WAL, receipt"):
+                    smoke.verify_online_authenticated_player_action(
+                        wrong_scope, client_report, auth_evidence, durable=True
+                    )
+
     def unknown_callback_handoff_output(self, *, failure=False):
         callback_id = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
         failure_stage = "participant-readback-mismatch" if failure else "none"
@@ -886,13 +910,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"event=PlayerBlockBreakEvents.AFTER position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
+            f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
+            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "whole_world_flush_required=false global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "participant_and_region_forced=true "
+            "playerdata_forced_if_transition=true persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
-            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
-            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
-            "flush_participant_directory_force=true flush_region_file_force=true "
-            "flush_region_directory_force=true chunk_clean_at_region_save=true "
+            "after=minecraft:air after_state_id=0 global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
+            "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            "receipt_region_directory_force=true chunk_clean_at_region_save=true "
             f"digest={'a' * 64} durable=true",
             f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 operation_sequence=2 "
             f"generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
@@ -2843,10 +2874,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         accepted = (
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1"
         )
+        receipt_scope = next(
+            line for line in runtime_output.splitlines() if line.startswith(smoke.WORLD_DURABLE_RECEIPT_SCOPE)
+        )
         receipt = next(
             line for line in runtime_output.splitlines() if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
         )
-        reordered = runtime_output.replace(f"{accepted}\n{receipt}", f"{receipt}\n{accepted}", 1)
+        reordered = runtime_output.replace(
+            f"{accepted}\n{receipt_scope}\n{receipt}",
+            f"{receipt}\n{receipt_scope}\n{accepted}",
+            1,
+        )
 
         with self.assertRaisesRegex(RuntimeError, "out of order"):
             smoke.verify_online_authenticated_player_action(

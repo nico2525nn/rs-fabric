@@ -3564,13 +3564,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "chunk_save_held_until_ack=true durable=false digest=" + "a" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=41 revision=1 "
+            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "whole_world_flush_required=false global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "participant_and_region_forced=true "
+            "playerdata_forced_if_transition=true persisted_state_readback=true",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
             "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
-            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
-            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
-            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
-            "flush_participant_directory_force=true flush_region_file_force=true "
-            "flush_region_directory_force=true chunk_clean_at_region_save=true digest=" + "a" * 64 + " durable=true",
+            "after=minecraft:air after_state_id=0 global_flush=false "
+            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
+            "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
+            "receipt_participant_directory_force=true receipt_region_file_force=true "
+            "receipt_region_directory_force=true chunk_clean_at_region_save=true digest=" + "a" * 64 + " durable=true",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41 "
             "operation_sequence=7 generation=1 position=-206,80,388 durable_receipt=true",
             "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=-13 chunk_z=24 "
