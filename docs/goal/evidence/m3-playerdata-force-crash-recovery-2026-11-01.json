@@ -526,8 +526,14 @@
             "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
             "bytes": 6534,
             "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
-            "retainedAfterCleanup": true,
-            "retainedCopyPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar"
+            "retainedAfterCleanup": false,
+            "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build",
+            "retainedCopy": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
+              "retainedAfterCleanup": true
+            }
           },
           "fixtureCopy": {
             "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
