@@ -7,11 +7,12 @@ use std::time::{Duration, Instant};
 
 use crate::m3_world_snapshot::{
     M3WorldSnapshot, M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_DOMAIN_ID,
+    M3_PLAYER_INVENTORY_PLACEMENT_ID,
 };
 use uuid::Uuid;
 use valence::protocol::{
-    packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
-    BlockPos, Direction,
+    packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s, PlayerInteractBlockC2s},
+    BlockPos, Direction, Hand,
 };
 
 pub const M3_PLAYER_ACTION_PROTOCOL_VERSION: u32 = 763;
@@ -22,6 +23,7 @@ pub const MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE: Duration = Duration::from_secs(30
 pub enum M3PlayerActionResult {
     Air,
     GoldBlock,
+    Stone,
 }
 
 impl M3PlayerActionResult {
@@ -29,6 +31,7 @@ impl M3PlayerActionResult {
         match self {
             Self::Air => "minecraft:air",
             Self::GoldBlock => "minecraft:gold_block",
+            Self::Stone => "minecraft:stone",
         }
     }
 
@@ -37,6 +40,9 @@ impl M3PlayerActionResult {
             Self::Air => snapshot.block_id() == "minecraft:air" && snapshot.block_state_id() == 0,
             Self::GoldBlock => {
                 snapshot.block_id() == "minecraft:gold_block" && snapshot.block_state_id() > 0
+            }
+            Self::Stone => {
+                snapshot.block_id() == "minecraft:stone" && snapshot.block_state_id() > 0
             }
         }
     }
@@ -47,6 +53,7 @@ enum ActionPhase {
     Start,
     Stop,
     Abort,
+    Place,
 }
 
 impl ActionPhase {
@@ -55,6 +62,7 @@ impl ActionPhase {
             Self::Start => "start",
             Self::Stop => "stop",
             Self::Abort => "abort",
+            Self::Place => "place",
         }
     }
 }
@@ -159,6 +167,7 @@ impl M3PlayerActionWorldExpectation {
         let Some(receipt) = snapshot.player_action_receipt() else {
             return false;
         };
+        let placement = self.result == M3PlayerActionResult::Stone;
         snapshot.world_id() == self.world_id
             && snapshot.epoch() == self.epoch
             && receipt.operation_sequence() == self.operation_sequence
@@ -169,8 +178,22 @@ impl M3PlayerActionWorldExpectation {
             && snapshot.player_uuid() == self.player_uuid
             && snapshot.dimension() == "minecraft:overworld"
             && snapshot.position() == (self.position.x, self.position.y, self.position.z)
-            && receipt.before_block_id() == "minecraft:glass"
+            && receipt.version() == if placement { 2 } else { 1 }
+            && receipt.before_block_id()
+                == if placement {
+                    "minecraft:air"
+                } else {
+                    "minecraft:glass"
+                }
             && receipt.inventory_callback_receipt().is_some() == self.inventory_callback_required
+            && if placement {
+                receipt.start_packet_sequence() == receipt.completion_packet_sequence()
+                    && receipt
+                        .inventory_callback_receipt()
+                        .is_some_and(|inventory| inventory.version() == 2)
+            } else {
+                receipt.completion_packet_sequence() > receipt.start_packet_sequence()
+            }
             && self.result.matches_snapshot(snapshot)
     }
 
@@ -182,13 +205,16 @@ impl M3PlayerActionWorldExpectation {
 impl M3PlayerActionPermit {
     /// The payload is canonical ASCII and remains below the mailbox's 2 KiB cap.
     pub fn encode(&self) -> String {
-        let version = if self.inventory_callback_required {
+        let is_placement = self.phase == ActionPhase::Place;
+        let version = if is_placement {
+            4
+        } else if self.inventory_callback_required {
             3
         } else {
             2
         };
         let mut encoded = format!(
-            "RSFM|{version}|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|minecraft:glass|{}|{}|{}",
+            "RSFM|{version}|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             M3_PLAYER_ACTION_PROTOCOL_VERSION,
             self.world_id,
             self.epoch,
@@ -203,11 +229,16 @@ impl M3PlayerActionPermit {
             self.start_packet_sequence,
             self.phase.as_str(),
             self.packet_sequence,
+            if is_placement { "minecraft:air" } else { "minecraft:glass" },
             self.result.block_id(),
             MAX_PLAYER_ACTION_AGE.as_millis(),
             self.world_receipt_max_age.as_millis(),
         );
-        if self.inventory_callback_required {
+        if is_placement {
+            encoded.push_str(&format!(
+                "|{M3_PLAYER_INVENTORY_PLACEMENT_ID}|{M3_PLAYER_INVENTORY_DOMAIN_ID}|0|minecraft:stone|1|minecraft:air|0"
+            ));
+        } else if self.inventory_callback_required {
             encoded.push_str(&format!(
                 "|{M3_PLAYER_INVENTORY_CALLBACK_ID}|{M3_PLAYER_INVENTORY_DOMAIN_ID}|0|minecraft:air|0|minecraft:diamond|1"
             ));
@@ -256,20 +287,22 @@ impl M3PlayerActionPermit {
     }
 
     pub fn world_commit_expectation(&self) -> Option<M3PlayerActionWorldExpectation> {
-        (self.phase == ActionPhase::Stop).then_some(M3PlayerActionWorldExpectation {
-            world_id: self.world_id,
-            epoch: self.epoch,
-            operation_sequence: self.operation_sequence,
-            idempotency_key: self.idempotency_key,
-            session_generation: self.session_generation,
-            player_uuid: self.player_uuid,
-            position: self.position,
-            start_packet_sequence: self.start_packet_sequence,
-            completion_packet_sequence: self.packet_sequence,
-            result: self.result,
-            deadline: self.deadline,
-            inventory_callback_required: self.inventory_callback_required,
-        })
+        matches!(self.phase, ActionPhase::Stop | ActionPhase::Place).then_some(
+            M3PlayerActionWorldExpectation {
+                world_id: self.world_id,
+                epoch: self.epoch,
+                operation_sequence: self.operation_sequence,
+                idempotency_key: self.idempotency_key,
+                session_generation: self.session_generation,
+                player_uuid: self.player_uuid,
+                position: self.position,
+                start_packet_sequence: self.start_packet_sequence,
+                completion_packet_sequence: self.packet_sequence,
+                result: self.result,
+                deadline: self.deadline,
+                inventory_callback_required: self.inventory_callback_required,
+            },
+        )
     }
 }
 
@@ -286,6 +319,7 @@ pub struct M3PlayerActionTracker {
     accepted_world_receipts: u64,
     maximum_operation_count: Option<u64>,
     failed: bool,
+    placement_only: bool,
 }
 
 impl M3PlayerActionTracker {
@@ -352,6 +386,11 @@ impl M3PlayerActionTracker {
         if world_id.is_nil() || epoch.is_nil() {
             return Err("M3 player-action transaction requires non-nil world and epoch IDs".into());
         }
+        if result == M3PlayerActionResult::Stone {
+            return Err(
+                "Stone is only available through the single-placement receipt tracker".into(),
+            );
+        }
         Ok(Self {
             world_id,
             epoch,
@@ -364,7 +403,30 @@ impl M3PlayerActionTracker {
             accepted_world_receipts: 0,
             maximum_operation_count,
             failed: false,
+            placement_only: false,
         })
+    }
+
+    /// Creates a tracker restricted to exactly one protocol 763 Stone placement path.
+    pub fn new_with_single_stone_placement_receipts(
+        world_id: Uuid,
+        epoch: Uuid,
+        maximum_operation_count: u64,
+    ) -> Result<Self, String> {
+        if maximum_operation_count == 0 {
+            return Err("M3 player-placement operation limit must be positive".into());
+        }
+        let mut tracker = Self::new_with_operation_limit(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+            true,
+            Some(maximum_operation_count),
+        )?;
+        tracker.result = M3PlayerActionResult::Stone;
+        tracker.placement_only = true;
+        Ok(tracker)
     }
 
     pub fn observe(
@@ -376,6 +438,10 @@ impl M3PlayerActionTracker {
     ) -> Result<Option<M3PlayerActionPermit>, String> {
         if self.failed {
             return Err("M3 player-action tracker is closed after a failed transaction".into());
+        }
+        if self.placement_only {
+            self.failed = true;
+            return Err("M3 placement tracker rejected a block-break packet".into());
         }
         if session_generation == 0 || player_uuid.is_nil() {
             return Err("M3 player-action packet has no authenticated generation or UUID".into());
@@ -470,7 +536,77 @@ impl M3PlayerActionTracker {
                 self.pending = None;
                 Ok(Some(permit))
             }
+            ActionPhase::Place => unreachable!("block-break packet cannot be a placement"),
         }
+    }
+
+    /// Issues a one-packet permit for placing one Stone in the adjacent Overworld cell.
+    pub fn observe_placement(
+        &mut self,
+        session_generation: u64,
+        player_uuid: Uuid,
+        packet: PlayerInteractBlockC2s,
+        now: Instant,
+    ) -> Result<Option<M3PlayerActionPermit>, String> {
+        if !self.placement_only {
+            return Ok(None);
+        }
+        if self.failed {
+            return Err("M3 player-placement tracker is closed after a failed transaction".into());
+        }
+        if session_generation == 0 || player_uuid.is_nil() {
+            self.failed = true;
+            return Err(
+                "M3 player-placement packet has no authenticated generation or UUID".into(),
+            );
+        }
+        if packet.hand != Hand::Main {
+            self.failed = true;
+            return Err("M3 player placement only permits the main hand".into());
+        }
+        validate_position(packet.position)?;
+        let target = packet.position.get_in_direction(packet.face);
+        validate_position(target)?;
+        let packet_sequence = match u32::try_from(packet.sequence.0) {
+            Ok(sequence) => sequence,
+            Err(_) => {
+                self.failed = true;
+                return Err("M3 player-placement packet has a negative protocol sequence".into());
+            }
+        };
+        if self.pending.is_some() || self.pending_world_receipt.is_some() {
+            self.failed = true;
+            return Err(
+                "M3 player placement arrived before the prior operation was read back".into(),
+            );
+        }
+        let operation_sequence = self
+            .next_operation_sequence
+            .ok_or_else(|| "M3 player-placement operation sequence exhausted".to_owned())?;
+        if self
+            .maximum_operation_count
+            .is_some_and(|maximum| operation_sequence > maximum)
+        {
+            self.failed = true;
+            return Err("M3 player-placement exceeded its configured operation limit".into());
+        }
+        self.next_operation_sequence = operation_sequence.checked_add(1);
+        let deadline = now
+            .checked_add(MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE)
+            .ok_or_else(|| "M3 player-placement receipt deadline overflowed".to_owned())?;
+        let pending = PendingAction {
+            operation_sequence,
+            idempotency_key: Uuid::new_v4(),
+            session_generation,
+            player_uuid,
+            position: target,
+            start_packet_sequence: packet_sequence,
+            completion_packet_sequence: Some(packet_sequence),
+            deadline,
+        };
+        let permit = self.permit(&pending, ActionPhase::Place, packet_sequence, packet.face);
+        self.pending_world_receipt = Some(pending);
+        Ok(Some(permit))
     }
 
     pub fn check_deadline(&mut self, now: Instant) -> Result<(), String> {
@@ -519,6 +655,7 @@ impl M3PlayerActionTracker {
             self.failed = true;
             return Err("M3 player-action world snapshot omitted its versioned receipt".into());
         };
+        let placement = self.placement_only;
         let matches = snapshot.world_id() == self.world_id
             && snapshot.epoch() == self.epoch
             && receipt.operation_sequence() == pending.operation_sequence
@@ -529,9 +666,23 @@ impl M3PlayerActionTracker {
             && snapshot.player_uuid() == pending.player_uuid
             && snapshot.dimension() == "minecraft:overworld"
             && snapshot.position() == (pending.position.x, pending.position.y, pending.position.z)
-            && receipt.before_block_id() == "minecraft:glass"
+            && receipt.version() == if placement { 2 } else { 1 }
+            && receipt.before_block_id()
+                == if placement {
+                    "minecraft:air"
+                } else {
+                    "minecraft:glass"
+                }
             && receipt.inventory_callback_receipt().is_some()
                 == self.require_inventory_callback_receipt
+            && if placement {
+                receipt.start_packet_sequence() == receipt.completion_packet_sequence()
+                    && receipt
+                        .inventory_callback_receipt()
+                        .is_some_and(|inventory| inventory.version() == 2)
+            } else {
+                receipt.completion_packet_sequence() > receipt.start_packet_sequence()
+            }
             && self.result.matches_snapshot(snapshot);
         if !matches {
             self.pending_world_receipt = None;
@@ -552,6 +703,10 @@ impl M3PlayerActionTracker {
 
     pub fn accepted_world_receipts(&self) -> u64 {
         self.accepted_world_receipts
+    }
+
+    pub fn expects_single_stone_placement(&self) -> bool {
+        self.placement_only
     }
 
     fn permit(
@@ -633,9 +788,125 @@ mod tests {
     use std::time::{Duration, Instant};
     use uuid::Uuid;
     use valence::protocol::{
-        packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
-        BlockPos, Direction, VarInt,
+        packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s, PlayerInteractBlockC2s},
+        BlockPos, Direction, Hand, VarInt,
     };
+
+    fn placement_tracker() -> M3PlayerActionTracker {
+        M3PlayerActionTracker::new_with_single_stone_placement_receipts(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            1,
+        )
+        .unwrap()
+    }
+
+    fn placement_packet(hand: Hand, sequence: i32) -> PlayerInteractBlockC2s {
+        PlayerInteractBlockC2s {
+            hand,
+            position: BlockPos::new(20, 63, -10),
+            face: Direction::Up,
+            cursor_pos: Default::default(),
+            head_inside_block: false,
+            sequence: VarInt(sequence),
+        }
+    }
+
+    #[test]
+    fn stone_placement_permit_binds_the_adjacent_cell_and_single_packet_receipt() {
+        let mut tracker = placement_tracker();
+        let permit = tracker
+            .observe_placement(
+                7,
+                Uuid::from_u128(3),
+                placement_packet(Hand::Main, 41),
+                Instant::now(),
+            )
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(permit.phase(), "place");
+        assert_eq!(permit.position(), (20, 64, -10));
+        assert_eq!(permit.start_packet_sequence(), 41);
+        assert_eq!(permit.packet_sequence(), 41);
+        let fields: Vec<_> = permit.encode().split('|').map(str::to_owned).collect();
+        assert_eq!(fields.len(), 28);
+        assert_eq!(fields[1], "4");
+        assert_eq!(fields[14], "41");
+        assert_eq!(fields[15], "place");
+        assert_eq!(fields[16], "41");
+        assert_eq!(fields[17], "minecraft:air");
+        assert_eq!(fields[18], "minecraft:stone");
+        assert_eq!(fields[21], "minecraft:vanilla_block_placement");
+        assert_eq!(fields[24], "minecraft:stone");
+        assert_eq!(fields[25], "1");
+        assert_eq!(fields[26], "minecraft:air");
+        assert_eq!(fields[27], "0");
+        let expectation = permit.world_commit_expectation().unwrap();
+        assert!(expectation.matches_dispatch(
+            permit.operation_sequence(),
+            permit.idempotency_key(),
+            permit.session_generation(),
+            permit.player_uuid(),
+            permit.position(),
+            41,
+            41,
+        ));
+    }
+
+    #[test]
+    fn stone_placement_tracker_rejects_wrong_hand_replay_and_break_packets_closed() {
+        let mut wrong_hand = placement_tracker();
+        assert!(wrong_hand
+            .observe_placement(
+                7,
+                Uuid::from_u128(3),
+                placement_packet(Hand::Off, 41),
+                Instant::now(),
+            )
+            .is_err());
+        assert!(wrong_hand
+            .observe_placement(
+                7,
+                Uuid::from_u128(3),
+                placement_packet(Hand::Main, 42),
+                Instant::now(),
+            )
+            .is_err());
+
+        let mut pending_receipt = placement_tracker();
+        pending_receipt
+            .observe_placement(
+                7,
+                Uuid::from_u128(3),
+                placement_packet(Hand::Main, 41),
+                Instant::now(),
+            )
+            .unwrap();
+        assert!(pending_receipt
+            .observe_placement(
+                7,
+                Uuid::from_u128(3),
+                placement_packet(Hand::Main, 42),
+                Instant::now(),
+            )
+            .is_err());
+
+        let mut wrong_packet_kind = placement_tracker();
+        assert!(wrong_packet_kind
+            .observe(
+                7,
+                Uuid::from_u128(3),
+                PlayerActionC2s {
+                    action: PlayerAction::StartDestroyBlock,
+                    position: BlockPos::new(20, 63, -10),
+                    direction: Direction::Up,
+                    sequence: VarInt(41),
+                },
+                Instant::now(),
+            )
+            .is_err());
+    }
 
     fn tracker(result: M3PlayerActionResult) -> M3PlayerActionTracker {
         M3PlayerActionTracker::new(

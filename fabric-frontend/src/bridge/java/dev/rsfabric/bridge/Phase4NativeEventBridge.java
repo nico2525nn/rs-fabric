@@ -174,6 +174,26 @@ public final class Phase4NativeEventBridge {
             boolean offHandEmpty,
             boolean survivalMode);
 
+    private static native long nativeBeginM3RustPlayerBlockPlacementWorldMutation(
+            Object server,
+            long tickSequence,
+            long operationSequence,
+            String idempotencyKey,
+            long generation,
+            String playerUuid,
+            int x,
+            int y,
+            int z,
+            int packetSequence,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String mainHandItemId,
+            int mainHandCount,
+            String offHandItemId,
+            int offHandCount,
+            int resultBlockStateId,
+            boolean survivalMode);
+
     private static native boolean nativeAuthorizeM3RustPlayerActionWorldWrite(
             Object server,
             long tickSequence,
@@ -653,6 +673,7 @@ public final class Phase4NativeEventBridge {
                         inventoryBeforeCount,
                         inventoryAfterItemId,
                         inventoryAfterCount)
+                || !validM3ActionInventoryReceiptPair(actionReceiptVersion, inventoryReceiptVersion)
                 || !canonicalUuid(playerUuid)
                 || !canonicalResourceIdentifier(dimension)
                 || !canonicalResourceIdentifier(blockId)
@@ -904,6 +925,70 @@ public final class Phase4NativeEventBridge {
                 survivalMode);
     }
 
+    /** Reserves one revision for the exact Rust-authorized Air-to-Stone placement. */
+    public static long beginM3RustPlayerBlockPlacementWorldMutation(
+            Object server,
+            long tickSequence,
+            long operationSequence,
+            String idempotencyKey,
+            long generation,
+            String playerUuid,
+            int x,
+            int y,
+            int z,
+            int packetSequence,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String mainHandItemId,
+            int mainHandCount,
+            String offHandItemId,
+            int offHandCount,
+            int resultBlockStateId,
+            boolean survivalMode) {
+        if (!m3TickGateEnabled()
+                || tickSequence <= 0
+                || operationSequence <= 0
+                || generation <= 0
+                || requireLiveServerThread() != server
+                || !canonicalUuid(idempotencyKey)
+                || !canonicalUuid(playerUuid)
+                || !"minecraft:air".equals(beforeBlockId)
+                || !"minecraft:stone".equals(mainHandItemId)
+                || mainHandCount != 1
+                || !"minecraft:air".equals(offHandItemId)
+                || offHandCount != 0
+                || !survivalMode
+                || Math.abs((long) x) > 29_999_984L
+                || y < -64
+                || y > 319
+                || Math.abs((long) z) > 29_999_984L
+                || packetSequence < 0
+                || beforeBlockStateId != 0
+                || resultBlockStateId < 0
+                || resultBlockStateId > 1_048_575) {
+            return M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED;
+        }
+        return nativeBeginM3RustPlayerBlockPlacementWorldMutation(
+                server,
+                tickSequence,
+                operationSequence,
+                idempotencyKey,
+                generation,
+                playerUuid,
+                x,
+                y,
+                z,
+                packetSequence,
+                beforeBlockId,
+                beforeBlockStateId,
+                mainHandItemId,
+                mainHandCount,
+                offHandItemId,
+                offHandCount,
+                resultBlockStateId,
+                survivalMode);
+    }
+
     /** Authorizes exactly one Glass-to-Air setter candidate before the physical Java write. */
     public static boolean authorizeM3RustPlayerActionWorldWrite(
             Object server,
@@ -1001,7 +1086,7 @@ public final class Phase4NativeEventBridge {
                 afterBlockStateId);
     }
 
-    private static boolean validM3PlayerActionReceipt(
+    static boolean validM3PlayerActionReceipt(
             int version,
             long operationSequence,
             String idempotencyKey,
@@ -1017,17 +1102,24 @@ public final class Phase4NativeEventBridge {
                     && "".equals(beforeBlockId)
                     && beforeBlockStateId == -1;
         }
-        return version == 1
-                && operationSequence > 0
-                && canonicalUuid(idempotencyKey)
-                && startPacketSequence >= 0
-                && completionPacketSequence > startPacketSequence
-                && canonicalResourceIdentifier(beforeBlockId)
-                && beforeBlockStateId >= 0
-                && beforeBlockStateId <= 1_048_575;
+        if (operationSequence <= 0
+                || !canonicalUuid(idempotencyKey)
+                || startPacketSequence < 0
+                || !canonicalResourceIdentifier(beforeBlockId)
+                || beforeBlockStateId < 0
+                || beforeBlockStateId > 1_048_575) {
+            return false;
+        }
+        if (version == 1) {
+            return completionPacketSequence > startPacketSequence;
+        }
+        return version == 2
+                && completionPacketSequence == startPacketSequence
+                && "minecraft:air".equals(beforeBlockId)
+                && beforeBlockStateId == 0;
     }
 
-    private static boolean validM3PlayerInventoryCallbackReceipt(
+    static boolean validM3PlayerInventoryCallbackReceipt(
             int version,
             String callbackId,
             String domainId,
@@ -1045,14 +1137,26 @@ public final class Phase4NativeEventBridge {
                     && "".equals(afterItemId)
                     && afterCount == 0;
         }
-        return version == 1
-                && "rsfabric_m3_inventory_probe:player_block_break_after".equals(callbackId)
+        return slot == 0
                 && "player_inventory".equals(domainId)
-                && slot == 0
-                && "minecraft:air".equals(beforeItemId)
-                && beforeCount == 0
-                && "minecraft:diamond".equals(afterItemId)
-                && afterCount == 1;
+                && (version == 1
+                        && "rsfabric_m3_inventory_probe:player_block_break_after".equals(callbackId)
+                        && "minecraft:air".equals(beforeItemId)
+                        && beforeCount == 0
+                        && "minecraft:diamond".equals(afterItemId)
+                        && afterCount == 1
+                        || version == 2
+                                && "minecraft:vanilla_block_placement".equals(callbackId)
+                                && "minecraft:stone".equals(beforeItemId)
+                                && beforeCount == 1
+                                && "minecraft:air".equals(afterItemId)
+                                && afterCount == 0);
+    }
+
+    static boolean validM3ActionInventoryReceiptPair(int actionReceiptVersion, int inventoryReceiptVersion) {
+        return actionReceiptVersion == 0 && inventoryReceiptVersion == 0
+                || actionReceiptVersion == 1 && (inventoryReceiptVersion == 0 || inventoryReceiptVersion == 1)
+                || actionReceiptVersion == 2 && inventoryReceiptVersion == 2;
     }
 
     /** Records the exact live-world result of one Rust-issued M3 world commit. */

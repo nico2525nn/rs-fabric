@@ -6,6 +6,11 @@ const CALLBACK_ID: &str = "rsfabric_m3_inventory_probe:player_block_break_after"
 const DOMAIN_ID: &str = "player_inventory";
 const ITEM_BEFORE: &str = "minecraft:air";
 const ITEM_AFTER: &str = "minecraft:diamond";
+const CALLBACK_VERSION: u32 = 1;
+const PLACEMENT_CALLBACK_VERSION: u32 = 2;
+const PLACEMENT_CALLBACK_ID: &str = "minecraft:vanilla_block_placement";
+const PLACEMENT_ITEM_BEFORE: &str = "minecraft:stone";
+const PLACEMENT_ITEM_AFTER: &str = "minecraft:air";
 
 /// Bounded cross-language proof that one admitted callback playerdata file was forced and read back.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -117,14 +122,21 @@ impl M3PlayerDataReadbackReceipt {
         {
             return Err("M3 playerdata readback receipt contains a nil or zero identity".into());
         }
-        if self.callback_version != 1
-            || self.callback_id != CALLBACK_ID
+        let break_transition = self.callback_version == CALLBACK_VERSION
+            && self.callback_id == CALLBACK_ID
+            && self.before_item_id == ITEM_BEFORE
+            && self.before_count == 0
+            && self.after_item_id == ITEM_AFTER
+            && self.after_count == 1;
+        let placement_transition = self.callback_version == PLACEMENT_CALLBACK_VERSION
+            && self.callback_id == PLACEMENT_CALLBACK_ID
+            && self.before_item_id == PLACEMENT_ITEM_BEFORE
+            && self.before_count == 1
+            && self.after_item_id == PLACEMENT_ITEM_AFTER
+            && self.after_count == 0;
+        if (!break_transition && !placement_transition)
             || self.domain_id != DOMAIN_ID
             || self.slot != 0
-            || self.before_item_id != ITEM_BEFORE
-            || self.before_count != 0
-            || self.after_item_id != ITEM_AFTER
-            || self.after_count != 1
         {
             return Err(
                 "M3 playerdata readback receipt is outside the exact callback allowlist".into(),
@@ -253,6 +265,30 @@ mod tests {
         assert_eq!(receipt.operation_sequence(), 4);
         assert_eq!(receipt.player_uuid().to_string(), PLAYER_UUID);
         assert_eq!(receipt.file_bytes(), 874);
+    }
+
+    #[test]
+    fn accepts_only_the_exact_forced_single_stone_placement_playerdata_receipt() {
+        let encoded = format!(
+            "RSFPR|1|{WORLD_ID}|{EPOCH}|17|4|{ACTION_KEY}|9|{PLAYER_UUID}|{PLACEMENT_CALLBACK_VERSION}|{PLACEMENT_CALLBACK_ID}|{DOMAIN_ID}|0|{PLACEMENT_ITEM_BEFORE}|1|{PLACEMENT_ITEM_AFTER}|0|874|{}|true|true|true",
+            "b".repeat(64)
+        );
+        let receipt = M3PlayerDataReadbackReceipt::decode(&encoded).unwrap();
+        assert_eq!(receipt.callback_version(), PLACEMENT_CALLBACK_VERSION);
+        assert_eq!(receipt.callback_id(), PLACEMENT_CALLBACK_ID);
+        assert_eq!(receipt.before_item(), (PLACEMENT_ITEM_BEFORE, 1));
+        assert_eq!(receipt.after_item(), (PLACEMENT_ITEM_AFTER, 0));
+        for invalid in [
+            encoded.replace("|minecraft:stone|1|", "|minecraft:stone|2|"),
+            encoded.replace("|minecraft:air|0|874|", "|minecraft:diamond|1|874|"),
+            encoded.replace(PLACEMENT_CALLBACK_ID, CALLBACK_ID),
+            encoded.replace(
+                "|2|minecraft:vanilla_block_placement|",
+                "|1|minecraft:vanilla_block_placement|",
+            ),
+        ] {
+            assert!(M3PlayerDataReadbackReceipt::decode(&invalid).is_err());
+        }
     }
 
     #[test]

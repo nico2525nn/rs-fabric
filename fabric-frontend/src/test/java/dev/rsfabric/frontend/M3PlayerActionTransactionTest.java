@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
+import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.hit.BlockHitResult;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerActionTransactionTest {
@@ -238,6 +242,91 @@ final class M3PlayerActionTransactionTest {
         assertEquals("rsfabric_m3_inventory_probe:player_block_break_after", stop.inventoryCallbackPermit().callbackId());
     }
 
+    @Test
+    void acceptsOnlyAnExactMainHandAirToStonePlacementPacket() {
+        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decodePlacement(
+                placementEncoded(11), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), placementPacket(11));
+
+        assertEquals(POSITION, transaction.position());
+        assertEquals("east", transaction.direction());
+        assertEquals("place", transaction.phase());
+        assertEquals(11, transaction.startPacketSequence());
+        assertEquals(11, transaction.packetSequence());
+        assertEquals("minecraft:air", transaction.expectedBlock());
+        assertEquals("minecraft:stone", transaction.resultBlock());
+        assertEquals(2, transaction.inventoryCallbackPermit().version());
+        assertEquals("minecraft:vanilla_block_placement", transaction.inventoryCallbackPermit().callbackId());
+        assertEquals("minecraft:stone", transaction.inventoryCallbackPermit().beforeItemId());
+        assertEquals(1, transaction.inventoryCallbackPermit().beforeCount());
+        assertEquals("minecraft:air", transaction.inventoryCallbackPermit().afterItemId());
+        assertEquals(0, transaction.inventoryCallbackPermit().afterCount());
+    }
+
+    @Test
+    void rejectsPlacementPermitsForDifferentTargetsHandsFacesSequencesOrInventoryTransitions() {
+        String permit = placementEncoded(11);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        permit, WORLD_ID, EPOCH, 8, UUID.fromString(PLAYER), placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        permit, WORLD_ID, EPOCH, 7, UUID.randomUUID(), placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        permit, WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), placementPacket(12)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        placementEncoded(11).replace("|-16|70|32|", "|-15|70|32|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        placementEncoded(11).replace("|east|", "|west|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        placementEncoded(11).replace("|minecraft:stone|1|minecraft:air|0", "|minecraft:stone|2|minecraft:air|0"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        placementEncoded(11).replace("RSFM|4|", "RSFM|3|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        placementPacket(11)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decodePlacement(
+                        placementEncoded(11),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        new PlayerInteractBlockC2SPacket(
+                                Hand.OFF_HAND,
+                                placementPacket(11).getBlockHitResult(),
+                                11)));
+    }
+
     private static PlayerActionC2SPacket packet(int sequence, boolean start) {
         return packet(sequence, start, Direction.UP);
     }
@@ -272,5 +361,21 @@ final class M3PlayerActionTransactionTest {
                 .replace("RSFM|2|", "RSFM|3|")
                 + "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0"
                 + "|minecraft:air|0|minecraft:diamond|1";
+    }
+
+    private static PlayerInteractBlockC2SPacket placementPacket(int sequence) {
+        BlockPos support = POSITION.offset(Direction.WEST);
+        return new PlayerInteractBlockC2SPacket(
+                Hand.MAIN_HAND,
+                new BlockHitResult(Vec3d.ofCenter(support), Direction.EAST, support, false),
+                sequence);
+    }
+
+    private static String placementEncoded(int sequence) {
+        return "RSFM|4|763|"
+                + WORLD_ID + "|" + EPOCH + "|1|" + IDEMPOTENCY + "|7|" + PLAYER
+                + "|minecraft:overworld|-16|70|32|east|" + sequence + "|place|" + sequence
+                + "|minecraft:air|minecraft:stone|2000|30000"
+                + "|minecraft:vanilla_block_placement|player_inventory|0|minecraft:stone|1|minecraft:air|0";
     }
 }

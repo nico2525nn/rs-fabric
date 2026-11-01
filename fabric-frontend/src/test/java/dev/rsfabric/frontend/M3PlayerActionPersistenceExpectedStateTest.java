@@ -20,6 +20,9 @@ final class M3PlayerActionPersistenceExpectedStateTest {
         assertEquals(
                 "minecraft:gold_block",
                 M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-gold"));
+        assertEquals(
+                "minecraft:stone",
+                M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-stone"));
         assertEquals("minecraft:air", M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload"));
         assertEquals(
                 "minecraft:air", M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-air"));
@@ -28,6 +31,7 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     @Test
     void crashRecoveryReadbackDoesNotDependOnUnsavedPlayerPosition() {
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass-readback"));
+        assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-stone"));
         assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass"));
     }
 

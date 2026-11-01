@@ -598,6 +598,66 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             with self.subTest(action=action, direction=direction, sequence=sequence), self.assertRaises(ValueError):
                 phase1.player_action_payload(action, (0, 64, 2), direction, sequence)
 
+    def test_player_interact_block_payload_matches_pinned_protocol_763_layout(self):
+        position = (-12, 71, 34)
+
+        self.assertEqual(
+            phase1.encode_varint(0)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1)
+            + struct.pack(">fff", 0.5, 1.0, 0.5)
+            + b"\x00"
+            + phase1.encode_varint(127),
+            phase1.player_interact_block_payload(position, "up", 127),
+        )
+        self.assertEqual(
+            49,
+            phase1.PLAYER_INTERACT_BLOCK_PACKET_ID,
+        )
+
+    def test_player_interact_block_payload_rejects_invalid_position_face_and_sequence(self):
+        for position, face, sequence in (
+            ((0, 64), "up", 1),
+            ((0, 64, 2), "invalid", 1),
+            ((0, 64, 2), "up", 0),
+            ((0, 64, 2), "up", 1 << 31),
+            ((0, 64, True), "up", 1),
+        ):
+            with self.subTest(position=position, face=face, sequence=sequence), self.assertRaises(ValueError):
+                phase1.player_interact_block_payload(position, face, sequence)
+
+    def test_placement_slot_update_accepts_only_the_empty_selected_hotbar_slot(self):
+        empty = (
+            phase1.encode_varint(17)
+            + b"\x00"
+            + phase1.encode_varint(9)
+            + b"\x00\x24"
+            + b"\x00"
+        )
+        self.assertEqual(
+            {
+                "packetId": 17,
+                "syncId": 0,
+                "revision": 9,
+                "screenSlot": 36,
+                "allEmpty": True,
+            },
+            phase1.decode_empty_player_slot_update(empty, 17),
+        )
+        wrong_slot = (
+            phase1.encode_varint(17)
+            + b"\x00"
+            + phase1.encode_varint(9)
+            + b"\x00\x23"
+            + b"\x00"
+        )
+        self.assertIsNone(phase1.decode_empty_player_slot_update(wrong_slot, 17))
+        wrong_packet = phase1.encode_varint(18) + empty[1:]
+        self.assertIsNone(phase1.decode_empty_player_slot_update(wrong_packet, 17))
+        nonempty = empty[:-1] + b"\x01" + phase1.encode_varint(1) + b"\x01\x00"
+        with self.assertRaisesRegex(ValueError, "did not consume exactly one Stone"):
+            phase1.decode_empty_player_slot_update(nonempty, 17)
+
     def test_selected_hotbar_slot_payload_matches_protocol_763_short(self):
         self.assertEqual(40, phase1.UPDATE_SELECTED_SLOT_PACKET_ID)
         self.assertEqual(b"\x00\x01", phase1.selected_hotbar_slot_payload(1))

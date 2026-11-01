@@ -33,7 +33,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtTagSizeTracker;
 
-/** Exact readback of the bounded inventory callback from the vanilla playerdata file. */
+/** Exact readback of one bounded Rust-authorized player inventory transition from vanilla playerdata. */
 final class M3PlayerDataFileReadback {
     static final int MAX_PLAYERDATA_BYTES = 16 * 1024 * 1024;
     private static final long MAX_PLAYERDATA_NBT_BYTES = 64L * 1024 * 1024;
@@ -56,7 +56,8 @@ final class M3PlayerDataFileReadback {
         Result {
             if (byteLength <= 0 || byteLength > MAX_PLAYERDATA_BYTES
                     || sha256 == null || !sha256.matches("[0-9a-f]{64}")
-                    || inventoryEntries != 1) {
+                    || inventoryEntries < 0
+                    || inventoryEntries > 1) {
                 throw new IllegalArgumentException("M3 playerdata readback result is invalid");
             }
         }
@@ -88,6 +89,34 @@ final class M3PlayerDataFileReadback {
         NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
         requirePlayerUuid(playerData, expectedPlayerUuid);
         requireInventoryState(playerData, true, "M3 callback playerdata does not contain the exact slot-zero Diamond transition");
+        return new Result(
+                encoded.length,
+                sha256(encoded),
+                playerData.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+    }
+
+    static Result forceAndVerifyTransition(
+            Path playerDataDirectory,
+            M3WorldCommitPersistentState.PlayerInventoryTransition transition) throws IOException {
+        return forceAndVerifyTransition(
+                playerDataDirectory, transition, M3PlayerDataFileReadback::injectActionForceBehavior);
+    }
+
+    static Result forceAndVerifyTransition(
+            Path playerDataDirectory,
+            M3WorldCommitPersistentState.PlayerInventoryTransition transition,
+            ForceFailureInjector failureInjector) throws IOException {
+        if (transition == null) {
+            throw new IllegalArgumentException("M3 playerdata readback requires its exact WAL transition");
+        }
+        Path file = requirePlayerDataFile(playerDataDirectory, transition.playerUuid());
+        forceFileAndDirectory(file, file.getParent(), failureInjector);
+        byte[] encoded = readBoundedFile(file);
+        NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
+        requirePlayerUuid(playerData, transition.playerUuid());
+        if (!inventoryMatches(playerData, true, transition)) {
+            throw new IOException("M3 playerdata file does not match the exact forced WAL inventory transition");
+        }
         return new Result(
                 encoded.length,
                 sha256(encoded),
@@ -147,10 +176,12 @@ final class M3PlayerDataFileReadback {
         }
 
         NbtList inventory = new NbtList();
-        if (commitAfterState) {
+        String desiredItemId = commitAfterState ? transition.afterItemId() : transition.beforeItemId();
+        int desiredCount = commitAfterState ? transition.afterCount() : transition.beforeCount();
+        if (desiredCount > 0) {
             NbtCompound item = new NbtCompound();
-            item.putString("id", transition.afterItemId());
-            item.putByte("Count", (byte) transition.afterCount());
+            item.putString("id", desiredItemId);
+            item.putByte("Count", (byte) desiredCount);
             item.putByte("Slot", (byte) transition.slot());
             inventory.add(item);
         }
@@ -294,18 +325,36 @@ final class M3PlayerDataFileReadback {
             M3WorldCommitPersistentState.PlayerInventoryTransition transition) {
         NbtElement rawInventory = playerData.get("Inventory");
         if (rawInventory == null) {
-            return !after;
+            if (transition == null) {
+                return !after;
+            }
+            return after ? transition.afterCount() == 0 : transition.beforeCount() == 0;
         }
         if (!(rawInventory instanceof NbtList inventory)
                 || (!inventory.isEmpty() && inventory.getHeldType() != NbtElement.COMPOUND_TYPE)) {
             return false;
         }
         if (!after) {
-            return inventory.isEmpty();
+            if (transition == null) {
+                return inventory.isEmpty();
+            }
+            String itemId = transition.beforeItemId();
+            int slot = transition.slot();
+            int count = transition.beforeCount();
+            if (count == 0) {
+                return inventory.isEmpty();
+            }
+            return inventory.size() == 1
+                    && inventory.getCompound(0).getByte("Slot") == slot
+                    && itemId.equals(inventory.getCompound(0).getString("id"))
+                    && inventory.getCompound(0).getByte("Count") == count;
         }
         String itemId = transition == null ? EXPECTED_ITEM : transition.afterItemId();
         int slot = transition == null ? M3PlayerInventoryCallbackReceipt.SLOT : transition.slot();
         int count = transition == null ? 1 : transition.afterCount();
+        if (count == 0) {
+            return inventory.isEmpty();
+        }
         return inventory.size() == 1
                 && inventory.getCompound(0).getByte("Slot") == slot
                 && itemId.equals(inventory.getCompound(0).getString("id"))

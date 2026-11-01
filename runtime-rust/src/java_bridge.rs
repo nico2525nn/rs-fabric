@@ -617,6 +617,7 @@ fn m3_player_action_persistence_jvm_options(
                     | "reload-glass"
                     | "reload-glass-readback"
                     | "reload-gold"
+                    | "reload-stone"
                     | "reload-next-rust"
                     | "reload-java-fallback-write"
                     | "reload-java-fallback"
@@ -654,6 +655,7 @@ fn m3_player_action_persistence_jvm_options(
                 | "reload-glass"
                 | "reload-glass-readback"
                 | "reload-gold"
+                | "reload-stone"
                 | "reload-next-rust"
                 | "reload-java-fallback-write"
                 | "reload-java-fallback"
@@ -662,7 +664,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -2233,6 +2235,7 @@ pub enum M3PlayerActionReloadExpectation {
     Glass,
     GlassReadbackOnly,
     Gold,
+    Stone,
 }
 
 impl M3PlayerActionReloadExpectation {
@@ -2242,6 +2245,7 @@ impl M3PlayerActionReloadExpectation {
             Self::Glass => "reload-glass",
             Self::GlassReadbackOnly => "reload-glass-readback",
             Self::Gold => "reload-gold",
+            Self::Stone => "reload-stone",
         }
     }
 }
@@ -2269,6 +2273,7 @@ fn m3_durable_startup_recovery_profile_is_isolated(
             M3PlayerActionReloadExpectation::Air
                 | M3PlayerActionReloadExpectation::Glass
                 | M3PlayerActionReloadExpectation::Gold
+                | M3PlayerActionReloadExpectation::Stone
         );
 
     player_session_runtime_probe
@@ -2343,6 +2348,10 @@ mod m3_player_action_reload_expectation_tests {
         assert_eq!(
             "reload-gold",
             M3PlayerActionReloadExpectation::Gold.persistence_mode()
+        );
+        assert_eq!(
+            "reload-stone",
+            M3PlayerActionReloadExpectation::Stone.persistence_mode()
         );
     }
 }
@@ -2445,6 +2454,8 @@ impl JavaCallbackRuntime {
         player_inventory_callback_reload: bool,
         durable_player_action: bool,
         player_fabric_mod_mutation_probe: bool,
+        player_block_placement_probe: bool,
+        player_action_seed_position: Option<(i32, i32, i32)>,
         player_fabric_callback_after_write_crash: bool,
         playerdata_after_force_before_region_crash: bool,
         playerdata_after_vanilla_backup_crash: bool,
@@ -2453,6 +2464,22 @@ impl JavaCallbackRuntime {
         if durable_player_action && !player_action_transaction_probe {
             return Err(
                 "M3 installed durable action profile requires a player-action transaction".into(),
+            );
+        }
+        if player_block_placement_probe
+            && (!player_action_transaction_probe
+                || !durable_player_action
+                || player_inventory_callback_probe
+                || player_fabric_mod_mutation_probe
+                || player_action_seed_position.is_none())
+        {
+            return Err(
+                "M3 player block placement requires an isolated durable Rust player-action transaction".into(),
+            );
+        }
+        if !player_block_placement_probe && player_action_seed_position.is_some() {
+            return Err(
+                "M3 player-action seed position is reserved for the placement profile".into(),
             );
         }
         let region_write_delay_options = m3_region_write_delay_probe_jvm_options(
@@ -2610,6 +2637,20 @@ impl JavaCallbackRuntime {
             launch
                 .jvm_args
                 .push("-Drsfabric.m3.crashAfterFabricGoldCallbackWrite=true".into());
+        }
+        if player_block_placement_probe {
+            launch
+                .jvm_args
+                .push("-Drsfabric.m3.playerPlacementProbe=true".into());
+            let (x, y, z) = player_action_seed_position.expect("validated placement seed position");
+            let position = format!("{x},{y},{z}");
+            launch
+                .jvm_args
+                .extend(m3_player_action_persistence_jvm_options(
+                    player_action_transaction_probe,
+                    Some("seed"),
+                    Some(&position),
+                )?);
         }
         if playerdata_after_force_before_region_crash {
             launch
@@ -4735,6 +4776,12 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_begin_rust_player_action_world_mutation as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3RustPlayerBlockPlacementWorldMutation"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIILjava/lang/String;ILjava/lang/String;ILjava/lang/String;IIZ)J"),
+                            m3_begin_rust_player_block_placement_world_mutation
+                                as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeAuthorizeM3RustPlayerActionWorldWrite"),
                             jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;ILjava/lang/String;I)Z"),
                             m3_authorize_rust_player_action_world_write as *mut std::ffi::c_void,
@@ -5715,7 +5762,8 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         snapshot.player_action_receipt().map_or_else(
                             || "none".to_string(),
                             |receipt| format!(
-                                "v1:{}:{}:{}:{}:{}:{}:{}",
+                                "v{}:{}:{}:{}:{}:{}:{}:{}",
+                                receipt.version(),
                                 receipt.operation_sequence(),
                                 receipt.idempotency_key(),
                                 receipt.start_packet_sequence(),
@@ -6168,6 +6216,162 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                 }
                 Err(fault) => {
                     callbacks.fail(format!("M3 Rust player-action mutation rejected: {fault:?}"));
+                    Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_rust_player_block_placement_world_mutation<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    operation_sequence: jlong,
+    idempotency_key: JString<'local>,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    packet_sequence: jint,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+    main_hand_item_id: JString<'local>,
+    main_hand_count: jint,
+    off_hand_item_id: JString<'local>,
+    off_hand_count: jint,
+    result_block_state_id: jint,
+    survival_mode: jboolean,
+) -> jlong {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jlong> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 Rust placement arrived with no tick gate".into());
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || operation_sequence <= 0
+                || generation <= 0
+                || packet_sequence < 0
+                || before_block_state_id != 0
+                || !(0..=64).contains(&main_hand_count)
+                || !(0..=64).contains(&off_hand_count)
+                || !(0..=1_048_575).contains(&result_block_state_id)
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 Rust placement arrived outside its valid server boundary".into());
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            }
+            let identity = (|| {
+                let idempotency_key = jstring_to_rust(
+                    environment,
+                    &idempotency_key,
+                    "M3 placement idempotency key",
+                )?;
+                let player_uuid = jstring_to_rust(
+                    environment,
+                    &player_uuid,
+                    "M3 placement player UUID",
+                )?;
+                let before_block_id = jstring_to_rust(
+                    environment,
+                    &before_block_id,
+                    "M3 placement before block ID",
+                )?;
+                let main_hand_item_id = jstring_to_rust(
+                    environment,
+                    &main_hand_item_id,
+                    "M3 placement main-hand item ID",
+                )?;
+                let off_hand_item_id = jstring_to_rust(
+                    environment,
+                    &off_hand_item_id,
+                    "M3 placement off-hand item ID",
+                )?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 placement {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 placement {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&idempotency_key, "idempotency key")?,
+                    parse_canonical_uuid(&player_uuid, "player UUID")?,
+                    before_block_id,
+                    main_hand_item_id,
+                    u8::try_from(main_hand_count)
+                        .map_err(|_| "M3 placement main-hand count does not fit u8".to_owned())?,
+                    off_hand_item_id,
+                    u8::try_from(off_hand_count)
+                        .map_err(|_| "M3 placement off-hand count does not fit u8".to_owned())?,
+                ))
+            })();
+            let (
+                idempotency_key,
+                player_uuid,
+                before_block_id,
+                main_hand_item_id,
+                main_hand_count,
+                off_hand_item_id,
+                off_hand_count,
+            ) = match identity {
+                Ok(identity) => identity,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+                }
+            };
+            match gate.begin_rust_player_block_placement_world_mutation(
+                tick_sequence as u64,
+                operation_sequence as u64,
+                idempotency_key,
+                generation as u64,
+                player_uuid,
+                (x, y, z),
+                packet_sequence as u32,
+                before_block_id,
+                before_block_state_id,
+                main_hand_item_id,
+                main_hand_count,
+                off_hand_item_id,
+                off_hand_count,
+                survival_mode,
+                result_block_state_id,
+            ) {
+                Ok(revision) => {
+                    println!(
+                        "RS_FABRIC_M3_PLAYER_BLOCK_PLACEMENT_WORLD_COMMIT_BEGUN tick_sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} packet_sequence={}",
+                        tick_sequence,
+                        revision,
+                        operation_sequence,
+                        idempotency_key,
+                        generation,
+                        player_uuid,
+                        packet_sequence,
+                    );
+                    println!(
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:air intermediate_after=minecraft:air intermediate_state_id=0 after=minecraft:stone after_state_id={} writer=vanilla-interact-block",
+                        tick_sequence,
+                        revision,
+                        operation_sequence,
+                        idempotency_key,
+                        generation,
+                        player_uuid,
+                        result_block_state_id,
+                    );
+                    Ok(revision as jlong)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust player placement rejected: {fault:?}"));
                     Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR)
                 }
             }
@@ -8474,6 +8678,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",
             "reload-java-fallback",
@@ -8512,6 +8717,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",
             "reload-java-fallback",
@@ -8547,6 +8753,7 @@ mod m3_player_action_persistence_probe_tests {
                 "reload-glass",
                 "reload-glass-readback",
                 "reload-gold",
+                "reload-stone",
                 "reload-next-rust",
             ] {
                 assert!(
