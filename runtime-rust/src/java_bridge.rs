@@ -2280,10 +2280,17 @@ fn m3_durable_startup_recovery_profile_is_isolated(
         && !player_inventory_callback_probe
         && (player_persistence_verify_empty || player_persistence_verify_stone)
         && (!player_persistence_verify_stone
-            || player_action_reload_expectation == M3PlayerActionReloadExpectation::Air)
+            || matches!(
+                player_action_reload_expectation,
+                M3PlayerActionReloadExpectation::Air
+                    | M3PlayerActionReloadExpectation::AirReadbackOnly
+            ))
+        && (player_action_reload_expectation != M3PlayerActionReloadExpectation::AirReadbackOnly
+            || player_persistence_verify_stone)
         && matches!(
             player_action_reload_expectation,
             M3PlayerActionReloadExpectation::Air
+                | M3PlayerActionReloadExpectation::AirReadbackOnly
                 | M3PlayerActionReloadExpectation::Glass
                 | M3PlayerActionReloadExpectation::Gold
                 | M3PlayerActionReloadExpectation::Stone
@@ -2346,6 +2353,32 @@ mod m3_durable_startup_recovery_profile_tests {
             true,
             Some((1, 80, -2)),
             Reload::Air,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            false,
+            true,
+            Some((1, 80, -2)),
+            Reload::AirReadbackOnly,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(!m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            true,
+            false,
+            Some((1, 80, -2)),
+            Reload::AirReadbackOnly,
             false,
             false,
             false,
