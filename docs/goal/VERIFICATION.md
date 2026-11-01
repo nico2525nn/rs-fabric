@@ -20,7 +20,7 @@ All temporary output and `TMPDIR` stayed under `/home/nico/dev/rs-fabric-cache/g
 | Gate | Result |
 |---|---|
 | `python3 -B scripts/test_m3_installed_player_session_smoke.py` | **81 passed.** Log `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/evidence/python-player-session-tests-final.log`, SHA-256 `489212ce3e04cc3e3bc7efa86635c832bef337f9cd4f6bcec8eab1bf8c7177ff`. |
-| `cargo test --manifest-path runtime-rust/Cargo.toml --all-targets --quiet` | **329 library passed, 1 existing ignored; 22 binary; 1 integration passed.** Log SHA-256 `0b9bf012d76b059fe5320527ab0674d557bda6c1535c78f638df9f0af78b82de`. |
+| `cargo test --manifest-path runtime-rust/Cargo.toml --all-targets --quiet` | **329 library passed, 1 existing ignored; 22 binary; 1 integration passed.** The final post-pin run log is `/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/evidence/cargo-test-default-final-head.log`, SHA-256 `3a61e493543c1f16a9215836fe3d4d5bbbe20fe67858981101e20b18dc57daab`. |
 | `cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback --all-targets --quiet` | **385 library passed, 1 existing ignored; 45 binary; 1 integration passed.** Final pin-fix log SHA-256 `83bdaea182360caccf1535dd0dc083aaf5e76d6eef2d44bbee0c7438d74323ec`. |
 | `cargo fmt --all -- --check` | Passed after the Rust pin change. |
 | Gradle `test build --rerun-tasks --console=plain` | **BUILD SUCCESSFUL**, 55 tasks; 441 JUnit tests in 58 reports, zero failures/errors/skips. Log SHA-256 `021ac5b1a687ea55ebe96e47ac3dede51d10f8e536dcc0a56f0d1b7709aa4a47`. Gradle ran on Java 25 with the Java 17 Minecraft toolchain explicitly selected. |
