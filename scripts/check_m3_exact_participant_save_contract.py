@@ -24,6 +24,13 @@ def main() -> None:
     ).read_text(encoding="utf-8")
     require(tick_gate.count("server.saveAll(true, false, false)") == 1, "one non-global-flush post-commit save")
     require("requiresDurablePlayerActionFlush" not in tick_gate, "no packet-gated whole-world flush request")
+    admit_start = tick_gate.index("private void rsfabric$admitM3Tick(")
+    admit_end = tick_gate.index("\n    @Inject", admit_start + 1)
+    require_ordered(
+        tick_gate[admit_start:admit_end],
+        ("shouldDeferM3TickForExactRegionWrite(server)", '"requestM3Tick"'),
+        "an exact region worker future fences the next Rust tick permit",
+    )
 
     ack_start = tick_gate.index("private void rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave(")
     ack_end = tick_gate.find("\n    @Unique", ack_start + 1)
@@ -81,34 +88,91 @@ def main() -> None:
     )
     require(
         "public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)" in receipt
-        and receipt.count("globalFlush") == 3,
-        "both receipt markers report the save invocation's actual flush flag",
+        and "participant.deferredAsyncRegionSaveGlobalFlush = globalFlush" in receipt
+        and "boolean globalFlush = participant.deferredAsyncRegionSaveGlobalFlush" in receipt
+        and "acknowledgeAfterSuccessfulExactSave(server, globalFlush)" in receipt,
+        "the actual save flush flag survives deferred worker completion",
+    )
+    require(
+        "private transient boolean exactRegionWriteFuturePending" in persistence
+        and "public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server)" in persistence
+        and "public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending)" in persistence,
+        "the durable participant owns a process-local exact-region tick fence",
     )
 
     chunk_save = (
         ROOT
         / "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java"
     ).read_text(encoding="utf-8")
-    marker_save_start = chunk_save.index("private void rsfabric$waitForM3MarkerRegionWrite(")
-    marker_save_end = chunk_save.find("\n    @Inject", marker_save_start + 1)
-    require(marker_save_end > marker_save_start, "marker region write hook boundary")
+    track_start = chunk_save.index("private void rsfabric$trackM3MarkerRegionWrite(")
+    track_end = chunk_save.index("\n    @Unique", track_start + 1)
     require_ordered(
-        chunk_save[marker_save_start:marker_save_end],
+        chunk_save[track_start:track_end],
         (
-        "((ThreadedAnvilChunkStorage) (Object) this).completeAll();",
-            "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
+            "((StorageIoWorker) ((ThreadedAnvilChunkStorage) (Object) this).getWorker())",
+            ".completeAll(true);",
+            "rsfabric$watchMarkerWorkerFuture(chunk, future);",
         ),
-        "shared Overworld storage barrier and exact marker region force",
+        "exact marker StorageIoWorker completion is observed without joining on the server thread",
     )
-    record_start = chunk_save.index("private void rsfabric$recordGuardedChunkSaveResult(")
-    record_end = chunk_save.find("\n    @Inject", record_start + 1)
-    require(record_end > record_start, "guarded chunk save result hook boundary")
     require(
-        "M3WorldCommitPersistentState.recordSuccessfulChunkSave(world.getServer(), world, chunk)"
-        in chunk_save[record_start:record_end],
-        "exact marker commit receipt follows the guarded save result",
+        "if (!rsfabric$m3PendingMarkerSkipReported)" in chunk_save
+        and "repeated_attempts_suppressed=true" in chunk_save,
+        "retries for the exact pending marker chunk remain bounded and quiet",
     )
-    print("PASS: M3 receipt records the shared Overworld storage barrier and forces exact participants without a global flush")
+    require(
+        "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), true)" in chunk_save
+        and "M3WorldCommitPersistentState.setExactRegionWriteFuturePending(world.getServer(), false)" in chunk_save,
+        "the exact worker future opens and closes the tick fence",
+    )
+    completion_watch_start = chunk_save.index("private void rsfabric$watchMarkerWorkerFuture(")
+    completion_watch_end = chunk_save.index("\n    @Unique", completion_watch_start + 1)
+    completion_watch = chunk_save[completion_watch_start:completion_watch_end]
+    require(
+        "server.send(new ServerTask(" in completion_watch
+        and "durable_receipt=false server_shutdown_requested=true" in completion_watch
+        and "server.stop(false);" in completion_watch,
+        "failed completion dispatch shuts down without releasing the tick fence or issuing a receipt",
+    )
+    require(
+        "rsfabric$m3PendingMarkerRetryUsed = false" not in completion_watch,
+        "registering a worker completion does not reset the logical save's retry budget",
+    )
+    retry_start = chunk_save.index("private void rsfabric$retryOrFailMarkerWrite(")
+    retry_end = chunk_save.index("\n    @Unique", retry_start + 1)
+    retry = chunk_save[retry_start:retry_end]
+    require_ordered(
+        retry,
+        (
+            "if (rsfabric$m3PendingMarkerRetryUsed)",
+            "rsfabric$m3PendingMarkerRetryUsed = true;",
+            "CompletableFuture<Void> retryFuture =",
+            "rsfabric$watchMarkerWorkerFuture(chunk, retryFuture);",
+        ),
+        "worker failure receives at most one reserialized retry",
+    )
+    clear_start = chunk_save.index("private void rsfabric$clearPendingMarkerWrite(")
+    clear_end = chunk_save.index("\n    @Redirect", clear_start + 1)
+    require(
+        "rsfabric$m3PendingMarkerRetryUsed = false;" in chunk_save[clear_start:clear_end],
+        "the retry budget resets only after the pending marker write is cleared",
+    )
+    require(
+        "retry=none reason=worker_barrier_creation_failed" in chunk_save,
+        "synchronous worker barrier creation failure is not mislabeled as retried",
+    )
+    completion_start = chunk_save.index("private void rsfabric$completeMarkerWriteOnServerThread(")
+    completion_end = chunk_save.index("\n    @Unique", completion_start + 1)
+    require_ordered(
+        chunk_save[completion_start:completion_end],
+        (
+            "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
+            "M3WorldCommitPersistentState.recordSuccessfulChunkSave(server, world, chunk)",
+            "M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server)",
+        ),
+        "the exact region is forced and read back before its durable receipt is acknowledged",
+    )
+    print("PASS: M3 receipt waits for the exact StorageIoWorker future without blocking the server thread")
 
 
 if __name__ == "__main__":

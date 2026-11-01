@@ -1,5 +1,43 @@
 # Goal Verification Ledger
 
+<a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
+## M3 exact-region asynchronous durable write, active-player KeepAlive, and failure recovery — private PR #284 — 2026-11-01
+
+### Scope and exact source
+
+Private [PR #284](https://github.com/nico2525nn/rs-fabric/pull/284) is based on `origin/main` `228410f0e8db8dd652549dda087d3af42fb21d73`, on worktree `/home/nico/dev/rs-fabric-m3-exact-region-write-async` and branch `goal/m3-exact-region-write-async`. Exact tested code/test commit `a0c690af336d67a05ade84e1b3f4839f13056bf5` has tree `48239333bdd88dc4854b198fbf3da02c78a1b216`. The changes replace a server-thread join on the exact Overworld `StorageIoWorker` batch with a future, keep the exact marker chunk dirty and suppress repeat serialization while pending, defer M3 tick admission, then force and read back the exact region plus participant artifacts before accepting the durable receipt. Worker failure stays fail-closed and uses bounded reserialization/restart reconciliation.
+
+While that future is pending, `MinecraftServer.tick` remains globally deferred, so all dimensions' world progression pauses. The narrow exception services vanilla KeepAlive traffic for the connected M3 player; this test does not establish that other packet types, other players, or independent dimension ticks continue. Java remains the physical region and playerdata writer. These are current scope limits, not M3 Exit claims.
+
+`PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
+
+### Exact-source local verification
+
+All caches, `TMPDIR`, large artifacts, and retained logs were kept under `/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async`; no external disk, `/tmp` build cache, Prism, Minecraft GUI, or Xvfb was used. Embedded Minecraft ran on Java 17; Gradle ran on Java 25. GitHub Actions were not used.
+
+| Gate | Result |
+|---|---|
+| `cargo test --locked` | Passed: 329 library tests (1 existing ignored), 22 binary tests, 1 M3 pre-bind integration test, 1 doctest. Log SHA-256 `56ce074fef30c3b39b05c176cc851e13eb79de20c18b0e820fbcdbbc6f296876`. |
+| `cargo test --locked --features jvm-callback` | Passed: 386 library tests (1 existing ignored), 45 binary tests, 1 M3 pre-bind integration test, 1 doctest. Log SHA-256 `26dbf64e77a703b21475e0ffb14c04b815d162490121a2335766346434895249`. |
+| `cargo fmt --all -- --check` / `git diff --check` | Passed. |
+| `python3 -B scripts/test_phase4_smoke.py` | **182 passed**. Log SHA-256 `be546151e0ee333f4f8a9fc2a26b7cdeaf7c4b493a4bd122d8562cd28ba4e598`. |
+| `python3 -B scripts/test_m3_installed_player_session_smoke.py` | **89 passed**. Log SHA-256 `f7eb07266676f3a65a1be132425846ccc663fc6d5165f590eafbe1da9f7a3337`. |
+| `scripts/check_m3_exact_participant_save_contract.py` | Passed; log SHA-256 `81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717`. |
+| Gradle test/build and Fabric artifact gates | `BUILD SUCCESSFUL`; current reports total **445 tests across 58 XML reports, 0 failures, 0 errors, 0 skipped**. The additional standalone artifact build completed 23 actionable tasks. See [the JUnit digest manifest](evidence/m3-exact-region-write-async-junit-2026-11-01.json); live-smoke Gradle log SHA-256 `9bd5151af8229e256faf3afd716f488f2ad922c7c212562b3a904f4b35bb2ad8`. |
+| Native region-write fault probe | Compiled with `cc -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared`; generated probe SHA-256 `d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733`. |
+| Headless ENOSPC/retry/restart | `scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart` exited 0 with `M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK`. It injected ENOSPC at `pwrite64` for chunk `(5,-7)`, held `durable_receipt=false` on failure, reconciled the same world at revision 239, and completed 237 acknowledged transactions through durable revision 476 after bounded reserialization. Log SHA-256 `c2d354134cde0472602ac3fb4663e7a3f4b086d17878db443027fe3a9afffbf7`. |
+| Headless active-player 52-second write delay and reload | A loopback Protocol 763 client remained connected through a 52,000 ms exact-region `pwrite64` delay. Three KeepAlive replies matched three KeepAlive packets sent while the M3 world tick was deferred; the JVM dump showed the server thread `RUNNABLE` and storage worker blocked in the region write. The exact future completed and the durability gate released only after force/readback. A fresh runtime read Air and one Diamond from the same world and player UUID. Report SHA-256 `416d43d107679a1f8142d6550c399e337925734d80974a13c6c793da7775338d`; runtime log `evidence/b2109d7f57ec42beb09833f53f490604/action-runtime.log` SHA-256 `034f13cd1213a5e58d130f280ba93943e256ff1d05e709c305dc1784541bd2cf`; wrapper output `logs/headless-active-delay-a0c690af.log` SHA-256 `9658b33f331e10f235dbc4d38f663b296f954e085c1057f4f48131466411b86f`. Full machine-readable report: [live-player result](evidence/m3-exact-region-write-async-live-player-2026-11-01.json). |
+
+### Independent exact-head review
+
+The independent strict review of private PR #284 head `eeaee875373774622f89c99534672789adbce57b` / tree `c3fa07750c8ba9364616b10046b12542fd1a46e0`, based on `228410f0e8db8dd652549dda087d3af42fb21d73`, scored **8/10 with zero actionable findings** and recommended merge. It verified all 58 JUnit report hashes and totals (445 tests), the headless ENOSPC and active-player log/report hashes, the PLAN hashes, PR scope, and the Draft/no-Actions state. The review accepts the global tick pause as the opt-in M3 fail-closed durability fence and confirms that only KeepAlive continuity was demonstrated. It also calls out that exact file force and region readback still run synchronously on the server thread and were not delay-injected by this test; the PR claims asynchronous waiting for the exact `StorageIoWorker` future, not asynchronous force/readback. These bounds are stated here and in the PR body; they do not establish M3 Exit.
+
+This ledger update is documentation-only after the reviewed head. Obtain a fresh strict review of the resulting pushed head before marking the PR ready or merging it.
+
+The full local artifact paths and digests are summarized in [the structured PR #284 evidence](evidence/m3-exact-region-write-async-pr284-2026-11-01.json). No Actions checks are attached. The current pushed head still requires independent exact-head review; superseded-head review `6bb4637e` scored 5/10, so its result is not reused as approval. Keep PR #284 Draft and unmerged until the current head receives a strict review with no actionable findings and adequate score.
+
+The live-player test uses a synthetic offline-only loopback identity and one installed Fabric fixture; it is not licensed authentication, arbitrary Mod/Create compatibility, or visual GUI validation. The 52-second `pwrite64` delay reproduces the storage wait class, but it does not independently establish the cause of the original `c946` session or its full-world shutdown stall. No test here proves M3 Exit, production Rust physical world writes, normal Rust Only/Hybrid selection, gameplay continuity for other dimensions or players during the deferred tick, physical power-loss recovery, performance gains, or soak stability.
+
 <a id="m3-callback-crash-chunk-metadata-recovery-pr-282-2026-11-01"></a>
 ## M3 callback crash-recovery chunk metadata verification — PR #282 — 2026-11-01
 
