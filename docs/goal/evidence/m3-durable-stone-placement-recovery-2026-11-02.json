@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-02",
+  "source": {
+    "branch": "goal/m3-single-block-place",
+    "baseCommit": "cd4e03bf2f19819ec1392e1b6abbb6118e23825a",
+    "productCommit": "ed643a67f806b286534d0253955ee02f57b32e95",
+    "verificationCommit": "0c5e15ea8828c30c5e815a6fefe32cd455268d4e",
+    "verificationTree": "b56fcac26d6d58fd844136c68b9dfc07085c460b",
+    "workingTreeCleanDuringRuntime": true,
+    "runtimeArtifactsBuiltFromProductCommit": true
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "physicalWorldWriter": "Java",
+    "noArchitectureDeviation": true
+  },
+  "scenario": {
+    "profile": "offline-durable-single-stone-placement-and-same-world-recovery",
+    "scope": "One headless Protocol 763 client placed exactly one Stone in an installed Fabric 1.20.1 world. Rust validated the placement packet and world receipt, Vanilla consumed the selected Stone, the exact playerdata force/readback and durable packet gate completed, and a fresh Rust/Fabric runtime recovered the same world, player UUID, Stone block, and empty inventory. This proves this bounded Vanilla placement path only; it does not claim arbitrary Mod or Create placement compatibility.",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "serverOnlineMode": false,
+    "bind": "loopback only",
+    "worldId": "1825dd73-990e-40cd-a1cd-e76160acde48",
+    "worldName": "rs-fabric-m3-16ac953fed0540d4a72cada56fbfe285",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "support": [1, 86, 5],
+    "placement": [1, 87, 5],
+    "actionCount": 1,
+    "operationSequence": 1,
+    "durableWorldRevision": 1,
+    "rustGrants": 358,
+    "javaAcknowledgements": 358,
+    "rustJavaGrantsAndAcksMatched": true,
+    "vanillaAcknowledgement": true,
+    "clientObservedStoneBlockUpdate": true,
+    "clientObservedOneStoneConsumed": true,
+    "rustWorldReceiptAccepted": true,
+    "vanillaPlayerDataForceAndReadbackAccepted": true,
+    "packetGateReleasedAfterBothReceipts": true,
+    "recoveredSameWorldAndPlayer": true,
+    "recoveredRustAuthorityCheckpointComplete": true,
+    "recoveredStoneReadWithoutWrite": true,
+    "recoveryClientObservedStoneAndEmptyInventory": true,
+    "placementRuntimeExitCode": 0,
+    "recoveryRuntimeExitCode": 0
+  },
+  "runtimeResult": {
+    "path": "m3-durable-stone-placement-recovery-result-2026-11-02.json",
+    "bytes": 7932,
+    "sha256": "fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482",
+    "sourceRevisionCommit": "0c5e15ea8828c30c5e815a6fefe32cd455268d4e",
+    "sourceRevisionTree": "b56fcac26d6d58fd844136c68b9dfc07085c460b",
+    "sourceWorkingTreeClean": true
+  },
+  "runtimeArtifacts": {
+    "frontendJar": {
+      "sha256": "473bd030bc6712ec8409e76fcc686ffab4154f1a9648e530e055b7afe3e20a00"
+    },
+    "bridgeJar": {
+      "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+    },
+    "observerAgentJar": {
+      "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+    },
+    "worldAuthorityNativeAgent": {
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "rustRuntime": {
+      "sha256": "d2006765ad7a581fbf6b0a564a81608d7d99734e9b90ec02969206cca2e7204b"
+    }
+  },
+  "verification": {
+    "python": {
+      "command": "PYTHONPATH=scripts python3 -m unittest test_phase1_smoke test_m3_installed_player_session_smoke",
+      "result": "174 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/python-source-binding-fix.log",
+      "logSha256": "cd8241d44810fe80b1d528b82cc26461d9b6db32068717f779e002fccd9c2092"
+    },
+    "rust": {
+      "format": "cargo fmt --all -- --check passed",
+      "tests": "398 library passed, 1 existing ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed",
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-test.log",
+      "testLogSha256": "30bac1ff3e56b6c45fb8e808c6de78b7718b2c5f52a4bb8df12892a789d325fc",
+      "build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
+      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-build.log",
+      "buildLogSha256": "b3ec47fc1be28e8147e4d3e5543d5846e887741b2bf3a3993ab4c7b4769dd64a"
+    },
+    "gradle": {
+      "tasks": "test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "BUILD SUCCESSFUL; 457 JUnit tests across 59 XML reports, zero failures/errors/skips",
+      "junitReports": 59,
+      "junitTests": 457,
+      "junitFailures": 0,
+      "junitErrors": 0,
+      "junitSkipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/gradle.log",
+      "logSha256": "3a8edc52e84366c6edb1183590638d85e6b92a51a5e0e91a2c31cb32447a97e0",
+      "productSourceCommit": "ed643a67f806b286534d0253955ee02f57b32e95"
+    },
+    "headlessMinecraft": {
+      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-single-block-place --skip-build --player-durable-stone-placement-and-reload",
+      "result": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/integration-source-bound.log",
+      "logSha256": "9fd1e08207d3f7736972627120e400397ca6f9336cfb26a34ead90f5a6f1cf79",
+      "resultSha256": "fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482",
+      "guiLaunched": false,
+      "githubActionsUsed": false
+    },
+    "whitespace": "git diff --check passed"
+  },
+  "scopeLimitations": [
+    "Offline loopback identity; Mojang or Microsoft online authentication is not proved.",
+    "One bounded Vanilla Stone placement only; arbitrary Fabric, Mixin, and Create compatibility is not proved.",
+    "User-visible Prism focus behavior is unverified. Prism and all Minecraft desktop GUI launches remain disabled because the user reports severe focus stealing.",
+    "No physical power-loss test, long-duration soak, M3 Exit, release, or M4-M12 acceptance is claimed.",
+    "Java remains the physical Minecraft world and playerdata writer; Rust validates and owns durable action authority for this path."
+  ]
+}
