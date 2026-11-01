@@ -45,6 +45,11 @@ validate_m3_cross_target_prior_chunk = smoke_module.validate_m3_cross_target_pri
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
+m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
+m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
+m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -317,6 +322,40 @@ def valid_world_state_nbt():
         )
     )
     return b"\x0a" + nbt_string(b"") + nbt_named(10, b"data", data) + b"\x00"
+
+
+class Phase4CargoTargetDirectoryTest(unittest.TestCase):
+    def test_default_and_explicit_cargo_targets_stay_under_the_persistent_cache(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cache = Path(temp) / "cache"
+            nested = cache / "goal" / "cargo-target"
+
+            self.assertEqual(
+                cache / "phase4-cargo-target",
+                phase4_cargo_target_directory({}, cache),
+            )
+            self.assertEqual(
+                nested,
+                phase4_cargo_target_directory({"CARGO_TARGET_DIR": str(nested)}, cache),
+            )
+            with self.assertRaisesRegex(ValueError, "RS_FABRIC_CACHE_ROOT"):
+                phase4_cargo_target_directory({"CARGO_TARGET_DIR": "/tmp/phase4-target"}, cache)
+            with self.assertRaisesRegex(ValueError, "dedicated child"):
+                phase4_cargo_target_directory({"CARGO_TARGET_DIR": str(cache)}, cache)
+
+    def test_cargo_target_symlink_cannot_escape_the_persistent_cache(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / "cache"
+            cache.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (cache / "escape").symlink_to(outside, target_is_directory=True)
+
+            with self.assertRaisesRegex(ValueError, "RS_FABRIC_CACHE_ROOT"):
+                phase4_cargo_target_directory(
+                    {"CARGO_TARGET_DIR": str(cache / "escape" / "cargo-target")}, cache
+                )
 
 
 class Phase4CleanupTest(unittest.TestCase):
@@ -5770,6 +5809,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertEqual(
             (
+                smoke_module.M3_WORLD_COMMIT_RESTART_SEED_MODE,
+                smoke_module.M3_WORLD_COMMIT_RESTART_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_region_worker_delay_restart=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            selected_smoke_modes(m3_region_worker_delay_restart=True, m3_world_commit_restart=True)
+        self.assertEqual(
+            (
                 smoke_module.M3_WORLD_COMMIT_CRASH_MODE,
                 smoke_module.M3_WORLD_COMMIT_CRASH_RELOAD_MODE,
                 smoke_module.M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
@@ -5792,6 +5840,178 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
+
+    def test_m3_region_worker_delay_binds_exact_async_write_and_rejects_server_thread_join(self):
+        region = "/fixture/world/region/r.-1.0.mca"
+        text = (
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=-13 chunk_z=24 region=" + region + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=-13 chunk_z=24 region="
+            + region
+            + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite "
+            "delay_ms=52000 target=" + region + " monotonic_ns=1000000000\n"
+            '"Server thread" #82 prio=8 elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)\n\n"
+            '"IO-Worker-1" #83 prio=8 elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=-13 chunk_z=24 "
+            "storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite "
+            "delay_ms=52000 target=" + region + " monotonic_ns=53000000000\n"
+            "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=2 revision=1 durable=true\n"
+        )
+
+        self.assertTrue(m3_delay_server_thread_dump_captured(text))
+        self.assertTrue(m3_region_worker_delay_probe_matches(text, region, (-13, 24)))
+        self.assertFalse(m3_region_worker_delay_probe_matches(text, "/fixture/world/region/r.0.0.mca", (-13, 24)))
+        self.assertFalse(m3_region_worker_delay_probe_matches(text, region, (0, 0)))
+        self.assertFalse(m3_region_worker_delay_probe_matches(text.replace("delay_ms=52000", "delay_ms=51999"), region, (-13, 24)))
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text.replace("monotonic_ns=53000000000", "monotonic_ns=999999999"), region, (-13, 24)
+            )
+        )
+        self.assertFalse(
+            m3_region_worker_delay_probe_matches(
+                text.replace("monotonic_ns=1000000000", "monotonic_ns=0"), region, (-13, 24)
+            )
+        )
+        self.assertFalse(m3_region_worker_delay_probe_matches(text + "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED\n", region, (-13, 24)))
+        joined = text.replace(
+            '"Server thread" #82 prio=8 elapsed=40s runnable',
+            '"Server thread" #82 prio=8 elapsed=40s waiting',
+        ).replace(
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:847)",
+            "   java.lang.Thread.State: WAITING (parking)\n"
+            "\tat java.util.concurrent.CompletableFuture.join(CompletableFuture.java:2117)\n"
+            "\tat net.minecraft.world.storage.StorageIoWorker.completeAll(StorageIoWorker.java:107)",
+        )
+        self.assertFalse(m3_region_worker_delay_probe_matches(joined, region, (-13, 24)))
+
+    def test_m3_durable_receipt_scope_matches_the_actual_save_flush_argument(self):
+        def evidence(global_flush, whole_world_flush_required="false"):
+            return (
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=247 revision=247 "
+                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                f"whole_world_flush_required={whole_world_flush_required} global_flush={global_flush} "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_and_region_forced=true\n"
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=01234567-89ab-cdef-0123-456789abcdef "
+                "sequence=247 revision=247 dimension=minecraft:overworld position=1,80,0 "
+                "after=minecraft:gold_block after_state_id=2091 "
+                f"global_flush={global_flush} overworld_storage_io_barrier_completed=true "
+                "exact_marker_chunk_forced=true participant_readback=true participant_wal_cleared=true "
+                "participant_file_force=true participant_directory_force=true region_file_force=true "
+                "region_directory_force=true receipt_participant_file_force=true "
+                "receipt_participant_directory_force=true receipt_region_file_force=true "
+                "receipt_region_directory_force=true chunk_clean_at_region_save=true "
+                "digest=" + "a" * 64 + " durable=true\n"
+            )
+
+        self.assertTrue(m3_world_commit_durable_receipt_scope_matches(evidence("false"), 247, 247))
+        self.assertTrue(m3_world_commit_durable_receipt_scope_matches(evidence("true"), 247, 247))
+        self.assertFalse(m3_world_commit_durable_receipt_scope_matches(evidence("true"), 247, 246))
+        self.assertFalse(
+            m3_world_commit_durable_receipt_scope_matches(evidence("true", "true"), 247, 247)
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_scope_matches(
+                evidence("true").replace("global_flush=true", "global_flush=false", 1), 247, 247
+            )
+        )
+
+    def test_m3_restart_accepts_multiple_exact_monotonic_durable_receipts(self):
+        world_id = "01234567-89ab-cdef-0123-456789abcdef"
+        position = (1, 80, 0)
+        records = ((46, 283), (170, 407), (228, 465))
+        lines = []
+        for sequence, revision in records:
+            digest = "a" * 64
+            lines.extend((
+                f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x=0 chunk_z=0 "
+                "region_worker_complete=true region_file_force=true region_directory_force=true "
+                "participant_file_force=true participant_directory_force=true participant_readback=true "
+                f"pending_wal_cleared=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
+                f"participant_file_force=true participant_directory_force=true region_file_force=true "
+                f"region_directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} "
+                f"durable_revision={revision}",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                "whole_world_flush_required=false global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_and_region_forced=true",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} sequence={sequence} "
+                f"revision={revision} dimension=minecraft:overworld position=1,80,0 "
+                "after=minecraft:iron_block after_state_id=2092 global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+                "participant_directory_force=true region_file_force=true region_directory_force=true "
+                "receipt_participant_file_force=true receipt_participant_directory_force=true "
+                "receipt_region_file_force=true receipt_region_directory_force=true "
+                f"chunk_clean_at_region_save=true digest={digest} durable=true",
+            ))
+
+        evidence = "\n".join(lines)
+        expected = {
+            "expected_world_id": world_id,
+            "expected_dimension": "minecraft:overworld",
+            "expected_position": position,
+            "baseline_revision": 237,
+            "final_sequence": 228,
+            "final_revision": 465,
+        }
+        self.assertTrue(m3_world_commit_durable_receipt_chain_matches(evidence, **expected))
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("sequence=170 revision=407", "sequence=46 revision=407", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("durable_revision=407", "durable_revision=406", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
+                **expected,
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("revision=407", "revision=408", 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("minecraft:iron_block after_state_id=2092", "minecraft:air after_state_id=2092", 1),
+                **expected,
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence.replace("digest=" + "a" * 64, "digest=" + "g" * 64, 1), **expected
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_durable_receipt_chain_matches(
+                evidence + "\nRS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=malformed", **expected
+            )
+        )
 
     def test_m3_world_time_failure_reload_manifest_requires_exact_persisted_file_identity(self):
         valid = {

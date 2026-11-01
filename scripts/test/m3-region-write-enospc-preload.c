@@ -8,6 +8,7 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 #if !defined(__linux__) || !defined(__x86_64__)
@@ -17,6 +18,14 @@
 _Static_assert(sizeof(void *) == 8, "The M3 write-fault shim requires a 64-bit process ABI.");
 
 static int injected;
+
+static unsigned long long monotonic_ns(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        return 0;
+    }
+    return (unsigned long long)now.tv_sec * 1000000000ULL + (unsigned long long)now.tv_nsec;
+}
 
 static int read_exact_path(int fd, char *path, size_t path_capacity) {
     char proc_path[64];
@@ -50,12 +59,31 @@ static int read_active_region(char *path, size_t path_capacity) {
     return 1;
 }
 
-static int inject_enospc_for_region(int fd, const char *api) {
+static void write_marker(const char *format, const char *api, unsigned long delay_ms, const char *path) {
+    char message[PATH_MAX + 384];
+    int message_length;
+    unsigned long long timestamp = monotonic_ns();
+    if (delay_ms == 0) {
+        message_length = snprintf(message, sizeof(message), format, api, path, timestamp);
+    } else {
+        message_length = snprintf(message, sizeof(message), format, api, delay_ms, path, timestamp);
+    }
+    if (message_length > 0) {
+        size_t bounded_length = (size_t)message_length < sizeof(message)
+                ? (size_t)message_length
+                : sizeof(message) - 1;
+        (void)syscall(SYS_write, STDERR_FILENO, message, bounded_length);
+    }
+}
+
+/* Returns 1 for ENOSPC, 2 for a completed delay, and 0 when this descriptor is not targeted. */
+static int apply_region_write_probe(int fd, const char *api) {
     if (__atomic_load_n(&injected, __ATOMIC_ACQUIRE) != 0) {
         return 0;
     }
     const char *failure_mode = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT");
-    if (failure_mode == NULL || strcmp(failure_mode, "once") != 0) {
+    if (failure_mode == NULL
+            || (strcmp(failure_mode, "once") != 0 && strcmp(failure_mode, "delay") != 0)) {
         return 0;
     }
     char actual_path[PATH_MAX];
@@ -67,46 +95,78 @@ static int inject_enospc_for_region(int fd, const char *api) {
         return 0;
     }
 
-    char message[PATH_MAX + 256];
-    int message_length = snprintf(
-            message,
-            sizeof(message),
-            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=%s errno=ENOSPC target=%s\n",
-            api,
-            actual_path);
-    if (message_length > 0) {
-        size_t bounded_length = (size_t)message_length < sizeof(message)
-                ? (size_t)message_length
-                : sizeof(message) - 1;
-        (void)syscall(SYS_write, STDERR_FILENO, message, bounded_length);
+    if (strcmp(failure_mode, "delay") == 0) {
+        const char *delay_value = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS");
+        char *end = NULL;
+        errno = 0;
+        unsigned long delay_ms = delay_value == NULL ? 0 : strtoul(delay_value, &end, 10);
+        if (errno != 0 || delay_value == NULL || end == delay_value || *end != '\0'
+                || delay_ms == 0 || delay_ms > 120000) {
+            const char invalid[] = "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED reason=invalid-delay-ms\n";
+            (void)syscall(SYS_write, STDERR_FILENO, invalid, sizeof(invalid) - 1);
+            errno = EINVAL;
+            return 1;
+        }
+        write_marker(
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
+                api,
+                delay_ms,
+                actual_path);
+        struct timespec remaining = {
+            .tv_sec = (time_t)(delay_ms / 1000),
+            .tv_nsec = (long)(delay_ms % 1000) * 1000000L,
+        };
+        int sleep_result = nanosleep(&remaining, &remaining);
+        while (sleep_result != 0 && errno == EINTR) {
+            sleep_result = nanosleep(&remaining, &remaining);
+        }
+        if (sleep_result != 0) {
+            write_marker(
+                    "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
+                    api,
+                    delay_ms,
+                    actual_path);
+            return 0;
+        }
+        write_marker(
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=%s delay_ms=%lu target=%s monotonic_ns=%llu\n",
+                api,
+                delay_ms,
+                actual_path);
+        return 2;
     }
+
+    write_marker(
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=%s errno=ENOSPC target=%s monotonic_ns=%llu\n",
+            api,
+            0,
+            actual_path);
     errno = ENOSPC;
     return 1;
 }
-
 ssize_t write(int fd, const void *buffer, size_t count) {
-    if (inject_enospc_for_region(fd, "write")) {
+    if (apply_region_write_probe(fd, "write") == 1) {
         return -1;
     }
     return (ssize_t)syscall(SYS_write, fd, buffer, count);
 }
 
 ssize_t pwrite(int fd, const void *buffer, size_t count, off_t offset) {
-    if (inject_enospc_for_region(fd, "pwrite")) {
+    if (apply_region_write_probe(fd, "pwrite") == 1) {
         return -1;
     }
     return (ssize_t)syscall(SYS_pwrite64, fd, buffer, count, offset);
 }
 
 ssize_t pwrite64(int fd, const void *buffer, size_t count, off64_t offset) {
-    if (inject_enospc_for_region(fd, "pwrite64")) {
+    if (apply_region_write_probe(fd, "pwrite64") == 1) {
         return -1;
     }
     return (ssize_t)syscall(SYS_pwrite64, fd, buffer, count, offset);
 }
 
 ssize_t writev(int fd, const struct iovec *vectors, int vector_count) {
-    if (inject_enospc_for_region(fd, "writev")) {
+    if (apply_region_write_probe(fd, "writev") == 1) {
         return -1;
     }
     return (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
