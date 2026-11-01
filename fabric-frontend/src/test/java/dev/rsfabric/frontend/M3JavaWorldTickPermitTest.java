@@ -63,6 +63,24 @@ final class M3JavaWorldTickPermitTest {
     }
 
     @Test
+    void rejectsRustTimeAssignedToAModdedDimensionEvenWhenItIsTheOnlyRustOwner() {
+        String wrongDimensionOwner = encoded(1, 7).replace(
+                "|minecraft:overworld|0|2047", "|modded:moon|4|2043");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> decode(
+                        wrongDimensionOwner,
+                        WORLD_ID,
+                        EPOCH,
+                        IDEMPOTENCY,
+                        1,
+                        7,
+                        List.of("modded:moon", "minecraft:the_end", "minecraft:the_nether"),
+                        true));
+    }
+
+    @Test
     void rejectsAnyPermitIdentitySequenceOrCounterSubstitution() {
         String valid = encoded(1, 7);
         assertThrows(
