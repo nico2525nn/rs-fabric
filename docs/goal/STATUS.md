@@ -9,6 +9,8 @@ This proves one offline identity, one known callback, and one Linux process-halt
 
 Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) was squash-merged at `2026-11-01T12:38:56Z` as `3b1d191d95e3045c9d43d1f5e58df4376da91496`. Its final reviewed head `e076acef5978a5f721966b481d6780e7bc8a9be0` and merge commit have identical tree `c15144d585eb40530b05d96cfbec68eb819de475`; the merge has the expected sole parent `9cac0ce861697ab9c6dcf54526909065f68d4cdf`, and fetched `origin/main` points at that merge. The independent exact-head strict review scored 9/10 with zero actionable findings. GitHub reports zero check runs, commit statuses, and workflow runs for the reviewed head; verification was local. The merged PR body was updated to record the final review and merge state and no longer claims the PR is Draft. Post-merge M3 Python (91 tests) and Phase 4 Python (182 tests) passed on the exact merge tree; hashes and the merge record are in [structured evidence](evidence/m3-playerdata-force-crash-recovery-2026-11-01.json) and [VERIFICATION.md](VERIFICATION.md#m3-offline-playerdata-force-crash-recovery-2026-11-01). After verification, 5,429,188,674 bytes of task-specific generated Cargo, Gradle, Python, TMPDIR, and disposable fixture data were removed; the small probe JAR, logs, and reports remain on internal storage. Focus acceptance remains unmet: the user reports that Prism actively steals foreground, and this headless verification does not establish focus-safe GUI startup. The M0–M12 Goal remains active; M3 Exit and M4–M12 remain open.
 
+The private docs-only [PR #288](https://github.com/nico2525nn/rs-fabric/pull/288) carries this post-merge record. It was independently reviewed at exact head `d517f0a390fca0ab22c51bd2fe73ba295f635e35` / tree `a32babf7f90155c42a1561a412a6da37fbb90c65`, scored 9/10 with zero actionable findings, and squash-merged as `3d1e83053e18a7ec3c172b98213d5bd8abcd9b97` with the same tree and sole parent `3b1d191d95e3045c9d43d1f5e58df4376da91496`. It changes only goal ledgers/evidence; no product source or architecture changed.
+
 <a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
 ## M3 asynchronous exact-region durability and live-player delay — PR #284 — 2026-11-01
 
@@ -605,8 +607,8 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Finish the current ledger follow-up's exact-head review and merge gate, then retire its dedicated worktree and branch.
-2. Define and implement a bounded M3 production Rust mutation/commit path reachable from the callback boundary, with exact identity, stale/duplicate rejection, guarded Java projection, and durable revision receipt.
+1. Define and implement the next bounded M3 production Rust mutation/commit path reachable from the callback boundary, with exact identity, stale/duplicate rejection, guarded Java projection, and a durable revision receipt. Keep ordinary Hybrid disabled and unsupported behavior Java-owned.
+2. Prove the resulting path with a real Minecraft/Fabric session, same-world save/reload, and targeted failure injection; close the remaining player/session/world ownership and durability gaps without using host-display Prism while focus acceptance is unmet.
 3. Complete the M3 Exit proof before proceeding through M4–M12 in PLAN2.md dependency order; keep the Goal active until all same-RC acceptance conditions are proven.
 
 ## Recovery notes

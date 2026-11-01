@@ -6107,6 +6107,8 @@ The seven-profile unit regression confirms clean source capture and dirty-tree r
 
 This evidence covers one offline identity, one known callback, and one Linux process-halt boundary only. It does not prove Mojang/session authentication, power-loss durability, arbitrary Fabric/Mixin/Create compatibility, production Rust physical writes, or M3 Exit. M3 Exit and M4–M12 remain open; the long-term Goal remains active.
 
+<a id="m3-offline-playerdata-force-crash-recovery-2026-11-01"></a>
+
 ### PR #287 final review, merge, and post-merge verification
 
 Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) was squash-merged at `2026-11-01T12:38:56Z` as `3b1d191d95e3045c9d43d1f5e58df4376da91496`. GitHub, the fetched `origin/main`, and the merge API agree: final reviewed head `e076acef5978a5f721966b481d6780e7bc8a9be0` has tree `c15144d585eb40530b05d96cfbec68eb819de475`, identical to the merge tree; the merge has sole parent `9cac0ce861697ab9c6dcf54526909065f68d4cdf`. The final independent strict exact-head review scored **9/10 with zero actionable findings**. It verified the exact PR head/body/API/remote/tree identity, all retained reports/logs/artifacts, the clean source revision in the live integration report, and remediation of the provenance finding. The PR stayed Draft until review completed, was then marked ready, and was merged at the reviewed head. Its description was corrected after merge to record the closed/merged state; the exact remote body matches SHA-256 `e62444363a5784a75fdebaca5e634b6488ae9d2db1d59ba441e673b44cd1f5d5` (2,627 bytes). The repository is private. GitHub reports zero check runs, commit statuses, and workflow runs for the final reviewed head; hosted Actions were not used.
