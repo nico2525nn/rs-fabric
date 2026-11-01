@@ -1,6 +1,26 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-11-02",
+  "pr": {
+    "number": 300,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/300",
+    "visibility": "private",
+    "state": "MERGED",
+    "draft": false,
+    "base": "cd4e03bf2f19819ec1392e1b6abbb6118e23825a",
+    "reviewedHead": "b5a845d24f9e7a48f75b6f26f0ccc53da0257d99",
+    "reviewedTree": "cbc116549e9a1df2b0306201fa7e55a05823f898",
+    "reviewScore": "9/10",
+    "actionableP0P3Findings": 0,
+    "mergedAt": "2026-11-01T22:57:19Z",
+    "mergeCommit": "898d86ec78b95ab82c9d80bd1038de27ff9030cd",
+    "mergeParent": "cd4e03bf2f19819ec1392e1b6abbb6118e23825a",
+    "mergeTree": "cbc116549e9a1df2b0306201fa7e55a05823f898",
+    "hostedActionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0,
+    "remoteBranchDeleted": true
+  },
   "source": {
     "branch": "goal/m3-single-block-place",
     "baseCommit": "cd4e03bf2f19819ec1392e1b6abbb6118e23825a",
@@ -124,5 +144,17 @@
     "User-visible Prism focus behavior is unverified. Prism and all Minecraft desktop GUI launches remain disabled because the user reports severe focus stealing.",
     "No physical power-loss test, long-duration soak, M3 Exit, release, or M4-M12 acceptance is claimed.",
     "Java remains the physical Minecraft world and playerdata writer; Rust validates and owns durable action authority for this path."
-  ]
+  ],
+  "cleanup": {
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place",
+    "cargoTargetAllocatedBytesFreed": 5514768384,
+    "pythonPycacheAllocatedBytesFreed": 6770688,
+    "tmpAllocatedBytesFreed": 32768,
+    "emptyFixtureAllocatedBytesFreed": 4096,
+    "supersededEvidenceDirectoriesRemoved": 15,
+    "supersededEvidenceApparentBytesFreed": 31594787,
+    "largeOutputUnderTmp": false,
+    "externalStorageUsed": false,
+    "finalSourceBoundEvidenceDirectoryKept": "16ac953fed0540d4a72cada56fbfe285"
+  }
 }

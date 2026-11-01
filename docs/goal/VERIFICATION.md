@@ -1,17 +1,19 @@
 # Goal Verification Ledger
 
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
-## M3 durable Vanilla Stone placement and same-world recovery — source-bound local verification — 2026-11-02
+## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02
 
 ### Source and report provenance
 
 Product changes are on dedicated branch/worktree `goal/m3-single-block-place`, based on `origin/main` `cd4e03bf2f19819ec1392e1b6abbb6118e23825a`. Product commit `ed643a67f806b286534d0253955ee02f57b32e95` contains the runtime, Fabric bridge, placement implementation, and feature tests. A review of the first runtime report found that the placement profile was missing from the harness's clean-source binding list. Verification commit `0c5e15ea8828c30c5e815a6fefe32cd455268d4e` adds that profile to both the binding and its regression test. The final runtime report records this clean commit, tree `b56fcac26d6d58fd844136c68b9dfc07085c460b`, and `workingTreeClean=true`.
 
+Private [PR #300](https://github.com/nico2525nn/rs-fabric/pull/300) was squash-merged as `898d86ec78b95ab82c9d80bd1038de27ff9030cd` at `2026-11-01T22:57:19Z`. Independent strict review of exact head `b5a845d24f9e7a48f75b6f26f0ccc53da0257d99` / tree `cbc116549e9a1df2b0306201fa7e55a05823f898` scored **9/10 with zero actionable findings**. The merge commit's sole parent is base `cd4e03bf2f19819ec1392e1b6abbb6118e23825a`; its tree exactly equals the reviewed tree. GitHub Actions runs, check runs, and commit statuses were all zero.
+
 The exact report is [here](evidence/m3-durable-stone-placement-recovery-result-2026-11-02.json), SHA-256 `fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482`. The structured [evidence manifest](evidence/m3-durable-stone-placement-recovery-2026-11-02.json) includes the source identities, PLAN hashes, exact result hash, local test logs and limits. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
 
 ### Local build, test, and integration
 
-All generated build output and caches remained under `/home/nico/dev/rs-fabric-cache`; `/tmp`, external storage, GitHub Actions, Prism, and Minecraft desktop GUI were not used.
+All generated build output and caches remained under `/home/nico/dev/rs-fabric-cache`; `/tmp`, external storage, GitHub Actions, Prism, and Minecraft desktop GUI were not used. After merge and review, the task's Cargo target, Python bytecode cache, TMPDIR, empty fixture directory, and 15 superseded smoke evidence directories were removed. This freed **5,521,575,936 allocated bytes** from the task Cargo and support paths plus **31,594,787 apparent bytes** of superseded smoke evidence. The final source-bound runtime report and its supporting logs remain.
 
 | Gate | Result |
 |---|---|
