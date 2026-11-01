@@ -497,6 +497,21 @@
     },
     "scope": "Actual installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server with offline loopback-only Protocol 763 client. Intentional Runtime.halt occurred after canonical vanilla playerdata file+directory force and exact readback, before region force or durable receipt. A new recovery-only process discarded the unreceipted intent, recovered the same UUID with empty inventory, read the same saved Glass block, and the headless client observed exact state ID 519 in Chunk Data."
   },
+  "pullRequestCheckpoint": {
+    "actionsRuns": 0,
+    "baseRefName": "main",
+    "checks": 0,
+    "creationHead": "5f23ab0aa229ceb5ba28c1500645bc7fd6ea00e7",
+    "creationTree": "123c3de92ae1967e43ffa787f4428a1ce3bf834b",
+    "headRefName": "goal/m3-offline-playerdata-force-crash",
+    "isDraft": true,
+    "note": "The subsequent evidence-ledger update advances the PR head; refresh the body and independently review the final exact pushed head.",
+    "number": 287,
+    "repositoryPrivate": true,
+    "reviews": 0,
+    "state": "OPEN",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/287"
+  },
   "schema": 1,
   "source": {
     "baseCommit": "9cac0ce861697ab9c6dcf54526909065f68d4cdf",

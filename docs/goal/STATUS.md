@@ -7,7 +7,7 @@ The full Rust/Gradle matrix passed on the initial product/test commit; after the
 
 The integration's action server exited 86 at `playerdata-force-before-region-force` with `file_force=true`, `directory_force=true`, no region force, no durable receipt, and the packet gate unreleased. A fresh recovery-only runtime discarded the intent and verified the same UUID's empty inventory and the same saved Glass at `(42,94,43)`; the Protocol 763 client observed Glass state ID 519 in Chunk Data. This is one offline fixture callback/crash boundary only. It proves no Mojang authentication, broad mod compatibility, power-loss behavior, or M3 Exit. No Prism, Minecraft GUI, or Xvfb was launched; the user's repeated focus-theft report remains an unresolved acceptance item.
 
-Next gate: push this evidence-bearing candidate as a private Draft PR and obtain an independent strict review of its exact pushed head before any merge. The M0–M12 Goal remains active; M3 Exit and M4–M12 remain open.
+Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) is OPEN/Draft against `main`, created at head `5f23ab0aa229ceb5ba28c1500645bc7fd6ea00e7` / tree `123c3de92ae1967e43ffa787f4428a1ce3bf834b`. This ledger update advances that head; refresh the PR body to the final pushed identity and obtain an independent strict exact-head review before considering Ready or merge. GitHub currently reports zero check runs/statuses and zero Actions runs for this branch. The M0–M12 Goal remains active; M3 Exit and M4–M12 remain open.
 
 <a id="m3-exact-region-write-async-pr-284-2026-11-01"></a>
 ## M3 asynchronous exact-region durability and live-player delay — PR #284 — 2026-11-01
