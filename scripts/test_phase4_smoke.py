@@ -133,6 +133,7 @@ m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
 m3_region_chunk_payload_sha256 = smoke_module.m3_region_chunk_payload_sha256
 m3_region_chunk_block_state = smoke_module.m3_region_chunk_block_state
 m3_region_chunk_block_name = smoke_module.m3_region_chunk_block_name
+m3_region_chunk_stable_sha256 = smoke_module.m3_region_chunk_stable_sha256
 m3_player_action_region_chunk_matches_manifest = smoke_module.m3_player_action_region_chunk_matches_manifest
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 m3_player_action_durable_commit_evidence = smoke_module.m3_player_action_durable_commit_evidence
@@ -415,6 +416,16 @@ class CompressedNbtReaderTest(unittest.TestCase):
                 }
             },
             read_compressed_nbt(path),
+        )
+
+    def test_typed_nbt_reader_preserves_float_payload_bits(self):
+        raw_nan = bytes.fromhex("7f800001")
+        nbt = b"\x0a" + nbt_string(b"") + nbt_named(5, b"sample", raw_nan) + b"\x00"
+        path = self.write_compressed("typed-float.dat", nbt)
+
+        self.assertEqual(
+            ("", (10, {"sample": (5, raw_nan)})),
+            read_compressed_nbt(path, preserve_tag_types=True),
         )
 
     def test_m3_participant_fixture_writer_round_trips_string_and_int_tags(self):
@@ -4491,15 +4502,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
         def compound(tags):
             return b"".join(tags) + b"\x00"
 
-        def chunk_nbt(target_palette_index, inhabited_time):
+        def chunk_nbt(target_palette_index, inhabited_time, last_update, neighbor_palette_index):
             packed = bytearray(256 * 8)
-            block_index = ((position[1] & 15) << 8) | ((position[2] & 15) << 4) | (position[0] & 15)
             values_per_long = 16
-            long_index = block_index // values_per_long
-            shift = (block_index % values_per_long) * 4
-            current = int.from_bytes(packed[long_index * 8 : long_index * 8 + 8], "big")
-            current |= target_palette_index << shift
-            packed[long_index * 8 : long_index * 8 + 8] = current.to_bytes(8, "big")
+
+            def set_block(block_x, palette_index):
+                block_index = (
+                    ((position[1] & 15) << 8)
+                    | ((position[2] & 15) << 4)
+                    | (block_x & 15)
+                )
+                long_index = block_index // values_per_long
+                shift = (block_index % values_per_long) * 4
+                current = int.from_bytes(packed[long_index * 8 : long_index * 8 + 8], "big")
+                current = (current & ~(0xF << shift)) | (palette_index << shift)
+                packed[long_index * 8 : long_index * 8 + 8] = current.to_bytes(8, "big")
+
+            set_block(position[0], target_palette_index)
+            set_block(position[0] + 1, neighbor_palette_index)
             palette = named_tag(
                 9,
                 "palette",
@@ -4517,6 +4537,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
             return b"\x0a" + nbt_string("") + compound((
                 named_tag(4, "InhabitedTime", inhabited_time.to_bytes(8, "big", signed=True)),
+                named_tag(4, "LastUpdate", last_update.to_bytes(8, "big", signed=True)),
                 named_tag(3, "xPos", (position[0] >> 4).to_bytes(4, "big", signed=True)),
                 named_tag(3, "zPos", (position[2] >> 4).to_bytes(4, "big", signed=True)),
                 sections,
@@ -4528,20 +4549,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
             location_entry = (((position[0] >> 4) & 31) + ((position[2] >> 4) & 31) * 32) * 4
             header[location_entry : location_entry + 4] = (2).to_bytes(3, "big") + b"\x01"
 
-            def write_chunk(target_palette_index, inhabited_time):
-                compressed = zlib.compress(chunk_nbt(target_palette_index, inhabited_time))
+            def write_chunk(target_palette_index, inhabited_time, last_update, neighbor_palette_index=0):
+                compressed = zlib.compress(
+                    chunk_nbt(target_palette_index, inhabited_time, last_update, neighbor_palette_index)
+                )
                 record = b"\x02" + compressed
                 sector = len(record).to_bytes(4, "big") + record + bytes(4092 - len(record))
                 region_file.write_bytes(header + sector)
 
-            write_chunk(0, 1000)
+            write_chunk(0, 1000, 1200)
             self.assertEqual("minecraft:glass", m3_region_chunk_block_name(region_file, position))
             baseline_chunk_digest = m3_region_chunk_payload_sha256(region_file, position)
+            baseline_stable_digest = m3_region_chunk_stable_sha256(region_file, position)
             baseline_block_state = m3_region_chunk_block_state(region_file, position)
             self.assertEqual(("minecraft:glass", ()), baseline_block_state)
             glass_manifest = {
                 "block": "minecraft:glass",
                 "region_chunk_sha256": baseline_chunk_digest,
+                "region_chunk_stable_sha256": baseline_stable_digest,
             }
             self.assertTrue(
                 m3_player_action_region_chunk_matches_manifest(
@@ -4554,11 +4579,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
             # Vanilla updates InhabitedTime independently of the block state. The chunk record
             # hash therefore changes even though the exact target state remains untouched.
-            write_chunk(0, 1351)
+            write_chunk(0, 1351, 1700)
             self.assertNotEqual(
                 baseline_chunk_digest,
                 m3_region_chunk_payload_sha256(region_file, position),
             )
+            self.assertEqual(baseline_stable_digest, m3_region_chunk_stable_sha256(region_file, position))
             self.assertEqual(baseline_block_state, m3_region_chunk_block_state(region_file, position))
             self.assertTrue(
                 m3_player_action_region_chunk_matches_manifest(
@@ -4577,7 +4603,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 )
             )
 
-            write_chunk(1, 1351)
+            # A neighboring block is part of the same chunk's canonical data and must remain exact.
+            write_chunk(0, 1351, 1700, neighbor_palette_index=1)
+            self.assertEqual(("minecraft:glass", ()), m3_region_chunk_block_state(region_file, position))
+            self.assertNotEqual(baseline_stable_digest, m3_region_chunk_stable_sha256(region_file, position))
+            self.assertFalse(
+                m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    position,
+                    glass_manifest,
+                    durable_crash_phase="callback-after-write-reload",
+                )
+            )
+
+            write_chunk(1, 1351, 1700)
             self.assertEqual("minecraft:gold_block", m3_region_chunk_block_name(region_file, position))
             self.assertEqual(
                 ("minecraft:gold_block", ()),
