@@ -1,5 +1,45 @@
 # Goal Verification Ledger
 
+<a id="m3-callback-crash-chunk-metadata-recovery-pr-282-2026-11-01"></a>
+## M3 callback crash-recovery chunk metadata verification — PR #282 — 2026-11-01
+
+### Scope and source
+
+Private PR [#282](https://github.com/nico2525nn/rs-fabric/pull/282) is based on `origin/main` `126c691bd2e19874471748e2a740fe12f51b5566`, on dedicated worktree `/home/nico/dev/rs-fabric-m3-production-mutation` and branch `goal/m3-production-mutation`. Tested source/test commit `2e63ba48405534871f1effe437b3910ac19ed077` has tree `2dc586d6d8dd8a63c6cbfb0f726ad8864bff0595`. It modifies only the Phase 4 smoke verifier and its tests.
+
+The prior reload guard compared the callback-after-write crash's current target chunk payload hash with the original setup manifest. That chunk hash includes vanilla chunk metadata such as `InhabitedTime`, which may change without changing the target. For `callback-after-write-reload` only, the guard now reads the persisted block-state NBT and requires exactly `minecraft:glass` with no properties, matching the baseline. The other restart phases still require the target chunk payload digest. Regression coverage changes metadata while keeping Glass (accepted only for callback-after-write), changes the target to Gold (rejected), and verifies that a digest-strict callback-region-write phase rejects metadata-only payload changes.
+
+`PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither file changed.
+
+### Local verification
+
+All commands ran on local internal storage. `TMPDIR`, Gradle/Cargo cache and retained logs are under `/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation`; no large temporary output went to `/tmp` or external storage.
+
+| Gate | Result |
+|---|---|
+| `python3 -m unittest discover -s scripts -p 'test_phase4_smoke.py'` | **176 passed**, 0 failures. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-tests-final.log`, 768 bytes, SHA-256 `1090cdbc192044c443456b25245d94ad306189f44b67af87afb93eb629767bb6`. |
+| `python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py` | Passed. `PYTHONPYCACHEPREFIX` points inside the task cache. |
+| `git diff --check` | Passed on source/test changes. |
+| `scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit` | **Exit 0**, full callback commit and crash/restart matrix completed. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-restart-retest.log`, 621,120 bytes, SHA-256 `5924809bf7855a651b3ed5e7d2ec70220de9be7f00bf367e974a3411be1b02bd`. |
+| Local Gradle/Fabric build gates within the smoke | Both Gradle builds reported `BUILD SUCCESSFUL`; 64 actionable tasks in the embedded build and 20 in the standalone Loom build. The Gradle `test` task was already up-to-date in the latter run. |
+| Rust default suite within the smoke | 329 library tests passed, 1 existing ignored; 22 binary tests, 1 integration test, and 1 doctest passed. |
+| Rust `jvm-callback` suite within the smoke | 385 library tests passed, 1 existing ignored; 45 binary tests, 1 integration test, and 1 doctest passed. |
+
+No hosted Actions run/check is attached to the PR's tested head. `gh pr checks 282` returned no reported checks. `gh run list` showed two old failed four-second/zero-step `phase4-smoke-selection` runs dated 2026-10-24 for the reused branch name; they predate PR #282 and source commit `2e63ba48`. The repository is private. The PR is OPEN/Draft pending exact-head review.
+
+### Headless same-world crash and recovery evidence
+
+The full local smoke embedded the pinned Fabric server in the Rust runtime and used a local Protocol 763 client. It did not launch Prism, a graphical Minecraft client, or Xvfb. The offline client is a transport/state verifier and is not Mojang-authenticated or GUI evidence.
+
+1. **Callback setter returned, then process halted before region force and durable receipt.** World `b707309e-e378-48af-a73b-86cd2f34a25e`, sequence 360, revision 1, target `(-6,67,10)`: the live callback briefly reached Gold (2091), then the forced halt exited 84 while disk remained Glass. On restart, startup reconciliation durably discarded the pending WAL and the Protocol 763 client observed Glass, state ID 519, at the same world/coordinate; the report states `write=false` and `participant_resolution=discarded`.
+2. **Callback mutation and exact region write completed before the injected process halt.** World `0215fab7-1fe2-42a7-9d03-59113423cfc6`, sequence 369, revision 1, target `(-13,87,9)`: the saved Gold state had region/participant hashes recorded with its WAL digest. Same-world restart promoted the exact receipt, and the Protocol 763 client observed Gold, state ID 2091, at the same world/coordinate; the report states `write=false` and `participant_resolution=promoted`.
+
+Both crash boundaries and the intervening normal callback/write-failure recovery cases ended in the terminal marker `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. Detailed source hashes, commands, and retained log path are also in [the machine-readable evidence](evidence/m3-callback-chunk-metadata-recovery-2026-11-01.json).
+
+### Limits and next gate
+
+This is a verifier correction for an opt-in M3 callback crash profile. Java remains Minecraft's physical region writer. The test does not prove physical power loss, production Rust world writes, ordinary Rust Only or Hybrid selection, broad Fabric/Mixin/Create compatibility, M3 Exit, or any M4–M12 acceptance condition. Keep the long-term Goal active and continue in `PLAN.md` dependency order. Do not merge until an independent strict exact-head review reports zero actionable findings.
+
 <a id="m3-offline-durable-inventory-callback-recovery-2026-11-01"></a>
 ## M3 offline durable Fabric inventory callback and same-world reload — PR #280 — 2026-11-01
 
