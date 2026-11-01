@@ -14,7 +14,6 @@ import zlib
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
-M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS = 0.2
 MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
@@ -728,7 +727,6 @@ def perform_m3_player_block_break(
     # margin for the real server's loaded-world tick scheduling.
     stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
     deadline = start_sent_at + timeout
-    stop_sent_at = None
     action_ack_sequences = set()
     keep_alive_response_monotonic_ns = []
     keep_alive_responses = []
@@ -784,18 +782,6 @@ def perform_m3_player_block_break(
                 compression_threshold,
             )
             stop_sent = True
-            stop_sent_at = (
-                time.monotonic()
-                if allow_handoff_failure_disconnect
-                else start_sent_at + stop_delay_seconds
-            )
-        if (
-            allow_handoff_failure_disconnect
-            and stop_sent
-            and stop_sent_at is not None
-            and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
-        ):
-            return handoff_failure_disconnect_result()
         remaining = deadline - time.monotonic()
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
@@ -840,13 +826,6 @@ def perform_m3_player_block_break(
             )
             return result
         except socket.timeout:
-            if (
-                allow_handoff_failure_disconnect
-                and stop_sent
-                and stop_sent_at is not None
-                and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
-            ):
-                return handoff_failure_disconnect_result()
             continue
         packet_count += 1
         total_body_bytes += 0 if body is None else len(body)

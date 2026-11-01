@@ -918,13 +918,17 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual(3, len(sock.sent))
         self.assertIn("M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT", output.call_args.args[0])
 
-    def test_player_block_break_closes_after_bounded_handoff_failure_response_wait(self):
-        class QuietServerSocket:
+    def test_player_block_break_waits_for_server_disconnect_after_handoff_failure(self):
+        class ServerClosesAfterQuietInterval:
             def __init__(self):
                 self.sent = []
+                self.reads = 0
 
             def recv(self, _count):
-                raise phase1.socket.timeout()
+                self.reads += 1
+                if self.reads == 1:
+                    raise phase1.socket.timeout()
+                return b""
 
             def sendall(self, data):
                 self.sent.append(data)
@@ -932,9 +936,9 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             def settimeout(self, _timeout):
                 pass
 
-        sock = QuietServerSocket()
+        sock = ServerClosesAfterQuietInterval()
         with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
-            phase1, "M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS", 0.0
+            phase1.time, "monotonic", return_value=0.0
         ), mock.patch("builtins.print") as output:
             result = phase1.perform_m3_player_block_break(
                 sock,
@@ -952,8 +956,48 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
         self.assertTrue(result["handoffFailureDisconnect"])
         self.assertIsNone(result["finalStateId"])
+        self.assertEqual(2, sock.reads)
         self.assertEqual(3, len(sock.sent))
         self.assertIn("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT", output.call_args.args[0])
+
+    def test_player_block_break_times_out_if_handoff_failure_does_not_disconnect(self):
+        class QuietServerSocket:
+            def __init__(self):
+                self.sent = []
+                self.reads = 0
+
+            def recv(self, _count):
+                self.reads += 1
+                raise phase1.socket.timeout()
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = QuietServerSocket()
+        with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0, 0.0, 0.0, 0.0, 5.0]
+        ), mock.patch("builtins.print") as output:
+            with self.assertRaisesRegex(TimeoutError, "did not receive both START and STOP"):
+                phase1.perform_m3_player_block_break(
+                    sock,
+                    (0, 65, 2),
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                    expected_final_state_id=0,
+                    allow_handoff_failure_disconnect=True,
+                )
+
+        self.assertEqual(1, sock.reads)
+        self.assertEqual(3, len(sock.sent))
+        output.assert_not_called()
 
     def test_player_block_break_rejects_unexpected_halt_by_default(self):
         class AbruptServerSocket:
