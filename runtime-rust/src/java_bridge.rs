@@ -620,6 +620,7 @@ fn m3_player_action_persistence_jvm_options(
             Some(phase @ (
                 "reload"
                     | "reload-air"
+                    | "reload-air-readback"
                     | "reload-glass"
                     | "reload-glass-readback"
                     | "reload-gold"
@@ -658,6 +659,7 @@ fn m3_player_action_persistence_jvm_options(
         (Some(
             "reload"
                 | "reload-air"
+                | "reload-air-readback"
                 | "reload-glass"
                 | "reload-glass-readback"
                 | "reload-gold"
@@ -670,7 +672,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -2238,6 +2240,7 @@ pub struct JavaCallbackRuntime {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum M3PlayerActionReloadExpectation {
     Air,
+    AirReadbackOnly,
     Glass,
     GlassReadbackOnly,
     Gold,
@@ -2248,6 +2251,7 @@ impl M3PlayerActionReloadExpectation {
     fn persistence_mode(self) -> &'static str {
         match self {
             Self::Air => "reload-air",
+            Self::AirReadbackOnly => "reload-air-readback",
             Self::Glass => "reload-glass",
             Self::GlassReadbackOnly => "reload-glass-readback",
             Self::Gold => "reload-gold",
@@ -2385,6 +2389,10 @@ mod m3_player_action_reload_expectation_tests {
         assert_eq!(
             "reload-air",
             M3PlayerActionReloadExpectation::Air.persistence_mode()
+        );
+        assert_eq!(
+            "reload-air-readback",
+            M3PlayerActionReloadExpectation::AirReadbackOnly.persistence_mode()
         );
         assert_eq!(
             "reload-glass",
@@ -8768,6 +8776,7 @@ mod m3_player_action_persistence_probe_tests {
         for phase in [
             "reload",
             "reload-air",
+            "reload-air-readback",
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
@@ -8807,6 +8816,7 @@ mod m3_player_action_persistence_probe_tests {
         for phase in [
             "reload",
             "reload-air",
+            "reload-air-readback",
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
@@ -8843,6 +8853,7 @@ mod m3_player_action_persistence_probe_tests {
                 "seed",
                 "reload",
                 "reload-air",
+                "reload-air-readback",
                 "reload-glass",
                 "reload-glass-readback",
                 "reload-gold",

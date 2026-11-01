@@ -1251,6 +1251,9 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::OnlineVerifySavedGlass { .. } => {
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::GlassReadbackOnly
             }
+            M3InstalledPlayerSessionMode::VerifySavedAirWithStoneInventoryDurableRecovery {
+                ..
+            } => rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::AirReadbackOnly,
             M3InstalledPlayerSessionMode::VerifySavedGlass { .. } => {
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Glass
             }
