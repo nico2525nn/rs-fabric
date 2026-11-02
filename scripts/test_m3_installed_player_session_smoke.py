@@ -11,6 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m3-installed-player-session-smoke.py")
@@ -970,13 +971,32 @@ def durable_inventory_callback_action_evidence(
 
 
 def offline_durable_inventory_callback_action_evidence(
-    *, playerdata_force_crash=False, playerdata_file_force_failure=False, region_force_failure_boundary=None
+    *,
+    playerdata_force_crash=False,
+    playerdata_file_force_failure=False,
+    region_force_failure_boundary=None,
+    participant_force_failure_boundary=None,
 ):
-    if sum((playerdata_force_crash, playerdata_file_force_failure, region_force_failure_boundary is not None)) > 1:
+    if sum((
+        playerdata_force_crash,
+        playerdata_file_force_failure,
+        region_force_failure_boundary is not None,
+        participant_force_failure_boundary is not None,
+    )) > 1:
         raise ValueError("offline callback fixtures select exactly one durability failure boundary")
     if region_force_failure_boundary not in (None, "region-file", "region-directory"):
         raise ValueError("region callback fixture requires an exact region-file or region-directory boundary")
-    playerdata_force_crash = playerdata_force_crash or region_force_failure_boundary is not None
+    if participant_force_failure_boundary not in (
+        None,
+        "participant-file",
+        "participant-directory",
+        "participant-published-directory",
+    ):
+        raise ValueError("participant callback fixture requires one exact participant force boundary")
+    durable_force_failure = (
+        region_force_failure_boundary is not None or participant_force_failure_boundary is not None
+    )
+    playerdata_force_crash = playerdata_force_crash or durable_force_failure
     runtime_output, _, _, _ = durable_inventory_callback_action_evidence(
         playerdata_force_crash=playerdata_force_crash or playerdata_file_force_failure
     )
@@ -986,8 +1006,22 @@ def offline_durable_inventory_callback_action_evidence(
         else line
         for line in runtime_output.splitlines()
     )
+    baseline_rows = [
+        line for line in runtime_output.splitlines()
+        if line.startswith(smoke.PLAYER_ACTION_BASELINE_PREPARED)
+    ]
+    if len(baseline_rows) != 1:
+        raise AssertionError("offline callback fixture requires one exact-player Glass baseline")
+    baseline_update = (
+        f"{smoke.PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT}"
+        f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} block=minecraft:glass state_id=519 "
+        f"after_region_readback=true exact_player=true player_uuid={PLAYER_UUID}"
+    )
+    runtime_output = runtime_output.replace(
+        baseline_rows[0], baseline_update + "\n" + baseline_rows[0], 1
+    )
     runtime_output = runtime_output.replace("M3Online", "M3Installed")
-    if region_force_failure_boundary is not None:
+    if durable_force_failure:
         runtime_output = runtime_output.replace(
             "profile=online-authenticated-playerdata-force-before-region-force-crash",
             "profile=offline-durable-fabric-inventory-callback-with-rust-receipt",
@@ -1024,28 +1058,81 @@ def offline_durable_inventory_callback_action_evidence(
         block_x, chunk_z = int(intent.group(3)), int(intent.group(5)) >> 4
         chunk_x = block_x >> 4
         region_x, region_z = chunk_x >> 5, chunk_z >> 5
-        boundary = region_force_failure_boundary.removeprefix("region-")
-        cause_point = f"region-{boundary}"
-        runtime_output += (
-            f"\nRS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision={revision} chunk_x={chunk_x} "
-            f"chunk_z={chunk_z} region_file=r.{region_x}.{region_z}.mca "
-            f"force_and_readback_worker=true server_thread_wait=false digest={intent.group(6)}"
-            f"\nRS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary={boundary}"
-            f"\nRS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary={boundary} error=java.io.IOException"
-            f"\nRS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={revision} chunk_x={chunk_x} "
-            f"chunk_z={chunk_z} error=java.lang.IllegalStateException"
-            f"\nRS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x={chunk_x} chunk_z={chunk_z} "
-            "error=java.lang.IllegalStateException message=M3 asynchronous region force/readback failed "
-            f"cause=java.io.IOException:injected M3 durability force failure at {cause_point} "
-            "durable_receipt=false restart_reconciliation_required=true"
-            f"\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={generation} "
-            "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
-            "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
-            f"\nRS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation={generation} "
-            f"world_snapshot_sequence={sequence} accepted_action_receipts=1 "
-            f"rust_grants={ticks.group(1)} java_acks={ticks.group(2)} "
-            "durable_receipt=false packet_gate_released=false\n"
-        )
+        if region_force_failure_boundary is not None:
+            boundary = region_force_failure_boundary.removeprefix("region-")
+            cause_point = f"region-{boundary}"
+            runtime_output += (
+                f"\nRS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision={revision} chunk_x={chunk_x} "
+                f"chunk_z={chunk_z} region_file=r.{region_x}.{region_z}.mca "
+                f"force_and_readback_worker=true server_thread_wait=false digest={intent.group(6)}"
+                f"\nRS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary={boundary}"
+                f"\nRS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary={boundary} error=java.io.IOException"
+                f"\nRS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={revision} chunk_x={chunk_x} "
+                f"chunk_z={chunk_z} error=java.lang.IllegalStateException"
+                f"\nRS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x={chunk_x} chunk_z={chunk_z} "
+                "error=java.lang.IllegalStateException message=M3 asynchronous region force/readback failed "
+                f"cause=java.io.IOException:injected M3 durability force failure at {cause_point} "
+                "durable_receipt=false restart_reconciliation_required=true"
+                f"\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={generation} "
+                "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
+                "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
+                f"\nRS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation={generation} "
+                f"world_snapshot_sequence={sequence} accepted_action_receipts=1 "
+                f"rust_grants={ticks.group(1)} java_acks={ticks.group(2)} "
+                "durable_receipt=false packet_gate_released=false\n"
+            )
+        else:
+            boundary = participant_force_failure_boundary.removeprefix("participant-")
+            injected_boundary = (
+                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant "
+                "boundary=published-directory stage=canonical-directory-after-atomic-replace candidate_published=true"
+                if boundary == "published-directory"
+                else f"RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary={boundary}"
+            )
+            failed_boundary = "directory" if boundary == "published-directory" else boundary
+            publication_failure = (
+                "\nRS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED "
+                "stage=canonical-directory-force candidate_published=true "
+                "canonical_directory_force=false canonical_path_readback_pending=true"
+                if boundary == "published-directory"
+                else ""
+            )
+            runtime_output += (
+                f"\nRS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision={revision} "
+                f"chunk_x={chunk_x} chunk_z={chunk_z} region_file=r.{region_x}.{region_z}.mca "
+                f"force_and_readback_worker=true server_thread_wait=false digest={intent.group(6)}"
+                f"\nRS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} "
+                "file_force=true directory_force=true exact_chunk_readback=true "
+                f"force_and_readback_worker=true server_thread_wait=false digest={intent.group(6)}"
+                f"\nRS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={chunk_x} chunk_z={chunk_z} "
+                "storage_worker_batch_future_completed=true region_file_force=true region_directory_force=true "
+                "region_readback=true region_durability_worker=true final_storage_worker_batch_future_completed=true "
+                "server_thread_wait=false"
+                f"\nRS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision={revision} "
+                f"chunk_x={chunk_x} chunk_z={chunk_z} region_worker_complete=true "
+                "region_file_force=true region_directory_force=true candidate_serialized=true "
+                "candidate_wal_cleared=true canonical_wal_preserved=true "
+                f"participant_file_force_pending=true digest={intent.group(6)}"
+                f"\nRS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED sequence={sequence} revision={revision} "
+                "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
+                "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
+                "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true"
+                f"\n{injected_boundary}"
+                f"\nRS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary={failed_boundary} error=java.io.IOException"
+                f"{publication_failure}"
+                f"\nRS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision={revision} "
+                "tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true"
+                f"\nRS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision={revision} "
+                "error=java.lang.IllegalStateException message=M3 participant force/readback worker failed "
+                "durable_receipt=false restart_reconciliation_required=true"
+                f"\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={generation} "
+                "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
+                "\nRS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
+                f"\nRS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation={generation} "
+                f"world_snapshot_sequence={sequence} accepted_action_receipts=1 "
+                f"rust_grants={ticks.group(1)} java_acks={ticks.group(2)} "
+                "durable_receipt=false packet_gate_released=false\n"
+            )
     elif playerdata_force_crash:
         runtime_output = runtime_output.replace(
             "profile=online-authenticated-playerdata-force-before-region-force-crash",
@@ -1112,7 +1199,7 @@ def offline_durable_inventory_callback_action_evidence(
         )
     offline_profile = (
         "OfflineDurableInventoryCallback"
-        if region_force_failure_boundary is not None
+        if durable_force_failure
         else "OfflineDurableInventoryCallbackAfterPlayerDataForceCrash"
         if playerdata_force_crash
         else "OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure"
@@ -1336,6 +1423,30 @@ def offline_region_force_failure_recovery_evidence(action):
             ],
         },
     }
+    final_durability = action.get("participantFinalDurability")
+    if isinstance(final_durability, dict) and final_durability.get("candidatePublished") is True:
+        removed = (
+            "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ",
+            "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ",
+            smoke.WORLD_COMMIT_INTENT_RECOVERED,
+            smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+        )
+        runtime_lines = [
+            line for line in runtime_output.splitlines()
+            if not any(line.startswith(marker) for marker in removed)
+        ]
+        baseline = (
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            f"world_id={world_id} sequence={intent['sequence']} revision={intent['revision']} "
+            f"dimension={intent['dimension']} position={position_text} after=minecraft:air "
+            f"after_state_id=0 checkpoint_present=true digest={intent['digest']}"
+        )
+        inventory_index = next(
+            index for index, line in enumerate(runtime_lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload ")
+        )
+        runtime_lines.insert(inventory_index, baseline)
+        runtime_output = "\n".join(runtime_lines)
     return runtime_output, client_output, client_report
 
 
@@ -3067,6 +3178,50 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 force_failure=True,
             )
 
+    def test_offline_durable_action_requires_exact_glass_update_after_forced_baseline(self):
+        output, client_output = offline_durable_inventory_callback_action_evidence(
+            playerdata_file_force_failure=True
+        )
+        smoke.verify_offline_playerdata_force_boundary_action_identity(
+            output,
+            client_output,
+            force_failure=True,
+        )
+        update_line = next(
+            line for line in output.splitlines()
+            if line.startswith(smoke.PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT)
+        )
+        prepared_line = next(
+            line for line in output.splitlines()
+            if line.startswith(smoke.PLAYER_ACTION_BASELINE_PREPARED)
+        )
+        invalid_evidence = (
+            output.replace(update_line + "\n", "", 1),
+            output.replace(
+                update_line,
+                update_line.replace("state_id=519 after_region_readback=true", "state_id=5772 after_region_readback=true"),
+                1,
+            ),
+            output.replace(
+                update_line,
+                update_line.replace(f"player_uuid={PLAYER_UUID}", f"player_uuid={WORLD_ID}"),
+                1,
+            ),
+            output.replace(
+                update_line + "\n" + prepared_line,
+                prepared_line + "\n" + update_line,
+                1,
+            ),
+        )
+        for invalid in invalid_evidence:
+            with self.subTest(invalid=invalid != output):
+                with self.assertRaisesRegex(RuntimeError, "Glass client update|identities differ"):
+                    smoke.verify_offline_playerdata_force_boundary_action_identity(
+                        invalid,
+                        client_output,
+                        force_failure=True,
+                    )
+
     def test_offline_playerdata_receipt_rejection_is_exact_fail_closed_and_recovers_same_player(self):
         output, client_output = offline_playerdata_receipt_rejection_evidence()
         action = smoke.verify_offline_playerdata_force_boundary_action_identity(
@@ -3210,6 +3365,144 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                         action,
                         region_force_failure_boundary=boundary,
                     )
+
+    def test_participant_force_failures_preserve_wal_and_promote_exact_after_image_on_restart(self):
+        for boundary in (
+            "participant-file",
+            "participant-directory",
+            "participant-published-directory",
+        ):
+            with self.subTest(boundary=boundary):
+                output, client_output = offline_durable_inventory_callback_action_evidence(
+                    participant_force_failure_boundary=boundary
+                )
+                action = smoke.verify_offline_playerdata_force_boundary_action_identity(
+                    output,
+                    client_output,
+                    participant_force_failure_boundary=boundary,
+                )
+                action = smoke.verify_offline_playerdata_force_before_region_crash(
+                    output,
+                    action,
+                    participant_force_failure_boundary=boundary,
+                    process_exit_code=0,
+                )
+                self.assertFalse(action["durableWorldCommitReceiptAccepted"])
+                self.assertFalse(action["packetGateReleased"])
+                self.assertTrue(action["regionFileForce"])
+                self.assertTrue(action["regionDirectoryForce"])
+
+                recovery_output, recovery_client_output, recovery_report = (
+                    offline_region_force_failure_recovery_evidence(action)
+                )
+                recovery = smoke.verify_offline_playerdata_force_crash_recovery(
+                    recovery_output,
+                    recovery_client_output,
+                    recovery_report,
+                    action,
+                    participant_force_failure_boundary=boundary,
+                )
+                self.assertTrue(recovery["protocol763ChunkDataReadback"]["allObservationsMatched"])
+                self.assertTrue(recovery["failedFinalParticipantForceReconciledAfterRestart"])
+                if boundary == "participant-published-directory":
+                    self.assertEqual("candidate-already-committed", recovery["outcome"])
+                    self.assertTrue(recovery["participantCandidatePublishedBeforeFailure"])
+                    self.assertTrue(recovery["committedCandidateRestoredWithoutWalPromotion"])
+                    self.assertFalse(recovery["participantCanonicalDirectoryForceSucceeded"])
+                    reordered_lines = recovery_output.splitlines()
+                    readback_index = next(
+                        index for index, line in enumerate(reordered_lines)
+                        if line.startswith(smoke.PLAYER_ACTION_PERSISTENCE_RELOADED)
+                    )
+                    readback_line = reordered_lines.pop(readback_index)
+                    inventory_index = next(
+                        index for index, line in enumerate(reordered_lines)
+                        if line.startswith(
+                            "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
+                        )
+                    )
+                    reordered_lines.insert(inventory_index, readback_line)
+                    reordered_recovery = smoke._verify_published_participant_candidate_recovery(
+                        "\n".join(reordered_lines),
+                        recovery_client_output,
+                        recovery_report,
+                        action,
+                    )
+                    self.assertEqual("candidate-already-committed", reordered_recovery["outcome"])
+                    failed_publish_proof = output.replace(
+                        "stage=canonical-directory-after-atomic-replace candidate_published=true",
+                        "stage=canonical-directory-after-atomic-replace candidate_published=false",
+                        1,
+                    )
+                    with self.assertRaisesRegex(RuntimeError, "withhold readback, world receipt, and packet release"):
+                        smoke.verify_offline_playerdata_force_boundary_action_identity(
+                            failed_publish_proof,
+                            client_output,
+                            participant_force_failure_boundary=boundary,
+                        )
+                    mismatched_candidate = recovery_output.replace(
+                        "after=minecraft:air after_state_id=0 checkpoint_present=true",
+                        "after=minecraft:stone after_state_id=0 checkpoint_present=true",
+                        1,
+                    )
+                    with self.assertRaisesRegex(RuntimeError, "already-published participant candidate"):
+                        smoke._verify_published_participant_candidate_recovery(
+                            mismatched_candidate,
+                            recovery_client_output,
+                            recovery_report,
+                            action,
+                        )
+                else:
+                    self.assertEqual("promoted", recovery["outcome"])
+                    missing_wal_proof = output.replace(
+                        "candidate_wal_cleared=true canonical_wal_preserved=true",
+                        "candidate_wal_cleared=true canonical_wal_preserved=false",
+                        1,
+                    )
+                    with self.assertRaisesRegex(RuntimeError, "canonical WAL"):
+                        smoke.verify_offline_playerdata_force_boundary_action_identity(
+                            missing_wal_proof,
+                            client_output,
+                            participant_force_failure_boundary=boundary,
+                        )
+
+                    discarded = recovery_output.replace(
+                        f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=promoted",
+                        f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded",
+                        1,
+                    )
+                    with self.assertRaisesRegex(RuntimeError, "promote and force the exact WAL after-image"):
+                        smoke.verify_offline_playerdata_force_crash_recovery(
+                            discarded,
+                            recovery_client_output,
+                            recovery_report,
+                            action,
+                            participant_force_failure_boundary=boundary,
+                        )
+
+    def test_participant_force_failure_scope_matches_the_publication_boundary(self):
+        before_publication = smoke.participant_force_failure_scope("participant-file")
+        directory_before_publication = smoke.participant_force_failure_scope("participant-directory")
+        after_publication = smoke.participant_force_failure_scope("participant-published-directory")
+
+        self.assertIn("before canonical publication", before_publication)
+        self.assertIn("WAL was promoted", before_publication)
+        self.assertIn("before canonical publication", directory_before_publication)
+        self.assertIn("WAL was promoted", directory_before_publication)
+        self.assertIn("already-committed candidate without WAL promotion", after_publication)
+        self.assertNotIn("WAL was promoted", after_publication)
+        with self.assertRaisesRegex(ValueError, "exact supported boundary"):
+            smoke.participant_force_failure_scope("unknown")
+
+    def test_participant_force_failure_profile_records_exact_source_revision(self):
+        repository = Path("/repo")
+        args = SimpleNamespace(player_durable_inventory_callback_participant_force_failure_and_reload=True)
+        source_revision = {"commit": "a" * 40, "tree": "b" * 40, "workingTreeClean": True}
+
+        with mock.patch.object(smoke, "verified_source_revision", return_value=source_revision) as verify:
+            self.assertEqual(source_revision, smoke.source_revision_for_profile(repository, args))
+
+        verify.assert_called_once_with(repository)
 
     def test_offline_player_close_waits_for_receipt_gate_before_retiring_the_session(self):
         output, client_output = offline_playerdata_close_deferral_evidence()
@@ -3859,7 +4152,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         completed_ns = started_ns + 52_000_000_000
         durability_started_ns = completed_ns + 1_000_000_000
         durability_completed_ns = durability_started_ns + 20_000_000_000
+        participant_started_ns = durability_completed_ns + 1_000_000_000
+        participant_completed_ns = participant_started_ns + 20_000_000_000
         digest = "a" * 64
+        injected_delay_budget_ms = (
+            smoke.M3_REGION_WRITE_DELAY_MS
+            + smoke.M3_REGION_DURABILITY_DELAY_MS
+            + smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS
+        )
+        self.assertGreater(
+            smoke.M3_LIVE_TICK_SAVE_DELAY_CLIENT_TIMEOUT_SECONDS * 1000,
+            injected_delay_budget_ms,
+        )
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
@@ -3898,6 +4202,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "region_directory_force=true region_readback=true region_durability_worker=true "
             "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=1 "
+            "chunk_x=2 chunk_z=3 region_worker_complete=true region_file_force=true "
+            "region_directory_force=true candidate_serialized=true candidate_wal_cleared=true "
+            f"canonical_wal_preserved=true participant_file_force_pending=true digest={digest}\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED sequence=1 revision=1 "
+            "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
+            "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
+            "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
+            f"monotonic_ns={participant_started_ns}\n"
+            '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
+            "at net.minecraft.server.MinecraftServer.runTasks(MinecraftServer.java:1)\n"
+            '"rsfabric-m3-participant-durability" #4\n'
+            "java.lang.Thread.State: TIMED_WAITING (sleeping)\n"
+            "at dev.rsfabric.frontend.M3ParticipantDurabilityIo.applyTestDelay(M3ParticipantDurabilityIo.java:1)\n"
+            "at java.lang.Thread.sleep(Thread.java:1)\n"
+            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
+            f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
+            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
+            "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
+            "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
+            "region_file_force=true region_directory_force=true "
+            "worker_thread=rsfabric-m3-participant-durability\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true "
@@ -3915,10 +4250,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                         started_ns - 1,
                         started_ns + 9_000_000_000,
                         durability_started_ns + 2_000_000_000,
+                        participant_started_ns + 2_000_000_000,
                     ],
                     "keepAliveResponses": [
                         {"id": 123, "monotonicNs": started_ns + 9_000_000_000},
                         {"id": 456, "monotonicNs": durability_started_ns + 2_000_000_000},
+                        {"id": 789, "monotonicNs": participant_started_ns + 2_000_000_000},
                     ],
                 }
             },
@@ -3931,7 +4268,52 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result["keepAliveResponsesDuringRegionForceAndReadback"])
         self.assertTrue(result["storageIoWorkerBlockedInRegionWrite"])
         self.assertTrue(result["regionForceAndReadbackKeptLiveKeepAlives"])
+        self.assertEqual(
+            "rsfabric-m3-participant-durability",
+            result["participantForceAndReadbackWorker"]["workerThread"],
+        )
+        self.assertTrue(result["participantForceAndReadbackWorker"]["serverThreadNotBlockedDuringDelay"])
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
+
+        interleaved_start = output.replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD",
+            "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=2"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD",
+            1,
+        )
+        interleaved_result = smoke.verify_live_tick_region_write_delay(interleaved_start, report)
+        self.assertEqual(1, interleaved_result["keepAliveResponsesDuringDelay"])
+
+        normal_tick_wait = output.replace(
+            '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
+            "at net.minecraft.server.MinecraftServer.runTasks(MinecraftServer.java:1)\n",
+            '"Server thread" #3\njava.lang.Thread.State: TIMED_WAITING (parking)\n'
+            "at jdk.internal.misc.Unsafe.park(Native Method)\n"
+            "at java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:252)\n"
+            "at net.minecraft.server.MinecraftServer.method_16208(MinecraftServer.java:743)\n",
+            1,
+        )
+        normal_wait_result = smoke.verify_live_tick_region_write_delay(normal_tick_wait, report)
+        self.assertTrue(
+            normal_wait_result["participantForceAndReadbackWorker"]["serverThreadNotBlockedDuringDelay"]
+        )
+
+        readback_line = (
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
+            "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
+            "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
+            "region_file_force=true region_directory_force=true "
+            "worker_thread=rsfabric-m3-participant-durability\n"
+        )
+        saved_line = (
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
+        )
+        saved_before_readback = output.replace(readback_line + saved_line, saved_line + readback_line)
+        with self.assertRaisesRegex(RuntimeError, "participant readback, chunk save"):
+            smoke.verify_live_tick_region_write_delay(saved_before_readback, report)
 
         missing_worker_completion = output.replace(
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
@@ -3954,6 +4336,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         completed_ns = started_ns + 52_000_000_000
         durability_started_ns = completed_ns + 1_000_000_000
         durability_completed_ns = durability_started_ns + 20_000_000_000
+        participant_started_ns = durability_completed_ns + 1_000_000_000
+        participant_completed_ns = participant_started_ns + 20_000_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
@@ -3992,6 +4376,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "region_directory_force=true region_readback=true region_durability_worker=true "
             "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=1 "
+            "chunk_x=2 chunk_z=3 region_worker_complete=true region_file_force=true "
+            "region_directory_force=true candidate_serialized=true candidate_wal_cleared=true "
+            f"canonical_wal_preserved=true participant_file_force_pending=true digest={digest}\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED sequence=1 revision=1 "
+            "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
+            "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
+            "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
+            f"monotonic_ns={participant_started_ns}\n"
+            '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
+            "at net.minecraft.server.MinecraftServer.runTasks(MinecraftServer.java:1)\n"
+            '"rsfabric-m3-participant-durability" #4\n'
+            "java.lang.Thread.State: TIMED_WAITING (sleeping)\n"
+            "at dev.rsfabric.frontend.M3ParticipantDurabilityIo.applyTestDelay(M3ParticipantDurabilityIo.java:1)\n"
+            "at java.lang.Thread.sleep(Thread.java:1)\n"
+            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
+            f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
+            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
+            "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
+            "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
+            "region_file_force=true region_directory_force=true "
+            "worker_thread=rsfabric-m3-participant-durability\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true "
@@ -4008,10 +4423,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     "keepAliveResponseMonotonicNs": [
                         started_ns + 2,
                         durability_started_ns + 2_000_000_000,
+                        participant_started_ns + 2_000_000_000,
                     ],
                     "keepAliveResponses": [
                         {"id": 123, "monotonicNs": started_ns + 2},
                         {"id": 456, "monotonicNs": durability_started_ns + 2_000_000_000},
+                        {"id": 789, "monotonicNs": participant_started_ns + 2_000_000_000},
                     ],
                 }
             },
@@ -4023,14 +4440,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         output = output.replace("java.lang.Thread.State: WAITING", "java.lang.Thread.State: RUNNABLE")
         output = output.replace("at java.util.concurrent.CompletableFuture.join(CompletableFuture.java:1)\n", "")
 
-        completion_line = (
-            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
-            "storage_worker_batch_future_completed=true region_file_force=true "
-            "region_directory_force=true region_readback=true region_durability_worker=true "
-            "final_storage_worker_batch_future_completed=true "
-            "server_thread_wait=false\n"
-        )
         release_line = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
+        participant_readback_line = (
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
+            "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
+            "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
+            "region_file_force=true region_directory_force=true "
+            "worker_thread=rsfabric-m3-participant-durability\n"
+        )
+        chunk_saved_line = (
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
+        )
         receipt_artifact_line = (
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
@@ -4039,12 +4462,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"digest={digest}\n"
         )
         durable_receipt_line = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=1 revision=1\n"
-        completed_receipt_lines = completion_line + receipt_artifact_line + durable_receipt_line + release_line
+        completed_receipt_lines = (
+            participant_readback_line + chunk_saved_line + receipt_artifact_line + durable_receipt_line + release_line
+        )
         output = output.replace(
             completed_receipt_lines,
-            release_line + completion_line + receipt_artifact_line + durable_receipt_line,
+            release_line + participant_readback_line + chunk_saved_line + receipt_artifact_line + durable_receipt_line,
         )
-        with self.assertRaisesRegex(RuntimeError, "released before"):
+        with self.assertRaisesRegex(RuntimeError, "packet release were out of order"):
             smoke.verify_live_tick_region_write_delay(output, report)
 
     def test_offline_durable_inventory_callback_rejects_snapshot_before_java_action_commit(self):

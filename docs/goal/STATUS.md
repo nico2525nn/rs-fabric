@@ -1,3 +1,12 @@
+<a id="m3-participant-force-off-thread-2026-11-02"></a>
+## M3 exact participant force/readback off the server thread — verified and independently reviewed — 2026-11-02
+
+Private [PR #310](https://github.com/nico2525nn/rs-fabric/pull/310) is based on `main` at `642e38c62ce6cd1c3449d02f93e2fa2d6862c914`. Its tested implementation/test head is `0ce1f8cf043877fef815206a98621e7f759aafa6` / tree `ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be`. Independent strict exact-head review scored **10/10 with zero actionable findings** after the PR description and all retained report hashes were reconciled.
+
+The bounded participant worker now writes, forces, decodes, atomically publishes, directory-forces, and reads back the final participant candidate off the server thread while the WAL and tick fence remain active. Exact readback includes both committed and pending authority-owner provenance, rechecked again on the server thread. All three injected participant-force boundaries passed real headless Minecraft/Fabric/Protocol 763 same-world recovery. Pre-publication file/directory failures promoted the preserved WAL; the post-publication directory failure restored the already-committed candidate without WAL promotion. Local Python, Gradle, Rust format, CI-equivalent Clippy, both Rust test modes, and runtime build gates passed. Exact commands, results, hashes, and cleanup are in [the verification ledger](VERIFICATION.md#m3-participant-force-off-thread-2026-11-02) and [the evidence manifest](evidence/m3-participant-force-off-thread-2026-11-02.json).
+
+The clean Gradle build reproduced the frontend JAR digest pinned by Rust. GitHub Actions were not run. The user's report that Prism actively steals focus remains authoritative: every Minecraft run unset `DISPLAY` and `WAYLAND_DISPLAY`, no Prism or Minecraft GUI was launched, and focus-safe GUI startup is not claimed. Java remains the physical Minecraft world/playerdata writer. This bounded slice does not resolve the historical `c946` stall, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, B-M3/M3 Exit, soak/release, or M4–M12 acceptance. The long-term Goal remains active.
+
 <a id="m3-region-force-off-thread-2026-11-02"></a>
 ## M3 exact-region force/readback off the server thread — PR #308 merged after 9/10 strict review — 2026-11-02
 

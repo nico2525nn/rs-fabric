@@ -250,6 +250,7 @@ struct M3PlayerTransportRunConfig {
     expected_playerdata_file_force_failure: bool,
     expected_playerdata_receipt_rejection: bool,
     expected_region_force_failure: bool,
+    expected_participant_force_failure: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -513,6 +514,7 @@ pub fn run_on_app(
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: false,
             expected_region_force_failure: false,
+            expected_participant_force_failure: false,
         },
         action_observation,
     )
@@ -537,6 +539,7 @@ pub fn run_on_app_until_required_sessions_finish(
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: false,
             expected_region_force_failure: false,
+            expected_participant_force_failure: false,
         },
         action_observation,
     )
@@ -560,6 +563,7 @@ pub fn run_on_app_until_playerdata_file_force_failure(
             expected_playerdata_file_force_failure: true,
             expected_playerdata_receipt_rejection: false,
             expected_region_force_failure: false,
+            expected_participant_force_failure: false,
         },
         action_observation,
     )
@@ -583,6 +587,7 @@ pub fn run_on_app_until_playerdata_receipt_rejection(
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: true,
             expected_region_force_failure: false,
+            expected_participant_force_failure: false,
         },
         action_observation,
     )
@@ -606,6 +611,31 @@ pub fn run_on_app_until_region_force_failure(
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: false,
             expected_region_force_failure: true,
+            expected_participant_force_failure: false,
+        },
+        action_observation,
+    )
+}
+
+pub fn run_on_app_until_participant_force_failure(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    action_observation: M3PlayerActionObservation,
+) -> Result<(), String> {
+    run_on_app_profile(
+        app,
+        runtime,
+        M3PlayerTransportRunConfig {
+            network,
+            failure_injection: FailureInjection::None,
+            required_sessions: 1,
+            pause_packet_drain_after_player_action: false,
+            stop_after_required_sessions: true,
+            expected_playerdata_file_force_failure: false,
+            expected_playerdata_receipt_rejection: false,
+            expected_region_force_failure: false,
+            expected_participant_force_failure: true,
         },
         action_observation,
     )
@@ -626,6 +656,7 @@ fn run_on_app_profile(
         expected_playerdata_file_force_failure,
         expected_playerdata_receipt_rejection,
         expected_region_force_failure,
+        expected_participant_force_failure,
     } = config;
     let expected_world_snapshot = action_observation.expected_world_snapshot();
     let require_player_action_world_receipt = action_observation.requires_world_receipt();
@@ -781,6 +812,7 @@ fn run_on_app_profile(
             if expected_playerdata_file_force_failure
                 || expected_playerdata_receipt_rejection
                 || expected_region_force_failure
+                || expected_participant_force_failure
             {
                 let state = app.world().resource::<M3PlayerTransportState>();
                 let active = state.active.as_ref();
@@ -802,13 +834,14 @@ fn run_on_app_profile(
                 } else {
                     tick_failure.is_some()
                 };
-                let expected_player_session_failure = if expected_region_force_failure {
-                    None
-                } else if expected_playerdata_receipt_rejection {
-                    Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION)
-                } else {
-                    Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE)
-                };
+                let expected_player_session_failure =
+                    if expected_region_force_failure || expected_participant_force_failure {
+                        None
+                    } else if expected_playerdata_receipt_rejection {
+                        Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION)
+                    } else {
+                        Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE)
+                    };
                 if let Err(reason) =
                     validate_expected_durability_failure(ExpectedDurabilityFailureEvidence {
                         player_session_failure: player_session_failure.as_deref(),
@@ -843,6 +876,8 @@ fn run_on_app_profile(
                 }
                 let marker = if expected_region_force_failure {
                     "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED"
+                } else if expected_participant_force_failure {
+                    "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED"
                 } else if expected_playerdata_receipt_rejection {
                     "RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED"
                 } else {
@@ -1262,6 +1297,18 @@ mod expected_playerdata_failure_tests {
 
     #[test]
     fn exact_region_force_failure_stops_without_a_player_session_error() {
+        let mut evidence = valid_evidence();
+        evidence.player_session_failure = None;
+        evidence.expected_player_session_failure = None;
+        assert!(validate_expected_durability_failure(evidence).is_ok());
+
+        let mut unexpected_session_error = evidence;
+        unexpected_session_error.player_session_failure = Some("unrelated server failure");
+        assert!(validate_expected_durability_failure(unexpected_session_error).is_err());
+    }
+
+    #[test]
+    fn exact_participant_force_failure_stops_without_a_player_session_error() {
         let mut evidence = valid_evidence();
         evidence.player_session_failure = None;
         evidence.expected_player_session_failure = None;
