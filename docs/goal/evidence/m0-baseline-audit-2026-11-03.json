@@ -1,0 +1,432 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-02T22:37:58Z",
+  "purpose": "M0 current-main baseline audit and exit evidence; no M1-M12 completion is claimed.",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "defaultBranch": "main"
+  },
+  "auditedMain": {
+    "commit": "d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de",
+    "tree": "30fe0fd7124484108890ce080ab54ef1fed3d3e3"
+  },
+  "plans": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "root_PLAN2.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "matches": "docs/goal/MASTER_PLAN.md",
+      "changed": false
+    },
+    "root_plan.md": {
+      "sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+      "changed": false
+    }
+  },
+  "pullRequests": [
+    {
+      "number": 319,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/319",
+      "scope": "Pinned named Yarn Knot Main admission correction",
+      "testedProductCommit": "0e5f61d553a7b936341538226fc64205e12411c3",
+      "testedProductTree": "741a89f969ad2a704a6eee8631dfa85ac816f513",
+      "reviewedHead": "b4535f51c8af6cf97ed91d93fecbe2e946ac4ace",
+      "reviewedTree": "5650d2b0da4c1fc0db8cda6d1e7664a6b621ce92",
+      "reviewScore10": 10,
+      "actionableFindings": 0,
+      "mergeCommit": "a766b7bfd201387d3a42c2e508701c0dd6fdfb3e",
+      "mergeTree": "5650d2b0da4c1fc0db8cda6d1e7664a6b621ce92",
+      "branchCleanup": {
+        "remoteBranchDeleted": true,
+        "localBranchDeleted": true,
+        "dedicatedWorktreeRemoved": true
+      }
+    },
+    {
+      "number": 320,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/320",
+      "scope": "Workspace-local temporary fixtures for visual-review unit tests; evidence/ledger only otherwise",
+      "testedImplementationCommit": "fa3fe2a324521344e8c6bd93eb4d70cb107af748",
+      "reviewedHead": "c19156edc1ae87d47854c542c84bf0e1f0e4c78c",
+      "reviewedTree": "30fe0fd7124484108890ce080ab54ef1fed3d3e3",
+      "reviewScore10": 10,
+      "actionableFindings": 0,
+      "mergeCommit": "d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de",
+      "mergeTree": "30fe0fd7124484108890ce080ab54ef1fed3d3e3",
+      "branchCleanup": {
+        "remoteBranchDeleted": true,
+        "localBranchDeleted": true,
+        "dedicatedWorktreeRemoved": true
+      }
+    }
+  ],
+  "productTreeComparison": {
+    "referenceCommit": "0e5f61d553a7b936341538226fc64205e12411c3",
+    "currentCommit": "d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de",
+    "identicalPaths": [
+      "fabric-frontend/",
+      "runtime-rust/"
+    ],
+    "onlyPostProductCodeTestChange": "scripts/test_m2_visual_review.py",
+    "verificationCommand": "git diff --quiet 0e5f61d553a7b936341538226fc64205e12411c3 d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de -- fabric-frontend runtime-rust",
+    "exitCode": 0
+  },
+  "environment": {
+    "os": "Ubuntu 26.04",
+    "kernel": "Linux 7.0.0-38-generic",
+    "architecture": "x86_64",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "minecraftJava": "Temurin 17.0.20.1",
+    "gradleHostJava": "OpenJDK 25.0.4.1",
+    "gradle": "9.8.1",
+    "fabricLoom": "1.18.3",
+    "rustc": "1.98.1",
+    "cargo": "1.98.1",
+    "python": "3.14.4",
+    "actionlint": "1.7.12",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
+    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "cargoHome": "/home/nico/dev/rs-fabric-cache/cargo-home"
+  },
+  "dependencyPins": {
+    "createFabric": "6.0.8.1+build.1744-mc1.20.1",
+    "createFabricSha512": "6edaddb93bc87bf8204376d3ceddd3e3dfec1d716556a5925802f2ade59ce5a660ded50088fa94188842ff83fc29445363dfa5d423e425b1574092833b6fa896",
+    "namedKnotMainEntrySha256": "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813",
+    "namedKnotMergedJarSha256": "b40b3e299756ecc9dc87be0ae6733cb8106eafa8110fd9def0ed325f5f7934be",
+    "intermediaryMergedJarSha256": "50a70032431e95a8686ba1664da8940b67a538b0cec0f07bd05b73627d28b798"
+  },
+  "verification": [
+    {
+      "gate": "Rust formatting/default/jvm-callback/Clippy",
+      "result": "format passed; default 337 library + 29 binary + 1 integration + 1 doctest passed (1 ignored); jvm-callback 401 library + 52 binary + 1 integration + 1 doctest passed (1 ignored); configured Clippy passed with existing warnings"
+    },
+    {
+      "gate": "Gradle clean test build",
+      "result": "56/56 tasks passed; Java 25 host and Java 17 runtime tests"
+    },
+    {
+      "gate": "Phase 1 Protocol 763 live fixture",
+      "result": "status/login/compression/KeepAlive and 49 chunks passed; Rust fixture tick reached 160"
+    },
+    {
+      "gate": "Phase 4 runtime guard",
+      "result": "headless Minecraft/Fabric lifecycle, class admission, concurrent protocol path, guarded stop passed"
+    },
+    {
+      "gate": "Phase 8 Full Java and promotion",
+      "result": "normal Full Java startup/save/stop passed; exact PR #319 product run passed same-world inode/player reconnect and fail-closed refusal cases"
+    },
+    {
+      "gate": "Phase 9 Create",
+      "result": "real pinned Create Full Java kinetics fixture passed"
+    },
+    {
+      "gate": "Phase 10 Create spatial",
+      "result": "pinned type/spatial lifecycle, persisted reload, removal, and Protocol 763 fixture passed"
+    },
+    {
+      "gate": "Phase 11",
+      "result": "parity and benchmark fixtures passed; Java outperformed Rust/JNI at both sizes; no production speedup claim"
+    },
+    {
+      "gate": "Python",
+      "result": "458/458 full script tests and 4/4 focused visual-review tests passed on PR #320 implementation commit"
+    },
+    {
+      "gate": "Workflow syntax",
+      "result": "actionlint 1.7.12 passed on all three workflows"
+    },
+    {
+      "gate": "GitHub Actions",
+      "result": "no manual workflow dispatch; PR #319/#320 have no Actions runs or check runs"
+    }
+  ],
+  "ci": {
+    "goalFastChecks": {
+      "trigger": "workflow_dispatch only",
+      "timeoutMinutes": 35,
+      "coverage": "Rust fmt/Clippy/tests, Gradle clean test build, small Linux smoke-selection tests"
+    },
+    "phase4SmokeSelection": {
+      "trigger": "pull_request with paths filter plus workflow_dispatch",
+      "timeoutMinutes": 5
+    },
+    "worldAuthorityPlatform": {
+      "trigger": "pull_request with Rust-path filter plus workflow_dispatch",
+      "timeoutMinutes": 30,
+      "matrix": "Ubuntu, Windows, macOS"
+    },
+    "actionsManuallyDispatched": false
+  },
+  "openDraftDisposition": [
+    {
+      "number": 315,
+      "head": "8a16919497e255baadb57b16cc8995a6a1314e17",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; latest known strict review retains unexplained historical client-update P2",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/315"
+    },
+    {
+      "number": 259,
+      "head": "915b116812f09a539ca0a382984ddabdd08652ce",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; focus theft remains confirmed by user; do not use GUI as proof",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/259"
+    },
+    {
+      "number": 257,
+      "head": "04ac84acbb095b428e150659fdfe34d10f165584",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; M3 probe follows dependency order and has no focus-safe GUI claim",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/257"
+    },
+    {
+      "number": 9,
+      "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "defer Phase 8; compare its PLAN.md edits against canonical architecture before any rebase",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/9"
+    },
+    {
+      "number": 35,
+      "head": "f543065ccc1c97a939b573338109581051569309",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "defer promotion until prerequisite phases, required OS validation, and independent review",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/35"
+    },
+    {
+      "number": 37,
+      "head": "29465f43f70a77e121de2c9cf93ef3007987b4ff",
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "retain as Phase 8 Full Java readiness base; re-evaluate in dependency order",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/37"
+    },
+    {
+      "number": 39,
+      "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+      "status": "Draft; GitHub reports CLEAN against feature base phase8/full-java-readiness, not against main",
+      "decision": "retain stacked on #37; old evidence points to external disk and was not accessed",
+      "baseRefName": "phase8/full-java-readiness",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "CLEAN",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/39"
+    }
+  ],
+  "workspace": {
+    "registeredWorktrees": 17,
+    "worktreeRoot": "/home/nico/dev",
+    "externalDiskUsed": false,
+    "tmpUsedForLargeOutputs": false,
+    "mainCheckout": "ahead 341 / behind 77; no tracked changes; user-owned PLAN2.md and plan.md preserved",
+    "noPrismOrMinecraftGuiLaunched": true,
+    "rootDiskAvailableGiBBeforeCleanup": 101,
+    "rootDiskAvailableGiBAfterCleanup": 114
+  },
+  "cargoCleanup": {
+    "targets": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-target",
+        "filesRemoved": 7479,
+        "cargoReportedGiB": 5.1
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+        "filesRemoved": 7373,
+        "cargoReportedGiB": 5.1
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/pr315-socket-boundary-cargo-target",
+        "filesRemoved": 4743,
+        "cargoReportedGiB": 4.3
+      }
+    ],
+    "filesRemovedTotal": 19595,
+    "cargoReportedGiBTotal": 14.5,
+    "cargoHomeRetained": true,
+    "initialSafetyRefusal": "Cargo refused the first target because CACHEDIR.TAG was missing. Contents were verified as Cargo-generated only, the standard tag restored, and all three explicit targets then cleaned successfully."
+  },
+  "unverifiedOrOpen": [
+    "ordinary Rust Only and Hybrid launch selection and a unified production world authority",
+    "general Fabric/Mixin/Create/addon compatibility and arbitrary Mod behavior",
+    "user-confirmed Prism foreground focus theft and M1/M2 GUI acceptance",
+    "historical c946 root cause and full M3 Exit/recovery matrix",
+    "representative production MSPT improvement, 24-hour and 72-hour soak",
+    "project license, third-party notices, installation/distribution, and public v1.0 release",
+    "all M4-M12 acceptance conditions"
+  ],
+  "goalStatus": "M0 evidence is assembled; exact-head review and merge of the M0 audit PR are required to close M0. The long-term Goal remains active.",
+  "artifacts": [
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-rust-gates-2026-11-03.log",
+      "bytes": 131117,
+      "sha256": "da75e003e4f25ddcf4b8d1410fba34fcdb20fbf864db2528f7eb842d943cbfec"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-gradle-gates-2026-11-03.log",
+      "bytes": 7414,
+      "sha256": "12351fbfdae354c6a112fcd0460734d052d4d55eb89e1cab8702938c71216eb5"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase4-runtime-guard-2026-11-03.log",
+      "bytes": 251470,
+      "sha256": "7fbbc62213b12ffe29cc22760befd95418d970ab6c144d2c454e1cf7f8a0a71f"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-full-java-2026-11-03.log",
+      "bytes": 46131,
+      "sha256": "f078557132c0e3db61fd0f98e214ce5dcadc5eaba9aa8fab09ccc7d14d400479"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-promotion-rerun-2026-11-03.log",
+      "bytes": 123190,
+      "sha256": "cffafb97a6036c2fa8b1ea2848dd35b7cd557d0780449260e774a084185a1356"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase9-create-2026-11-03.log",
+      "bytes": 387926,
+      "sha256": "a421c7e69b0201f793924b86962f51012ebb425f83c38d02985e4b7fdc17463e"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase10-create-spatial-2026-11-03.log",
+      "bytes": 461853,
+      "sha256": "1c66a3f175fb1940ada2351daccc079654ee972a4a31b74316fa40b907447cc1"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log",
+      "bytes": 267745,
+      "sha256": "18fe9c44aaf8075b5a74d85d9fa5c81af5182a8bde20545056cdaf9b421de619"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122.json",
+      "bytes": 9850,
+      "sha256": "912e7b7b6510d8dc9711df4998ef8730fb7ad6a1d4a663cb87c0a37dbae65d77"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-client.log",
+      "bytes": 182,
+      "sha256": "07a70ee763eacf2279a4aad3c5936172a47282a182fa68fbf0107f7fd155d4bb"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-server.log",
+      "bytes": 996,
+      "sha256": "de7bc0dd8675362f7c1d30b0cfd3eac7591ecfdae61636020e099f4e2f2e3da3"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-actionlint-2026-11-03.log",
+      "bytes": 107,
+      "sha256": "9d4f27fe25373a9df35625ffd8b5e06ba65dae8fdce90741bfd873f53f542004"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
+      "bytes": 3678,
+      "sha256": "a8283898879725e5545632988700e8d61bfee7d084cad2990e9fa80172fb6cb9"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
+      "bytes": 102,
+      "sha256": "e73c3805f810fdcf3d0167ced7085c48306c9482a952ffb710551d230cdb3e51"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/cleanup/rust-target-cleanup-2026-11-03.log",
+      "bytes": 683,
+      "sha256": "4b7367163b3618dcc3c75e050837681a9658fa2e6472945b777ed51df7b7c1c7"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/worktrees-2026-11-03.txt",
+      "bytes": 2523,
+      "sha256": "dbc340082ec0a3510fb79d97ee11cbe71181ac8e1d183ced3e21df3d7e7de6b2"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-inventory-2026-11-03.jsonl",
+      "bytes": 52387,
+      "sha256": "69ab4b095309b65efeb2d6e30ad06dc2a2d8be243896ecbc72eba06432dbf490"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
+      "bytes": 5812,
+      "sha256": "733e5b5001c4746483e3e127051e7ba0467dfebdf598e4813fc235f6cacc4320"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
+      "bytes": 123246,
+      "sha256": "e2676bf38aba3f433e1dd75ebc8ad71345356cc0105376f25519987de5f2bc3b"
+    },
+    {
+      "path": "docs/goal/evidence/pr319-verification-2026-11-03.json",
+      "bytes": 6642,
+      "sha256": "bf17079fada2a1915ce98c6bff062454f176955e8eb34254e03ac9c35d90058e"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint",
+      "bytes": 6074530,
+      "sha256": "c872d6db8c6bf83a8eaa704fc93999f027d55dffbc63b8a6abdccb47df5f4cd4"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "bytes": 2353908,
+      "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_checksums.txt",
+      "bytes": 1130,
+      "sha256": "433028cf0ba3c42163ea1a668dedce30fcdbe84fe912b1a5e288c006eab8a4f5"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+      "bytes": 1706,
+      "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1",
+      "purpose": "Current GitHub state/isDraft/mergeStateStatus/head/base snapshot for the seven pre-existing Draft PRs"
+    }
+  ],
+  "toolchainIntegrity": {
+    "actionlintRelease": "rhysd/actionlint v1.7.12",
+    "officialLinuxAmd64AssetSha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+    "checksumVerifiedBeforeExtraction": true
+  },
+  "openDraftStatusObservedAt": "2026-11-02T22:44:19Z",
+  "openDraftStatusSnapshot": {
+    "observedAt": "2026-11-02T22:44:19Z",
+    "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+    "bytes": 1706,
+    "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1"
+  }
+}

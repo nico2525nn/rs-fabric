@@ -2,6 +2,8 @@
 
 This table separates implemented fixtures from ordinary production selection. Historical Phase 1–12 results are described in the canonical `PLAN.md`; this ledger records their scope and limits. `UNPROVEN` means no release claim is allowed. M1 follow-up PR #56 passed its post-merge fixture; M2 now has a feature-level Vanilla matrix and a three-cycle seed-0 Java/Rust Protocol 763 comparison. The evidence proves the pinned Linux fixtures only.
 
+Current-main re-audit: private `main` is `d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de` / tree `30fe0fd7124484108890ce080ab54ef1fed3d3e3`. Ordinary selection remains Full Java only. The user reports active Prism focus theft, so the latest M1/M2 GUI paths remain unresolved and this audit uses no Minecraft GUI. See the [M0 baseline record](VERIFICATION.md#m0-current-baseline-audit-2026-11-03) and [blockers](BLOCKERS.md).
+
 | Capability | Existing evidence / mode | Current status and evidence limit |
 |---|---|---|
 | Minecraft target and protocol | Minecraft 1.20.1, protocol 763, pinned Pumpkin world generation and Valence networking; Phase 1 coalesced status/login/chunk/keepalive smoke is documented. | Limited Rust protocol fixture; not a complete Vanilla server. |

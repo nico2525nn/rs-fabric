@@ -18,6 +18,17 @@ Source checkout: PR #54 head `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e`. Command
 
 Ratios below 1 mean the Java reference took less time. The Rust snapshot/JNI route was 1.63x and 1.32x the Create Java time for 64 and 1,024 members; its kernel-only route was 1.19x and 2.24x the Java kernel time. The probe also recorded 6,676 native calls, parity for NaN/infinity/signed-zero cases, cleanup, and concurrent protocol-763 traffic. The raw log is `logs/phase11-benchmark.log` in the persistent goal cache. This single-process probe confirms the earlier rejection decision; it is not an end-to-end server performance result, and M9 remains unproved.
 
+## M0 current-main baseline rerun (2026-11-03)
+
+The pinned Create stress/parity fixture also passed on the M0 current-main test source. It retained exact result-bit equality across Java/Create and Rust paths, non-finite-value checks, protocol traffic, and fixture cleanup. The measured medians were:
+
+| Members | Create Java (ns) | Java snapshot (ns) | Rust snapshot/JNI (ns) | Java kernel (ns) | Rust kernel (ns) | Create Java / Rust snapshot | Java / Rust kernel |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 5,495 | 7,900 | 8,440 | 300 | 542 | 0.651 | 0.554 |
+| 1,024 | 36,991 | 45,272 | 53,756 | 762 | 1,663 | 0.688 | 0.458 |
+
+Ratios below 1 mean Java was faster. The Rust snapshot/JNI path and Rust kernel were slower at both sizes. The candidate remains unconnected to production. This local one-process microbenchmark is not a representative server workload and does not satisfy M9's end-to-end MSPT requirement. Raw output is `/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log` (267,745 bytes; SHA-256 `18fe9c44aaf8075b5a74d85d9fa5c81af5182a8bde20545056cdaf9b421de619`); the complete audit artifact table is in [the M0 manifest](evidence/m0-baseline-audit-2026-11-03.json).
+
 ## M9 measurement contract
 
 Before optimization, choose a reproducible representative workload and pinned Java/Fabric baseline. Record full machine/OS/JDK/mod hashes, seed, world state, player/tick sequence, warmup, sample method, CPU use, MSPT/p50/p95/p99, GC and heap, RSS, JNI calls, and Rust/Java ownership. Compare the same workload and output semantics. Keep raw data in a bounded persistent artifact, not in Git.
