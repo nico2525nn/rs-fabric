@@ -37,7 +37,7 @@ M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 M3_REGION_DURABILITY_DELAY_STARTED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED "
 M3_REGION_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
-M3_REGION_DURABILITY_DELAY_MS = 5000
+M3_REGION_DURABILITY_DELAY_MS = 20000
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -1240,7 +1240,7 @@ def verify_online_authenticated_player_action(
             r"epoch=([^ ]+) operation_sequence=(\d+) idempotency_key=([^ ]+) "
             r"generation=(\d+) uuid=([0-9a-fA-F-]{36}) "
             r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
-            r"slot=0 item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+            r"slot=0 before=minecraft:air:0 after=minecraft:diamond:1 entries=1 playerdata_uuid_match=true "
             + (
                 r"normal_save_readback=true file_force=true directory_force=true "
                 r"rust_receipt_accepted=true sequence=(\d+) file_bytes=(\d+) sha256=([0-9a-f]{64})"
@@ -4486,7 +4486,7 @@ def verify_offline_playerdata_force_before_region_crash(
             + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) operation_sequence=(\d+) "
             + rf"idempotency_key=({uuid_pattern}) generation=(\d+) uuid=({uuid_pattern}) "
             + r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
-            + r"item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+            + r"before=minecraft:air:0 after=minecraft:diamond:1 entries=1 playerdata_uuid_match=true "
             + r"normal_save_readback=true file_force=true directory_force=true "
             + r"rust_receipt_accepted=true sequence=(\d+) file_bytes=(\d+) sha256=([0-9a-f]{64})",
             one("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ", "forced vanilla playerdata readback"),
@@ -5200,7 +5200,7 @@ def verify_offline_durable_inventory_callback(
         + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) operation_sequence=(\d+) "
         + rf"idempotency_key=({uuid_pattern}) generation=(\d+) uuid=({uuid_pattern}) "
         + r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
-        + r"item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+        + r"before=minecraft:air:0 after=minecraft:diamond:1 entries=1 playerdata_uuid_match=true "
         + r"normal_save_readback=true file_force=true directory_force=true "
         + r"rust_receipt_accepted=true sequence=(\d+) file_bytes=(\d+) sha256=([0-9a-f]{64})",
         one("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ", "forced playerdata readback"),
