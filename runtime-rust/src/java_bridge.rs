@@ -529,6 +529,12 @@ fn m3_player_persistence_jvm_options(
         Some("verify-empty") => Err(format!(
             "{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be omitted during verify-empty"
         )),
+        Some("verify-stone") if position.is_none() => Ok(vec![
+            "-Drsfabric.m3.playerPersistenceProbe=verify-stone".into(),
+        ]),
+        Some("verify-stone") => Err(format!(
+            "{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be omitted during verify-stone"
+        )),
         Some("reload") => {
             let position = position.ok_or_else(|| {
                 format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} is required during reload")
@@ -558,7 +564,7 @@ fn m3_player_persistence_jvm_options(
             ])
         }
         Some(_) => Err(format!(
-            "{M3_PLAYER_PERSISTENCE_MODE_ENV} must be `seed` or `reload`"
+            "{M3_PLAYER_PERSISTENCE_MODE_ENV} must be `seed`, `verify-empty`, `verify-stone`, or `reload`"
         )),
     }
 }
@@ -614,6 +620,7 @@ fn m3_player_action_persistence_jvm_options(
             Some(phase @ (
                 "reload"
                     | "reload-air"
+                    | "reload-air-readback"
                     | "reload-glass"
                     | "reload-glass-readback"
                     | "reload-gold"
@@ -652,6 +659,7 @@ fn m3_player_action_persistence_jvm_options(
         (Some(
             "reload"
                 | "reload-air"
+                | "reload-air-readback"
                 | "reload-glass"
                 | "reload-glass-readback"
                 | "reload-gold"
@@ -664,7 +672,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -2232,6 +2240,7 @@ pub struct JavaCallbackRuntime {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum M3PlayerActionReloadExpectation {
     Air,
+    AirReadbackOnly,
     Glass,
     GlassReadbackOnly,
     Gold,
@@ -2242,11 +2251,23 @@ impl M3PlayerActionReloadExpectation {
     fn persistence_mode(self) -> &'static str {
         match self {
             Self::Air => "reload-air",
+            Self::AirReadbackOnly => "reload-air-readback",
             Self::Glass => "reload-glass",
             Self::GlassReadbackOnly => "reload-glass-readback",
             Self::Gold => "reload-gold",
             Self::Stone => "reload-stone",
         }
+    }
+
+    fn expects_air_state(self) -> bool {
+        matches!(self, Self::Air | Self::AirReadbackOnly)
+    }
+
+    fn requires_empty_inventory_verification(self) -> bool {
+        matches!(
+            self,
+            Self::Glass | Self::GlassReadbackOnly | Self::Gold | Self::Stone
+        )
     }
 }
 
@@ -2255,6 +2276,7 @@ fn m3_durable_startup_recovery_profile_is_isolated(
     player_action_transaction_probe: bool,
     player_inventory_callback_probe: bool,
     player_persistence_verify_empty: bool,
+    player_persistence_verify_stone: bool,
     player_action_reload_position: Option<(i32, i32, i32)>,
     player_action_reload_expectation: M3PlayerActionReloadExpectation,
     player_inventory_callback_reload: bool,
@@ -2267,10 +2289,19 @@ fn m3_durable_startup_recovery_profile_is_isolated(
         && player_action_reload_expectation == M3PlayerActionReloadExpectation::Air;
     let saved_java_owned_state_reload = !player_inventory_callback_reload
         && !player_inventory_callback_probe
-        && player_persistence_verify_empty
+        && (player_persistence_verify_empty || player_persistence_verify_stone)
+        && (!player_persistence_verify_stone
+            || matches!(
+                player_action_reload_expectation,
+                M3PlayerActionReloadExpectation::Air
+                    | M3PlayerActionReloadExpectation::AirReadbackOnly
+            ))
+        && (player_action_reload_expectation != M3PlayerActionReloadExpectation::AirReadbackOnly
+            || player_persistence_verify_stone)
         && matches!(
             player_action_reload_expectation,
             M3PlayerActionReloadExpectation::Air
+                | M3PlayerActionReloadExpectation::AirReadbackOnly
                 | M3PlayerActionReloadExpectation::Glass
                 | M3PlayerActionReloadExpectation::Gold
                 | M3PlayerActionReloadExpectation::Stone
@@ -2303,6 +2334,7 @@ mod m3_durable_startup_recovery_profile_tests {
             action_transaction,
             callback_probe,
             inventory_readback,
+            false,
             Some((1, 80, -2)),
             expectation,
             callback_probe,
@@ -2324,6 +2356,71 @@ mod m3_durable_startup_recovery_profile_tests {
         assert!(!is_isolated(true, true, Reload::Gold, false, false));
         assert!(!is_isolated(false, true, Reload::Gold, true, false));
         assert!(!is_isolated(false, true, Reload::Gold, false, true));
+        assert!(m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            false,
+            true,
+            Some((1, 80, -2)),
+            Reload::Air,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            false,
+            true,
+            Some((1, 80, -2)),
+            Reload::AirReadbackOnly,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(!m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            true,
+            false,
+            Some((1, 80, -2)),
+            Reload::AirReadbackOnly,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(!m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            true,
+            false,
+            true,
+            Some((1, 80, -2)),
+            Reload::Air,
+            false,
+            false,
+            false,
+            false,
+        ));
+        assert!(!m3_durable_startup_recovery_profile_is_isolated(
+            true,
+            false,
+            false,
+            false,
+            true,
+            Some((1, 80, -2)),
+            Reload::Gold,
+            false,
+            false,
+            false,
+            false,
+        ));
     }
 }
 
@@ -2336,6 +2433,10 @@ mod m3_player_action_reload_expectation_tests {
         assert_eq!(
             "reload-air",
             M3PlayerActionReloadExpectation::Air.persistence_mode()
+        );
+        assert_eq!(
+            "reload-air-readback",
+            M3PlayerActionReloadExpectation::AirReadbackOnly.persistence_mode()
         );
         assert_eq!(
             "reload-glass",
@@ -2353,6 +2454,20 @@ mod m3_player_action_reload_expectation_tests {
             "reload-stone",
             M3PlayerActionReloadExpectation::Stone.persistence_mode()
         );
+    }
+
+    #[test]
+    fn air_readback_can_pair_with_a_restored_stone_inventory() {
+        assert!(M3PlayerActionReloadExpectation::AirReadbackOnly.expects_air_state());
+        assert!(!M3PlayerActionReloadExpectation::AirReadbackOnly
+            .requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Air.expects_air_state());
+        assert!(!M3PlayerActionReloadExpectation::Air.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Glass.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::GlassReadbackOnly
+            .requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Gold.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Stone.requires_empty_inventory_verification());
     }
 }
 
@@ -2380,6 +2495,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_inventory_callback_post_ack_replay_fault: bool,
     pub m3_player_inventory_callback_reload: bool,
     pub m3_player_persistence_verify_empty: bool,
+    pub m3_player_persistence_verify_stone: bool,
     pub m3_player_action_target_prepare: bool,
     pub m3_player_action_reload_expectation: M3PlayerActionReloadExpectation,
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
@@ -2448,6 +2564,7 @@ impl JavaCallbackRuntime {
         player_inventory_callback_off_thread_fault: bool,
         player_inventory_callback_post_ack_replay_fault: bool,
         player_persistence_verify_empty: bool,
+        player_persistence_verify_stone: bool,
         player_action_target_prepare: bool,
         player_action_reload_position: Option<(i32, i32, i32)>,
         player_action_reload_expectation: M3PlayerActionReloadExpectation,
@@ -2547,6 +2664,7 @@ impl JavaCallbackRuntime {
                 player_action_transaction_probe,
                 player_inventory_callback_probe,
                 player_persistence_verify_empty,
+                player_persistence_verify_stone,
                 player_action_reload_position,
                 player_action_reload_expectation,
                 player_inventory_callback_reload,
@@ -2564,12 +2682,23 @@ impl JavaCallbackRuntime {
         {
             return Err("M3 empty player inventory readback cannot run during an action or populated inventory reload".into());
         }
+        if player_persistence_verify_stone
+            && (!durable_startup_recovery
+                || player_action_transaction_probe
+                || player_inventory_callback_probe
+                || player_inventory_callback_reload
+                || player_persistence_verify_empty
+                || !player_action_reload_expectation.expects_air_state()
+                || player_action_reload_position.is_none())
+        {
+            return Err("M3 Stone inventory readback requires an isolated Air recovery without another inventory probe".into());
+        }
         if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
             && player_action_reload_position.is_none()
         {
             return Err("M3 saved block readback requires the saved world position".into());
         }
-        if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+        if player_action_reload_expectation.requires_empty_inventory_verification()
             && !player_persistence_verify_empty
         {
             return Err(
@@ -2596,11 +2725,15 @@ impl JavaCallbackRuntime {
         if playerdata_after_force_before_region_crash
             && (!durable_player_action
                 || !player_action_transaction_probe
-                || !player_inventory_callback_probe
-                || player_fabric_mod_mutation_probe)
+                || !((player_inventory_callback_probe
+                    && !player_block_placement_probe
+                    && !player_fabric_mod_mutation_probe)
+                    || (player_block_placement_probe
+                        && !player_inventory_callback_probe
+                        && player_action_seed_position.is_some())))
         {
             return Err(
-                "M3 playerdata force-before-region crash requires a durable inventory callback action"
+                "M3 playerdata force-before-region crash requires a durable inventory callback or Vanilla placement action"
                     .into(),
             );
         }
@@ -2724,6 +2857,7 @@ impl JavaCallbackRuntime {
                 player_inventory_callback_post_ack_replay_fault,
             m3_player_inventory_callback_reload: player_inventory_callback_reload,
             m3_player_persistence_verify_empty: player_persistence_verify_empty,
+            m3_player_persistence_verify_stone: player_persistence_verify_stone,
             m3_player_action_target_prepare: player_action_target_prepare,
             m3_player_action_reload_expectation: player_action_reload_expectation,
             m3_player_action_reload_position: player_action_reload_position,
@@ -2766,6 +2900,7 @@ impl JavaCallbackRuntime {
             m3_player_inventory_callback_post_ack_replay_fault,
             m3_player_inventory_callback_reload,
             m3_player_persistence_verify_empty,
+            m3_player_persistence_verify_stone,
             m3_player_action_target_prepare,
             m3_player_action_reload_expectation,
             m3_player_action_reload_position,
@@ -2790,6 +2925,7 @@ impl JavaCallbackRuntime {
                 m3_player_action_transaction_probe,
                 m3_player_inventory_callback_probe,
                 m3_player_persistence_verify_empty,
+                m3_player_persistence_verify_stone,
                 m3_player_action_reload_position,
                 m3_player_action_reload_expectation,
                 m3_player_inventory_callback_reload,
@@ -2937,7 +3073,22 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
-        if m3_player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+        if m3_player_persistence_verify_stone
+            && (!durable_startup_recovery
+                || !m3_player_session_runtime_probe
+                || m3_player_action_transaction_probe
+                || m3_player_inventory_callback_probe
+                || m3_player_inventory_callback_reload
+                || m3_player_persistence_verify_empty
+                || m3_player_action_reload_position.is_none()
+                || !m3_player_action_reload_expectation.expects_air_state())
+        {
+            return Err(
+                "M3 Stone inventory readback requires an isolated Air recovery player session"
+                    .into(),
+            );
+        }
+        if m3_player_action_reload_expectation.requires_empty_inventory_verification()
             && (!m3_player_session_runtime_probe
                 || m3_player_action_transaction_probe
                 || m3_player_action_reload_position.is_none()
@@ -3008,7 +3159,7 @@ impl JavaCallbackRuntime {
         let m3_player_session_authorization =
             parse_m3_player_session_authorization(&config, m3_player_session_runtime_probe)?;
         #[cfg(not(target_os = "linux"))]
-        let m3_player_session_authorization = {
+        let m3_player_session_authorization: Option<M3PlayerSessionAuthorizationConfig> = {
             if m3_player_session_runtime_probe
                 || [
                     "m3ServerBindAddress",
@@ -3317,6 +3468,9 @@ impl JavaCallbackRuntime {
             }
             if m3_player_persistence_verify_empty {
                 jvm_options.push("-Drsfabric.m3.playerPersistenceProbe=verify-empty".into());
+            }
+            if m3_player_persistence_verify_stone {
+                jvm_options.push("-Drsfabric.m3.playerPersistenceProbe=verify-stone".into());
             }
             if m3_player_action_target_prepare {
                 jvm_options.push("-Drsfabric.m3.playerActionPersistenceProbe=prepare".into());
@@ -8592,10 +8746,15 @@ mod m3_player_persistence_probe_tests {
             m3_player_persistence_jvm_options(Some("verify-empty"), None).unwrap(),
             ["-Drsfabric.m3.playerPersistenceProbe=verify-empty"]
         );
+        assert_eq!(
+            m3_player_persistence_jvm_options(Some("verify-stone"), None).unwrap(),
+            ["-Drsfabric.m3.playerPersistenceProbe=verify-stone"]
+        );
         assert!(m3_player_persistence_jvm_options(None, Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("seed"), Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("reload"), None).is_err());
         assert!(m3_player_persistence_jvm_options(Some("verify-empty"), Some("0,80,0")).is_err());
+        assert!(m3_player_persistence_jvm_options(Some("verify-stone"), Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("unknown"), None).is_err());
     }
 
@@ -8675,6 +8834,7 @@ mod m3_player_action_persistence_probe_tests {
         for phase in [
             "reload",
             "reload-air",
+            "reload-air-readback",
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
@@ -8714,6 +8874,7 @@ mod m3_player_action_persistence_probe_tests {
         for phase in [
             "reload",
             "reload-air",
+            "reload-air-readback",
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
@@ -8750,6 +8911,7 @@ mod m3_player_action_persistence_probe_tests {
                 "seed",
                 "reload",
                 "reload-air",
+                "reload-air-readback",
                 "reload-glass",
                 "reload-glass-readback",
                 "reload-gold",

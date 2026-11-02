@@ -49,6 +49,10 @@ WORLD_AUTHORITY_CHECKPOINT_ENCODED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_EN
 WORLD_AUTHORITY_JAVA_FALLBACK = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK "
 WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
 WORLD_COMMIT_RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
+STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS = (
+    PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+    WORLD_COMMIT_RECOVERY_RESOLVED,
+)
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
@@ -3063,6 +3067,7 @@ def source_revision_for_profile(repository, args):
         "player_durable_inventory_callback_and_reload",
         "player_durable_sequential_break_and_reload",
         "player_durable_stone_placement_and_reload",
+        "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
         "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
         "player_durable_inventory_callback_playerdata_receipt_rejection_and_reload",
@@ -7629,18 +7634,148 @@ def verify_offline_durable_stone_placement(
     }
 
 
+def verify_uncommitted_stone_placement_wal_recovery(runtime_output, *, world_id, target, stone_state_id):
+    """Require the pending Air-to-Stone transaction to be durably discarded before read-only reload."""
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    position = tuple(target)
+    if (
+        len(position) != 3
+        or any(type(value) is not int for value in position)
+        or type(stone_state_id) is not int
+        or stone_state_id <= 0
+    ):
+        raise RuntimeError("Stone placement WAL recovery requires an exact position and live Stone state ID")
+    x, y, z = position
+    intents = _marker_lines(runtime_output, WORLD_COMMIT_INTENT_RECOVERED)
+    resolutions = _marker_lines(runtime_output, WORLD_COMMIT_RECOVERY_RESOLVED)
+    if len(intents) != 1 or len(resolutions) != 1:
+        raise RuntimeError("Stone placement recovery requires exactly one intent and durable WAL resolution")
+    intent = re.fullmatch(
+        rf"{re.escape(WORLD_COMMIT_INTENT_RECOVERED)}outcome=discarded revision=(\d+) "
+        rf"live_matches=initial-before world_id=({uuid_pattern}) sequence=(\d+) "
+        rf"dimension=minecraft:overworld position={x},{y},{z} "
+        rf"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id={stone_state_id} "
+        r"digest=([0-9a-f]{64})",
+        intents[0],
+    )
+    resolved = re.fullmatch(
+        rf"{re.escape(WORLD_COMMIT_RECOVERY_RESOLVED)}outcome=discarded revision=(\d+) "
+        r"block=minecraft:air region_file_force=true region_directory_force=true "
+        r"participant_readback=true participant_file_force=true participant_directory_force=true "
+        rf"region_file_absent=false digest=([0-9a-f]{{64}}) world_id=({uuid_pattern}) sequence=(\d+) "
+        rf"dimension=minecraft:overworld position={x},{y},{z} "
+        rf"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id={stone_state_id}",
+        resolutions[0],
+    )
+    expected_world = str(world_id).lower()
+    if (
+        intent is None
+        or resolved is None
+        or int(intent.group(1)) != 1
+        or intent.group(2).lower() != expected_world
+        or int(resolved.group(1)) != int(intent.group(1))
+        or resolved.group(2) != intent.group(4)
+        or resolved.group(3).lower() != expected_world
+        or int(resolved.group(4)) != int(intent.group(3))
+    ):
+        raise RuntimeError(
+            "Stone placement WAL recovery did not durably discard the exact revision-one Air-to-Stone intent"
+        )
+    if _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "):
+        raise RuntimeError("uncommitted Stone placement recovery unexpectedly restored a committed world checkpoint")
+    return {
+        "outcome": "discarded",
+        "revision": int(intent.group(1)),
+        "worldId": expected_world,
+        "worldSequence": int(intent.group(3)),
+        "position": list(position),
+        "beforeBlock": "minecraft:air",
+        "afterBlock": "minecraft:stone",
+        "stoneStateId": stone_state_id,
+        "digest": intent.group(4),
+        "regionFileForce": True,
+        "regionDirectoryForce": True,
+        "participantReadback": True,
+        "participantFileForce": True,
+        "participantDirectoryForce": True,
+        "checkpointRestored": False,
+    }
+
+
+def verify_exact_stone_inventory_syncs(inventory_updates, *, packet_id, item_id):
+    """Require an exact latest Stone sync and validate every observed full inventory sync."""
+    if not isinstance(inventory_updates, list) or not inventory_updates:
+        raise RuntimeError("recovery client did not receive a full Stone inventory sync")
+    previous_revision = None
+    stone_packet_count = 0
+    empty_packet_count = 0
+    latest_stone_revision = None
+    for update in inventory_updates:
+        if not isinstance(update, dict):
+            raise RuntimeError("recovery client received an invalid Stone inventory sync record")
+        revision = update.get("revision")
+        if (
+            update.get("packetId") != packet_id
+            or update.get("windowId") != 0
+            or update.get("slotCount") != 46
+            or type(revision) is not int
+            or revision < 0
+            or (previous_revision is not None and revision <= previous_revision)
+        ):
+            raise RuntimeError(
+                "recovery client received a mismatched, non-exact, or out-of-order Stone inventory sync"
+            )
+        if update.get("allEmpty") is True:
+            if (
+                update.get("screenSlot") is not None
+                or update.get("itemId") is not None
+                or update.get("itemCount") != 0
+            ):
+                raise RuntimeError("recovery client received an invalid empty full inventory sync")
+            empty_packet_count += 1
+        elif (
+            update.get("allEmpty") is not None
+            or update.get("screenSlot") != 36
+            or update.get("itemId") != item_id
+            or update.get("itemCount") != 1
+        ):
+            raise RuntimeError(
+                "recovery client received a mismatched, non-exact, or out-of-order Stone inventory sync"
+            )
+        else:
+            stone_packet_count += 1
+            latest_stone_revision = revision
+        previous_revision = revision
+    if not stone_packet_count:
+        raise RuntimeError("recovery client did not receive a full Stone inventory sync")
+    if inventory_updates[-1].get("allEmpty") is True:
+        raise RuntimeError("recovery client's latest full inventory sync was empty after the Stone sync")
+    return {
+        "packetCount": len(inventory_updates),
+        "stonePacketCount": stone_packet_count,
+        "emptyPacketCount": empty_packet_count,
+        "latestRevision": previous_revision,
+        "latestStoneRevision": latest_stone_revision,
+        "screenSlot": 36,
+        "itemId": item_id,
+        "itemCount": 1,
+        "allObservedSyncsExact": True,
+    }
+
+
 def run_offline_stone_placement_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, run_id,
     java_port, keep_fixture, runtime_artifacts, gradle_log, cargo_log, source_revision,
+    crash_after_playerdata_force_before_region=False,
 ):
-    """Exercise one Vanilla Stone placement through Rust and verify same-world durable recovery headlessly."""
+    """Exercise bounded Vanilla Stone placement and same-world recovery headlessly."""
     child_processes = []
     properties_sha256 = None
     server_properties_template = None
 
     def run_phase(
         name, rust_port, command, client_arguments, *, wait_markers=(), report_path=None,
-        prepare_java_domains=False,
+        prepare_java_domains=False, expected_exit_code=0, expected_process_halt=False,
     ):
         runtime_log = evidence / f"{name}-runtime.log"
         client_log = evidence / f"{name}-client.log"
@@ -7705,34 +7840,67 @@ def run_offline_stone_placement_profile(
             child_processes.remove(process)
             output = runtime_log.read_text(encoding="utf-8", errors="replace")
             client_output = client_log.read_text(encoding="utf-8", errors="replace")
-            if status != 0:
-                raise RuntimeError(f"{name} installed runtime exited with {status}:\n{output[-16000:]}")
-            if "LOGIN_AND_CHUNKS_OK" not in client_output or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
-                raise RuntimeError(f"{name} headless Protocol 763 client did not finish: {client_output[-10000:]}")
-            for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED", "All dimensions are saved"):
-                if marker not in output:
-                    raise RuntimeError(f"{name} runtime is missing {marker}:\n{output[-16000:]}")
+            if status != expected_exit_code:
+                raise RuntimeError(
+                    f"{name} installed runtime exited with {status}, expected {expected_exit_code}:\n"
+                    f"{output[-16000:]}"
+                )
+            if "LOGIN_AND_CHUNKS_OK" not in client_output:
+                raise RuntimeError(f"{name} headless Protocol 763 client did not finish login: {client_output[-10000:]}")
+            if expected_process_halt:
+                if "M3_CLIENT_PLACEMENT_CRASH_DISCONNECT" not in client_output:
+                    raise RuntimeError(
+                        f"{name} headless client did not observe the placement crash disconnect: "
+                        f"{client_output[-10000:]}"
+                    )
+                for marker in (
+                    SESSION_COMPLETE,
+                    PROFILE_COMPLETE,
+                    "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
+                    "All dimensions are saved",
+                ):
+                    if marker in output:
+                        raise RuntimeError(f"{name} intentional halt crossed graceful completion marker {marker}")
+                intent_lines = [
+                    line for line in output.splitlines()
+                    if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+                ]
+                intent_match = re.search(r"uuid=([^ ]+)", intent_lines[0]) if len(intent_lines) == 1 else None
+                if intent_match is None:
+                    raise RuntimeError(f"{name} crash runtime omitted its exact Rust placement player intent")
+                player_uuid = intent_match.group(1)
+                observer = None
+            else:
+                if "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
+                    raise RuntimeError(f"{name} headless Protocol 763 client did not finish: {client_output[-10000:]}")
+                for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED", "All dimensions are saved"):
+                    if marker not in output:
+                        raise RuntimeError(f"{name} runtime is missing {marker}:\n{output[-16000:]}")
             ticks = re.search(
                 r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
                 r"rust_grants=(\d+) java_acks=(\d+) failure=None",
                 output,
             )
-            if ticks is None or ticks.group(1) != ticks.group(2):
+            if not expected_process_halt and (ticks is None or ticks.group(1) != ticks.group(2)):
                 raise RuntimeError(f"{name} runtime ended without matching Rust grants and Java ACKs")
             world_id, level = installed_world_identity(output, name)
-            completed = [line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)]
-            if len(completed) != 1 or "rust_disconnect=true java_close=true" not in completed[0]:
-                raise RuntimeError(f"{name} runtime did not complete exactly one Rust/Java player session")
-            player_match = re.search(r"uuid=([^ ]+)", completed[0])
-            if player_match is None:
-                raise RuntimeError(f"{name} session completion omitted its player UUID")
+            if not expected_process_halt:
+                completed = [line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)]
+                if len(completed) != 1 or "rust_disconnect=true java_close=true" not in completed[0]:
+                    raise RuntimeError(f"{name} runtime did not complete exactly one Rust/Java player session")
+                player_match = re.search(r"uuid=([^ ]+)", completed[0])
+                if player_match is None:
+                    raise RuntimeError(f"{name} session completion omitted its player UUID")
+                player_uuid = player_match.group(1)
             if "marker_prepared=false marker_registered=false owner=java" not in output:
                 raise RuntimeError(f"{name} runtime did not prove marker-free Java world ownership")
-            world_domain = (
-                verify_m3_prepare_java_world_domain_ownership(output, label=name)
-                if prepare_java_domains
-                else verify_m3_world_domain_ownership(output, label=name)
-            )
+            world_domain = None
+            if not expected_process_halt:
+                world_domain = (
+                    verify_m3_prepare_java_world_domain_ownership(output, label=name)
+                    if prepare_java_domains
+                    else verify_m3_world_domain_ownership(output, label=name)
+                )
             verify_m3_java_listener(
                 output,
                 properties_sha256=properties_sha256,
@@ -7742,14 +7910,15 @@ def run_offline_stone_placement_profile(
             snapshots = [line for line in output.splitlines() if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)]
             if len(snapshots) != 1 or f"sha256={properties_sha256}" not in snapshots[0]:
                 raise RuntimeError(f"{name} runtime did not apply the exact isolated server.properties snapshot")
-            observer = capture_observer_report(output, evidence, name)
+            if not expected_process_halt:
+                observer = capture_observer_report(output, evidence, name)
             return {
                 "runtimeExitCode": status,
                 "worldId": world_id,
                 "worldName": level,
-                "playerUuid": player_match.group(1),
-                "rustGrants": int(ticks.group(1)),
-                "javaAcknowledgements": int(ticks.group(2)),
+                "playerUuid": player_uuid,
+                "rustGrants": int(ticks.group(1)) if ticks else None,
+                "javaAcknowledgements": int(ticks.group(2)) if ticks else None,
                 "worldDomainOwnership": world_domain,
                 "runtimeOutput": output,
                 "clientOutput": client_output,
@@ -7837,7 +8006,7 @@ def run_offline_stone_placement_profile(
                 ("stoneItemId", "inventoryPacketId", "slotUpdatePacketId", "stoneStateId"),
                 map(int, match.groups()),
             ))
-            return [
+            arguments = [
                 "--expect-block-update", "auto",
                 "--expect-inventory-packet-id", str(placement_registry["inventoryPacketId"]),
                 "--expect-inventory-item-id", str(placement_registry["stoneItemId"]),
@@ -7846,8 +8015,315 @@ def run_offline_stone_placement_profile(
                 "--m3-place-final-state-id", str(placement_registry["stoneStateId"]),
                 "--m3-place-face", "up",
                 "--m3-place-slot-update-packet-id", str(placement_registry["slotUpdatePacketId"]),
-                "--hold-open-seconds", "1",
             ]
+            if crash_after_playerdata_force_before_region:
+                arguments.extend((
+                    "--expect-block-in-chunk",
+                    f"{support[0]},{support[1] + 1},{support[2]}:0",
+                    "--m3-place-await-disconnect",
+                ))
+            else:
+                arguments.extend(("--hold-open-seconds", "1"))
+            return arguments
+
+        target = (support[0], support[1] + 1, support[2])
+        uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+        if crash_after_playerdata_force_before_region:
+            crash_client_report = evidence / "placement-crash-client-report.json"
+            action = run_phase(
+                "stone-placement-playerdata-force-crash",
+                next_port(),
+                [
+                    "--m3-player-action-offline-durable-stone-placement-after-playerdata-force-crash-smoke",
+                    f"{support[0]},{support[1]},{support[2]}",
+                ],
+                placement_client_arguments,
+                wait_markers=(
+                    "RS_FABRIC_M3_PLAYER_PLACEMENT_REGISTRY ",
+                    PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                ),
+                report_path=crash_client_report,
+                expected_exit_code=86,
+                expected_process_halt=True,
+            )
+            if action["worldId"] != baseline["worldId"] or action["worldName"] != baseline["worldName"]:
+                raise RuntimeError("placement crash changed the exact installed world identity")
+            if action["playerUuid"] != baseline["playerUuid"]:
+                raise RuntimeError("placement crash changed the exact offline player UUID")
+            crash_output = action["runtimeOutput"]
+            injected_rows = [
+                line for line in crash_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED ")
+            ]
+            injected = re.fullmatch(
+                r"RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED sequence=(\d+) "
+                r"operation_sequence=(\d+) file_force=true directory_force=true rust_receipt_accepted=true",
+                injected_rows[0] if len(injected_rows) == 1 else "",
+            )
+            intent_rows = [
+                line for line in crash_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+            ]
+            intent = re.fullmatch(
+                rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
+                rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
+                rf"uuid=({uuid_pattern}) phase=place target=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)",
+                intent_rows[0] if len(intent_rows) == 1 else "",
+            )
+            readback_rows = [
+                line for line in crash_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK ")
+            ]
+            if (
+                injected is None
+                or intent is None
+                or intent.group(1) != action["worldId"]
+                or intent.group(6) != action["playerUuid"]
+                or tuple(map(int, intent.groups()[6:9])) != target
+                or injected.group(2) != intent.group(3)
+                or len(readback_rows) != 1
+                or f"operation_sequence={intent.group(3)}" not in readback_rows[0]
+                or "normal_save_readback=true file_force=true directory_force=true rust_receipt_accepted=true" not in readback_rows[0]
+            ):
+                raise RuntimeError(
+                    "placement crash did not halt after the exact player's forced playerdata readback "
+                    "for the exact Air-to-Stone transaction"
+                )
+            forbidden_crash_markers = (
+                WORLD_DURABLE_RECEIPT,
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED ",
+                PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+            )
+            if any(marker in crash_output for marker in forbidden_crash_markers):
+                raise RuntimeError(
+                    "placement crash crossed the durable world-receipt or outbound packet-release boundary"
+                )
+            client_data = json.loads(crash_client_report.read_text(encoding="utf-8"))
+            login = client_data.get("login") if isinstance(client_data, dict) else None
+            player_action = login.get("playerAction") if isinstance(login, dict) else None
+            initial_inventory = login.get("inventoryUpdates") if isinstance(login, dict) else None
+            if (
+                not isinstance(player_action, dict)
+                or player_action.get("crashDisconnectObserved") is not True
+                or player_action.get("acknowledgedSequences") != []
+                or player_action.get("blockUpdates") != []
+                or player_action.get("inventoryUpdates") != []
+                or not isinstance(initial_inventory, list)
+                or len(initial_inventory) != 1
+                or initial_inventory[0].get("itemId") != placement_registry["stoneItemId"]
+                or initial_inventory[0].get("itemCount") != 1
+            ):
+                raise RuntimeError(
+                    "headless client observed an action acknowledgement or post-action world/inventory update "
+                    "before the injected process crash"
+                )
+            initial_air = target_chunk_block_state(
+                client_data,
+                target,
+                0,
+                "pre-placement Air observed before the playerdata-force crash",
+            )
+            player_data_file = fixture / level / "playerdata" / f"{action['playerUuid']}.dat"
+            if (
+                player_data_file.is_symlink()
+                or not player_data_file.is_file()
+                or player_data_file.stat().st_size <= 0
+            ):
+                raise RuntimeError("crash did not leave a regular forced playerdata file for the exact UUID")
+            crash_player_data = {
+                "path": str(player_data_file.relative_to(fixture)),
+                "bytes": player_data_file.stat().st_size,
+                "sha256": sha256(player_data_file),
+            }
+
+            reload_report = evidence / "placement-crash-recovery-client-report.json"
+            reload = run_phase(
+                "stone-placement-playerdata-force-crash-recovery",
+                next_port(),
+                [
+                    "--m3-player-action-offline-air-stone-inventory-durable-recovery-smoke-reload",
+                    f"{target[0]},{target[1]},{target[2]}",
+                ],
+                [
+                    "--expect-block-update", f"{target[0]},{target[1]},{target[2]}",
+                    "--expect-block-in-chunk", f"{target[0]},{target[1]},{target[2]}:0",
+                    "--expect-inventory-packet-id", str(placement_registry["inventoryPacketId"]),
+                    "--expect-inventory-item-id", str(placement_registry["stoneItemId"]),
+                    "--expect-inventory-item-count", "1",
+                    "--record-empty-inventory-updates",
+                    "--hold-open-seconds", "1",
+                ],
+                wait_markers=(
+                    *STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS,
+                ),
+                report_path=reload_report,
+            )
+            if (
+                reload["worldId"] != action["worldId"]
+                or reload["worldName"] != action["worldName"]
+                or reload["playerUuid"] != action["playerUuid"]
+            ):
+                raise RuntimeError("placement crash recovery changed the exact world or player identity")
+            world_wal_resolution = verify_uncommitted_stone_placement_wal_recovery(
+                reload["runtimeOutput"],
+                world_id=action["worldId"],
+                target=target,
+                stone_state_id=placement_registry["stoneStateId"],
+            )
+            recovery_forbidden_markers = (
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                WORLD_DURABLE_RECEIPT,
+                PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+            )
+            if any(marker in reload["runtimeOutput"] for marker in recovery_forbidden_markers):
+                raise RuntimeError("read-only startup recovery issued a new action or durable world receipt")
+            recovered_world_intents = [
+                line for line in reload["runtimeOutput"].splitlines()
+                if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED ")
+                and "outcome=discarded" in line
+                and f"position={target[0]},{target[1]},{target[2]}" in line
+                and "before=minecraft:air before_state_id=0 after=minecraft:stone " in line
+            ]
+            recovered_playerdata = [
+                line for line in reload["runtimeOutput"].splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
+                and f"world_id={action['worldId']}" in line
+                and f"operation_sequence={intent.group(3)}" in line
+                and f"player_uuid={action['playerUuid']}" in line
+                and "outcome=discarded inventory_state=minecraft:stonex1 " in line
+                and "file_force=true directory_force=true exact_readback=true" in line
+            ]
+            if len(recovered_world_intents) != 1 or len(recovered_playerdata) != 1:
+                raise RuntimeError(
+                    "startup WAL did not discard the exact Air-to-Stone intent and durably restore Stone x1"
+                )
+            air_rows = [
+                line for line in reload["runtimeOutput"].splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED ")
+            ]
+            air = re.fullmatch(
+                rf"RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=(?:BlockPos|class_2338)"
+                rf"\{{x={target[0]}, y={target[1]}, z={target[2]}\}} block=minecraft:air state_id=0 "
+                rf"loaded=true write=false view_match=false exact_player=true "
+                rf"player_uuid={re.escape(action['playerUuid'])}",
+                air_rows[0] if len(air_rows) == 1 else "",
+            )
+            inventory_rows = [
+                line for line in reload["runtimeOutput"].splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_STONE_INVENTORY phase=verify-stone ")
+            ]
+            if (
+                air is None
+                or len(inventory_rows) != 1
+                or f"uuid={action['playerUuid']}" not in inventory_rows[0]
+                or f"item_id={placement_registry['stoneItemId']}" not in inventory_rows[0]
+                or "count=1 empty_other_slots=true exact_player=true" not in inventory_rows[0]
+            ):
+                raise RuntimeError(
+                    "WAL recovery did not restore saved Air and exactly one Stone to the same player"
+                )
+            recovered_inventory = verify_exact_stone_inventory_syncs(
+                json.loads(reload_report.read_text(encoding="utf-8"))["login"]["inventoryUpdates"],
+                packet_id=placement_registry["inventoryPacketId"],
+                item_id=placement_registry["stoneItemId"],
+            )
+            chunk_state = target_chunk_block_state(
+                json.loads(reload_report.read_text(encoding="utf-8")),
+                target,
+                0,
+                "pre-region-force Stone placement recovery",
+            )
+            if not any(
+                line.startswith(f"BLOCK_UPDATE_RECEIVED position={target} ") and "state_id=0" in line
+                for line in reload["clientOutput"].splitlines()
+            ):
+                raise RuntimeError("recovery client did not read Air from both Chunk Data and the live Block Update")
+            if not any(
+                line.startswith(INVENTORY_SYNC_RECEIVED)
+                and f"packet_id={placement_registry['inventoryPacketId']}" in line
+                and f"item_id={placement_registry['stoneItemId']}" in line
+                and "count=1" in line
+                for line in reload["clientOutput"].splitlines()
+            ):
+                raise RuntimeError("recovery client did not read exactly one Stone inventory item")
+            crash_report = {
+                "schemaVersion": 1,
+                **({"sourceRevision": source_revision} if source_revision is not None else {}),
+                "profile": "offline-durable-stone-placement-playerdata-force-before-region-crash-recovery",
+                "fixtureWorld": level,
+                "serverPropertiesSha256": properties_sha256,
+                "runtimeArtifacts": runtime_artifacts,
+                "baseline": {
+                    "worldId": baseline["worldId"],
+                    "worldName": baseline["worldName"],
+                    "playerUuid": baseline["playerUuid"],
+                    "support": list(support),
+                    "glassStateId": glass_state,
+                    "runtimeLog": baseline["runtimeLog"],
+                    "clientLog": baseline["clientLog"],
+                    "observer": baseline["observer"],
+                },
+                "crashBoundary": {
+                    "runtimeExitCode": action["runtimeExitCode"],
+                    "worldId": action["worldId"],
+                    "worldName": action["worldName"],
+                    "playerUuid": action["playerUuid"],
+                    "support": list(support),
+                    "position": list(target),
+                    "operationSequence": int(intent.group(3)),
+                    "forcedPlayerdataReadback": readback_rows[0],
+                    "crashInjection": injected.group(0),
+                    "durableWorldReceiptWritten": False,
+                    "durablePacketGateReleased": False,
+                    "clientObservedActionAcknowledgement": False,
+                    "clientObservedTargetBlockUpdate": False,
+                    "clientObservedPostActionInventoryUpdate": False,
+                    "clientObservedInitialAirFromChunkData": initial_air,
+                    "forcedPlayerdataFile": crash_player_data,
+                    "runtimeLog": action["runtimeLog"],
+                    "clientLog": action["clientLog"],
+                    "clientReport": action["clientReport"],
+                },
+                "sameWorldRecovery": {
+                    "runtimeExitCode": reload["runtimeExitCode"],
+                    "worldId": reload["worldId"],
+                    "worldName": reload["worldName"],
+                    "playerUuid": reload["playerUuid"],
+                    "position": list(target),
+                    "serverReadSavedAirWithoutWrite": True,
+                    "serverReadExactlyOneStoneForSamePlayer": True,
+                    "discardedWorldIntent": recovered_world_intents[0],
+                    "restoredPlayerdataWal": recovered_playerdata[0],
+                    "chunkStateFromChunkData": chunk_state,
+                    "clientObservedAirBlockUpdate": True,
+                    "clientObservedOneStoneInSlotZero": True,
+                    "clientStoneInventorySyncs": recovered_inventory,
+                    "worldWalResolution": world_wal_resolution,
+                    "runtimeLog": reload["runtimeLog"],
+                    "clientLog": reload["clientLog"],
+                    "clientReport": reload["clientReport"],
+                    "observer": reload["observer"],
+                },
+                "buildLogs": {
+                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
+                } if gradle_log.is_file() and cargo_log.is_file() else None,
+                "scope": (
+                    "One headless Protocol 763 client exercised the exact Vanilla Stone placement boundary. "
+                    "The Java process halted after forcing and reading back the consumed playerdata but before "
+                    "the durable region receipt or packet-gate release. A fresh Rust/Fabric runtime recovered "
+                    "the same world and player, retained Air in the target chunk, and restored exactly one Stone "
+                    "to inventory slot zero. This proves this named crash boundary only."
+                ),
+            }
+            result_path = evidence / "result.json"
+            result_path.write_text(json.dumps(crash_report, indent=2) + "\n", encoding="utf-8")
+            print(
+                "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK "
+                f"report={result_path} sha256={sha256(result_path)}"
+            )
+            return
 
         action = run_phase(
             "stone-placement",
@@ -7861,14 +8337,12 @@ def run_offline_stone_placement_profile(
         )
         if action["playerUuid"] != baseline["playerUuid"]:
             raise RuntimeError("placement runtime changed the exact offline player UUID")
-        target = (support[0], support[1] + 1, support[2])
         action_line = next(
             (line for line in action["clientOutput"].splitlines() if line.startswith("M3_PLAYER_BLOCK_PLACEMENT_OK ")),
             None,
         )
         if action_line is None or f"target={target}" not in action_line or f"stone_state_id={placement_registry['stoneStateId']}" not in action_line:
             raise RuntimeError("headless client did not confirm the exact single Stone placement result")
-        uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
         intent_rows = [line for line in action["runtimeOutput"].splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
         intent = re.fullmatch(
             rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
@@ -8243,6 +8717,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-stone-placement-after-playerdata-force-crash-and-reload",
+        action="store_true",
+        help=(
+            "halt after the placed Stone's exact playerdata save is forced and read back but before region force, "
+            "then prove same-world recovery restores the saved Air target and one Stone to that player"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-after-playerdata-force-crash-and-reload",
         action="store_true",
         help=(
@@ -8307,6 +8789,7 @@ def main():
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
             args.player_durable_stone_placement_and_reload,
+            args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload,
             args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload,
@@ -8337,6 +8820,7 @@ def main():
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_sequential_break_and_reload
         or args.player_durable_stone_placement_and_reload
+        or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_playerdata_file_force_failure_and_reload
         or args.player_durable_inventory_callback_playerdata_receipt_rejection_and_reload
@@ -8362,7 +8846,13 @@ def main():
         or live_tick_save_delay_profile
     )
     offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
-    offline_durable_stone_placement_profile = args.player_durable_stone_placement_and_reload
+    offline_durable_stone_placement_profile = (
+        args.player_durable_stone_placement_and_reload
+        or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
+    )
+    offline_durable_stone_placement_after_playerdata_force_crash = (
+        args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
+    )
     offline_durable_inventory_callback_after_playerdata_force_crash = (
         args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
     )
@@ -8577,6 +9067,9 @@ def main():
             gradle_log=gradle_log,
             cargo_log=cargo_log,
             source_revision=source_revision,
+            crash_after_playerdata_force_before_region=(
+                offline_durable_stone_placement_after_playerdata_force_crash
+            ),
         )
         return
 

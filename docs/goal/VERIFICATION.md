@@ -1,5 +1,48 @@
 # Goal Verification Ledger
 
+<a id="m3-placement-boundary-crash-recovery-2026-11-02"></a>
+## M3 Vanilla placement-boundary process-crash recovery — local verification — 2026-11-02
+
+### Source, architecture, and result
+
+The bounded change is on dedicated branch/worktree `goal/m3-stone-placement-fault-recovery`, based on `origin/main` `ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0`. The latest source-bound integration used clean commit `aa34813e5f68f0a8f48dcd3cdb7c8adf72113037` / tree `e7dd645873bc0010b8b044a9bd99315dd6058859`. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+
+One Vanilla Stone placement through installed Minecraft 1.20.1 / Fabric Loader 0.19.5 and a headless offline Protocol 763 client was halted with exit 86 after the canonical playerdata file and directory were forced/read back but before the durable world receipt and outbound packet-gate release. Same-world restart durably discarded the revision-one Air-to-Stone intent, restored Stone x1 to the same UUID, and read Air without Java writing the target. The client saw Air in Chunk Data and a live Block Update.
+
+The inventory decoder now records both empty and populated full-inventory packets. It observes for 90 seconds after login readiness. Two full syncs arrived, revisions 1 and 2; each contained exactly Stone x1 in screen slot 36, and no empty full sync followed. The [current source-bound runtime report](evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-result-2026-11-02.json) has SHA-256 `dac3b1476d45ab47332be658061e5baebb9bc508bf7d24655e3046ca8b992543`. The [exact client report](evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-client-report-2026-11-02.json) contains the complete 90-second packet record. The [structured manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json) records prior runs, artifact hashes, test logs, and platform validation.
+
+Java remains the physical Minecraft world/playerdata writer; Rust validates the bounded action and reconciles durable world/playerdata outcome before packet release. This is recovery of one uncommitted action, not a committed checkpoint restore or a broader owner transition.
+
+### Local build, test, and integration gates
+
+| Gate | Result |
+|---|---|
+| Rust default, clean fixed source | 337 library passed (1 existing ignored); 26 binary passed; 1 CLI gate passed; 1 doctest passed |
+| Rust `jvm-callback`, clean fixed source | 399 library passed (1 existing ignored); 49 binary passed; 1 pre-bind integration passed; 1 doctest passed |
+| Rust build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` and `cargo fmt --check` passed |
+| JNI-enabled Clippy | Passed with `correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied; existing non-denied warnings remain |
+| M3 installed-player-session Python, exact source | **107 passed** |
+| Phase 1 Protocol 763 Python, exact source | **75 passed** |
+| Gradle `clean test build`, compiled sources unchanged | BUILD SUCCESSFUL; 457 JUnit tests / 59 reports, zero failures/errors/skips |
+| Exact Minecraft crash/recovery integration | `M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK`; clean commit `aa34813e` / tree `e7dd6458`; 90-second inventory window passed |
+| Apple-target compile check | `cargo check --locked --all-targets --features jvm-callback --target x86_64-apple-darwin -p rs-fabric-runtime` passed locally with Zig 0.14.1 compiling Darwin C dependencies. It type-checked the non-Linux JNI authorization branch. Log SHA-256 `f12e99911217bb2a4bdb86e5954aecde030e6b4137ccefe7c3359b2b77899074`. |
+| Apple-target link build | `cargo build` reached final linking but is blocked by the Zig bundle missing macOS `iconv` system metadata; no stub was fabricated. This is not a complete macOS build. Log SHA-256 `b2f8a759a813ddc490c0a00ce07fcde1d308bc77232d6b66c6588c63d8eb0726`. |
+| Whitespace | `git diff --check` passed before the evidence update |
+
+### Platform workflow finding
+
+The independent exact-head review of `4755f117121a8e83da421c5d886626161db3c077` scored **7/10** with one P2: the corrected macOS branch had not been compiled. A local Darwin cross-target compile check passed, and the re-review confirmed that it resolves this P2. That re-review scored **8/10** and found one new P3: this manifest retained the earlier failed attempt and old PR head/tree as if current. The manifest now separates the initial failed attempt from the passing check, records the reviewed head/tree and zero status counts, and remains pending exact-head re-review.
+
+A path-filtered `world-authority-platform` Actions run started automatically on pre-fix head `905323b7996f3d07c1c8898d8276ed7d78c0556f`. Ubuntu passed. macOS failed to compile `runtime-rust/src/java_bridge.rs:3162` with `E0282` because the non-Linux authorization `None` had no concrete `Option` type. Commit `aa34813e` adds the explicit existing config type. Windows was canceled after the failure was identified, and the run was canceled to limit hosted use. The post-fix `cargo check --locked --all-targets --features jvm-callback --target x86_64-apple-darwin -p rs-fabric-runtime` passed locally with Zig 0.14.1; it compiles the previously failing non-Linux Rust branch and Darwin `ring` C sources. A cross-target `cargo build` reached final linking but could not complete because this Zig distribution lacks macOS `iconv` system metadata; no replacement stub was fabricated. The cross-check proves target-specific compilation, not macOS runtime behavior or a complete linked build. No post-fix Actions run was started; Linux integration and full tests remain source-bound to `aa34813e`.
+
+The relevant run is [Actions #41368212704](https://github.com/nico2525nn/rs-fabric/actions/runs/41368212704). Its failing Mac log, passing local Darwin cross-check, and incomplete-SDK link log with hashes are retained in the [evidence manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json). The fix commit message suppresses another automatic run per the local-first instruction.
+
+Rust/Python/Gradle logs and caches remain on internal storage under `/home/nico/dev/rs-fabric-cache`; the disposable fixture was removed. No heavy output went to `/tmp`, and no external storage, Prism, or Minecraft desktop GUI was used. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved and this headless result is not focus evidence.
+
+### Limits and review status
+
+This proves one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust physical Minecraft writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. Private [PR #302](https://github.com/nico2525nn/rs-fabric/pull/302) remains Draft. Independent strict review of the final exact PR head is pending; merge remains blocked until the review finds no actionable defect.
+
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
 ## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02
 

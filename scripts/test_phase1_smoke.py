@@ -582,6 +582,46 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "was not empty"):
             phase1.decode_inventory_contents(inventory_contents_body(731, 1), 19, expect_empty=True)
 
+    def test_inventory_decoder_records_empty_and_populated_full_syncs(self):
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            },
+            phase1.decode_inventory_contents(inventory_contents_body(), 19, 731, 1, record_empty=True),
+        )
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 731,
+                "itemCount": 1,
+            },
+            phase1.decode_inventory_contents(
+                inventory_contents_body(731, 1),
+                19,
+                731,
+                1,
+                record_empty=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "cannot also record"):
+            phase1.decode_inventory_contents(
+                inventory_contents_body(),
+                19,
+                expect_empty=True,
+                record_empty=True,
+            )
+
     def test_player_action_payload_uses_protocol_763_field_order(self):
         position = (-12, 71, 34)
 
@@ -657,6 +697,80 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         nonempty = empty[:-1] + b"\x01" + phase1.encode_varint(1) + b"\x01\x00"
         with self.assertRaisesRegex(ValueError, "did not consume exactly one Stone"):
             phase1.decode_empty_player_slot_update(nonempty, 17)
+
+    def test_stone_placement_crash_profile_requires_disconnect_before_any_action_receipt(self):
+        client = mock.Mock()
+        with mock.patch.object(phase1, "read_play_packet", side_effect=EOFError("server halted")):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
+        self.assertTrue(result["crashDisconnectObserved"])
+        self.assertEqual([], result["acknowledgedSequences"])
+        self.assertEqual([], result["blockUpdates"])
+        self.assertEqual([], result["inventoryUpdates"])
+        self.assertIn("M3_CLIENT_PLACEMENT_CRASH_DISCONNECT observed=true", output.getvalue())
+
+    def test_stone_placement_crash_profile_rejects_an_action_ack_before_disconnect(self):
+        client = mock.Mock()
+        ack_body = phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+        with mock.patch.object(
+            phase1,
+            "read_play_packet",
+            return_value=(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID, ack_body, None, 0),
+        ):
+            with self.assertRaisesRegex(ValueError, "durability-gated action or inventory packet"):
+                phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
+
+    def test_stone_placement_crash_profile_rejects_a_live_server_without_disconnect(self):
+        client = mock.Mock()
+        with mock.patch.object(phase1, "read_play_packet", side_effect=phase1.socket.timeout):
+            with self.assertRaisesRegex(TimeoutError, "did not observe the forced Java process disconnect"):
+                phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
 
     def test_selected_hotbar_slot_payload_matches_protocol_763_short(self):
         self.assertEqual(40, phase1.UPDATE_SELECTED_SLOT_PACKET_ID)

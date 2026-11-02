@@ -155,7 +155,8 @@ public final class M3PlayerPersistenceProbe {
         if (!phase.equals("seed")
                 && !phase.equals("reload")
                 && !phase.equals("inventory-callback-reload")
-                && !phase.equals("verify-empty")) {
+                && !phase.equals("verify-empty")
+                && !phase.equals("verify-stone")) {
             throw new IllegalStateException("unknown M3 player-persistence probe phase: " + phase);
         }
         if (server == null
@@ -169,6 +170,10 @@ public final class M3PlayerPersistenceProbe {
         PlayerInventory inventory = player.getInventory();
         if (phase.equals("verify-empty")) {
             sendEmptyInventoryContents(server, player);
+            return;
+        }
+        if (phase.equals("verify-stone")) {
+            sendStoneInventoryContents(server, player);
             return;
         }
         if (phase.equals("seed")) {
@@ -212,6 +217,61 @@ public final class M3PlayerPersistenceProbe {
                 player.getUuid(),
                 packetId,
                 handler.getStacks().size());
+    }
+
+    private static void sendStoneInventoryContents(MinecraftServer server, ServerPlayerEntity player) {
+        PlayerInventory inventory = player.getInventory();
+        if (inventory.size() <= INVENTORY_SLOT
+                || !inventory.getStack(INVENTORY_SLOT).isOf(Items.STONE)
+                || inventory.getStack(INVENTORY_SLOT).getCount() != 1) {
+            throw new IllegalStateException(
+                    "M3 Stone-inventory readback requires exactly one Stone in inventory slot zero");
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            if (slot != INVENTORY_SLOT && !inventory.getStack(slot).isEmpty()) {
+                throw new IllegalStateException(
+                        "M3 Stone-inventory readback found an unexpected inventory item at slot " + slot);
+            }
+        }
+        if (!player.getOffHandStack().isEmpty()) {
+            throw new IllegalStateException("M3 Stone-inventory readback requires an empty offhand");
+        }
+
+        ScreenHandler handler = player.currentScreenHandler;
+        if (handler == null
+                || handler.syncId != 0
+                || handler.getStacks().size() != 46
+                || !handler.getStacks().get(PLAYER_SCREEN_SLOT).isOf(Items.STONE)
+                || handler.getStacks().get(PLAYER_SCREEN_SLOT).getCount() != 1
+                || !handler.getCursorStack().isEmpty()) {
+            throw new IllegalStateException("M3 Stone-inventory readback has an invalid player screen handler");
+        }
+        for (int slot = 0; slot < handler.getStacks().size(); slot++) {
+            if (slot != PLAYER_SCREEN_SLOT && !handler.getStacks().get(slot).isEmpty()) {
+                throw new IllegalStateException(
+                        "M3 Stone-inventory readback found an unexpected screen-handler item at slot " + slot);
+            }
+        }
+        int itemId = stoneItemId();
+        int packetId = inventoryPacketId();
+        if (itemId <= 0 || packetId < 0 || packetId > 255) {
+            throw new IllegalStateException("M3 Stone-inventory readback has invalid live protocol registry IDs");
+        }
+        int revision = handler.nextRevision();
+        player.networkHandler.sendPacket(new InventoryS2CPacket(
+                handler.syncId,
+                revision,
+                handler.getStacks(),
+                handler.getCursorStack()));
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_STONE_INVENTORY phase=verify-stone uuid=%s "
+                        + "packet_id=%d inventory_slot=%d screen_slot=%d item=minecraft:stone item_id=%d "
+                        + "count=1 empty_other_slots=true exact_player=true%n",
+                player.getUuid(),
+                packetId,
+                INVENTORY_SLOT,
+                PLAYER_SCREEN_SLOT,
+                itemId);
     }
 
     public static void sendDiamondInventoryContents(
