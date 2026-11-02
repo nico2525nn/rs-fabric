@@ -176,6 +176,17 @@ fn main() {
                 config.network,
                 config.action_observation,
             ),
+            RuntimeCommand::M3InstalledPlayerSession {
+                mode: M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+                ..
+            } if env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE").is_ok_and(
+                |boundary| matches!(boundary.as_str(), "region-file" | "region-directory"),
+            ) => rs_fabric_runtime::m3_player_transport::run_on_app_until_region_force_failure(
+                &mut app,
+                runtime,
+                config.network,
+                config.action_observation,
+            ),
             _ => rs_fabric_runtime::m3_player_transport::run_on_app_until_required_sessions_finish(
                 &mut app,
                 runtime,
