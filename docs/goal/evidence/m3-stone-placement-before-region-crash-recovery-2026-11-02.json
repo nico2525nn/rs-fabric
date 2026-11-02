@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-11-02",
-  "status": "verified-locally-awaiting-exact-head-review-after-evidence-correction",
+  "status": "merged-after-final-exact-head-strict-review; source-bound local verification passed; M3 Exit and later phases remain open",
   "source": {
     "branch": "goal/m3-stone-placement-fault-recovery",
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
@@ -221,7 +221,8 @@
   "focusAcceptance": {
     "userReportedFocusTheft": true,
     "prismLaunchedForThisVerification": false,
-    "status": "unresolved; this headless crash-recovery result is not focus evidence"
+    "focusSafeLaunchEstablished": false,
+    "status": "unresolved; the user reports that Prism aggressively steals foreground focus; no focus-safe launch is claimed; a process check on 2026-11-02 found no Prism or Minecraft GUI running; verification remained headless"
   },
   "scopeLimitations": [
     "One offline loopback identity and one Vanilla Stone placement crash boundary; no Mojang/Microsoft authentication.",
@@ -234,34 +235,59 @@
     "temporaryRoot": "/home/nico/dev/rs-fabric-cache/tmp",
     "disposableFixtureRemoved": true,
     "largeOutputUnderTmp": false,
-    "externalStorageUsed": false
+    "externalStorageUsed": false,
+    "cargoTargetRemovedAfterVerification": true,
+    "cargoTargetAllocatedBytesRemoved": 6670311424,
+    "taskPythonCacheRemovedAfterVerification": true,
+    "taskPythonCacheAllocatedBytesRemoved": 950272,
+    "taskTemporaryDirectoryRemovedAfterVerification": true,
+    "taskTemporaryDirectoryAllocatedBytesRemoved": 12288,
+    "generatedTaskCacheAllocatedBytesRemoved": 6671273984,
+    "pr302WorktreeRemovedAfterMerge": true,
+    "pr302LocalBranchRemovedAfterMerge": true,
+    "pr302RemoteBranchPresentAtCleanup": false,
+    "filesystemFreeBytesBeforeCleanup": 118066966528,
+    "filesystemFreeBytesAfterCleanup": 124826849280,
+    "filesystemFreeBytesObservedDelta": 6759882752,
+    "evidenceAndLogsRetainedOnInternalStorage": true
   },
   "pr": {
     "number": 302,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/302",
     "visibility": "private",
-    "state": "OPEN",
-    "draft": true,
+    "state": "CLOSED",
+    "draft": false,
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "independentStrictReview": "the 7/10 P2 on post-fix target compilation was resolved by a passing local Darwin cross-target cargo check; the 8/10 re-review found one P3 stale evidence-manifest entry; commit 05098a77 reconciles it and exact-head re-review is pending",
-    "mergeAllowed": false,
+    "independentStrictReview": "Final exact-head review of 8e3b574cfc0f44a04e215a996b70c1f0065174e2 / tree 771bfcbe26c0fcc74c3746ae385c26a4234ab1e0 scored 9/10 with zero actionable findings. Earlier 7/10 P2 and 8/10 P3 findings were resolved and verified before final review.",
+    "mergeAllowed": true,
     "workflowRuns": 1,
     "checkRuns": 3,
     "commitStatuses": 0,
     "headWhenOpened": "48e8b4d88cf2e9a86f5ad43ba7fe871791508255",
     "headTreeWhenOpened": "1441d6570d9b6aee9237507eb6c5b9bfd238decd",
-    "reviewedHead": "9564fefe720743ba65a13d8a75a071c472c5d8f4",
+    "reviewedHead": "8e3b574cfc0f44a04e215a996b70c1f0065174e2",
     "latestObservedCodeHead": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
     "latestObservedCodeTree": "e7dd645873bc0010b8b044a9bd99315dd6058859",
     "workflowRunsForLatestObservedCodeHead": 0,
     "checkRunsForLatestObservedCodeHead": 0,
     "commitStatusesForLatestObservedCodeHead": 0,
     "latestWorkflowRun": 41368212704,
-    "headAtLastStrictReview": "9564fefe720743ba65a13d8a75a071c472c5d8f4",
-    "treeAtLastStrictReview": "a70596b26fdb3a55934c2ca9714080e64eca0ebf",
+    "headAtLastStrictReview": "8e3b574cfc0f44a04e215a996b70c1f0065174e2",
+    "treeAtLastStrictReview": "771bfcbe26c0fcc74c3746ae385c26a4234ab1e0",
     "workflowRunsForHeadAtLastStrictReview": 0,
     "checkRunsForHeadAtLastStrictReview": 0,
-    "commitStatusesForHeadAtLastStrictReview": 0
+    "commitStatusesForHeadAtLastStrictReview": 0,
+    "reviewedTree": "771bfcbe26c0fcc74c3746ae385c26a4234ab1e0",
+    "reviewedBaseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
+    "workflowRunsForFinalPrHead": 0,
+    "checkRunsForFinalPrHead": 0,
+    "commitStatusesForFinalPrHead": 0,
+    "mergeCommit": "4846cc64876516fcd27429d55dbee6636df98bb0",
+    "mergeTree": "771bfcbe26c0fcc74c3746ae385c26a4234ab1e0",
+    "mergedAt": "2026-11-02T01:10:48Z",
+    "mergeParent": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
+    "mergeTreeMatchesReviewedTree": true,
+    "finalState": "CLOSED_MERGED"
   },
   "priorReview": {
     "head": "2ff989ec086f3d4809f0dbe1cd56571639c7496b",
@@ -326,7 +352,19 @@
       "score": "8/10",
       "actionableFindings": 1,
       "finding": "P3: the evidence manifest contained stale platform-check and head/tree fields that contradicted the passing local check.",
-      "status": "corrected in documentation commit 05098a77 based on this reviewed head; a fresh exact-head review is pending"
+      "status": "corrected in documentation commit 05098a77; final exact-head review followed"
+    },
+    {
+      "head": "8e3b574cfc0f44a04e215a996b70c1f0065174e2",
+      "tree": "771bfcbe26c0fcc74c3746ae385c26a4234ab1e0",
+      "base": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
+      "score": "9/10",
+      "actionableFindings": 0,
+      "finding": null,
+      "status": "final exact-head independent strict review; zero actionable findings; merged only after review",
+      "mergeCommit": "4846cc64876516fcd27429d55dbee6636df98bb0",
+      "mergeTree": "771bfcbe26c0fcc74c3746ae385c26a4234ab1e0",
+      "mergedAt": "2026-11-02T01:10:48Z"
     }
   ]
 }
