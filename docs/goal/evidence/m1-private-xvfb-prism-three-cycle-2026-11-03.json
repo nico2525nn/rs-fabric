@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-02T23:12:32Z",
+  "pullRequest": {
+    "number": 259,
+    "visibility": "private",
+    "state": "draft",
+    "base": "bf8d0e9db66f4b18150a0f55f68413d6578fc264"
+  },
+  "testedSource": {
+    "branch": "fix/m1-prism-private-display",
+    "commit": "8ce16fabd8bcb562c457e256e88f26abd8d6bc3e",
+    "tree": "2afced0d9f0ca3afa8afb53115609503b277f5c7",
+    "parent": "98d39cde4caace76b2c8be6e8e4d5bbe1cc88bcd",
+    "mainBase": "bf8d0e9db66f4b18150a0f55f68413d6578fc264"
+  },
+  "canonicalPlans": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "builtArtifacts": {
+    "runtime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/cargo-target/release/rs-fabric-runtime",
+      "sizeBytes": 25475936,
+      "sha256": "6b66f03c9574b5c63f92dc2a79a70fe8611ccefca2969ec9c8e28dedcd0e2171"
+    },
+    "frontendModJar": {
+      "path": "/home/nico/dev/rs-fabric-prism-private-display/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "sizeBytes": 462127,
+      "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+    },
+    "fabricApiJar": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-gui-fixture-8ce16fab/mods/fabric-api-0.92.12+1.20.1.jar",
+      "sizeBytes": 2137232,
+      "sha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+    }
+  },
+  "localGates": {
+    "python": {
+      "result": "495 tests passed; zero failures",
+      "command": "python3 -B -m unittest discover -s scripts",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/python-full-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+      "logSha256": "1f6d2bb0376d8272ff226adc13a1641452034f2085c6df52d22974a0b4909c0f"
+    },
+    "gradle": {
+      "result": "offline clean test build passed; 56 of 56 tasks",
+      "javaHost": "OpenJDK 25.0.4.1",
+      "command": "./gradlew --no-daemon --offline clean test build",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/gradle-clean-test-build-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+      "logSha256": "1c14beb6cfedbbaa0688c6d3ef6aac1f7f979c2150df75755d74a396a885623a"
+    },
+    "cargo": {
+      "result": "locked offline Rust release build passed",
+      "command": "cargo build --offline --locked --release --manifest-path runtime-rust/Cargo.toml -p rs-fabric-runtime",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/cargo-release-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+      "logSha256": "fdf948a7cd3ee0c082e9d9f25b11271463d919c41d1c0955c870d7e86683d3b0"
+    }
+  },
+  "headlessFullJavaSmoke": {
+    "result": "3 start/login/save/stop/restart cycles passed; ordinary selection selected FULL_JAVA; EULA bytes preserved; duplicate start refused; saved block read after restart; three Protocol 763 client login/compression/keepalive/chunk probes completed",
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-server-8ce16fab-clean/server-report.json",
+    "reportSha256": "ed78af56ccd42e73c1aa78d8c633890cece243bbf3690fa39153970c3b08d19c",
+    "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m1-full-java-clean-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+    "logSha256": "3cebe227285f02ef23dc0696f1481813595af9a8c7ae52bd28e6a4ba727a8a89",
+    "boundary": "Protocol client probes login then disconnect; block writes and readback use server console commands, not player interaction."
+  },
+  "licensedPrismGuiSmoke": {
+    "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/pycache XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-m1-private-display ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy python3 -B -u scripts/m1-official-client-smoke.py --runtime /home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/cargo-target/release/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-gui-fixture-8ce16fab --runtime-artifacts /home/nico/dev/rs-fabric-prism-private-display/fabric-frontend/build/libs --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-gui-fixture-8ce16fab/mods/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --temp-directory /home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/tmp --report /home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/report.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --java-online-auth --verify-playerdata-reload",
+    "result": "passed: 3 of 3 direct Java online-authenticated Minecraft GUI client cycles",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "fabricLoader": "0.19.5",
+    "mode": "FULL_JAVA",
+    "privateX11Display": ":2",
+    "cycles": [
+      {
+        "cycle": 1,
+        "clientWindowObservedOnPrivateXvfb": true,
+        "directJavaOnlineLoginVerified": true,
+        "worldOperationObserved": true,
+        "sameWorldBlockVerified": "minecraft:diamond_block",
+        "inventorySeeded": "minecraft:emerald x 3",
+        "postMixinObserverPassed": true
+      },
+      {
+        "cycle": 2,
+        "clientWindowObservedOnPrivateXvfb": true,
+        "directJavaOnlineLoginVerified": true,
+        "persistedBlockObservedAfterRestart": true,
+        "inventoryReloadObserved": "minecraft:emerald x 3",
+        "postMixinObserverPassed": true
+      },
+      {
+        "cycle": 3,
+        "clientWindowObservedOnPrivateXvfb": true,
+        "directJavaOnlineLoginVerified": true,
+        "persistedBlockObservedAfterRestart": true,
+        "inventoryReloadObserved": "minecraft:emerald x 3",
+        "postMixinObserverPassed": true
+      }
+    ],
+    "chunkResetBeforeForceLoad": true,
+    "eulaPreservedByteForByte": true,
+    "screenshotCaptured": false,
+    "launcherOutput": "suppressed to prevent account-token leakage",
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/report.json",
+    "reportSha256": "1f32d7f62ad5a2220880b7967bf5b299cea1996fe8ee892b85c36e4aa1ca54c5",
+    "xvfbLog": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/m1-private-xvfb-35648d095911.log",
+    "xvfbLogSha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850",
+    "serverRunLogs": [
+      {
+        "cycle": 1,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/m1-gui-server-run-1.log",
+        "sha256": "a93fd366e09b409616f7d5fe10383ef051348caf413669f5dc60e66cd6263190"
+      },
+      {
+        "cycle": 2,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/m1-gui-server-run-2.log",
+        "sha256": "73fe382f382f85df83b7b8f85ff6532dbcbf23ec6e97b8d26d7ee9f0ad368b0f"
+      },
+      {
+        "cycle": 3,
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m1-gui-rerun-8ce16fab/m1-gui-server-run-3.log",
+        "sha256": "7224fe15b9867cdc5b48f3fda1f67a2453488fe276e11b056c43b37c45f160bf"
+      }
+    ]
+  },
+  "focusAndAudioBoundary": {
+    "hostDisplayProvidedToPrism": false,
+    "hostWaylandSocketAllowed": false,
+    "flatpakSessionBusAllowed": false,
+    "flatpakPulseAudioSocketAllowed": false,
+    "openALDriver": "null",
+    "sdlAudioDriver": "dummy",
+    "desktopActivationMetadataStripped": true,
+    "normalDesktopPrismLaunchFocusTested": false,
+    "normalDesktopFocusStatus": "unresolved; user reports regular Prism launch still steals focus",
+    "noFocusPassClaimed": true
+  },
+  "cleanup": {
+    "prismMinecraftXvfbProcessesRemaining": false,
+    "generatedMarkedFixturesRemoved": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-server-fixture-8ce16fab",
+        "files": 209,
+        "bytes": 185538771
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-server-fixture-8ce16fab-clean",
+        "files": 131,
+        "bytes": 141757663
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/m1-gui-fixture-8ce16fab",
+        "files": 130,
+        "bytes": 141972771
+      }
+    ],
+    "cargoClean": {
+      "result": "2497 generated files removed; Cargo reported 856.4 MiB",
+      "targetDirectoryRemoved": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/cargo-target"
+    },
+    "frontendBuildRemovedByGradleClean": true,
+    "projectGradleCacheRemoved": {
+      "files": 183,
+      "bytes": 59420067
+    },
+    "pythonCacheAndTempRemoved": {
+      "pycacheFiles": 77,
+      "pycacheBytes": 2114073,
+      "tempFiles": 2,
+      "tempBytes": 2200
+    },
+    "observerEvidenceRetained": {
+      "path": "/home/nico/.cache/rs-fabric-m1-private-display/rs-fabric-observer-reports",
+      "bytes": 4143451
+    },
+    "externalDiskUsed": false,
+    "largeTemporaryOutputInTmp": false,
+    "githubActionsUsed": false
+  },
+  "limits": [
+    "This validates the real Prism/Minecraft GUI only inside its own Xvfb display. It does not measure normal desktop compositor focus or make a normal desktop Prism launch focus-safe.",
+    "M1 remains active for the remaining standard installation path, broader failure handling and platform cases. This pinned Linux Minecraft 1.20.1 fixture does not prove general Modpack compatibility or M2 acceptance.",
+    "Block mutation in the separate headless run used server console commands. The licensed GUI run independently performs client chat world operations and save/restart/playerdata reload."
+  ]
+}
