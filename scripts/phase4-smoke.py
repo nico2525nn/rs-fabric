@@ -630,39 +630,23 @@ def m3_delay_server_thread_dump_captured(text):
     return "java.lang.Thread.State:" in text[headers[0].end():end]
 
 
-def m3_shutdown_server_thread_in_region_close(text):
-    """Prove the delayed shutdown write is the server thread closing its region file."""
-    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
-    if len(headers) != 1:
-        return False
-    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
-    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
-    stack = text[headers[0].end():end]
-    return all(
-        frame in stack
-        for frame in (
-            "sun.nio.ch.FileDispatcherImpl.pwrite0",
-            "net.minecraft.world.storage.RegionFile.fillLastSector",
-            "net.minecraft.world.storage.RegionFile.close",
-            "net.minecraft.world.storage.StorageIoWorker.close",
-            "net.minecraft.world.storage.VersionedChunkStorage.close",
-            "net.minecraft.server.MinecraftServer.shutdown",
-        )
-    )
-
-
 def m3_shutdown_server_thread_saving_chunk(text):
-    """Detect the server thread serializing chunks from MinecraftServer.shutdown()."""
+    """Require shutdown to tick the chunk manager and serialize a chunk on the server thread."""
     headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
     if len(headers) != 1:
         return False
     next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
     end = headers[0].end() + next_header.start() if next_header is not None else len(text)
     stack = text[headers[0].end():end]
-    return (
-        "net.minecraft.server.MinecraftServer.shutdown" in stack
-        and "net.minecraft.server.world.ThreadedAnvilChunkStorage.save" in stack
+    frames = (
+        "net.minecraft.world.ChunkSerializer.serialize",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.save",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks",
+        "net.minecraft.server.world.ServerChunkManager.tick",
+        "net.minecraft.server.MinecraftServer.shutdown",
     )
+    positions = tuple(stack.find(frame) for frame in frames)
+    return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
 
 
 def m3_shutdown_io_worker_writing_region(text):
@@ -872,14 +856,8 @@ def m3_shutdown_region_write_delay_probe_matches(
         and durable_receipt_position >= 0
         and durable_receipt_position < begin_position
         and m3_delay_server_thread_dump_captured(text)
-        and (
-            m3_shutdown_server_thread_in_region_close(text)
-            or m3_delay_server_thread_joined_region_worker(text)
-            or (
-                m3_shutdown_server_thread_saving_chunk(text)
-                and m3_shutdown_io_worker_writing_region(text)
-            )
-        )
+        and m3_shutdown_server_thread_saving_chunk(text)
+        and m3_shutdown_io_worker_writing_region(text)
         and dimensions_saved_after_delay
         and "FileDispatcherImpl.pwrite0" in text
         and "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" not in text

@@ -6169,8 +6169,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "delay_ms=52000 target=" + region + " monotonic_ns=1000000000\n"
             '"Server thread" #82 prio=8 elapsed=40s runnable\n'
             "   java.lang.Thread.State: RUNNABLE\n"
-            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n"
-            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:700)\n\n"
+            "\tat net.minecraft.world.ChunkSerializer.serialize(ChunkSerializer.java:300)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:700)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks(ThreadedAnvilChunkStorage.java:520)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n\n"
             '"IO-Worker-1" #83 prio=8 elapsed=40s runnable\n'
             "   java.lang.Thread.State: RUNNABLE\n"
             "\tat sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
@@ -6215,6 +6218,46 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_shutdown_region_write_delay_probe_matches(
                 text.replace("net.minecraft.world.storage.RegionFile.writeChunk", "other.Write"), region, (154, 65, 9)
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("net.minecraft.server.MinecraftServer.shutdown", "other.Server.shutdown"),
+                region,
+                (154, 65, 9),
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("net.minecraft.world.ChunkSerializer.serialize", "other.ChunkSerializer.serialize"),
+                region,
+                (154, 65, 9),
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace(
+                    "net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks",
+                    "other.ThreadedAnvilChunkStorage.unloadChunks",
+                ),
+                region,
+                (154, 65, 9),
+            )
+        )
+        out_of_order_shutdown = text.replace(
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)",
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)",
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(out_of_order_shutdown, region, (154, 65, 9))
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("net.minecraft.world.storage.StorageIoWorker.write", "other.StorageIoWorker.write"),
+                region,
+                (154, 65, 9),
             )
         )
         self.assertFalse(
