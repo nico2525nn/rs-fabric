@@ -1,5 +1,39 @@
 # Goal Verification Ledger
 
+<a id="m3-world-commit-cross-target-crash-recovery-2026-11-02"></a>
+## M3 cross-target world-commit crash/recovery — source-bound local verification — 2026-11-02
+
+### Exact source and architectural scope
+
+Private [PR #304](https://github.com/nico2525nn/rs-fabric/pull/304) is based on `origin/main` commit `65b63265260ed4e5b9eda78026e924c93d534a35`. Product commit `84255d57ec66ae7ee7eed8dd124d80fa6f226ff7` has tree `d3b59d41d7ce83b984828b4a62697ac8485e4a7c`. The seed-verifier review fix is commit `3dd46e3306452b547972921281dffd435d8586ff` / tree `c9ac29bc00f5e12fa0146217888c83810abdc5ea`. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
+
+The source changes correct three concrete failures exposed by the real profile: the seed verifier rejected valid intermediate durable receipts; the region-write crash probe waited for a deferred full-world save that the cross-target chunk did not request; and restart verification did not recognize the current Java-owner baseline restoration markers. The seed path now uses a dedicated validator that checks the full chain and final receipt state without invoking the obsolete whole-log single-receipt helper. The opt-in crash probe requests the exact pending chunk save after the ACK fence releases, owns persistence after an asynchronous save is accepted, skips normal save replay for that tick, and halts only after worker completion and exact region force but before participant receipt promotion. The harness checks the exact Java-owner baseline route before the next receipt.
+
+### Local build and test gates
+
+| Gate | Result |
+|---|---|
+| Phase 4 smoke verifier | `python3 scripts/test_phase4_smoke.py`: **183 passed**, including a three-receipt revision-zero seed regression |
+| Python syntax | `python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py`: passed |
+| Gradle/JUnit | `./gradlew ... --rerun-tasks test`: **457 tests across 59 reports**, zero failures/errors/skips; Gradle JVM 25, Java toolchain 17 |
+| Rust default | **337 library passed, 1 existing ignored; 26 binary passed; 1 CLI gate passed; 1 doctest passed** |
+| Rust `jvm-callback` | **399 library passed, 1 existing ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed** |
+| Whitespace | `git diff --check`: passed |
+
+The live, exact-source `--m3-world-commit-restart` seed produced three durable receipts at sequences/revisions **31, 131, and 229**, validated the final gold-block receipt, and completed same-world revision-continuity recovery. Its retained log is 201,166 bytes with SHA-256 `5e1de8dc78252f3b8534a6567467b84f5a98637ad7e7ec99ff8f15d5f528d41f`.
+
+Python and Gradle output hashes, counts, and exact log locations are in the [evidence manifest](evidence/m3-world-commit-cross-target-crash-recovery-2026-11-02.json).
+
+### Headless real Minecraft crash and recovery
+
+`python3 -u scripts/phase4-smoke.py --m3-world-commit-cross-target-crash-recovery` exited 0 and ended with `M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK`. The profile used Minecraft 1.20.1, Fabric Loader 0.19.5, Protocol 763, Java 17, a dedicated Fabric `KnotServer` with `nogui`, and a headless local Protocol 763 client. At the queued boundary, recovery discarded the uncommitted receipt and preserved the separately saved target-region block. At the completed-region-write boundary, the process halted with exit 76 after the exact region file and directory force while participant receipt promotion was still false. Same-world restart promoted that exact candidate, restored the Java-owner baseline markers, and preserved the other target region. The current run verified queued recovery through revision 483 and region-write recovery through revision 471. Its log is 260,207 bytes with SHA-256 `306a3a9812d32c86ce043b70bcf1d4a8ff1805405107bb1e9e140d59104cb28d`.
+
+All bulky test output and caches stayed under `/home/nico/dev/rs-fabric-cache`, and `TMPDIR` was set to the task-local persistent directory. Gradle may create a small transient daemon liveness marker in system temp; no large artifact or cache was placed in `/tmp`. No external disk was used. No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. No Actions workflow was manually dispatched; the commits request `skip ci` because the corresponding tests ran locally.
+
+### Limits and review gate
+
+The first independent strict review of head `35dbc5164f1dddcd7bb0285287212cfba5c9a23d` scored **7/10** and found a P2: a stale whole-log check rejected valid multi-receipt seeds. Commit `3dd46e33` fixes this; the reviewer confirmed that fix and the three-receipt live seed. The final implementation/evidence head `17b9c9178467853882dd951129739b383fc21eb4` / tree `c41f3be1cc1dfac14196c8aceda485541aea216e` received independent strict review at **9/10**. It found no implementation or evidence-integrity defect and one P3 asking to update the review-state ledger and PR body before merge. This documentation update records the outcome and resolves that P3; implementation and tests are unchanged. PR #304 remains open and unmerged. Java remains the physical Minecraft world and region writer in this profile. It proves only these fixed M3 crash/recovery fixtures. It does not establish arbitrary Fabric/Mixin/Create behavior, online authentication, physical power-loss durability, M3 Exit, long-duration stability, public release, or M4–M12 acceptance. The long-term M0–M12 Goal remains active.
+
 <a id="m3-placement-boundary-crash-recovery-2026-11-02"></a>
 ## M3 Vanilla placement-boundary process-crash recovery — locally verified and merged after exact-head review — 2026-11-02
 

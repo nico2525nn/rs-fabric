@@ -1,3 +1,16 @@
+<a id="m3-world-commit-cross-target-crash-recovery-2026-11-02"></a>
+## M3 cross-target world-commit crash/recovery — PR #304 strict review passed; pre-merge ledger update — 2026-11-02
+
+Private [PR #304](https://github.com/nico2525nn/rs-fabric/pull/304) is open against `origin/main` `65b63265260ed4e5b9eda78026e924c93d534a35`. Product commit `84255d57ec66ae7ee7eed8dd124d80fa6f226ff7` fixes the cross-target crash probe: it requests one exact pending chunk save after ACK releases its save fence, suppresses ordinary save replay while its worker owns persistence, and halts only from the completed region-write callback after exact force but before receipt promotion. The harness recognizes Java-owner baseline restoration markers and validates the complete monotonic durable-receipt chain. Seed-verifier fix commit `3dd46e3306452b547972921281dffd435d8586ff` removes the stale single-receipt seed check and adds multi-receipt coverage; later commits record local verification evidence.
+
+Initial independent review of head `35dbc5164f1dddcd7bb0285287212cfba5c9a23d` scored **7/10** and found a P2: the seed validator still called a whole-log helper that required exactly one receipt. Commit `3dd46e33` removes that stale check and routes seed validation through a focused helper that checks all receipts and the exact final state. A three-receipt regression test passes; exact-source real Minecraft seed/restart produced durable sequences **31, 131, and 229** and passed revision-continuity recovery.
+
+The exact-source headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 cross-target profile exited 0 with `M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK`. Queued-write recovery discarded the pending candidate; region-write recovery halted with exit 76 after exact region file and directory force and promoted the completed candidate on restart. Python passed **183 tests**; Gradle/JUnit passed **457 tests in 59 reports**; Rust default and `jvm-callback` suites passed. Evidence and exact log hashes are in the [verification ledger](VERIFICATION.md#m3-world-commit-cross-target-crash-recovery-2026-11-02) and [manifest](evidence/m3-world-commit-cross-target-crash-recovery-2026-11-02.json).
+
+Independent strict review of implementation/evidence head `17b9c9178467853882dd951129739b383fc21eb4` / tree `c41f3be1cc1dfac14196c8aceda485541aea216e` scored **9/10**. It found no implementation or evidence-integrity defect and one P3 asking that the review-state ledger and PR body be updated before merge. This docs-only update records the score and resolves that P3; implementation and tests are unchanged. PR #304 remains open and unmerged.
+
+`PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. No Actions workflow was manually dispatched; all PR commits request `skip ci` because corresponding local checks ran. Prism and Minecraft GUI were not launched; focus safety is not claimed. Java remains the physical world and region writer. This bounded crash/recovery slice does not prove arbitrary Fabric/Mixin/Create compatibility, physical power-loss durability, M3 Exit, soak/release, or M4–M12 acceptance. The long-term Goal remains active.
+
 <a id="m3-stone-placement-before-region-crash-recovery-2026-11-02"></a>
 ## M3 placement-boundary crash recovery and platform compile fix — PR #302 merged after exact-head review — 2026-11-02
 
