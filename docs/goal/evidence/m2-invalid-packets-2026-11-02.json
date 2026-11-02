@@ -7,8 +7,8 @@
     "branch": "goal/m2-invalid-packet-probes",
     "worktree": "/home/nico/dev/rs-fabric-m2-invalid-packet-probes",
     "baseCommit": "188495766e96ff8e19b0e1c337455d0ed9e522f6",
-    "testedCommit": "ce37f7e53a1c310c72b89dd1a94516cf9fe58af1",
-    "testedTree": "14fc9903c248155f2afe8c77af01815b11c1d29c",
+    "testedCommit": "595307563dd3edf9a184e1495df42bea58d88ace",
+    "testedTree": "60edb5e3a603c696c57304038e70865613ef86c9",
     "workingTreeCleanAtTestedCommit": true,
     "pushState": "tested code commit was pushed before the documentation evidence commit"
   },
@@ -33,9 +33,9 @@
       "result": "PASS",
       "tests": 451,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-compression.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-login-label.log",
         "bytes": 3527,
-        "sha256": "4aaab132820940e07c85d33f41a81767ade94758439cd02543060382fedd45a1"
+        "sha256": "19530587650f7926332e653efda17a74bad39a08735cbb8838410d21640f1314"
       }
     },
     "pythonCompile": {
@@ -68,7 +68,7 @@
     },
     "m2VanillaMatrix": {
       "result": "PASS_FOR_RECORDED_SYNTHETIC_PROTOCOL_SCOPE",
-      "capturedAtUtc": "2026-11-02T04:33:04.244152+00:00",
+      "capturedAtUtc": "2026-11-02T04:50:22.909345+00:00",
       "minecraft": "1.20.1",
       "protocol": 763,
       "worldSeed": 0,
@@ -79,21 +79,21 @@
       "invalidPacketCases": [
         "overlong-frame-length-varint",
         "truncated-frame-after-finite-length",
-        "login-acknowledgement-before-login-start",
+        "unknown-login-packet-id-3-before-login-start",
         "compressed-packet-uncompressed-length-mismatch"
       ],
       "observedOutcomes": {
         "java": {
           "overlongVarint": "closed in all three cycles",
           "truncatedFrame": "closed in all three cycles",
-          "unexpectedLoginAcknowledgement": "closed in all three cycles",
+          "unknownLoginPacketId3": "closed in all three cycles; Protocol 763 defines serverbound Login packet IDs 0-2",
           "compressionMismatch": "remained open for each full five-second observation; response bytes 425213, 418244, 399684",
           "postProbeHealth": "fresh status, login, Game Join, and chunk probe passed after each cycle"
         },
         "rust": {
           "overlongVarint": "closed in all three cycles",
           "truncatedFrame": "closed in all three cycles",
-          "unexpectedLoginAcknowledgement": "closed in all three cycles",
+          "unknownLoginPacketId3": "closed in all three cycles; Protocol 763 defines serverbound Login packet IDs 0-2",
           "compressionMismatch": "closed with EOF in about 0.099 seconds in each cycle",
           "postProbeHealth": "fresh status, login, Game Join, and chunk probe passed after each cycle"
         }
@@ -105,14 +105,14 @@
         "focusSafety": "UNPROVEN"
       },
       "rawReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-compression-probe.json",
-        "bytes": 460114,
-        "sha256": "a6f0ac26c9d56be261b35939add1a9b95c9b4d1eded4b763b3ca44c203cd9d5a"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-login-label.json",
+        "bytes": 460152,
+        "sha256": "6467fc298533270b23704916d48b0cef0f204316c8680121cd4cca86e6a4ed83"
       },
       "terminalLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-final-compression-probe.log",
-        "bytes": 259,
-        "sha256": "dc96ccc0f2b699bad0d45b479fdc8ba0f217cccc1151f9986800f776b688d7b0"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-final-login-label.log",
+        "bytes": 253,
+        "sha256": "0ac005566c4cc664299769cb76f54ca3f2d3e5a0cdbaa868d7ba68b6de342162"
       },
       "artifacts": {
         "runtimeSha256": "e8f93ba59b4a0c47faa27f9a5a416fababb4fcb58674e43c87d0ddc05977d7ee",
