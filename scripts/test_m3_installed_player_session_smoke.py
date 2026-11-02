@@ -4175,6 +4175,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
             "region_file_force=true region_directory_force=true "
             "worker_thread=rsfabric-m3-participant-durability\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true "
@@ -4216,6 +4220,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         self.assertTrue(result["participantForceAndReadbackWorker"]["serverThreadRunnableDuringDelay"])
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
+
+        readback_line = (
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
+            "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
+            "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
+            "region_file_force=true region_directory_force=true "
+            "worker_thread=rsfabric-m3-participant-durability\n"
+        )
+        saved_line = (
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
+        )
+        saved_before_readback = output.replace(readback_line + saved_line, saved_line + readback_line)
+        with self.assertRaisesRegex(RuntimeError, "participant readback, chunk save"):
+            smoke.verify_live_tick_region_write_delay(saved_before_readback, report)
 
         missing_worker_completion = output.replace(
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
@@ -4305,6 +4326,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
             "region_file_force=true region_directory_force=true "
             "worker_thread=rsfabric-m3-participant-durability\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true "
@@ -4346,6 +4371,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "region_file_force=true region_directory_force=true "
             "worker_thread=rsfabric-m3-participant-durability\n"
         )
+        chunk_saved_line = (
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=2 chunk_z=3 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true "
+            f"pending_wal_cleared=true digest={digest}\n"
+        )
         receipt_artifact_line = (
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
             "participant_file_force=true participant_directory_force=true "
@@ -4354,12 +4385,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"digest={digest}\n"
         )
         durable_receipt_line = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=1 revision=1\n"
-        completed_receipt_lines = participant_readback_line + receipt_artifact_line + durable_receipt_line + release_line
+        completed_receipt_lines = (
+            participant_readback_line + chunk_saved_line + receipt_artifact_line + durable_receipt_line + release_line
+        )
         output = output.replace(
             completed_receipt_lines,
-            release_line + participant_readback_line + receipt_artifact_line + durable_receipt_line,
+            release_line + participant_readback_line + chunk_saved_line + receipt_artifact_line + durable_receipt_line,
         )
-        with self.assertRaisesRegex(RuntimeError, "released before"):
+        with self.assertRaisesRegex(RuntimeError, "packet release were out of order"):
             smoke.verify_live_tick_region_write_delay(output, report)
 
     def test_offline_durable_inventory_callback_rejects_snapshot_before_java_action_commit(self):

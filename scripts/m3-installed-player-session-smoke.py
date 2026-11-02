@@ -2120,7 +2120,9 @@ def _verify_promoted_durable_force_failure_wal_recovery(runtime_output, previous
     }
 
 
-def _verify_participant_candidate_prepared(runtime_output, revision, chunk_x, chunk_z, digest):
+def _verify_participant_candidate_prepared(
+    runtime_output, revision, chunk_x, chunk_z, digest, *, allow_saved_after_candidate=False
+):
     rows = _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED ")
     candidate = re.fullmatch(
         r"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=(\d+) "
@@ -2130,14 +2132,32 @@ def _verify_participant_candidate_prepared(runtime_output, revision, chunk_x, ch
         r"participant_file_force_pending=true digest=([0-9a-f]{64})",
         rows[0] if len(rows) == 1 else "",
     )
+    saved_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ")
+    saved = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=(\d+) chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"region_worker_complete=true region_file_force=true region_directory_force=true "
+        r"participant_file_force=true participant_directory_force=true participant_readback=true "
+        r"pending_wal_cleared=true digest=([0-9a-f]{64})",
+        saved_rows[0] if len(saved_rows) == 1 else "",
+    )
     if (
         candidate is None
         or (int(candidate.group(1)), int(candidate.group(2)), int(candidate.group(3)), candidate.group(4))
         != (int(revision), int(chunk_x), int(chunk_z), digest)
-        or _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ")
+        or (
+            saved_rows
+            and (
+                not allow_saved_after_candidate
+                or saved is None
+                or (int(saved.group(1)), int(saved.group(2)), int(saved.group(3)), saved.group(4))
+                != (int(revision), int(chunk_x), int(chunk_z), digest)
+                or runtime_output.index(rows[0]) >= runtime_output.index(saved_rows[0])
+            )
+        )
     ):
         raise RuntimeError(
-            "participant force failure lacks one exact prepared final candidate while preserving the canonical WAL"
+            "participant candidate/WAL evidence does not match one exact prepared candidate while preserving "
+            "the canonical WAL and expected publication state"
         )
     return candidate
 
@@ -4018,6 +4038,7 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
         position[0] >> 4,
         position[2] >> 4,
         region_forced.group(4),
+        allow_saved_after_candidate=True,
     )
     started_ns, completed_ns = int(start[3]), int(end[3])
     elapsed_ns = completed_ns - started_ns
@@ -4098,8 +4119,12 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
     readback_position = runtime_output.index(M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED)
     receipt_position = runtime_output.index(WORLD_DURABLE_RECEIPT)
     gate_release_position = runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-    if not completed_position < readback_position < receipt_position < gate_release_position:
-        raise RuntimeError("durable packet gate released before exact participant force/readback completion")
+    saved_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ")
+    if len(saved_rows) != 1:
+        raise RuntimeError("successful participant durability lacks one exact completed chunk save")
+    saved_position = runtime_output.index(saved_rows[0])
+    if not completed_position < readback_position < saved_position < receipt_position < gate_release_position:
+        raise RuntimeError("participant readback, chunk save, durable receipt, and packet release were out of order")
     return {
         "delayMilliseconds": int(start[0]),
         "elapsedMilliseconds": elapsed_ns // 1_000_000,
