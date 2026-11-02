@@ -8,7 +8,9 @@
     "visibility": "private",
     "state": "draft",
     "independentStrictReviewComplete": true,
-    "lastReviewedHead": "c473fbebf238eb166bde989886a022db976a499e",
+    "previouslyReviewedHead": "c473fbebf238eb166bde989886a022db976a499e",
+    "lastReviewedHead": "5ff8d3aa7ba6d6fa52df6cabc5afc8a22768d1bf",
+    "lastReviewedTree": "40e3b0b71a243df075885247d747dfc9e5b3cc2f",
     "lastReviewScore": 8,
     "lastReviewFindings": [
       {
