@@ -228,5 +228,21 @@
   "reviewCorrections": [
     "Self-review found a redundant synchronous region file force in the final receipt path after the first async force/readback. Commit e441e9aa adds a post-save StorageIoWorker barrier, runs final region force/readback off-thread, reuses that proof during receipt acceptance, and adds source-contract/runtime-order assertions.",
     "Evidence audit corrected STATUS/VERIFICATION from 375 to 377 grants/ACKs to match the raw run report; the distinct same-world recovery baselineSequence remains 375."
-  ]
+  ],
+  "pullRequest": {
+    "number": 308,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/308",
+    "repositoryPrivate": true,
+    "state": "OPEN",
+    "draft": true,
+    "baseRef": "main",
+    "baseRevision": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
+    "firstPushedHead": "5f491c6263c4757b5798505892308b42b3bbe86e",
+    "firstPushedTree": "9d353e5d6add5c7942f2d12b0de2921e960b6de9",
+    "firstHeadMergeable": true,
+    "firstHeadActionsRuns": 0,
+    "firstHeadCheckRuns": 0,
+    "firstHeadCommitStatuses": 0,
+    "independentExactCurrentHeadReview": "pending after progress-ledger update"
+  }
 }
