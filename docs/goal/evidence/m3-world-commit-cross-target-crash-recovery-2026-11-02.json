@@ -142,7 +142,14 @@
     },
     {
       "head": "3dd46e3306452b547972921281dffd435d8586ff",
-      "status": "independent reviewer confirmed the P2 code fix; full PR exact-head review pending"
+      "status": "independent reviewer confirmed the P2 code fix and multi-receipt seed verification"
+    },
+    {
+      "head": "17b9c9178467853882dd951129739b383fc21eb4",
+      "tree": "c41f3be1cc1dfac14196c8aceda485541aea216e",
+      "score": 9,
+      "actionableFinding": "P3: review-state wording still said exact-head review was pending.",
+      "resolution": "This documentation update records the 9/10 review result in STATUS and VERIFICATION; the PR body is updated. Product code and tests are unchanged."
     }
   ],
   "desktop": {
