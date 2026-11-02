@@ -243,7 +243,7 @@
     "state": "OPEN",
     "draft": true,
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "independentStrictReview": "the 7/10 P2 on post-fix target compilation was resolved by a passing local Darwin cross-target cargo check; the next exact-head review scored 8/10 and found one P3 stale evidence-manifest entry, now being corrected",
+    "independentStrictReview": "the 7/10 P2 on post-fix target compilation was resolved by a passing local Darwin cross-target cargo check; the 8/10 re-review found one P3 stale evidence-manifest entry; commit 05098a77 reconciles it and exact-head re-review is pending",
     "mergeAllowed": false,
     "workflowRuns": 1,
     "checkRuns": 3,
@@ -326,7 +326,7 @@
       "score": "8/10",
       "actionableFindings": 1,
       "finding": "P3: the evidence manifest contained stale platform-check and head/tree fields that contradicted the passing local check.",
-      "status": "P3 correction is in the following documentation commit; a fresh exact-head review is required"
+      "status": "corrected in documentation commit 05098a77 based on this reviewed head; a fresh exact-head review is pending"
     }
   ]
 }
