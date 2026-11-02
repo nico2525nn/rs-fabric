@@ -83,7 +83,11 @@
     },
     "oldExactPositionRunReevaluatedWithCorrectedVerifier": {
       "oldRunnerResult": "exit 1 because the old verifier rejected the observed server-thread stack; it had already durably committed Air and the client reported air_update=true",
-      "position": [-73, 70, 138],
+      "position": [
+        -73,
+        70,
+        138
+      ],
       "worldId": "bb51e526-3c65-4ea7-a9d7-13f55bd73a38",
       "observedServerThreadStack": [
         "ThreadedAnvilChunkStorage.unloadChunks",
@@ -117,7 +121,11 @@
           "sequence": 370,
           "revision": 1,
           "digest": "ccef0f7e504160c976b3991515b6b54e536b64ac06e45a223cc7a6f479514a9d",
-          "position": [26, 64, -1],
+          "position": [
+            26,
+            64,
+            -1
+          ],
           "regionFile": "r.0.-1.mca",
           "from": "minecraft:glass",
           "to": "minecraft:air",
@@ -197,5 +205,128 @@
     "The fresh full-delay integration run at (26, 64, -1) passed and reloaded Air, but does not identify the historical c946 root cause.",
     "Java remains the physical world/playerdata writer; M3 Exit, power-loss behavior, broad Fabric/Mixin/Create compatibility, soak/release, and M4-M12 remain open.",
     "Prism and Minecraft GUI were not launched; user-reported focus theft remains an unresolved acceptance condition."
-  ]
+  ],
+  "outboundBlockUpdateTraceRerun": {
+    "date": "2026-11-03",
+    "source": {
+      "commit": "509ea1d9dd8d497b2f56df3a1ca7e61ddd79d8db",
+      "tree": "12916886be86f8a58e8d5bbc781391a4dae51b4d",
+      "base": "b04064638672156a1f845f980fe1427aae2338a7",
+      "files": [
+        "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java",
+        "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java",
+        "runtime-rust/src/m3_player_transport.rs",
+        "scripts/phase4-smoke.py"
+      ]
+    },
+    "runtime": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+      "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "javaVersion": "17.0.20.1",
+      "client": "headless offline loopback Protocol 763; no GUI",
+      "fixture": "fresh generated phase4-runs fixture",
+      "worldId": "921b257e-2cba-4493-9c9d-7ccdc242f0ae",
+      "worldEpoch": "4d2dd10c-7387-4e84-8233-584332385f96",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "operation": {
+        "sequence": 370,
+        "revision": 1,
+        "idempotencyKey": "c7cdfd25-a6ed-445f-b899-daed5f6aee1e",
+        "tickIdempotencyKey": "3f25f0eb-9baa-42ab-93c3-d34290765d59",
+        "digest": "2c6c7d235c23067715229916c6f9673df6951185c778b579ed8e48155e59634a",
+        "position": [
+          -21,
+          64,
+          -30
+        ],
+        "regionFile": "r.-1.-1.mca",
+        "transition": "minecraft:glass -> minecraft:air",
+        "durableReceipt": true
+      },
+      "outboundAirBlockUpdateTrace": {
+        "stateId": 0,
+        "stages": [
+          "mailbox-enqueued; durable_tick_sequence=370; pending_tick_sequence=370",
+          "mailbox-dequeued; released_tick_sequence=370; pending_tick_sequence=0",
+          "rust-polled",
+          "rust-tcp-flush"
+        ],
+        "protocolClient": "BLOCK_UPDATE_RECEIVED for (-21, 64, -30), packet_id=10, state_id=0; M3_PLAYER_BLOCK_BREAK_OK air_update=true"
+      },
+      "shutdownDelay": {
+        "source": "LD_PRELOAD pwrite64 on exact region file",
+        "configuredMilliseconds": 52000,
+        "startMonotonicNs": 468200162369176,
+        "completeMonotonicNs": 468252162432803,
+        "elapsedNs": 52000063627,
+        "completedBeforeAllDimensionsSaved": true,
+        "shutdownProbeCompleted": true
+      },
+      "reload": {
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "position": [
+          -21,
+          64,
+          -30
+        ],
+        "persistedBlock": "minecraft:air",
+        "persistedStateId": 0,
+        "sameProtocolClientObservedAir": true,
+        "worldIdentitySha256": "e418e2b70fa295a77a5c6a82744afa5bdbc59e779f3d3ad739a845d269cd4d8d",
+        "regionSha256Before": "df742baafc65cc0fff3507c771d45c0f992fec22778cee4a81d5d33d0f22976f",
+        "regionSha256After": "74d424ef02a76b6de0fe2976fed7be7dbff15c94236566086381bf901523a4fe"
+      },
+      "tickCounts": {
+        "actionRustGrants": 371,
+        "actionJavaAcknowledgements": 371,
+        "reloadRustGrants": 335,
+        "reloadJavaAcknowledgements": 335
+      }
+    },
+    "localVerification": {
+      "phase4Python": "184/184 passed",
+      "mailboxJUnit": "21/21 passed; 0 failures, 0 errors, 0 skipped",
+      "cargoFormat": "cargo fmt --all -- --check passed",
+      "rustTestsInIntegratedRun": {
+        "default": "402 library passed, 1 ignored; 52 binary; 1 integration; 1 doc test passed",
+        "jvmCallback": "337 library passed, 1 ignored; 29 binary; 1 integration; 1 doc test passed"
+      },
+      "gradleInIntegratedRun": [
+        "BUILD SUCCESSFUL; 64 actionable tasks, 35 executed, 29 up-to-date",
+        "BUILD SUCCESSFUL; 20 actionable tasks, 2 executed, 18 up-to-date"
+      ],
+      "githubActions": {
+        "manuallyDispatchedRuns": 0,
+        "newRunsAfterSkipCiPush": 0,
+        "priorRunsUnchanged": [
+          41476279371,
+          41477838465
+        ]
+      }
+    },
+    "log": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-pr315-block-update-trace-optimization-retry3-20261103.log",
+      "bytes": 315217,
+      "sha256": "11db3fcd44b4780556ac95f9e778e49eb1f20e4b043fc26dcc2b28e3cd876041"
+    },
+    "cleanup": {
+      "cargoTargetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-block-trace-cargo-target",
+      "targetDirectoryPresentAfter": false,
+      "cargoCleanResult": "Removed 5582 files, 4.6GiB total",
+      "generatedFixturePresentAfter": false,
+      "workspaceGeneratedZeroByteLatestLogRemoved": true,
+      "availableInternalFilesystemBytesAfter": 121844838400,
+      "temporaryOutputDirectory": "/home/nico/dev/rs-fabric-cache/tmp",
+      "externalDiskUsed": false,
+      "prismOrMinecraftGuiLaunched": false
+    },
+    "unresolved": [
+      "The historical failure at (-73, 70, 138) remains unexplained. This fresh trace-enabled fixture at (-21, 64, -30) confirms a successful enqueue, dequeue after durable-gate release, Rust poll, TCP flush, and Protocol 763 client Air receipt; it does not diagnose or claim to fix the earlier missing update.",
+      "PR #315 remains Draft and unmerged pending independent exact-head review and diagnosis of the historical missing client Block Update.",
+      "Java remains the physical world/playerdata writer; physical power-loss behavior, broader Fabric/Mixin/Create compatibility, soak/release, M3 Exit, and M4-M12 remain open."
+    ]
+  }
 }
