@@ -2296,7 +2296,8 @@ def _verify_published_participant_candidate_recovery(
         or _marker_lines(runtime_output, WORLD_COMMIT_RECOVERY_RESOLVED)
         or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ")
         or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE ")
-        or not 0 <= baseline_offset < inventory_offset < readback_offset
+        or not 0 <= baseline_offset < inventory_offset
+        or not 0 <= baseline_offset < readback_offset
     ):
         raise RuntimeError(
             "restart did not load the exact already-published participant candidate and same-player Air/Diamond state"

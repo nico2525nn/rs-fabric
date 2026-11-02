@@ -3408,6 +3408,26 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     self.assertTrue(recovery["participantCandidatePublishedBeforeFailure"])
                     self.assertTrue(recovery["committedCandidateRestoredWithoutWalPromotion"])
                     self.assertFalse(recovery["participantCanonicalDirectoryForceSucceeded"])
+                    reordered_lines = recovery_output.splitlines()
+                    readback_index = next(
+                        index for index, line in enumerate(reordered_lines)
+                        if line.startswith(smoke.PLAYER_ACTION_PERSISTENCE_RELOADED)
+                    )
+                    readback_line = reordered_lines.pop(readback_index)
+                    inventory_index = next(
+                        index for index, line in enumerate(reordered_lines)
+                        if line.startswith(
+                            "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
+                        )
+                    )
+                    reordered_lines.insert(inventory_index, readback_line)
+                    reordered_recovery = smoke._verify_published_participant_candidate_recovery(
+                        "\n".join(reordered_lines),
+                        recovery_client_output,
+                        recovery_report,
+                        action,
+                    )
+                    self.assertEqual("candidate-already-committed", reordered_recovery["outcome"])
                     failed_publish_proof = output.replace(
                         "stage=canonical-directory-after-atomic-replace candidate_published=true",
                         "stage=canonical-directory-after-atomic-replace candidate_published=false",
