@@ -710,7 +710,7 @@ def online_inventory_callback_action_evidence():
         f"RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id={WORLD_ID} epoch={EPOCH} "
         f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
         "callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
-        "item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+        "before=minecraft:air:0 after=minecraft:diamond:1 entries=1 playerdata_uuid_match=true "
         f"normal_save_readback=true file_bytes=256 sha256={'c' * 64}",
         smoke.PLAYER_ACTION_RECEIPTS_ACCEPTED,
         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
@@ -786,7 +786,7 @@ def durable_inventory_callback_action_evidence(
         f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 "
         f"idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
         "callback_id=rsfabric_m3_inventory_probe:player_block_break_after slot=0 "
-        "item=minecraft:diamond count=1 entries=1 playerdata_uuid_match=true "
+        "before=minecraft:air:0 after=minecraft:diamond:1 entries=1 playerdata_uuid_match=true "
         f"normal_save_readback=true file_force=true directory_force=true rust_receipt_accepted=true "
         f"sequence=374 file_bytes=256 sha256={digest}"
     )
@@ -3596,7 +3596,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
         durability_started_ns = completed_ns + 1_000_000_000
-        durability_completed_ns = durability_started_ns + 5_000_000_000
+        durability_completed_ns = durability_started_ns + 20_000_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
@@ -3618,12 +3618,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
             f"monotonic_ns={durability_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
             f"monotonic_ns={durability_started_ns}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
-            f"monotonic_ns={durability_completed_ns} elapsed_ns=5000000000\n"
+            f"monotonic_ns={durability_completed_ns} elapsed_ns=20000000000\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=2 chunk_z=3 "
             "file_force=true directory_force=true exact_chunk_readback=true "
             f"force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
@@ -3679,7 +3679,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         started_ns = 8_000_000_000
         completed_ns = started_ns + 52_000_000_000
         durability_started_ns = completed_ns + 1_000_000_000
-        durability_completed_ns = durability_started_ns + 5_000_000_000
+        durability_completed_ns = durability_started_ns + 20_000_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
@@ -3700,12 +3700,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
             f"monotonic_ns={durability_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
             f"monotonic_ns={durability_started_ns}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
-            f"monotonic_ns={durability_completed_ns} elapsed_ns=5000000000\n"
+            f"monotonic_ns={durability_completed_ns} elapsed_ns=20000000000\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=2 chunk_z=3 "
             "file_force=true directory_force=true exact_chunk_readback=true "
             f"force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
