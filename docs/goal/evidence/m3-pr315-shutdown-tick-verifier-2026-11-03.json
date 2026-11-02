@@ -19,7 +19,28 @@
     "testedSourceAndTestFilesMatchCommit": true
   },
   "localVerification": {
-    "githubActionsRuns": 0,
+    "githubActions": {
+      "manuallyDispatchedRuns": 0,
+      "automaticallyTriggeredRuns": [
+        {
+          "id": 41476279371,
+          "head": "d0c955fb35be94fd56c7afc8f60b29e4079194e6",
+          "event": "pull_request",
+          "workflow": "phase4-smoke-selection",
+          "status": "completed",
+          "conclusion": "success",
+          "durationSeconds": 19,
+          "checkRuns": [
+            {
+              "name": "smoke-mode-selection",
+              "conclusion": "success"
+            }
+          ],
+          "commitStatusContexts": 0
+        }
+      ],
+      "fullBuildTestIntegrationValidation": "performed locally"
+    },
     "python": {
       "phase4Smoke": {
         "result": "184 passed",
