@@ -3159,7 +3159,7 @@ impl JavaCallbackRuntime {
         let m3_player_session_authorization =
             parse_m3_player_session_authorization(&config, m3_player_session_runtime_probe)?;
         #[cfg(not(target_os = "linux"))]
-        let m3_player_session_authorization = {
+        let m3_player_session_authorization: Option<M3PlayerSessionAuthorizationConfig> = {
             if m3_player_session_runtime_probe
                 || [
                     "m3ServerBindAddress",
