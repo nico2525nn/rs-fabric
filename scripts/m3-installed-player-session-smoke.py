@@ -2026,7 +2026,8 @@ def _verify_promoted_region_force_failure_wal_recovery(runtime_output, previous_
     playerdata = re.fullmatch(
         rf"RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=({uuid_pattern}) "
         rf"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) player_uuid=({uuid_pattern}) "
-        rf"outcome=promoted inventory_state={item_id}x1 file_force=true directory_force=true exact_readback=true",
+        "outcome=promoted inventory_state=minecraft:diamondx1 "
+        "file_force=true directory_force=true exact_readback=true",
         one("RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED ", "promoted playerdata WAL"),
     )
     inventory = re.fullmatch(
