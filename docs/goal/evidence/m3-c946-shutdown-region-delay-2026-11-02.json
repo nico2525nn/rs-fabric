@@ -14,8 +14,13 @@
     "branch": "goal/m3-c946-current-main-instrumentation",
     "implementationTestCommit": "10f1cc93515ba44020c4fcdbb4228acd70aecee0",
     "implementationTestTree": "b088a4d68f253f4de66caeab8b082782f256ef17",
+    "verifierCorrectionCommit": "74cbd2c0e6d7c5e5cc504509dc8df9c7ef597d37",
+    "diagnosticClientCommit": "84f77a9a3e89cecef5c50cff2de75173686f3814",
+    "diagnosticClientTree": "36ba5c5b94801e0c5dc858f6a97504028ef3e8ed",
+    "diagnosticRegressionTestCommit": "f925dd1165e29f6a29c4dfd6fee8d2c5309fdd29",
+    "diagnosticRegressionTestTree": "12b25fff5505c2f42d340544571280bf19b8fcdf",
     "testedTrackedSourceMatchesCommit": true,
-    "untrackedGeneratedOutputAtVerification": "fabric-frontend/logs/latest.log, zero bytes; removed before publication"
+    "untrackedGeneratedOutputAtVerification": "none; the original zero-byte Gradle log was removed before publication"
   },
   "localVerification": {
     "githubActionsRuns": 0,
@@ -51,6 +56,27 @@
         }
       }
     },
+    "latestPython": {
+      "phase1Smoke": {
+        "commit": "f925dd1165e29f6a29c4dfd6fee8d2c5309fdd29",
+        "result": "76 passed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-phase1-diagnostic-f925dd11.log",
+          "bytes": 2427,
+          "sha256": "ce29999809e7527cbb42bd1f4707f6fb013f6f50a1513d480d343153786d4464"
+        }
+      },
+      "phase4Smoke": {
+        "commit": "f925dd1165e29f6a29c4dfd6fee8d2c5309fdd29",
+        "result": "184 passed",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-phase4-diagnostic-f925dd11.log",
+          "bytes": 776,
+          "sha256": "704f287c9cc3f47f9bdba461d346a6be2b20f76280e79d9b4b395d1edf2c0d7c"
+        }
+      },
+      "pyCompile": "passed for scripts/phase1-smoke.py and scripts/test_phase1_smoke.py"
+    },
     "liveRuntime": {
       "command": "python3 -B scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
       "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
@@ -58,6 +84,57 @@
         "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-10f1cc93-rerun-20261102.log",
         "bytes": 277177,
         "sha256": "454a3129db8bbc1395c55434f9dffd7840ed64f16eb788d4e65be7e37ef37208"
+      }
+    },
+    "verifierCorrectionRerun": {
+      "sourceCommit": "74cbd2c0e6d7c5e5cc504509dc8df9c7ef597d37",
+      "result": "exit 1; durable receipt and gate release succeeded, but client did not receive the final Air Block Update; not a passing integration run",
+      "position": [-73, 70, 138],
+      "worldId": "bb51e526-3c65-4ea7-a9d7-13f55bd73a38",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
+        "bytes": 248741,
+        "sha256": "6af98bc9dc6af2f00ad30bbc78a938484612727c57d4ec64a5dfeff4ba14db03"
+      }
+    },
+    "diagnosticFollowupRerun": {
+      "sourceCommit": "84f77a9a3e89cecef5c50cff2de75173686f3814",
+      "pythonRegressionTestCommit": "f925dd1165e29f6a29c4dfd6fee8d2c5309fdd29",
+      "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+      "worldId": "ccfd42df-ef0e-4135-997d-d54f4c62bf4b",
+      "position": [1, 66, -7],
+      "chunk": [0, -1],
+      "regionFile": "r.0.-1.mca",
+      "operation": {
+        "sequence": 361,
+        "revision": 1,
+        "digest": "736d33c08e5f582e19d233c7cedb7f2696c7e3246de72f96b3844dd9c371bed3",
+        "from": "minecraft:glass",
+        "to": "minecraft:air"
+      },
+      "shutdownDelay": {
+        "interface": "pwrite64",
+        "configuredMilliseconds": 52000,
+        "startMonotonicNs": 461931267540145,
+        "completeMonotonicNs": 461983267619454,
+        "elapsedNs": 52000079309,
+        "minecraftServerShutdownFramePresent": true,
+        "ioWorkerBlockedIn": ["FileDispatcherImpl.pwrite0", "RegionFile.writeChunk", "StorageIoWorker.write"]
+      },
+      "reload": {
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "persistedBlock": "minecraft:air",
+        "persistedStateId": 0,
+        "sameProtocolClientObservedAir": true,
+        "worldIdentitySha256": "9ba20ce6a095f70193a8a66eb0347bea8e5a1ee6841c83657ec5719f0a52b630",
+        "regionSha256Before": "f72ec5d790306bfcf5fc71ea771237332c5c4de919260a4c8d6cc5e69c8f4cb2",
+        "regionSha256After": "d2e98b4216d646b6acb9c3d43fbc64fa87e7a1e523690a3dc4870a8264924621"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-diagnostics-rerun-20261102.log",
+        "bytes": 273700,
+        "sha256": "f9899f95fbd32d07e6af513f76e9502d43e0b9e24b8b9e0c0dd87d5dd8782d28"
       }
     },
     "cleanup": {
@@ -68,6 +145,15 @@
       "targetDirectoryPresentAfter": false,
       "filesystemAvailableBytesAfter": 122057568256,
       "retainedRuntimeArtifact": "runtime.artifacts.rustRuntimeBinary"
+    },
+    "followupCleanup": {
+      "targetDirectory": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "targetBytesBefore": 4005722476,
+      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "result": "Removed 4743 files, 4.3GiB total",
+      "targetDirectoryPresentAfter": false,
+      "filesystemAvailableBytesAfter": 121899130880,
+      "retainedRuntimeArtifactSha256": "0b381cd3264c42d8650cf67a47ff67e2f5d8aaecb30b6a42f9ac720e7c1842fe"
     }
   },
   "runtime": {
@@ -104,10 +190,14 @@
       "completeMonotonicNs": 459338650563769,
       "elapsedNs": 52000089990,
       "serverThreadStack": [
+        "ChunkSerializer.serialize",
         "ThreadedAnvilChunkStorage.save",
-        "ThreadedAnvilChunkStorage.unloadChunks"
+        "ThreadedAnvilChunkStorage.unloadChunks",
+        "ThreadedAnvilChunkStorage.tick",
+        "ServerChunkManager.tick",
+        "MinecraftServer.shutdown"
       ],
-      "minecraftServerShutdownFramePresent": false,
+      "minecraftServerShutdownFramePresent": true,
       "ioWorkerThread": "IO-Worker-17",
       "ioWorkerStack": [
         "FileDispatcherImpl.pwrite0",
@@ -150,6 +240,7 @@
   },
   "limits": [
     "The injected 52-second pwrite64 delay proves only this exact normal-shutdown region-write boundary and reload path.",
+    "One full verifier-correction rerun durably committed Air and released the packet gate but exited nonzero because its client missed the final Block Update; a fresh-fixture rerun passed without reproducing that missing update, so its root cause remains unresolved.",
     "It does not reproduce or identify the historical c946 incident root cause.",
     "Java remains the physical world writer; M3 Exit, power-loss durability, full failure coverage, broad Fabric/Mixin/Create compatibility, soak/release, and M4-M12 remain open.",
     "No Prism or Minecraft GUI was launched for this M3 runtime profile."
