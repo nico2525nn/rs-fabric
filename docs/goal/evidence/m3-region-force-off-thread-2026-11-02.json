@@ -40,15 +40,16 @@
   "postSourceBoundRunLedgerCommits": [
     "c32b9673 [skip ci] Record source-bound region force recovery verification",
     "cb35ed01 [skip ci] Reconcile M3 evidence ledger commit count",
-    "[skip ci] Mark final-head review pending (this docs-only update)"
+    "2ea23ec6 [skip ci] Mark final-head review pending",
+    "[skip ci] Document historical delay artifact retention and ledger corrections (this docs-only update)"
   ],
   "sourceHistoryCounts": {
     "productAndHarnessCommits": 17,
     "preSourceLedgerCommits": 3,
     "postProductLedgerCommitsBeforeSourceBoundRun": 3,
-    "postSourceBoundRunLedgerCommits": 3,
+    "postSourceBoundRunLedgerCommits": 4,
     "totalFromBaseThroughSourceBoundRunSource": 23,
-    "totalFromBaseThroughCurrentHead": 26
+    "totalFromBaseThroughCurrentHead": 27
   },
   "architecture": "After the exact marker serialization future and after Vanilla save returns, a second StorageIoWorker completeAll future completes asynchronously. Only then does the dedicated bounded worker force the exact region file and parent directory and read back exact chunk NBT. Minecraft server thread revalidates live-world identity and NBT before accepting a receipt. The final receipt path reuses that worker proof and no longer repeats region force synchronously. The I/O tick fence stays held through all callbacks and receipt acceptance; Java remains the physical world writer.",
   "runtimeIntegration": {
@@ -62,6 +63,7 @@
     "sourceClean": true,
     "sourceCommit": "73b4cf324c1ef91e9efa934948aeab1d3606b94f",
     "sourceTree": "8cc2edb9fbc69165b54e47133613f60cb23b3efa",
+    "artifactRetention": "The original runtime binary and frontend JAR payloads used for this historical delay run were not retained. Their run-time sizes and hashes are preserved below and in the raw result, but their original build-output paths are mutable and now contain later build artifacts. The current source-bound failure runs record separate run-time artifact hashes.",
     "report": {
       "path": "m3-region-force-off-thread-result-2026-11-02.json",
       "bytes": 14276,
@@ -110,14 +112,26 @@
     },
     "artifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/cargo-target/debug/rs-fabric-runtime",
-        "bytes": 75153904,
-        "sha256": "b007853ce55204bbea74a51359d1680a6fbaaa9f5c604d424cb48cc250dbbe44"
+        "runTimeBuildOutputPath": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/cargo-target/debug/rs-fabric-runtime",
+        "runTimeBytes": 75153904,
+        "runTimeSha256": "b007853ce55204bbea74a51359d1680a6fbaaa9f5c604d424cb48cc250dbbe44",
+        "payloadRetained": false,
+        "currentBuildOutput": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/cargo-target/debug/rs-fabric-runtime",
+          "bytes": 75156208,
+          "sha256": "7d5cb1f4c8dbd1bfa3427aeef9c888228b27eb8fa37f16d0892afae901a96692"
+        }
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
-        "bytes": 447296,
-        "sha256": "a06c586d0b89dfbad7eaa447b021e9b0b25e8fd2b3c5a6bac247527d73f125dc"
+        "runTimeBuildOutputPath": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "runTimeBytes": 447296,
+        "runTimeSha256": "a06c586d0b89dfbad7eaa447b021e9b0b25e8fd2b3c5a6bac247527d73f125dc",
+        "payloadRetained": false,
+        "currentBuildOutput": {
+          "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+          "bytes": 447634,
+          "sha256": "2080f5dd28212a8274c84011f4d81c71bf2e03ce8453aeefb08e271c15d651cd"
+        }
       },
       "bridgeJar": {
         "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
@@ -229,7 +243,7 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "gitDiffCheck": "PASS after the current status, verification, and evidence-ledger edits; repeat before the docs-only commit.",
+    "gitDiffCheck": "PASS pre-commit: git diff --check passed on the complete current working tree, and on base f2c58f7447ea4bfaff4d53231d4e6056d75aee8f..HEAD at 2ea23ec619efc50d8f67e10ba2bfad0d3635487f.",
     "rustJvmCallbackFullPackage": {
       "libraryPassed": 400,
       "libraryIgnored": 1,
