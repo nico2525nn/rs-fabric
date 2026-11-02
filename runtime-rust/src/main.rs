@@ -372,6 +372,8 @@ fn validate_m3_test_probe_environment(
     const PLAYERDATA_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     const PLAYERDATA_FORCE_DELAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
+    const REGION_DURABILITY_DELAY_ENVIRONMENT: &str =
+        "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
     const PLAYERDATA_RECEIPT_REJECTION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT";
     const CROSS_TARGET_PROBE_ENVIRONMENT: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
@@ -418,6 +420,17 @@ fn validate_m3_test_probe_environment(
             }
             return Err(format!(
                 "{PLAYERDATA_FORCE_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
+            ));
+        }
+        if allows_region_write_delay && name == REGION_DURABILITY_DELAY_ENVIRONMENT {
+            let delay_millis = value.parse::<u64>().ok();
+            if delay_millis.is_some_and(|delay| {
+                delay > 0 && delay <= 120_000 && delay.to_string() == value.as_str()
+            }) {
+                continue;
+            }
+            return Err(format!(
+                "{REGION_DURABILITY_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
             ));
         }
         if requires_playerdata_force_failure
@@ -3723,6 +3736,39 @@ mod tests {
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
             [(DELAY_ENVIRONMENT.to_string(), "52000".to_string())]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn installed_m3_region_durability_delay_probe_is_bounded_and_exactly_scoped() {
+        const DELAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
+        let durable_inventory_mode = M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+
+        for delay in ["1", "5000", "120000"] {
+            assert!(validate_m3_test_probe_environment(
+                durable_inventory_mode,
+                [(DELAY_ENVIRONMENT.to_string(), delay.to_string())]
+            )
+            .is_ok());
+        }
+        for delay in ["", "0", "-1", "+1", "05000", "120001", " 10", "1s"] {
+            let error = validate_m3_test_probe_environment(
+                durable_inventory_mode,
+                [(DELAY_ENVIRONMENT.to_string(), delay.to_string())],
+            )
+            .unwrap_err();
+            assert!(error.contains("canonical millisecond value from 1 to 120000"));
+        }
+
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::TransportOnly,
+            [(DELAY_ENVIRONMENT.to_string(), "5000".to_string())]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
+            [(DELAY_ENVIRONMENT.to_string(), "5000".to_string())]
         )
         .is_err());
     }
