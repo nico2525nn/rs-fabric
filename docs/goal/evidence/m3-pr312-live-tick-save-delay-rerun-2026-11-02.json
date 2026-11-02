@@ -32,7 +32,17 @@
     "runtimeExitCode": 0,
     "localBuild": {
       "task": "m3InventoryCallbackProbeModJar",
-      "result": "BUILD SUCCESSFUL; 17 tasks, 3 executed, 14 up-to-date",
+      "sourceRevision": {
+        "commit": "37d787a2f4ddf3cfffb64fed8726286a30268d84",
+        "tree": "c1b573bb38f7a273fd0abfdaf4d909e1886eb108",
+        "workingTreeClean": true
+      },
+      "result": "BUILD SUCCESSFUL in 6s; 17 actionable tasks, all 17 UP-TO-DATE",
+      "buildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/pr312-probe-mod-build-rerun.log",
+        "bytes": 1436,
+        "sha256": "f1271e38c05a7338295ebd3f160d44221003ae92e7526932f9679a81c14b5510"
+      },
       "artifactSha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
       "artifactBytes": 6534
     },
