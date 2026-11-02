@@ -136,8 +136,8 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         // Arm after each Rust ACK so the fixture cannot target startup writes before its required
-        // grace ticks. It performs its forced save inside the replay callback after chunk holds
-        // have been released, but before the ordinary post-ACK save promotes a durable receipt.
+        // grace ticks. A deferred save invokes the probe from the replay callback; the post-finish
+        // call below covers a target chunk without a deferred whole-world save request.
         M3ChunkSerializerRegionWriteCrashProbe.recordAcknowledgedTick(server);
         boolean postCommitAccepted;
         try {
@@ -148,7 +148,9 @@ public abstract class MinecraftServerTickGateMixin {
                     () -> M3PlayerSessionBridge.admitM3PostCommitPersistenceRelease(server, sequence),
                     () -> M3PlayerSessionBridge.admitM3DeferredPersistenceReplayStart(server, sequence),
                     () -> {
-                        M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server);
+                        if (M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server)) {
+                            return;
+                        }
                         // Replay explicit player saves while their retained objects are available,
                         // then run vanilla removal only after ACK so mounted-player NBT is captured
                         // before remove() dismounts the player and unloads the vehicle tree.
@@ -214,6 +216,9 @@ public abstract class MinecraftServerTickGateMixin {
                     "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=%d%n",
                     sequence);
             stop(false);
+            return;
+        }
+        if (M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server)) {
             return;
         }
         try {
