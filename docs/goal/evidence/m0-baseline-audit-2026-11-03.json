@@ -169,44 +169,86 @@
     {
       "number": 315,
       "head": "8a16919497e255baadb57b16cc8995a6a1314e17",
-      "status": "Draft; main mergeability unknown",
-      "decision": "keep open; latest known strict review retains unexplained historical client-update P2"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; latest known strict review retains unexplained historical client-update P2",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/315"
     },
     {
       "number": 259,
       "head": "915b116812f09a539ca0a382984ddabdd08652ce",
-      "status": "Draft; conflicting",
-      "decision": "keep open; focus theft remains confirmed by user; do not use GUI as proof"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; focus theft remains confirmed by user; do not use GUI as proof",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/259"
     },
     {
       "number": 257,
       "head": "04ac84acbb095b428e150659fdfe34d10f165584",
-      "status": "Draft; conflicting",
-      "decision": "keep open; M3 probe follows dependency order and has no focus-safe GUI claim"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "keep open; M3 probe follows dependency order and has no focus-safe GUI claim",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/257"
     },
     {
       "number": 9,
       "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
-      "status": "Draft; stale/unknown mergeability",
-      "decision": "defer Phase 8; compare its PLAN.md edits against canonical architecture before any rebase"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "defer Phase 8; compare its PLAN.md edits against canonical architecture before any rebase",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/9"
     },
     {
       "number": 35,
       "head": "f543065ccc1c97a939b573338109581051569309",
-      "status": "Draft; mergeability unknown",
-      "decision": "defer promotion until prerequisite phases, required OS validation, and independent review"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "defer promotion until prerequisite phases, required OS validation, and independent review",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/35"
     },
     {
       "number": 37,
       "head": "29465f43f70a77e121de2c9cf93ef3007987b4ff",
-      "status": "Draft; mergeability unknown",
-      "decision": "retain as Phase 8 Full Java readiness base; re-evaluate in dependency order"
+      "status": "Draft; GitHub reports DIRTY against main (conflicting)",
+      "decision": "retain as Phase 8 Full Java readiness base; re-evaluate in dependency order",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "DIRTY",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/37"
     },
     {
       "number": 39,
       "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
-      "status": "Draft; clean only against feature base #37",
-      "decision": "retain stacked on #37; old evidence points to external disk and was not accessed"
+      "status": "Draft; GitHub reports CLEAN against feature base phase8/full-java-readiness, not against main",
+      "decision": "retain stacked on #37; old evidence points to external disk and was not accessed",
+      "baseRefName": "phase8/full-java-readiness",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeStateStatus": "CLEAN",
+      "mergeStateObservedAt": "2026-11-02T22:44:19Z",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/39"
     }
   ],
   "workspace": {
@@ -335,8 +377,8 @@
     },
     {
       "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-inventory-2026-11-03.jsonl",
-      "bytes": 51771,
-      "sha256": "eeffcb15e0e917c8cf9fbf588f90679262910d24feb2441813ee10bd914782a1"
+      "bytes": 52387,
+      "sha256": "69ab4b095309b65efeb2d6e30ad06dc2a2d8be243896ecbc72eba06432dbf490"
     },
     {
       "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
@@ -367,11 +409,24 @@
       "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_checksums.txt",
       "bytes": 1130,
       "sha256": "433028cf0ba3c42163ea1a668dedce30fcdbe84fe912b1a5e288c006eab8a4f5"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+      "bytes": 1706,
+      "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1",
+      "purpose": "Current GitHub state/isDraft/mergeStateStatus/head/base snapshot for the seven pre-existing Draft PRs"
     }
   ],
   "toolchainIntegrity": {
     "actionlintRelease": "rhysd/actionlint v1.7.12",
     "officialLinuxAmd64AssetSha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
     "checksumVerifiedBeforeExtraction": true
+  },
+  "openDraftStatusObservedAt": "2026-11-02T22:44:19Z",
+  "openDraftStatusSnapshot": {
+    "observedAt": "2026-11-02T22:44:19Z",
+    "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+    "bytes": 1706,
+    "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1"
   }
 }
