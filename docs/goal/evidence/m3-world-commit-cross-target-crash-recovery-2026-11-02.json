@@ -155,7 +155,8 @@
     "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main",
     "gradleCache": "/home/nico/dev/rs-fabric-cache/gradle",
     "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/tmp",
-    "externalDiskUsed": false
+    "externalDiskUsed": false,
+    "systemTemp": "Gradle may create a small transient daemon liveness marker; no large artifact or cache was placed in /tmp."
   },
   "scopeLimits": [
     "This proves the fixed offline M3 world-commit cross-target queued and completed-region-write crash/restart fixtures only.",
