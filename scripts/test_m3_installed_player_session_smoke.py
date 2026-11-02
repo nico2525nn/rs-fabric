@@ -4110,6 +4110,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         participant_started_ns = durability_completed_ns + 1_000_000_000
         participant_completed_ns = participant_started_ns + 20_000_000_000
         digest = "a" * 64
+        injected_delay_budget_ms = (
+            smoke.M3_REGION_WRITE_DELAY_MS
+            + smoke.M3_REGION_DURABILITY_DELAY_MS
+            + smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS
+        )
+        self.assertGreater(
+            smoke.M3_LIVE_TICK_SAVE_DELAY_CLIENT_TIMEOUT_SECONDS * 1000,
+            injected_delay_budget_ms,
+        )
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
