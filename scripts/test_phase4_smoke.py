@@ -931,6 +931,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 smoke_module.validate_m3_level_seed(value)
 
+    def test_fixed_target_trace_control_can_run_with_or_without_instrumentation(self):
+        target = (-73, 70, 138)
+        seed_mode = smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        prepare_mode = smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
+
+        self.assertTrue(smoke_module.m3_fixed_target_outbound_trace_enabled(target, seed_mode, False))
+        self.assertFalse(smoke_module.m3_fixed_target_outbound_trace_enabled(target, seed_mode, True))
+        self.assertFalse(smoke_module.m3_fixed_target_outbound_trace_enabled(target, prepare_mode, False))
+        with self.assertRaisesRegex(ValueError, "fixed-target"):
+            smoke_module.m3_fixed_target_outbound_trace_enabled(None, seed_mode, True)
+        with self.assertRaisesRegex(ValueError, "shutdown region-write-delay"):
+            smoke_module.m3_fixed_target_outbound_trace_enabled(target, seed_mode, True, True)
+
     def test_pristine_no_receipt_assertion_excludes_persisted_receipt_restarts(self):
         self.assertTrue(
             m3_requires_pristine_no_receipt_startup_assertion(

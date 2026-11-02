@@ -2422,6 +2422,23 @@ def validate_m3_level_seed(value):
     return value
 
 
+def m3_fixed_target_outbound_trace_enabled(
+    fixed_target_position,
+    mode,
+    disable_trace,
+    shutdown_region_write_delay=False,
+):
+    if disable_trace and fixed_target_position is None:
+        raise ValueError("M3 outbound trace can be disabled only for a fixed-target player-action diagnostic")
+    if disable_trace and shutdown_region_write_delay:
+        raise ValueError("M3 outbound trace cannot be disabled for the shutdown region-write-delay profile")
+    return (
+        fixed_target_position is not None
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and not disable_trace
+    )
+
+
 def m3_registered_marker_position(lines):
     matches = [line for line in lines if "RS_FABRIC_M3_MARKER_POSITION_REGISTERED " in line]
     if len(matches) != 1:
@@ -18596,6 +18613,7 @@ def run_smoke(
     m3_rust_player_action_live_tcp_write_failure=False,
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
+    m3_player_action_persistence_disable_outbound_trace=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
     if m3_rust_player_action_live_tcp_write_failure:
@@ -18626,6 +18644,12 @@ def run_smoke(
         raise ValueError("M3 diagnostic level seed requires a fixed player-action prepare position")
     if m3_shutdown_region_write_delay_restart:
         m3_rust_player_action_durable_commit = True
+    m3_fixed_target_outbound_trace_enabled(
+        m3_player_action_persistence_prepare_position,
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        m3_player_action_persistence_disable_outbound_trace,
+        m3_shutdown_region_write_delay_restart,
+    )
     if m3_rust_player_action_unknown_callback_handoff_failure:
         if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
             raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
@@ -19115,9 +19139,10 @@ def run_smoke(
                 if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
                 else None
             ),
-            m3_trace_outbound_block_updates=(
-                m3_player_action_persistence_prepare_position is not None
-                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+            m3_trace_outbound_block_updates=m3_fixed_target_outbound_trace_enabled(
+                m3_player_action_persistence_prepare_position,
+                mode,
+                m3_player_action_persistence_disable_outbound_trace,
             ),
             preserve_scenario=(
                 mode in (
@@ -19684,6 +19709,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-player-action-persistence-disable-outbound-trace",
+        action="store_true",
+        help=(
+            "run the fixed-target player-action diagnostic without packet tracing to isolate any timing impact; "
+            "requires --m3-player-action-persistence-prepare-position and excludes the shutdown-delay profile"
+        ),
+    )
+    parser.add_argument(
         "--m3-tick-gate-deny",
         action="store_true",
         help="withhold the first M3 permit and prove cancellation before Fabric START/END tick events",
@@ -20149,4 +20182,7 @@ if __name__ == "__main__":
             arguments.m3_player_action_persistence_prepare_seed
         ),
         m3_shutdown_region_write_delay_restart=arguments.m3_shutdown_region_write_delay_restart,
+        m3_player_action_persistence_disable_outbound_trace=(
+            arguments.m3_player_action_persistence_disable_outbound_trace
+        ),
     )
