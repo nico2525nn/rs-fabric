@@ -7112,6 +7112,12 @@ Rust grants and Java acknowledgements matched at **366/366** during the action c
 
 The full combined live transcript is `/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-10f1cc93-rerun-20261102.log`. The runner removed its disposable Minecraft fixture after success; the source-bound console transcript, thread dumps, tick counts, exact markers, and region hashes remain in the retained log. No Prism or Minecraft GUI was launched for this M3 runtime verification.
 
+### Cache cleanup and GUI focus boundary
+
+After the exact-source runtime completed, process inspection found no active Cargo or rustc build. The dedicated `/home/nico/dev/rs-fabric-cache/phase4-cargo-target` occupied 4,005,722,514 bytes; `cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir ...` removed 4,743 files (Cargo reported 4.3 GiB), and the target directory is now absent. The exact runtime executable was preserved at `/home/nico/dev/rs-fabric-cache/goal-m3-c946-shutdown-region-delay/artifacts/rs-fabric-runtime` (287,962,328 bytes; SHA-256 `0b381cd3264c42d8650cf67a47ff67e2f5d8aaecb30b6a42f9ac720e7c1842fe`). The internal filesystem reported 122,057,568,256 bytes available after cleanup. The machine-readable manifest records these values.
+
+The separate Prism smoke used a private Xvfb display and had no host `DISPLAY` or `WAYLAND_DISPLAY`; that proves only that Prism can start inside the isolated display. It does not establish focus behavior on the user's GNOME desktop. The user reports that Prism actively steals focus, so focus-safe GUI launch remains unproven and future Prism UI checks stay isolated from the host desktop. No Prism process remains running.
+
 ### Scope and review status
 
 This is a controlled userspace `pwrite64` delay against one test fixture and an already committed Air chunk. It proves that this exact shutdown serialization waits for the delayed write and that the resulting region survives the same-world reload. It does **not** identify the historical `c946` incident's cause: that incident's original authenticated runtime still lacks these exact per-call timings and a source-bound thread dump. It does not prove physical power-loss durability, the complete M3 failure matrix, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, soak/release, or M4–M12. Java remains the physical world writer. PR #315 remains Draft pending independent strict exact-head review; no merge is claimed.

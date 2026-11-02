@@ -59,6 +59,15 @@
         "bytes": 277177,
         "sha256": "454a3129db8bbc1395c55434f9dffd7840ed64f16eb788d4e65be7e37ef37208"
       }
+    },
+    "cleanup": {
+      "targetDirectory": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "targetBytesBefore": 4005722514,
+      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "result": "Removed 4743 files, 4.3GiB total",
+      "targetDirectoryPresentAfter": false,
+      "filesystemAvailableBytesAfter": 122057568256,
+      "retainedRuntimeArtifact": "runtime.artifacts.rustRuntimeBinary"
     }
   },
   "runtime": {
@@ -131,6 +140,11 @@
         "path": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 464868,
         "sha256": "bf553f60c1fc721178cee285cfa13fdda966dfabf36087b690b06fa68749a6da"
+      },
+      "rustRuntimeBinary": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-shutdown-region-delay/artifacts/rs-fabric-runtime",
+        "bytes": 287962328,
+        "sha256": "0b381cd3264c42d8650cf67a47ff67e2f5d8aaecb30b6a42f9ac720e7c1842fe"
       }
     }
   },
