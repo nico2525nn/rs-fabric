@@ -17,12 +17,25 @@
     "e441e9aa Keep final M3 region proof off server thread",
     "ae33303f Pin the current M3 frontend durability artifact",
     "73b4cf32 Record the final M3 save barrier in pinned artifacts",
+    "177e268a [skip ci] Scope M3 region force failure probes",
+    "4585db78 [skip ci] Scope region force failures to async IO",
+    "8b2b5273 [skip ci] Pin async region force failure artifact",
     "1da232f3 [skip ci] Verify exact region force recovery identity",
     "fc97954e [skip ci] Verify graceful region failure shutdown",
     "8f9f4be3 [skip ci] Match promoted WAL recovery evidence",
     "705db522 [skip ci] Verify canonical promoted inventory state",
     "bf2bf0a8 [skip ci] Validate repeated inventory recovery syncs"
   ],
+  "preSourceLedgerCommits": [
+    "5f491c62 [skip ci] Record M3 region force evidence",
+    "2a217fbc [skip ci] Record PR 308 creation and review gate",
+    "0bc4eb31 [skip ci] Clarify PR 308 ledger history"
+  ],
+  "sourceHistoryCounts": {
+    "productAndHarnessCommits": 16,
+    "preSourceLedgerCommits": 3,
+    "totalFromBaseThroughTestedSource": 19
+  },
   "architecture": "After the exact marker serialization future and after Vanilla save returns, a second StorageIoWorker completeAll future completes asynchronously. Only then does the dedicated bounded worker force the exact region file and parent directory and read back exact chunk NBT. Minecraft server thread revalidates live-world identity and NBT before accepting a receipt. The final receipt path reuses that worker proof and no longer repeats region force synchronously. The I/O tick fence stays held through all callbacks and receipt acceptance; Java remains the physical world writer.",
   "runtimeIntegration": {
     "result": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
