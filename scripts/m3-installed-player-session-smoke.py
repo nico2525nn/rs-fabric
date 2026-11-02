@@ -8280,7 +8280,7 @@ def run_offline_stone_placement_profile(
                 "buildLogs": {
                     "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                     "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
-                },
+                } if gradle_log.is_file() and cargo_log.is_file() else None,
                 "scope": (
                     "One headless Protocol 763 client exercised the exact Vanilla Stone placement boundary. "
                     "The Java process halted after forcing and reading back the consumed playerdata but before "
