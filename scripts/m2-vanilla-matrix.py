@@ -933,7 +933,7 @@ def invalid_packet_cycle_passed(probe_cycle, *, candidate="rust"):
     expected_names = (
         "overlong-frame-length-varint",
         "truncated-frame-after-finite-length",
-        "login-acknowledgement-before-login-start",
+        "unknown-login-packet-id-3-before-login-start",
         "compressed-packet-uncompressed-length-mismatch",
     )
     health = probe_cycle.get("postInvalidPacketHealth") or {}
@@ -999,7 +999,7 @@ def compare_protocol_probes(java_cycles, rust_cycles):
         "invalidPacketCases": [
             "overlong-frame-length-varint",
             "truncated-frame-after-finite-length",
-            "login-acknowledgement-before-login-start",
+            "unknown-login-packet-id-3-before-login-start",
             "compressed-packet-uncompressed-length-mismatch",
         ],
         "invalidPacketCompressionMismatchExpectedOutcome": {

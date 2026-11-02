@@ -210,7 +210,7 @@ def run_invalid_packet_probes(probe, host, port, timeout, *, cycle=1):
         host,
         port,
         timeout,
-        "login-acknowledgement-before-login-start",
+        "unknown-login-packet-id-3-before-login-start",
         probe.handshake(host, port, 2) + probe.packet(probe.encode_varint(3)),
     )
 

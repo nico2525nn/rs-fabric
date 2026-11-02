@@ -206,7 +206,7 @@ def passing_cycle():
                 for name in (
                     "overlong-frame-length-varint",
                     "truncated-frame-after-finite-length",
-                    "login-acknowledgement-before-login-start",
+                    "unknown-login-packet-id-3-before-login-start",
                     "compressed-packet-uncompressed-length-mismatch",
                 )
             ],
