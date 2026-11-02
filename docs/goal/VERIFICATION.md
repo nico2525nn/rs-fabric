@@ -58,6 +58,13 @@ The Minecraft runs unset `DISPLAY` and `WAYLAND_DISPLAY`; no Prism, Minecraft GU
 
 These are bounded userspace force-failure tests. They do not prove physical power-loss behavior, licensed authentication, arbitrary Fabric/Mixin/Create compatibility, the historical `c946` shutdown/save stall root cause, the full M3 failure matrix, M3 Exit, performance/soak/release acceptance, or M4–M12. Java remains the physical Minecraft world and playerdata writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` were not changed; their hashes are in the evidence manifest. The long-term Goal remains active.
 
+
+### PR #311 ledger merge and cache cleanup
+
+Private PR #311 recorded PR #310's final review and merge plus the post-merge checks above. Its exact head `a4933e677d9d9a9fbcffa6454f8654dc737a7aba` / tree `173f701f6c858692a2f8a2b67d2aa369a7307a0e`, based on PR #310 merge `ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a`, received independent strict review at **10/10 with zero actionable findings**. It squash-merged at `2026-11-02T11:44:33Z` as `ecc830a11dc4f21ae742ea86cc1f4cc746daa011`; its merge tree exactly matches the reviewed tree. GitHub reported zero Actions runs, check-runs, or commit statuses. The PR changed only goal ledgers and evidence; no product/test source changed. No additional test is claimed for PR #311.
+
+Afterward, `cargo clean` removed the unreferenced task-local Rust target at `/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/cargo-target` (6,325 generated files; Cargo reported 4.8 GiB). Cleanup also removed seven superseded/source-unbound fixture directories occupying 925,700,096 allocated bytes. Their 47 small exploratory evidence/log files remain. The exact-source live result reports and runtime binary were preserved separately; the runtime binary remains 287,963,312 bytes with SHA-256 `d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13`. The cleanup JSON is at [`the workspace cleanup record`](evidence/m3-pr311-merge-cleanup-2026-11-02.json); no external disk or `/tmp` was used, and Prism/Minecraft GUI stayed closed.
+
 <a id="m2-protocol-763-invalid-packet-probes-2026-11-02"></a>
 ## M2 Protocol 763 invalid-packet probes — exact-source local verification — 2026-11-02
 
