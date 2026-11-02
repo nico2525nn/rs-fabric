@@ -895,21 +895,39 @@ def fragmentation_cycle_passed(probe_cycle):
     )
 
 
-def invalid_packet_case_passed(case, expected_name):
+def invalid_packet_case_passed(case, expected_name, *, expect_closed=True, timeout_seconds=None):
     if not isinstance(case, dict):
         return False
-    return (
+    has_input_identity = (
         case.get("name") == expected_name
-        and case.get("serverClosedConnection") is True
-        and case.get("closeSignal") in ("eof", "reset")
         and isinstance(case.get("inputBytes"), int)
         and case["inputBytes"] > 0
         and isinstance(case.get("inputSha256"), str)
         and re.fullmatch(r"[0-9a-f]{64}", case["inputSha256"]) is not None
     )
+    if not has_input_identity:
+        return False
+    if expect_closed:
+        return (
+            case.get("serverClosedConnection") is True
+            and case.get("closeSignal") in ("eof", "reset")
+        )
+    observation_seconds = case.get("observationSeconds")
+    return (
+        case.get("serverClosedConnection") is False
+        and case.get("closeSignal") == "timeout"
+        and isinstance(timeout_seconds, (int, float))
+        and isinstance(observation_seconds, (int, float))
+        and isinstance(case.get("responseBytesObserved"), int)
+        and case["responseBytesObserved"] >= 0
+        and timeout_seconds >= 1.0
+        and observation_seconds >= timeout_seconds - 0.05
+    )
 
 
-def invalid_packet_cycle_passed(probe_cycle):
+def invalid_packet_cycle_passed(probe_cycle, *, candidate="rust"):
+    if candidate not in ("java", "rust"):
+        return False
     result = probe_cycle.get("invalidPacketProbes") or {}
     cases = result.get("cases") or []
     expected_names = (
@@ -920,13 +938,21 @@ def invalid_packet_cycle_passed(probe_cycle):
     )
     health = probe_cycle.get("postInvalidPacketHealth") or {}
     health_status = health.get("status") or {}
+    expected_compression_close = candidate == "rust"
+    compression_timeout = result.get("compressionMismatchObservationSeconds")
     return (
         result.get("protocol") == 763
-        and result.get("allRejected") is True
+        and result.get("allOutcomesObserved") is True
         and len(cases) == len(expected_names)
         and all(
             invalid_packet_case_passed(case, expected_name)
-            for case, expected_name in zip(cases, expected_names)
+            for case, expected_name in zip(cases[:3], expected_names[:3])
+        )
+        and invalid_packet_case_passed(
+            cases[3],
+            expected_names[3],
+            expect_closed=expected_compression_close,
+            timeout_seconds=compression_timeout,
         )
         and health_status.get("version", {}).get("protocol") == 763
         and login_passed(health.get("login", {}))
@@ -954,10 +980,10 @@ def compare_protocol_probes(java_cycles, rust_cycles):
         fragmentation_cycle_passed(cycle) for cycle in rust_cycles
     )
     java_invalid_packet_pass = len(java_cycles) == RUN_COUNT and all(
-        invalid_packet_cycle_passed(cycle) for cycle in java_cycles
+        invalid_packet_cycle_passed(cycle, candidate="java") for cycle in java_cycles
     )
     rust_invalid_packet_pass = len(rust_cycles) == RUN_COUNT and all(
-        invalid_packet_cycle_passed(cycle) for cycle in rust_cycles
+        invalid_packet_cycle_passed(cycle, candidate="rust") for cycle in rust_cycles
     )
     java_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in java_cycles}
     rust_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in rust_cycles}
@@ -976,6 +1002,10 @@ def compare_protocol_probes(java_cycles, rust_cycles):
             "login-acknowledgement-before-login-start",
             "compressed-packet-uncompressed-length-mismatch",
         ],
+        "invalidPacketCompressionMismatchExpectedOutcome": {
+            "java": "connection remains open for the full bounded observation window",
+            "rust": "connection closes within the bounded observation window",
+        },
         "sharedOperations": [
             "status request",
             "coalesced handshake plus login start",
@@ -986,11 +1016,13 @@ def compare_protocol_probes(java_cycles, rust_cycles):
             "compressed Chunk Data receive",
             "Keep Alive response",
             "disconnect and reconnect across three server cycles",
-            "four bounded malformed Protocol 763 inputs on fresh connections followed by status and login health checks",
+            "four bounded adversarial Protocol 763 inputs with candidate-specific outcomes, followed by status and login health checks",
         ],
         "invalidPacketEvidenceBoundary": (
-            "Each malformed connection must close within five seconds. Status and a complete login/chunk probe after the four faults "
-            "show whether the server stayed healthy; this does not prove recovery from process-level failures."
+            "The overlong VarInt, truncated frame, and unexpected Login packet must close within five seconds on both candidates. "
+            "The structurally valid Play minecraft:brand packet with a declared uncompressed length one byte too large is "
+            "observed for the bounded window (five seconds in this run): Java 1.20.1 is expected to keep the connection open while Rust rejects it. "
+            "A fresh status and complete login/chunk probe then checks service health; this does not prove process-level recovery."
         ),
         "fragmentationEvidenceBoundary": (
             "Records client sendall call sizes with TCP_NODELAY and a requested 1 ms inter-write delay; TCP stream segmentation "

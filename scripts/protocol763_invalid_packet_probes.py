@@ -6,28 +6,52 @@ import time
 import zlib
 
 
-MAX_RECORDED_RESPONSE_BYTES = 64 * 1024
+MAX_DRAINED_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_INVALID_PACKET_PROBE_SECONDS = 5.0
+PLAY_CUSTOM_PAYLOAD_PACKET_ID = 0x0D
+CUSTOM_PAYLOAD_CHANNEL = b"minecraft:brand"
+MAX_CUSTOM_PAYLOAD_BYTES = 32_767
 
 
 def build_compressed_length_mismatch_frame(probe, threshold):
     if not isinstance(threshold, int) or isinstance(threshold, bool) or threshold < 0:
         raise ValueError("compression threshold must be a nonnegative integer")
-    # A Play Teleport Confirm packet needs a packet ID and one VarInt field.
-    actual_length = max(threshold + 1, 2)
-    if actual_length > probe.MAX_DECOMPRESSED_PACKET_BYTES:
+    if threshold >= probe.MAX_DECOMPRESSED_PACKET_BYTES:
         raise ValueError("compression threshold exceeds the bounded protocol probe size")
 
-    # Play Teleport Confirm with harmless bounded padding. The declared
-    # uncompressed size is deliberately one byte larger than the zlib payload.
-    uncompressed = probe.encode_varint(0) + probe.encode_varint(0)
-    uncompressed += bytes(actual_length - len(uncompressed))
+    # The custom-payload packet decoder consumes every remaining packet byte.
+    # A valid brand string makes the sole malformed property the declared
+    # uncompressed length, instead of relying on a packet parser's trailing-data
+    # check to close the connection.
+    packet_prefix = (
+        probe.encode_varint(PLAY_CUSTOM_PAYLOAD_PACKET_ID)
+        + probe.encode_varint(len(CUSTOM_PAYLOAD_CHANNEL))
+        + CUSTOM_PAYLOAD_CHANNEL
+    )
+    minimum_brand_length = max(0, threshold + 1 - len(packet_prefix) - 5)
+    brand_length = minimum_brand_length
+    while True:
+        brand_length_prefix = probe.encode_varint(brand_length)
+        actual_length = len(packet_prefix) + len(brand_length_prefix) + brand_length
+        if actual_length > threshold:
+            break
+        brand_length += 1
+    if actual_length > probe.MAX_DECOMPRESSED_PACKET_BYTES:
+        raise ValueError("compression threshold exceeds the bounded protocol probe size")
+    if len(brand_length_prefix) + brand_length > MAX_CUSTOM_PAYLOAD_BYTES:
+        raise ValueError("compression threshold exceeds the bounded custom-payload size")
+
+    uncompressed = packet_prefix + brand_length_prefix + b"A" * brand_length
     declared_length = len(uncompressed) + 1
     compressed = zlib.compress(uncompressed)
     wire_body = probe.encode_varint(declared_length) + compressed
     frame = probe.encode_varint(len(wire_body)) + wire_body
     return frame, {
         "compressionThreshold": threshold,
+        "playPacketId": PLAY_CUSTOM_PAYLOAD_PACKET_ID,
+        "customPayloadChannel": CUSTOM_PAYLOAD_CHANNEL.decode("ascii"),
+        "brandPayloadBytes": brand_length,
+        "customPayloadDataBytes": len(brand_length_prefix) + brand_length,
         "actualUncompressedBytes": len(uncompressed),
         "declaredUncompressedBytes": declared_length,
         "compressedBytes": len(compressed),
@@ -36,25 +60,24 @@ def build_compressed_length_mismatch_frame(probe, threshold):
 
 
 def _wait_for_server_close(sock, timeout):
+    started = time.monotonic()
     deadline = time.monotonic() + timeout
     response_bytes = 0
     while time.monotonic() < deadline:
         remaining = deadline - time.monotonic()
         sock.settimeout(max(0.001, remaining))
         try:
-            block = sock.recv(
-                min(4096, MAX_RECORDED_RESPONSE_BYTES + 1 - response_bytes)
-            )
+            block = sock.recv(4096)
         except (ConnectionResetError, ConnectionAbortedError):
-            return True, response_bytes, "reset"
+            return True, response_bytes, "reset", time.monotonic() - started
         except socket.timeout:
-            return False, response_bytes, "timeout"
+            return False, response_bytes, "timeout", time.monotonic() - started
         if not block:
-            return True, response_bytes, "eof"
+            return True, response_bytes, "eof", time.monotonic() - started
         response_bytes += len(block)
-        if response_bytes > MAX_RECORDED_RESPONSE_BYTES:
-            return False, response_bytes, "response-limit-exceeded"
-    return False, response_bytes, "timeout"
+        if response_bytes > MAX_DRAINED_RESPONSE_BYTES:
+            return False, response_bytes, "response-volume-limit", time.monotonic() - started
+    return False, response_bytes, "timeout", time.monotonic() - started
 
 
 def _send_and_require_close(host, port, timeout, name, payload, *, shutdown_write=False):
@@ -78,12 +101,13 @@ def _send_and_require_close(host, port, timeout, name, payload, *, shutdown_writ
                     sock.shutdown(socket.SHUT_WR)
                 except OSError:
                     pass
-            closed, response_bytes, signal = _wait_for_server_close(
+            closed, response_bytes, signal, observation_seconds = _wait_for_server_close(
                 sock, min(timeout, MAX_INVALID_PACKET_PROBE_SECONDS)
             )
             result["serverClosedConnection"] = closed
             result["closeSignal"] = signal
-            result["responseBytesBeforeClose"] = response_bytes
+            result["responseBytesObserved"] = response_bytes
+            result["observationSeconds"] = round(observation_seconds, 3)
     except Exception as error:
         result["error"] = f"{type(error).__name__}: {error}"
     return result
@@ -107,6 +131,7 @@ def _login_until_compression(probe, sock, host, port, username, timeout):
     compression_threshold = None
     deadline = time.monotonic() + timeout
     saw_compression = False
+    saw_login_success = False
     while time.monotonic() < deadline:
         sock.settimeout(max(0.001, deadline - time.monotonic()))
         packet_id, body, threshold, _compressed = probe.read_play_packet(
@@ -132,13 +157,25 @@ def _login_until_compression(probe, sock, host, port, username, timeout):
         elif packet_id == 2:
             if not saw_compression:
                 raise RuntimeError("server completed login without negotiating compression")
+            saw_login_success = True
+        elif packet_id == 40 and saw_login_success:
+            # Protocol 763 switches directly from Login Success to Play. Wait
+            # for Game Join before writing a Play-state packet so the server's
+            # login-thread transition cannot race the malformed input.
+            probe.send_play_packet(
+                sock,
+                8,
+                probe.client_settings_payload(),
+                compression_enabled,
+                compression_threshold,
+            )
             return compression_threshold
         elif packet_id == 0:
             raise RuntimeError("server disconnected during malformed-compression setup")
-        else:
+        elif not saw_login_success:
             raise RuntimeError(f"unexpected login packet {packet_id} during compression setup")
     raise TimeoutError(
-        "server did not complete compression negotiation for the invalid-length probe"
+        "server did not complete compression negotiation and enter Play for the invalid-length probe"
     )
 
 
@@ -180,6 +217,7 @@ def run_invalid_packet_probes(probe, host, port, timeout, *, cycle=1):
     compression = {
         "name": "compressed-packet-uncompressed-length-mismatch",
         "serverClosedConnection": False,
+        "observationTimeoutSeconds": min(timeout, MAX_INVALID_PACKET_PROBE_SECONDS),
     }
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -201,12 +239,13 @@ def run_invalid_packet_probes(probe, host, port, timeout, *, cycle=1):
                 compression["error"] = f"{type(error).__name__}: {error}"
                 compression["closeSignal"] = "send-error"
             else:
-                closed, response_bytes, signal = _wait_for_server_close(
+                closed, response_bytes, signal, observation_seconds = _wait_for_server_close(
                     sock, min(timeout, MAX_INVALID_PACKET_PROBE_SECONDS)
                 )
                 compression["serverClosedConnection"] = closed
                 compression["closeSignal"] = signal
-                compression["responseBytesBeforeClose"] = response_bytes
+                compression["responseBytesObserved"] = response_bytes
+                compression["observationSeconds"] = round(observation_seconds, 3)
     except Exception as error:
         compression["error"] = f"{type(error).__name__}: {error}"
 
@@ -219,5 +258,11 @@ def run_invalid_packet_probes(probe, host, port, timeout, *, cycle=1):
         "allRejected": len(cases) == 4 and all(
             case.get("serverClosedConnection") is True for case in cases
         ),
+        "allOutcomesObserved": len(cases) == 4 and all(
+            case.get("closeSignal") in ("eof", "reset", "timeout")
+            and not case.get("error")
+            for case in cases
+        ),
+        "compressionMismatchObservationSeconds": min(timeout, MAX_INVALID_PACKET_PROBE_SECONDS),
         "scope": "connection rejection only; process health is verified by the caller's subsequent normal login",
     }

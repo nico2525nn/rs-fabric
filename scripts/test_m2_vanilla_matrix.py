@@ -193,6 +193,8 @@ def passing_cycle():
         "invalidPacketProbes": {
             "protocol": 763,
             "allRejected": True,
+            "allOutcomesObserved": True,
+            "compressionMismatchObservationSeconds": 5.0,
             "cases": [
                 {
                     "name": name,
@@ -224,6 +226,21 @@ def passing_cycle():
             },
         },
     }
+
+
+def java_passing_cycle():
+    cycle = passing_cycle()
+    compression_case = cycle["invalidPacketProbes"]["cases"][3]
+    compression_case.update(
+        {
+            "serverClosedConnection": False,
+            "closeSignal": "timeout",
+            "observationSeconds": 5.0,
+            "responseBytesObserved": 70_000,
+        }
+    )
+    cycle["invalidPacketProbes"]["allRejected"] = False
+    return cycle
 
 
 class VanillaMatrixEvidenceTest(unittest.TestCase):
@@ -1032,24 +1049,43 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
         cycle["fragmentationProbes"][0]["login"]["clientWriteFragmentation"]["writeSizesByFrame"][0] = [5]
         self.assertFalse(m2.probe_passed(cycle))
 
-    def test_invalid_packet_probe_requires_four_ordered_closures_and_post_fault_login(self):
+    def test_invalid_packet_probe_requires_expected_outcomes_and_post_fault_login(self):
         cycle = passing_cycle()
-        self.assertTrue(m2.invalid_packet_cycle_passed(cycle))
+        self.assertTrue(m2.invalid_packet_cycle_passed(cycle, candidate="rust"))
 
         cycle["invalidPacketProbes"]["cases"][0]["serverClosedConnection"] = False
-        self.assertFalse(m2.invalid_packet_cycle_passed(cycle))
+        self.assertFalse(m2.invalid_packet_cycle_passed(cycle, candidate="rust"))
 
         cycle = passing_cycle()
         cycle["invalidPacketProbes"]["cases"].reverse()
-        self.assertFalse(m2.invalid_packet_cycle_passed(cycle))
+        self.assertFalse(m2.invalid_packet_cycle_passed(cycle, candidate="rust"))
 
         cycle = passing_cycle()
         cycle["postInvalidPacketHealth"]["login"]["gameJoinPackets"] = 0
-        self.assertFalse(m2.invalid_packet_cycle_passed(cycle))
+        self.assertFalse(m2.invalid_packet_cycle_passed(cycle, candidate="rust"))
+
+    def test_java_compression_mismatch_is_passed_only_after_full_open_observation(self):
+        cycle = passing_cycle()
+        case = cycle["invalidPacketProbes"]["cases"][3]
+        case.update(
+            {
+                "serverClosedConnection": False,
+                "closeSignal": "timeout",
+                "observationSeconds": 5.0,
+                "responseBytesObserved": 70_000,
+            }
+        )
+        cycle["invalidPacketProbes"]["allRejected"] = False
+
+        self.assertTrue(m2.invalid_packet_cycle_passed(cycle, candidate="java"))
+        self.assertFalse(m2.invalid_packet_cycle_passed(cycle, candidate="rust"))
+
+        case["observationSeconds"] = 4.8
+        self.assertFalse(m2.invalid_packet_cycle_passed(cycle, candidate="java"))
 
     def test_three_successful_cycles_get_native_and_java_statuses(self):
         result = m2.compare_protocol_probes(
-            [passing_cycle() for _ in range(3)],
+            [java_passing_cycle() for _ in range(3)],
             [passing_cycle() for _ in range(3)],
         )
 
@@ -1064,7 +1100,7 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
     def test_missing_cycle_cannot_be_promoted_to_pass(self):
         result = m2.compare_protocol_probes(
-            [passing_cycle() for _ in range(3)],
+            [java_passing_cycle() for _ in range(3)],
             [passing_cycle() for _ in range(2)],
         )
 
