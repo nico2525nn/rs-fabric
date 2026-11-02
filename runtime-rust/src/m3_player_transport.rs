@@ -2058,9 +2058,11 @@ fn transfer_java_packets_to_rust(
         .flush_packets()
         .map_err(|error| format!("cannot flush Java player packet through Valence: {error:#}"))?;
     let flush_elapsed = flush_started.elapsed();
+    // Valence's flush accepts bytes into its asynchronous writer queue; it
+    // does not wait for the socket write to complete.
     for trace in completed_block_updates {
         println!(
-            "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=rust-tcp-flush generation={generation} position={},{},{} state_id={}",
+            "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=valence-writer-queue-accepted generation={generation} position={},{},{} state_id={}",
             trace.x,
             trace.y,
             trace.z,
@@ -2366,19 +2368,25 @@ mod tests {
     }
 
     #[test]
-    fn outbound_stream_chunks_preserve_frame_order_and_byte_budget() {
-        let first = encode_frame(0, &vec![0x5a; MAX_OUTBOUND_BYTES_PER_LOOP + 71]).unwrap();
-        let second = encode_frame(1, &[0x33, 0x44]).unwrap();
-        let mut expected = first.clone();
-        expected.extend_from_slice(&second);
+    fn outbound_stream_chunk_reports_trace_only_after_split_block_update_completes() {
+        let filler = encode_frame(0, &vec![0x5a; MAX_OUTBOUND_BYTES_PER_LOOP - 5]).unwrap();
+        assert_eq!(filler.len(), MAX_OUTBOUND_BYTES_PER_LOOP - 1);
+
+        let packed_position =
+            ((-73i64 & 0x3ffffff) << 38) | ((138i64 & 0x3ffffff) << 12) | (70i64 & 0xfff);
+        let mut body = packed_position.to_be_bytes().to_vec();
+        body.extend_from_slice(&encode_varint(0));
+        let block_update = encode_frame(10, &body).unwrap();
+        let mut expected = filler.clone();
+        expected.extend_from_slice(&block_update);
         let mut packets = VecDeque::from([
             PendingJavaPacket {
-                frame: first,
+                frame: filler,
                 offset: 0,
                 block_update_trace: None,
             },
             PendingJavaPacket {
-                frame: second,
+                frame: block_update.clone(),
                 offset: 0,
                 block_update_trace: Some(BlockUpdateTrace {
                     x: -73,
@@ -2391,12 +2399,14 @@ mod tests {
         let (first_chunk, first_completed, first_traces) =
             take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
         assert_eq!(first_chunk.len(), MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert_eq!(first_completed, 0);
+        assert_eq!(first_completed, 1);
         assert!(first_traces.is_empty());
+        assert_eq!(packets.front().map(|packet| packet.offset), Some(1));
+
         let (second_chunk, second_completed, second_traces) =
             take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert!(second_chunk.len() <= MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert_eq!(second_completed, 2);
+        assert_eq!(second_chunk, block_update[1..]);
+        assert_eq!(second_completed, 1);
         assert_eq!(
             second_traces,
             vec![BlockUpdateTrace {
