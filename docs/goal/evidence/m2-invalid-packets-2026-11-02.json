@@ -87,7 +87,7 @@
           "overlongVarint": "closed in all three cycles",
           "truncatedFrame": "closed in all three cycles",
           "unknownLoginPacketId3": "closed in all three cycles; Protocol 763 defines serverbound Login packet IDs 0-2",
-          "compressionMismatch": "remained open for each full five-second observation; response bytes 425213, 418244, 399684",
+          "compressionMismatch": "remained open for each full five-second observation; response bytes 430359, 417403, 399433",
           "postProbeHealth": "fresh status, login, Game Join, and chunk probe passed after each cycle"
         },
         "rust": {
