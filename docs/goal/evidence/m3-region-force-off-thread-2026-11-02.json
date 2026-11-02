@@ -4,8 +4,8 @@
   "branch": "goal/m3-region-force-off-thread",
   "base": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
   "sourceRevision": {
-    "commit": "73b4cf324c1ef91e9efa934948aeab1d3606b94f",
-    "tree": "8cc2edb9fbc69165b54e47133613f60cb23b3efa",
+    "commit": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
+    "tree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
     "workingTreeClean": true
   },
   "commits": [
@@ -16,7 +16,12 @@
     "519a24e5 Read M3 auto targets from Protocol 763 Chunk Data",
     "e441e9aa Keep final M3 region proof off server thread",
     "ae33303f Pin the current M3 frontend durability artifact",
-    "73b4cf32 Record the final M3 save barrier in pinned artifacts"
+    "73b4cf32 Record the final M3 save barrier in pinned artifacts",
+    "1da232f3 [skip ci] Verify exact region force recovery identity",
+    "fc97954e [skip ci] Verify graceful region failure shutdown",
+    "8f9f4be3 [skip ci] Match promoted WAL recovery evidence",
+    "705db522 [skip ci] Verify canonical promoted inventory state",
+    "bf2bf0a8 [skip ci] Validate repeated inventory recovery syncs"
   ],
   "architecture": "After the exact marker serialization future and after Vanilla save returns, a second StorageIoWorker completeAll future completes asynchronously. Only then does the dedicated bounded worker force the exact region file and parent directory and read back exact chunk NBT. Minecraft server thread revalidates live-world identity and NBT before accepting a receipt. The final receipt path reuses that worker proof and no longer repeats region force synchronously. The I/O tick fence stays held through all callbacks and receipt acceptance; Java remains the physical world writer.",
   "runtimeIntegration": {
@@ -141,16 +146,16 @@
   },
   "localVerification": {
     "gradleCleanTestBuild": {
-      "tests": 459,
+      "tests": 461,
       "xmlReports": 60,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "actionableTasksExecuted": 56,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/gradle-clean-test-build-2026-11-02.log",
-        "bytes": 7421,
-        "sha256": "d96967aab114d501c152a9a42d1bc75fc14852ea50730de8d89171babad24e0d"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/gradle-region-force-clean-test-build.log",
+        "bytes": 7032,
+        "sha256": "2e2d094bcfb38dc8a46d02efa50f556fff99f18d101d529bee4de13434c60cac"
       }
     },
     "rustM3Filtered": {
@@ -172,11 +177,11 @@
       }
     },
     "pythonM3InstalledPlayerSession": {
-      "passed": 107,
+      "passed": 109,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/python-m3.log",
-        "bytes": 207,
-        "sha256": "e404e0205559af6e3c0362ba7ba31a4122fb5faf3986993e88a2b553d2e7fefd"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/python-m3-region-force-final-head.log",
+        "bytes": 209,
+        "sha256": "0fc7e2aa153e314c71aea5a96270d54a9db86b29a070e1acd4103ae471f8a5e9"
       }
     },
     "participantSaveContract": {
@@ -195,7 +200,52 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "gitDiffCheck": "PASS after documentation update and before docs-only commit"
+    "gitDiffCheck": "PASS after the current status, verification, and evidence-ledger edits; repeat before the docs-only commit.",
+    "rustJvmCallbackFullPackage": {
+      "libraryPassed": 400,
+      "libraryIgnored": 1,
+      "binaryPassed": 50,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/cargo-m3-region-force-full-final-head.log",
+        "bytes": 48890,
+        "sha256": "63c003a2fd18b8c9222f7997f0378110c1d40628cf02744db320393e41411e4c"
+      }
+    },
+    "pythonSyntax": {
+      "result": "PASS",
+      "command": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/test_m3_installed_player_session_smoke.py"
+    },
+    "cargoRuntimeBuild": {
+      "result": "PASS",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/cargo-region-force-runtime-build-final.log",
+        "bytes": 60,
+        "sha256": "40108eb5c2e432741fc7f36afdf5c793ec02b19e7b1ce5e51bdd2ba377bd26cb"
+      },
+      "artifact": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 75156208,
+        "sha256": "7d5cb1f4c8dbd1bfa3427aeef9c888228b27eb8fa37f16d0892afae901a96692"
+      }
+    },
+    "inventoryCallbackProbeModBuild": {
+      "result": "PASS",
+      "command": "./gradlew --no-daemon m3InventoryCallbackProbeModJar",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/gradle-inventory-callback-probe-mod-final.log",
+        "bytes": 1404,
+        "sha256": "3eae730e7e624f0d3bbb0095712ccfd577169b8b39292aff850b9fe18d425061"
+      }
+    },
+    "pinnedArtifactsAtVerification": {
+      "frontendJarSha256": "2080f5dd28212a8274c84011f4d81c71bf2e03ce8453aeefb08e271c15d651cd",
+      "inventoryCallbackProbeModJarSha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
+      "bridgeJarSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6",
+      "observerAgentJarSha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+    }
   },
   "developmentCorrections": [
     {
@@ -205,6 +255,22 @@
     {
       "runId": "f8f86d2f5d3841bdad919f4ab600f22d",
       "result": "world action and region worker receipts completed, then the verifier correctly rejected a missing final-storage-barrier completion field in the runtime marker. Commit 73b4cf32 added the marker; the final source-bound run passed."
+    },
+    {
+      "runId": "32833ecbfc334b469f51764121d2fcae",
+      "result": "The real region-file force failure reached the expected fail-closed boundary with 371/371 Rust grants/Java ACKs, but the harness incorrectly treated graceful action and callback summaries as a forbidden crash marker. The verifier now requires their exact values."
+    },
+    {
+      "runId": "c48c66148bb8438e898730baa82e1942",
+      "result": "Restart promoted the WAL, but the verifier expected identity fields in WORLD_COMMIT_INTENT_RECOVERED that Java records in the subsequent WORLD_COMMIT_RECOVERY_RESOLVED line. The verifier now checks the compact intent revision and exact resolved identity."
+    },
+    {
+      "runId": "dbcea005a64d4918b83c13e6a903db55",
+      "result": "The real playerdata WAL records the recovered item as minecraft:diamondx1 while the numeric item id is recorded by the callback, saved inventory, and Protocol 763 packet. The verifier now matches each representation to its owning evidence."
+    },
+    {
+      "runId": "e25826ed6b11470cabe0e30c19ddd957",
+      "result": "The headless client emitted two populated full-inventory updates with slot_count=46 and monotonic revisions. The verifier now requires every update to match the exact Diamond packet/item/slot and rejects mixed or empty updates."
     }
   ],
   "focusAndScope": {
@@ -212,8 +278,8 @@
     "minecraftGuiLaunched": false,
     "xvfbLaunched": false,
     "audioProducingClientLaunched": false,
-    "focusSafeGuiStartup": "unverified; no focus claim",
-    "runtimeScope": "one opt-in offline loopback Protocol 763 player action with controlled local pwrite/force delays and same-world reload",
+    "focusSafeGuiStartup": "unverified; Prism was not launched after the user reported focus theft",
+    "runtimeScope": "one prior headless offline live tick/save delay run at 73b4cf32 plus two exact-source asynchronous region-force fault/recovery runs at bf2bf0a8",
     "doesNotProve": [
       "licensed authentication",
       "arbitrary Fabric/Mixin/Create compatibility",
@@ -227,7 +293,8 @@
   },
   "reviewCorrections": [
     "Self-review found a redundant synchronous region file force in the final receipt path after the first async force/readback. Commit e441e9aa adds a post-save StorageIoWorker barrier, runs final region force/readback off-thread, reuses that proof during receipt acceptance, and adds source-contract/runtime-order assertions.",
-    "Evidence audit corrected STATUS/VERIFICATION from 375 to 377 grants/ACKs to match the raw run report; the distinct same-world recovery baselineSequence remains 375."
+    "Evidence audit corrected STATUS/VERIFICATION from 375 to 377 grants/ACKs to match the raw run report; the distinct same-world recovery baselineSequence remains 375.",
+    "Strict recovery self-review added action-bound StorageIoWorker queue identity checks (revision, chunk, region file, digest), WAL promotion checks against the actual startup marker contract, canonical playerdata/item checks, and mutation tests for mismatched region and inventory evidence."
   ],
   "pullRequest": {
     "number": 308,
@@ -243,6 +310,221 @@
     "firstHeadActionsRuns": 0,
     "firstHeadCheckRuns": 0,
     "firstHeadCommitStatuses": 0,
-    "independentExactCurrentHeadReview": "pending after progress-ledger update"
+    "independentExactCurrentHeadReview": "pending independent exact-head strict review after pushing the tested source and evidence ledger",
+    "lastTestedProductHead": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
+    "lastTestedProductTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
+    "previousExactHeadReview": {
+      "head": "0bc4eb313b70abe8c63499cae7724fc6343abc42",
+      "tree": "9ec3b7f01be6d54954ad13b4b119c408d17cd54a",
+      "score": "5/10",
+      "findings": [
+        "P2: missing exact-source region-file and region-directory force failure plus same-world recovery verification; covered by the two new integration profiles.",
+        "P3: PR body implied every commit carried [skip ci]; body update will state only that no Actions workflow was dispatched."
+      ],
+      "result": "do not merge that reviewed head; corrections are pending review at the new pushed head."
+    }
+  },
+  "regionForceFailureIntegration": {
+    "sourceCommit": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
+    "sourceTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
+    "commandProfile": "--player-durable-inventory-callback-region-force-failure-and-reload",
+    "runtimeMode": "headless installed Fabric server plus offline loopback Protocol 763 client",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "prismLaunched": false,
+    "actionsWorkflowsUsed": false,
+    "outcome": "both exact asynchronous force failure boundaries failed closed before world receipt or packet release; same-world startup promoted and forced each exact retained WAL after-image and canonical Diamond playerdata; Protocol 763 observed Air and Diamond",
+    "profiles": {
+      "region-file": {
+        "runId": "c822756237094bf48fc91cfd90c94704",
+        "resultMarker": "M3_INSTALLED_OFFLINE_REGION_FORCE_FAILURE_RECOVERY_OK",
+        "runtimeExitCode": 0,
+        "sourceCommit": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
+        "sourceTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
+        "worldId": "09af67a4-d1d3-47b5-93a2-ac26193b49f3",
+        "worldName": "rs-fabric-m3-c822756237094bf48fc91cfd90c94704",
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+        "position": [
+          7,
+          77,
+          -4
+        ],
+        "protocolVersion": 763,
+        "rustGrants": 369,
+        "javaAcknowledgements": 369,
+        "snapshotSequence": 369,
+        "durableIntentDigest": "9fcdb76b87435d95432dbbd59cac3a813013bd85739b23dbfff3fc7125663a4c",
+        "targetRegionIoQueued": "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=1 chunk_x=0 chunk_z=-1 region_file=r.0.-1.mca force_and_readback_worker=true server_thread_wait=false digest=9fcdb76b87435d95432dbbd59cac3a813013bd85739b23dbfff3fc7125663a4c",
+        "forceFailureBoundary": "region-file",
+        "playerDataParticipantReceiptAccepted": true,
+        "forcedPlayerDataReadback": true,
+        "durableWorldCommitReceiptAccepted": false,
+        "packetGateReleased": false,
+        "regionFileForceBeforeFailure": false,
+        "regionDirectoryForceBeforeFailure": false,
+        "sameWorldReload": {
+          "runtimeExitCode": 0,
+          "sameWorld": true,
+          "samePlayerUuid": true,
+          "walOutcome": "promoted",
+          "playerDataOutcome": "promoted",
+          "canonicalPlayerDataSource": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+          "playerDataFileAndDirectoryForced": true,
+          "savedBlockFromProtocol763ChunkData": {
+            "position": [
+              7,
+              77,
+              -4
+            ],
+            "chunk": [
+              0,
+              -1
+            ],
+            "stateId": 0,
+            "observations": 1,
+            "allObservationsMatched": true
+          },
+          "serverReadAir": true,
+          "serverReadDiamond": true,
+          "clientSawAir": true,
+          "clientSawDiamond": true,
+          "diamondFullInventoryUpdates": 2,
+          "inventoryPacketId": 18,
+          "itemId": 764
+        },
+        "reports": {
+          "result": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/result.json",
+            "bytes": 13106,
+            "sha256": "9cce42408195a3f7e08a611ce8d8e736e360c4973c4fbf6f6bbb92ec252070ad"
+          },
+          "actionRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/action-runtime.log",
+            "bytes": 37614,
+            "sha256": "76a0fd02fc0ae8b21842c89d530303263e8a7f16e506a414ff389a963cc4f23e"
+          },
+          "actionClient": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/action-client.log",
+            "bytes": 379,
+            "sha256": "05d2d754f40f3063eeebe0fad6e281762cd5e777a5514cf9472c104b10bfc23d"
+          },
+          "observer": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/observer-report.json",
+            "bytes": 1409691,
+            "sha256": "b8af11a4c34ce0350feb8ccad3d48e4f29aec8482f2aeabe6d0873a00581ad4f"
+          },
+          "reloadRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/reload-runtime.log",
+            "bytes": 26704,
+            "sha256": "69ac771e9839513b89906cedf38cfd0d94764da9871990a26e3a6c9f4a2cfafb"
+          },
+          "reloadClient": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/reload-client.log",
+            "bytes": 390,
+            "sha256": "7929023744ea1b1c940f6f740aeb323b029f3a2222e7b65a9b0a2deec174a48b"
+          },
+          "reloadClientChunkReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/c822756237094bf48fc91cfd90c94704/reload-client-report.json",
+            "bytes": 15379,
+            "sha256": "c6e3867598c9fe790dd4fab046e8c19593af083b7253b4550ac23ed7711dcb55"
+          }
+        }
+      },
+      "region-directory": {
+        "runId": "6213b8e1b5c240fe9ae09328909dca57",
+        "resultMarker": "M3_INSTALLED_OFFLINE_REGION_FORCE_FAILURE_RECOVERY_OK",
+        "runtimeExitCode": 0,
+        "sourceCommit": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
+        "sourceTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
+        "worldId": "ac3f17de-0f5c-4c61-8c81-040d0ad2d254",
+        "worldName": "rs-fabric-m3-6213b8e1b5c240fe9ae09328909dca57",
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+        "position": [
+          -328,
+          67,
+          100
+        ],
+        "protocolVersion": 763,
+        "rustGrants": 372,
+        "javaAcknowledgements": 372,
+        "snapshotSequence": 372,
+        "durableIntentDigest": "8c31eb3963d5f3949c1b257ad48b034723b70c2eb9854b0cad332d48c98f1554",
+        "targetRegionIoQueued": "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=1 chunk_x=-21 chunk_z=6 region_file=r.-1.0.mca force_and_readback_worker=true server_thread_wait=false digest=8c31eb3963d5f3949c1b257ad48b034723b70c2eb9854b0cad332d48c98f1554",
+        "forceFailureBoundary": "region-directory",
+        "playerDataParticipantReceiptAccepted": true,
+        "forcedPlayerDataReadback": true,
+        "durableWorldCommitReceiptAccepted": false,
+        "packetGateReleased": false,
+        "regionFileForceBeforeFailure": true,
+        "regionDirectoryForceBeforeFailure": false,
+        "sameWorldReload": {
+          "runtimeExitCode": 0,
+          "sameWorld": true,
+          "samePlayerUuid": true,
+          "walOutcome": "promoted",
+          "playerDataOutcome": "promoted",
+          "canonicalPlayerDataSource": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+          "playerDataFileAndDirectoryForced": true,
+          "savedBlockFromProtocol763ChunkData": {
+            "position": [
+              -328,
+              67,
+              100
+            ],
+            "chunk": [
+              -21,
+              6
+            ],
+            "stateId": 0,
+            "observations": 1,
+            "allObservationsMatched": true
+          },
+          "serverReadAir": true,
+          "serverReadDiamond": true,
+          "clientSawAir": true,
+          "clientSawDiamond": true,
+          "diamondFullInventoryUpdates": 2,
+          "inventoryPacketId": 18,
+          "itemId": 764
+        },
+        "reports": {
+          "result": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/result.json",
+            "bytes": 13143,
+            "sha256": "23b384613cf3443c55b09a9320fe303718b5efcca1fc00f6abd40fd7ce4f7672"
+          },
+          "actionRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/action-runtime.log",
+            "bytes": 37632,
+            "sha256": "0f1d8fa61e31d798f38774c0a178a09dbeeacdb589fdf7e2f2f737d47d481c8e"
+          },
+          "actionClient": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/action-client.log",
+            "bytes": 386,
+            "sha256": "ca56753322651053f65d0690431cdb246be49030b23412ebfc707b5b9eb5bf17"
+          },
+          "observer": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/observer-report.json",
+            "bytes": 1435221,
+            "sha256": "e6aed96501b803a488f18d98ac77045dc89c0dc5f79727d79d3920de4aa4d352"
+          },
+          "reloadRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/reload-runtime.log",
+            "bytes": 26728,
+            "sha256": "5ebce9cb29240bb23d6e21e65f9f1b46bd9568304a74b6135f7aefe068a7cfe0"
+          },
+          "reloadClient": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/reload-client.log",
+            "bytes": 398,
+            "sha256": "e9aa9c320dfbc17ea03abe28c851d556974338f78a8dbc68a1360a72089531e7"
+          },
+          "reloadClientChunkReport": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/6213b8e1b5c240fe9ae09328909dca57/reload-client-report.json",
+            "bytes": 15556,
+            "sha256": "431cf183166f1d1b8514d3b630407629accd91b408ed3ec52eff30deda58df9f"
+          }
+        }
+      }
+    }
   }
 }
