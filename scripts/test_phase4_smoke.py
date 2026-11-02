@@ -6187,6 +6187,40 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
 
         self.assertTrue(m3_shutdown_region_write_delay_probe_matches(text, region, (154, 65, 9)))
+        ticking_stack = text.replace(
+            "\tat net.minecraft.world.ChunkSerializer.serialize(ChunkSerializer.java:300)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:700)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks(ThreadedAnvilChunkStorage.java:520)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n\n",
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks(ThreadedAnvilChunkStorage.java:520)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.tick(ThreadedAnvilChunkStorage.java:600)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n\n",
+        )
+        self.assertTrue(m3_shutdown_region_write_delay_probe_matches(ticking_stack, region, (154, 65, 9)))
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                ticking_stack.replace(
+                    "net.minecraft.server.world.ThreadedAnvilChunkStorage.tick",
+                    "other.ThreadedAnvilChunkStorage.tick",
+                ),
+                region,
+                (154, 65, 9),
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                ticking_stack.replace(
+                    "net.minecraft.server.world.ThreadedAnvilChunkStorage.tick(ThreadedAnvilChunkStorage.java:600)\n"
+                    "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)",
+                    "net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+                    "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.tick(ThreadedAnvilChunkStorage.java:600)",
+                ),
+                region,
+                (154, 65, 9),
+            )
+        )
         self.assertFalse(
             m3_shutdown_region_write_delay_probe_matches(
                 text.replace("previously_dirty=false", "previously_dirty=true", 1),

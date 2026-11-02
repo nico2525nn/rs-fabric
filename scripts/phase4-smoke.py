@@ -670,6 +670,24 @@ def m3_shutdown_server_thread_joining_region_write(text):
     return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
 
 
+def m3_shutdown_server_thread_ticking_chunk_storage(text):
+    """Recognize shutdown ticking chunk storage while its IO worker completes the write."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    stack = text[headers[0].end():end]
+    frames = (
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.tick",
+        "net.minecraft.server.world.ServerChunkManager.tick",
+        "net.minecraft.server.MinecraftServer.shutdown",
+    )
+    positions = tuple(stack.find(frame) for frame in frames)
+    return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
+
+
 def m3_shutdown_io_worker_writing_region(text):
     """Require an IO worker to be inside the exact region-write syscall path."""
     headers = list(re.finditer(r'(?m)^"IO-Worker-\d+" #[^\n]*\n', text))
@@ -880,6 +898,7 @@ def m3_shutdown_region_write_delay_probe_matches(
         and (
             m3_shutdown_server_thread_saving_chunk(text)
             or m3_shutdown_server_thread_joining_region_write(text)
+            or m3_shutdown_server_thread_ticking_chunk_storage(text)
         )
         and m3_shutdown_io_worker_writing_region(text)
         and dimensions_saved_after_delay
