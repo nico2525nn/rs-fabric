@@ -7,6 +7,18 @@ The bounded participant worker now writes, forces, decodes, atomically publishes
 
 The clean Gradle build reproduced the frontend JAR digest pinned by Rust. GitHub Actions were not run. The user's report that Prism actively steals focus remains authoritative: every Minecraft run unset `DISPLAY` and `WAYLAND_DISPLAY`, no Prism or Minecraft GUI was launched, and focus-safe GUI startup is not claimed. Java remains the physical Minecraft world/playerdata writer. This bounded slice does not resolve the historical `c946` stall, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, B-M3/M3 Exit, soak/release, or M4–M12 acceptance. The long-term Goal remains active.
 
+### PR #311 ledger closeout and workspace cleanup — 2026-11-02
+
+Private docs-only [PR #311](https://github.com/nico2525nn/rs-fabric/pull/311), head `a4933e677d9d9a9fbcffa6454f8654dc737a7aba` / tree `173f701f6c858692a2f8a2b67d2aa369a7307a0e`, received independent strict review at **10/10 with zero actionable findings** and merged at `2026-11-02T11:44:33Z` as `ecc830a11dc4f21ae742ea86cc1f4cc746daa011`; the merge tree equals the reviewed tree. It changes only the four ledger/evidence files described above. PR #310's product/test tree remains unchanged; the post-merge Python tests are bound to PR #310 merge `ca4e0e9f` as recorded in `VERIFICATION.md`.
+
+The worktree/cache audit found a superseded Rust target and seven exploratory, source-unbound Minecraft fixtures under internal persistent storage. `cargo clean` removed 6,325 generated files (Cargo reported 4.8 GiB); the seven fixture directories accounted for 925,700,096 allocated bytes. The 47 exploratory evidence/log files and exact-source live reports/runtime were retained. Available space rose from 110 GiB to 115 GiB (rounded). The cleanup record and hashes are in [the machine-readable cleanup evidence](evidence/m3-pr311-merge-cleanup-2026-11-02.json). All 17 registered worktrees were inspected; user-owned untracked `PLAN2.md` / `plan.md` and dirty Phase 8/POC worktrees were preserved. No Prism/Minecraft GUI or external disk was used, and no large files were put in `/tmp`.
+
+### Next executable actions
+
+1. Continue M3 Exit work by specifying and testing the next exact Rust-authorized production mutation/commit boundary, with stale/duplicate identity rejection, guarded Java projection, and a durable revision receipt; keep ordinary Hybrid disabled.
+2. Investigate the original `c946` save/shutdown stall with source-bound, headless instrumentation and preserve the limits of the earlier offline replay; do not launch Prism or a Minecraft GUI.
+3. Complete the remaining single-authority, player/session, durability, compatibility, and failure-recovery matrix before entering M4, then continue M4–M12 in `PLAN2.md` order. The Goal remains active.
+
 <a id="m3-region-force-off-thread-2026-11-02"></a>
 ## M3 exact-region force/readback off the server thread — PR #308 merged after 9/10 strict review — 2026-11-02
 

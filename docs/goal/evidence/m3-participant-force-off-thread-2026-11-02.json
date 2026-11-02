@@ -31,6 +31,19 @@
       "reviewedTreeMatchesMergeTree": true,
       "githubActionsRuns": 0,
       "checkRuns": 0
+    },
+    "ledgerCloseoutPr311": {
+      "head": "a4933e677d9d9a9fbcffa6454f8654dc737a7aba",
+      "tree": "173f701f6c858692a2f8a2b67d2aa369a7307a0e",
+      "base": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "independentStrictReviewScore": 10,
+      "actionableFindings": 0,
+      "mergeCommit": "ecc830a11dc4f21ae742ea86cc1f4cc746daa011",
+      "mergeTree": "173f701f6c858692a2f8a2b67d2aa369a7307a0e",
+      "mergedAt": "2026-11-02T11:44:33Z",
+      "githubActionsRuns": 0,
+      "checkRuns": 0,
+      "changedProductOrTestFiles": 0
     }
   },
   "source": {
@@ -450,5 +463,10 @@
     "They do not prove focus-safe GUI startup; the user reports Prism steals foreground.",
     "They do not close M3 Exit, long-duration stability, release/performance acceptance, or M4-M12.",
     "The historical c946 52-second save interval and shutdown stall root cause remain open."
-  ]
+  ],
+  "cleanupRecord": {
+    "path": "docs/goal/evidence/m3-pr311-merge-cleanup-2026-11-02.json",
+    "sha256": "1e6a3985e5caca1c553a32e1c1fde9c176ae1aec284cc810f6e8feca663c4ed6",
+    "scope": "Unreferenced task-local Cargo target and superseded exploratory fixtures; exact-source reports/runtime preserved."
+  }
 }
