@@ -9,17 +9,22 @@
     "state": "draft",
     "independentStrictReviewComplete": true,
     "previouslyReviewedHead": "c473fbebf238eb166bde989886a022db976a499e",
-    "lastReviewedHead": "5ff8d3aa7ba6d6fa52df6cabc5afc8a22768d1bf",
-    "lastReviewedTree": "40e3b0b71a243df075885247d747dfc9e5b3cc2f",
-    "lastReviewScore": 8,
+    "lastReviewedHead": "0347c60d7fe70b0b67905d6bef1a27c6ba59c15a",
+    "lastReviewedTree": "38c416993b22fad518836fc0b6812d6f74483e60",
+    "lastReviewScore": 5,
     "lastReviewFindings": [
       {
         "severity": "P2",
-        "summary": "The earlier client Air Block Update failure after durable commit remains unexplained; later success at the same position did not diagnose it."
+        "summary": "The historical client Air Block Update miss at (-73, 70, 138) remains unexplained and blocks merge."
+      },
+      {
+        "severity": "P3",
+        "summary": "The old integrated Rust test-count labels in the evidence manifest reversed jvm-callback and default. Corrected from the source-run log and runner order in this evidence update."
       }
     ],
-    "lastReviewDecision": "no merge; keep Draft until the P2 is diagnosed",
-    "base": "b04064638672156a1f845f980fe1427aae2338a7"
+    "lastReviewDecision": "No merge. Correct the evidence-manifest profile labels and request exact-head follow-up review; retain Draft while the historical P2 is unresolved.",
+    "base": "b04064638672156a1f845f980fe1427aae2338a7",
+    "currentHeadReviewStatus": "Reviewed at 0347c60d with findings; P3 correction pushed separately and follow-up exact-head review pending."
   },
   "source": {
     "branch": "goal/m3-c946-current-main-instrumentation",
@@ -165,16 +170,16 @@
     },
     "rustTests": {
       "default": {
-        "library": 401,
-        "binary": 52,
+        "library": 337,
+        "binary": 29,
         "integration": 1,
         "doc": 1,
         "ignoredLibraryTests": 1,
         "result": "passed"
       },
       "jvmCallback": {
-        "library": 337,
-        "binary": 29,
+        "library": 401,
+        "binary": 52,
         "integration": 1,
         "doc": 1,
         "ignoredLibraryTests": 1,
@@ -291,8 +296,8 @@
       "mailboxJUnit": "21/21 passed; 0 failures, 0 errors, 0 skipped",
       "cargoFormat": "cargo fmt --all -- --check passed",
       "rustTestsInIntegratedRun": {
-        "default": "402 library passed, 1 ignored; 52 binary; 1 integration; 1 doc test passed",
-        "jvmCallback": "337 library passed, 1 ignored; 29 binary; 1 integration; 1 doc test passed"
+        "default": "337 library tests passed, 1 ignored; 29 binary; 1 integration; 1 doc test passed",
+        "jvmCallback": "402 library tests passed, 1 ignored; 52 binary; 1 integration; 1 doc test passed"
       },
       "gradleInIntegratedRun": [
         "BUILD SUCCESSFUL; 64 actionable tasks, 35 executed, 29 up-to-date",
@@ -456,6 +461,22 @@
       "The earlier client miss at (-73, 70, 138) is still not explained; this new successful run at (-56, 62, 70) is another non-reproduction and does not close the P2.",
       "PR #315 remains Draft and unmerged pending diagnosis and independent review of the latest exact head.",
       "M3 Exit, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, soak/release, and M4-M12 remain open."
-    ]
+    ],
+    "followUpReview": {
+      "reviewedHead": "0347c60d7fe70b0b67905d6bef1a27c6ba59c15a",
+      "reviewedTree": "38c416993b22fad518836fc0b6812d6f74483e60",
+      "scoreOutOfTen": 5,
+      "findings": [
+        {
+          "priority": "P2",
+          "finding": "The historical missing final Air Block Update at (-73, 70, 138) remains unexplained and merge-blocking."
+        },
+        {
+          "priority": "P3",
+          "finding": "The historical integrated Rust test-count fields in this manifest reversed the jvm-callback and default profiles. The retained source log and scripts/phase4-smoke.py execution order identify the correct labels."
+        }
+      ],
+      "resolution": "The test-count profile labels are corrected in the current follow-up evidence and the matching verification prose. The historical missing-update P2 remains open; no merge."
+    }
   }
 }
