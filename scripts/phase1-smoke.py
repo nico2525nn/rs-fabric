@@ -1104,7 +1104,13 @@ def decode_block_update(body, expected_position=None):
 
 
 def decode_inventory_contents(
-    body, expected_packet_id, expected_item_id=None, expected_item_count=None, *, expect_empty=False
+    body,
+    expected_packet_id,
+    expected_item_id=None,
+    expected_item_count=None,
+    *,
+    expect_empty=False,
+    record_empty=False,
 ):
     """Decode the bounded 1.20.1 player inventory packet used by the M3 save fixture."""
     if not isinstance(expected_packet_id, int) or isinstance(expected_packet_id, bool) or not 0 <= expected_packet_id <= 255:
@@ -1113,6 +1119,8 @@ def decode_inventory_contents(
     if packet_id != expected_packet_id:
         return None
     if expect_empty:
+        if record_empty:
+            raise ValueError("an empty inventory expectation cannot also record populated inventory updates")
         if expected_item_id is not None or expected_item_count is not None:
             raise ValueError("empty inventory expectation cannot include an item ID or count")
     elif (
@@ -1157,9 +1165,9 @@ def decode_inventory_contents(
         offset += 1
         if item_id < 0 or item_count < 1:
             raise ValueError("invalid Protocol 763 ItemStack item ID or count")
-        # Diamonds are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
+        # Fixture items are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
         if offset >= len(body) or body[offset] != 0:
-            raise ValueError("M3 diamond inventory packet contained unexpected ItemStack NBT")
+            raise ValueError("M3 inventory packet contained unexpected ItemStack NBT")
         offset += 1
         stacks.append((location, item_id, item_count))
 
@@ -1182,6 +1190,17 @@ def decode_inventory_contents(
             "allEmpty": True,
         }
     if not stacks:
+        if record_empty:
+            return {
+                "packetId": packet_id,
+                "windowId": window_id,
+                "revision": revision,
+                "slotCount": slot_count,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            }
         return None
     expected_slot = PLAYER_INVENTORY_SCREEN_SLOT_ZERO
     if stacks != [(expected_slot, expected_item_id, expected_item_count)]:
@@ -1268,6 +1287,7 @@ def perform_m3_player_block_placement(
     *,
     face="up",
     sequence=1,
+    await_disconnect_after_crash=False,
 ):
     if len(support_position) != 3 or not all(
         isinstance(value, int) and not isinstance(value, bool) for value in support_position
@@ -1332,6 +1352,26 @@ def perform_m3_player_block_placement(
             packet_id, body, threshold, compressed_frame = read_play_packet(sock, compression_enabled)
         except socket.timeout:
             break
+        except (EOFError, ConnectionResetError):
+            if not await_disconnect_after_crash:
+                raise
+            print(
+                "M3_CLIENT_PLACEMENT_CRASH_DISCONNECT observed=true sequence_ack=false "
+                "target_block_update=false inventory_update=false durability_receipt=false",
+                flush=True,
+            )
+            return {
+                "support": list(support_position),
+                "target": list(target),
+                "face": face,
+                "sequence": sequence,
+                "acknowledgedSequences": [],
+                "blockUpdates": [],
+                "inventoryUpdates": [],
+                "packetsObserved": packet_count,
+                "keepAliveResponseMonotonicNs": keep_alive_responses,
+                "crashDisconnectObserved": True,
+            }
         if threshold is not None:
             raise ValueError("M3 placement received a second Set Compression packet")
         packet_count += 1
@@ -1356,6 +1396,24 @@ def perform_m3_player_block_placement(
                 compression_enabled,
                 compression_threshold,
             )
+        elif await_disconnect_after_crash:
+            if packet_id in (PLAYER_ACTION_RESPONSE_PACKET_ID, expected_slot_update_packet_id):
+                raise ValueError(
+                    "M3 placement crash profile received a durability-gated action or inventory packet "
+                    f"before disconnect: packet_id={packet_id}"
+                )
+            response_packet_id, _ = decode_varint(body)
+            if response_packet_id == expected_inventory_packet_id:
+                raise ValueError(
+                    "M3 placement crash profile received an InventoryS2CPacket before disconnect"
+                )
+            if packet_id == BLOCK_UPDATE_PACKET_ID:
+                update = decode_block_update(body, target)
+                if update is not None:
+                    raise ValueError(
+                        "M3 placement crash profile received a target Block Update before disconnect: "
+                        f"{update}"
+                    )
         elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
             _, offset = decode_varint(body)
             acknowledged_sequence, end = decode_varint(body, offset)
@@ -1385,6 +1443,12 @@ def perform_m3_player_block_placement(
             and inventory_updates[0].get("allEmpty")
         ):
             break
+    if await_disconnect_after_crash:
+        raise TimeoutError(
+            "M3 placement crash profile did not observe the forced Java process disconnect; "
+            f"packets={packet_count} acknowledgements={sorted(acknowledgements)} "
+            f"block_updates={block_updates[-4:]} inventory_updates={inventory_updates[-4:]}"
+        )
     if sequence not in acknowledgements:
         raise TimeoutError(
             f"M3 placement did not receive the exact Vanilla sequence acknowledgement {sequence}: "
@@ -1435,6 +1499,7 @@ def verify_login_and_chunks(
     expect_inventory_packet_id=None,
     expect_inventory_item_id=None,
     expect_inventory_item_count=None,
+    record_empty_inventory_updates=False,
     expect_empty_inventory_packet_id=None,
     expect_inventory_after_m3_break=False,
     break_block_position=None,
@@ -1442,6 +1507,7 @@ def verify_login_and_chunks(
     place_block_face="up",
     place_block_final_state_id=0,
     place_block_slot_update_packet_id=None,
+    place_await_disconnect=False,
     break_block_state_id=None,
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
@@ -1483,6 +1549,8 @@ def verify_login_and_chunks(
             raise ValueError("M3 placement cannot be combined with a block-break disconnect or sequential-action probe")
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
+    if place_await_disconnect and (hold_open_until_disconnect or hold_open_seconds):
+        raise ValueError("M3 placement crash disconnect cannot be combined with a client hold")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
@@ -1523,6 +1591,16 @@ def verify_login_and_chunks(
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
+    if record_empty_inventory_updates and (
+        expect_inventory_packet_id is None
+        or expect_inventory_after_m3_break
+        or place_block_position is not None
+        or break_block_position is not None
+    ):
+        raise ValueError(
+            "recording empty inventory updates requires an initial populated inventory expectation "
+            "without an M3 player action"
+        )
     if expect_empty_inventory_packet_id is not None and (
         not isinstance(expect_empty_inventory_packet_id, int)
         or isinstance(expect_empty_inventory_packet_id, bool)
@@ -1593,9 +1671,14 @@ def verify_login_and_chunks(
         settings_sent = False
         login_state_complete = False
         total_response_body_bytes = 0
-        idle_deadline = time.monotonic() + timeout
+        login_started_at = time.monotonic()
+        idle_deadline = login_started_at + timeout
+        inventory_observation_deadline = login_started_at + 2 * timeout
+        inventory_observation_started = False
         while time.monotonic() < idle_deadline:
             try:
+                if record_empty_inventory_updates:
+                    sock.settimeout(max(0.001, min(timeout, idle_deadline - time.monotonic())))
                 packet_id, body, threshold, compressed_frame = read_play_packet(
                     sock, compression_enabled
                 )
@@ -1652,6 +1735,7 @@ def verify_login_and_chunks(
                         expect_inventory_packet_id,
                         expect_inventory_item_id,
                         expect_inventory_item_count,
+                        record_empty=record_empty_inventory_updates,
                     )
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
@@ -1846,7 +1930,11 @@ def verify_login_and_chunks(
                 and (
                     expect_inventory_item_id is None
                     or expect_inventory_after_m3_break
-                    or inventory_updates
+                    or (
+                        any(not update.get("allEmpty") for update in inventory_updates)
+                        if record_empty_inventory_updates
+                        else inventory_updates
+                    )
                 )
                 and (
                     expect_empty_inventory_packet_id is None
@@ -1861,7 +1949,15 @@ def verify_login_and_chunks(
                     or any(update["stateId"] != 0 for update in player_action_second_block_updates)
                 )
             ):
-                break
+                if record_empty_inventory_updates:
+                    if not inventory_observation_started:
+                        inventory_observation_started = True
+                        idle_deadline = min(
+                            inventory_observation_deadline,
+                            time.monotonic() + timeout,
+                        )
+                else:
+                    break
 
         counts = packet_counts
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
@@ -1911,7 +2007,7 @@ def verify_login_and_chunks(
                 f"packet_counts={dict(packet_counts)}"
             )
         if expect_inventory_item_id is not None and not expect_inventory_after_m3_break:
-            assert inventory_updates, (
+            assert any(not update.get("allEmpty") for update in inventory_updates), (
                 "no exact persisted ItemStack reached the Protocol 763 client; "
                 f"item_id={expect_inventory_item_id} count={expect_inventory_item_count} "
                 f"packet_counts={dict(packet_counts)}"
@@ -1980,6 +2076,7 @@ def verify_login_and_chunks(
                 compression_threshold,
                 max_response_packet_count,
                 face=place_block_face,
+                await_disconnect_after_crash=place_await_disconnect,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         player_actions = [player_action] if player_action is not None else []
@@ -2168,6 +2265,9 @@ def verify_login_and_chunks(
             ),
             "secondBlockUpdates": second_block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
             "inventoryUpdates": inventory_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
+            "inventoryObservationWindowSeconds": (
+                timeout if inventory_observation_started else None
+            ),
             "playerAction": player_action,
             "playerActions": player_actions,
             "secondPlayerActionBlockUpdates": player_action_second_block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
@@ -2225,6 +2325,14 @@ def main():
         help="expected count for --expect-inventory-item-id",
     )
     parser.add_argument(
+        "--record-empty-inventory-updates",
+        action="store_true",
+        help=(
+            "record empty full-inventory packets alongside the expected populated sync and read the "
+            "complete bounded timeout window after login is ready"
+        ),
+    )
+    parser.add_argument(
         "--expect-empty-inventory-packet-id",
         type=int,
         help="require one exact empty 1.20.1 player-inventory packet during login",
@@ -2257,6 +2365,11 @@ def main():
         "--m3-place-slot-update-packet-id",
         type=int,
         help="exact clientbound PLAY ScreenHandlerSlotUpdate packet ID from the pinned protocol registry",
+    )
+    parser.add_argument(
+        "--m3-place-await-disconnect",
+        action="store_true",
+        help="require a crash disconnect before placement ACK, target update, or inventory update (M3 fault injection)",
     )
     parser.add_argument(
         "--m3-break-block-state-id",
@@ -2453,6 +2566,10 @@ def main():
             raise SystemExit("--m3-place-block cannot be combined with block-break or empty-login inventory expectations")
     elif args.m3_place_final_state_id is not None or args.m3_place_slot_update_packet_id is not None:
         raise SystemExit("placement state and slot packet arguments require --m3-place-block")
+    if args.m3_place_await_disconnect and place_block_position is None:
+        raise SystemExit("--m3-place-await-disconnect requires --m3-place-block")
+    if args.m3_place_await_disconnect and (args.hold_open_until_disconnect or args.hold_open_seconds):
+        raise SystemExit("--m3-place-await-disconnect cannot be combined with a client hold")
     if break_block_state_id is not None and break_block_state_id != "auto":
         try:
             break_block_state_id = int(break_block_state_id)
@@ -2519,6 +2636,16 @@ def main():
         raise SystemExit(
             "--expect-inventory-after-m3-break requires an M3 block break and an exact expected inventory packet"
         )
+    if args.record_empty_inventory_updates and (
+        args.expect_inventory_packet_id is None
+        or args.expect_inventory_after_m3_break
+        or args.m3_place_block is not None
+        or args.m3_break_block is not None
+    ):
+        raise SystemExit(
+            "--record-empty-inventory-updates requires an initial populated inventory expectation "
+            "without an M3 player action"
+        )
 
     status = verify_status(args.host, args.port, args.timeout)
     try:
@@ -2538,6 +2665,7 @@ def main():
             expect_inventory_packet_id=args.expect_inventory_packet_id,
             expect_inventory_item_id=args.expect_inventory_item_id,
             expect_inventory_item_count=args.expect_inventory_item_count,
+            record_empty_inventory_updates=args.record_empty_inventory_updates,
             expect_empty_inventory_packet_id=args.expect_empty_inventory_packet_id,
             expect_inventory_after_m3_break=args.expect_inventory_after_m3_break,
             break_block_position=break_block_position,
@@ -2547,6 +2675,7 @@ def main():
                 0 if args.m3_place_final_state_id is None else args.m3_place_final_state_id
             ),
             place_block_slot_update_packet_id=args.m3_place_slot_update_packet_id,
+            place_await_disconnect=args.m3_place_await_disconnect,
             break_block_state_id=break_block_state_id,
             break_block_final_state_id=(
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id

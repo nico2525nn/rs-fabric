@@ -1390,6 +1390,148 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
+        self.assertEqual(
+            (
+                smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                smoke.WORLD_COMMIT_RECOVERY_RESOLVED,
+            ),
+            smoke.STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS,
+        )
+
+    def test_stone_crash_recovery_accepts_repeated_exact_inventory_syncs(self):
+        updates = [
+            {
+                "packetId": 18,
+                "windowId": 0,
+                "revision": revision,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 1,
+                "itemCount": 1,
+            }
+            for revision in (1, 2)
+        ]
+
+        evidence = smoke.verify_exact_stone_inventory_syncs(updates, packet_id=18, item_id=1)
+
+        self.assertEqual(2, evidence["packetCount"])
+        self.assertEqual(2, evidence["latestRevision"])
+        self.assertTrue(evidence["allObservedSyncsExact"])
+
+        duplicate_revision = [updates[0], {**updates[1], "revision": 1}]
+        with self.assertRaisesRegex(RuntimeError, "out-of-order Stone inventory sync"):
+            smoke.verify_exact_stone_inventory_syncs(duplicate_revision, packet_id=18, item_id=1)
+
+        mismatched_item = [{**updates[0], "itemId": 2}]
+        with self.assertRaisesRegex(RuntimeError, "mismatched.*Stone inventory sync"):
+            smoke.verify_exact_stone_inventory_syncs(mismatched_item, packet_id=18, item_id=1)
+
+    def test_stone_crash_recovery_requires_latest_full_inventory_sync_to_remain_stone(self):
+        empty = {
+            "packetId": 18,
+            "windowId": 0,
+            "revision": 1,
+            "slotCount": 46,
+            "screenSlot": None,
+            "itemId": None,
+            "itemCount": 0,
+            "allEmpty": True,
+        }
+        stone = {
+            "packetId": 18,
+            "windowId": 0,
+            "revision": 2,
+            "slotCount": 46,
+            "screenSlot": 36,
+            "itemId": 1,
+            "itemCount": 1,
+        }
+
+        evidence = smoke.verify_exact_stone_inventory_syncs(
+            [empty, stone, {**stone, "revision": 3}],
+            packet_id=18,
+            item_id=1,
+        )
+
+        self.assertEqual(3, evidence["packetCount"])
+        self.assertEqual(2, evidence["stonePacketCount"])
+        self.assertEqual(1, evidence["emptyPacketCount"])
+        self.assertEqual(3, evidence["latestRevision"])
+        self.assertEqual(3, evidence["latestStoneRevision"])
+        with self.assertRaisesRegex(RuntimeError, "latest full inventory sync was empty"):
+            smoke.verify_exact_stone_inventory_syncs(
+                [empty, stone, {**empty, "revision": 3}],
+                packet_id=18,
+                item_id=1,
+            )
+        with self.assertRaisesRegex(RuntimeError, "invalid empty"):
+            smoke.verify_exact_stone_inventory_syncs(
+                [empty, {**empty, "revision": 2, "itemCount": 1}],
+                packet_id=18,
+                item_id=1,
+            )
+
+    def test_stone_crash_recovery_requires_matching_durable_air_to_stone_wal_discard(self):
+        world_id = "99fca097-4020-43aa-baf9-16d9c692e9ab"
+        target = (73, 96, 7)
+        digest = "4eb5da74483430572bd0ab6c6865c6e48d4a9379eff4b6b6ebe8f3591cffdf5e"
+        intent = (
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded revision=1 "
+            f"live_matches=initial-before world_id={world_id} sequence=342 "
+            "dimension=minecraft:overworld position=73,96,7 "
+            f"before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id=1 digest={digest}"
+        )
+        resolution = (
+            f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=discarded revision=1 block=minecraft:air "
+            "region_file_force=true region_directory_force=true participant_readback=true "
+            f"participant_file_force=true participant_directory_force=true region_file_absent=false digest={digest} "
+            f"world_id={world_id} sequence=342 dimension=minecraft:overworld position=73,96,7 "
+            "before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id=1"
+        )
+        output = f"{intent}\n{resolution}\n"
+
+        recovered = smoke.verify_uncommitted_stone_placement_wal_recovery(
+            output,
+            world_id=world_id,
+            target=target,
+            stone_state_id=1,
+        )
+
+        self.assertEqual("discarded", recovered["outcome"])
+        self.assertEqual(342, recovered["worldSequence"])
+        self.assertEqual(list(target), recovered["position"])
+        self.assertTrue(recovered["regionFileForce"])
+        self.assertTrue(recovered["participantReadback"])
+        self.assertFalse(recovered["checkpointRestored"])
+
+        wrong_sequence = output.replace("sequence=342", "sequence=343", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact revision-one Air-to-Stone intent"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                wrong_sequence,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
+        unforced_resolution = output.replace("region_file_force=true", "region_file_force=false", 1)
+        with self.assertRaisesRegex(RuntimeError, "exact revision-one Air-to-Stone intent"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                unforced_resolution,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
+        unexpected_checkpoint = output + "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=1\n"
+        with self.assertRaisesRegex(RuntimeError, "unexpectedly restored a committed world checkpoint"):
+            smoke.verify_uncommitted_stone_placement_wal_recovery(
+                unexpected_checkpoint,
+                world_id=world_id,
+                target=target,
+                stone_state_id=1,
+            )
+
     def test_rust_overworld_time_ownership_accepts_the_exact_three_dimension_contract(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
 
@@ -1871,6 +2013,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
             "player_durable_stone_placement_and_reload",
+            "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
             "player_durable_inventory_callback_playerdata_file_force_failure_and_reload",
             "player_durable_inventory_callback_playerdata_receipt_rejection_and_reload",

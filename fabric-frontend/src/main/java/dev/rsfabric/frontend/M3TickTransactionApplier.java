@@ -786,6 +786,7 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-glass")
                 && !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air")
+                && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-gold")
                 && !persistenceMode.equals("reload-stone")
                 && !persistenceMode.equals("reload-next-rust")
@@ -794,7 +795,7 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
-                            + "reload-glass, reload-glass-readback, reload-air, reload-gold, reload-stone, reload-next-rust, "
+                            + "reload-glass, reload-glass-readback, reload-air, reload-air-readback, reload-gold, reload-stone, reload-next-rust, "
                             + "reload-java-fallback-write, reload-java-fallback, "
                             + "reload-java-fallback-final): " + persistenceMode);
         }
@@ -1259,7 +1260,7 @@ public final class M3TickTransactionApplier {
         return switch (persistenceMode) {
             case "reload-glass" -> "minecraft:glass";
             case "reload-glass-readback" -> "minecraft:glass";
-            case "reload-air" -> "minecraft:air";
+            case "reload-air", "reload-air-readback" -> "minecraft:air";
             case "reload-gold" -> "minecraft:gold_block";
             case "reload-stone" -> "minecraft:stone";
             case "reload" -> "minecraft:air";
@@ -1273,6 +1274,7 @@ public final class M3TickTransactionApplier {
 
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
         return !persistenceMode.equals("reload-glass-readback")
+                && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-stone");
     }
 
