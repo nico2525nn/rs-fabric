@@ -7,7 +7,16 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
     "visibility": "private",
     "state": "draft",
-    "independentStrictReviewComplete": false,
+    "independentStrictReviewComplete": true,
+    "lastReviewedHead": "c473fbebf238eb166bde989886a022db976a499e",
+    "lastReviewScore": 8,
+    "lastReviewFindings": [
+      {
+        "severity": "P2",
+        "summary": "The earlier client Air Block Update failure after durable commit remains unexplained; later success at the same position did not diagnose it."
+      }
+    ],
+    "lastReviewDecision": "no merge; keep Draft until the P2 is diagnosed",
     "base": "b04064638672156a1f845f980fe1427aae2338a7"
   },
   "source": {
