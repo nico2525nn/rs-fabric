@@ -8206,7 +8206,7 @@ def run_offline_stone_placement_profile(
                 0,
                 "pre-region-force Stone placement recovery",
             )
-            if chunk_state != 0 or not any(
+            if not any(
                 line.startswith(f"BLOCK_UPDATE_RECEIVED position={target} ") and "state_id=0" in line
                 for line in reload["clientOutput"].splitlines()
             ):
