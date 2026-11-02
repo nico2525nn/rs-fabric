@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-03T08:42:08+09:00",
+  "pullRequest": {
+    "number": 259,
+    "visibility": "private",
+    "state": "draft",
+    "base": "bf8d0e9db66f4b18150a0f55f68413d6578fc264"
+  },
+  "testedSource": {
+    "branch": "fix/m1-prism-private-display",
+    "commit": "543f4444dc326ac606361056b9b65036f2b6bd88",
+    "tree": "6ce9d8805ff8c54cbf3f1b931b426b2bf9557c84",
+    "worktreeCleanAtRun": true,
+    "untrackedFilesAtRun": [],
+    "productScriptsMatch": "8ce16fabd8bcb562c457e256e88f26abd8d6bc3e"
+  },
+  "canonicalPlans": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "localBuilds": {
+    "python": {
+      "result": "495 tests passed; zero failures",
+      "source": "8ce16fabd8bcb562c457e256e88f26abd8d6bc3e; product/test files are unchanged in 543f4444",
+      "command": "python3 -B -m unittest discover -s scripts",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/python-full-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+      "logSha256": "1f6d2bb0376d8272ff226adc13a1641452034f2085c6df52d22974a0b4909c0f"
+    },
+    "gradle": {
+      "result": "offline clean test build passed; 56/56 tasks",
+      "javaHost": "OpenJDK 25.0.4.1",
+      "command": "./gradlew --no-daemon --offline clean test build",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/gradle-clean-test-build.log",
+      "logSha256": "db3f1924662e71cd755febe89864cbc7e9ad381978a69dee24d92273057ba831"
+    },
+    "cargo": {
+      "result": "locked offline Rust release build passed; seven dead-code warnings",
+      "command": "cargo build --offline --locked --release --manifest-path runtime-rust/Cargo.toml -p rs-fabric-runtime",
+      "runtimeSha256": "f15fd1247471999aa968a07f1305bb221ac9b374b41b8071a0b6e7e14dca8118",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/cargo-release.log",
+      "logSha256": "46b94ba173afcf4fc489fec97021762c16eb73025efd9aa3d1944fccbecb6eed"
+    }
+  },
+  "m2Matrix": {
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "worldSeed": 0,
+    "javaCycles": 3,
+    "rustCycles": 3,
+    "javaStatus": "PASS_JAVA",
+    "rustStatus": "PASS_NATIVE",
+    "javaInitialChunkDataPackets": [77, 77, 77],
+    "rustInitialChunkDataPackets": [49, 49, 49],
+    "fragmentationProfilesPerCandidateCycle": 2,
+    "invalidPacketProbesPerCandidateCycle": 8,
+    "postProbeServiceHealth": "verified",
+    "terrainParity": "UNPROVEN",
+    "fragmentationBoundary": "client sendall calls, TCP_NODELAY, and requested delays were recorded; TCP segmentation and server recv boundaries were not observed",
+    "invalidPacketBoundary": "connection-level outcomes and service health were checked; process-level recovery was not proven"
+  },
+  "realMinecraftClient": {
+    "result": "PASS: licensed Minecraft 1.20.1 / Protocol 763 client connected to the Rust candidate and rendered the generated Superflat world",
+    "privateXvfbDisplay": ":2",
+    "playerAction": "none",
+    "visualReview": "first-person terrain, survival HUD, and hotbar visible",
+    "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-run-b6ef55b0d4d8/m2-real-client-32d310d16b9f.xwd",
+    "screenshotSha256": "80485bd3e75c3c8f1089e38d57ccd1011ada5dcb469a3b249861fd8cc0696311",
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-matrix-report.json",
+    "reportSha256": "8414fed37c5da942dd3d7dff6807dc87e0e5f190d4b241a99ddd02aebaa591fc",
+    "javaBaselineReportSha256": "1ab65ce9bd59c727086a3ca151665ceb7886a6372ae379b6146144e6a76a0359",
+    "rustCycleLogSha256": [
+      "52eff78d9c0c9966c422b76b44afe197eeff1b164d053159ceb7810c1d26720b",
+      "082718884dc966d4f0b177040ca977a17ab7bc421c94491e2a703f9cedc78dff",
+      "621bfd4b1b01823435ab8045019d176395cf949c08e28156e1a2f1535faf55f3"
+    ]
+  },
+  "focusBoundary": {
+    "userReportedFocusTheft": true,
+    "hostDesktopFocusSafety": "FAILED/UNVERIFIED",
+    "privateDisplayRunAcceptedAsFocusEvidence": false,
+    "normalDesktopLaunchClaimed": false,
+    "claim": "This matrix proves only the bounded client connection and rendered-world observation recorded above. It does not establish focus safety or contradict the user's report."
+  },
+  "cleanup": {
+    "actionsDispatched": false,
+    "externalDiskUsed": false,
+    "largeTemporaryOutputInTmp": false
+  }
+}
