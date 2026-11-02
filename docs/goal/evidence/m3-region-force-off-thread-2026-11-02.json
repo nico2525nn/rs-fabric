@@ -310,7 +310,14 @@
     "firstHeadActionsRuns": 0,
     "firstHeadCheckRuns": 0,
     "firstHeadCommitStatuses": 0,
-    "independentExactCurrentHeadReview": "pending independent exact-head strict review after pushing the tested source and evidence ledger",
+    "evidenceHeadBeforeReviewLedgerSync": "b83d1eb0b400051424847e37bb9e90134b4a3e87",
+    "evidenceTreeBeforeReviewLedgerSync": "2193f017626663d961fbdc201867f84acdd4d194",
+    "evidenceHeadActionsRuns": 0,
+    "evidenceHeadCheckRuns": 0,
+    "evidenceHeadCommitStatuses": 0,
+    "prBodySynchronizedThroughGitHubREST": true,
+    "prBodyCorrection": "States no Actions workflow was dispatched and does not claim every commit used [skip ci]",
+    "independentExactCurrentHeadReview": "pending strict exact-head review after the review-ledger update is pushed and PR body is synchronized",
     "lastTestedProductHead": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
     "lastTestedProductTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
     "previousExactHeadReview": {
@@ -318,10 +325,10 @@
       "tree": "9ec3b7f01be6d54954ad13b4b119c408d17cd54a",
       "score": "5/10",
       "findings": [
-        "P2: missing exact-source region-file and region-directory force failure plus same-world recovery verification; covered by the two new integration profiles.",
-        "P3: PR body implied every commit carried [skip ci]; body update will state only that no Actions workflow was dispatched."
+        "P2 resolved: the exact-source region-file and region-directory force failure profiles both recover the same world and player; run IDs c822756237094bf48fc91cfd90c94704 and 6213b8e1b5c240fe9ae09328909dca57.",
+        "P3 resolved: the GitHub REST-synchronized PR body states only that no Actions workflow was dispatched and does not imply every commit used [skip ci]."
       ],
-      "result": "do not merge that reviewed head; corrections are pending review at the new pushed head."
+      "result": "do not merge the reviewed head; both corrections are present at the current pushed head and await a new independent strict exact-head review."
     }
   },
   "regionForceFailureIntegration": {
