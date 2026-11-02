@@ -6227,6 +6227,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 (154, 65, 9),
             )
         )
+        joining_stack = (
+            '"Server thread" #82 prio=8 elapsed=40s waiting\n'
+            "   java.lang.Thread.State: WAITING (parking)\n"
+            "\tat java.util.concurrent.CompletableFuture.join(CompletableFuture.java:2117)\n"
+            "\tat net.minecraft.world.storage.VersionedChunkStorage.completeAll(VersionedChunkStorage.java:107)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:473)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.save(ServerChunkManager.java:309)\n"
+            "\tat net.minecraft.server.world.ServerWorld.save(ServerWorld.java:789)\n"
+            "\tat net.minecraft.server.MinecraftServer.save(MinecraftServer.java:536)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:602)\n\n"
+        )
+        joined_worker_dump = text.replace(
+            '"Server thread" #82 prio=8 elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.world.ChunkSerializer.serialize(ChunkSerializer.java:300)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:700)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks(ThreadedAnvilChunkStorage.java:520)\n"
+            "\tat net.minecraft.server.world.ServerChunkManager.tick(ServerChunkManager.java:329)\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n\n",
+            joining_stack,
+        )
+        self.assertTrue(m3_shutdown_region_write_delay_probe_matches(joined_worker_dump, region, (154, 65, 9)))
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                joined_worker_dump.replace(
+                    "net.minecraft.server.MinecraftServer.shutdown",
+                    "other.MinecraftServer.shutdown",
+                ),
+                region,
+                (154, 65, 9),
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                joined_worker_dump.replace(
+                    "net.minecraft.world.storage.VersionedChunkStorage.completeAll",
+                    "other.VersionedChunkStorage.completeAll",
+                ),
+                region,
+                (154, 65, 9),
+            )
+        )
         self.assertFalse(
             m3_shutdown_region_write_delay_probe_matches(
                 text.replace("net.minecraft.world.ChunkSerializer.serialize", "other.ChunkSerializer.serialize"),
