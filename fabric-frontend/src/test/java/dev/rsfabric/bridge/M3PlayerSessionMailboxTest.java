@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +60,28 @@ final class M3PlayerSessionMailboxTest {
         assertNull(mailbox.pollOutbound(3));
         assertEquals(0, mailbox.inboundBytes());
         assertEquals(0, mailbox.outboundBytes());
+    }
+
+    @Test
+    void decodesExactProtocol763BlockUpdateCoordinatesAndState() {
+        M3PlayerSessionMailbox.BlockUpdate air = M3PlayerSessionMailbox.decodeBlockUpdate(
+                blockUpdateFrame(-73, 70, 138, 0));
+        assertEquals(new M3PlayerSessionMailbox.BlockUpdate(-73, 70, 138, 0), air);
+
+        M3PlayerSessionMailbox.BlockUpdate gold = M3PlayerSessionMailbox.decodeBlockUpdate(
+                blockUpdateFrame(-73, 70, 138, 2091));
+        assertEquals(new M3PlayerSessionMailbox.BlockUpdate(-73, 70, 138, 2091), gold);
+    }
+
+    @Test
+    void blockUpdateTraceDecoderRejectsOtherPacketIdsAndMalformedFrames() {
+        assertNull(M3PlayerSessionMailbox.decodeBlockUpdate(new byte[] {2, 9, 0}));
+        assertNull(M3PlayerSessionMailbox.decodeBlockUpdate(new byte[] {2, 10, 0}));
+
+        byte[] trailing = blockUpdateFrame(-73, 70, 138, 0);
+        trailing = java.util.Arrays.copyOf(trailing, trailing.length + 1);
+        trailing[trailing.length - 1] = 1;
+        assertNull(M3PlayerSessionMailbox.decodeBlockUpdate(trailing));
     }
 
     @Test
@@ -505,5 +528,33 @@ final class M3PlayerSessionMailboxTest {
             frame[index + 2] = (byte) (payload >>> (56 - index * 8));
         }
         return frame;
+    }
+
+    private static byte[] blockUpdateFrame(int x, int y, int z, int stateId) {
+        long packedPosition = ((long) x & 0x3ffffffL) << 38
+                | ((long) z & 0x3ffffffL) << 12
+                | (long) y & 0xfffL;
+        ByteArrayOutputStream payload = new ByteArrayOutputStream();
+        writeVarInt(payload, 10);
+        for (int index = Long.BYTES - 1; index >= 0; index--) {
+            payload.write((int) (packedPosition >>> (index * 8)) & 0xff);
+        }
+        writeVarInt(payload, stateId);
+
+        ByteArrayOutputStream frame = new ByteArrayOutputStream();
+        writeVarInt(frame, payload.size());
+        frame.writeBytes(payload.toByteArray());
+        return frame.toByteArray();
+    }
+
+    private static void writeVarInt(ByteArrayOutputStream bytes, int value) {
+        do {
+            int current = value & 0x7f;
+            value >>>= 7;
+            if (value != 0) {
+                current |= 0x80;
+            }
+            bytes.write(current);
+        } while (value != 0);
     }
 }

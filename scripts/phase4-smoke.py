@@ -9742,6 +9742,7 @@ def launch_scenario(
         "rsfabric.m3.testStartupLiveCheckpointMismatch",
         "rsfabric.m3.playerActionPersistencePreparePosition",
         "rsfabric.m3.shutdownRegionWriteDelayProbe",
+        "rsfabric.m3.traceOutboundBlockUpdates",
     )
     if disabled_authority_startup:
         cross_target_property_names += (
@@ -9777,6 +9778,10 @@ def launch_scenario(
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
     if m3_shutdown_region_write_delay:
         java_tool_options.append("-Drsfabric.m3.shutdownRegionWriteDelayProbe=true")
+        java_tool_options.append("-Drsfabric.m3.traceOutboundBlockUpdates=true")
+        environment["RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES"] = "1"
+    else:
+        environment.pop("RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES", None)
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
             "cross-target-queued-crash",
