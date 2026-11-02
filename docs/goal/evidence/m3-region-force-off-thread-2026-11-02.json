@@ -1,0 +1,232 @@
+{
+  "schema": "rs-fabric-m3-region-force-off-thread-verification-v1",
+  "recordedAt": "2026-11-02",
+  "branch": "goal/m3-region-force-off-thread",
+  "base": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
+  "sourceRevision": {
+    "commit": "73b4cf324c1ef91e9efa934948aeab1d3606b94f",
+    "tree": "8cc2edb9fbc69165b54e47133613f60cb23b3efa",
+    "workingTreeClean": true
+  },
+  "commits": [
+    "aeedcc43 Move M3 region durability I/O off server thread",
+    "961886e5 Allow scoped M3 region durability delay probe",
+    "8d2af8df Pin reviewed M3 durability frontend artifact",
+    "0f00ab35 Verify M3 durability delay across a live heartbeat",
+    "519a24e5 Read M3 auto targets from Protocol 763 Chunk Data",
+    "e441e9aa Keep final M3 region proof off server thread",
+    "ae33303f Pin the current M3 frontend durability artifact",
+    "73b4cf32 Record the final M3 save barrier in pinned artifacts"
+  ],
+  "architecture": "After the exact marker serialization future and after Vanilla save returns, a second StorageIoWorker completeAll future completes asynchronously. Only then does the dedicated bounded worker force the exact region file and parent directory and read back exact chunk NBT. Minecraft server thread revalidates live-world identity and NBT before accepting a receipt. The final receipt path reuses that worker proof and no longer repeats region force synchronously. The I/O tick fence stays held through all callbacks and receipt acceptance; Java remains the physical world writer.",
+  "runtimeIntegration": {
+    "result": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
+    "runId": "bc6f034c532e4a19922fb80a84759a04",
+    "commandProfile": "--m3-player-action-offline-durable-inventory-callback-live-tick-save-delay-smoke",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "runtimeExitCode": 0,
+    "sourceClean": true,
+    "sourceCommit": "73b4cf324c1ef91e9efa934948aeab1d3606b94f",
+    "sourceTree": "8cc2edb9fbc69165b54e47133613f60cb23b3efa",
+    "report": {
+      "path": "m3-region-force-off-thread-result-2026-11-02.json",
+      "bytes": 14276,
+      "sha256": "ac0bd16fa7d1ff4b3e05226a7deb421ef80bc96c3ef5fea9901a04efcd1fd130"
+    },
+    "rustGrants": 377,
+    "javaAcknowledgements": 377,
+    "completedSessions": 1,
+    "pwriteDelay": {
+      "interface": "pwrite64",
+      "milliseconds": 52000,
+      "clientKeepAliveResponses": 3,
+      "matchedDeferredWorldTickResponses": 3,
+      "serverThreadRunnable": true,
+      "storageIoWorkerBlockedInRealWrite": true
+    },
+    "finalStorageBarrier": {
+      "completedBeforeRegionForce": true,
+      "serverThreadWait": false
+    },
+    "regionForceReadbackWorker": {
+      "name": "rsfabric-m3-region-durability",
+      "delayMilliseconds": 20000,
+      "clientKeepAliveResponses": 2,
+      "receiptAndPacketGateAfterReadback": true
+    },
+    "sameWorldReload": {
+      "exitCode": 0,
+      "sameWorld": true,
+      "samePlayerAirAndDiamondReadback": true,
+      "durableStartupRecovery": {
+        "recoveryOnlyCapability": true,
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "baselineSequence": 375,
+        "baselineRevision": 1,
+        "worldReadbackWriteFlagFalse": true,
+        "inventoryReadbackMatchesSavedPlayerdata": true,
+        "newM3ActionWriteMarkersAbsent": true,
+        "normalVanillaShutdownSaveCompletedAfterReadback": true,
+        "clientSawAir": true,
+        "clientSawDiamond": true,
+        "inventoryPacketId": 18,
+        "diamondItemId": 764
+      }
+    },
+    "artifacts": {
+      "rustRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 75153904,
+        "sha256": "b007853ce55204bbea74a51359d1680a6fbaaa9f5c604d424cb48cc250dbbe44"
+      },
+      "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 447296,
+        "sha256": "a06c586d0b89dfbad7eaa447b021e9b0b25e8fd2b3c5a6bac247527d73f125dc"
+      },
+      "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "bytes": 106363,
+        "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+      },
+      "observerAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "bytes": 314015,
+        "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+      },
+      "worldAuthorityNativeAgent": {
+        "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "regionWriteDelayPreload": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/m3-live-tick-save-delay/m3-region-write-enospc-preload.so",
+        "bytes": 16280,
+        "sha256": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
+      },
+      "inventoryCallbackProbeMod": {
+        "buildArtifact": {
+          "path": "/home/nico/dev/rs-fabric-m3-region-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "bytes": 6534,
+          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+        },
+        "retainedRunCopy": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/evidence/bc6f034c532e4a19922fb80a84759a04/inventory-callback-probe-mod.jar",
+          "bytes": 6534,
+          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
+          "sameBytesAsBuildArtifact": true
+        }
+      }
+    },
+    "logs": {
+      "runtime": {
+        "path": "action-runtime.log",
+        "bytes": 77021,
+        "sha256": "c082da0522b63a4757b1efd47f71b64d2719644eeab40c273b5f585507248a8a"
+      },
+      "client": {
+        "path": "action-client.log",
+        "bytes": 531,
+        "sha256": "6343d23ace73afba6b0c27d22117a0389b22f5fc49c5d4d621d0e69bc4653cc4"
+      },
+      "observerReport": {
+        "path": "observer-report.json",
+        "bytes": 1393379,
+        "sha256": "0af159239654f56450bdf5d7dd198ef113dec44d73374fd614c84780d3f40f6e"
+      }
+    }
+  },
+  "localVerification": {
+    "gradleCleanTestBuild": {
+      "tests": 459,
+      "xmlReports": 60,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "actionableTasksExecuted": 56,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/gradle-clean-test-build-2026-11-02.log",
+        "bytes": 7421,
+        "sha256": "d96967aab114d501c152a9a42d1bc75fc14852ea50730de8d89171babad24e0d"
+      }
+    },
+    "rustM3Filtered": {
+      "libraryPassed": 173,
+      "binaryPassed": 40,
+      "prebindIntegrationPassed": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/rust-m3-tests.log",
+        "bytes": 24218,
+        "sha256": "965cffa6d04f63fc023511563770a40abcab7c2142db1b4958519d2e1c40ee3e"
+      }
+    },
+    "pythonPhase1": {
+      "passed": 76,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/python-phase1.log",
+        "bytes": 2427,
+        "sha256": "1b28b9ca08aec92040ea9704b37f02ce6e4917bb11c7f6ee0840f673f88cf8d0"
+      }
+    },
+    "pythonM3InstalledPlayerSession": {
+      "passed": 107,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/python-m3.log",
+        "bytes": 207,
+        "sha256": "e404e0205559af6e3c0362ba7ba31a4122fb5faf3986993e88a2b553d2e7fefd"
+      }
+    },
+    "participantSaveContract": {
+      "result": "PASS",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/participant-save-contract.log",
+        "bytes": 88,
+        "sha256": "b4deef0eb7d11547dd8b3f66cc48f5831d29a792d303a04a410bdc930ab655ea"
+      }
+    },
+    "cargoFormat": {
+      "result": "PASS",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-region-force-off-thread/test-logs/cargo-fmt.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "gitDiffCheck": "PASS after documentation update and before docs-only commit"
+  },
+  "developmentCorrections": [
+    {
+      "runId": "ab2dd39c8eac446882393c8dfafee054",
+      "result": "pre-bind refusal before Minecraft launch because the frontend JAR pin still referenced the prior artifact; the candidate JAR digest was pinned and covered by the Rust pin test."
+    },
+    {
+      "runId": "f8f86d2f5d3841bdad919f4ab600f22d",
+      "result": "world action and region worker receipts completed, then the verifier correctly rejected a missing final-storage-barrier completion field in the runtime marker. Commit 73b4cf32 added the marker; the final source-bound run passed."
+    }
+  ],
+  "focusAndScope": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "xvfbLaunched": false,
+    "audioProducingClientLaunched": false,
+    "focusSafeGuiStartup": "unverified; no focus claim",
+    "runtimeScope": "one opt-in offline loopback Protocol 763 player action with controlled local pwrite/force delays and same-world reload",
+    "doesNotProve": [
+      "licensed authentication",
+      "arbitrary Fabric/Mixin/Create compatibility",
+      "production storage latency outside this injected case",
+      "historical c946 root cause",
+      "M3 Exit",
+      "M4-M12 acceptance",
+      "release readiness"
+    ],
+    "goalStatus": "active; B-M3 Critical/Open"
+  },
+  "reviewCorrections": [
+    "Self-review found a redundant synchronous region file force in the final receipt path after the first async force/readback. Commit e441e9aa adds a post-save StorageIoWorker barrier, runs final region force/readback off-thread, reuses that proof during receipt acceptance, and adds source-contract/runtime-order assertions.",
+    "Evidence audit corrected STATUS/VERIFICATION from 375 to 377 grants/ACKs to match the raw run report; the distinct same-world recovery baselineSequence remains 375."
+  ]
+}

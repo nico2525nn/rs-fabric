@@ -6469,3 +6469,43 @@ Private [PR #287](https://github.com/nico2525nn/rs-fabric/pull/287) was squash-m
 Post-merge Python verification was rerun from the exact merge tree with bytecode disabled and `TMPDIR` on internal storage: M3 installed-player-session **91/91** (`post-merge-python-m3.log`, 190 bytes, SHA-256 `2befad20ba026b3f8f06bde33afb8a3f9fd68aad0e4e287597af4e6d1778e1a7`) and Phase 4 **182/182** (`post-merge-python-phase4.log`, 774 bytes, SHA-256 `0c501406c67b827c88aa856e8c9933fa7878ed64bf48096fbe8e0f657393c6b1`). The exact-source headless Minecraft integration and full local Rust/Gradle matrix are recorded above; no code changed between those checks and the reviewed/merged tree, and the merge commit tree is byte-identical to the reviewed candidate. The 6,534-byte probe Mod JAR was copied to `/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar` before deleting its generated build directory. The task-specific Cargo target, Gradle build/cache, Python bytecode cache, temporary directory, and leftover disposable fixture were then removed; their combined apparent size was 5,429,188,674 bytes. Raw logs, reports, and the probe JAR remain on internal storage. Cleanup paths, sizes, hashes, and PR body identity are recorded in [the structured evidence](evidence/m3-playerdata-force-crash-recovery-2026-11-01.json). No cache output used an external disk or `/tmp`.
 
 Focus acceptance is unmet. The user reports that Prism actively steals foreground. This headless verification did not launch Prism, Minecraft GUI, or Xvfb and does not prove focus-safe GUI startup. This bounded crash-recovery case closes no M3 Exit criterion; M3 Exit and M4–M12 remain open.
+
+<a id="m3-region-force-off-thread-2026-11-02"></a>
+## M3 exact region force/readback off the server thread — exact-source local verification — 2026-11-02
+
+### Source and architecture
+
+The dedicated branch/worktree is `goal/m3-region-force-off-thread`, based on `origin/main` `f2c58f7447ea4bfaff4d53231d4e6056d75aee8f`. The final exact clean source is `73b4cf324c1ef91e9efa934948aeab1d3606b94f` / tree `8cc2edb9fbc69165b54e47133613f60cb23b3efa`. The branch contains eight bounded commits for this M3 durability boundary, its exact artifact pin, test harness, and evidence.
+
+After marker serialization, Vanilla queues its chunk save. The first exact StorageIoWorker future completes asynchronously. A completion task is sent back to the server thread only after `MinecraftServer.save` has returned; it queues a second `StorageIoWorker.completeAll(true)` future to include all writes from the enclosing save. This second barrier also completes asynchronously. Only then does `rsfabric-m3-region-durability` force the exact region file and parent directory and read back the bounded raw chunk NBT. The server thread checks the same live world and chunk, deserializes the readback, and records the force/readback proof before Rust receipt acceptance and packet release. The M3 I/O fence remains active across both barriers and callbacks. The final receipt path reuses the exact worker proof and no longer repeats region force synchronously. The first strict self-review caught that the earlier candidate still forced the region a second time from the receipt path on the server thread. Commit `e441e9aa` added the post-save storage barrier, moved the final force/readback behind it, and removed that duplicate synchronous region force; the source-contract test and live verifier both enforce this order.
+
+Java remains the physical world and region writer. Participant-state persistence and its file/directory force remain server-thread work; this change removes the exact region `.mca` force/readback wait from that thread. Worker submission, deadline, identity, readback, and receipt failures remain fail-closed.
+
+### Local verification
+
+| Gate | Result |
+|---|---|
+| Gradle `clean test build` with Java 25 host and pinned Java 17 toolchain | Pass: 459 tests / 60 reports; zero failures, errors, or skips; 56 actionable tasks executed |
+| Rust `jvm-callback` M3-filtered tests | Pass: 173 library + 40 binary + 1 pre-bind integration test |
+| Phase 1 Python suite | 76 passed |
+| M3 installed-player-session Python suite | 107 passed |
+| M3 participant-save source contract | Pass; asserts the post-save worker barrier precedes region I/O and the receipt has no synchronous region force |
+| `cargo fmt --all -- --check` and `git diff --check` | Pass |
+
+Test-log paths and SHA-256 digests are in the evidence manifest. Build, Cargo, temporary, and Python-cache paths were kept under `/home/nico/dev/rs-fabric-cache`; no large artifact/cache was placed in `/tmp`, and no external disk was used.
+
+### Headless Minecraft result
+
+The exact-source Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline loopback Protocol 763 profile exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`. One player broke the exact Glass target, received one Diamond from the existing callback, and obtained a durable receipt after the exact region proof. Rust grants and Java acknowledgements matched at **377/377**.
+
+A controlled libc `pwrite64` delay held the real StorageIoWorker write for **52 seconds**. The client returned **three** KeepAlive responses, including three matching deferred world-tick responses, while a thread dump showed the Minecraft Server thread RUNNABLE and the StorageIoWorker blocked in the real write. After the enclosing save returned, the second asynchronous StorageIoWorker barrier completed; the 20-second exact-region force/readback-worker delay served **two** matched KeepAlive responses. The final region force/readback proof preceded participant receipt acceptance and packet-gate release.
+
+The same-world reload exited 0, recovered the same player UUID, read Air from the saved world and Diamond from saved playerdata, observed both over Protocol 763, and recorded no new action-write markers. The raw result is [m3-region-force-off-thread-result-2026-11-02.json](evidence/m3-region-force-off-thread-result-2026-11-02.json), SHA-256 `ac0bd16fa7d1ff4b3e05226a7deb421ef80bc96c3ef5fea9901a04efcd1fd130`; the structured tests/artifacts manifest is [m3-region-force-off-thread-2026-11-02.json](evidence/m3-region-force-off-thread-2026-11-02.json).
+
+The review iterations are retained in the manifest: an earlier candidate was refused before Minecraft startup because its frontend artifact pin was stale; another complete action run exposed a missing final-barrier field in the harness marker. The Rust pin and runtime marker were corrected, and the exact-source run above passed.
+
+### Scope limits and next review gate
+
+This is one opt-in offline loopback profile with controlled local write and force/readback delays. It is not licensed authentication, visual GUI evidence, arbitrary Fabric/Mixin/Create compatibility, production storage latency coverage, the complete M3 failure/recovery matrix, or proof of the historical `c946` root cause. No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. The user reports Prism aggressively steals focus; focus-safe GUI startup remains unverified. No GitHub Actions workflow was used.
+
+The private PR and independent exact-head strict review remain pending. B-M3 remains Critical/Open; M3 Exit, broad compatibility, long-duration stability, performance/release acceptance, and M4–M12 remain open. Keep the long-term Goal active.
