@@ -582,6 +582,46 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "was not empty"):
             phase1.decode_inventory_contents(inventory_contents_body(731, 1), 19, expect_empty=True)
 
+    def test_inventory_decoder_records_empty_and_populated_full_syncs(self):
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            },
+            phase1.decode_inventory_contents(inventory_contents_body(), 19, 731, 1, record_empty=True),
+        )
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 731,
+                "itemCount": 1,
+            },
+            phase1.decode_inventory_contents(
+                inventory_contents_body(731, 1),
+                19,
+                731,
+                1,
+                record_empty=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "cannot also record"):
+            phase1.decode_inventory_contents(
+                inventory_contents_body(),
+                19,
+                expect_empty=True,
+                record_empty=True,
+            )
+
     def test_player_action_payload_uses_protocol_763_field_order(self):
         position = (-12, 71, 34)
 

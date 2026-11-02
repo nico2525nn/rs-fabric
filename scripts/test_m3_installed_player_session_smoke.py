@@ -1427,6 +1427,51 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "mismatched.*Stone inventory sync"):
             smoke.verify_exact_stone_inventory_syncs(mismatched_item, packet_id=18, item_id=1)
 
+    def test_stone_crash_recovery_requires_latest_full_inventory_sync_to_remain_stone(self):
+        empty = {
+            "packetId": 18,
+            "windowId": 0,
+            "revision": 1,
+            "slotCount": 46,
+            "screenSlot": None,
+            "itemId": None,
+            "itemCount": 0,
+            "allEmpty": True,
+        }
+        stone = {
+            "packetId": 18,
+            "windowId": 0,
+            "revision": 2,
+            "slotCount": 46,
+            "screenSlot": 36,
+            "itemId": 1,
+            "itemCount": 1,
+        }
+
+        evidence = smoke.verify_exact_stone_inventory_syncs(
+            [empty, stone, {**stone, "revision": 3}],
+            packet_id=18,
+            item_id=1,
+        )
+
+        self.assertEqual(3, evidence["packetCount"])
+        self.assertEqual(2, evidence["stonePacketCount"])
+        self.assertEqual(1, evidence["emptyPacketCount"])
+        self.assertEqual(3, evidence["latestRevision"])
+        self.assertEqual(3, evidence["latestStoneRevision"])
+        with self.assertRaisesRegex(RuntimeError, "latest full inventory sync was empty"):
+            smoke.verify_exact_stone_inventory_syncs(
+                [empty, stone, {**empty, "revision": 3}],
+                packet_id=18,
+                item_id=1,
+            )
+        with self.assertRaisesRegex(RuntimeError, "invalid empty"):
+            smoke.verify_exact_stone_inventory_syncs(
+                [empty, {**empty, "revision": 2, "itemCount": 1}],
+                packet_id=18,
+                item_id=1,
+            )
+
     def test_stone_crash_recovery_requires_matching_durable_air_to_stone_wal_discard(self):
         world_id = "99fca097-4020-43aa-baf9-16d9c692e9ab"
         target = (73, 96, 7)

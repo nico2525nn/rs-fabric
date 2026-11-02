@@ -7703,10 +7703,13 @@ def verify_uncommitted_stone_placement_wal_recovery(runtime_output, *, world_id,
 
 
 def verify_exact_stone_inventory_syncs(inventory_updates, *, packet_id, item_id):
-    """Require every observed full inventory sync to contain exactly one Stone in slot zero."""
+    """Require an exact latest Stone sync and validate every observed full inventory sync."""
     if not isinstance(inventory_updates, list) or not inventory_updates:
         raise RuntimeError("recovery client did not receive a full Stone inventory sync")
     previous_revision = None
+    stone_packet_count = 0
+    empty_packet_count = 0
+    latest_stone_revision = None
     for update in inventory_updates:
         if not isinstance(update, dict):
             raise RuntimeError("recovery client received an invalid Stone inventory sync record")
@@ -7715,9 +7718,6 @@ def verify_exact_stone_inventory_syncs(inventory_updates, *, packet_id, item_id)
             update.get("packetId") != packet_id
             or update.get("windowId") != 0
             or update.get("slotCount") != 46
-            or update.get("screenSlot") != 36
-            or update.get("itemId") != item_id
-            or update.get("itemCount") != 1
             or type(revision) is not int
             or revision < 0
             or (previous_revision is not None and revision <= previous_revision)
@@ -7725,10 +7725,37 @@ def verify_exact_stone_inventory_syncs(inventory_updates, *, packet_id, item_id)
             raise RuntimeError(
                 "recovery client received a mismatched, non-exact, or out-of-order Stone inventory sync"
             )
+        if update.get("allEmpty") is True:
+            if (
+                update.get("screenSlot") is not None
+                or update.get("itemId") is not None
+                or update.get("itemCount") != 0
+            ):
+                raise RuntimeError("recovery client received an invalid empty full inventory sync")
+            empty_packet_count += 1
+        elif (
+            update.get("allEmpty") is not None
+            or update.get("screenSlot") != 36
+            or update.get("itemId") != item_id
+            or update.get("itemCount") != 1
+        ):
+            raise RuntimeError(
+                "recovery client received a mismatched, non-exact, or out-of-order Stone inventory sync"
+            )
+        else:
+            stone_packet_count += 1
+            latest_stone_revision = revision
         previous_revision = revision
+    if not stone_packet_count:
+        raise RuntimeError("recovery client did not receive a full Stone inventory sync")
+    if inventory_updates[-1].get("allEmpty") is True:
+        raise RuntimeError("recovery client's latest full inventory sync was empty after the Stone sync")
     return {
         "packetCount": len(inventory_updates),
+        "stonePacketCount": stone_packet_count,
+        "emptyPacketCount": empty_packet_count,
         "latestRevision": previous_revision,
+        "latestStoneRevision": latest_stone_revision,
         "screenSlot": 36,
         "itemId": item_id,
         "itemCount": 1,
@@ -8124,6 +8151,7 @@ def run_offline_stone_placement_profile(
                     "--expect-inventory-packet-id", str(placement_registry["inventoryPacketId"]),
                     "--expect-inventory-item-id", str(placement_registry["stoneItemId"]),
                     "--expect-inventory-item-count", "1",
+                    "--record-empty-inventory-updates",
                     "--hold-open-seconds", "1",
                 ],
                 wait_markers=(
