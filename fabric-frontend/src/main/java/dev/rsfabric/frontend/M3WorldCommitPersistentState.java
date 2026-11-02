@@ -221,15 +221,29 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             String pendingReceipt,
             String rollbackReceipt,
             String worldAuthorityCheckpoint,
+            String committedAuthorityOwner,
+            String pendingAuthorityOwner,
             String workerThreadName) {
         ParticipantReadback {
             if (committedReceipt == null
                     || pendingReceipt == null
                     || rollbackReceipt == null
                     || worldAuthorityCheckpoint == null
+                    || committedAuthorityOwner == null
+                    || pendingAuthorityOwner == null
                     || workerThreadName == null) {
                 throw new IllegalArgumentException("M3 participant readback is incomplete");
             }
+        }
+
+        boolean matchesPersistedState(ParticipantReadback actual) {
+            return actual != null
+                    && committedReceipt.equals(actual.committedReceipt)
+                    && pendingReceipt.equals(actual.pendingReceipt)
+                    && rollbackReceipt.equals(actual.rollbackReceipt)
+                    && worldAuthorityCheckpoint.equals(actual.worldAuthorityCheckpoint)
+                    && committedAuthorityOwner.equals(actual.committedAuthorityOwner)
+                    && pendingAuthorityOwner.equals(actual.pendingAuthorityOwner);
         }
     }
 
@@ -238,6 +252,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             M3WorldCommitPersistentState participant,
             Snapshot expected,
             String expectedCheckpoint,
+            AuthorityOwner expectedCommittedAuthorityOwner,
+            AuthorityOwner expectedPendingAuthorityOwner,
             boolean globalFlush,
             CompletableFuture<ParticipantReadback> future) {}
 
@@ -2541,8 +2557,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 committed receipt has no immutable participant candidate");
         }
         String expectedCheckpoint = participant.encodedWorldAuthorityCheckpoint;
+        AuthorityOwner expectedCommittedAuthorityOwner = participant.committedAuthorityOwner;
+        AuthorityOwner expectedPendingAuthorityOwner = participant.pendingAuthorityOwner;
         ParticipantReadback expectedReadback = new ParticipantReadback(
-                expected.encode(), "", "", expectedCheckpoint, "");
+                expected.encode(),
+                "",
+                "",
+                expectedCheckpoint,
+                expectedCommittedAuthorityOwner.persistedValue,
+                expectedPendingAuthorityOwner.persistedValue,
+                "");
         byte[] immutableCandidate = candidateNbt.clone();
         beginParticipantReadbackIo(server);
         System.out.printf(
@@ -2563,6 +2587,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         participant,
                         expected,
                         expectedCheckpoint,
+                        expectedCommittedAuthorityOwner,
+                        expectedPendingAuthorityOwner,
                         globalFlush,
                         future);
         participant.pendingReceiptParticipantIo = pending;
@@ -2625,9 +2651,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     || !readback.pendingReceipt().isEmpty()
                     || !readback.rollbackReceipt().isEmpty()
                     || !pending.expectedCheckpoint().equals(participant.encodedWorldAuthorityCheckpoint)
-                    || !pending.expectedCheckpoint().equals(readback.worldAuthorityCheckpoint())) {
+                    || !pending.expectedCheckpoint().equals(readback.worldAuthorityCheckpoint())
+                    || participant.committedAuthorityOwner != pending.expectedCommittedAuthorityOwner()
+                    || participant.pendingAuthorityOwner != pending.expectedPendingAuthorityOwner()
+                    || !pending.expectedCommittedAuthorityOwner().persistedValue.equals(
+                            readback.committedAuthorityOwner())
+                    || !pending.expectedPendingAuthorityOwner().persistedValue.equals(
+                            readback.pendingAuthorityOwner())) {
                 throw new IllegalStateException(
-                        "M3 participant readback does not contain the exact committed receipt/checkpoint with a cleared WAL");
+                        "M3 participant readback does not contain the exact committed receipt/checkpoint/authority owner with a cleared WAL");
             }
             if (!expected.encode().equals(participant.forcedRegionReceipt)
                     || !expected.encode().equals(participant.forcedRegionReadbackReceipt)) {
@@ -3662,6 +3694,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 persisted.encodedPendingReceipt,
                 persisted.encodedRollbackReceipt,
                 persisted.encodedWorldAuthorityCheckpoint,
+                persisted.committedAuthorityOwner.persistedValue,
+                persisted.pendingAuthorityOwner.persistedValue,
                 Thread.currentThread().getName());
     }
 

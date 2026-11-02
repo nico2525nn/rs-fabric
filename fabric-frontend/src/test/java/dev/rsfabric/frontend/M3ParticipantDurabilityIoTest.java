@@ -115,6 +115,55 @@ final class M3ParticipantDurabilityIoTest {
     }
 
     @Test
+    void changedCommittedAuthorityOwnerFailsBeforeCanonicalPublication() throws Exception {
+        M3WorldCommitPersistentState.Snapshot previous = snapshot(1);
+        M3WorldCommitPersistentState.Snapshot candidate = snapshot(2);
+        Path participantFile = writeParticipant(previous);
+        byte[] originalCanonical = Files.readAllBytes(participantFile);
+
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> M3ParticipantDurabilityIo.publishCandidateAndReadBackNow(
+                        participantFile,
+                        encodeCandidate(candidate, "rust", "unknown"),
+                        expectedReadback(candidate),
+                        null));
+
+        assertTrue(failure.getMessage().contains("differs from its exact persisted state"));
+        assertArrayEquals(originalCanonical, Files.readAllBytes(participantFile));
+        assertTrue(M3WorldCommitPersistentState.hasExactCommittedReceipt(
+                M3WorldCommitPersistentState.readParticipantForReceipt(participantFile), previous));
+        assertNoStagedCandidates();
+    }
+
+    @Test
+    void exactPersistedStateComparisonIncludesBothAuthorityOwners() {
+        M3WorldCommitPersistentState.ParticipantReadback expected = expectedReadback(snapshot(2));
+        M3WorldCommitPersistentState.ParticipantReadback changedCommittedOwner = new M3WorldCommitPersistentState
+                .ParticipantReadback(
+                        expected.committedReceipt(),
+                        expected.pendingReceipt(),
+                        expected.rollbackReceipt(),
+                        expected.worldAuthorityCheckpoint(),
+                        "rust",
+                        expected.pendingAuthorityOwner(),
+                        "test-worker");
+        M3WorldCommitPersistentState.ParticipantReadback changedPendingOwner = new M3WorldCommitPersistentState
+                .ParticipantReadback(
+                        expected.committedReceipt(),
+                        expected.pendingReceipt(),
+                        expected.rollbackReceipt(),
+                        expected.worldAuthorityCheckpoint(),
+                        expected.committedAuthorityOwner(),
+                        "java",
+                        "test-worker");
+
+        assertTrue(expected.matchesPersistedState(expected));
+        assertFalse(expected.matchesPersistedState(changedCommittedOwner));
+        assertFalse(expected.matchesPersistedState(changedPendingOwner));
+    }
+
+    @Test
     void participantTargetMustBeAnExactRegularFile() throws Exception {
         Path participantFile = temporaryDirectory.resolve("missing.dat");
 
@@ -164,14 +213,20 @@ final class M3ParticipantDurabilityIoTest {
     }
 
     private byte[] encodeCandidate(M3WorldCommitPersistentState.Snapshot committed) throws IOException {
+        return encodeCandidate(committed, "java", "unknown");
+    }
+
+    private byte[] encodeCandidate(
+            M3WorldCommitPersistentState.Snapshot committed, String committedOwner, String pendingOwner)
+            throws IOException {
         NbtCompound data = new NbtCompound();
         data.putInt("schema", 6);
         data.putString("committed_receipt", committed.encode());
         data.putString("pending_receipt", "");
         data.putString("rollback_receipt", "");
         data.putString("world_authority_checkpoint", "");
-        data.putString("committed_authority_owner", "java");
-        data.putString("pending_authority_owner", "unknown");
+        data.putString("committed_authority_owner", committedOwner);
+        data.putString("pending_authority_owner", pendingOwner);
         NbtCompound root = new NbtCompound();
         root.put("data", data);
         ByteArrayOutputStream encoded = new ByteArrayOutputStream();
@@ -182,7 +237,7 @@ final class M3ParticipantDurabilityIoTest {
     private static M3WorldCommitPersistentState.ParticipantReadback expectedReadback(
             M3WorldCommitPersistentState.Snapshot snapshot) {
         return new M3WorldCommitPersistentState.ParticipantReadback(
-                snapshot.encode(), "", "", "", "");
+                snapshot.encode(), "", "", "", "java", "unknown", "");
     }
 
     private void assertNoStagedCandidates() throws IOException {

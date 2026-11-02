@@ -166,11 +166,8 @@ public final class M3ParticipantDurabilityIo {
         } catch (RuntimeException error) {
             throw new IOException("M3 " + stage + " participant candidate could not be decoded", error);
         }
-        if (!expected.committedReceipt().equals(actual.committedReceipt())
-                || !expected.pendingReceipt().equals(actual.pendingReceipt())
-                || !expected.rollbackReceipt().equals(actual.rollbackReceipt())
-                || !expected.worldAuthorityCheckpoint().equals(actual.worldAuthorityCheckpoint())) {
-            throw new IOException("M3 " + stage + " participant candidate differs from its exact receipt");
+        if (!expected.matchesPersistedState(actual)) {
+            throw new IOException("M3 " + stage + " participant candidate differs from its exact persisted state");
         }
         return actual;
     }
