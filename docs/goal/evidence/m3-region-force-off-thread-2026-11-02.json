@@ -355,8 +355,8 @@
     "number": 308,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/308",
     "repositoryPrivate": true,
-    "state": "OPEN",
-    "draft": true,
+    "state": "MERGED",
+    "draft": false,
     "baseRef": "main",
     "baseRevision": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
     "firstPushedHead": "5f491c6263c4757b5798505892308b42b3bbe86e",
@@ -371,8 +371,13 @@
     "evidenceHeadCheckRuns": 0,
     "evidenceHeadCommitStatuses": 0,
     "prBodySynchronizedThroughGitHubREST": true,
-    "prBodyCorrection": "States no Actions workflow was dispatched and does not claim every commit used [skip ci]",
-    "independentExactCurrentHeadReview": "pending independent strict exact-head review after source-binding fix, exact-source reruns, and synchronized PR body",
+    "prBodyCorrection": "Records the historical 73b4 payload-retention gap and final merged state; no blanket [skip ci] claim",
+    "independentExactCurrentHeadReview": {
+      "head": "511e41a3f0f516a935ccd5de9b06f1d38d2ca878",
+      "tree": "18618659718314a7e6db83c18d2ebed1e6c539ce",
+      "score": "9/10",
+      "actionableFindings": 0
+    },
     "lastTestedProductHead": "bf2bf0a867d75685b6a9ba67b115b85f1c298c26",
     "lastTestedProductTree": "01fe459f5a827553f13ebd1116e1628a0a8fe053",
     "previousExactHeadReview": {
@@ -391,7 +396,17 @@
       "score": "6/10",
       "finding": "P2: region-force-failure result reports lacked sourceRevision because the profile was omitted from both source-bound allowlists; fixed by 57296e1e and rerun with clean source-bound reports.",
       "result": "do not merge that head; exact-source fault runs and review are pending on the corrected head."
-    }
+    },
+    "reviewedHead": "511e41a3f0f516a935ccd5de9b06f1d38d2ca878",
+    "reviewedTree": "18618659718314a7e6db83c18d2ebed1e6c539ce",
+    "mergeCommit": "fb4e4f0da6ee5880e291db4d7492dc685d8a6a30",
+    "mergedAt": "2026-11-02T07:59:12Z",
+    "actionsRunsOnReviewedHead": 0,
+    "checkRunsOnReviewedHead": 0,
+    "commitStatusesOnReviewedHead": 0,
+    "actionsRunsOnMergeCommit": 0,
+    "finalPrBodyBytes": 5590,
+    "finalPrBodySha256": "b4309b452484d2a546adfab59f657c23c809de20f012efd72d8567c51b5fa069"
   },
   "regionForceFailureIntegration": {
     "sourceCommit": "57296e1e04aee82f1cf8ea8d53dda842bc424ebc",
