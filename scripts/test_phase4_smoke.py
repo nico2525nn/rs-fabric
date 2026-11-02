@@ -64,6 +64,7 @@ validate_m3_world_time_failure_reload_server_properties = (
 )
 m3_failure_reload_loaded_level_matches = smoke_module.m3_failure_reload_loaded_level_matches
 m3_marker_position = smoke_module.m3_marker_position
+parse_m3_block_position = smoke_module.parse_m3_block_position
 m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
@@ -895,6 +896,32 @@ class M3UnknownCallbackProbeModStagingTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_fixed_player_action_position_accepts_bounded_exact_coordinates(self):
+        self.assertEqual((-73, 70, 138), parse_m3_block_position("-73,70,138"))
+        self.assertEqual((-30_000_000, -64, 30_000_000), parse_m3_block_position("-30000000,-64,30000000"))
+        self.assertEqual((30_000_000, 319, -30_000_000), parse_m3_block_position("30000000,319,-30000000"))
+
+    def test_fixed_player_action_position_rejects_malformed_or_out_of_world_coordinates(self):
+        for value in ("-73,70", "-73,70,138,1", "-73, 70,138", "x,70,138", "-73,+70,138"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_m3_block_position(value)
+        for value in ("-30000001,70,0", "0,-65,0", "0,320,0", "0,70,30000001"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "outside"):
+                parse_m3_block_position(value)
+
+    def test_m3_diagnostic_level_seed_accepts_signed_64_bit_values(self):
+        self.assertEqual(-(1 << 63), smoke_module.validate_m3_level_seed(-(1 << 63)))
+        self.assertEqual((1 << 63) - 1, smoke_module.validate_m3_level_seed((1 << 63) - 1))
+        self.assertIn(
+            "level-seed=-2601013356324841465",
+            server_properties(25566, level_seed=-2601013356324841465).splitlines(),
+        )
+
+    def test_m3_diagnostic_level_seed_rejects_non_integer_or_out_of_range_values(self):
+        for value in (True, False, "1", 1.0, -(1 << 63) - 1, 1 << 63):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                smoke_module.validate_m3_level_seed(value)
+
     def test_pristine_no_receipt_assertion_excludes_persisted_receipt_restarts(self):
         self.assertTrue(
             m3_requires_pristine_no_receipt_startup_assertion(

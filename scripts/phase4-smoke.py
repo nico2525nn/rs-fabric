@@ -37,6 +37,7 @@ M3_PRESTART_FAILURE_MODE = "m3-prestart-transport-failure"
 M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE = "m3-player-action-persistence-prepare"
 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE = "m3-player-action-persistence-seed"
+M3_PLAYER_ACTION_PERSISTENCE_DIAGNOSTIC_LEVEL_SEED = -2601013356324841465
 M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE = "m3-player-action-persistence-reload"
 M3_UNKNOWN_CALLBACK_ID = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
 M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE = "participant-readback-mismatch"
@@ -2186,6 +2187,28 @@ def m3_marker_position(lines):
             )
         return x, y, z
     raise AssertionError("M3 tick-gate server did not report its prepared live marker position")
+
+
+def parse_m3_block_position(value):
+    if not isinstance(value, str):
+        raise ValueError("M3 fixed player-action target must be an x,y,z string")
+    match = re.fullmatch(r"(-?\d+),(-?\d+),(-?\d+)", value)
+    if match is None:
+        raise ValueError("M3 fixed player-action target must be an integer x,y,z triplet")
+    position = tuple(int(coordinate) for coordinate in match.groups())
+    if (
+        abs(position[0]) > 30_000_000
+        or not -64 <= position[1] <= 319
+        or abs(position[2]) > 30_000_000
+    ):
+        raise ValueError("M3 fixed player-action target is outside the bounded Minecraft world coordinates")
+    return position
+
+
+def validate_m3_level_seed(value):
+    if not isinstance(value, int) or isinstance(value, bool) or not -(1 << 63) <= value < (1 << 63):
+        raise ValueError("M3 diagnostic level seed must fit a signed 64-bit integer")
+    return value
 
 
 def m3_registered_marker_position(lines):
@@ -8076,7 +8099,7 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
         )
 
 
-def server_properties(java_server_port, whitelist_enabled=False, view_distance=None):
+def server_properties(java_server_port, whitelist_enabled=False, view_distance=None, level_seed=None):
     properties = [
         "server-ip=127.0.0.1",
         f"server-port={java_server_port}",
@@ -8088,6 +8111,8 @@ def server_properties(java_server_port, whitelist_enabled=False, view_distance=N
     ]
     if whitelist_enabled:
         properties.append("white-list=true")
+    if level_seed is not None:
+        properties.append(f"level-seed={validate_m3_level_seed(level_seed)}")
     if view_distance is not None:
         if isinstance(view_distance, bool) or not isinstance(view_distance, int) or not 3 <= view_distance <= 32:
             raise ValueError("Phase 4 view distance must be between 3 and 32 chunks")
@@ -8200,6 +8225,7 @@ def prepare_generated_directory(
     additional_mod_jars=(),
     whitelist_enabled=False,
     view_distance=None,
+    level_seed=None,
 ):
     reject_symlink_path(cache_root, directory)
     if directory.exists():
@@ -8213,6 +8239,7 @@ def prepare_generated_directory(
             java_server_port,
             whitelist_enabled=whitelist_enabled,
             view_distance=view_distance,
+            level_seed=level_seed,
         ),
         encoding="utf-8",
     )
@@ -8501,6 +8528,8 @@ def launch_scenario(
     m3_entity_save_quarantine_probe=False,
     rust_world_time_scheduled_event_write=False,
     rust_world_time_unknown_scheduled_event_write=False,
+    m3_player_action_persistence_prepare_position=None,
+    m3_player_action_persistence_prepare_seed=None,
 ):
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
         (m3_rust_player_action_startup_disable_handoff
@@ -9351,7 +9380,18 @@ def launch_scenario(
             mode_additional_mod_jars,
             whitelist_enabled=mode == "m3-whitelist-deny",
             view_distance=3 if mode in M3_PLAYER_SESSION_MODES else None,
+            level_seed=m3_player_action_persistence_prepare_seed,
         )
+        if m3_player_action_persistence_prepare_seed is not None:
+            configured_seed_line = f"level-seed={m3_player_action_persistence_prepare_seed}"
+            configured_properties = (run_directory / "server.properties").read_text(encoding="utf-8")
+            if configured_seed_line not in configured_properties.splitlines():
+                raise RuntimeError("M3 fixed-target fixture did not retain its requested level seed")
+            print(
+                f"M3_PLAYER_ACTION_PERSISTENCE_LEVEL_SEED_CONFIGURED seed="
+                f"{m3_player_action_persistence_prepare_seed} directory={run_directory}",
+                flush=True,
+            )
         if mode in ("phase10", "phase11"):
             create_sources = [path for path in additional_mod_jars if path.name == CREATE_FILE]
             if len(create_sources) != 1:
@@ -9488,6 +9528,7 @@ def launch_scenario(
         "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure",
         "rsfabric.m3.playerActionHandoffFailureReloadProbe",
         "rsfabric.m3.testStartupLiveCheckpointMismatch",
+        "rsfabric.m3.playerActionPersistencePreparePosition",
     )
     if disabled_authority_startup:
         cross_target_property_names += (
@@ -9511,6 +9552,13 @@ def launch_scenario(
                 "-Drsfabric.m3.rustWorldTime=false",
                 "-Drsfabric.m3.playerActionDurableCommit=false",
             )
+        )
+    if m3_player_action_persistence_prepare_position is not None:
+        if mode != M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
+            raise ValueError("M3 fixed player-action target may be set only in persistence prepare mode")
+        java_tool_options.append(
+            "-Drsfabric.m3.playerActionPersistencePreparePosition="
+            + ",".join(map(str, m3_player_action_persistence_prepare_position))
         )
     if m3_region_worker_failure or m3_region_worker_delay:
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
@@ -18268,6 +18316,8 @@ def run_smoke(
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
     m3_rust_player_action_live_tcp_write_failure=False,
+    m3_player_action_persistence_prepare_position=None,
+    m3_player_action_persistence_prepare_seed=None,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
     if m3_rust_player_action_live_tcp_write_failure:
@@ -18284,6 +18334,18 @@ def run_smoke(
         ):
             raise ValueError("M3 live TCP write failure is an isolated durable player-action scenario")
         m3_rust_player_action_durable_commit = True
+    if m3_player_action_persistence_prepare_position is not None:
+        m3_rust_player_action_durable_commit = True
+        m3_player_action_persistence_prepare_position = parse_m3_block_position(
+            m3_player_action_persistence_prepare_position
+        )
+        m3_player_action_persistence_prepare_seed = validate_m3_level_seed(
+            M3_PLAYER_ACTION_PERSISTENCE_DIAGNOSTIC_LEVEL_SEED
+            if m3_player_action_persistence_prepare_seed is None
+            else m3_player_action_persistence_prepare_seed
+        )
+    elif m3_player_action_persistence_prepare_seed is not None:
+        raise ValueError("M3 diagnostic level seed requires a fixed player-action prepare position")
     if m3_rust_player_action_unknown_callback_handoff_failure:
         if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
             raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
@@ -18763,6 +18825,16 @@ def run_smoke(
             gradle_jdk,
             phase5_mod_jar if include_phase5 or include_phase6 or include_phase7 else None,
             additional_mod_jars,
+            m3_player_action_persistence_prepare_position=(
+                m3_player_action_persistence_prepare_position
+                if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
+                else None
+            ),
+            m3_player_action_persistence_prepare_seed=(
+                m3_player_action_persistence_prepare_seed
+                if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
+                else None
+            ),
             preserve_scenario=(
                 mode in (
                     "phase10",
@@ -19031,6 +19103,35 @@ def run_smoke(
                 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE,
             ),
         )
+        if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE and m3_player_action_persistence_prepare_seed is not None:
+            level_data_path = scenario_directory / "phase8-custom-world" / "level.dat"
+            reject_symlink_path(cache_root, level_data_path)
+            try:
+                level_data = read_compressed_nbt(level_data_path)
+                world_data = level_data["Data"]
+                saved_seed = world_data["WorldGenSettings"]["seed"]
+                spawn = tuple(world_data[key] for key in ("SpawnX", "SpawnY", "SpawnZ"))
+            except (KeyError, OSError, ValueError) as error:
+                raise RuntimeError(
+                    f"M3 fixed-target fixture has no readable saved seed and spawn: {level_data_path}"
+                ) from error
+            if saved_seed != m3_player_action_persistence_prepare_seed:
+                raise RuntimeError(
+                    "M3 fixed-target fixture did not generate its requested seed: "
+                    f"configured={m3_player_action_persistence_prepare_seed} saved={saved_seed}"
+                )
+            if (
+                m3_player_action_persistence_prepare_seed == M3_PLAYER_ACTION_PERSISTENCE_DIAGNOSTIC_LEVEL_SEED
+                and spawn != (-64, 70, 128)
+            ):
+                raise RuntimeError(
+                    "M3 historical seed generated a different saved world spawn: "
+                    f"expected={(-64, 70, 128)} saved={spawn}"
+                )
+            print(
+                f"M3_PLAYER_ACTION_PERSISTENCE_LEVEL_SEED_READBACK seed={saved_seed} spawn={spawn}",
+                flush=True,
+            )
         if mode == "phase10":
             phase10_run_directory = scenario_directory
         elif mode == "phase10-restart":
@@ -19270,6 +19371,18 @@ if __name__ == "__main__":
         "--m3-region-worker-delay-restart",
         action="store_true",
         help="delay the exact successful marker-region write by 52 seconds, capture a live JVM thread dump, and verify the durable receipt and same-world reload",
+    )
+    parser.add_argument(
+        "--m3-player-action-persistence-prepare-position",
+        help=(
+            "opt into the durable M3 player-action profile and prepare its player view at one exact x,y,z target "
+            "for deterministic headless transport diagnosis"
+        ),
+    )
+    parser.add_argument(
+        "--m3-player-action-persistence-prepare-seed",
+        type=int,
+        help="override the fixed target diagnostic's server level-seed with another signed 64-bit value",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -19730,4 +19843,10 @@ if __name__ == "__main__":
         m3_region_force_failure_restart=arguments.m3_region_force_failure_restart,
         m3_region_worker_failure_restart=arguments.m3_region_worker_failure_retry_restart,
         m3_region_worker_delay_restart=arguments.m3_region_worker_delay_restart,
+        m3_player_action_persistence_prepare_position=(
+            arguments.m3_player_action_persistence_prepare_position
+        ),
+        m3_player_action_persistence_prepare_seed=(
+            arguments.m3_player_action_persistence_prepare_seed
+        ),
     )
