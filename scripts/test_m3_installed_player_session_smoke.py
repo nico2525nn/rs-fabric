@@ -1275,7 +1275,7 @@ def offline_region_force_failure_recovery_evidence(action):
             "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED "
             f"world_id={world_id} sequence={intent['sequence']} revision={intent['revision']} "
             f"operation_sequence={intent['operationSequence']} player_uuid={player_uuid} "
-            f"outcome=promoted inventory_state={item_id}x1 "
+            "outcome=promoted inventory_state=minecraft:diamondx1 "
             "file_force=true directory_force=true exact_readback=true",
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
             f"uuid={player_uuid} packet_id={packet_id} inventory_slot=0 screen_slot=36 "
@@ -3171,6 +3171,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "promote and force the exact WAL after-image"):
                     smoke.verify_offline_playerdata_force_crash_recovery(
                         partial_recovery,
+                        recovery_client_output,
+                        recovery_report,
+                        action,
+                        region_force_failure_boundary=boundary,
+                    )
+
+                wrong_inventory = recovery_output.replace(
+                    "inventory_state=minecraft:diamondx1",
+                    "inventory_state=minecraft:glassx1",
+                    1,
+                )
+                with self.assertRaisesRegex(RuntimeError, "canonical Diamond playerdata"):
+                    smoke.verify_offline_playerdata_force_crash_recovery(
+                        wrong_inventory,
                         recovery_client_output,
                         recovery_report,
                         action,
