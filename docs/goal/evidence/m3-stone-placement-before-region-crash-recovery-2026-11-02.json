@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-02",
+  "status": "verified-locally-awaiting-independent-review",
+  "source": {
+    "branch": "goal/m3-stone-placement-fault-recovery",
+    "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
+    "testedCommit": "df0dd5f3d3b28e85c9012d47e465e8b9c47b0690",
+    "testedTree": "7f1d6b469c9f4f1d003d0a75338fa24e7285d751",
+    "workingTreeCleanAtRuntime": true,
+    "prVisibility": "private"
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "physicalWorldAndPlayerDataWriter": "Java",
+    "durableActionAuthority": "Rust validates the exact Vanilla placement and correlates world/playerdata receipts before releasing packets.",
+    "architectureDeviation": false
+  },
+  "scenario": {
+    "profile": "offline-durable-stone-placement-playerdata-force-before-region-crash-recovery",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "authentication": "offline synthetic identity; loopback only",
+    "worldId": "cee10caf-83bc-4d4a-ac80-1954605e3c64",
+    "worldName": "rs-fabric-m3-36a7ef617dee4626b2c6bf2b60931a60",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [
+      -235,
+      66,
+      -313
+    ],
+    "crashExitCode": 86,
+    "crashBoundary": "After exact Vanilla playerdata file/directory force and readback; before durable world receipt and outbound packet-gate release.",
+    "worldWalDiscarded": true,
+    "restoredPlayerdataState": "minecraft:stone x1 in the same player inventory",
+    "readOnlyWorldState": "minecraft:air at the placement target; no Java write during recovery readback",
+    "clientObservedAirInChunkAndBlockUpdate": true,
+    "clientStoneInventorySyncs": {
+      "packetCount": 2,
+      "latestRevision": 2,
+      "screenSlot": 36,
+      "itemId": 1,
+      "itemCount": 1,
+      "allObservedSyncsExact": true
+    }
+  },
+  "runtimeResult": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
+    "bytes": 8891,
+    "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+  },
+  "runtimeArtifacts": {
+    "rustRuntime": "e3f381f6dda08e025aad7c479c1678c7b4740bd5cd1f58663e05b8eba6e8b1a5",
+    "frontendJar": "aa7e0a7767fdfe2d255f6ef9bd570ca80e410e00d4fab081bb0fc0a1033707c7",
+    "bridgeJar": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6",
+    "observerAgentJar": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
+    "worldAuthorityNativeAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+  },
+  "verification": {
+    "python": {
+      "m3InstalledPlayerSession": {
+        "result": "106 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-m3-final.log",
+        "bytes": 206,
+        "sha256": "234ee3b7225ca553ab473b226cd92db3396efeaff7b01f847a8a5cad55f29031"
+      },
+      "phase1Protocol763": {
+        "result": "74 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-phase1-final.log",
+        "bytes": 2281,
+        "sha256": "854c02fe4a1a2d6ffded2a159c0da808263dae1975f2c240363e064a4c8f1861"
+      }
+    },
+    "rust": {
+      "format": "cargo fmt --check passed",
+      "defaultTests": "337 library passed, 1 ignored; 26 binary passed; 1 CLI gate passed; 1 doctest passed",
+      "defaultTestLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-default.log",
+        "bytes": 50692,
+        "sha256": "bda2125f68c0fcf2fbebda1289d2f3aa237528933365796a892bfb72b9d86fee"
+      },
+      "jvmCallbackTests": "399 library passed, 1 ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed",
+      "jvmCallbackTestLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-jvm-callback.log",
+        "bytes": 48818,
+        "sha256": "4734c1a54483e6dc721fb1d4a7ffcfb6d34dc400c1b2b151b003c6e93b4573b2"
+      },
+      "build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
+      "buildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-build-final.log",
+        "bytes": 72,
+        "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+      },
+      "clippy": "passed with correctness, suspicious, and unsafe_op_in_unsafe_fn denied; existing non-denied warnings remain",
+      "clippyLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-clippy-final.log",
+        "bytes": 18737,
+        "sha256": "0a2c86f867cbe8776ac87cb104061057bee6dffba7aa4fe1cf0dffccc0271b6e"
+      }
+    },
+    "gradle": {
+      "tasks": "clean test build",
+      "result": "BUILD SUCCESSFUL",
+      "junit": {
+        "reports": 59,
+        "tests": 457,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/gradle-clean-test-build-final.log",
+        "bytes": 7052,
+        "sha256": "82e97d6fb856ca59f5830674fd1f6b095407999716df7fe532ef98c86b61332b"
+      },
+      "frontendJarSha256": "aa7e0a7767fdfe2d255f6ef9bd570ca80e410e00d4fab081bb0fc0a1033707c7",
+      "bridgeJarSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+    },
+    "headlessMinecraft": {
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery --skip-build --player-durable-stone-placement-after-playerdata-force-crash-and-reload",
+      "result": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK",
+      "resultSha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+      "guiLaunched": false,
+      "prismLaunched": false,
+      "githubActionsUsed": false
+    },
+    "whitespace": "git diff --check passed before evidence update"
+  },
+  "focusAcceptance": {
+    "userReportedFocusTheft": true,
+    "prismLaunchedForThisVerification": false,
+    "status": "unresolved; this headless crash-recovery result is not focus evidence"
+  },
+  "scopeLimitations": [
+    "One offline loopback identity and one Vanilla Stone placement crash boundary; no Mojang/Microsoft authentication.",
+    "The crash is a process halt after playerdata force/readback and before world receipt; no physical power-loss test.",
+    "Unknown Fabric/Mixin/Create behaviors, production Rust physical Minecraft writes, and broad Mod compatibility are not proved.",
+    "No long soak, M3 Exit, release, or M4-M12 acceptance is claimed."
+  ],
+  "cleanup": {
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery",
+    "temporaryRoot": "/home/nico/dev/rs-fabric-cache/tmp",
+    "disposableFixtureRemoved": true,
+    "largeOutputUnderTmp": false,
+    "externalStorageUsed": false
+  }
+}

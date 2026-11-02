@@ -1,3 +1,10 @@
+<a id="m3-stone-placement-before-region-crash-recovery-2026-11-02"></a>
+## M3 placement-boundary crash recovery — local verification passed; private PR pending — 2026-11-02
+
+Dedicated branch/worktree `goal/m3-stone-placement-fault-recovery` is based on `origin/main` `ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0`. Exact tested source is `df0dd5f3d3b28e85c9012d47e465e8b9c47b0690` / tree `7f1d6b469c9f4f1d003d0a75338fa24e7285d751`, clean during the run. A headless Protocol 763 Vanilla Stone placement was halted with exit 86 after exact playerdata force/readback but before the durable world receipt and packet-gate release. Fresh startup durably discarded the same world's Air-to-Stone WAL intent, restored Stone x1 to the same player, read Air without a Java block write, and sent the client Air plus the exact Stone inventory. The matching source-bound report and hashes are in [the verification ledger](VERIFICATION.md#m3-placement-boundary-crash-recovery-2026-11-02) and [structured evidence](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json).
+
+Local gates passed: Rust default **337 library / 26 binary / 1 CLI gate / 1 doctest**; `jvm-callback` **399 library / 49 binary / 1 pre-bind integration / 1 doctest**; Clippy severity gates; Gradle **457 tests across 59 reports** with zero failures/errors/skips; Python M3 **106**, Phase 1 **74**; and the exact installed Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 crash-and-recovery run. No Actions or desktop GUI were used. The user reports Prism aggressively steals focus; focus acceptance remains unresolved and this verification did not launch Prism. Java remains the physical Minecraft world/playerdata writer, with Rust owning the bounded durable action decision; no PLAN architecture change was made. The private PR is not yet open; it must receive an independent strict exact-head review before any merge. M3 Exit, M4–M12 acceptance, soak, and release remain open; the long-term Goal stays active.
+
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
 ## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02
 

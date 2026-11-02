@@ -1,5 +1,35 @@
 # Goal Verification Ledger
 
+<a id="m3-placement-boundary-crash-recovery-2026-11-02"></a>
+## M3 Vanilla placement-boundary process-crash recovery — local verification — 2026-11-02
+
+### Source, architecture, and result
+
+The bounded change is on dedicated branch/worktree `goal/m3-stone-placement-fault-recovery`, based on `origin/main` `ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0`. The exact tested product source is commit `df0dd5f3d3b28e85c9012d47e465e8b9c47b0690` / tree `7f1d6b469c9f4f1d003d0a75338fa24e7285d751`; the source tree was clean during execution. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+
+This profile exercises one actual Vanilla Stone placement through the installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server and a headless offline Protocol 763 client. Fault injection halts the process with exit 86 after the exact canonical playerdata file and directory are forced/read back, but before the region-backed world receipt and outbound packet-gate release. Restart on the same world durably discards the exact revision-one Air-to-Stone intent, restores Stone x1 to the same player UUID, and reads Air at the target without writing it. The client independently observes Air in Chunk Data and the live Block Update, plus Stone x1 in screen slot 36. The two observed full-inventory syncs have increasing revisions and each contains exactly that one Stone.
+
+Java remains the physical Minecraft world and playerdata writer; Rust validates the exact bounded action and reconciles the durable world/playerdata outcome before packet release. The crash recovered the uncommitted action, so this run does not claim a committed Rust checkpoint restore or broader world-owner transition. The source-bound raw report is [here](evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json), SHA-256 `47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7`; the [evidence manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json) records runtime artifact hashes and test-log identities.
+
+### Local build, test, and integration gates
+
+| Gate | Result |
+|---|---|
+| Rust default | 337 library passed (1 existing ignored); 26 binary passed; 1 CLI gate passed; 1 doctest passed |
+| Rust `jvm-callback` | 399 library passed (1 existing ignored); 49 binary passed; 1 pre-bind integration passed; 1 doctest passed |
+| `cargo fmt --check` and production binary build | Passed |
+| JNI-enabled Clippy | Passed with `correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied; existing non-denied warnings remain |
+| M3 installed-player-session Python | 106 passed |
+| Phase 1 Protocol 763 Python | 74 passed |
+| Gradle `clean test build` | BUILD SUCCESSFUL; 457 JUnit tests / 59 reports, zero failures/errors/skips; all 56 actionable tasks executed |
+| Exact Minecraft crash/recovery integration | `M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK`; source-bound report says clean `df0dd5f3` / tree `7f1d6b46` |
+
+Cargo and Python logs, Gradle log, artifact hashes, integration command, raw runtime logs, and result identity are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery`. All caches and temporary output were on internal storage; `/tmp`, external storage, GitHub Actions, Prism, and Minecraft desktop GUI were not used. The smoke runner removed its disposable fixture. Empty Gradle `logs/latest.log` output was also removed after the clean build so the exact-source gate remained clean.
+
+### Limits and review status
+
+This proves only one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust region writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved, and this headless verification is not focus evidence. The private PR has not yet been opened; merge remains blocked until an independent strict review of the exact PR head finds no actionable defect.
+
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
 ## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02
 
