@@ -7702,6 +7702,40 @@ def verify_uncommitted_stone_placement_wal_recovery(runtime_output, *, world_id,
     }
 
 
+def verify_exact_stone_inventory_syncs(inventory_updates, *, packet_id, item_id):
+    """Require every observed full inventory sync to contain exactly one Stone in slot zero."""
+    if not isinstance(inventory_updates, list) or not inventory_updates:
+        raise RuntimeError("recovery client did not receive a full Stone inventory sync")
+    previous_revision = None
+    for update in inventory_updates:
+        if not isinstance(update, dict):
+            raise RuntimeError("recovery client received an invalid Stone inventory sync record")
+        revision = update.get("revision")
+        if (
+            update.get("packetId") != packet_id
+            or update.get("windowId") != 0
+            or update.get("slotCount") != 46
+            or update.get("screenSlot") != 36
+            or update.get("itemId") != item_id
+            or update.get("itemCount") != 1
+            or type(revision) is not int
+            or revision < 0
+            or (previous_revision is not None and revision <= previous_revision)
+        ):
+            raise RuntimeError(
+                "recovery client received a mismatched, non-exact, or out-of-order Stone inventory sync"
+            )
+        previous_revision = revision
+    return {
+        "packetCount": len(inventory_updates),
+        "latestRevision": previous_revision,
+        "screenSlot": 36,
+        "itemId": item_id,
+        "itemCount": 1,
+        "allObservedSyncsExact": True,
+    }
+
+
 def run_offline_stone_placement_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, run_id,
     java_port, keep_fixture, runtime_artifacts, gradle_log, cargo_log, source_revision,
@@ -8161,18 +8195,11 @@ def run_offline_stone_placement_profile(
                 raise RuntimeError(
                     "WAL recovery did not restore saved Air and exactly one Stone to the same player"
                 )
-            recovered_inventory = [
-                update for update in json.loads(reload_report.read_text(encoding="utf-8"))["login"]["inventoryUpdates"]
-                if isinstance(update, dict)
-            ]
-            if (
-                len(recovered_inventory) != 1
-                or recovered_inventory[0].get("packetId") != placement_registry["inventoryPacketId"]
-                or recovered_inventory[0].get("screenSlot") != 36
-                or recovered_inventory[0].get("itemId") != placement_registry["stoneItemId"]
-                or recovered_inventory[0].get("itemCount") != 1
-            ):
-                raise RuntimeError("recovery client did not receive exactly one Stone in screen slot 36")
+            recovered_inventory = verify_exact_stone_inventory_syncs(
+                json.loads(reload_report.read_text(encoding="utf-8"))["login"]["inventoryUpdates"],
+                packet_id=placement_registry["inventoryPacketId"],
+                item_id=placement_registry["stoneItemId"],
+            )
             chunk_state = target_chunk_block_state(
                 json.loads(reload_report.read_text(encoding="utf-8")),
                 target,
@@ -8243,6 +8270,7 @@ def run_offline_stone_placement_profile(
                     "chunkStateFromChunkData": chunk_state,
                     "clientObservedAirBlockUpdate": True,
                     "clientObservedOneStoneInSlotZero": True,
+                    "clientStoneInventorySyncs": recovered_inventory,
                     "worldWalResolution": world_wal_resolution,
                     "runtimeLog": reload["runtimeLog"],
                     "clientLog": reload["clientLog"],

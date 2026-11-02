@@ -1399,6 +1399,34 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS,
         )
 
+    def test_stone_crash_recovery_accepts_repeated_exact_inventory_syncs(self):
+        updates = [
+            {
+                "packetId": 18,
+                "windowId": 0,
+                "revision": revision,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 1,
+                "itemCount": 1,
+            }
+            for revision in (1, 2)
+        ]
+
+        evidence = smoke.verify_exact_stone_inventory_syncs(updates, packet_id=18, item_id=1)
+
+        self.assertEqual(2, evidence["packetCount"])
+        self.assertEqual(2, evidence["latestRevision"])
+        self.assertTrue(evidence["allObservedSyncsExact"])
+
+        duplicate_revision = [updates[0], {**updates[1], "revision": 1}]
+        with self.assertRaisesRegex(RuntimeError, "out-of-order Stone inventory sync"):
+            smoke.verify_exact_stone_inventory_syncs(duplicate_revision, packet_id=18, item_id=1)
+
+        mismatched_item = [{**updates[0], "itemId": 2}]
+        with self.assertRaisesRegex(RuntimeError, "mismatched.*Stone inventory sync"):
+            smoke.verify_exact_stone_inventory_syncs(mismatched_item, packet_id=18, item_id=1)
+
     def test_stone_crash_recovery_requires_matching_durable_air_to_stone_wal_discard(self):
         world_id = "99fca097-4020-43aa-baf9-16d9c692e9ab"
         target = (73, 96, 7)
