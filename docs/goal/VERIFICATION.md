@@ -28,7 +28,7 @@ Cargo and Python logs, Gradle log, artifact hashes, integration command, raw run
 
 ### Limits and review status
 
-This proves only one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust region writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved, and this headless verification is not focus evidence. The private PR has not yet been opened; merge remains blocked until an independent strict review of the exact PR head finds no actionable defect.
+This proves only one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust region writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved, and this headless verification is not focus evidence. Private [PR #302](https://github.com/nico2525nn/rs-fabric/pull/302) is open as Draft; independent strict review is pending. Merge remains blocked until exact-head review finds no actionable defect.
 
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
 ## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02

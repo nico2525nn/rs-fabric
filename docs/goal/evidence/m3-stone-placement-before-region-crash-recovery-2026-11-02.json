@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-11-02",
-  "status": "verified-locally-awaiting-independent-review",
+  "status": "verified-locally-under-independent-strict-review",
   "source": {
     "branch": "goal/m3-stone-placement-fault-recovery",
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
@@ -146,5 +146,21 @@
     "disposableFixtureRemoved": true,
     "largeOutputUnderTmp": false,
     "externalStorageUsed": false
+  },
+  "pr": {
+    "number": 302,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/302",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
+    "independentStrictReview": "pending",
+    "mergeAllowed": false,
+    "workflowRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0,
+    "headWhenOpened": "48e8b4d88cf2e9a86f5ad43ba7fe871791508255",
+    "headTreeWhenOpened": "1441d6570d9b6aee9237507eb6c5b9bfd238decd",
+    "reviewedHead": null
   }
 }
