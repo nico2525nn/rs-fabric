@@ -324,9 +324,138 @@
       "prismOrMinecraftGuiLaunched": false
     },
     "unresolved": [
-      "The historical failure at (-73, 70, 138) remains unexplained. This fresh trace-enabled fixture at (-21, 64, -30) confirms a successful enqueue, dequeue after durable-gate release, Rust poll, TCP flush, and Protocol 763 client Air receipt; it does not diagnose or claim to fix the earlier missing update.",
+      "The historical failure at (-73, 70, 138) remains unexplained. The prior trace transcript records the Rust stage string rust-tcp-flush after Client::flush_packets(); exact-head source review later established that pinned Valence accepts bytes into an asynchronous writer queue there and does not await the socket write. The Protocol 763 client separately confirmed Air receipt in that prior successful fixture. The historical miss was not diagnosed or fixed.",
       "PR #315 remains Draft and unmerged pending independent exact-head review and diagnosis of the historical missing client Block Update.",
       "Java remains the physical world/playerdata writer; physical power-loss behavior, broader Fabric/Mixin/Create compatibility, soak/release, M3 Exit, and M4-M12 remain open."
+    ]
+  },
+  "outboundBlockUpdateTraceBoundaryCorrection": {
+    "date": "2026-11-03",
+    "review": {
+      "reviewedHead": "055ea87232be07f8d3cb7c85ab4d813ce3cc763d",
+      "reviewedTree": "d6a7812398c8a7efa2ed95b54d02ad8d119284ec",
+      "base": "b04064638672156a1f845f980fe1427aae2338a7",
+      "scoreOutOfTen": 6,
+      "findings": [
+        {
+          "priority": "P2",
+          "finding": "rust-tcp-flush was emitted after Client::flush_packets, but pinned Valence only accepted bytes into its async writer queue; writer_task later calls write_all and does not report completion to this call."
+        },
+        {
+          "priority": "P2",
+          "finding": "The historical Protocol 763 client missing Block Update at (-73, 70, 138) remains unexplained and merge-blocking."
+        },
+        {
+          "priority": "P3",
+          "finding": "The regression split a preceding frame but did not split the trace-marked Block Update frame itself across the byte budget."
+        }
+      ]
+    },
+    "sourceFix": {
+      "commit": "27c408bcf37c55177b86cae50ed1aca361deb84a",
+      "tree": "829a81bc681aa9854226253dadc2385ae4dbdcb0",
+      "base": "b04064638672156a1f845f980fe1427aae2338a7",
+      "files": [
+        "runtime-rust/src/m3_player_transport.rs"
+      ],
+      "changes": [
+        "Renamed the stage to valence-writer-queue-accepted and documented that it does not assert asynchronous socket-write completion.",
+        "Replaced the broad stream test with a 256 KiB boundary test that puts the first byte of a traced Protocol 763 Block Update in the preceding chunk; no trace is returned until the frame remainder completes in the next chunk."
+      ],
+      "regressionTest": "m3_player_transport::tests::outbound_stream_chunk_reports_trace_only_after_split_block_update_completes"
+    },
+    "exactCommitVerification": {
+      "command": "RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache GRADLE_USER_HOME=/home/nico/.gradle TMPDIR=/home/nico/dev/rs-fabric-cache/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-pr315-trace-fix-target python3 -B -u scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+      "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+      "sourceCommit": "27c408bcf37c55177b86cae50ed1aca361deb84a",
+      "sourceTree": "829a81bc681aa9854226253dadc2385ae4dbdcb0",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "javaVersion": "17.0.20.1",
+      "client": "headless offline loopback Protocol 763; no Prism or Minecraft GUI",
+      "fixture": "fresh generated phase4-runs fixture",
+      "worldId": "bcc26901-bd99-4818-a928-28f1d977cbc3",
+      "worldEpoch": "8c9cce60-a8ca-4264-8248-a15230894efb",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "operation": {
+        "sequence": 372,
+        "revision": 1,
+        "idempotencyKey": "7b3bea73-d3a4-4c6c-9f0f-e549e4a47f10",
+        "tickIdempotencyKey": "6d81d510-3c2d-4c78-aed6-c303d67883c8",
+        "digest": "dc08afb4d0e2ccf1f13a04a9a497f3bf6c6254dd71ae09cbd0ff1de63a0c4175",
+        "position": [
+          -56,
+          62,
+          70
+        ],
+        "regionFile": "r.-1.0.mca",
+        "transition": "minecraft:glass -> minecraft:air",
+        "durableReceipt": true
+      },
+      "outboundAirBlockUpdateTrace": {
+        "stateId": 0,
+        "stages": [
+          "mailbox-enqueued; durable_tick_sequence=372; pending_tick_sequence=372",
+          "mailbox-dequeued; released_tick_sequence=372; pending_tick_sequence=0",
+          "rust-polled",
+          "valence-writer-queue-accepted"
+        ],
+        "protocolClient": "M3_PLAYER_BLOCK_BREAK_OK for (-56, 62, 70); air_update=true; final_state_id=0; packets=217",
+        "interpretation": "Valence writer-queue acceptance is not TCP write completion; client receipt is separately evidenced by the same Protocol 763 test client."
+      },
+      "shutdownDelay": {
+        "source": "LD_PRELOAD pwrite64 on exact region file",
+        "configuredMilliseconds": 52000,
+        "startMonotonicNs": 469876253030823,
+        "completeMonotonicNs": 469928253093174,
+        "elapsedNs": 52000062351,
+        "completedBeforeAllDimensionsSaved": true,
+        "shutdownProbeCompleted": true
+      },
+      "reload": {
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "position": [
+          -56,
+          62,
+          70
+        ],
+        "persistedBlock": "minecraft:air",
+        "persistedStateId": 0,
+        "sameProtocolClientObservedAir": true,
+        "worldIdentitySha256": "87dfd629bacba4aeca1eca814169817f0adb029a59113edb6a15461eec7ebd39",
+        "regionFileSha256": "6eed04fae74ae08ee9d95af9a78bf39da1b05b7843e75034dd5f04dedded1ade",
+        "playerdataSha256": "3f9cb9704de82f053b71edcf54b636bae994726a5fc317c477ed875d1780a0a9"
+      },
+      "tickCounts": {
+        "actionRustGrants": 373,
+        "actionJavaAcknowledgements": 373,
+        "reloadRustGrants": 335,
+        "reloadJavaAcknowledgements": 335
+      },
+      "localVerification": {
+        "phase4Python": "184/184 passed",
+        "rustDefault": "337 library passed, 1 ignored; 29 binary; 1 integration; 1 doc test passed",
+        "rustJvmCallback": "402 library passed, 1 ignored; 52 binary; 1 integration; 1 doc test passed",
+        "gradle": "475 tests across 61 XML reports; 0 failures, errors, or skips; M3PlayerSessionMailboxTest 21/21",
+        "cargoFormat": "cargo fmt --all -- --check passed",
+        "newCurrentHeadActionsRuns": 0,
+        "phase4PythonLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-27c-phase4-python-tests-20261103.log",
+          "bytes": 776,
+          "sha256": "304e744d2b673048ae2997432e285b6054e1dfc80a86ed82827c153f69dec857"
+        }
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-27c-headless-integration-20261103.log",
+        "bytes": 294936,
+        "sha256": "10571234a25f21e6fbf43d719d8c9a1aefedad7e4441a4d033e90b5414119cc3"
+      }
+    },
+    "remaining": [
+      "The earlier client miss at (-73, 70, 138) is still not explained; this new successful run at (-56, 62, 70) is another non-reproduction and does not close the P2.",
+      "PR #315 remains Draft and unmerged pending diagnosis and independent review of the latest exact head.",
+      "M3 Exit, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, soak/release, and M4-M12 remain open."
     ]
   }
 }
