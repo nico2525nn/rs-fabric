@@ -2186,6 +2186,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload",
             "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
             "online_auth_durable_fabric_callback_after_write_crash_and_reload",
+            "player_durable_inventory_callback_region_force_failure_and_reload",
         )
         with tempfile.TemporaryDirectory() as temporary_directory:
             repository = Path(temporary_directory)
