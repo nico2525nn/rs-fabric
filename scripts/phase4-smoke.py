@@ -884,6 +884,58 @@ def m3_world_commit_durable_receipt_chain_matches(
     )
 
 
+def m3_world_commit_seed_receipt_chain_matches(
+    text,
+    *,
+    expected_world_id,
+    expected_position,
+    final_sequence,
+    final_revision,
+    final_block_id,
+    final_state_id,
+):
+    """Validate a revision-zero seed with any number of durable checkpoints."""
+    if not m3_world_commit_durable_receipt_chain_matches(
+        text,
+        expected_world_id=expected_world_id,
+        expected_dimension="minecraft:overworld",
+        expected_position=expected_position,
+        baseline_revision=0,
+        final_sequence=final_sequence,
+        final_revision=final_revision,
+    ):
+        return False
+
+    receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+        r"global_flush=(true|false) overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        r"receipt_region_file_force=true receipt_region_directory_force=true "
+        r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+        text,
+    )
+    if not receipts:
+        return False
+    final_receipt = receipts[-1]
+    try:
+        final_receipt_position = tuple(map(int, final_receipt[4:7]))
+        recorded_state_id = int(final_receipt[8])
+    except (TypeError, ValueError):
+        return False
+    return (
+        final_receipt[0] == expected_world_id
+        and int(final_receipt[1]) == final_sequence
+        and int(final_receipt[2]) == final_revision
+        and final_receipt[3] == "minecraft:overworld"
+        and final_receipt_position == tuple(expected_position)
+        and final_receipt[7] == final_block_id
+        and recorded_state_id == final_state_id
+    )
+
+
 def m3_disconnect_root_vehicle_restore_matches(text, manifest):
     """Require the relaunched JVM to restore the exact mounted vehicle tree from its manifest."""
     if not isinstance(manifest, dict):
@@ -13360,7 +13412,6 @@ def launch_scenario(
                             raise AssertionError(
                                 "M3 delayed region write did not complete exactly once for the pending marker chunk"
                             )
-                    durable_receipt = durable_receipts[-1] if durable_receipts else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
@@ -13377,25 +13428,14 @@ def launch_scenario(
                         or int(first_receipt[11]) <= 0
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or not m3_world_commit_durable_receipt_chain_matches(
+                        or not m3_world_commit_seed_receipt_chain_matches(
                             combined,
                             expected_world_id=first_receipt[0],
-                            expected_dimension="minecraft:overworld",
                             expected_position=expected_marker_position,
-                            baseline_revision=0,
                             final_sequence=java_acks,
                             final_revision=java_acks,
-                        )
-                        or durable_receipt is None
-                        or durable_receipt[0] != first_receipt[0]
-                        or int(durable_receipt[1]) != durable_sequence
-                        or int(durable_receipt[2]) != durable_revision
-                        or durable_receipt[3] != "minecraft:overworld"
-                        or tuple(map(int, durable_receipt[4:7])) != expected_marker_position
-                        or durable_receipt[7] != final_commit.group("after")
-                        or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
-                        or not m3_world_commit_durable_receipt_scope_matches(
-                            combined, durable_sequence, durable_revision
+                            final_block_id=final_commit.group("after"),
+                            final_state_id=int(final_commit.group("after_state_id")),
                         )
                         or not markers_are_ordered(
                             combined,

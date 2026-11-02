@@ -50,6 +50,7 @@ m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
 m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
+m3_world_commit_seed_receipt_chain_matches = smoke_module.m3_world_commit_seed_receipt_chain_matches
 run_cleanup_actions = smoke_module.run_cleanup_actions
 raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
@@ -6052,6 +6053,68 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_world_commit_durable_receipt_chain_matches(
                 evidence + "\nRS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=malformed", **expected
+            )
+        )
+
+    def test_m3_world_commit_seed_accepts_multiple_durable_receipts(self):
+        world_id = "e9237a31-7475-46a3-8d81-c32f6f096b58"
+        position = (1, 80, 0)
+        records = (
+            (56, "minecraft:iron_block", 2092),
+            (180, "minecraft:iron_block", 2092),
+            (235, "minecraft:gold_block", 2091),
+        )
+        lines = []
+        for sequence, block_id, state_id in records:
+            digest = f"{sequence:064x}"
+            lines.extend((
+                f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={sequence} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={sequence} chunk_x=0 chunk_z=0 "
+                f"file_force=true directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={sequence} chunk_x=0 chunk_z=0 "
+                "region_worker_complete=true region_file_force=true region_directory_force=true "
+                "participant_file_force=true participant_directory_force=true participant_readback=true "
+                f"pending_wal_cleared=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={sequence} "
+                f"participant_file_force=true participant_directory_force=true region_file_force=true "
+                f"region_directory_force=true digest={digest}",
+                f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={sequence} "
+                f"durable_revision={sequence}",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={sequence} "
+                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                "whole_world_flush_required=false global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_and_region_forced=true",
+                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world_id} sequence={sequence} "
+                f"revision={sequence} dimension=minecraft:overworld position=1,80,0 "
+                f"after={block_id} after_state_id={state_id} global_flush=false "
+                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+                "participant_directory_force=true region_file_force=true region_directory_force=true "
+                "receipt_participant_file_force=true receipt_participant_directory_force=true "
+                f"receipt_region_file_force=true receipt_region_directory_force=true "
+                f"chunk_clean_at_region_save=true digest={digest} durable=true",
+            ))
+
+        evidence = "\n".join(lines)
+        expected = {
+            "expected_world_id": world_id,
+            "expected_position": position,
+            "final_sequence": 235,
+            "final_revision": 235,
+            "final_block_id": "minecraft:gold_block",
+            "final_state_id": 2091,
+        }
+        self.assertTrue(m3_world_commit_seed_receipt_chain_matches(evidence, **expected))
+        self.assertFalse(
+            m3_world_commit_seed_receipt_chain_matches(
+                evidence, **{**expected, "final_block_id": "minecraft:iron_block"}
+            )
+        )
+        self.assertFalse(
+            m3_world_commit_seed_receipt_chain_matches(
+                evidence, **{**expected, "final_sequence": 234}
             )
         )
 
