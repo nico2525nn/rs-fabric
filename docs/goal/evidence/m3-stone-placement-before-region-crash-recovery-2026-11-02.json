@@ -111,12 +111,25 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "appleTargetCrossCheck": {
-        "command": "cargo check --locked --all-targets --features jvm-callback -p rs-fabric-runtime --target x86_64-apple-darwin",
-        "status": "blocked-before-project-source-check",
-        "reason": "The host lacks a Darwin C cross-compiler; ring build.rs invoked Linux cc with Apple -arch/-mmacosx-version-min flags and stopped before checking rs-fabric-runtime.",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-check-macos-jni-post-macos-fix.log",
-        "bytes": 9525,
-        "sha256": "ea09604c740aa3a2b09875df63c3d3c5e96e2bb2946145b60e66824c6b4a3102"
+        "command": "cargo check --locked --all-targets --features jvm-callback --target x86_64-apple-darwin -p rs-fabric-runtime",
+        "status": "passed-cross-target-compile-check",
+        "sourceCommit": "4755f117121a8e83da421c5d886626161db3c077",
+        "sourceTree": "4fe04893e5e784c8c4c9fcd7891d172b4891dade",
+        "toolchain": "Rust x86_64-apple-darwin target plus Zig 0.14.1 C cross-compiler targeting x86_64-macos",
+        "result": "All rs-fabric-runtime targets, including jvm-callback and test targets, passed Rust type checking; ring C sources compiled to the Darwin target. The formerly failing cfg(not(target_os = \"linux\")) authorization branch was compiled.",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-check-x86_64-apple-darwin-zig-0.14.1.log",
+        "bytes": 6257,
+        "sha256": "f12e99911217bb2a4bdb86e5954aecde030e6b4137ccefe7c3359b2b77899074",
+        "linkBuild": {
+          "command": "cargo build --locked --features jvm-callback --target x86_64-apple-darwin -p rs-fabric-runtime",
+          "status": "blocked-at-link-by-incomplete-hosted-macOS-SDK",
+          "reason": "The Zig distribution lacks the macOS iconv system stub required by the Rust linker invocation. This is a host SDK limitation; no replacement stub was fabricated.",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-build-x86_64-apple-darwin-zig-0.14.1.log",
+          "bytes": 14897,
+          "sha256": "b2f8a759a813ddc490c0a00ce07fcde1d308bc77232d6b66c6588c63d8eb0726"
+        },
+        "scopeLimit": "This validates target-specific source compilation but is not a macOS runtime test or a complete linked macOS build.",
+        "rustc": "rustc 1.98.1 (48a229cea 2026-09-01); host x86_64-unknown-linux-gnu; target x86_64-apple-darwin"
       }
     },
     "gradle": {
@@ -230,7 +243,7 @@
     "state": "OPEN",
     "draft": true,
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "independentStrictReview": "pending for final exact head after non-Linux compile fix and reverified M3 integration",
+    "independentStrictReview": "exact-head re-review pending after local Darwin cross-target check; previous exact-head review scored 7/10 with one P2 on post-fix macOS build evidence",
     "mergeAllowed": false,
     "workflowRuns": 1,
     "checkRuns": 3,
@@ -243,7 +256,12 @@
     "workflowRunsForLatestObservedCodeHead": 0,
     "checkRunsForLatestObservedCodeHead": 0,
     "commitStatusesForLatestObservedCodeHead": 0,
-    "latestWorkflowRun": 41368212704
+    "latestWorkflowRun": 41368212704,
+    "latestObservedPRHead": "4755f117121a8e83da421c5d886626161db3c077",
+    "latestObservedPRTree": "4fe04893e5e784c8c4c9fcd7891d172b4891dade",
+    "workflowRunsForLatestObservedPRHead": 0,
+    "checkRunsForLatestObservedPRHead": 0,
+    "commitStatusesForLatestObservedPRHead": 0
   },
   "priorReview": {
     "head": "2ff989ec086f3d4809f0dbe1cd56571639c7496b",
@@ -284,6 +302,16 @@
       "reason": "Inventory-observation fix passed before the later non-Linux compile fix; the final source-bound run supersedes this report.",
       "observedInventoryObservationWindowSeconds": 90.0,
       "emptyFullInventorySyncs": 0
+    }
+  ],
+  "reviewHistory": [
+    {
+      "head": "4755f117121a8e83da421c5d886626161db3c077",
+      "tree": "4fe04893e5e784c8c4c9fcd7891d172b4891dade",
+      "score": "7/10",
+      "actionableFindings": 1,
+      "finding": "P2: post-fix macOS build had not been verified; reviewer requested the fixed head compile on macOS.",
+      "status": "re-review requested after a passing local x86_64-apple-darwin cargo check; the complete target link build remains limited by the bundled SDK lacking iconv metadata."
     }
   ]
 }
