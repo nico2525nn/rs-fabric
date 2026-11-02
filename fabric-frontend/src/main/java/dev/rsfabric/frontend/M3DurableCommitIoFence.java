@@ -6,6 +6,9 @@ final class M3DurableCommitIoFence {
     private boolean regionWriteCompletionHandling;
     private boolean playerDataReadbackPending;
     private boolean playerDataReadbackCompletionHandling;
+    private boolean participantReadbackPending;
+    private boolean participantReadbackCompletionHandling;
+    private boolean participantReadbackFailureLatched;
 
     synchronized void setRegionWritePending(boolean pending) {
         regionWritePending = pending;
@@ -68,10 +71,62 @@ final class M3DurableCommitIoFence {
         return playerDataReadbackPending || playerDataReadbackCompletionHandling;
     }
 
+    synchronized void beginParticipantReadback() {
+        if (participantReadbackFailureLatched) {
+            throw new IllegalStateException("M3 participant readback cannot retry after a durability failure");
+        }
+        if (participantReadbackPending || participantReadbackCompletionHandling) {
+            throw new IllegalStateException("M3 participant readback already has an in-flight operation");
+        }
+        participantReadbackPending = true;
+    }
+
+    synchronized void markParticipantReadbackCompleted() {
+        if (!participantReadbackPending) {
+            throw new IllegalStateException("M3 participant completion has no pending worker operation");
+        }
+        participantReadbackPending = false;
+        participantReadbackCompletionHandling = true;
+    }
+
+    synchronized void releaseParticipantReadbackCompletionHandling() {
+        if (participantReadbackFailureLatched) {
+            throw new IllegalStateException("M3 participant failure must remain tick-fenced until restart");
+        }
+        if (participantReadbackPending) {
+            throw new IllegalStateException("M3 participant completion cannot release while worker I/O is pending");
+        }
+        participantReadbackCompletionHandling = false;
+    }
+
+    synchronized boolean participantReadbackPending() {
+        return participantReadbackPending;
+    }
+
+    synchronized boolean participantReadbackCompletionHandling() {
+        return participantReadbackCompletionHandling;
+    }
+
+    synchronized void latchParticipantReadbackFailure() {
+        if (!participantReadbackPending && !participantReadbackCompletionHandling) {
+            throw new IllegalStateException("M3 participant failure has no active readback operation");
+        }
+        participantReadbackPending = false;
+        participantReadbackCompletionHandling = false;
+        participantReadbackFailureLatched = true;
+    }
+
+    synchronized boolean participantReadbackFailureLatched() {
+        return participantReadbackFailureLatched;
+    }
+
     synchronized boolean shouldDeferTick() {
         return regionWritePending
                 || regionWriteCompletionHandling
                 || playerDataReadbackPending
-                || playerDataReadbackCompletionHandling;
+                || playerDataReadbackCompletionHandling
+                || participantReadbackPending
+                || participantReadbackCompletionHandling
+                || participantReadbackFailureLatched;
     }
 }
