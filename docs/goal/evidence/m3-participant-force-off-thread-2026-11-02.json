@@ -17,6 +17,20 @@
       "tree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
       "independentStrictReviewScore": 10,
       "actionableFindings": 0
+    },
+    "finalState": {
+      "state": "CLOSED_MERGED",
+      "mergedAt": "2026-11-02T11:34:18Z",
+      "mergeCommit": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "mergeTree": "72874326827441e36d29087daa216b65c9982075",
+      "mergeParent": "642e38c62ce6cd1c3449d02f93e2fa2d6862c914",
+      "reviewedFinalHead": "be8f406e842d655e14041bcb6408a95de9a18bea",
+      "reviewedFinalTree": "72874326827441e36d29087daa216b65c9982075",
+      "independentStrictReviewScore": 10,
+      "actionableFindings": 0,
+      "reviewedTreeMatchesMergeTree": true,
+      "githubActionsRuns": 0,
+      "checkRuns": 0
     }
   },
   "source": {
@@ -383,7 +397,32 @@
           }
         }
       }
-    ]
+    ],
+    "postMergeLocal": {
+      "testedMergeCommit": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "testedTree": "72874326827441e36d29087daa216b65c9982075",
+      "productSourceUnchangedFrom": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+      "changedPathsSinceProductSource": [
+        "docs/goal/BLOCKERS.md",
+        "docs/goal/STATUS.md",
+        "docs/goal/VERIFICATION.md",
+        "docs/goal/evidence/m3-participant-force-off-thread-2026-11-02.json"
+      ],
+      "pythonM3VerifierTestsPassed": 113,
+      "pythonPhase4TestsPassed": 183,
+      "logs": {
+        "pythonM3Verifier": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-m3.log",
+          "bytes": 213,
+          "sha256": "d1a2052b1aab1d71bf8734e1121482d0896d2aaf3634c60002dfbc4583dd0e56"
+        },
+        "pythonPhase4": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-phase4.log",
+          "bytes": 775,
+          "sha256": "609f7a93530d3b69a0c82a2f8a8d60e85a2e3d79d56bc5d783cf442a1f116afc"
+        }
+      }
+    }
   },
   "environment": {
     "minecraft": "1.20.1",
