@@ -9,6 +9,8 @@
     "baseCommit": "65b63265260ed4e5b9eda78026e924c93d534a35",
     "productCommit": "84255d57ec66ae7ee7eed8dd124d80fa6f226ff7",
     "productTree": "d3b59d41d7ce83b984828b4a62697ac8485e4a7c",
+    "verificationFixCommit": "3dd46e3306452b547972921281dffd435d8586ff",
+    "verificationTree": "c9ac29bc00f5e12fa0146217888c83810abdc5ea",
     "workingTreeCleanAtSourceCommit": true
   },
   "architectureDocuments": {
@@ -24,7 +26,7 @@
   "rootCausesAndChanges": [
     {
       "rootCause": "The marker-fixture seed verifier required exactly one durable receipt even though the runtime correctly emits several monotonic durable checkpoints before the final ACK.",
-      "change": "Validate every receipt, acceptance, scope, digest, exact region force, and ordering with the existing durable-receipt-chain verifier, ending at the final local ACK."
+      "change": "Route seed validation through a seed-specific helper that validates the complete monotonic receipt chain and exact final receipt state, without the obsolete whole-log single-receipt check. A three-receipt seed regression test and an exact-source live seed/restart exercise this path."
     },
     {
       "rootCause": "The cross-target region-write crash probe was only invoked while replaying a deferred whole-world save. A newly targeted chunk can have no deferred whole-world save request, so the probe waited until timeout cleanup initiated shutdown saving.",
@@ -39,11 +41,11 @@
     "pythonPhase4Smoke": {
       "command": "python3 scripts/test_phase4_smoke.py",
       "result": "PASS",
-      "tests": 182,
+      "tests": 183,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/python-tests-final.log",
-        "bytes": 774,
-        "sha256": "21ec55e2fc69665c38ca6898f3b9449f33f7703d52f3c5f80529fafeb04f523d"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/python-tests-p2-fix.log",
+        "bytes": 775,
+        "sha256": "a988a7291168394775a5c71398f4704dcc83ce954ab592b8f48a2caa4a4b4d40"
       }
     },
     "gradleTest": {
@@ -59,9 +61,9 @@
       "gradleJvm": "25",
       "javaToolchainJvm": "17",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/gradle-test-rerun-final.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/gradle-tests-post-review-fix.log",
         "bytes": 6321,
-        "sha256": "91f5ee68f1f24da0dad62d28a90bf583159763f2c44fb865ceab69c5a4ac4b4e"
+        "sha256": "b70becffb39f607f21564c1281bdf61197b91ec4eddd15cd55e4d183d456ed0e"
       }
     },
     "m3WorldCommitRustTests": {
@@ -98,9 +100,21 @@
         "The final world-commit restart profile completes with M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK."
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-probe-save-owner.log",
-        "bytes": 257549,
-        "sha256": "d3ec7c1ba2a72e1fc60edb080614a518ad3c784be00cc8050163cde799a3a6dc"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-cross-target-recheck.log",
+        "bytes": 260207,
+        "sha256": "306a3a9812d32c86ce043b70bcf1d4a8ff1805405107bb1e9e140d59104cb28d"
+      }
+    },
+    "headlessMinecraftMultiReceiptSeedRestart": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-world-commit-restart",
+      "result": "PASS",
+      "seedDurableSequences": [31, 131, 229],
+      "finalSeedRevision": 229,
+      "restartContinuityMarker": "M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-seed-chain-current.log",
+        "bytes": 201166,
+        "sha256": "5e1de8dc78252f3b8534a6567467b84f5a98637ad7e7ec99ff8f15d5f528d41f"
       }
     },
     "pythonCompile": "PASS",
@@ -110,6 +124,27 @@
     "manualRunsDispatched": 0,
     "skipCiRequestedInSourceCommit": true
   },
+  "pullRequest": {
+    "number": 304,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/304",
+    "visibility": "PRIVATE",
+    "state": "OPEN",
+    "implementationHead": "3dd46e3306452b547972921281dffd435d8586ff",
+    "checksOnCurrentHead": 0,
+    "merged": false
+  },
+  "reviewHistory": [
+    {
+      "head": "35dbc5164f1dddcd7bb0285287212cfba5c9a23d",
+      "score": 7,
+      "actionableFinding": "P2: the seed branch retained a whole-log helper that required exactly one durable receipt.",
+      "resolution": "Removed the stale check; added a seed-specific full-chain/final-state helper, a three-receipt regression test, and an exact-source Minecraft multi-receipt seed/restart run."
+    },
+    {
+      "head": "3dd46e3306452b547972921281dffd435d8586ff",
+      "status": "strict exact-head re-review pending"
+    }
+  ],
   "desktop": {
     "prismLaunched": false,
     "minecraftGuiLaunched": false,
