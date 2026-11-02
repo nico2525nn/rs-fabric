@@ -70,7 +70,6 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
-    private static final String FORCE_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SERVERS =
@@ -4046,20 +4045,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     static void forceCompletedRegionArtifact(Path path) throws IOException {
-        String injection = System.getenv(FORCE_FAILURE_INJECTION_ENV);
-        M3FileSystemDurability.forceFileAndParent(
-                path,
-                M3FileSystemDurability.Artifact.REGION,
-                (artifact, boundary, target) -> {
-                    String point = "region-" + boundary.name().toLowerCase(java.util.Locale.ROOT);
-                    if (point.equals(injection)) {
-                        System.err.printf(
-                                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s boundary=%s%n",
-                                artifact.name().toLowerCase(java.util.Locale.ROOT),
-                                boundary.name().toLowerCase(java.util.Locale.ROOT));
-                        throw new IOException("injected M3 durability force failure at " + point);
-                    }
-                });
+        M3FileSystemDurability.forceFileAndParent(path, M3FileSystemDurability.Artifact.REGION);
     }
 
     private static void verifyRegionChunkState(
