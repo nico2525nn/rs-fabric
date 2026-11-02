@@ -60,32 +60,38 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         }
     }
 
-    /** Runs after the chunk-save fence is released and before the ordinary post-ACK save replay. */
-    public static void crashPendingCommitBeforePostCommitSave(MinecraftServer server) {
+    /** Requests one exact save; true means its worker callback owns persistence until the forced halt. */
+    public static boolean crashPendingCommitBeforePostCommitSave(MinecraftServer server) {
         if (!Boolean.getBoolean(PROPERTY) || !READY_REPORTED.get()) {
-            return;
+            return false;
+        }
+        if (SAVE_STARTED.get()) {
+            return true;
         }
         if (server == null || !server.isOnThread()) {
             fail("completed-write-crash-probe-not-on-server-thread");
-            return;
+            return true;
         }
         ServerWorld world = server.getOverworld();
         BlockPos commitPosition = M3WorldCommitPersistentState.pendingCommitPosition(server);
         if (world == null || commitPosition == null || !world.isChunkLoaded(commitPosition)) {
-            return;
+            return false;
         }
         ChunkPos chunkPos = new ChunkPos(commitPosition);
         Chunk chunk = world.getChunk(chunkPos.x, chunkPos.z);
         if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)
                 || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos.toLong())
                 || !chunk.needsSaving()) {
-            return;
+            return false;
         }
         if (!SAVE_STARTED.compareAndSet(false, true)) {
-            return;
+            return true;
         }
-        boolean saveReturned = server.saveAll(true, true, false);
-        fail("exact-pending-region-write-returned-without-forced-halt save_returned=" + saveReturned);
+        boolean saveAccepted = server.saveAll(true, true, false);
+        if (!saveAccepted) {
+            fail("exact-pending-region-write-save-was-not-accepted");
+        }
+        return true;
     }
 
     public static void haltAfterCompletedWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {

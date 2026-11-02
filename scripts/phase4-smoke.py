@@ -13360,7 +13360,7 @@ def launch_scenario(
                             raise AssertionError(
                                 "M3 delayed region write did not complete exactly once for the pending marker chunk"
                             )
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    durable_receipt = durable_receipts[-1] if durable_receipts else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
@@ -13377,8 +13377,15 @@ def launch_scenario(
                         or int(first_receipt[11]) <= 0
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or not m3_world_commit_durable_receipt_chain_matches(
+                            combined,
+                            expected_world_id=first_receipt[0],
+                            expected_dimension="minecraft:overworld",
+                            expected_position=expected_marker_position,
+                            baseline_revision=0,
+                            final_sequence=java_acks,
+                            final_revision=java_acks,
+                        )
                         or durable_receipt is None
                         or durable_receipt[0] != first_receipt[0]
                         or int(durable_receipt[1]) != durable_sequence
@@ -13544,7 +13551,6 @@ def launch_scenario(
                         combined,
                     )
                     recovery_line = recovery[0] if len(recovery) == 1 else None
-                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
                     durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     shutdown_unload_retries = [
                         re.fullmatch(
@@ -13564,6 +13570,26 @@ def launch_scenario(
                     )
                     first_receipt_revision = int(first_receipt[3]) if first_receipt else -1
                     expected_first_revision = manifest["revision"] + (0 if queued_discard else 1)
+                    if java_owner_baseline_restored:
+                        m3_java_owner_world_commit_baseline_evidence(
+                            combined, expected_baseline, expected_route="rust-world-commit"
+                        )
+                    restored_count = len(baseline_restored) + len(java_owner_baseline_restored)
+                    restored = (
+                        baseline_restored[0]
+                        if len(baseline_restored) == 1 and not java_owner_baseline_restored
+                        else java_owner_baseline_restored[0]
+                        if len(java_owner_baseline_restored) == 1 and not baseline_restored
+                        else None
+                    )
+                    baseline_restore_markers = (
+                        (
+                            "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ",
+                            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ",
+                        )
+                        if java_owner_baseline_restored
+                        else ("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",)
+                    )
                     target_region = m3_persistence_region_file(run_directory, tuple(manifest["position"]))
                     prior_region = m3_persistence_region_file(run_directory, tuple(prior["position"]))
                     try:
@@ -13599,10 +13625,14 @@ def launch_scenario(
                         or int(recovery_line[11]) != manifest["before_state_id"]
                         or recovery_line[12] != manifest["after_block_id"]
                         or int(recovery_line[13]) != manifest["after_state_id"]
-                        or len(baseline_restored) != 1
+                        or restored_count != 1
                         or len(baseline_accepted) != 1
                         or int(baseline_accepted[0]) != expected_baseline["revision"]
                         or restored is None
+                        or (
+                            len(java_owner_baseline_restored) == 1
+                            and java_owner_baseline_restored[0][9] != "rust-world-commit"
+                        )
                         or restored[0] != expected_baseline["world_id"]
                         or int(restored[1]) != expected_baseline["sequence"]
                         or int(restored[2]) != expected_baseline["revision"]
@@ -13647,7 +13677,7 @@ def launch_scenario(
                                 "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome="
                                 + expected_outcome,
                                 "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=",
-                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+                                *baseline_restore_markers,
                                 "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
                             ),
                         )
