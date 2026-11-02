@@ -39,15 +39,16 @@
   ],
   "postSourceBoundRunLedgerCommits": [
     "c32b9673 [skip ci] Record source-bound region force recovery verification",
-    "[skip ci] Reconcile M3 evidence ledger commit count (this docs-only update)"
+    "cb35ed01 [skip ci] Reconcile M3 evidence ledger commit count",
+    "[skip ci] Mark final-head review pending (this docs-only update)"
   ],
   "sourceHistoryCounts": {
     "productAndHarnessCommits": 17,
     "preSourceLedgerCommits": 3,
     "postProductLedgerCommitsBeforeSourceBoundRun": 3,
-    "postSourceBoundRunLedgerCommits": 2,
+    "postSourceBoundRunLedgerCommits": 3,
     "totalFromBaseThroughSourceBoundRunSource": 23,
-    "totalFromBaseThroughCurrentHead": 25
+    "totalFromBaseThroughCurrentHead": 26
   },
   "architecture": "After the exact marker serialization future and after Vanilla save returns, a second StorageIoWorker completeAll future completes asynchronously. Only then does the dedicated bounded worker force the exact region file and parent directory and read back exact chunk NBT. Minecraft server thread revalidates live-world identity and NBT before accepting a receipt. The final receipt path reuses that worker proof and no longer repeats region force synchronously. The I/O tick fence stays held through all callbacks and receipt acceptance; Java remains the physical world writer.",
   "runtimeIntegration": {
