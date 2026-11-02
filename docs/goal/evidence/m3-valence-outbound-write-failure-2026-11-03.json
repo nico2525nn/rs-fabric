@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-11-03",
-  "recordedAtUtc": "2026-11-02T20:32:21Z",
+  "recordedAtUtc": "2026-11-02T20:51:16Z",
   "record": "M3 Valence outbound TCP writer fail-closed handling and exact-source healthy-client verification",
   "source": {
     "repository": "nico2525nn/rs-fabric",
@@ -10,11 +10,36 @@
     "branch": "goal/m3-valence-write-failure-closed",
     "baseCommit": "b04064638672156a1f845f980fe1427aae2338a7",
     "baseTree": "1e9c9619114c98a1177acc197ca4e6d660ba903b",
-    "testedCommit": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
-    "testedTree": "36053cb23065cb70e077f1a266402020bfe06e12",
+    "testedCommit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
+    "testedTree": "0c86b4c6c644c017c11816b824047e632873e79d",
     "trackedTestedFilesMatchCommit": true,
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "implementationCommit": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
+    "implementationTree": "36053cb23065cb70e077f1a266402020bfe06e12",
+    "sourceBoundValidation": {
+      "commit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
+      "tree": "0c86b4c6c644c017c11816b824047e632873e79d",
+      "commitStableDuringRun": true,
+      "treeStableDuringRun": true,
+      "worktreeStatusBefore": "",
+      "worktreeStatusAfter": "",
+      "trackedFileSha256Before": {
+        "runtime-rust/vendor/valence_network/src/packet_io.rs": "b9612073c0f312dd6e7871038f388c1850c0a275bb65872251763078425b0372",
+        "scripts/phase4-smoke.py": "a52a968cff43562a67d15bc04e63cb6a8c49f5da81e683e41b1b4ebee0d439da",
+        "scripts/test_phase4_smoke.py": "d42ca0b3450f13058ad061840433f3961312f81dc88e5b1efe382265ac58fa57",
+        "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+        "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+      },
+      "trackedFileSha256After": {
+        "runtime-rust/vendor/valence_network/src/packet_io.rs": "b9612073c0f312dd6e7871038f388c1850c0a275bb65872251763078425b0372",
+        "scripts/phase4-smoke.py": "a52a968cff43562a67d15bc04e63cb6a8c49f5da81e683e41b1b4ebee0d439da",
+        "scripts/test_phase4_smoke.py": "d42ca0b3450f13058ad061840433f3961312f81dc88e5b1efe382265ac58fa57",
+        "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+        "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+      },
+      "sourceFilesUnchangedDuringRun": true
+    }
   },
   "pullRequest": {
     "number": 316,
@@ -33,7 +58,10 @@
         "status": "completed",
         "conclusion": "success"
       }
-    ]
+    ],
+    "sourceBoundVerificationCommit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
+    "sourceBoundVerificationTree": "0c86b4c6c644c017c11816b824047e632873e79d",
+    "ledgerCommitsSkipCi": true
   },
   "implementation": {
     "files": [
@@ -56,6 +84,14 @@
       "bridgeJar": {
         "sizeBytes": 106363,
         "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+      },
+      "junitAggregate": {
+        "reportCount": 61,
+        "tests": 473,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "perFileSizeAndSha256IncludedInSourceBoundReport": true
       }
     },
     "valenceNetwork": {
@@ -100,55 +136,159 @@
       "hostJdk": "OpenJDK 25.0.4.1",
       "runtimeJdk": "Temurin 17.0.20.1",
       "scenario": "Rust world-time authority with a real Protocol 763 player action, exact forced Glass-to-Air receipt, outbound Air update, and same-world/same-player process restart",
-      "position": [-20, 72, -20],
+      "position": [
+        -69,
+        76,
+        57
+      ],
       "commitSequence": 370,
       "revision": 1,
-      "receiptDigest": "221bf7000dc0cff342cce7f344a8820906eb70f590848c49bf06d1ac17a6e41f",
+      "receiptDigest": "7547f0ffa1d0eb1e959cfd8a6579ada75c92d785e813ed0d58e6e4291ff416d5",
       "clientResult": "air_update=true final_state_id=0",
       "reloadResult": "same world identity, same player UUID, persisted minecraft:air, client_observed_state_id=0",
-      "resultMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK"
+      "resultMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "worldIdentitySha256": "9d9aa1653b50457e55be1d71c5ce1338a7f48c0615bd53386179532b5e6f271e"
+    },
+    "runtimeBinary": {
+      "path": "/home/nico/dev/rs-fabric-cache/pr316-sourcebound-cargo-target/debug/rs-fabric-runtime",
+      "sizeBytes": 288119776,
+      "sha256": "099c0ac464b54cf6ea757f6b78fc8dac2b6b0a9793e987d27a2980db5990dcb1"
+    },
+    "sourceBoundRevalidation": {
+      "report": {
+        "path": "/home/nico/dev/rs-fabric-cache/reports/pr316-source-bound-verification-2026-11-03.json",
+        "sizeBytes": 27398,
+        "sha256": "3382724cd5b5a4e4beb3ecb66a6d850f33c8837f76284cd09fd8e80a88a1d49e"
+      },
+      "runner": {
+        "path": "/home/nico/dev/rs-fabric-cache/scripts/pr316-source-bound-verification.py",
+        "sizeBytes": 8293,
+        "sha256": "8fe5b56b371e2875074f92d5ff2bc9345f84a4eb3bef3628f9ee9691d046ebde"
+      },
+      "wrapperLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-wrapper-20261103.log",
+        "sizeBytes": 1463,
+        "sha256": "fce47b4bf2e5c4994355d6b0e691d9f9cd02fa22f90d189c05c4401346bd0a25"
+      },
+      "sourceCommit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
+      "sourceTree": "0c86b4c6c644c017c11816b824047e632873e79d",
+      "firstCommandStartedAtUtc": "2026-11-02T20:44:10Z",
+      "lastCommandFinishedAtUtc": "2026-11-02T20:51:16Z",
+      "trackedFilesStable": true,
+      "allCommandOutcomesAsExpected": true,
+      "gradleJUnitAggregate": {
+        "reportCount": 61,
+        "tests": 473,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "perFileSizeAndSha256IncludedInSourceBoundReport": true
+      },
+      "builtArtifacts": [
+        {
+          "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+          "sizeBytes": 462127,
+          "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+          "sizeBytes": 106363,
+          "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/pr316-sourcebound-cargo-target/debug/rs-fabric-runtime",
+          "sizeBytes": 288119776,
+          "sha256": "099c0ac464b54cf6ea757f6b78fc8dac2b6b0a9793e987d27a2980db5990dcb1"
+        }
+      ],
+      "liveRunMarkers": {
+        "clientAirUpdate": true,
+        "durableReceipt": true,
+        "sameWorldReload": true,
+        "realWorldAcceptance": true
+      },
+      "sourceBoundReportVerifiesLogReportArtifactFiles": 72
     }
   },
   "artifacts": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-live-smoke-20261103.log",
-      "sizeBytes": 231292,
-      "sha256": "da07fd49da66b800a353097dd7275e244daf20c759dc9791638fa101b2ce14e7"
-    },
-    {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-phase4-python-test-20261103.log",
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-phase4_python-20261103.log",
       "sizeBytes": 775,
-      "sha256": "8d3c0a71fe3ae703805436f3e1effa93d203544aa37446b2d45e34232c21ea59"
+      "sha256": "dbfb167b6589f4bee1ff775f79225426d58a3a5974aa57d1171f5ff5a72f5b99",
+      "role": "phase4_python",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-runtime-test-20261103.log",
-      "sizeBytes": 55074,
-      "sha256": "cacae406d63129919b0524bc0506772946d7126b17a86b13dc42da49d215211f"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-valence_network_tests-20261103.log",
+      "sizeBytes": 9870,
+      "sha256": "8452406a810bd204d0fcdc4cf53623fc2503c7ea93c215d52a20566891d8add6",
+      "role": "valence_network_tests",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-runtime-jvm-callback-test-20261103.log",
-      "sizeBytes": 50064,
-      "sha256": "404d241de65293baa2f280d7ea13d2a2d0e1c2d2d60933e688d3766717e53d9b"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-live_phase4_m3_durable_commit-20261103.log",
+      "sizeBytes": 237109,
+      "sha256": "b5dcfc7fbca9a57b5a715ab7be477b1e91fd7bda5d69c3bfa0b8c555fd3f194d",
+      "role": "live_phase4_m3_durable_commit",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-full-crate-test-20261103.log",
-      "sizeBytes": 1098,
-      "sha256": "89b3bc2aa09cfab8b50431823d54936ea514cec504c44421a075d5c02a4d6db0"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-rust_format_workspace-20261103.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "rust_format_workspace",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-valence-clippy-20261103.log",
-      "sizeBytes": 2996,
-      "sha256": "3f6a04f1f7f8563f69e19927b58362efa7cda737189f52ed1353d5f170c729fb"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-rust_format_valence_network-20261103.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "rust_format_valence_network",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-workspace-clippy-20261103.log",
-      "sizeBytes": 21397,
-      "sha256": "3d694448797be5042848b9e74e719f0bac97ed072948fec28394647bc5b22564"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-clippy_valence_network_strict-20261103.log",
+      "sizeBytes": 7501,
+      "sha256": "c00ae9625137b01f7cd6308117b7e2497bb379896e5b63951524856c4dabe5d8",
+      "role": "clippy_valence_network_strict",
+      "exitCode": 0,
+      "expectedExitCode": 0
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-clippy-20261103.log",
-      "sizeBytes": 30361,
-      "sha256": "a61cc878dd56520fa0396a4024dcd13f42f8b9c9c436cd4b22293651981d115f"
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-clippy_workspace-20261103.log",
+      "sizeBytes": 26067,
+      "sha256": "90236cfa1bfb2964239c61b091b4cfd88ce12e1c8c94b17db0b85fc30a1ad485",
+      "role": "clippy_workspace",
+      "exitCode": 0,
+      "expectedExitCode": 0
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-clippy_workspace_deny_warnings_baseline-20261103.log",
+      "sizeBytes": 21214,
+      "sha256": "53f3fd6815b64587079cff640b3d9816584e04356b60d093eda533d91b1b4efb",
+      "role": "clippy_workspace_deny_warnings_baseline",
+      "exitCode": 101,
+      "expectedExitCode": 101
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-wrapper-20261103.log",
+      "sizeBytes": 1463,
+      "sha256": "fce47b4bf2e5c4994355d6b0e691d9f9cd02fa22f90d189c05c4401346bd0a25"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/reports/pr316-source-bound-verification-2026-11-03.json",
+      "sizeBytes": 27398,
+      "sha256": "3382724cd5b5a4e4beb3ecb66a6d850f33c8837f76284cd09fd8e80a88a1d49e"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/scripts/pr316-source-bound-verification.py",
+      "sizeBytes": 8293,
+      "sha256": "8fe5b56b371e2875074f92d5ff2bc9345f84a4eb3bef3628f9ee9691d046ebde"
     }
   ],
   "environment": {
@@ -160,9 +300,11 @@
     "githubActionsManuallyDispatched": false,
     "automaticPrCheckRuns": 1,
     "cacheRoot": "/home/nico/dev/rs-fabric-cache",
-    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-runtime-20261103",
+    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/tmp/pr316-sourcebound-20261103",
     "externalDiskUsed": false,
-    "largeArtifactsInTmp": false
+    "largeArtifactsInTmp": false,
+    "sourceBoundVerificationCommit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
+    "sourceBoundVerificationTree": "0c86b4c6c644c017c11816b824047e632873e79d"
   },
   "scopeLimits": [
     "The injected write failure is a deterministic AsyncWrite unit test and is not an OS-level TCP fault injected through the complete server.",
@@ -200,7 +342,8 @@
     ],
     "taskTemporaryDirectoriesRemoved": [
       "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-20261103",
-      "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-runtime-20261103"
+      "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-runtime-20261103",
+      "/home/nico/dev/rs-fabric-cache/tmp/pr316-sourcebound-20261103"
     ],
     "availableSpaceRounded": {
       "before": "106 GiB",
@@ -208,7 +351,32 @@
     },
     "retainedEvidenceLogs": true,
     "activePrWorktreeRetained": true,
-    "otherWorktreesAndUserPlansChanged": false
+    "otherWorktreesAndUserPlansChanged": false,
+    "sourceBoundRerun": {
+      "cargoTarget": "/home/nico/dev/rs-fabric-cache/pr316-sourcebound-cargo-target",
+      "cargoTargetRemoved": true,
+      "gradleBuildRemoved": true,
+      "gradleWorktreeCacheRemoved": true,
+      "temporaryDirectoryRemoved": true,
+      "sourceBoundReportRetained": true,
+      "junitFilesAndBuildArtifactsRehashedBeforeCleanup": true,
+      "cargoFilesRemoved": 7635,
+      "cargoReportedSize": "5.7 GiB",
+      "cargoTargetApparentSizeBefore": "5.1G",
+      "gradleBuildApparentSizeBefore": "18 MiB",
+      "gradleWorktreeCacheApparentSizeBefore": "58 MiB",
+      "generatedVendoredCargoLockRemoved": true,
+      "generatedVendoredCargoLockSizeBytes": 65297,
+      "generatedLatestLogRemoved": true,
+      "supersededPreCommitLogsRemoved": 8,
+      "supersededPreCommitLogsBytes": 393057,
+      "freeSpaceBefore": "105 GiB",
+      "freeSpaceAfter": "110 GiB"
+    },
+    "cumulativeCargoCleanup": {
+      "filesRemoved": 15268,
+      "cargoReportedSize": "11.3 GiB"
+    }
   },
   "goal": {
     "status": "active",
