@@ -1,5 +1,54 @@
 # Goal Verification Ledger
 
+<a id="m3-participant-force-off-thread-2026-11-02"></a>
+## M3 final participant force/readback off the server thread — exact-source local verification — 2026-11-02
+
+### Source, architecture, and review
+
+Private [PR #310](https://github.com/nico2525nn/rs-fabric/pull/310) is based on `main` at `642e38c62ce6cd1c3449d02f93e2fa2d6862c914`; it remains Draft pending final review of the evidence-ledger update. The tested implementation/test head is commit `0ce1f8cf043877fef815206a98621e7f759aafa6`, tree `ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be`. The independent exact-head review of that product/test head scored **10/10 with zero actionable findings** after the PR description was reconciled to the exact artifacts and test counts.
+
+The candidate's final participant-state write, file and parent-directory force, decode/readback, atomic replacement, canonical-directory force, and canonical-path readback run on the bounded `rsfabric-m3-participant-durability` worker. The canonical WAL stays available through staging. The M3 I/O fence remains held through server-thread completion handling. Rust receipt acceptance and packet release follow only after the exact readback and server-thread revalidation. `ParticipantReadback` now covers the committed and pending authority-owner strings along with receipt, WAL, and checkpoint fields; the server-thread continuation checks the same owner values against its captured expectations.
+
+The independent review found and drove three source/test corrections before approval: exact participant readback had omitted the two persisted authority-owner fields; the published-directory result scope incorrectly claimed pre-publication WAL promotion; and participant failure reports lacked source revision binding. The follow-up exact-source run then showed the Rust installer still pinned the previous frontend JAR, so its digest and regression assertion were advanced to the reviewed rebuilt artifact. The clean Gradle rebuild reproduced the new hash. Earlier superseded review heads and reports are not counted as final evidence.
+
+### Local build and test matrix
+
+All commands ran locally. GitHub Actions was not dispatched.
+
+| Gate | Result |
+|---|---|
+| Gradle `clean test build` with Java 25 host and the Java 17 toolchain | **473 tests in 61 reports**, zero failures/errors/skips; all **56/56 actionable tasks** completed |
+| Clean frontend JAR | 462,127 bytes; SHA-256 `57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec`; exact match for the Rust install pin |
+| Bridge JAR | SHA-256 `926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6`; matches its Rust pin |
+| M3 installed-player-session Python verifier | **113/113 passed** |
+| Phase 4 Python suite | **183/183 passed** |
+| CI-configured smoke-selection Python syntax checks | Passed |
+| Rust format | `cargo fmt --all -- --check`: passed |
+| Rust Clippy | CI-equivalent JNI callback gate (`correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied): passed |
+| Rust default tests | **337 library passed, 1 existing ignored; 29 binary; 1 CLI gate; 1 doctest** passed |
+| Rust `jvm-callback` tests | **401 library passed, 1 existing ignored; 52 binary; 1 pre-bind integration; 1 doctest** passed |
+| Rust runtime build | Passed; 287,963,312-byte binary, SHA-256 `d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13` |
+
+The exact commands, log paths, byte sizes, and SHA-256 values are enumerated in the [structured evidence manifest](evidence/m3-participant-force-off-thread-2026-11-02.json). A separate exploratory Clippy run denied every lint under Rust 1.98 and surfaced existing style/complexity warnings outside this repository's configured CI severity gate; the configured CI-equivalent Clippy command passed. No Rust implementation changed except the reviewed frontend-artifact digest and its matching assertion.
+
+### Exact-source headless Minecraft failure/recovery runs
+
+Each run used Minecraft 1.20.1, Fabric Loader 0.19.5, the real installed Fabric server, and an offline loopback Protocol 763 client. Each raw result records source commit `0ce1f8cf043877fef815206a98621e7f759aafa6`, tree `ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be`, and `workingTreeClean=true`. Artifact and nested runtime/client/observer/recovery log hashes are included in each result and cross-checked in the manifest.
+
+| Injected boundary | Run / result SHA-256 | Before restart | Same-world restart |
+|---|---|---|---|
+| Participant staging-file force | `5f30c471ae134cb48736c978989b22a4` / `0e60bf2180e97ead6bfa5f3992fe4657c99f57dae676c01eb397eb9d57dea74f` | Candidate not published; durable world receipt false; packet gate closed | Preserved WAL promoted; same world and player; Air read from Chunk Data and Diamond from canonical saved playerdata |
+| Participant staging-directory force | `8ac5de70f5614f6eae117ba1d3ee1cd0` / `04a8dcd912e1bd1d7313cabdc8ce1503a5985dc13bd60dc9076e0da804b516c7` | Staged file forced; staging directory force failed before candidate publication; durable world receipt false; packet gate closed | Preserved WAL promoted; same world and player; Air read from Chunk Data and Diamond from canonical saved playerdata |
+| Canonical directory force after atomic publication | `04538e57b00f43e186a74e4424525e1b` / `91950d51d9633b6b0d5fbc3c0251315531e752f13ab294a0df6358ff755fe4d4` | Candidate already published; canonical directory force failed; durable world receipt false; packet gate closed | Exact already-committed candidate restored with outcome `candidate-already-committed`, without WAL promotion; same world and player read Air and Diamond |
+
+All three bounded runs ended with `M3_INSTALLED_OFFLINE_PARTICIPANT_FORCE_FAILURE_RECOVERY_OK`. The scope string now distinguishes the pre-publication WAL-promotion path from the post-publication already-committed recovery path. Result files and logs remain on internal storage under `/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence`; test/build logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification`.
+
+### Environment, cleanup, and limits
+
+The Minecraft runs unset `DISPLAY` and `WAYLAND_DISPLAY`; no Prism, Minecraft GUI, Xvfb, or audio-producing client was started. The user's report that Prism steals foreground focus remains authoritative; these headless runs make no focus-safe GUI claim. Build, Cargo, Python-cache, and `TMPDIR` storage stayed on internal persistent storage. No external disk or GitHub Actions run was used. After verification, `cargo clean` removed the task verification target (reported 5.3 GiB) and the live target's incremental/dependency caches (reported 2.7 GiB); the exact runtime binary was retained at its report path, and the live target now contains only that artifact.
+
+These are bounded userspace force-failure tests. They do not prove physical power-loss behavior, licensed authentication, arbitrary Fabric/Mixin/Create compatibility, the historical `c946` shutdown/save stall root cause, the full M3 failure matrix, M3 Exit, performance/soak/release acceptance, or M4–M12. Java remains the physical Minecraft world and playerdata writer. `PLAN.md` and `docs/goal/MASTER_PLAN.md` were not changed; their hashes are in the evidence manifest. The long-term Goal remains active.
+
 <a id="m2-protocol-763-invalid-packet-probes-2026-11-02"></a>
 ## M2 Protocol 763 invalid-packet probes — exact-source local verification — 2026-11-02
 
