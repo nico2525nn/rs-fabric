@@ -44,11 +44,23 @@
   "pullRequest": {
     "number": 316,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/316",
-    "state": "OPEN",
-    "draft": true,
+    "state": "MERGED",
+    "draft": false,
     "testedProductCommit": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
-    "independentExactHeadReview": "pending",
-    "merged": false,
+    "independentExactHeadReview": {
+      "status": "passed",
+      "reviewedCommit": "b5bdce2e183242785856560fe556a5f58174c53b",
+      "reviewedTree": "91ca3c99b324c100a25a7dbfc21fc4096509d519",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "recommendation": "merge"
+    },
+    "merged": true,
     "actionsManuallyDispatched": false,
     "automaticChecks": [
       {
@@ -61,7 +73,13 @@
     ],
     "sourceBoundVerificationCommit": "828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724",
     "sourceBoundVerificationTree": "0c86b4c6c644c017c11816b824047e632873e79d",
-    "ledgerCommitsSkipCi": true
+    "ledgerCommitsSkipCi": true,
+    "headCommit": "b5bdce2e183242785856560fe556a5f58174c53b",
+    "headTree": "91ca3c99b324c100a25a7dbfc21fc4096509d519",
+    "mergedAt": "2026-11-02T21:01:18Z",
+    "mergeCommit": "76efba87f3ba19af1f027bbc8edefe153f9b38a2",
+    "mergeTree": "91ca3c99b324c100a25a7dbfc21fc4096509d519",
+    "mergeParent": "b04064638672156a1f845f980fe1427aae2338a7"
   },
   "implementation": {
     "files": [
@@ -350,7 +368,7 @@
       "after": "110 GiB"
     },
     "retainedEvidenceLogs": true,
-    "activePrWorktreeRetained": true,
+    "activePrWorktreeRetained": false,
     "otherWorktreesAndUserPlansChanged": false,
     "sourceBoundRerun": {
       "cargoTarget": "/home/nico/dev/rs-fabric-cache/pr316-sourcebound-cargo-target",
@@ -376,7 +394,10 @@
     "cumulativeCargoCleanup": {
       "filesRemoved": 15268,
       "cargoReportedSize": "11.3 GiB"
-    }
+    },
+    "prWorktreeRemovedAfterMerge": true,
+    "localBranchRemovedAfterMerge": true,
+    "remoteBranchRemovedAfterMerge": true
   },
   "goal": {
     "status": "active",
