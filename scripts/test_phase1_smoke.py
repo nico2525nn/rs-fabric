@@ -468,6 +468,89 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
         self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 1) packet_id=10 state_id=95", output.getvalue())
 
+    def test_auto_player_action_reads_exact_target_state_from_spawn_chunk_data(self):
+        spawn = (0.5, 64.0, 0.5)
+        target = phase1.player_action_target_from_view(spawn, (0.0, 0.0))
+
+        def compressed_chunk(position, state_id):
+            chunk_body = test_chunk_packet(position, state_id, "single")
+            return phase1.packet(
+                phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
+            )
+
+        target_chunk = (target[0] // 16, target[2] // 16)
+        base_frames = valid_login_response_frames()
+        spawn_frame = base_frames[-2]
+        keep_alive_frame = base_frames[-1]
+        chunk_frames = [
+            compressed_chunk(
+                target if coordinates == target_chunk else (coordinates[0] * 16, 65, coordinates[1] * 16),
+                519 if coordinates == target_chunk else 0,
+            )
+            for coordinates in phase1.expected_chunks_around(spawn)
+        ]
+        frames = base_frames[:3] + chunk_frames + [spawn_frame, keep_alive_frame]
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+        observed = {}
+
+        def capture_action(
+            _sock,
+            position,
+            _spawn_position,
+            expected_initial_state_id,
+            _timeout,
+            _compression_enabled,
+            _compression_threshold,
+            _max_response_packet_count,
+            initial_block_updates,
+            **_kwargs,
+        ):
+            observed["position"] = position
+            observed["expectedInitialStateId"] = expected_initial_state_id
+            observed["initialBlockUpdates"] = initial_block_updates
+            return {"position": list(position), "inventoryUpdates": []}
+
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            mock.patch.object(phase1, "perform_m3_player_block_break", side_effect=capture_action),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                break_block_position="auto",
+                break_block_state_id="auto",
+            )
+
+        self.assertEqual(target, observed["position"])
+        self.assertEqual(519, observed["expectedInitialStateId"])
+        self.assertEqual(
+            [
+                {
+                    "packetId": 36,
+                    "position": target,
+                    "stateId": 519,
+                    "source": "chunk-data",
+                }
+            ],
+            observed["initialBlockUpdates"],
+        )
+        self.assertEqual(target, tuple(result["playerAction"]["position"]))
+
     def test_automatic_block_update_target_tracks_the_latest_server_position_and_rotation(self):
         def compressed_packet(packet_id, payload=b""):
             body = phase1.encode_varint(packet_id) + payload
@@ -582,6 +665,46 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "was not empty"):
             phase1.decode_inventory_contents(inventory_contents_body(731, 1), 19, expect_empty=True)
 
+    def test_inventory_decoder_records_empty_and_populated_full_syncs(self):
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            },
+            phase1.decode_inventory_contents(inventory_contents_body(), 19, 731, 1, record_empty=True),
+        )
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 731,
+                "itemCount": 1,
+            },
+            phase1.decode_inventory_contents(
+                inventory_contents_body(731, 1),
+                19,
+                731,
+                1,
+                record_empty=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "cannot also record"):
+            phase1.decode_inventory_contents(
+                inventory_contents_body(),
+                19,
+                expect_empty=True,
+                record_empty=True,
+            )
+
     def test_player_action_payload_uses_protocol_763_field_order(self):
         position = (-12, 71, 34)
 
@@ -597,6 +720,140 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         for action, direction, sequence in ((3, 1, 1), (0, 6, 1), (0, 1, 0), (0, 1, 1 << 31)):
             with self.subTest(action=action, direction=direction, sequence=sequence), self.assertRaises(ValueError):
                 phase1.player_action_payload(action, (0, 64, 2), direction, sequence)
+
+    def test_player_interact_block_payload_matches_pinned_protocol_763_layout(self):
+        position = (-12, 71, 34)
+
+        self.assertEqual(
+            phase1.encode_varint(0)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1)
+            + struct.pack(">fff", 0.5, 1.0, 0.5)
+            + b"\x00"
+            + phase1.encode_varint(127),
+            phase1.player_interact_block_payload(position, "up", 127),
+        )
+        self.assertEqual(
+            49,
+            phase1.PLAYER_INTERACT_BLOCK_PACKET_ID,
+        )
+
+    def test_player_interact_block_payload_rejects_invalid_position_face_and_sequence(self):
+        for position, face, sequence in (
+            ((0, 64), "up", 1),
+            ((0, 64, 2), "invalid", 1),
+            ((0, 64, 2), "up", 0),
+            ((0, 64, 2), "up", 1 << 31),
+            ((0, 64, True), "up", 1),
+        ):
+            with self.subTest(position=position, face=face, sequence=sequence), self.assertRaises(ValueError):
+                phase1.player_interact_block_payload(position, face, sequence)
+
+    def test_placement_slot_update_accepts_only_the_empty_selected_hotbar_slot(self):
+        empty = (
+            phase1.encode_varint(17)
+            + b"\x00"
+            + phase1.encode_varint(9)
+            + b"\x00\x24"
+            + b"\x00"
+        )
+        self.assertEqual(
+            {
+                "packetId": 17,
+                "syncId": 0,
+                "revision": 9,
+                "screenSlot": 36,
+                "allEmpty": True,
+            },
+            phase1.decode_empty_player_slot_update(empty, 17),
+        )
+        wrong_slot = (
+            phase1.encode_varint(17)
+            + b"\x00"
+            + phase1.encode_varint(9)
+            + b"\x00\x23"
+            + b"\x00"
+        )
+        self.assertIsNone(phase1.decode_empty_player_slot_update(wrong_slot, 17))
+        wrong_packet = phase1.encode_varint(18) + empty[1:]
+        self.assertIsNone(phase1.decode_empty_player_slot_update(wrong_packet, 17))
+        nonempty = empty[:-1] + b"\x01" + phase1.encode_varint(1) + b"\x01\x00"
+        with self.assertRaisesRegex(ValueError, "did not consume exactly one Stone"):
+            phase1.decode_empty_player_slot_update(nonempty, 17)
+
+    def test_stone_placement_crash_profile_requires_disconnect_before_any_action_receipt(self):
+        client = mock.Mock()
+        with mock.patch.object(phase1, "read_play_packet", side_effect=EOFError("server halted")):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
+        self.assertTrue(result["crashDisconnectObserved"])
+        self.assertEqual([], result["acknowledgedSequences"])
+        self.assertEqual([], result["blockUpdates"])
+        self.assertEqual([], result["inventoryUpdates"])
+        self.assertIn("M3_CLIENT_PLACEMENT_CRASH_DISCONNECT observed=true", output.getvalue())
+
+    def test_stone_placement_crash_profile_rejects_an_action_ack_before_disconnect(self):
+        client = mock.Mock()
+        ack_body = phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+        with mock.patch.object(
+            phase1,
+            "read_play_packet",
+            return_value=(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID, ack_body, None, 0),
+        ):
+            with self.assertRaisesRegex(ValueError, "durability-gated action or inventory packet"):
+                phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
+
+    def test_stone_placement_crash_profile_rejects_a_live_server_without_disconnect(self):
+        client = mock.Mock()
+        with mock.patch.object(phase1, "read_play_packet", side_effect=phase1.socket.timeout):
+            with self.assertRaisesRegex(TimeoutError, "did not observe the forced Java process disconnect"):
+                phase1.perform_m3_player_block_placement(
+                    client,
+                    (0, 63, 0),
+                    (0.5, 64.0, 0.5),
+                    [{"position": (0, 63, 0), "stateId": 20}],
+                    [{"itemId": 5, "itemCount": 1}],
+                    expected_stone_item_id=5,
+                    expected_inventory_packet_id=19,
+                    expected_slot_update_packet_id=17,
+                    expected_stone_state_id=30,
+                    timeout=0.1,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    await_disconnect_after_crash=True,
+                )
 
     def test_selected_hotbar_slot_payload_matches_protocol_763_short(self):
         self.assertEqual(40, phase1.UPDATE_SELECTED_SLOT_PACKET_ID)
@@ -692,6 +949,65 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             action, _ = phase1.decode_varint(frame, payload_offset)
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
+
+    def test_player_block_break_can_close_the_client_after_stop_without_waiting_for_server_io(self):
+        position = (0, 65, 2)
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.sent = []
+                self.closed = False
+
+            def sendall(self, frame):
+                self.sent.append(frame)
+
+            def close(self):
+                self.closed = True
+
+        sock = ScriptedSocket()
+        output = io.StringIO()
+        with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0, 0.1, 0.1, 0.1, 0.4]
+        ), redirect_stdout(output):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                disconnect_after_stop_ms=250,
+            )
+
+        self.assertTrue(sock.closed)
+        self.assertTrue(result["clientInitiatedDisconnect"])
+        self.assertEqual([2, 3], [result["startSequence"], result["stopSequence"]])
+        self.assertEqual(3, len(sock.sent))
+        self.assertIn(
+            "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP position=(0, 65, 2) "
+            "initial_state_id=95 unpaired_abort_sent=True start_sent=True stop_sent=True "
+            "start_ack=False stop_ack=False wait_after_stop_ms=250 packets=0",
+            output.getvalue(),
+        )
+
+    def test_client_disconnect_after_stop_is_limited_to_one_block_break_profile(self):
+        with self.assertRaisesRegex(ValueError, "requires one isolated block-break profile"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, disconnect_after_stop_ms=250
+            )
+        with self.assertRaisesRegex(ValueError, "requires one isolated block-break profile"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position=(0, 65, 2),
+                break_block_state_id=95,
+                disconnect_after_stop_ms=250,
+                allow_abrupt_disconnect=True,
+            )
 
     def test_player_block_break_accepts_the_exact_inventory_packet_after_stop(self):
         position = (0, 65, 2)
@@ -918,13 +1234,17 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual(3, len(sock.sent))
         self.assertIn("M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT", output.call_args.args[0])
 
-    def test_player_block_break_closes_after_bounded_handoff_failure_response_wait(self):
-        class QuietServerSocket:
+    def test_player_block_break_waits_for_server_disconnect_after_handoff_failure(self):
+        class ServerClosesAfterQuietInterval:
             def __init__(self):
                 self.sent = []
+                self.reads = 0
 
             def recv(self, _count):
-                raise phase1.socket.timeout()
+                self.reads += 1
+                if self.reads == 1:
+                    raise phase1.socket.timeout()
+                return b""
 
             def sendall(self, data):
                 self.sent.append(data)
@@ -932,9 +1252,9 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             def settimeout(self, _timeout):
                 pass
 
-        sock = QuietServerSocket()
+        sock = ServerClosesAfterQuietInterval()
         with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
-            phase1, "M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS", 0.0
+            phase1.time, "monotonic", return_value=0.0
         ), mock.patch("builtins.print") as output:
             result = phase1.perform_m3_player_block_break(
                 sock,
@@ -952,8 +1272,48 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
         self.assertTrue(result["handoffFailureDisconnect"])
         self.assertIsNone(result["finalStateId"])
+        self.assertEqual(2, sock.reads)
         self.assertEqual(3, len(sock.sent))
         self.assertIn("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT", output.call_args.args[0])
+
+    def test_player_block_break_times_out_if_handoff_failure_does_not_disconnect(self):
+        class QuietServerSocket:
+            def __init__(self):
+                self.sent = []
+                self.reads = 0
+
+            def recv(self, _count):
+                self.reads += 1
+                raise phase1.socket.timeout()
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = QuietServerSocket()
+        with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0, 0.0, 0.0, 0.0, 5.0]
+        ), mock.patch("builtins.print") as output:
+            with self.assertRaisesRegex(TimeoutError, "did not receive both START and STOP"):
+                phase1.perform_m3_player_block_break(
+                    sock,
+                    (0, 65, 2),
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                    expected_final_state_id=0,
+                    allow_handoff_failure_disconnect=True,
+                )
+
+        self.assertEqual(1, sock.reads)
+        self.assertEqual(3, len(sock.sent))
+        output.assert_not_called()
 
     def test_player_block_break_rejects_unexpected_halt_by_default(self):
         class AbruptServerSocket:
@@ -1241,6 +1601,60 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "did not match"):
             run(519)
+
+    def test_login_probe_reads_two_exact_block_states_from_distinct_chunks(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        first = (15, 64, 0)
+        second = (16, 64, 0)
+        frames = chunk_login_frames(first, 0)
+        first_body = test_chunk_packet(first, 0, "single")
+        second_body = test_chunk_packet(second, 0, "single")
+        frames[3] = phase1.packet(
+            phase1.encode_varint(len(second_body)) + zlib.compress(second_body)
+        )
+        frames[4] = phase1.packet(
+            phase1.encode_varint(len(first_body)) + zlib.compress(first_body)
+        )
+        fake_socket = ScriptedSocket(b"".join(frames))
+        with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_block_in_chunk=(*first, 0),
+                expect_second_block_in_chunk=(*second, 0),
+            )
+
+        self.assertEqual(
+            [
+                {"position": list(first), "chunk": [0, 0], "stateId": 0,
+                 "packetBodySha256": hashlib.sha256(test_chunk_packet(first, 0, "single")).hexdigest()},
+                {"position": list(second), "chunk": [1, 0], "stateId": 0,
+                 "packetBodySha256": hashlib.sha256(second_body).hexdigest()},
+            ],
+            result["chunkBlockStates"],
+        )
 
     def test_offline_client_username_is_bounded_to_protocol_identity_characters(self):
         for username in ("", "has space", "punctuation!", "é", "A" * 17, None):

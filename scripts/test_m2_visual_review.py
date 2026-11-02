@@ -16,6 +16,11 @@ SPEC.loader.exec_module(review)
 
 
 class M2VisualReviewTests(unittest.TestCase):
+    def temporary_directory(self):
+        # The production review helper intentionally rejects /tmp evidence.
+        # Keep these small test fixtures under the checked-out workspace too.
+        return tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
+
     def make_report(self, directory, *, connected=True, alter_hash=False):
         screenshot = directory / "minecraft.xwd"
         screenshot.write_bytes(b"bounded screenshot fixture")
@@ -41,7 +46,7 @@ class M2VisualReviewTests(unittest.TestCase):
         return report_path
 
     def test_visual_review_binds_pass_to_exact_screenshot_hash(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with self.temporary_directory() as temporary:
             directory = Path(temporary)
             report_path = self.make_report(directory)
 
@@ -54,21 +59,21 @@ class M2VisualReviewTests(unittest.TestCase):
             self.assertEqual(digest, updated["realMinecraftClient"]["visualWorldLoadReview"]["screenshotSha256"])
 
     def test_visual_review_rejects_unconnected_client(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with self.temporary_directory() as temporary:
             report_path = self.make_report(Path(temporary), connected=False)
 
             with self.assertRaisesRegex(RuntimeError, "no observed real-client connection"):
                 review.record_visual_review(report_path, confirmed=True)
 
     def test_visual_review_rejects_screenshot_hash_mismatch(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with self.temporary_directory() as temporary:
             report_path = self.make_report(Path(temporary), alter_hash=True)
 
             with self.assertRaisesRegex(RuntimeError, "SHA-256 does not match"):
                 review.record_visual_review(report_path, confirmed=True)
 
     def test_visual_review_requires_explicit_confirmation(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with self.temporary_directory() as temporary:
             report_path = self.make_report(Path(temporary))
 
             with self.assertRaisesRegex(RuntimeError, "--confirm-world-loaded"):

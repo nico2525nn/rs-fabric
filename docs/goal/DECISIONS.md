@@ -52,15 +52,19 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Impact:** This closes the review gaps between selected Mod fingerprints and bytes/metadata loaded by Fabric, prevents an old observer report from satisfying a current run, and keeps report accumulation from filling the launch snapshot cache. FULL_JAVA remains the fallback; this does not enable Rust Only or Hybrid or claim arbitrary Modpack compatibility.
 - **Reversal:** If a supported pinned Loader no longer honors this property, do not fall back to the mutable original Mod directory for a verified profile; add and verify an equivalent immutable Loader input path first.
 
+<a id="adr-0004-do-not-close-or-merge-existing-draft-prs-during-m0"></a>
 ## ADR-0004 — Do not close or merge existing draft PRs during M0
 
 - **Status:** accepted
-- **Decision:** Keep PR #9, #35, #37, and #39 open as drafts while M0 records their dependencies and staleness. Do not merge any of them as part of M0.
+- **Decision:** Keep PR #9, #35, #37, #39, #257, #259, and #315 open as drafts while M0 records their dependencies and staleness. Do not merge or close any of them as part of M0.
 - **Evidence and disposition:**
   - **#9** targets `main`, is marked conflicting, and was last updated 2026-10-10. It addresses runtime deoptimization, which remains unfinished in `PLAN.md`; retain it for later rebase and review.
   - **#35** targets `main`, is marked conflicting, has four commits, and its description identifies it as the replacement promotion work for a stale draft. Promotion remains an M7 dependency; retain it for later comparison/rebase.
   - **#37** targets `main`, is marked conflicting, and implements the FullJava readiness base. Its own scope says it does not complete Phase 8 or promotion.
   - **#39** is a one-commit stack on #37's feature branch and is mergeable to that branch, not independently to `main`. Preserve the stack order #37 then #39 if later salvageable.
+  - **#257** is a conflicting M3 online durable-save probe. Retain as a draft until M3 dependency order and the user-reported focus problem are resolved and the exact head has a clean strict review.
+  - **#259** is conflicting and explicitly has unresolved Prism focus behavior. The user's latest report confirms that Prism aggressively steals foreground focus; no GUI run is authorized as proof until the launch is isolated from the host compositor and that property is independently verified.
+  - **#315** is a stale-base M3 shutdown/region-write probe. Its latest exact-head review retains an unexplained client-update P2 at `(-73, 70, 138)`. Keep it Draft until the root cause is fixed and the changed exact head passes local runtime verification and independent review.
 - **Impact:** M0 records the graph without altering other branches or public PR state. Every PR must still pass its own exact-head review and tests before merge.
 - **Reversal:** Close or supersede an item only after comparing its current diff with the later main architecture and documenting a specific reason.
 

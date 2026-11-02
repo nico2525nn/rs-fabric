@@ -12,6 +12,7 @@ import net.minecraft.util.math.BlockPos;
 final class M3WorldProjectionGuard {
     enum Phase {
         VANILLA_BREAK("vanilla_break"),
+        VANILLA_PLACEMENT("vanilla_placement"),
         FABRIC_CALLBACK("fabric_callback");
 
         private final String marker;

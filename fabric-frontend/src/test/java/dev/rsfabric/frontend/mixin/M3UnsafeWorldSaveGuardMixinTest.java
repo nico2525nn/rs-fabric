@@ -50,9 +50,9 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
-    void durableReceiptHookRunsAtTheActualMinecraftSaveReturnUsedByShutdown() {
+    void durableReceiptHookRunsAtTheMinecraftSaveReturnAfterExactParticipantSave() {
         var hook = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
-                .filter(method -> method.getName().equals("rsfabric$acknowledgeM3DurableCommitAfterFlush"))
+                .filter(method -> method.getName().equals("rsfabric$acknowledgeM3DurableCommitAfterExactParticipantSave"))
                 .findFirst()
                 .orElseThrow();
         Inject injection = hook.getAnnotation(Inject.class);
@@ -154,9 +154,9 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
-    void failedExactRegionForceContainsTheErrorAndLetsVanillaFinishShutdownSave() {
+    void exactM3RegionWriteTracksTheWorkerFutureInsteadOfJoiningOnTheServerThread() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
-                .filter(method -> method.getName().equals("rsfabric$waitForM3MarkerRegionWrite"))
+                .filter(method -> method.getName().equals("rsfabric$trackM3MarkerRegionWrite"))
                 .map(method -> method.getAnnotation(Inject.class))
                 .findFirst()
                 .orElseThrow();
@@ -170,6 +170,25 @@ final class M3UnsafeWorldSaveGuardMixinTest {
                         + "Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/nbt/NbtCompound;)V",
                 injection.at()[0].target());
         assertEquals(org.spongepowered.asm.mixin.injection.At.Shift.AFTER, injection.at()[0].shift());
+        assertTrue(Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .anyMatch(method -> method.getName().equals("rsfabric$completeMarkerWriteOnServerThread")));
+        assertFalse(Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .anyMatch(method -> method.getName().equals("rsfabric$waitForM3MarkerRegionWrite")));
+    }
+
+    @Test
+    void pendingExactRegionWriteDefersTheNextM3TickBeforeRequestingAnotherRustPermit() {
+        Inject injection = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$admitM3Tick"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(injection.method()).contains("tick(Ljava/util/function/BooleanSupplier;)V"));
+        assertEquals("HEAD", injection.at()[0].value());
+        assertTrue(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
     }
 
     @Test

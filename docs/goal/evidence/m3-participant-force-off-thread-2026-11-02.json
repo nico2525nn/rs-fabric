@@ -1,0 +1,472 @@
+{
+  "schemaVersion": 1,
+  "record": "M3 participant durability off-thread exact-source verification",
+  "date": "2026-11-02",
+  "pullRequest": {
+    "number": 310,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/310",
+    "visibility": "private",
+    "stateAtRecord": "OPEN",
+    "draftAtRecord": true,
+    "base": {
+      "branch": "main",
+      "commit": "642e38c62ce6cd1c3449d02f93e2fa2d6862c914"
+    },
+    "reviewedProductHead": {
+      "commit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+      "tree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
+      "independentStrictReviewScore": 10,
+      "actionableFindings": 0
+    },
+    "finalState": {
+      "state": "CLOSED_MERGED",
+      "mergedAt": "2026-11-02T11:34:18Z",
+      "mergeCommit": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "mergeTree": "72874326827441e36d29087daa216b65c9982075",
+      "mergeParent": "642e38c62ce6cd1c3449d02f93e2fa2d6862c914",
+      "reviewedFinalHead": "be8f406e842d655e14041bcb6408a95de9a18bea",
+      "reviewedFinalTree": "72874326827441e36d29087daa216b65c9982075",
+      "independentStrictReviewScore": 10,
+      "actionableFindings": 0,
+      "reviewedTreeMatchesMergeTree": true,
+      "githubActionsRuns": 0,
+      "checkRuns": 0
+    },
+    "ledgerCloseoutPr311": {
+      "head": "a4933e677d9d9a9fbcffa6454f8654dc737a7aba",
+      "tree": "173f701f6c858692a2f8a2b67d2aa369a7307a0e",
+      "base": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "independentStrictReviewScore": 10,
+      "actionableFindings": 0,
+      "mergeCommit": "ecc830a11dc4f21ae742ea86cc1f4cc746daa011",
+      "mergeTree": "173f701f6c858692a2f8a2b67d2aa369a7307a0e",
+      "mergedAt": "2026-11-02T11:44:33Z",
+      "githubActionsRuns": 0,
+      "checkRuns": 0,
+      "changedProductOrTestFiles": 0
+    }
+  },
+  "source": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread",
+    "branch": "goal/m3-participant-force-off-thread",
+    "testedCommit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+    "testedTree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
+    "workingTreeCleanForLiveRuns": true,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "implementation": {
+    "participantReadbackCompares": [
+      "committed receipt",
+      "pending receipt",
+      "rollback receipt",
+      "world authority checkpoint",
+      "committed authority owner",
+      "pending authority owner"
+    ],
+    "serverThreadCompletionRechecksOwnerProvenance": true,
+    "prePublicationFailuresRetainWalForRecovery": true,
+    "postPublicationDirectoryForceFailureRecoversCommittedCandidateWithoutWalPromotion": true,
+    "frontendJarPinSha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
+    "bridgeJarPinSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+  },
+  "verification": {
+    "hostedActionsRuns": 0,
+    "localLogs": {
+      "gradleCleanTestBuild": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/gradle-clean-review-fixes.log",
+        "bytes": 7047,
+        "sha256": "5edb6ae1fe5272d9087cf0e646cffa8eb8bfcd715a13e1bea1c6d070dd234299"
+      },
+      "rustClippyCiEquivalent": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/clippy-ci-equivalent.log",
+        "bytes": 21614,
+        "sha256": "affbc76f9ab7876175de85451eb12ac1331a9d0168375a71a99dbc90839a4a80"
+      },
+      "rustDefaultTests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-no-callback.log",
+        "bytes": 50618,
+        "sha256": "ef2060f2a193204d3db76632a97ccb80c2d387d2332ae1608bc63a41d1722e8b"
+      },
+      "rustJvmCallbackTests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-jvm-callback.log",
+        "bytes": 49400,
+        "sha256": "423b0e6b676c4486948abd3f1df836e3aecb251a6e27e9d368b7987a57e4e7b2"
+      },
+      "rustRuntimeBuild": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/cargo-build-runtime-pin.log",
+        "bytes": 182,
+        "sha256": "1633898c8905e5250072b7321dd5828dc893589ac6f491583538f511ebb37943"
+      },
+      "pythonM3VerifierTests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-m3.log",
+        "bytes": 213,
+        "sha256": "c6fec21e187c7fe736820b19395ea149a7e447a50e82c70e8c98ef81978f7ba6"
+      },
+      "pythonPhase4Tests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-phase4.log",
+        "bytes": 775,
+        "sha256": "8d3c0a71fe3ae703805436f3e1effa93d203544aa37446b2d45e34232c21ea59"
+      }
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "tests": 473,
+      "reports": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "actionableTasks": {
+        "completed": 56,
+        "total": 56
+      },
+      "cleanRebuildFrontendJar": {
+        "bytes": 462127,
+        "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+      },
+      "cleanRebuildBridgeJarSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+    },
+    "rust": {
+      "format": "pass",
+      "ciEquivalentClippy": "pass",
+      "default": {
+        "libraryPassed": 337,
+        "libraryIgnored": 1,
+        "binaryPassed": 29,
+        "cliGatePassed": 1,
+        "doctestPassed": 1
+      },
+      "jvmCallback": {
+        "libraryPassed": 401,
+        "libraryIgnored": 1,
+        "binaryPassed": 52,
+        "prebindIntegrationPassed": 1,
+        "doctestPassed": 1
+      },
+      "runtimeBuild": {
+        "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13",
+        "bytes": 287963312
+      },
+      "nonGatingAllWarningsTrial": "Rust 1.98 all-warning denial reported unrelated existing style/complexity lints; the repository CI-equivalent correctness/suspicious/unsafe gate passed."
+    },
+    "python": {
+      "m3VerifierTestsPassed": 113,
+      "phase4TestsPassed": 183,
+      "configuredSmokeSyntaxChecks": "pass"
+    },
+    "liveMinecraftProfiles": [
+      {
+        "boundary": "participant-file",
+        "runId": "5f30c471ae134cb48736c978989b22a4",
+        "result": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/5f30c471ae134cb48736c978989b22a4/result.json",
+          "bytes": 14699,
+          "sha256": "0e60bf2180e97ead6bfa5f3992fe4657c99f57dae676c01eb397eb9d57dea74f"
+        },
+        "sourceRevision": {
+          "commit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+          "tree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
+          "workingTreeClean": true
+        },
+        "worldAndPlayer": {
+          "sameWorld": true,
+          "samePlayerUuid": true,
+          "airReadFromSavedWorld": true,
+          "diamondReadFromSavedPlayerdata": true,
+          "chunkDataMatched": true
+        },
+        "failureState": {
+          "expectedFaultBoundary": "participant-file-force-failure",
+          "durableWorldCommitReceiptAccepted": false,
+          "packetGateReleased": false,
+          "participantFinalDurability": {
+            "candidatePublished": false,
+            "stagingFileForce": false,
+            "stagingDirectoryForce": false,
+            "canonicalDirectoryForce": false,
+            "canonicalPathReadback": false
+          }
+        },
+        "recovery": {
+          "outcome": "promoted",
+          "participantCandidatePublishedBeforeFailure": false,
+          "committedCandidateRestoredWithoutWalPromotion": false,
+          "durableIntentPromoted": true
+        },
+        "scope": "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata after-images, then the participant staging file or directory force failed before canonical publication. The preserved participant WAL was promoted on same-world restart; the headless client read Air in chunk data and the same player's saved Diamond inventory. The action receipt and packets remained withheld. This is local injected-force evidence only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit",
+        "nestedLogHashes": {
+          "runtime": "59b0ce2d407b27dd32146836f6e4fbc225a1f801606c892175ad0d7d1ca8a5f7",
+          "client": "3a6ff8b5a3456343bb162c45729c5dd96a45f96cdfecffb7502cc52f16d0b0df",
+          "observerReport": "3326f12563c3b15f50f01898133034d34c63f93c045e829b4dd8c86c3def45cb",
+          "reloadClientChunkReport": "212e44afaf661878358e85e0763e8595323f73f323399d40396e3c245ef00f6f"
+        },
+        "runtimeArtifacts": {
+          "rustRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "bytes": 287963312,
+            "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
+          },
+          "frontendJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "bytes": 462127,
+            "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+          },
+          "bridgeJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "bytes": 106363,
+            "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+          },
+          "observerAgentJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "bytes": 314015,
+            "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+          },
+          "worldAuthorityNativeAgent": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "bytes": 48328,
+            "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+          },
+          "inventoryCallbackProbeMod": {
+            "buildArtifact": {
+              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            },
+            "fixtureCopy": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/5f30c471ae134cb48736c978989b22a4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            }
+          }
+        }
+      },
+      {
+        "boundary": "participant-directory",
+        "runId": "8ac5de70f5614f6eae117ba1d3ee1cd0",
+        "result": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/8ac5de70f5614f6eae117ba1d3ee1cd0/result.json",
+          "bytes": 14699,
+          "sha256": "04a8dcd912e1bd1d7313cabdc8ce1503a5985dc13bd60dc9076e0da804b516c7"
+        },
+        "sourceRevision": {
+          "commit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+          "tree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
+          "workingTreeClean": true
+        },
+        "worldAndPlayer": {
+          "sameWorld": true,
+          "samePlayerUuid": true,
+          "airReadFromSavedWorld": true,
+          "diamondReadFromSavedPlayerdata": true,
+          "chunkDataMatched": true
+        },
+        "failureState": {
+          "expectedFaultBoundary": "participant-directory-force-failure",
+          "durableWorldCommitReceiptAccepted": false,
+          "packetGateReleased": false,
+          "participantFinalDurability": {
+            "candidatePublished": false,
+            "stagingFileForce": true,
+            "stagingDirectoryForce": false,
+            "canonicalDirectoryForce": false,
+            "canonicalPathReadback": false
+          }
+        },
+        "recovery": {
+          "outcome": "promoted",
+          "participantCandidatePublishedBeforeFailure": false,
+          "committedCandidateRestoredWithoutWalPromotion": false,
+          "durableIntentPromoted": true
+        },
+        "scope": "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata after-images, then the participant staging file or directory force failed before canonical publication. The preserved participant WAL was promoted on same-world restart; the headless client read Air in chunk data and the same player's saved Diamond inventory. The action receipt and packets remained withheld. This is local injected-force evidence only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit",
+        "nestedLogHashes": {
+          "runtime": "79cf508c81fd20de7578c9a592a32648fb78a08089e0c37386dccb4a8efe62e8",
+          "client": "4a6aed7593e28bea1a826695ac577edf8c2ddce09801e373b9b798f772154a4d",
+          "observerReport": "5ad5e12ddfb5b5ed3e3db64ad837e3cbf4de172a037932f5307d0fb48241718f",
+          "reloadClientChunkReport": "158f73a555ab64af0c3a5aec126bc6a7ab358347ca41f9d6bf4b6afcb4883d65"
+        },
+        "runtimeArtifacts": {
+          "rustRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "bytes": 287963312,
+            "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
+          },
+          "frontendJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "bytes": 462127,
+            "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+          },
+          "bridgeJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "bytes": 106363,
+            "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+          },
+          "observerAgentJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "bytes": 314015,
+            "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+          },
+          "worldAuthorityNativeAgent": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "bytes": 48328,
+            "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+          },
+          "inventoryCallbackProbeMod": {
+            "buildArtifact": {
+              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            },
+            "fixtureCopy": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/8ac5de70f5614f6eae117ba1d3ee1cd0/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            }
+          }
+        }
+      },
+      {
+        "boundary": "participant-published-directory",
+        "runId": "04538e57b00f43e186a74e4424525e1b",
+        "result": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/04538e57b00f43e186a74e4424525e1b/result.json",
+          "bytes": 14512,
+          "sha256": "91950d51d9633b6b0d5fbc3c0251315531e752f13ab294a0df6358ff755fe4d4"
+        },
+        "sourceRevision": {
+          "commit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+          "tree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
+          "workingTreeClean": true
+        },
+        "worldAndPlayer": {
+          "sameWorld": true,
+          "samePlayerUuid": true,
+          "airReadFromSavedWorld": true,
+          "diamondReadFromSavedPlayerdata": true,
+          "chunkDataMatched": true
+        },
+        "failureState": {
+          "expectedFaultBoundary": "participant-published-directory-force-failure",
+          "durableWorldCommitReceiptAccepted": false,
+          "packetGateReleased": false,
+          "participantFinalDurability": {
+            "candidatePublished": true,
+            "stagingFileForce": true,
+            "stagingDirectoryForce": true,
+            "canonicalDirectoryForce": false,
+            "canonicalPathReadback": false
+          }
+        },
+        "recovery": {
+          "outcome": "candidate-already-committed",
+          "participantCandidatePublishedBeforeFailure": true,
+          "committedCandidateRestoredWithoutWalPromotion": true,
+          "durableIntentPromoted": false
+        },
+        "scope": "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata after-images, then atomically published the final participant candidate before the canonical directory force failed. The same-world restart accepted that already-committed candidate without WAL promotion; the headless client read Air in chunk data and the same player's saved Diamond inventory. The action receipt and packets remained withheld. This is local injected-force evidence only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit",
+        "nestedLogHashes": {
+          "runtime": "994581a4f89f036e03adce9f2b72ac898234353ce5da1846ae408b35679f805d",
+          "client": "6eb5e595e94d0a2850308ebd0f11ef7b2c555ce8697b6a162caed0295e9d358a",
+          "observerReport": "225ec484b7e3c10735c68c0d1eb2c84db14eb8fc94983353deb156e1c7c63e2c",
+          "reloadClientChunkReport": "8d0256ad26cb219f77639235b223fd4e3c7d7a08321b80874d51bedcde4b8d95"
+        },
+        "runtimeArtifacts": {
+          "rustRuntime": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "bytes": 287963312,
+            "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
+          },
+          "frontendJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "bytes": 462127,
+            "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+          },
+          "bridgeJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "bytes": 106363,
+            "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+          },
+          "observerAgentJar": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "bytes": 314015,
+            "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
+          },
+          "worldAuthorityNativeAgent": {
+            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "bytes": 48328,
+            "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+          },
+          "inventoryCallbackProbeMod": {
+            "buildArtifact": {
+              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            },
+            "fixtureCopy": {
+              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/04538e57b00f43e186a74e4424525e1b/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "bytes": 6534,
+              "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+            }
+          }
+        }
+      }
+    ],
+    "postMergeLocal": {
+      "testedMergeCommit": "ca4e0e9fdde5bdcc99e14f3f8a7ac812b92bb85a",
+      "testedTree": "72874326827441e36d29087daa216b65c9982075",
+      "productSourceUnchangedFrom": "0ce1f8cf043877fef815206a98621e7f759aafa6",
+      "changedPathsSinceProductSource": [
+        "docs/goal/BLOCKERS.md",
+        "docs/goal/STATUS.md",
+        "docs/goal/VERIFICATION.md",
+        "docs/goal/evidence/m3-participant-force-off-thread-2026-11-02.json"
+      ],
+      "pythonM3VerifierTestsPassed": 113,
+      "pythonPhase4TestsPassed": 183,
+      "logs": {
+        "pythonM3Verifier": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-m3.log",
+          "bytes": 213,
+          "sha256": "d1a2052b1aab1d71bf8734e1121482d0896d2aaf3634c60002dfbc4583dd0e56"
+        },
+        "pythonPhase4": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-phase4.log",
+          "bytes": 775,
+          "sha256": "609f7a93530d3b69a0c82a2f8a8d60e85a2e3d79d56bc5d783cf442a1f116afc"
+        }
+      }
+    }
+  },
+  "environment": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "client": "offline loopback headless Protocol 763 client",
+    "displayAndWaylandVariablesUnset": true,
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "audioProducingClientLaunched": false,
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/tmp",
+    "externalDiskUsed": false
+  },
+  "cleanup": {
+    "verificationCargoTargetCargoCleanOutput": "Removed 7982 files, 5.3GiB total",
+    "liveCargoTargetCargoCleanOutput": "Removed 3545 files, 2.7GiB total",
+    "retainedExactRuntimeAt": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+    "retainedRuntimeSha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13",
+    "finalLiveCargoTargetApparentBytes": 287963312
+  },
+  "scopeLimits": [
+    "These are bounded local injected userspace force failures, not physical power-loss tests.",
+    "They do not establish licensed authentication or arbitrary Fabric/Mixin/Create compatibility.",
+    "Java remains the physical Minecraft world/playerdata writer.",
+    "They do not prove focus-safe GUI startup; the user reports Prism steals foreground.",
+    "They do not close M3 Exit, long-duration stability, release/performance acceptance, or M4-M12.",
+    "The historical c946 52-second save interval and shutdown stall root cause remain open."
+  ],
+  "cleanupRecord": {
+    "path": "docs/goal/evidence/m3-pr311-merge-cleanup-2026-11-02.json",
+    "sha256": "1e6a3985e5caca1c553a32e1c1fde9c176ae1aec284cc810f6e8feca663c4ed6",
+    "scope": "Unreferenced task-local Cargo target and superseded exploratory fixtures; exact-source reports/runtime preserved."
+  }
+}

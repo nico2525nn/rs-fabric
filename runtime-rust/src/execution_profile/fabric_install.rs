@@ -30,12 +30,22 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // deadlines, durable playerdata readback and crash recovery,
 // verified canonical/`.dat_old` recovery-source provenance without trusting numeric temps,
 // recovery-only Rust authority restoration, callback-failure latch, and installed-session world
-// readiness identity to the reviewed runtime
-// implementation. Update them only with a reviewed frontend/bridge build.
+// readiness identity, plus receipt-gate preservation when a client disconnects during a durable
+// world commit and Java-owned revision-only same-world startup recovery, to the reviewed runtime
+// implementation. The frontend pin also binds asynchronous StorageIoWorker completion and the
+// process-local exact-region M3 tick fence, and the bounded asynchronous playerdata force/readback
+// worker with its combined durable-I/O tick fence, post-force duplicate-save suppression, and player
+// close deferral through the matching durable receipt. It also binds asynchronous region-force
+// failure injection to the exact durability worker. It binds final M3 participant file and parent
+// forcing plus persisted NBT readback to a bounded worker and the combined durable-I/O tick fence.
+// It binds Vanilla's bounded Stone placement to the Rust world permit, the exact playerdata
+// transition, and post-receipt packet release. It also binds exact participant readback to the
+// committed and pending authority-owner provenance persisted in that participant.
+// Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "e593f47463f7de17501733ff7dbd377fd63235edf3be7766b92af6fba3d34335";
+    "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d";
+    "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -837,7 +847,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "e593f47463f7de17501733ff7dbd377fd63235edf3be7766b92af6fba3d34335"
+            "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
         );
     }
 
@@ -845,7 +855,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "d4c3ca639bc4af6ce90aad28eae9ee731e6d188a50e60a800458b8a4631d0e8d"
+            "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
         );
     }
 

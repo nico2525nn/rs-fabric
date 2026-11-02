@@ -22,6 +22,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.GZIPInputStream;
 
@@ -31,7 +33,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtTagSizeTracker;
 
-/** Exact readback of the bounded inventory callback from the vanilla playerdata file. */
+/** Exact readback of one bounded Rust-authorized player inventory transition from vanilla playerdata. */
 final class M3PlayerDataFileReadback {
     static final int MAX_PLAYERDATA_BYTES = 16 * 1024 * 1024;
     private static final long MAX_PLAYERDATA_NBT_BYTES = 64L * 1024 * 1024;
@@ -40,6 +42,10 @@ final class M3PlayerDataFileReadback {
     private static final String EXPECTED_ITEM = "minecraft:diamond";
     private static final String FORCE_FAILURE_INJECTION_ENV =
             "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    private static final String PLAYERDATA_FORCE_DELAY_ENV =
+            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
+    private static final long MAX_PLAYERDATA_FORCE_DELAY_MILLIS = 120_000;
+    private static final AtomicBoolean PLAYERDATA_FORCE_DELAY_CONSUMED = new AtomicBoolean();
 
     @FunctionalInterface
     interface ForceFailureInjector {
@@ -50,7 +56,8 @@ final class M3PlayerDataFileReadback {
         Result {
             if (byteLength <= 0 || byteLength > MAX_PLAYERDATA_BYTES
                     || sha256 == null || !sha256.matches("[0-9a-f]{64}")
-                    || inventoryEntries != 1) {
+                    || inventoryEntries < 0
+                    || inventoryEntries > 1) {
                 throw new IllegalArgumentException("M3 playerdata readback result is invalid");
             }
         }
@@ -88,11 +95,39 @@ final class M3PlayerDataFileReadback {
                 playerData.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
     }
 
+    static Result forceAndVerifyTransition(
+            Path playerDataDirectory,
+            M3WorldCommitPersistentState.PlayerInventoryTransition transition) throws IOException {
+        return forceAndVerifyTransition(
+                playerDataDirectory, transition, M3PlayerDataFileReadback::injectActionForceBehavior);
+    }
+
+    static Result forceAndVerifyTransition(
+            Path playerDataDirectory,
+            M3WorldCommitPersistentState.PlayerInventoryTransition transition,
+            ForceFailureInjector failureInjector) throws IOException {
+        if (transition == null) {
+            throw new IllegalArgumentException("M3 playerdata readback requires its exact WAL transition");
+        }
+        Path file = requirePlayerDataFile(playerDataDirectory, transition.playerUuid());
+        forceFileAndDirectory(file, file.getParent(), failureInjector);
+        byte[] encoded = readBoundedFile(file);
+        NbtCompound playerData = readBoundedCompressed(encoded, MAX_PLAYERDATA_NBT_BYTES, MAX_PLAYERDATA_NBT_BYTES);
+        requirePlayerUuid(playerData, transition.playerUuid());
+        if (!inventoryMatches(playerData, true, transition)) {
+            throw new IOException("M3 playerdata file does not match the exact forced WAL inventory transition");
+        }
+        return new Result(
+                encoded.length,
+                sha256(encoded),
+                playerData.getList("Inventory", NbtElement.COMPOUND_TYPE).size());
+    }
+
     /** Forces the vanilla-written playerdata file and its directory before issuing a Rust receipt. */
     static Result forceAndVerifySingleDiamondCallback(Path playerDataDirectory, UUID expectedPlayerUuid)
             throws IOException {
         return forceAndVerifySingleDiamondCallback(
-                playerDataDirectory, expectedPlayerUuid, M3PlayerDataFileReadback::injectForceFailure);
+                playerDataDirectory, expectedPlayerUuid, M3PlayerDataFileReadback::injectActionForceBehavior);
     }
 
     static Result forceAndVerifySingleDiamondCallback(
@@ -141,10 +176,12 @@ final class M3PlayerDataFileReadback {
         }
 
         NbtList inventory = new NbtList();
-        if (commitAfterState) {
+        String desiredItemId = commitAfterState ? transition.afterItemId() : transition.beforeItemId();
+        int desiredCount = commitAfterState ? transition.afterCount() : transition.beforeCount();
+        if (desiredCount > 0) {
             NbtCompound item = new NbtCompound();
-            item.putString("id", transition.afterItemId());
-            item.putByte("Count", (byte) transition.afterCount());
+            item.putString("id", desiredItemId);
+            item.putByte("Count", (byte) desiredCount);
             item.putByte("Slot", (byte) transition.slot());
             inventory.add(item);
         }
@@ -288,18 +325,36 @@ final class M3PlayerDataFileReadback {
             M3WorldCommitPersistentState.PlayerInventoryTransition transition) {
         NbtElement rawInventory = playerData.get("Inventory");
         if (rawInventory == null) {
-            return !after;
+            if (transition == null) {
+                return !after;
+            }
+            return after ? transition.afterCount() == 0 : transition.beforeCount() == 0;
         }
         if (!(rawInventory instanceof NbtList inventory)
                 || (!inventory.isEmpty() && inventory.getHeldType() != NbtElement.COMPOUND_TYPE)) {
             return false;
         }
         if (!after) {
-            return inventory.isEmpty();
+            if (transition == null) {
+                return inventory.isEmpty();
+            }
+            String itemId = transition.beforeItemId();
+            int slot = transition.slot();
+            int count = transition.beforeCount();
+            if (count == 0) {
+                return inventory.isEmpty();
+            }
+            return inventory.size() == 1
+                    && inventory.getCompound(0).getByte("Slot") == slot
+                    && itemId.equals(inventory.getCompound(0).getString("id"))
+                    && inventory.getCompound(0).getByte("Count") == count;
         }
         String itemId = transition == null ? EXPECTED_ITEM : transition.afterItemId();
         int slot = transition == null ? M3PlayerInventoryCallbackReceipt.SLOT : transition.slot();
         int count = transition == null ? 1 : transition.afterCount();
+        if (count == 0) {
+            return inventory.isEmpty();
+        }
         return inventory.size() == 1
                 && inventory.getCompound(0).getByte("Slot") == slot
                 && itemId.equals(inventory.getCompound(0).getString("id"))
@@ -429,6 +484,49 @@ final class M3PlayerDataFileReadback {
             System.err.printf("RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s%n", point);
             throw new IOException("injected M3 durability force failure at " + point);
         }
+    }
+
+    static long parsePlayerDataForceDelayMillis(String value) {
+        if (value == null) {
+            return 0;
+        }
+        try {
+            long parsed = Long.parseLong(value);
+            if (parsed <= 0
+                    || parsed > MAX_PLAYERDATA_FORCE_DELAY_MILLIS
+                    || !Long.toString(parsed).equals(value)) {
+                throw new NumberFormatException("delay is outside its canonical positive bound");
+            }
+            return parsed;
+        } catch (NumberFormatException error) {
+            throw new IllegalArgumentException("M3 playerdata force delay is invalid", error);
+        }
+    }
+
+    private static void injectActionForceBehavior(String point) throws IOException {
+        long delayMillis = parsePlayerDataForceDelayMillis(System.getenv(PLAYERDATA_FORCE_DELAY_ENV));
+        if (point.equals("playerdata-file")
+                && delayMillis > 0
+                && PLAYERDATA_FORCE_DELAY_CONSUMED.compareAndSet(false, true)) {
+            long started = System.nanoTime();
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=%s delay_ms=%d thread=%s%n",
+                    point,
+                    delayMillis,
+                    Thread.currentThread().getName());
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException("M3 playerdata force delay was interrupted", error);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=%s elapsed_ms=%d thread=%s%n",
+                    point,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                    Thread.currentThread().getName());
+        }
+        injectForceFailure(point);
     }
 
     private static byte[] readBoundedFile(Path file) throws IOException {

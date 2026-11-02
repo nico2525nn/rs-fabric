@@ -64,6 +64,11 @@ class FakeServer:
 
 
 class ProbeChunkLoadingTest(unittest.TestCase):
+    def test_loads_the_shared_invalid_protocol_probe_helpers(self):
+        helpers = script_module.load_invalid_packet_probes()
+
+        self.assertTrue(callable(helpers.run_invalid_packet_probes))
+
     def test_maps_negative_block_coordinates_to_minecraft_chunk_coordinates(self):
         self.assertEqual((9, -18), script_module.probe_chunk_coordinates("151 90 -279"))
         self.assertEqual((-1, 0), script_module.probe_chunk_coordinates("-16 90 15"))

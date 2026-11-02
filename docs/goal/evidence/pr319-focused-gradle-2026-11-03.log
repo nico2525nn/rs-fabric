@@ -1,0 +1,105 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.18.3
+
+> Task :compileBridgeJava
+> Task :processBridgeResources
+> Task :bridgeClasses
+> Task :compileAgentJava
+> Task :processAgentResources NO-SOURCE
+> Task :agentClasses
+
+> Task :compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :processResources
+> Task :classes
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+> Task :admissionJvmtiTestAgentJar
+> Task :bridgeJar
+> Task :observerAgentJar
+> Task :runtimeDefinitionAdmissionFabricSmokeTestAgentJar
+> Task :runtimeDefinitionAdmissionTransformingTestAgentJar
+> Task :generateRuntimeDefinitionAdmissionTrustedAgentHeader
+> Task :compileRuntimeDefinitionAdmissionAgent
+> Task :compileRuntimeDefinitionAdmissionFaultInjectionAgent
+> Task :compileRuntimeDefinitionAdmissionGateJniTestHelper
+> Task :compileRuntimeDefinitionAdmissionMutatingJvmtiAgent
+> Task :extractRuntimeDefinitionAdmissionDecoyJrtFixture
+> Task :extractRuntimeDefinitionAdmissionJrtFixture
+> Task :runtimeDefinitionAdmissionAttachPolicyLiveTest
+> Task :runtimeDefinitionAdmissionCommandLineJavaAgentLiveTest
+> Task :runtimeDefinitionAdmissionJavaAgentOptionInjectionLiveTest
+> Task :runtimeDefinitionAdmissionMainArgumentBoundaryLiveTest
+> Task :runtimeDefinitionAdmissionNativeAgentOrderLiveTest
+> Task :runtimeDefinitionAdmissionOptionInjectionLiveTest
+> Task :runtimeDefinitionAdmissionQuotedAttachOverrideLiveTest
+> Task :runtimeDefinitionAdmissionQuotedJdkOptionAgentInjectionLiveTest
+> Task :runtimeDefinitionAdmissionSafeOptionEnvironmentValuesLiveTest
+
+> Task :runtimeDefinitionAdmissionGateAgentLiveTest
+[0.058s][warning][jni,resolve] Re-registering of platform native method: jdk.internal.misc.Unsafe.defineClass0(Ljava/lang/String;[BIILjava/lang/ClassLoader;Ljava/security/ProtectionDomain;)Ljava/lang/Class; from code in a different classloader
+[0.058s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass0(Ljava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BIILjava/security/ProtectionDomain;ZILjava/lang/Object;)Ljava/lang/Class; from code in a different classloader
+RS_FABRIC_EARLY_JNI_DEFINECLASS_OK name=dev.rsfabric.frontend.observer.GateStartupJniFixture
+rs-fabric definition gate: class load rejected: unwrapped class definition lacks a full-sink admission lease
+rs-fabric definition gate: class load rejected: unarmed bootstrap definition does not match the running JDK image
+RS_FABRIC_UNARMED_BOOTSTRAP_PROXY_OK loader=null class=jdk.proxy1.$Proxy0 counterfeit_rejected=true
+rs-fabric definition gate: class load rejected: class redefinition and retransformation are not admitted
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class redefinition and retransformation are not admitted
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+runtime definition admission gate agent live test passed
+
+> Task :compileNativeDefinitionAdmissionJvmtiTestAgent
+
+> Task :runtimeDefinitionAdmissionJvmtiLiveTest
+[0.056s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass0(Ljava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BIILjava/security/ProtectionDomain;ZILjava/lang/Object;)Ljava/lang/Class; from code in a different classloader
+[0.056s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass1(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class; from code in a different classloader
+[0.056s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass2(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/ByteBuffer;IILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class; from code in a different classloader
+JDK17_DEFINITION_ADMISSION_OK
+0
+14
+2
+1
+2
+4
+2
+
+> Task :compileNativeDefinitionAdmissionTest
+
+> Task :runtimeDefinitionAdmissionTest
+runtime definition admission tests passed
+
+> Task :compileNativeRuntimeOriginSnapshotTest
+
+> Task :runtimeOriginSnapshotTest
+runtime origin snapshot tests passed
+
+> Task :compileWorldAuthorityFdNativeAgent
+
+> Task :serverPropertiesEvidenceJniLiveTest
+SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD+WP startup-stop=HRCBS+WP rejected=mismatched-raw-digest
+
+> Task :testClasspathContentHashDepthLimit
+> Task :testClasspathContentHashUnicodeOrdering
+> Task :compileWorldAuthorityExecLauncher
+> Task :compileWorldAuthorityExecProbe
+
+> Task :worldAuthorityFdExecInheritanceLiveTest
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=3 readiness_fd=5 config_fd=4 snapshot_fd=-1 properties_v2=disabled
+RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=2388053
+
+> Task :test
+
+[Incubating] Problems report is available at: file:///home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 29s
+42 actionable tasks: 42 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html

@@ -33,6 +33,7 @@ from process_group_registry import (
     read_process_groups,
     spawn_registered_process_group,
 )
+from protocol763_invalid_packet_probes import run_invalid_packet_probes
 
 PROBE_PATH = ROOT / "scripts" / "phase1-smoke.py"
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
@@ -661,7 +662,8 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
 
 
 def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
-                   prism_root, prism_jdk17_home, prism_instance, prism_app_id, screenshot_tool):
+                   prism_root, prism_jdk17_home, prism_instance, prism_app_id,
+                   screenshot_tool, run_real_client=False):
     port = free_loopback_port()
     log_path = report_directory / f"rust-cycle-{cycle}.log"
     probe_log_path = report_directory / f"rust-cycle-{cycle}-probe.log"
@@ -710,8 +712,22 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                     fragmentation_probes.append(
                         {"profile": profile, "login": fragmented_login}
                     )
+                invalid_packet_probes = run_invalid_packet_probes(
+                    probe, "127.0.0.1", port, PROBE_TIMEOUT_SECONDS, cycle=cycle
+                )
+                post_invalid_packet_health = {
+                    "status": probe.verify_status(
+                        "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
+                    ),
+                    "login": probe.verify_login_and_chunks(
+                        "127.0.0.1",
+                        port,
+                        PROBE_TIMEOUT_SECONDS,
+                        username=f"M2Health{cycle}",
+                    ),
+                }
             probe_log_path.write_text(captured.getvalue(), encoding="utf-8")
-            if cycle == 1:
+            if cycle == 1 and run_real_client:
                 real_client = run_real_client_probe(
                     port,
                     report_directory,
@@ -722,6 +738,11 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                     temp_directory,
                     screenshot_tool,
                 )
+            elif cycle == 1:
+                real_client = {
+                    "status": "SKIPPED_BY_REQUEST",
+                    "launchAttempted": False,
+                }
             else:
                 real_client = None
         finally:
@@ -735,6 +756,8 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
         "status": status,
         "login": login,
         "fragmentationProbes": fragmentation_probes,
+        "invalidPacketProbes": invalid_packet_probes,
+        "postInvalidPacketHealth": post_invalid_packet_health,
         "stop": stop,
         "realMinecraftClient": real_client,
         "serverLog": str(log_path),
@@ -776,6 +799,7 @@ def run_java_baseline(runtime, server_directory, artifacts, fabric_api, jdk17_ho
         "--phase1-probe-report-directory",
         str(probe_directory),
         "--phase1-fragmentation-probes",
+        "--phase1-invalid-packet-probes",
     ]
     environment = os.environ.copy()
     environment["TMPDIR"] = str(temp_directory)
@@ -871,6 +895,70 @@ def fragmentation_cycle_passed(probe_cycle):
     )
 
 
+def invalid_packet_case_passed(case, expected_name, *, expect_closed=True, timeout_seconds=None):
+    if not isinstance(case, dict):
+        return False
+    has_input_identity = (
+        case.get("name") == expected_name
+        and isinstance(case.get("inputBytes"), int)
+        and case["inputBytes"] > 0
+        and isinstance(case.get("inputSha256"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", case["inputSha256"]) is not None
+    )
+    if not has_input_identity:
+        return False
+    if expect_closed:
+        return (
+            case.get("serverClosedConnection") is True
+            and case.get("closeSignal") in ("eof", "reset")
+        )
+    observation_seconds = case.get("observationSeconds")
+    return (
+        case.get("serverClosedConnection") is False
+        and case.get("closeSignal") == "timeout"
+        and isinstance(timeout_seconds, (int, float))
+        and isinstance(observation_seconds, (int, float))
+        and isinstance(case.get("responseBytesObserved"), int)
+        and case["responseBytesObserved"] >= 0
+        and timeout_seconds >= 1.0
+        and observation_seconds >= timeout_seconds - 0.05
+    )
+
+
+def invalid_packet_cycle_passed(probe_cycle, *, candidate="rust"):
+    if candidate not in ("java", "rust"):
+        return False
+    result = probe_cycle.get("invalidPacketProbes") or {}
+    cases = result.get("cases") or []
+    expected_names = (
+        "overlong-frame-length-varint",
+        "truncated-frame-after-finite-length",
+        "unknown-login-packet-id-3-before-login-start",
+        "compressed-packet-uncompressed-length-mismatch",
+    )
+    health = probe_cycle.get("postInvalidPacketHealth") or {}
+    health_status = health.get("status") or {}
+    expected_compression_close = candidate == "rust"
+    compression_timeout = result.get("compressionMismatchObservationSeconds")
+    return (
+        result.get("protocol") == 763
+        and result.get("allOutcomesObserved") is True
+        and len(cases) == len(expected_names)
+        and all(
+            invalid_packet_case_passed(case, expected_name)
+            for case, expected_name in zip(cases[:3], expected_names[:3])
+        )
+        and invalid_packet_case_passed(
+            cases[3],
+            expected_names[3],
+            expect_closed=expected_compression_close,
+            timeout_seconds=compression_timeout,
+        )
+        and health_status.get("version", {}).get("protocol") == 763
+        and login_passed(health.get("login", {}))
+    )
+
+
 def probe_passed(probe_cycle):
     status = probe_cycle.get("status", {})
     login = probe_cycle.get("login", {})
@@ -891,6 +979,12 @@ def compare_protocol_probes(java_cycles, rust_cycles):
     rust_fragmentation_pass = len(rust_cycles) == RUN_COUNT and all(
         fragmentation_cycle_passed(cycle) for cycle in rust_cycles
     )
+    java_invalid_packet_pass = len(java_cycles) == RUN_COUNT and all(
+        invalid_packet_cycle_passed(cycle, candidate="java") for cycle in java_cycles
+    )
+    rust_invalid_packet_pass = len(rust_cycles) == RUN_COUNT and all(
+        invalid_packet_cycle_passed(cycle, candidate="rust") for cycle in rust_cycles
+    )
     java_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in java_cycles}
     rust_protocols = {cycle.get("status", {}).get("version", {}).get("protocol") for cycle in rust_cycles}
     same_protocol = java_protocols == {763} and rust_protocols == {763}
@@ -900,6 +994,18 @@ def compare_protocol_probes(java_cycles, rust_cycles):
         "fragmentationProfiles": ["one-byte", "uneven"],
         "javaFragmentationProbeStatus": "PASS_JAVA" if java_fragmentation_pass else "UNPROVEN",
         "rustFragmentationProbeStatus": "PASS_NATIVE" if rust_fragmentation_pass else "UNPROVEN",
+        "javaInvalidPacketProbeStatus": "PASS_JAVA" if java_invalid_packet_pass else "UNPROVEN",
+        "rustInvalidPacketProbeStatus": "PASS_NATIVE" if rust_invalid_packet_pass else "UNPROVEN",
+        "invalidPacketCases": [
+            "overlong-frame-length-varint",
+            "truncated-frame-after-finite-length",
+            "unknown-login-packet-id-3-before-login-start",
+            "compressed-packet-uncompressed-length-mismatch",
+        ],
+        "invalidPacketCompressionMismatchExpectedOutcome": {
+            "java": "connection remains open for the full bounded observation window",
+            "rust": "connection closes within the bounded observation window",
+        },
         "sharedOperations": [
             "status request",
             "coalesced handshake plus login start",
@@ -910,7 +1016,14 @@ def compare_protocol_probes(java_cycles, rust_cycles):
             "compressed Chunk Data receive",
             "Keep Alive response",
             "disconnect and reconnect across three server cycles",
+            "four bounded adversarial Protocol 763 inputs with candidate-specific outcomes, followed by status and login health checks",
         ],
+        "invalidPacketEvidenceBoundary": (
+            "The overlong VarInt, truncated frame, and unexpected Login packet must close within five seconds on both candidates. "
+            "The structurally valid Play minecraft:brand packet with a declared uncompressed length one byte too large is "
+            "observed for the bounded window (five seconds in this run): Java 1.20.1 is expected to keep the connection open while Rust rejects it. "
+            "A fresh status and complete login/chunk probe then checks service health; this does not prove process-level recovery."
+        ),
         "fragmentationEvidenceBoundary": (
             "Records client sendall call sizes with TCP_NODELAY and a requested 1 ms inter-write delay; TCP stream segmentation "
             "and server recv boundaries are not directly observed."
@@ -947,12 +1060,16 @@ def main():
     parser.add_argument("--cache-root", type=Path, required=True, help="persistent RS-Fabric cache root")
     parser.add_argument("--temp-directory", type=Path, required=True, help="persistent TMPDIR; never /tmp")
     parser.add_argument("--report", type=Path, required=True, help="persistent M2 matrix JSON report")
-    parser.add_argument("--prism-root", type=Path, required=True, help="existing Prism application data root")
-    parser.add_argument("--prism-instance", required=True, help="marked Minecraft 1.20.1 Prism instance")
+    parser.add_argument("--prism-root", type=Path, help="existing Prism application data root")
+    parser.add_argument("--prism-instance", help="marked Minecraft 1.20.1 Prism instance")
+    parser.add_argument(
+        "--run-real-client",
+        action="store_true",
+        help="explicitly launch Prism for the real-client check; omitted runs protocol probes only",
+    )
     parser.add_argument(
         "--prism-jdk17-home",
         type=Path,
-        required=True,
         help="the exact Java 17 home explicitly selected by the marked Prism instance",
     )
     parser.add_argument("--prism-app-id", default="org.prismlauncher.PrismLauncher")
@@ -965,8 +1082,18 @@ def main():
     fabric_api = args.fabric_api_jar.resolve(strict=True)
     jdk17_home = args.jdk17_home.resolve(strict=True)
     gradle_jdk_home = args.gradle_jdk_home.resolve(strict=True)
-    prism_root = args.prism_root.resolve(strict=True)
-    prism_jdk17_home = args.prism_jdk17_home.resolve(strict=True)
+    if args.run_real_client and (
+        args.prism_root is None
+        or args.prism_instance is None
+        or args.prism_jdk17_home is None
+    ):
+        parser.error(
+            "--run-real-client requires --prism-root, --prism-instance, and --prism-jdk17-home"
+        )
+    prism_root = args.prism_root.resolve(strict=True) if args.prism_root else None
+    prism_jdk17_home = (
+        args.prism_jdk17_home.resolve(strict=True) if args.prism_jdk17_home else None
+    )
     cache_root = assert_persistent_directory(args.cache_root, "cache root")
     temp_directory = assert_persistent_directory(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
@@ -1017,6 +1144,7 @@ def run_m2_matrix(
             args.prism_instance,
             args.prism_app_id,
             args.screenshot_tool,
+            args.run_real_client,
         )
         for cycle in range(1, RUN_COUNT + 1)
     ]
@@ -1037,6 +1165,11 @@ def run_m2_matrix(
         and comparison["rustProbeStatus"] == "PASS_NATIVE"
         and comparison["sameProtocolVersion"]
     )
+    invalid_packet_probe_passed = (
+        comparison["javaInvalidPacketProbeStatus"] == "PASS_JAVA"
+        and comparison["rustInvalidPacketProbeStatus"] == "PASS_NATIVE"
+    )
+    protocol_probe_passed = protocol_probe_passed and invalid_packet_probe_passed
     real_client_report = rust_cycles[0]["realMinecraftClient"]
     real_client_passed = bool(
         real_client_report and real_client_report.get("realClientLoginAndWorldLoadPassed")
@@ -1077,7 +1210,9 @@ def run_m2_matrix(
         "comparison": comparison,
         "realMinecraftClient": real_client_report,
         "m2ProtocolProbePassed": protocol_probe_passed,
+        "m2InvalidPacketProbePassed": invalid_packet_probe_passed,
         "m2RealMinecraftClientPassed": real_client_passed,
+        "realMinecraftClientSkippedByRequest": not args.run_real_client,
         "m2MatrixRunCompleted": True,
         "runDirectoryRetentionLimit": MAX_M2_RUN_DIRECTORIES,
         "limitations": [
@@ -1088,6 +1223,7 @@ def run_m2_matrix(
             "Matching raw packet hashes is diagnostic only; this runner does not claim world-generation parity.",
             "Online authentication, gameplay packets, registry/state parity, and all non-probed features remain outside this run.",
             "The real Minecraft client runner retains a screenshot; world rendering is not promoted until that exact screenshot is visually reviewed.",
+            "Prism is not launched unless --run-real-client is explicitly supplied; a skipped client run is not a real-client acceptance pass.",
         ],
         "runDirectory": str(report_directory),
     }
@@ -1096,6 +1232,8 @@ def run_m2_matrix(
     print(
         f"M2_VANILLA_MATRIX_COMPLETE "
         f"java={comparison['javaProbeStatus']} rust={comparison['rustProbeStatus']} "
+        f"invalid_java={comparison['javaInvalidPacketProbeStatus']} "
+        f"invalid_rust={comparison['rustInvalidPacketProbeStatus']} "
         f"protocol_match={comparison['sameProtocolVersion']} "
         f"real_client={'PASS_NATIVE' if real_client_passed else 'UNPROVEN'} report={report_path}"
     )

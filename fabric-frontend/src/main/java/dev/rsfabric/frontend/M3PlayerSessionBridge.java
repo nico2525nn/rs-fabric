@@ -10,6 +10,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
+import dev.rsfabric.frontend.mixin.M3ServerPlayNetworkHandlerKeepAliveAccessor;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -21,12 +22,18 @@ import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
+import net.minecraft.network.packet.s2c.play.KeepAliveS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ServerTask;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Util;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
@@ -41,6 +48,11 @@ import java.net.SocketAddress;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
 public final class M3PlayerSessionBridge {
@@ -48,6 +60,7 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String PLAYER_BLOCK_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String INJECT_CLEAR_DURABLE_COMMIT_AFTER_RUST_COMMIT_PROPERTY =
             "rsfabric.m3.injectClearDurablePlayerActionCommitAfterRustCommit";
     private static final String PLAYER_ACTION_WORLD_WRITE_FAILURE_PROPERTY =
@@ -70,9 +83,13 @@ public final class M3PlayerSessionBridge {
     private static final String INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY =
             "rsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart";
     private static final int MAX_PACKETS_PER_TICK = 128;
+    private static final int MAX_KEEP_ALIVE_PACKETS_PER_DEFERRED_TICK = 64;
+    private static final long KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
     private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
+    private static final Method TAKE_INBOUND_KEEP_ALIVE =
+            bridgeMethod("takeM3PlayerKeepAlivePacket", long.class);
     private static final Method TAKE_ACTION_PERMIT = bridgeMethod("takeM3PlayerActionPermit", long.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
     private static final Method BEGIN_DURABLE_OUTBOUND_GATE = bridgeMethod(
@@ -178,6 +195,26 @@ public final class M3PlayerSessionBridge {
             boolean.class,
             boolean.class,
             boolean.class);
+    private static final Method BEGIN_RUST_PLAYER_BLOCK_PLACEMENT_WORLD_MUTATION = bridgeMethod(
+            "beginM3RustPlayerBlockPlacementWorldMutation",
+            Object.class,
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
+            int.class,
+            String.class,
+            int.class,
+            String.class,
+            int.class,
+            int.class,
+            boolean.class);
     private static final Method AUTHORIZE_RUST_PLAYER_ACTION_WORLD_WRITE = bridgeMethod(
             "authorizeM3RustPlayerActionWorldWrite",
             Object.class,
@@ -215,6 +252,7 @@ public final class M3PlayerSessionBridge {
     private static AddressEmbeddedChannel boundChannel;
     private static boolean boundConnectionDisconnectionHandled;
     private static boolean injectedBindFailure;
+    private static boolean placementRegistryReported;
     private static boolean injectedBindSetupFailure;
     private static boolean injectedBindConnectFailure;
     private static int observedStartDestroyPackets;
@@ -254,10 +292,156 @@ public final class M3PlayerSessionBridge {
     private record PendingInventoryCallbackPlayerDataReadback(
             MinecraftServer server, long tickSequence, M3PlayerActionTransaction transaction) {}
     private static volatile PendingInventoryCallbackPlayerDataReadback pendingInventoryCallbackPlayerDataReadback;
+    private record PendingInventoryCallbackPlayerDataIo(
+            PendingInventoryCallbackPlayerDataReadback expected,
+            CompletableFuture<M3PlayerDataFileReadback.Result> future) {}
+    private static volatile PendingInventoryCallbackPlayerDataIo pendingInventoryCallbackPlayerDataIo;
+    private static boolean deferredWorldSaveAfterPlayerDataReadback;
+    private static boolean closeRequestedDuringDurableCommitIo;
+    private static final ThreadPoolExecutor PLAYERDATA_READBACK_EXECUTOR = new ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1),
+            runnable -> {
+                Thread thread = new Thread(runnable, "rsfabric-m3-playerdata-readback");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.AbortPolicy());
     private static final M3PlayerInventoryCallbackAdmission INVENTORY_CALLBACK_ADMISSION =
             new M3PlayerInventoryCallbackAdmission();
 
     private M3PlayerSessionBridge() {}
+
+    /**
+     * Services only Vanilla's protocol keepalive while durable commit I/O holds the world tick.
+     * Player movement, actions, and all other client frames remain queued for the next admitted tick.
+     */
+    public static void serviceKeepAliveWhileWorldTickDeferred(MinecraftServer server) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 durable-commit keepalive requires the server thread");
+        }
+        if (boundGeneration == 0 || boundServer != server) {
+            return;
+        }
+        long generation = boundGeneration;
+        try {
+            String failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+            if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
+                PendingInventoryCallbackPlayerDataIo pendingIo = pendingInventoryCallbackPlayerDataIo;
+                boolean playerDataReadbackPending = pendingIo != null && pendingIo.expected().server() == server;
+                boolean durablePlayerActionPending =
+                        pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null;
+                if (playerDataReadbackPending || durablePlayerActionPending) {
+                    M3PlayerActionTransaction transaction = playerDataReadbackPending
+                            ? pendingIo.expected().transaction()
+                            : pendingDurableOutboundTransaction;
+                    long tickSequence = playerDataReadbackPending
+                            ? pendingIo.expected().tickSequence()
+                            : pendingDurableOutboundCandidate == null
+                                    ? 0
+                                    : pendingDurableOutboundCandidate.sequence();
+                    if (transaction == null
+                            || transaction.sessionGeneration() != generation
+                            || tickSequence <= 0
+                            || (durablePlayerActionPending
+                                    && (pendingDurableOutboundTransaction == null
+                                            || pendingDurableOutboundCandidate == null
+                                            || pendingDurableOutboundCandidate.sequence() != tickSequence
+                                            || !durablePlayerActionSnapshotMatches(
+                                                    pendingDurableOutboundCandidate,
+                                                    pendingDurableOutboundTransaction,
+                                                    tickSequence)))) {
+                        throw new IllegalStateException(
+                                "Rust requested player close while the pending durable action identity was incomplete");
+                    }
+                    if (!closeRequestedDuringDurableCommitIo) {
+                        closeRequestedDuringDurableCommitIo = true;
+                        System.out.printf(
+                                "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT sequence=%d "
+                                        + "operation_sequence=%d generation=%d%n",
+                                tickSequence,
+                                transaction.operationSequence(),
+                                transaction.sessionGeneration());
+                    }
+                    return;
+                }
+                Throwable cleanupFailure = close(server, "Rust transport closed during durable commit I/O", false);
+                if (cleanupFailure != null) {
+                    throw new IllegalStateException("M3 player-session close failed during deferred world tick", cleanupFailure);
+                }
+                return;
+            }
+
+            int processed = 0;
+            while (processed < MAX_KEEP_ALIVE_PACKETS_PER_DEFERRED_TICK) {
+                byte[] frame = (byte[]) invoke(TAKE_INBOUND_KEEP_ALIVE, generation);
+                if (frame == null) {
+                    break;
+                }
+                boundChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+                boundChannel.runPendingTasks();
+                processed++;
+            }
+
+            ServerPlayNetworkHandler handler = boundPlayer == null ? null : boundPlayer.networkHandler;
+            if (handler == null || boundConnection == null || boundChannel == null) {
+                throw new IllegalStateException("deferred world tick lost its bound Minecraft player connection");
+            }
+            M3ServerPlayNetworkHandlerKeepAliveAccessor keepAlive =
+                    (M3ServerPlayNetworkHandlerKeepAliveAccessor) handler;
+            long now = Util.getMeasuringTimeMs();
+            if (now - keepAlive.rsfabric$getLastKeepAliveTime() >= KEEP_ALIVE_INTERVAL_MILLIS) {
+                if (keepAlive.rsfabric$isWaitingForKeepAlive()) {
+                    handler.disconnect(Text.translatable("disconnect.timeout"));
+                } else {
+                    keepAlive.rsfabric$setLastKeepAliveTime(now);
+                    keepAlive.rsfabric$setKeepAliveId(now);
+                    keepAlive.rsfabric$setWaitingForKeepAlive(true);
+                    boundConnection.send(new KeepAliveS2CPacket(now));
+                    System.out.printf(
+                            "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=%d id=%d monotonic_ns=%d%n",
+                            generation,
+                            now,
+                            System.nanoTime());
+                }
+            }
+
+            tickBoundConnection(boundConnection);
+            boundChannel.runPendingTasks();
+            boundChannel.flushOutbound();
+            publishOutbound(generation);
+            boundChannel.checkException();
+            failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+        } catch (Throwable error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            try {
+                invoke(FAIL_SESSION, generation, cause.getClass().getSimpleName() + ": " + cause.getMessage());
+            } catch (Throwable ignored) {
+                cause.addSuppressed(ignored);
+            }
+            Throwable cleanupFailure = close(server, PLAYER_SESSION_FAILURE_CLOSE_REASON, false);
+            if (cleanupFailure != null) {
+                cause.addSuppressed(cleanupFailure);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_FAILED generation=%d error=%s message=%s%n",
+                    generation,
+                    cause.getClass().getName(),
+                    String.valueOf(cause.getMessage()).replace('\n', ' '));
+            server.stop(false);
+        }
+    }
 
     /** Called only after the Mixin has consumed a matching Rust tick permit. */
     public static boolean serverTick(MinecraftServer server) {
@@ -265,6 +449,10 @@ public final class M3PlayerSessionBridge {
         try {
             if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
                 return true;
+            }
+            if (Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY) && !placementRegistryReported) {
+                M3PlayerPersistenceProbe.reportStonePlacementProtocolIds();
+                placementRegistryReported = true;
             }
             generation = (Long) invoke(SESSION_GENERATION);
             if (generation <= 0) {
@@ -392,6 +580,9 @@ public final class M3PlayerSessionBridge {
     }
 
     public static void resetPlayerActionProbe() {
+        if (pendingInventoryCallbackPlayerDataIo != null) {
+            throw new IllegalStateException("M3 player-action probe reset cannot discard pending playerdata I/O");
+        }
         if (pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
             rejectPlayerActionWriteIntent(
                     boundServer, "player-action-probe-reset-with-unresolved-packet-durability-gate");
@@ -416,6 +607,8 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
         pendingInventoryCallbackPlayerDataReadback = null;
+        deferredWorldSaveAfterPlayerDataReadback = false;
+        closeRequestedDuringDurableCommitIo = false;
         injectedWorldSnapshotSequenceMismatch = false;
         injectedPlayerActionWorldWriteFailure = false;
         injectedFabricCallbackAfterWriteCrash = false;
@@ -779,12 +972,55 @@ public final class M3PlayerSessionBridge {
         return baseline;
     }
 
+    private static List<ItemStack> captureStonePlacementInventoryBaseline(ServerPlayerEntity player) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack mainHand = player.getMainHandStack();
+        if (inventory.selectedSlot != M3PlayerInventoryCallbackReceipt.SLOT
+                || mainHand.getItem() != Items.STONE
+                || mainHand.getCount() != 1
+                || !player.getOffHandStack().isEmpty()) {
+            throw new IllegalStateException(
+                    "M3 placement requires selected slot zero with one Stone and an empty offhand");
+        }
+        List<ItemStack> baseline = new ArrayList<>(inventory.size());
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (slot == M3PlayerInventoryCallbackReceipt.SLOT) {
+                if (stack.getItem() != Items.STONE || stack.getCount() != 1) {
+                    throw new IllegalStateException("M3 placement slot-zero baseline is not exactly one Stone");
+                }
+            } else if (!stack.isEmpty()) {
+                throw new IllegalStateException("M3 placement fixture requires all other inventory slots empty");
+            }
+            baseline.add(stack.copy());
+        }
+        return baseline;
+    }
+
     private static boolean inventoryMatchesBaseline(PlayerInventory inventory, List<ItemStack> baseline) {
         if (inventory.size() != baseline.size()) {
             return false;
         }
         for (int slot = 0; slot < inventory.size(); slot++) {
             if (!ItemStack.areEqual(inventory.getStack(slot), baseline.get(slot))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean inventoryMatchesSingleStonePlacementTransition(
+            PlayerInventory inventory, List<ItemStack> baseline) {
+        if (inventory.size() != baseline.size()
+                || baseline.isEmpty()
+                || baseline.get(M3PlayerInventoryCallbackReceipt.SLOT).getItem() != Items.STONE
+                || baseline.get(M3PlayerInventoryCallbackReceipt.SLOT).getCount() != 1
+                || !inventory.getStack(M3PlayerInventoryCallbackReceipt.SLOT).isEmpty()) {
+            return false;
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            if (slot != M3PlayerInventoryCallbackReceipt.SLOT
+                    && !ItemStack.areEqual(inventory.getStack(slot), baseline.get(slot))) {
                 return false;
             }
         }
@@ -823,28 +1059,7 @@ public final class M3PlayerSessionBridge {
         return server != null && actionReceiptPendingServer == server;
     }
 
-    /** Requests an immediate full flush while a player-action packet gate awaits its durable receipt. */
-    public static boolean durablePlayerActionOutboundPending(MinecraftServer server) {
-        M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
-        M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
-        if (transaction == null && candidate == null) {
-            return false;
-        }
-        if (transaction == null
-                || candidate == null
-                || server == null
-                || server != boundServer
-                || !server.isOnThread()
-                || transaction.sessionGeneration() != boundGeneration
-                || !durablePlayerActionSnapshotMatches(candidate, transaction, candidate.sequence())) {
-            rejectPendingDurablePlayerActionOutboundWithoutReceipt(
-                    server, "durable-player-action-flush-lost-its-exact-packet-gate");
-            return false;
-        }
-        return true;
-    }
-
-    /** Verifies the exact vanilla playerdata file after the admitted callback's vanilla save. */
+    /** Verifies the exact vanilla playerdata file after its admitted save. */
     public static void afterPlayerDataSave(MinecraftServer server, ServerPlayerEntity player) {
         PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
         if (expected == null
@@ -856,57 +1071,211 @@ public final class M3PlayerSessionBridge {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 callback playerdata readback must run on the owning server thread");
         }
+        boolean durableCommit = Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+        if (durableCommit) {
+            scheduleDurablePlayerDataReadback(server, expected);
+            return;
+        }
         try {
-            M3PlayerDataFileReadback.Result readback = M3PlayerDataFileReadback.forceAndVerifySingleDiamondCallback(
-                    server.getSavePath(net.minecraft.util.WorldSavePath.PLAYERDATA), player.getUuid());
-            if (pendingInventoryCallbackPlayerDataReadback != expected) {
-                throw new IllegalStateException("M3 callback playerdata readback transaction changed during verification");
-            }
-            M3PlayerActionTransaction transaction = expected.transaction();
-            boolean durableCommit = Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
-            if (durableCommit) {
-                M3WorldCommitPersistentState.recordPlayerDataReadback(
-                        server, expected.tickSequence(), transaction, readback);
-                Object accepted = invoke(RECORD_PLAYERDATA_READBACK, server, encodePlayerDataReadbackReceipt(expected, readback));
-                if (!Boolean.TRUE.equals(accepted)) {
-                    throw new IllegalStateException("Rust rejected the exact forced M3 playerdata readback receipt");
-                }
-            }
-            pendingInventoryCallbackPlayerDataReadback = null;
-            System.out.printf(
-                    "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id=%s epoch=%s "
-                            + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
-                            + "callback_id=%s slot=0 item=minecraft:diamond count=1 entries=1 "
-                            + "playerdata_uuid_match=true normal_save_readback=true file_force=true "
-                            + "directory_force=true rust_receipt_accepted=%s sequence=%d file_bytes=%d sha256=%s%n",
-                    transaction.worldId(),
-                    transaction.epoch(),
-                    transaction.operationSequence(),
-                    transaction.idempotencyKey(),
-                    transaction.sessionGeneration(),
-                    transaction.playerUuid(),
-                    M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
-                    durableCommit,
-                    expected.tickSequence(),
-                    readback.byteLength(),
-                    readback.sha256());
-            if (durableCommit && Boolean.getBoolean(PLAYERDATA_FORCE_BEFORE_REGION_CRASH_PROPERTY)) {
-                System.err.printf(
-                        "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED sequence=%d "
-                                + "operation_sequence=%d file_force=true directory_force=true rust_receipt_accepted=true%n",
-                        expected.tickSequence(),
-                        transaction.operationSequence());
-                Runtime.getRuntime().halt(86);
-            }
+            M3PlayerDataFileReadback.Result readback = M3PlayerDataFileReadback.forceAndVerifyTransition(
+                    server.getSavePath(net.minecraft.util.WorldSavePath.PLAYERDATA),
+                    M3WorldCommitPersistentState.PlayerInventoryTransition.from(expected.transaction()));
+            completeInventoryCallbackPlayerDataReadback(server, expected, readback, false);
         } catch (java.io.IOException | ReflectiveOperationException | RuntimeException error) {
-            pendingInventoryCallbackPlayerDataReadback = null;
-            M3WorldTimeSaveFence.reject(server, "player-inventory-callback-playerdata-readback-failed");
-            System.err.printf(
-                    "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid=%s error=%s%n",
-                    player.getUuid(),
-                    error.getClass().getName());
-            server.stop(false);
+            failPlayerDataReadback(server, expected, error);
             throw new IllegalStateException("M3 callback playerdata file did not match the admitted inventory", error);
+        }
+    }
+
+    private static void scheduleDurablePlayerDataReadback(
+            MinecraftServer server, PendingInventoryCallbackPlayerDataReadback expected) {
+        if (pendingInventoryCallbackPlayerDataIo != null) {
+            if (pendingInventoryCallbackPlayerDataIo.expected() == expected) {
+                return;
+            }
+            throw new IllegalStateException("M3 playerdata readback worker already owns another commit");
+        }
+        M3WorldCommitPersistentState.beginPlayerDataReadbackIo(server);
+        CompletableFuture<M3PlayerDataFileReadback.Result> future;
+        try {
+            var directory = server.getSavePath(net.minecraft.util.WorldSavePath.PLAYERDATA);
+            var transition = M3WorldCommitPersistentState.PlayerInventoryTransition.from(expected.transaction());
+            future = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return M3PlayerDataFileReadback.forceAndVerifyTransition(directory, transition);
+                } catch (java.io.IOException error) {
+                    throw new CompletionException(error);
+                }
+            }, PLAYERDATA_READBACK_EXECUTOR);
+        } catch (RuntimeException error) {
+            M3WorldCommitPersistentState.markPlayerDataReadbackIoCompleted(server);
+            try {
+                failPlayerDataReadback(server, expected, error);
+            } finally {
+                M3WorldCommitPersistentState.releasePlayerDataReadbackIoFence(server);
+            }
+            return;
+        }
+        pendingInventoryCallbackPlayerDataIo = new PendingInventoryCallbackPlayerDataIo(expected, future);
+        deferredWorldSaveAfterPlayerDataReadback = true;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED sequence=%d operation_sequence=%d "
+                        + "server_thread_wait=false bounded_executor=true world_save_deferred=true%n",
+                expected.tickSequence(),
+                expected.transaction().operationSequence());
+        future.whenComplete((readback, error) -> {
+            try {
+                server.send(new ServerTask(server.getTicks(), () -> completeDurablePlayerDataReadback(
+                        server, expected, future, readback, error)));
+            } catch (RuntimeException queueError) {
+                System.err.printf(
+                        "RS_FABRIC_M3_PLAYERDATA_READBACK_COMPLETION_QUEUE_FAILED sequence=%d "
+                                + "error=%s restart_reconciliation_required=true%n",
+                        expected.tickSequence(),
+                        queueError.getClass().getName());
+                server.stop(false);
+            }
+        });
+    }
+
+    private static void completeDurablePlayerDataReadback(
+            MinecraftServer server,
+            PendingInventoryCallbackPlayerDataReadback expected,
+            CompletableFuture<M3PlayerDataFileReadback.Result> future,
+            M3PlayerDataFileReadback.Result readback,
+            Throwable workerFailure) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 playerdata readback completion must run on the server thread");
+        }
+        PendingInventoryCallbackPlayerDataIo pending = pendingInventoryCallbackPlayerDataIo;
+        if (pending == null || pending.expected() != expected || pending.future() != future) {
+            M3WorldTimeSaveFence.reject(server, expected.tickSequence(), "playerdata-readback-worker-identity-mismatch");
+            server.stop(false);
+            return;
+        }
+        M3WorldCommitPersistentState.markPlayerDataReadbackIoCompleted(server);
+        boolean worldSaveCompleted = false;
+        try {
+            if (workerFailure != null) {
+                Throwable cause = workerFailure instanceof CompletionException && workerFailure.getCause() != null
+                        ? workerFailure.getCause()
+                        : workerFailure;
+                failPlayerDataReadback(server, expected, cause);
+                return;
+            }
+            if (pendingInventoryCallbackPlayerDataReadback != expected || readback == null) {
+                throw new IllegalStateException("M3 playerdata readback completion lost its transaction identity");
+            }
+            completeInventoryCallbackPlayerDataReadback(server, expected, readback, true);
+            if (deferredWorldSaveAfterPlayerDataReadback) {
+                deferredWorldSaveAfterPlayerDataReadback = false;
+                if (!server.saveAll(true, false, false)) {
+                    throw new IllegalStateException("M3 world save returned false after durable playerdata readback");
+                }
+                worldSaveCompleted = true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            failPlayerDataReadback(server, expected, error);
+        } finally {
+            PendingInventoryCallbackPlayerDataIo completionPending = pendingInventoryCallbackPlayerDataIo;
+            if (completionPending != null
+                    && completionPending.expected() == expected
+                    && completionPending.future() == future) {
+                pendingInventoryCallbackPlayerDataIo = null;
+            }
+            M3WorldCommitPersistentState.releasePlayerDataReadbackIoFence(server);
+        }
+        if (worldSaveCompleted) {
+            M3DeferredChunkUnloads.retryAll(server);
+        }
+    }
+
+    private static void completeInventoryCallbackPlayerDataReadback(
+            MinecraftServer server,
+            PendingInventoryCallbackPlayerDataReadback expected,
+            M3PlayerDataFileReadback.Result readback,
+            boolean durableCommit) throws ReflectiveOperationException {
+        if (pendingInventoryCallbackPlayerDataReadback != expected) {
+            throw new IllegalStateException("M3 callback playerdata readback transaction changed during verification");
+        }
+        M3PlayerActionTransaction transaction = expected.transaction();
+        if (durableCommit) {
+            M3WorldCommitPersistentState.recordPlayerDataReadback(
+                    server, expected.tickSequence(), transaction, readback);
+            Object accepted = invoke(RECORD_PLAYERDATA_READBACK, server, encodePlayerDataReadbackReceipt(expected, readback));
+            if (!Boolean.TRUE.equals(accepted)) {
+                throw new IllegalStateException("Rust rejected the exact forced M3 playerdata readback receipt");
+            }
+        }
+        pendingInventoryCallbackPlayerDataReadback = null;
+        M3PlayerInventoryCallbackPermit permit = transaction.inventoryCallbackPermit();
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id=%s epoch=%s "
+                        + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
+                        + "callback_id=%s slot=%d before=%s:%d after=%s:%d entries=%d "
+                        + "playerdata_uuid_match=true normal_save_readback=true file_force=true "
+                        + "directory_force=true rust_receipt_accepted=%s sequence=%d file_bytes=%d sha256=%s%n",
+                transaction.worldId(),
+                transaction.epoch(),
+                transaction.operationSequence(),
+                transaction.idempotencyKey(),
+                transaction.sessionGeneration(),
+                transaction.playerUuid(),
+                permit.callbackId(),
+                permit.slot(),
+                permit.beforeItemId(),
+                permit.beforeCount(),
+                permit.afterItemId(),
+                permit.afterCount(),
+                readback.inventoryEntries(),
+                durableCommit,
+                expected.tickSequence(),
+                readback.byteLength(),
+                readback.sha256());
+        if (durableCommit && Boolean.getBoolean(PLAYERDATA_FORCE_BEFORE_REGION_CRASH_PROPERTY)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED sequence=%d "
+                            + "operation_sequence=%d file_force=true directory_force=true rust_receipt_accepted=true%n",
+                    expected.tickSequence(),
+                    transaction.operationSequence());
+            Runtime.getRuntime().halt(86);
+        }
+    }
+
+    private static void failPlayerDataReadback(
+            MinecraftServer server, PendingInventoryCallbackPlayerDataReadback expected, Throwable error) {
+        PendingInventoryCallbackPlayerDataIo failedIo = pendingInventoryCallbackPlayerDataIo;
+        boolean asynchronousFailure = failedIo != null && failedIo.expected() == expected;
+        if (pendingInventoryCallbackPlayerDataReadback == expected) {
+            pendingInventoryCallbackPlayerDataReadback = null;
+        }
+        pendingInventoryCallbackPlayerDataIo = null;
+        deferredWorldSaveAfterPlayerDataReadback = false;
+        M3WorldTimeSaveFence.reject(server, "player-inventory-callback-playerdata-readback-failed");
+        String failure = error.getClass().getName() + ": " + String.valueOf(error.getMessage());
+        try {
+            invoke(FAIL_SESSION, expected.transaction().sessionGeneration(), failure);
+        } catch (ReflectiveOperationException reportingFailure) {
+            error.addSuppressed(reportingFailure);
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK_FAILED uuid=%s error=%s%n",
+                expected.transaction().playerUuid(),
+                error.getClass().getName());
+        server.stop(false);
+        if (asynchronousFailure) {
+            String message = String.valueOf(error.getMessage())
+                    .replace(' ', '_')
+                    .replace('\n', '_')
+                    .replace('\r', '_');
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_FAILED_CLOSED sequence=%d "
+                            + "operation_sequence=%d error=%s message=%s durable_receipt=false "
+                            + "packet_gate_released=false server_stop_requested=true%n",
+                    expected.tickSequence(),
+                    expected.transaction().operationSequence(),
+                    error.getClass().getName(),
+                    message);
         }
     }
 
@@ -921,7 +1290,7 @@ public final class M3PlayerSessionBridge {
         return "RSFPR|1|" + transaction.worldId() + "|" + transaction.epoch() + "|"
                 + expected.tickSequence() + "|" + transaction.operationSequence() + "|"
                 + transaction.idempotencyKey() + "|" + transaction.sessionGeneration() + "|"
-                + transaction.playerUuid() + "|" + M3PlayerInventoryCallbackReceipt.VERSION + "|"
+                + transaction.playerUuid() + "|" + permit.version() + "|"
                 + permit.callbackId() + "|" + permit.domainId() + "|" + permit.slot() + "|"
                 + permit.beforeItemId() + "|" + permit.beforeCount() + "|"
                 + permit.afterItemId() + "|" + permit.afterCount() + "|"
@@ -936,6 +1305,10 @@ public final class M3PlayerSessionBridge {
     public static void savePendingInventoryCallbackPlayerDataAfterAcknowledgedTick(MinecraftServer server) {
         PendingInventoryCallbackPlayerDataReadback expected = pendingInventoryCallbackPlayerDataReadback;
         if (expected == null) {
+            return;
+        }
+        PendingInventoryCallbackPlayerDataIo pendingIo = pendingInventoryCallbackPlayerDataIo;
+        if (pendingIo != null && pendingIo.expected() == expected) {
             return;
         }
         if (server == null
@@ -966,6 +1339,30 @@ public final class M3PlayerSessionBridge {
                 && pending.transaction().playerUuid().equals(playerUuid);
     }
 
+    public static boolean shouldSuppressPlayerDataSaveForDurableReadback(
+            MinecraftServer server, ServerPlayerEntity player) {
+        PendingInventoryCallbackPlayerDataIo pending = pendingInventoryCallbackPlayerDataIo;
+        return pending != null
+                && server != null
+                && player != null
+                && pending.expected().server() == server
+                && pending.expected().transaction().playerUuid().equals(player.getUuid());
+    }
+
+    public static boolean deferWorldSaveUntilPlayerDataReadback(MinecraftServer server) {
+        PendingInventoryCallbackPlayerDataIo pending = pendingInventoryCallbackPlayerDataIo;
+        if (pending == null || pending.expected().server() != server) {
+            return false;
+        }
+        deferredWorldSaveAfterPlayerDataReadback = true;
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=%d "
+                        + "operation_sequence=%d reason=playerdata-force-readback-pending%n",
+                pending.expected().tickSequence(),
+                pending.expected().transaction().operationSequence());
+        return true;
+    }
+
     private static IllegalStateException failPendingInventoryCallbackPlayerDataSave(
             MinecraftServer server,
             PendingInventoryCallbackPlayerDataReadback expected,
@@ -984,6 +1381,161 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
         }
         return new IllegalStateException(reason);
+    }
+
+    private static void rejectPlayerBlockPlacement(MinecraftServer server, String reason) {
+        rejectPlayerActionWriteIntent(server, reason);
+        throw new IllegalStateException("M3 Rust-authorized player placement rejected: " + reason);
+    }
+
+    /** Reserves and forces one exact Air-to-Stone placement before Vanilla enters its writer path. */
+    public static boolean observePlayerBlockPlacement(
+            ServerPlayNetworkHandler handler, PlayerInteractBlockC2SPacket packet) {
+        if (!Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY)) {
+            return true;
+        }
+        if (!Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
+                || !Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                || !Boolean.getBoolean(RUST_PLAYER_ACTION_MUTATION_PROPERTY)
+                || !FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled()) {
+            rejectPlayerBlockPlacement(
+                    boundServer, "placement-requires-rust-transaction-durable-commit-and-startup-write-guard");
+        }
+        MinecraftServer server = boundServer;
+        ServerPlayerEntity player = boundPlayer;
+        long generation = boundGeneration;
+        if (server == null || player == null || generation <= 0
+                || !server.isOnThread()
+                || player.networkHandler != handler
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || player.getWorld() != server.getOverworld()) {
+            rejectPlayerBlockPlacement(server, "placement-did-not-arrive-on-the-exact-bound-server-player");
+        }
+
+        String encoded;
+        try {
+            encoded = (String) invoke(TAKE_ACTION_PERMIT, generation);
+        } catch (ReflectiveOperationException error) {
+            rejectPlayerBlockPlacement(server, "rust-placement-permit-could-not-be-consumed");
+            return false;
+        }
+        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decodePlacement(
+                encoded,
+                System.getProperty("rsfabric.m3.worldId", ""),
+                System.getProperty("rsfabric.m3.tickEpoch", ""),
+                generation,
+                player.getUuid(),
+                packet);
+        if (!"place".equals(transaction.phase())
+                || !"minecraft:air".equals(transaction.expectedBlock())
+                || !"minecraft:stone".equals(transaction.resultBlock())
+                || transaction.inventoryCallbackPermit() == null
+                || transaction.inventoryCallbackPermit().version() != M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION
+                || pendingActionStart != null
+                || pendingActionCommit != null
+                || pendingActionWriteIntent != null
+                || pendingActionBlockWriteIntent != null
+                || pendingDurableOutboundTransaction != null
+                || pendingDurableOutboundCandidate != null
+                || pendingInventoryCallbackBaseline != null
+                || pendingInventoryCallbackTransaction != null
+                || pendingInventoryCallbackReceipt != null
+                || observedStartDestroyPackets != 0
+                || observedStopDestroyPackets != 0
+                || observedInventoryCallbackMutations != 0) {
+            rejectPlayerBlockPlacement(server, "placement-permit-was-mixed-with-another-player-action");
+        }
+
+        BlockHitResult hit = packet.getBlockHitResult();
+        BlockPos support = hit.getBlockPos();
+        BlockPos target = support.offset(hit.getSide());
+        ServerWorld world = server.getOverworld();
+        BlockState supportState = world.getBlockState(support);
+        BlockState targetState = world.getBlockState(target);
+        if (hit.isInsideBlock()
+                || !world.isInBuildLimit(target)
+                || !world.getWorldBorder().contains(target)
+                || !world.isChunkLoaded(support)
+                || !world.isChunkLoaded(target)
+                || !supportState.isOf(Blocks.GLASS)
+                || !targetState.isAir()
+                || Block.STATE_IDS.getRawId(targetState) != 0
+                || !target.equals(transaction.position())
+                || !transaction.direction().equals(hit.getSide().getName())
+                || player.interactionManager.getGameMode() != GameMode.SURVIVAL
+                || player.getInventory().selectedSlot != M3PlayerInventoryCallbackReceipt.SLOT
+                || player.getMainHandStack().getItem() != Items.STONE
+                || player.getMainHandStack().getCount() != 1
+                || !player.getOffHandStack().isEmpty()) {
+            rejectPlayerBlockPlacement(server, "placement-facts-do-not-match-exact-air-stone-survival-permit");
+        }
+        if (!M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)) {
+            rejectPlayerBlockPlacement(server, "placement-has-no-live-rust-world-authority");
+        }
+
+        observedTargetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
+        observedTargetStateId = Block.STATE_IDS.getRawId(targetState);
+        observedPlayerActionGeneration = generation;
+        pendingInventoryCallbackBaseline = captureStonePlacementInventoryBaseline(player);
+        pendingInventoryCallbackTransaction = transaction;
+        if (!observeRustPlayerActionStart(server, player, transaction)) {
+            rejectPlayerBlockPlacement(server, "rust-rejected-placement-start-baseline");
+        }
+        pendingRustPlayerActionMutationBaseline = true;
+        pendingActionCommit = transaction;
+        pendingActionDeadlineNanos = transaction.worldReceiptDeadlineNanos(System.nanoTime());
+
+        long reservedWorldRevision = beginRustPlayerBlockPlacementWorldMutation(server, player, transaction);
+        if (reservedWorldRevision <= 0) {
+            rejectPlayerBlockPlacement(server, "rust-did-not-reserve-placement-world-revision");
+        }
+        pendingRustPlayerActionMutationBaseline = false;
+        pendingRustPlayerActionMutationActive = true;
+        pendingActionWriteIntent = transaction;
+        M3PlayerActionBlockWriteIntent writeIntent = new M3PlayerActionBlockWriteIntent(world, target, false);
+        pendingActionBlockWriteIntent = writeIntent;
+        try {
+            long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+            M3WorldCommitPersistentState.Snapshot durableCandidate =
+                    M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
+                            server, tickSequence, transaction, observedTargetStateId, reservedWorldRevision, true);
+            if (!durablePlayerActionSnapshotMatches(durableCandidate, transaction, tickSequence)) {
+                throw new IllegalStateException("forced M3 placement snapshot does not match its exact transaction");
+            }
+            if (!Boolean.TRUE.equals(invoke(
+                    BEGIN_DURABLE_OUTBOUND_GATE, boundGeneration, tickSequence))) {
+                throw new IllegalStateException("Rust player-session mailbox rejected the placement durability gate");
+            }
+            pendingDurableOutboundTransaction = transaction;
+            pendingDurableOutboundCandidate = durableCandidate;
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=%d "
+                            + "operation_sequence=%d generation=%d position=%d,%d,%d%n",
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.sessionGeneration(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z());
+            writeIntent.markPrepared();
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_BLOCK_PLACEMENT_AUTHORIZED world_id=%s epoch=%s operation_sequence=%d "
+                            + "idempotency_key=%s generation=%d uuid=%s packet_sequence=%d support=%s target=%s "
+                            + "before=minecraft:air after=minecraft:stone stone_count=1 vanilla_writer=true wal_forced=true%n",
+                    transaction.worldId(),
+                    transaction.epoch(),
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey(),
+                    generation,
+                    player.getUuid(),
+                    transaction.packetSequence(),
+                    support,
+                    target);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            rejectPlayerBlockPlacement(
+                    server, "durable-placement-intent-rejected:" + error.getClass().getSimpleName());
+        }
+        return true;
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
@@ -1378,33 +1930,45 @@ public final class M3PlayerSessionBridge {
                 && currentStateId == observedTargetStateId
                 && nextState.isAir()
                 && nextStateId == 0;
+        boolean vanillaPlacementWrite = !callbackWrite
+                && currentState.isAir()
+                && currentStateId == 0
+                && nextState.isOf(Blocks.STONE)
+                && nextStateId == Block.STATE_IDS.getRawId(Blocks.STONE.getDefaultState());
         boolean fabricCallbackWrite = callbackWrite
                 && currentState.isAir()
                 && nextState.isOf(Blocks.GOLD_BLOCK)
                 && nextStateId > 0;
-        boolean expectedWrite = "minecraft:air".equals(transaction.resultBlock())
-                ? vanillaBreakWrite && writeIntent.stageForExpectedResultIsVanillaOnly()
-                : "minecraft:gold_block".equals(transaction.resultBlock())
-                        ? vanillaBreakWrite || fabricCallbackWrite
-                        : false;
+        boolean expectedWrite = ("minecraft:air".equals(transaction.resultBlock())
+                        && vanillaBreakWrite
+                        && writeIntent.stageForExpectedResultIsVanillaOnly())
+                || ("minecraft:gold_block".equals(transaction.resultBlock())
+                        && (vanillaBreakWrite || fabricCallbackWrite))
+                || ("minecraft:stone".equals(transaction.resultBlock())
+                        && vanillaPlacementWrite
+                        && writeIntent.stageForExpectedResultIsVanillaOnly());
         if (transaction.sessionGeneration() != boundGeneration
                 || boundPlayer == null
                 || !transaction.playerUuid().equals(boundPlayer.getUuid())
                 || boundPlayer.networkHandler == null
                 || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
                 || !expectedWrite
-                || (!fabricCallbackWrite
-                        && (!"minecraft:glass".equals(Registries.BLOCK.getId(currentState.getBlock()).toString())
+                || (!callbackWrite
+                        && (!transaction.expectedBlock().equals(
+                                        Registries.BLOCK.getId(currentState.getBlock()).toString())
                                 || currentStateId != observedTargetStateId))
                 || (vanillaBreakWrite
                         && (!"minecraft:air".equals(Registries.BLOCK.getId(nextState.getBlock()).toString())
                                 || nextStateId != 0))
+                || (vanillaPlacementWrite
+                        && (!"minecraft:stone".equals(Registries.BLOCK.getId(nextState.getBlock()).toString())
+                                || nextStateId != Block.STATE_IDS.getRawId(Blocks.STONE.getDefaultState())))
                 || (fabricCallbackWrite
                         && (!"minecraft:air".equals(Registries.BLOCK.getId(currentState.getBlock()).toString())
                                 || !"minecraft:gold_block".equals(
                                         Registries.BLOCK.getId(nextState.getBlock()).toString())))
                 || writeIntent.consumed()) {
-            rejectPlayerActionWriteIntent(server, "block-write-does-not-match-exact-glass-to-air-intent");
+            rejectPlayerActionWriteIntent(server, "block-write-does-not-match-exact-player-action-intent");
             System.err.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=%d "
                             + "operation_sequence=%d position=%s current_state_id=%d next_state_id=%d%n",
@@ -1491,7 +2055,7 @@ public final class M3PlayerSessionBridge {
                     afterBlockId,
                     nextStateId);
         }
-        if (vanillaBreakWrite && pendingRustPlayerActionMutationActive) {
+        if ((vanillaBreakWrite || vanillaPlacementWrite) && pendingRustPlayerActionMutationActive) {
             try {
                 M3WorldCommitPersistentState.requireWorldAuthorityCheckpointMatchesBeforeProjection(
                         server, position);
@@ -1499,7 +2063,7 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "rust-world-authority-live-cell-validation-failed");
                 throw error;
             }
-        } else if (vanillaBreakWrite) {
+        } else if (vanillaBreakWrite || vanillaPlacementWrite) {
             M3WorldCommitPersistentState.clearAuthorityCheckpointBeforeJavaOwnedPlayerAction(server, position);
         }
         if (fabricCallbackWrite) {
@@ -1522,14 +2086,17 @@ public final class M3PlayerSessionBridge {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=%d operation_sequence=%d "
                             + "idempotency_key=%s dimension=minecraft:overworld position=%s "
-                            + "phase=vanilla_break before=minecraft:glass before_state_id=%d "
-                            + "after=minecraft:air after_state_id=0 single_use=true "
+                            + "phase=%s before=%s before_state_id=%d after=%s after_state_id=%d single_use=true "
                             + "physical_writer=vanilla-server-world wal_forced_before_write=true%n",
                     boundGeneration,
                     transaction.operationSequence(),
                     transaction.idempotencyKey(),
                     position,
-                    currentStateId);
+                    vanillaPlacementWrite ? "vanilla_placement" : "vanilla_break",
+                    transaction.expectedBlock(),
+                    currentStateId,
+                    transaction.resultBlock(),
+                    nextStateId);
         }
         if (pendingRustPlayerActionMutationActive) {
             M3WorldProjectionGuard.authorize(
@@ -1540,7 +2107,9 @@ public final class M3PlayerSessionBridge {
                     maxUpdateDepth,
                     fabricCallbackWrite
                             ? M3WorldProjectionGuard.Phase.FABRIC_CALLBACK
-                            : M3WorldProjectionGuard.Phase.VANILLA_BREAK);
+                            : vanillaPlacementWrite
+                                    ? M3WorldProjectionGuard.Phase.VANILLA_PLACEMENT
+                                    : M3WorldProjectionGuard.Phase.VANILLA_BREAK);
         }
         return true;
     }
@@ -2014,6 +2583,21 @@ public final class M3PlayerSessionBridge {
                 transaction.z());
         pendingDurableOutboundTransaction = null;
         pendingDurableOutboundCandidate = null;
+        if (closeRequestedDuringDurableCommitIo) {
+            closeRequestedDuringDurableCommitIo = false;
+            Throwable cleanupFailure = close(server, "Rust transport closed after durable commit", false);
+            if (cleanupFailure != null) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, "deferred-player-close-after-durable-commit-failed");
+                server.stop(false);
+            } else {
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT sequence=%d "
+                                + "operation_sequence=%d generation=%d durable_receipt=true%n",
+                        tickSequence,
+                        transaction.operationSequence(),
+                        transaction.sessionGeneration());
+            }
+        }
     }
 
     static void rejectPendingDurablePlayerActionOutboundWithoutReceipt(MinecraftServer server, String reason) {
@@ -2226,10 +2810,60 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    private static long beginRustPlayerBlockPlacementWorldMutation(
+            MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (tickSequence <= 0) {
+            throw new IllegalStateException("M3 Rust placement has no active staged tick permit");
+        }
+        if (!M3WorldTimeSaveFence.begin(server, tickSequence)) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-placement-save-fence-unavailable");
+            throw new IllegalStateException("M3 Rust placement has no active tick save fence");
+        }
+        ItemStack mainHand = player.getMainHandStack();
+        ItemStack offHand = player.getOffHandStack();
+        String mainHandItemId = mainHand.isEmpty()
+                ? "minecraft:air"
+                : Registries.ITEM.getId(mainHand.getItem()).toString();
+        String offHandItemId = offHand.isEmpty()
+                ? "minecraft:air"
+                : Registries.ITEM.getId(offHand.getItem()).toString();
+        try {
+            Object revision = invoke(
+                    BEGIN_RUST_PLAYER_BLOCK_PLACEMENT_WORLD_MUTATION,
+                    server,
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey().toString(),
+                    transaction.sessionGeneration(),
+                    player.getUuid().toString(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    transaction.packetSequence(),
+                    observedTargetBlockId,
+                    observedTargetStateId,
+                    mainHandItemId,
+                    mainHand.getCount(),
+                    offHandItemId,
+                    offHand.getCount(),
+                    rustPlayerActionResultStateId(transaction.resultBlock()),
+                    player.interactionManager.getGameMode() == GameMode.SURVIVAL);
+            return requireM3PlayerActionWorldCommitRevision(revision);
+        } catch (IllegalStateException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-placement-mutation-dispatch-rejected");
+            throw error;
+        } catch (ReflectiveOperationException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-placement-mutation-bridge-failed");
+            throw new IllegalStateException("M3 Rust placement mutation could not reach native authority", error);
+        }
+    }
+
     private static int rustPlayerActionResultStateId(String resultBlockId) {
         return switch (resultBlockId) {
             case "minecraft:air" -> 0;
             case "minecraft:gold_block" -> Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState());
+            case "minecraft:stone" -> Block.STATE_IDS.getRawId(Blocks.STONE.getDefaultState());
             default -> throw new IllegalArgumentException(
                     "M3 Rust player-action result block is outside the exact allowlist: " + resultBlockId);
         };
@@ -2261,7 +2895,12 @@ public final class M3PlayerSessionBridge {
             return;
         }
         boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
-        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")
+        boolean placementProbe = Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY);
+        M3PlayerActionTransaction pendingTransaction = pendingActionCommit;
+        boolean placement = placementProbe
+                && pendingTransaction != null
+                && "place".equals(pendingTransaction.phase());
+        if ((!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") && !placementProbe)
                 || (interactionWorldChangeObserved && !crossTargetProbe)) {
             return;
         }
@@ -2269,13 +2908,15 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 player-interaction verification must run on the server thread");
         }
         ServerPlayerEntity player = boundPlayer;
-        BlockPos target = crossTargetProbe
-                ? activeCrossTargetActionPosition
-                : M3TickTransactionApplier.interactionPosition();
+        BlockPos target = placement
+                ? pendingTransaction.position()
+                : crossTargetProbe
+                        ? activeCrossTargetActionPosition
+                        : M3TickTransactionApplier.interactionPosition();
         if (player == null || target == null) {
             return;
         }
-        if (crossTargetProbe
+        if (!placement && crossTargetProbe
                 && (!activeCrossTargetActionStarted || !activeCrossTargetActionStopped)) {
             return;
         }
@@ -2286,7 +2927,7 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             return;
         }
-        if (observedStartDestroyPackets == 0 || observedStopDestroyPackets == 0) {
+        if (!placement && (observedStartDestroyPackets == 0 || observedStopDestroyPackets == 0)) {
             return;
         }
         if (player.getWorld() != server.getOverworld()
@@ -2297,7 +2938,21 @@ public final class M3PlayerSessionBridge {
             return;
         }
         var state = server.getOverworld().getBlockState(target);
-        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+        if (placement) {
+            List<ItemStack> baseline = pendingInventoryCallbackBaseline;
+            if (!state.isOf(Blocks.STONE)
+                    || Block.STATE_IDS.getRawId(state) != rustPlayerActionResultStateId("minecraft:stone")
+                    || pendingInventoryCallbackTransaction == null
+                    || !pendingInventoryCallbackTransaction.sameOperation(pendingTransaction)
+                    || !inventoryMatchesSingleStonePlacementTransition(player.getInventory(), baseline)
+                    || pendingInventoryCallbackReceipt != null) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-block-placement-world-or-inventory-result-mismatch");
+                server.stop(false);
+                return;
+            }
+            pendingInventoryCallbackReceipt = M3PlayerInventoryCallbackReceipt.singleStonePlacementTransition();
+            observedInventoryCallbackMutations = 1;
+        } else if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             if (observedFabricModMutations != 1 || !state.isOf(Blocks.GOLD_BLOCK)) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-fabric-result-mismatch");
                 server.stop(false);
@@ -2328,16 +2983,18 @@ public final class M3PlayerSessionBridge {
                 server.stop(false);
                 return;
             }
-            boolean inventoryCallbackExpected =
-                    Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe");
             boolean inventoryCallbackPermitted = transaction.inventoryCallbackPermit() != null;
             boolean inventoryCallbackObserved = pendingInventoryCallbackReceipt != null;
-            if (inventoryCallbackExpected != inventoryCallbackPermitted
-                    || inventoryCallbackExpected != inventoryCallbackObserved
-                    || (inventoryCallbackExpected && observedInventoryCallbackMutations != 1)) {
+            boolean inventoryTransitionExpected = inventoryCallbackPermitted;
+            if (("place".equals(transaction.phase()) && !placementProbe)
+                    || (!"place".equals(transaction.phase())
+                            && Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe")
+                                    != inventoryTransitionExpected)
+                    || inventoryTransitionExpected != inventoryCallbackObserved
+                    || (inventoryTransitionExpected && observedInventoryCallbackMutations != 1)) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-inventory-callback-receipt-mismatch");
                 System.err.printf(
-                        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_REJECTED sequence=%d "
+                            "RS_FABRIC_M3_PLAYER_INVENTORY_TRANSITION_REJECTED sequence=%d "
                                 + "permit=%s receipt=%s count=%d%n",
                         tickSequence,
                         inventoryCallbackPermitted,
@@ -2366,7 +3023,7 @@ public final class M3PlayerSessionBridge {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=%s epoch=%s "
                             + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
-                            + "dimension=%s position=%s expected=minecraft:glass result=%s state_id=%d "
+                            + "dimension=%s position=%s expected=%s result=%s state_id=%d "
                             + "vanilla_handler=true server_thread=true durable=false%n",
                     transaction.worldId(),
                     transaction.epoch(),
@@ -2376,6 +3033,7 @@ public final class M3PlayerSessionBridge {
                     transaction.playerUuid(),
                     dimension,
                     target,
+                    transaction.expectedBlock(),
                     blockId,
                     blockStateId);
         }
@@ -2391,11 +3049,12 @@ public final class M3PlayerSessionBridge {
                 blockStateId);
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
-                        + "from=minecraft:glass from_state_id=%d to=%s to_state_id=%d "
+                        + "from=%s from_state_id=%d to=%s to_state_id=%d "
                         + "same_world=true players=1%n",
                 observedPlayerActionGeneration,
                 player.getUuid(),
                 target,
+                observedTargetBlockId,
                 observedTargetStateId,
                 blockId,
                 blockStateId);
@@ -2421,7 +3080,9 @@ public final class M3PlayerSessionBridge {
                             server,
                             submittedSnapshotSequence,
                             boundGeneration,
-                            submittedSnapshotTransaction == null ? 0 : 1,
+                            submittedSnapshotTransaction == null
+                                    ? 0
+                                    : "place".equals(submittedSnapshotTransaction.phase()) ? 2 : 1,
                             submittedSnapshotTransaction == null
                                     ? 0
                                     : submittedSnapshotTransaction.operationSequence(),
@@ -2530,7 +3191,7 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             return;
         }
-        if (crossTargetProbe) {
+        if (crossTargetProbe && !placement) {
             M3TickTransactionApplier.completePlayerActionTarget(target);
             activeCrossTargetActionPosition = null;
             activeCrossTargetActionStarted = false;
@@ -2717,6 +3378,7 @@ public final class M3PlayerSessionBridge {
         server.getPlayerManager().onPlayerConnect(connection, player);
         M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
         M3TickTransactionApplier.publishPlayerPersistenceProbe(server, player);
+        M3PlayerPersistenceProbe.prepareStonePlacement(server, player);
         M3PlayerPersistenceProbe.prepareAndSync(server, player);
         if (Boolean.getBoolean(INJECT_BIND_CONNECT_FAILURE_PROPERTY) && !injectedBindConnectFailure) {
             injectedBindConnectFailure = true;
@@ -2925,10 +3587,18 @@ public final class M3PlayerSessionBridge {
         if (boundGeneration != generation) {
             return;
         }
+        PendingInventoryCallbackPlayerDataIo pendingPlayerDataIo = pendingInventoryCallbackPlayerDataIo;
+        if (pendingPlayerDataIo == null
+                || !M3WorldCommitPersistentState.isPlayerDataReadbackIoCompletionHandling(
+                        pendingPlayerDataIo.expected().server())) {
+            pendingInventoryCallbackPlayerDataIo = null;
+        }
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
         pendingInventoryCallbackPlayerDataReadback = null;
+        deferredWorldSaveAfterPlayerDataReadback = false;
+        closeRequestedDuringDurableCommitIo = false;
         postAckReplayFaultInvocation = null;
         injectedPostAckReplayFault = false;
         queuedPostAckReplayFaultSave = false;

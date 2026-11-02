@@ -180,18 +180,34 @@ final class M3WorldCommitPersistentStateTest {
         assertEquals("unknown", migrated.getString("pending_authority_owner"));
         assertEquals("", migrated.getString("world_authority_checkpoint"));
         assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(
-                true, migrated.getString("committed_authority_owner")));
+                true, false, migrated.getString("committed_authority_owner")));
     }
 
     @Test
     void javaOwnedDurableReceiptDoesNotReassertRustBaselineOnRestart() {
-        assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "java"));
-        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, false, "java"));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, false, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(false, true, "java"));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(false, true, "rust"));
         // Non-durable marker receipts still seed the Rust commit gate used by that fixture.
-        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(false, "java"));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(false, false, "java"));
         assertThrows(
                 IllegalStateException.class,
-                () -> M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "unknown"));
+                () -> M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, false, "unknown"));
+    }
+
+    @Test
+    void durableReceiptDoesNotRequireGlobalWorldFlushAfterExactVanillaSave() {
+        assertFalse(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                false, false, true));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, false, false));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, false, true));
+        assertFalse(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, true, false));
+        assertTrue(M3WorldCommitPersistentState.shouldAcknowledgeDurableReceiptAfterVanillaSave(
+                true, true, true));
     }
 
     @Test

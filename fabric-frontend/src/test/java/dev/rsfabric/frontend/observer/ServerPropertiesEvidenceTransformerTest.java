@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.instrument.IllegalClassFormatException;
 import java.util.ArrayList;
@@ -247,9 +248,10 @@ final class ServerPropertiesEvidenceTransformerTest {
     }
 
     @Test
-    void pinnedKnotMainRejectsUnknownMixinMethodsEvenWhenWorldEntryMilestonesRemainOrdered()
+    void pinnedKnotMainMappingsStillRejectUnknownMixinMethodsWhenWorldEntryMilestonesRemainOrdered()
             throws Exception {
         String pinnedSourceSha256 = "e2ac2f63b6e3ef59a741c095e00fce97aedbea1a40e1b8703c5b98630358fdf4";
+        String pinnedNamedSourceSha256 = "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813";
         var mixinTransformed = addMainMixinInjection(mappedMain(
                 ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY, false, false));
 
@@ -257,6 +259,10 @@ final class ServerPropertiesEvidenceTransformerTest {
                 mixinTransformed, ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY));
         assertThrows(IllegalClassFormatException.class, () ->
                 ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(mixinTransformed, pinnedSourceSha256));
+        IllegalClassFormatException namedSourceWithUnknownShape = assertThrows(IllegalClassFormatException.class, () ->
+                ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(mixinTransformed, pinnedNamedSourceSha256));
+        assertTrue(namedSourceWithUnknownShape.getMessage().contains(
+                "post-Mixin Minecraft Main no longer preserves the pinned properties-before-world call order"));
         assertThrows(IllegalClassFormatException.class, () ->
                 ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(
                         mixinTransformed, "b".repeat(64)));

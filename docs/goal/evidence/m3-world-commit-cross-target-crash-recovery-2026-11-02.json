@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "recordedDate": "2026-11-02",
+  "recordType": "m3-cross-target-world-commit-crash-recovery-local-verification",
+  "goal": "RS-Fabric M0-M12 completion; M3 remains active and M4-M12 acceptance remains open",
+  "sourceRevision": {
+    "branch": "goal/m3-cross-target-current-main",
+    "worktree": "/home/nico/dev/rs-fabric-m3-cross-target-current-main",
+    "baseCommit": "65b63265260ed4e5b9eda78026e924c93d534a35",
+    "productCommit": "84255d57ec66ae7ee7eed8dd124d80fa6f226ff7",
+    "productTree": "d3b59d41d7ce83b984828b4a62697ac8485e4a7c",
+    "verificationFixCommit": "3dd46e3306452b547972921281dffd435d8586ff",
+    "verificationTree": "c9ac29bc00f5e12fa0146217888c83810abdc5ea",
+    "workingTreeCleanAtSourceCommit": true
+  },
+  "architectureDocuments": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "rootCausesAndChanges": [
+    {
+      "rootCause": "The marker-fixture seed verifier required exactly one durable receipt even though the runtime correctly emits several monotonic durable checkpoints before the final ACK.",
+      "change": "Route seed validation through a seed-specific helper that validates the complete monotonic receipt chain and exact final receipt state, without the obsolete whole-log single-receipt check. A three-receipt seed regression test and an exact-source live seed/restart exercise this path."
+    },
+    {
+      "rootCause": "The cross-target region-write crash probe was only invoked while replaying a deferred whole-world save. A newly targeted chunk can have no deferred whole-world save request, so the probe waited until timeout cleanup initiated shutdown saving.",
+      "change": "Invoke the opt-in probe after ACK releases the exact chunk-save fence as well as from the deferred-save callback. Once its asynchronous exact write is accepted, it owns persistence and the ordinary replay is skipped; exit 76 remains exclusively in the region-worker completion callback after exact region force and before participant receipt promotion."
+    },
+    {
+      "rootCause": "The cross-target restart verifier accepted only the Rust baseline-restoration marker, while current Java-owner restoration emits the Java-owner baseline and authority markers.",
+      "change": "Validate the exact Java-owner baseline route and require its authority-restoration marker before the next receipt."
+    }
+  ],
+  "verification": {
+    "pythonPhase4Smoke": {
+      "command": "python3 scripts/test_phase4_smoke.py",
+      "result": "PASS",
+      "tests": 183,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/python-tests-p2-fix.log",
+        "bytes": 775,
+        "sha256": "a988a7291168394775a5c71398f4704dcc83ce954ab592b8f48a2caa4a4b4d40"
+      }
+    },
+    "gradleTest": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
+      "result": "PASS",
+      "junit": {
+        "reports": 59,
+        "tests": 457,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "gradleJvm": "25",
+      "javaToolchainJvm": "17",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/gradle-tests-post-review-fix.log",
+        "bytes": 6321,
+        "sha256": "b70becffb39f607f21564c1281bdf61197b91ec4eddd15cd55e4d183d456ed0e"
+      }
+    },
+    "m3WorldCommitRustTests": {
+      "command": "Included in scripts/phase4-smoke.py --m3-world-commit-cross-target-crash-recovery",
+      "result": "PASS",
+      "default": {
+        "libraryPassed": 337,
+        "libraryIgnored": 1,
+        "binaryPassed": 26,
+        "cliGatePassed": 1,
+        "doctestPassed": 1
+      },
+      "jvmCallback": {
+        "libraryPassed": 399,
+        "libraryIgnored": 1,
+        "binaryPassed": 49,
+        "preBindIntegrationPassed": 1,
+        "doctestPassed": 1
+      }
+    },
+    "headlessMinecraftCrossTargetCrashRecovery": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-world-commit-cross-target-crash-recovery",
+      "result": "PASS",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "server": "Fabric KnotServer, nogui, Java 17",
+      "client": "Headless local Protocol 763 test client",
+      "requiredEvidence": [
+        "The queued cross-target halt recovers as discarded and leaves the separately saved target-region baseline intact.",
+        "The completed-region-write halt is exit 76 with exact region file and directory force and no participant receipt promotion.",
+        "The same-world restart promotes the exact completed pending receipt and preserves the prior target-region state.",
+        "The final world-commit restart profile completes with M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK."
+      ],
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-cross-target-recheck.log",
+        "bytes": 260207,
+        "sha256": "306a3a9812d32c86ce043b70bcf1d4a8ff1805405107bb1e9e140d59104cb28d"
+      }
+    },
+    "headlessMinecraftMultiReceiptSeedRestart": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-world-commit-restart",
+      "result": "PASS",
+      "seedDurableSequences": [31, 131, 229],
+      "finalSeedRevision": 229,
+      "restartContinuityMarker": "M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-seed-chain-current.log",
+        "bytes": 201166,
+        "sha256": "5e1de8dc78252f3b8534a6567467b84f5a98637ad7e7ec99ff8f15d5f528d41f"
+      }
+    },
+    "pythonCompile": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "actions": {
+    "manualRunsDispatched": 0,
+    "allEightPullRequestCommitsRequestedSkipCi": true,
+    "reviewedHeadRuns": 0,
+    "reviewedHeadChecks": 0,
+    "mergeCommitRuns": 0,
+    "mergeCommitChecks": 0
+  },
+  "pullRequest": {
+    "number": 304,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/304",
+    "visibility": "PRIVATE",
+    "state": "MERGED",
+    "implementationHead": "3dd46e3306452b547972921281dffd435d8586ff",
+    "reviewedHead": "7dcb98728009217ad62454d867d2750ee09fad51",
+    "reviewedTree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+    "baseCommit": "65b63265260ed4e5b9eda78026e924c93d534a35",
+    "mergeCommit": "303fff9ee676b6fe6f201752e025d0a1e193a63e",
+    "mergeTree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+    "mergeParent": "65b63265260ed4e5b9eda78026e924c93d534a35",
+    "mergedAt": "2026-11-02T03:16:10Z",
+    "finalStrictReviewScore": 10,
+    "finalActionableFindings": 0,
+    "merged": true
+  },
+  "reviewHistory": [
+    {
+      "head": "35dbc5164f1dddcd7bb0285287212cfba5c9a23d",
+      "score": 7,
+      "actionableFinding": "P2: the seed branch retained a whole-log helper that required exactly one durable receipt.",
+      "resolution": "Removed the stale check; added a seed-specific full-chain/final-state helper, a three-receipt regression test, and an exact-source Minecraft multi-receipt seed/restart run."
+    },
+    {
+      "head": "3dd46e3306452b547972921281dffd435d8586ff",
+      "status": "independent reviewer confirmed the P2 code fix and multi-receipt seed verification"
+    },
+    {
+      "head": "17b9c9178467853882dd951129739b383fc21eb4",
+      "tree": "c41f3be1cc1dfac14196c8aceda485541aea216e",
+      "score": 9,
+      "actionableFinding": "P3: review-state wording still said exact-head review was pending.",
+      "resolution": "Updated the review-state record in STATUS, VERIFICATION, the evidence manifest, and PR body before final review. Product code and tests are unchanged."
+    },
+    {
+      "head": "7dcb98728009217ad62454d867d2750ee09fad51",
+      "tree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+      "base": "65b63265260ed4e5b9eda78026e924c93d534a35",
+      "score": 10,
+      "actionableFindings": 0,
+      "resolution": "Independent exact-head review approved the fully corrected implementation, evidence, and review-state record. The identical tree was squash-merged as 303fff9ee676b6fe6f201752e025d0a1e193a63e."
+    }
+  ],
+  "desktop": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "focusSafetyClaimed": false
+  },
+  "resourceLocation": {
+    "workspace": "/home/nico/dev/rs-fabric-m3-cross-target-current-main",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main",
+    "gradleCache": "/home/nico/dev/rs-fabric-cache/gradle",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/tmp",
+    "externalDiskUsed": false,
+    "systemTemp": "Gradle may create a small transient daemon liveness marker; no large artifact or cache was placed in /tmp."
+  },
+  "scopeLimits": [
+    "This proves the fixed offline M3 world-commit cross-target queued and completed-region-write crash/restart fixtures only.",
+    "It does not prove arbitrary Fabric, Mixin, or Create compatibility, Mojang online authentication, physical power-loss behavior, M3 Exit, prolonged soak, public release, or any M4-M12 acceptance condition.",
+    "Java remains the physical Minecraft world and region writer in this profile."
+  ]
+}

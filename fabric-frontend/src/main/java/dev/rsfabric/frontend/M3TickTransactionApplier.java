@@ -786,29 +786,43 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-glass")
                 && !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air")
+                && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-gold")
+                && !persistenceMode.equals("reload-stone")
                 && !persistenceMode.equals("reload-next-rust")
                 && !persistenceMode.equals("reload-java-fallback-write")
                 && !persistenceMode.equals("reload-java-fallback")
                 && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
-                            + "reload-glass, reload-glass-readback, reload-air, reload-gold, reload-next-rust, "
+                            + "reload-glass, reload-glass-readback, reload-air, reload-air-readback, reload-gold, reload-stone, reload-next-rust, "
                             + "reload-java-fallback-write, reload-java-fallback, "
                             + "reload-java-fallback-final): " + persistenceMode);
         }
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
         }
+        boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe;
+        boolean crossTargetReloadProbe =
+                persistenceMode.equals("reload") || persistenceMode.equals("reload-air");
         if (crossTargetProbe
+                && !sequentialActionProbe
                 && !persistenceMode.equals("seed")
-                && !persistenceMode.equals("reload")) {
+                && !crossTargetReloadProbe) {
             throw new IllegalStateException(
-                    "M3 cross-target player-action probe is valid only for durable seed and reload modes");
+                    "M3 cross-target player-action probe is valid only for the durable action, seed, and reload modes");
         }
-        if (crossTargetProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+        if (crossTargetProbe
+                && !crossTargetReloadProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             throw new IllegalStateException(
-                    "M3 cross-target player-action probe requires durable receipts");
+                    "M3 cross-target player-action and seed probes require durable receipts");
+        }
+        if (crossTargetProbe
+                && sequentialActionProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")) {
+            throw new IllegalStateException(
+                    "M3 cross-target action requires the Rust player-action transaction probe");
         }
         if (crossTargetProbe
                 && persistenceMode.equals("seed")
@@ -819,11 +833,13 @@ public final class M3TickTransactionApplier {
         if (crossTargetFixtureProbe
                 && !persistenceMode.equals("prepare")
                 && !persistenceMode.equals("seed")
-                && !persistenceMode.equals("reload")) {
+                && !crossTargetReloadProbe) {
             throw new IllegalStateException(
                     "M3 cross-target fixture probe is valid only for prepare, seed, and reload modes");
         }
-        if (crossTargetFixtureProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+        if (crossTargetFixtureProbe
+                && !crossTargetReloadProbe
+                && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             throw new IllegalStateException(
                     "M3 cross-target fixture probe requires the durable player-action persistence probe");
         }
@@ -862,21 +878,19 @@ public final class M3TickTransactionApplier {
         interactionPrimaryPosition = null;
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
-        if (crossTargetFixtureProbe) {
-            if (persistenceMode.equals("prepare")) {
-                prepareAirCrossTargetView(world, player);
-            } else {
-                // Re-publish the saved authoritative orientation so the protocol client can
-                // derive the same exact target after the player's normal persistence reload.
-                player.networkHandler.requestTeleport(
-                        player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
-            }
+        boolean prepareSafePlayerActionView = persistenceMode.equals("prepare");
+        if (prepareSafePlayerActionView) {
+            prepareAirPlayerActionView(world, player);
+        } else if (crossTargetFixtureProbe) {
+            // Re-publish the saved authoritative orientation so the protocol client can
+            // derive the same exact target after the player's normal persistence reload.
+            player.networkHandler.requestTeleport(
+                    player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
         }
         Vec3d eye = player.getEyePos();
-        // The cross-target fixture has just applied an absolute cardinal server teleport. Use
-        // that selected cardinal explicitly instead of the cached rotation vector, which can
-        // still describe the player's pre-teleport view during this same tick.
-        Vec3d look = crossTargetFixtureProbe ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
+        // The preparation fixture has just applied an absolute cardinal server teleport. Use
+        // that selected cardinal explicitly instead of the player's pre-teleport view.
+        Vec3d look = prepareSafePlayerActionView ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
         // Keep the test fixture in the first block cell entered by the view ray. A farther
         // point can sit behind terrain and fail the actual ServerPlayerEntity raycast.
         BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
@@ -1192,6 +1206,32 @@ public final class M3TickTransactionApplier {
                 player.getZ(),
                 player.getYaw(),
                 player.getPitch());
+        if (crossTargetProbe && sequentialActionProbe) {
+            BlockPos crossTarget = playerActionForwardTarget(player, target);
+            BlockState previousCrossState = world.getBlockState(crossTarget);
+            if (!previousCrossState.isAir()) {
+                throw new IllegalStateException(
+                        "M3 sequential player-action fixture refuses to overwrite a non-Air adjacent block: "
+                                + "position=" + crossTarget + " actual=" + previousCrossState);
+            }
+            if (!world.setBlockState(crossTarget, Blocks.GLASS.getDefaultState(), 0)
+                    || !world.getBlockState(crossTarget).isOf(Blocks.GLASS)) {
+                throw new IllegalStateException(
+                        "M3 sequential player-action fixture could not install exact adjacent Glass: "
+                                + crossTarget);
+            }
+            interactionPrimaryPosition = target.toImmutable();
+            interactionCrossTargetPosition = crossTarget.toImmutable();
+            interactionCrossTargetStep = 0;
+            BlockState crossGlass = world.getBlockState(crossTarget);
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossGlass));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED position=%s block=minecraft:glass "
+                            + "state_id=%d loaded=true write=true exact_player=true player_uuid=%s%n",
+                    crossTarget,
+                    Block.STATE_IDS.getRawId(crossGlass),
+                    player.getUuid());
+        }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
                 && Boolean.getBoolean("rsfabric.m3.rustWorldTime")
@@ -1220,8 +1260,9 @@ public final class M3TickTransactionApplier {
         return switch (persistenceMode) {
             case "reload-glass" -> "minecraft:glass";
             case "reload-glass-readback" -> "minecraft:glass";
-            case "reload-air" -> "minecraft:air";
+            case "reload-air", "reload-air-readback" -> "minecraft:air";
             case "reload-gold" -> "minecraft:gold_block";
+            case "reload-stone" -> "minecraft:stone";
             case "reload" -> "minecraft:air";
             case "reload-next-rust" -> "minecraft:air";
             case "reload-java-fallback-write" -> "minecraft:air";
@@ -1232,7 +1273,9 @@ public final class M3TickTransactionApplier {
     }
 
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
-        return !persistenceMode.equals("reload-glass-readback");
+        return !persistenceMode.equals("reload-glass-readback")
+                && !persistenceMode.equals("reload-air-readback")
+                && !persistenceMode.equals("reload-stone");
     }
 
     static boolean shouldRetainPlayerInteractionTarget(
@@ -1458,7 +1501,7 @@ public final class M3TickTransactionApplier {
         }
     }
 
-    private static void prepareAirCrossTargetView(ServerWorld world, ServerPlayerEntity player) {
+    private static void prepareAirPlayerActionView(ServerWorld world, ServerPlayerEntity player) {
         BlockPos originalPosition = player.getBlockPos();
         double eyeHeight = player.getStandingEyeHeight();
         float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
@@ -1503,12 +1546,13 @@ public final class M3TickTransactionApplier {
                             BlockPos secondary = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
                             if (!isImmediatelyAdjacent(primary, secondary)
                                     || !isWithinSameRegion(primary, secondary)
-                                    || !isAirViewCorridor(world, eye, look, primary)) {
+                                    || !isAirViewCorridor(world, eye, look, primary)
+                                    || !isSafeLoadedAir(world, primary.up())) {
                                 continue;
                             }
                             player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
                             System.out.printf(
-                                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_VIEW_SELECTED yaw=%.1f pitch=0.0 "
+                                    "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED yaw=%.1f pitch=0.0 "
                                             + "player_position=%.1f,%.1f,%.1f primary=%s secondary=%s "
                                             + "loaded_air_corridor=true exact_player=true%n",
                                     yaw,
@@ -1524,7 +1568,7 @@ public final class M3TickTransactionApplier {
             }
         }
         throw new IllegalStateException(
-                "M3 cross-target fixture found no safe standing position with a loaded, in-bounds Air view corridor "
+                "M3 player-action fixture found no safe standing position with an unobstructed loaded view corridor "
                         + "within 64 blocks of the Rust-bound player; no world blocks were changed");
     }
 
@@ -1798,7 +1842,8 @@ public final class M3TickTransactionApplier {
                     M3PlayerSessionBridge.activeTickIdempotencyKey(server, expectedSequence),
                     expectedSequence,
                     expectedTickCounterBefore,
-                    loadedDimensions);
+                    loadedDimensions,
+                    Boolean.getBoolean(RUST_WORLD_TIME));
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=%s%n",

@@ -177,6 +177,83 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void onlyACompletePlayKeepAliveCanOvertakeThePendingDurabilityGate() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] firstWorldUpdate = {2, 0, 1};
+        byte[] keepAlive = clientboundKeepAlive(0x0102030405060708L);
+        byte[] malformedKeepAlive = {2, 35, 0};
+        byte[] secondWorldUpdate = {2, 0, 2};
+
+        assertTrue(mailbox.open(13, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(13, 44));
+        assertTrue(mailbox.offerOutbound(13, firstWorldUpdate));
+        assertTrue(mailbox.offerOutbound(13, malformedKeepAlive));
+        assertTrue(mailbox.offerOutbound(13, keepAlive));
+        assertTrue(mailbox.offerOutbound(13, secondWorldUpdate));
+
+        assertArrayEquals(keepAlive, mailbox.pollOutbound(13), "only KeepAlive may pass the pending receipt");
+        assertNull(mailbox.pollOutbound(13), "world updates and malformed KeepAlive frames stay gated");
+        assertEquals(3, mailbox.outboundFrames());
+
+        assertTrue(mailbox.releaseDurableOutboundGate(13, 44));
+        assertArrayEquals(firstWorldUpdate, mailbox.pollOutbound(13));
+        assertArrayEquals(malformedKeepAlive, mailbox.pollOutbound(13));
+        assertArrayEquals(secondWorldUpdate, mailbox.pollOutbound(13));
+        assertNull(mailbox.pollOutbound(13));
+        assertNull(mailbox.failure(13));
+    }
+
+    @Test
+    void onlyACompletePlayKeepAliveReplyCanBePolledWhileTheDurabilityGateIsPending() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] firstPlayerUpdate = {2, 1, 0};
+        byte[] malformedKeepAlive = {2, 18, 0};
+        byte[] keepAliveReply = serverboundKeepAlive(0x0102030405060708L);
+        byte[] secondPlayerUpdate = {2, 2, 0};
+
+        assertTrue(mailbox.open(14, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(14, firstPlayerUpdate));
+        assertTrue(mailbox.beginDurableOutboundGate(14, 45));
+        assertTrue(mailbox.offerInbound(14, malformedKeepAlive));
+        assertTrue(mailbox.offerInbound(14, keepAliveReply));
+        assertTrue(mailbox.offerInbound(14, secondPlayerUpdate));
+
+        assertArrayEquals(keepAliveReply, mailbox.pollInboundKeepAlive(14));
+        assertNull(mailbox.pollInboundKeepAlive(14));
+        assertArrayEquals(firstPlayerUpdate, mailbox.pollInbound(14));
+        assertNull(mailbox.pollActionPermit(14));
+        assertArrayEquals(malformedKeepAlive, mailbox.pollInbound(14));
+        assertNull(mailbox.pollActionPermit(14));
+        assertArrayEquals(secondPlayerUpdate, mailbox.pollInbound(14));
+        assertNull(mailbox.failure(14));
+        assertEquals(0, mailbox.inboundFrames());
+        assertEquals(0, mailbox.inboundBytes());
+    }
+
+    @Test
+    void deferredWorldTickCanPollKeepAliveWithoutAPlayerActionDurabilityGate() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] firstPlayerUpdate = {2, 1, 0};
+        byte[] keepAliveReply = serverboundKeepAlive(0x0102030405060708L);
+        byte[] secondPlayerUpdate = {2, 2, 0};
+
+        assertTrue(mailbox.open(15, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(15, firstPlayerUpdate));
+        assertTrue(mailbox.offerInbound(15, keepAliveReply));
+        assertTrue(mailbox.offerInbound(15, secondPlayerUpdate));
+
+        assertArrayEquals(keepAliveReply, mailbox.pollInboundKeepAlive(15));
+        assertNull(mailbox.pollInboundKeepAlive(15));
+        assertArrayEquals(firstPlayerUpdate, mailbox.pollInbound(15));
+        assertNull(mailbox.pollActionPermit(15));
+        assertArrayEquals(secondPlayerUpdate, mailbox.pollInbound(15));
+        assertNull(mailbox.pollActionPermit(15));
+        assertNull(mailbox.failure(15));
+        assertEquals(0, mailbox.inboundFrames());
+        assertEquals(0, mailbox.inboundBytes());
+    }
+
+    @Test
     void durableOutboundGateRejectsWrongReceiptAndClearsQueuedPackets() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         byte[] frame = {2, 0, 1};
@@ -191,6 +268,29 @@ final class M3PlayerSessionMailboxTest {
         assertEquals(0, mailbox.outboundFrames());
         assertEquals(0, mailbox.outboundBytes());
         assertFalse(mailbox.releaseDurableOutboundGate(8, 42));
+    }
+
+    @Test
+    void disconnectDropsQueuedPacketsButKeepsTheExactDurableReceiptGateUntilCommit() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] frame = {2, 0, 1};
+
+        assertTrue(mailbox.open(12, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(12, 43));
+        assertTrue(mailbox.offerOutbound(12, frame));
+        assertNull(mailbox.pollOutbound(12), "the durable frame must remain held before receipt");
+
+        assertTrue(mailbox.requestClose(12));
+        assertEquals(0, mailbox.outboundFrames(), "disconnect must discard queued packets");
+        assertEquals(0, mailbox.outboundBytes());
+        assertFalse(mailbox.offerOutbound(12, frame), "a disconnected session cannot accept new packets");
+        assertNull(mailbox.pollOutbound(12));
+        assertNull(mailbox.failure(12));
+
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "the exact durable receipt remains valid");
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "receipt delivery remains idempotent");
+        assertNull(mailbox.pollOutbound(12), "a released receipt must not send packets to a closed client");
+        assertNull(mailbox.failure(12));
     }
 
     @Test
@@ -384,6 +484,26 @@ final class M3PlayerSessionMailboxTest {
         frame[0] = (byte) ((payloadLength & 0x7f) | 0x80);
         frame[1] = (byte) (payloadLength >>> 7);
         frame[2] = 0;
+        return frame;
+    }
+
+    private static byte[] clientboundKeepAlive(long payload) {
+        byte[] frame = new byte[1 + 1 + Long.BYTES];
+        frame[0] = (byte) (frame.length - 1);
+        frame[1] = 35;
+        for (int index = 0; index < Long.BYTES; index++) {
+            frame[index + 2] = (byte) (payload >>> (56 - index * 8));
+        }
+        return frame;
+    }
+
+    private static byte[] serverboundKeepAlive(long payload) {
+        byte[] frame = new byte[1 + 1 + Long.BYTES];
+        frame[0] = (byte) (frame.length - 1);
+        frame[1] = 18;
+        for (int index = 0; index < Long.BYTES; index++) {
+            frame[index + 2] = (byte) (payload >>> (56 - index * 8));
+        }
         return frame;
     }
 }

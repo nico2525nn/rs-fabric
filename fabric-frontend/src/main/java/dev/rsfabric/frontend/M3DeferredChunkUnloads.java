@@ -15,6 +15,9 @@ public final class M3DeferredChunkUnloads {
     }
 
     public static void retryAll(MinecraftServer server) {
+        if (M3WorldCommitPersistentState.isPlayerDataReadbackIoActive(server)) {
+            return;
+        }
         for (ServerWorld world : server.getWorlds()) {
             retry(world);
         }

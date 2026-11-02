@@ -1,0 +1,250 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-01T10:02:31+00:00",
+  "recordType": "m3-exact-region-async-durable-write-pr-284",
+  "pullRequest": {
+    "number": 284,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/284",
+    "visibility": "private",
+    "stateAtEvidenceCapture": "OPEN",
+    "draftAtEvidenceCapture": true,
+    "baseRef": "main",
+    "headRef": "goal/m3-exact-region-write-async"
+  },
+  "sourceRevision": {
+    "baseCommit": "228410f0e8db8dd652549dda087d3af42fb21d73",
+    "testedCommit": "a0c690af336d67a05ade84e1b3f4839f13056bf5",
+    "testedTree": "48239333bdd88dc4854b198fbf3da02c78a1b216",
+    "workingTreeCleanAtRuntimeEvidenceCapture": true,
+    "note": "Runtime evidence records the exact source/test commit; this JSON and accompanying ledger are documentation-only follow-up."
+  },
+  "architectureDocuments": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "verification": {
+    "gradleFabricBuild": {
+      "result": "PASS",
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "gradleJvm": "25",
+      "embeddedMinecraftJvm": "17",
+      "actionableTasks": 23,
+      "junit": {
+        "reports": 58,
+        "tests": 445,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "logs": [
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/gradle.log",
+          "bytes": 1987,
+          "sha256": "9bd5151af8229e256faf3afd716f488f2ad922c7c212562b3a904f4b35bb2ad8"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
+          "bytes": 175341,
+          "sha256": "c2d354134cde0472602ac3fb4663e7a3f4b086d17878db443027fe3a9afffbf7"
+        }
+      ]
+    },
+    "rustDefault": {
+      "result": "PASS",
+      "library": {
+        "passed": 329,
+        "ignored": 1,
+        "failed": 0
+      },
+      "binary": {
+        "passed": 22,
+        "failed": 0
+      },
+      "m3PrebindIntegration": {
+        "passed": 1,
+        "failed": 0
+      },
+      "doctest": {
+        "passed": 1,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-default-a0c690af.log",
+        "bytes": 48719,
+        "sha256": "56ce074fef30c3b39b05c176cc851e13eb79de20c18b0e820fbcdbbc6f296876"
+      }
+    },
+    "rustJvmCallback": {
+      "result": "PASS",
+      "library": {
+        "passed": 386,
+        "ignored": 1,
+        "failed": 0
+      },
+      "binary": {
+        "passed": 45,
+        "failed": 0
+      },
+      "m3PrebindIntegration": {
+        "passed": 1,
+        "failed": 0
+      },
+      "doctest": {
+        "passed": 1,
+        "failed": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-jvm-callback-a0c690af-rerun.log",
+        "bytes": 46771,
+        "sha256": "26dbf64e77a703b21475e0ffb14c04b815d162490121a2335766346434895249"
+      }
+    },
+    "pythonPhase4": {
+      "result": "PASS",
+      "tests": 182,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-phase4-a0c690af.log",
+        "bytes": 774,
+        "sha256": "be546151e0ee333f4f8a9fc2a26b7cdeaf7c4b493a4bd122d8562cd28ba4e598"
+      }
+    },
+    "pythonInstalledPlayerSmoke": {
+      "result": "PASS",
+      "tests": 89,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-player-smoke-a0c690af.log",
+        "bytes": 188,
+        "sha256": "f7eb07266676f3a65a1be132425846ccc663fc6d5165f590eafbe1da9f7a3337"
+      }
+    },
+    "participantSaveContract": {
+      "result": "PASS",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/participant-contract-a0c690af.log",
+        "bytes": 95,
+        "sha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
+      }
+    },
+    "cargoFmt": {
+      "command": "cargo fmt --all -- --check",
+      "result": "PASS"
+    },
+    "gitDiffCheckBeforeDocumentationFollowUp": {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    "nativeFaultProbe": {
+      "command": "cc -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared scripts/test/m3-region-write-enospc-preload.c",
+      "result": "PASS",
+      "artifact": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/m3-live-tick-save-delay/m3-region-write-preload-verified-a0c690af.so",
+        "bytes": 16280,
+        "sha256": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
+      }
+    },
+    "headlessFailureRetryRestart": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart",
+      "result": "PASS",
+      "terminalMarker": "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK",
+      "worldId": "bb070838-d592-48de-99a4-0aa9cd06d306",
+      "injectedFailure": {
+        "interface": "pwrite64",
+        "chunk": [
+          5,
+          -7
+        ],
+        "error": "ENOSPC",
+        "retry": "bounded-reserialize"
+      },
+      "failedWrite": {
+        "durableReceipt": false,
+        "restartReconciliationRequired": true
+      },
+      "restartedWorld": {
+        "baselineRevision": 239,
+        "finalRevision": 476,
+        "successfulAcknowledgements": 237
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
+        "bytes": 175341,
+        "sha256": "c2d354134cde0472602ac3fb4663e7a3f4b086d17878db443027fe3a9afffbf7"
+      }
+    },
+    "headlessActivePlayerDelayAndReload": {
+      "result": "PASS",
+      "report": {
+        "repositoryPath": "docs/goal/evidence/m3-exact-region-write-async-live-player-2026-11-01.json",
+        "localArtifact": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/result.json",
+          "bytes": 13396,
+          "sha256": "416d43d107679a1f8142d6550c399e337925734d80974a13c6c793da7775338d"
+        },
+        "sha256": "416d43d107679a1f8142d6550c399e337925734d80974a13c6c793da7775338d"
+      },
+      "runtimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/action-runtime.log",
+        "bytes": 74574,
+        "sha256": "034f13cd1213a5e58d130f280ba93943e256ff1d05e709c305dc1784541bd2cf"
+      },
+      "client": {
+        "protocol": 763,
+        "onlineMode": false,
+        "transport": "loopback-only",
+        "gui": false
+      },
+      "delay": {
+        "syscall": "pwrite64",
+        "milliseconds": 52000,
+        "keepAliveResponses": 3,
+        "matchedDeferredWorldTickResponses": 3
+      },
+      "sameWorldReload": {
+        "sameWorld": true,
+        "samePlayerUuid": true,
+        "savedBlockAir": true,
+        "savedDiamondInventory": true
+      }
+    },
+    "githubActions": {
+      "used": false,
+      "checksAtCapture": 0
+    }
+  },
+  "focusAndScope": {
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "xvfbLaunched": false,
+    "userReportedFocusTheft": "Accepted as authoritative; focus acceptance remains failed/unverified.",
+    "knownBehavior": "While the exact durability future is pending, M3 server/world tick admission is deferred globally; the KeepAlive exception keeps the tested client session alive, while unrelated world progression and non-KeepAlive packet handling are not proven to continue.",
+    "doesNotProve": [
+      "M3 Exit or the M12 acceptance criteria",
+      "production Rust physical world writes or ordinary Rust Only/Hybrid selection",
+      "continued ticking/gameplay for other players or dimensions during a pending exact write",
+      "licensed Mojang authentication, arbitrary Fabric/Mixin/Create compatibility, or visual GUI correctness",
+      "physical power-loss behavior, production storage latency distributions, performance improvement, or long-duration soak",
+      "the original c946 GUI/focus incident itself or the full-world shutdown stall"
+    ]
+  },
+  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async",
+  "independentStrictReview": {
+    "reviewedCommit": "eeaee875373774622f89c99534672789adbce57b",
+    "reviewedTree": "c3fa07750c8ba9364616b10046b12542fd1a46e0",
+    "baseCommit": "228410f0e8db8dd652549dda087d3af42fb21d73",
+    "scoreOutOf10": 8,
+    "actionableFindings": 0,
+    "recommendation": "merge after updating the review record and completing a fresh exact-head review of that documentation-only update",
+    "verified": "JUnit manifest (58 files, 445 tests), live-player and ENOSPC log/report digests, PLAN hashes, PR scope and private OPEN/Draft/no-Actions state",
+    "reviewedLimitations": [
+      "M3 tick admission is globally deferred while the exact write future is pending; only one KeepAlive path was exercised.",
+      "Exact file force and region readback remain synchronous on the server thread; this test did not inject delay into force/readback."
+    ]
+  }
+}

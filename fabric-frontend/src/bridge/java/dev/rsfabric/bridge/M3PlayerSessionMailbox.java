@@ -6,7 +6,9 @@ import java.util.UUID;
 /** Bounded, generation-scoped packet handoff between the Rust transport and Fabric's server thread. */
 final class M3PlayerSessionMailbox {
     static final int MAX_FRAME_BYTES = 2 * 1024 * 1024;
-    static final int MAX_QUEUED_FRAMES = 128;
+    // World ticks can be paused for an exact durable region write. Keep ordinary client packets
+    // bounded in memory while allowing the narrow KeepAlive path to run independently.
+    static final int MAX_QUEUED_FRAMES = 4096;
     static final int MAX_QUEUED_BYTES = 8 * 1024 * 1024;
     // PlayerManager.onPlayerConnect can emit a large chunk bootstrap before the
     // Rust owner loop gets another chance to drain this generation-scoped queue.
@@ -136,6 +138,25 @@ final class M3PlayerSessionMailbox {
         return packet.frame;
     }
 
+    /** Removes only one exact KeepAlive reply while the authoritative world tick is deferred. */
+    synchronized byte[] pollInboundKeepAlive(long generation) {
+        if (active == null
+                || active.generation != generation
+                || closeRequested
+                || failure != null) {
+            return null;
+        }
+        for (var iterator = inbound.iterator(); iterator.hasNext(); ) {
+            InboundPacket packet = iterator.next();
+            if (packet.actionPermit == null && isServerboundPlayKeepAlive(packet.frame)) {
+                iterator.remove();
+                inboundBytes -= packet.frame.length;
+                return packet.frame;
+            }
+        }
+        return null;
+    }
+
     /** Consumes the permit association for the exact in-flight frame, including during an orderly close. */
     synchronized String pollActionPermit(long generation) {
         if (active == null
@@ -171,7 +192,8 @@ final class M3PlayerSessionMailbox {
             return false;
         }
         byte[] copy = frame.clone();
-        outbound.addLast(new OutboundPacket(copy, pendingDurableOutboundSequence));
+        boolean keepAliveControl = pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
+        outbound.addLast(new OutboundPacket(copy, pendingDurableOutboundSequence, keepAliveControl));
         outboundBytes += copy.length;
         return true;
     }
@@ -222,7 +244,24 @@ final class M3PlayerSessionMailbox {
             return null;
         }
         OutboundPacket packet = outbound.peekFirst();
-        if (packet == null || packet.durableTickSequence > releasedDurableOutboundSequence) {
+        if (packet == null) {
+            return null;
+        }
+        if (packet.durableTickSequence > releasedDurableOutboundSequence) {
+            // KeepAlive is the only packet allowed to overtake a durable world update. Without
+            // this bounded control-plane exception, the Rust transport cannot answer the server's
+            // ping while the action's exact world receipt is still being forced to disk.
+            if (pendingDurableOutboundSequence == 0) {
+                return null;
+            }
+            for (var iterator = outbound.iterator(); iterator.hasNext(); ) {
+                OutboundPacket queued = iterator.next();
+                if (queued.durableTickSequence > releasedDurableOutboundSequence && queued.keepAliveControl) {
+                    iterator.remove();
+                    outboundBytes -= queued.frame.length;
+                    return queued.frame;
+                }
+            }
             return null;
         }
         outbound.removeFirst();
@@ -235,8 +274,9 @@ final class M3PlayerSessionMailbox {
             return generation == closedGeneration;
         }
         closeRequested = true;
-        // The packet already polled by the server thread is in flight; preserve only its permit association.
-        clearQueuedTraffic();
+        // Drop queued network traffic for the disconnected client, but keep an active durable receipt
+        // gate until the server-thread commit either releases that exact tick or fails closed.
+        clearQueuedTraffic(true);
         return true;
     }
 
@@ -302,6 +342,34 @@ final class M3PlayerSessionMailbox {
         }
         int[] packetId = readVarInt(frame, length[1]);
         return packetId != null && packetId[0] >= 0 && packetId[1] <= frame.length;
+    }
+
+    /**
+     * The Rust M3 player transport deliberately carries uncompressed protocol-763 play frames.
+     * Keep the bypass classifier exact: one complete clientbound Play KeepAlive packet (id 35,
+     * followed by its eight-byte payload) and no other packet may pass a pending durability gate.
+     */
+    private static boolean isClientboundPlayKeepAlive(byte[] frame) {
+        int[] length = readVarInt(frame, 0);
+        if (length == null || length[0] != frame.length - length[1]) {
+            return false;
+        }
+        int[] packetId = readVarInt(frame, length[1]);
+        return packetId != null
+                && packetId[0] == 35
+                && frame.length - packetId[1] == Long.BYTES;
+    }
+
+    /** Protocol-763 serverbound Play KeepAlive has the exact id 18 and one eight-byte value. */
+    private static boolean isServerboundPlayKeepAlive(byte[] frame) {
+        int[] length = readVarInt(frame, 0);
+        if (length == null || length[0] != frame.length - length[1]) {
+            return false;
+        }
+        int[] packetId = readVarInt(frame, length[1]);
+        return packetId != null
+                && packetId[0] == 18
+                && frame.length - packetId[1] == Long.BYTES;
     }
 
     /** Returns value and next offset for one canonical, nonnegative protocol VarInt. */
@@ -372,11 +440,17 @@ final class M3PlayerSessionMailbox {
     }
 
     private void clearQueuedTraffic() {
+        clearQueuedTraffic(false);
+    }
+
+    private void clearQueuedTraffic(boolean preservePendingDurableOutboundSequence) {
         inbound.clear();
         outbound.clear();
         inboundBytes = 0;
         outboundBytes = 0;
-        pendingDurableOutboundSequence = 0;
+        if (!preservePendingDurableOutboundSequence) {
+            pendingDurableOutboundSequence = 0;
+        }
     }
 
     private void clearDispatchingInbound() {
@@ -409,5 +483,5 @@ final class M3PlayerSessionMailbox {
 
     private record InboundPacket(byte[] frame, String actionPermit) {}
 
-    private record OutboundPacket(byte[] frame, long durableTickSequence) {}
+    private record OutboundPacket(byte[] frame, long durableTickSequence, boolean keepAliveControl) {}
 }

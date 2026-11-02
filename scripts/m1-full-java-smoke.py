@@ -18,8 +18,8 @@ import uuid
 import zlib
 import zipfile
 
-
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
 FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
@@ -487,6 +487,16 @@ def load_phase1_smoke():
     return module
 
 
+def load_invalid_packet_probes():
+    path = SCRIPT_DIRECTORY / "protocol763_invalid_packet_probes.py"
+    spec = importlib.util.spec_from_file_location("protocol763_invalid_packet_probes", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load bounded invalid-packet probes from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True, help="built rs-fabric-runtime executable")
@@ -509,6 +519,11 @@ def main():
         action="store_true",
         help="also run each shared Protocol 763 fragmentation profile on a fresh connection each cycle",
     )
+    parser.add_argument(
+        "--phase1-invalid-packet-probes",
+        action="store_true",
+        help="send four bounded malformed Protocol 763 cases and verify the server remains healthy",
+    )
     args = parser.parse_args()
 
     if os.name != "posix" or not Path("/proc").is_dir():
@@ -530,14 +545,20 @@ def main():
         raise RuntimeError("world seed must fit a signed 64-bit Minecraft seed")
     phase1_report_directory = None
     phase1_smoke = None
+    invalid_packet_probe_helpers = None
     if args.phase1_probe_report_directory:
         phase1_report_directory = args.phase1_probe_report_directory.resolve()
         if phase1_report_directory == Path("/tmp") or Path("/tmp") in phase1_report_directory.parents:
             raise RuntimeError("Protocol 763 reports must stay on persistent storage, not /tmp")
         phase1_report_directory.mkdir(parents=True, exist_ok=True)
         phase1_smoke = load_phase1_smoke()
-    elif args.phase1_fragmentation_probes:
-        raise ValueError("--phase1-fragmentation-probes requires --phase1-probe-report-directory")
+        if args.phase1_invalid_packet_probes:
+            invalid_packet_probe_helpers = load_invalid_packet_probes()
+    elif args.phase1_fragmentation_probes or args.phase1_invalid_packet_probes:
+        raise ValueError(
+            "Protocol 763 fragmentation and invalid-packet probes require "
+            "--phase1-probe-report-directory"
+        )
     marker = game_directory / FIXTURE_MARKER
     if marker.read_text(encoding="utf-8") != FIXTURE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to edit an unmarked disposable fixture: {game_directory}")
@@ -655,6 +676,32 @@ def main():
                         print(
                             f"M2_JAVA_FRAGMENTATION_PROBE_OK cycle={cycle} profile={profile}"
                         )
+                invalid_packet_probes = None
+                post_invalid_packet_health = None
+                if args.phase1_invalid_packet_probes:
+                    invalid_packet_probes = invalid_packet_probe_helpers.run_invalid_packet_probes(
+                        phase1_smoke,
+                        "127.0.0.1",
+                        port,
+                        args.phase1_probe_timeout,
+                        cycle=cycle,
+                    )
+                    post_invalid_packet_health = {
+                        "status": phase1_smoke.verify_status(
+                            "127.0.0.1", port, args.phase1_probe_timeout
+                        ),
+                        "login": phase1_smoke.verify_login_and_chunks(
+                            "127.0.0.1",
+                            port,
+                            args.phase1_probe_timeout,
+                            username=f"M2Health{cycle}",
+                            require_fixed_spawn=False,
+                        ),
+                    }
+                    print(
+                        "M2_JAVA_INVALID_PACKET_PROBE_CYCLE "
+                        f"cycle={cycle} rejected={invalid_packet_probes['allRejected']}"
+                    )
                 phase1_report = {
                     "cycle": cycle,
                     "mode": "FULL_JAVA",
@@ -663,6 +710,8 @@ def main():
                     "status": phase1_status,
                     "login": phase1_login,
                     "fragmentationProbes": phase1_fragmentation_probes,
+                    "invalidPacketProbes": invalid_packet_probes,
+                    "postInvalidPacketHealth": post_invalid_packet_health,
                 }
                 phase1_report_path = phase1_report_directory / f"java-cycle-{cycle}.json"
                 phase1_report["report"] = str(phase1_report_path)

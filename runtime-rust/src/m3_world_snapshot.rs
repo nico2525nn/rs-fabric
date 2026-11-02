@@ -6,9 +6,12 @@ const MAX_REGISTRY_KEY_BYTES: usize = 256;
 const MAX_BLOCK_STATE_ID: i32 = 1_048_575;
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 pub const M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION: u32 = 1;
+pub const M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION: u32 = 2;
 pub const M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION: u32 = 1;
+pub const M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION: u32 = 2;
 pub const M3_PLAYER_INVENTORY_CALLBACK_ID: &str =
     "rsfabric_m3_inventory_probe:player_block_break_after";
+pub const M3_PLAYER_INVENTORY_PLACEMENT_ID: &str = "minecraft:vanilla_block_placement";
 pub const M3_PLAYER_INVENTORY_DOMAIN_ID: &str = "player_inventory";
 
 /// One allowlisted Java-owned inventory mutation observed beside its Rust action receipt.
@@ -73,14 +76,21 @@ impl M3PlayerInventoryCallbackReceipt {
         after_item_id: String,
         after_count: u8,
     ) -> Result<Self, String> {
-        if version != M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
-            || callback_id != M3_PLAYER_INVENTORY_CALLBACK_ID
+        let callback_transition = version == M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
+            && callback_id == M3_PLAYER_INVENTORY_CALLBACK_ID
+            && before_item_id == "minecraft:air"
+            && before_count == 0
+            && after_item_id == "minecraft:diamond"
+            && after_count == 1;
+        let placement_transition = version == M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION
+            && callback_id == M3_PLAYER_INVENTORY_PLACEMENT_ID
+            && before_item_id == "minecraft:stone"
+            && before_count == 1
+            && after_item_id == "minecraft:air"
+            && after_count == 0;
+        if (!callback_transition && !placement_transition)
             || domain_id != M3_PLAYER_INVENTORY_DOMAIN_ID
             || slot != 0
-            || before_item_id != "minecraft:air"
-            || before_count != 0
-            || after_item_id != "minecraft:diamond"
-            || after_count != 1
         {
             return Err(
                 "M3 player inventory callback receipt is outside its versioned exact allowlist"
@@ -135,6 +145,7 @@ impl M3PlayerInventoryCallbackReceipt {
 /// Rust action identity echoed with the result read back from the live Java world.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct M3PlayerActionWorldReceipt {
+    version: u32,
     operation_sequence: u64,
     idempotency_key: Uuid,
     start_packet_sequence: u32,
@@ -193,13 +204,30 @@ impl M3PlayerActionWorldReceipt {
                 "M3 player-action receipt fields must be empty when receipt version is zero".into(),
             );
         }
-        if version != M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION {
+        if !matches!(
+            version,
+            M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION | M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION
+        ) {
             return Err("M3 player-action world receipt has an unsupported version".into());
         }
-        if operation_sequence == 0
-            || idempotency_key.is_nil()
-            || completion_packet_sequence <= start_packet_sequence
-        {
+        let packet_sequence_matches = match version {
+            M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION => {
+                completion_packet_sequence > start_packet_sequence
+                    && inventory_callback_receipt.as_ref().is_none_or(|receipt| {
+                        receipt.version() == M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
+                    })
+            }
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION => {
+                completion_packet_sequence == start_packet_sequence
+                    && before_block_id == "minecraft:air"
+                    && before_block_state_id == 0
+                    && inventory_callback_receipt.as_ref().is_some_and(|receipt| {
+                        receipt.version() == M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION
+                    })
+            }
+            _ => false,
+        };
+        if operation_sequence == 0 || idempotency_key.is_nil() || !packet_sequence_matches {
             return Err(
                 "M3 player-action receipt has an invalid identity or packet sequence".into(),
             );
@@ -213,6 +241,7 @@ impl M3PlayerActionWorldReceipt {
             );
         }
         Ok(Some(Self {
+            version,
             operation_sequence,
             idempotency_key,
             start_packet_sequence,
@@ -225,6 +254,10 @@ impl M3PlayerActionWorldReceipt {
 
     pub fn operation_sequence(&self) -> u64 {
         self.operation_sequence
+    }
+
+    pub fn version(&self) -> u32 {
+        self.version
     }
 
     pub fn idempotency_key(&self) -> Uuid {
@@ -437,8 +470,10 @@ mod tests {
 
     use super::{
         M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
+        M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION, M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
         M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
-        M3_PLAYER_INVENTORY_DOMAIN_ID, MAX_BLOCK_STATE_ID,
+        M3_PLAYER_INVENTORY_DOMAIN_ID, M3_PLAYER_INVENTORY_PLACEMENT_ID,
+        M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION, MAX_BLOCK_STATE_ID,
     };
 
     fn snapshot() -> M3WorldSnapshot {
@@ -639,6 +674,132 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn placement_receipt_requires_one_exact_stone_consumption_and_same_packet_sequence() {
+        let inventory = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_PLACEMENT_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:stone".into(),
+            1,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let action = M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            44,
+            "minecraft:air".into(),
+            0,
+            Some(inventory),
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(action.version(), M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION);
+        assert_eq!(action.start_packet_sequence(), 44);
+        assert_eq!(action.completion_packet_sequence(), 44);
+        assert_eq!(action.before_block_id(), "minecraft:air");
+        let inventory = action.inventory_callback_receipt().unwrap();
+        assert_eq!(
+            inventory.version(),
+            M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION
+        );
+        assert_eq!(inventory.callback_id(), M3_PLAYER_INVENTORY_PLACEMENT_ID);
+        assert_eq!(inventory.before_item_id(), "minecraft:stone");
+        assert_eq!(inventory.before_count(), 1);
+        assert_eq!(inventory.after_item_id(), "minecraft:air");
+        assert_eq!(inventory.after_count(), 0);
+    }
+
+    #[test]
+    fn placement_receipt_rejects_missing_inventory_wrong_baseline_and_two_packet_sequences() {
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            44,
+            "minecraft:air".into(),
+            0,
+            None,
+        )
+        .is_err());
+
+        let inventory = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_PLACEMENT_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:stone".into(),
+            1,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            45,
+            "minecraft:air".into(),
+            0,
+            Some(inventory.clone()),
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            44,
+            "minecraft:glass".into(),
+            21,
+            Some(inventory.clone()),
+        )
+        .is_err());
+
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            45,
+            "minecraft:glass".into(),
+            21,
+            Some(inventory.clone()),
+        )
+        .is_err());
+
+        let break_inventory = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_CALLBACK_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:air".into(),
+            0,
+            "minecraft:diamond".into(),
+            1,
+        )
+        .unwrap();
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            44,
+            44,
+            "minecraft:air".into(),
+            0,
+            Some(break_inventory),
+        )
+        .is_err());
     }
 
     #[test]

@@ -38,6 +38,8 @@ M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE = "m3-player-action-persistence-prepare"
 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE = "m3-player-action-persistence-seed"
 M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE = "m3-player-action-persistence-reload"
+M3_UNKNOWN_CALLBACK_ID = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
+M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE = "participant-readback-mismatch"
 M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE = "m3-player-action-durable-queued-prepare"
 M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE = "m3-player-action-durable-queued-crash"
 M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE = "m3-player-action-durable-queued-reload"
@@ -579,6 +581,361 @@ def markers_are_ordered(text, markers):
     return all(position >= 0 for position in positions) and positions == sorted(positions)
 
 
+def phase4_cargo_target_directory(environment, cache_root):
+    """Use one explicit Cargo target only when it stays on the persistent cache volume."""
+    cache_root = Path(cache_root).expanduser().resolve()
+    requested = environment.get("CARGO_TARGET_DIR")
+    target = (
+        Path(requested).expanduser().resolve()
+        if requested
+        else cache_root / "phase4-cargo-target"
+    )
+    try:
+        relative = target.relative_to(cache_root)
+    except ValueError as error:
+        raise ValueError("CARGO_TARGET_DIR must stay under RS_FABRIC_CACHE_ROOT") from error
+    if relative == Path("."):
+        raise ValueError("CARGO_TARGET_DIR must be a dedicated child of RS_FABRIC_CACHE_ROOT")
+    return target
+
+
+def m3_delay_server_thread_joined_region_worker(text):
+    """Detect the old server-thread join of the StorageIoWorker during a delayed write."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if not headers:
+        return False
+    for header in headers:
+        next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(text)
+        stack = text[header.end():end]
+        if "CompletableFuture.join" in stack and (
+            "VersionedChunkStorage.completeAll" in stack
+            or "StorageIoWorker.completeAll" in stack
+            or "rsfabric$waitForM3MarkerRegionWrite" in stack
+        ):
+            return True
+    return False
+
+
+def m3_delay_server_thread_dump_captured(text):
+    """Require a real JVM thread dump containing the Minecraft server thread."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    return "java.lang.Thread.State:" in text[headers[0].end():end]
+
+
+def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, expected_delay_ms=52000):
+    """Bind one injected delay and its completion to the exact pending M3 region file."""
+    armed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)", text
+    )
+    active = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)",
+        text,
+    )
+    started = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    async_queued = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future=true exact_marker_included=true server_thread_wait=false",
+        text,
+    )
+    async_completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false",
+        text,
+    )
+    marker_counts = (
+        text.count("RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED"),
+        text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED"),
+    )
+    if not (
+        len(armed) == len(active) == len(started) == len(completed) == 1
+        and len(async_queued) == len(async_completed) == 1
+        and marker_counts == (1, 1, 1, 1)
+    ):
+        return False
+    chunk_x, chunk_z = armed[0][:2]
+    expected_chunk_coordinates = tuple(str(value) for value in expected_chunk)
+    expected_delay_target = (str(expected_delay_ms), str(expected_region))
+    return (
+        armed[0] == (chunk_x, chunk_z, str(expected_region))
+        and (chunk_x, chunk_z) == expected_chunk_coordinates
+        and active[0] == armed[0]
+        and async_queued[0] == async_completed[0] == expected_chunk_coordinates
+        and started[0][1:3] == completed[0][1:3] == expected_delay_target
+        and int(started[0][3]) > 0
+        and int(completed[0][3]) > int(started[0][3])
+        and started[0][0] == completed[0][0]
+        and m3_delay_server_thread_dump_captured(text)
+        and not m3_delay_server_thread_joined_region_worker(text)
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED" not in text
+        and markers_are_ordered(
+            text,
+            (
+                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED ",
+                "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED ",
+                "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE ",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ",
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ",
+                "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED ",
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+            ),
+        )
+    )
+
+
+def m3_world_commit_durable_receipt_scope_matches(text, expected_sequence, expected_revision):
+    """Bind one durable receipt to its scope record and the save call's real flush argument."""
+    scopes = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=(\d+) revision=(\d+) "
+        r"receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+        r"whole_world_flush_required=(true|false) global_flush=(true|false) "
+        r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_and_region_forced=true",
+        text,
+    )
+    receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=\S+ sequence=(\d+) revision=(\d+) "
+        r"[^\n]*? global_flush=(true|false) [^\n]*? durable=true",
+        text,
+    )
+    return (
+        len(scopes) == 1
+        and len(receipts) == 1
+        and int(scopes[0][0]) == expected_sequence
+        and int(scopes[0][1]) == expected_revision
+        and scopes[0][2] == "false"
+        and int(receipts[0][0]) == expected_sequence
+        and int(receipts[0][1]) == expected_revision
+        and receipts[0][2] == scopes[0][3]
+    )
+
+
+def m3_world_commit_durable_receipt_chain_matches(
+    text,
+    *,
+    expected_world_id,
+    expected_dimension,
+    expected_position,
+    baseline_revision,
+    final_sequence,
+    final_revision,
+):
+    """Validate every monotonic durable receipt emitted after a restored checkpoint."""
+    if (
+        not isinstance(expected_world_id, str)
+        or not expected_world_id
+        or not isinstance(expected_dimension, str)
+        or not expected_dimension
+        or not isinstance(expected_position, (tuple, list))
+        or len(expected_position) != 3
+        or any(type(value) is not int for value in expected_position)
+        or type(baseline_revision) is not int
+        or baseline_revision < 0
+        or type(final_sequence) is not int
+        or final_sequence <= 0
+        or type(final_revision) is not int
+        or final_revision <= baseline_revision
+    ):
+        return False
+
+    scopes = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=(\d+) revision=(\d+) "
+        r"receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+        r"whole_world_flush_required=(true|false) global_flush=(true|false) "
+        r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_and_region_forced=true",
+        text,
+    )
+    receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+        r"global_flush=(true|false) overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        r"receipt_region_file_force=true receipt_region_directory_force=true "
+        r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+        text,
+    )
+    accepted = re.findall(
+        r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
+        r"durable_revision=(\d+)",
+        text,
+    )
+    lines = text.splitlines()
+    if (
+        not receipts
+        or len(scopes) != len(receipts)
+        or len(accepted) != len(receipts)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ") for line in lines)
+        != len(scopes)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") for line in lines) != len(receipts)
+        or sum(line.startswith("RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ") for line in lines)
+        != len(accepted)
+    ):
+        return False
+
+    expected_accepts = []
+    previous_sequence = 0
+    previous_revision = baseline_revision
+    for scope, receipt in zip(scopes, receipts):
+        try:
+            sequence = int(receipt[1])
+            revision = int(receipt[2])
+            position = tuple(map(int, receipt[4:7]))
+            state_id = int(receipt[8])
+        except (TypeError, ValueError):
+            return False
+        if (
+            scope[0:2] != receipt[1:3]
+            or scope[2] != "false"
+            or scope[3] != receipt[9]
+            or receipt[0] != expected_world_id
+            or receipt[3] != expected_dimension
+            or position != tuple(expected_position)
+            or sequence <= previous_sequence
+            or sequence > final_sequence
+            or revision <= previous_revision
+            or revision != baseline_revision + sequence
+            or revision > final_revision
+            or (receipt[7] == "minecraft:air") != (state_id == 0)
+        ):
+            return False
+
+        chunk_x = expected_position[0] >> 4
+        chunk_z = expected_position[2] >> 4
+        digest = receipt[10]
+        scope_prefix = (
+            f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+        )
+        accepted_prefix = (
+            f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} "
+            f"durable_revision={revision}"
+        )
+        receipt_prefix = (
+            f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={expected_world_id} "
+            f"sequence={sequence} revision={revision} "
+        )
+        scope_lines = [(index, line) for index, line in enumerate(lines) if line.startswith(scope_prefix)]
+        accepted_lines = [
+            (index, line) for index, line in enumerate(lines) if line.startswith(accepted_prefix)
+        ]
+        receipt_lines = [(index, line) for index, line in enumerate(lines) if line.startswith(receipt_prefix)]
+        if (
+            len(scope_lines) != 1
+            or len(accepted_lines) != 1
+            or len(receipt_lines) != 1
+            or accepted_lines[0][0] >= scope_lines[0][0]
+            or scope_lines[0][0] >= receipt_lines[0][0]
+            or not m3_world_commit_durable_receipt_scope_matches(
+                scope_lines[0][1] + "\n" + receipt_lines[0][1], sequence, revision
+            )
+            or not markers_are_ordered(
+                text,
+                (
+                    f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} "
+                    f"chunk_x={chunk_x} chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} "
+                    f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x={chunk_x} "
+                    f"chunk_z={chunk_z} region_worker_complete=true region_file_force=true "
+                    f"region_directory_force=true participant_file_force=true participant_directory_force=true "
+                    f"participant_readback=true pending_wal_cleared=true digest={digest}",
+                    f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
+                    f"participant_file_force=true participant_directory_force=true region_file_force=true "
+                    f"region_directory_force=true digest={digest}",
+                    accepted_prefix,
+                    scope_lines[0][1],
+                    receipt_lines[0][1],
+                ),
+            )
+        ):
+            return False
+
+        expected_accepts.append((str(sequence), str(revision), str(revision)))
+        previous_sequence = sequence
+        previous_revision = revision
+
+    return (
+        accepted == expected_accepts
+        and previous_sequence == final_sequence
+        and previous_revision == final_revision
+    )
+
+
+def m3_world_commit_seed_receipt_chain_matches(
+    text,
+    *,
+    expected_world_id,
+    expected_position,
+    final_sequence,
+    final_revision,
+    final_block_id,
+    final_state_id,
+):
+    """Validate a revision-zero seed with any number of durable checkpoints."""
+    if not m3_world_commit_durable_receipt_chain_matches(
+        text,
+        expected_world_id=expected_world_id,
+        expected_dimension="minecraft:overworld",
+        expected_position=expected_position,
+        baseline_revision=0,
+        final_sequence=final_sequence,
+        final_revision=final_revision,
+    ):
+        return False
+
+    receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+        r"global_flush=(true|false) overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        r"receipt_region_file_force=true receipt_region_directory_force=true "
+        r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+        text,
+    )
+    if not receipts:
+        return False
+    final_receipt = receipts[-1]
+    try:
+        final_receipt_position = tuple(map(int, final_receipt[4:7]))
+        recorded_state_id = int(final_receipt[8])
+    except (TypeError, ValueError):
+        return False
+    return (
+        final_receipt[0] == expected_world_id
+        and int(final_receipt[1]) == final_sequence
+        and int(final_receipt[2]) == final_revision
+        and final_receipt[3] == "minecraft:overworld"
+        and final_receipt_position == tuple(expected_position)
+        and final_receipt[7] == final_block_id
+        and recorded_state_id == final_state_id
+    )
+
+
 def m3_disconnect_root_vehicle_restore_matches(text, manifest):
     """Require the relaunched JVM to restore the exact mounted vehicle tree from its manifest."""
     if not isinstance(manifest, dict):
@@ -815,13 +1172,26 @@ def m3_missing_region_discard_evidence_matches(text, revision, before_block):
 
 
 def stream_output(process, lines):
+    thread_dump_requested = False
     for line in process.stdout:
         sys.stdout.write(line)
         sys.stdout.flush()
         lines.put(line)
+        if not thread_dump_requested and "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED " in line:
+            thread_dump_requested = True
+            try:
+                if os.name != "posix" or not hasattr(signal, "SIGQUIT"):
+                    raise RuntimeError("the live JVM thread-dump signal is unavailable on this platform")
+                process.send_signal(signal.SIGQUIT)
+            except (OSError, RuntimeError, ValueError) as error:
+                sys.stderr.write(
+                    "M3_REGION_WRITE_THREAD_DUMP_SIGNAL_FAILED "
+                    f"pid={process.pid} error={type(error).__name__}: {error}\n"
+                )
+                sys.stderr.flush()
 
 
-def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
+def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1, preserve_tag_types=False):
     """Read the bounded, ASCII-only NBT schema written by the Phase 8 fixture."""
     maximum_uncompressed_bytes = 1024 * 1024
     maximum_compressed_bytes = 1024 * 1024
@@ -908,26 +1278,31 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
             raise ValueError(f"Phase 8 state fixture contains a NUL NBT string: {path}")
         return value
 
+    def preserve(tag_id, payload):
+        return (tag_id, payload) if preserve_tag_types else payload
+
     def read_payload(tag_id, depth=0):
         if depth > 64:
             raise ValueError(f"NBT nesting exceeds 64 levels: {path}")
         if tag_id == 1:
-            return int.from_bytes(take(1), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(1), "big", signed=True))
         if tag_id == 2:
-            return int.from_bytes(take(2), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(2), "big", signed=True))
         if tag_id == 3:
-            return int.from_bytes(take(4), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(4), "big", signed=True))
         if tag_id == 4:
-            return int.from_bytes(take(8), "big", signed=True)
+            return preserve(tag_id, int.from_bytes(take(8), "big", signed=True))
         if tag_id == 5:
-            return struct.unpack(">f", take(4))[0]
+            raw = take(4)
+            return preserve(tag_id, raw if preserve_tag_types else struct.unpack(">f", raw)[0])
         if tag_id == 6:
-            return struct.unpack(">d", take(8))[0]
+            raw = take(8)
+            return preserve(tag_id, raw if preserve_tag_types else struct.unpack(">d", raw)[0])
         if tag_id == 7:
             size = int.from_bytes(take(4), "big", signed=True)
-            return take(size)
+            return preserve(tag_id, take(size))
         if tag_id == 8:
-            return read_string()
+            return preserve(tag_id, read_string())
         if tag_id == 9:
             element_id = take(1)[0]
             count = int.from_bytes(take(4), "big", signed=True)
@@ -938,13 +1313,14 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
                 or (element_id == 0 and count)
             ):
                 raise ValueError(f"invalid NBT list length or element type: {path}")
-            return [read_payload(element_id, depth + 1) for _ in range(count)]
+            elements = [read_payload(element_id, depth + 1) for _ in range(count)]
+            return preserve(tag_id, (element_id, elements) if preserve_tag_types else elements)
         if tag_id == 10:
             compound = {}
             while True:
                 child_id = take(1)[0]
                 if child_id == 0:
-                    return compound
+                    return preserve(tag_id, compound)
                 if child_id > 12:
                     raise ValueError(f"invalid NBT tag type {child_id}: {path}")
                 name = read_string()
@@ -956,16 +1332,16 @@ def read_compressed_nbt(path, *, compressed_bytes=None, compression_type=1):
             element_size = 4 if tag_id == 11 else 8
             if count < 0 or count > maximum_uncompressed_bytes // element_size:
                 raise ValueError(f"invalid NBT array length: {path}")
-            return take(count * element_size)
+            return preserve(tag_id, take(count * element_size))
         raise ValueError(f"invalid NBT tag type {tag_id}: {path}")
 
     if take(1) != b"\x0a":
         raise ValueError(f"NBT root is not a compound: {path}")
-    read_string()
+    root_name = read_string()
     root = read_payload(10)
     if offset != len(data):
         raise ValueError(f"trailing bytes follow the root NBT compound: {path}")
-    return root
+    return (root_name, root) if preserve_tag_types else root
 
 
 def m3_persisted_receipt_fields(encoded):
@@ -2079,10 +2455,13 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         raise ValueError("M3 player-action persistence manifest has an unsupported expected block")
     is_object = isinstance(manifest, dict)
     durable_rollback = is_object and expected_block == "minecraft:glass" and manifest.get("schema") == 4
+    stable_chunk_digest = is_object and "region_chunk_stable_sha256" in manifest
     expected_keys = {
         "schema", "position", "block", "state_id", "world_identity_sha256", "region_file",
         "region_sha256", "region_chunk_sha256", "player_uuid", "playerdata_file", "playerdata_sha256",
     }
+    if stable_chunk_digest:
+        expected_keys.add("region_chunk_stable_sha256")
     durable_commit = expected_block in ("minecraft:gold_block", "minecraft:stone") or (
         expected_block == "minecraft:air"
         and is_object
@@ -2133,6 +2512,12 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_sha256"])
         or not isinstance(manifest["region_chunk_sha256"], str)
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_chunk_sha256"])
+        or (stable_chunk_digest and (
+            expected_block != "minecraft:glass"
+            or manifest["schema"] != 2
+            or not isinstance(manifest["region_chunk_stable_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_chunk_stable_sha256"])
+        ))
         or not isinstance(manifest["player_uuid"], str)
         or not isinstance(manifest["playerdata_file"], str)
         or not isinstance(manifest["playerdata_sha256"], str)
@@ -2869,7 +3254,7 @@ def validate_m3_cross_target_prior_chunk(prior_region, target_region, prior_mani
     return m3_region_chunk_payload_sha256(prior_region, position)
 
 
-def m3_region_chunk_nbt(region_file, position):
+def m3_region_chunk_nbt(region_file, position, *, preserve_tag_types=False):
     """Read one bounded MCA chunk NBT compound, supporting vanilla compression types 1 to 3."""
     record = m3_region_chunk_record(region_file, position)
     chunk_x, chunk_z = position[0] >> 4, position[2] >> 4
@@ -2877,6 +3262,7 @@ def m3_region_chunk_nbt(region_file, position):
         f"{region_file} chunk {chunk_x},{chunk_z}",
         compressed_bytes=record[1:],
         compression_type=record[0],
+        preserve_tag_types=preserve_tag_types,
     )
 
 
@@ -2932,6 +3318,114 @@ def m3_region_chunk_block_state(region_file, position):
 def m3_region_chunk_block_name(region_file, position):
     """Read the block name at a world coordinate from its persisted chunk NBT."""
     return m3_region_chunk_block_state(region_file, position)[0]
+
+
+def m3_region_chunk_stable_sha256(region_file, position):
+    """Hash the complete chunk NBT while omitting only changing vanilla tick counters."""
+    root_name, root_tag = m3_region_chunk_nbt(region_file, position, preserve_tag_types=True)
+    if (
+        not isinstance(root_name, str)
+        or not isinstance(root_tag, tuple)
+        or len(root_tag) != 2
+        or root_tag[0] != 10
+        or not isinstance(root_tag[1], dict)
+    ):
+        raise ValueError("M3 persisted chunk has an invalid typed NBT root")
+
+    def canonical_tag(tag):
+        if not isinstance(tag, tuple) or len(tag) != 2:
+            raise ValueError("M3 persisted chunk contains an invalid typed NBT value")
+        tag_id, payload = tag
+        if not isinstance(tag_id, int) or isinstance(tag_id, bool) or not 1 <= tag_id <= 12:
+            raise ValueError("M3 persisted chunk contains an invalid NBT type ID")
+        if tag_id in (1, 2, 3, 4):
+            if not isinstance(payload, int) or isinstance(payload, bool):
+                raise ValueError("M3 persisted chunk contains an invalid integral NBT value")
+            return [tag_id, payload]
+        if tag_id in (5, 6):
+            expected_size = 4 if tag_id == 5 else 8
+            if not isinstance(payload, bytes) or len(payload) != expected_size:
+                raise ValueError("M3 persisted chunk contains an invalid floating-point NBT value")
+            return [tag_id, payload.hex()]
+        if tag_id in (7, 11, 12):
+            if not isinstance(payload, bytes):
+                raise ValueError("M3 persisted chunk contains an invalid NBT array")
+            element_size = 4 if tag_id == 11 else 8 if tag_id == 12 else 1
+            if len(payload) % element_size:
+                raise ValueError("M3 persisted chunk contains a truncated numeric-array NBT payload")
+            return [tag_id, payload.hex()]
+        if tag_id == 8:
+            if not isinstance(payload, str):
+                raise ValueError("M3 persisted chunk contains an invalid string NBT value")
+            return [tag_id, payload]
+        if tag_id == 9:
+            if (
+                not isinstance(payload, tuple)
+                or len(payload) != 2
+                or not isinstance(payload[0], int)
+                or isinstance(payload[0], bool)
+                or not 0 <= payload[0] <= 12
+                or not isinstance(payload[1], list)
+            ):
+                raise ValueError("M3 persisted chunk contains an invalid typed NBT list")
+            element_id, values = payload
+            if any(
+                not isinstance(value, tuple) or len(value) != 2 or value[0] != element_id
+                for value in values
+            ):
+                raise ValueError("M3 persisted chunk list element has a mismatched NBT type")
+            return [tag_id, element_id, [canonical_tag(value) for value in values]]
+        if not isinstance(payload, dict):
+            raise ValueError("M3 persisted chunk contains an invalid compound NBT payload")
+        return [tag_id, {name: canonical_tag(value) for name, value in payload.items()}]
+
+    root_payload = dict(root_tag[1])
+    for volatile_name in ("InhabitedTime", "LastUpdate"):
+        volatile_tag = root_payload.get(volatile_name)
+        if volatile_tag is not None and (
+            not isinstance(volatile_tag, tuple)
+            or len(volatile_tag) != 2
+            or volatile_tag[0] != 4
+            or not isinstance(volatile_tag[1], int)
+            or isinstance(volatile_tag[1], bool)
+            or volatile_tag[1] < 0
+        ):
+            raise ValueError(f"M3 persisted chunk has invalid {volatile_name} metadata")
+        if volatile_tag is not None:
+            # Preserve whether each vanilla counter exists and its NBT type, while ignoring
+            # only its independently changing value.
+            root_payload[volatile_name] = (4, 0)
+    canonical_nbt = json.dumps(
+        [root_name, canonical_tag((10, root_payload))],
+        ensure_ascii=True,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    return hashlib.sha256(canonical_nbt).hexdigest()
+
+
+def m3_player_action_region_chunk_matches_manifest(
+    region_file,
+    position,
+    manifest,
+    *,
+    durable_crash_phase,
+):
+    """Check the recovery target, tolerating vanilla metadata churn only after callback-before-force."""
+    if durable_crash_phase == "callback-after-write-reload":
+        expected_stable_digest = manifest.get("region_chunk_stable_sha256")
+        return (
+            manifest.get("block") == "minecraft:glass"
+            and isinstance(expected_stable_digest, str)
+            and re.fullmatch(r"[0-9a-f]{64}", expected_stable_digest) is not None
+            and m3_region_chunk_stable_sha256(region_file, position) == expected_stable_digest
+            and m3_region_chunk_block_state(region_file, position) == ("minecraft:glass", ())
+        )
+    return (
+        m3_region_chunk_payload_sha256(region_file, position)
+        == manifest.get("region_chunk_sha256")
+    )
 
 
 def m3_player_interaction_target(lines):
@@ -3083,12 +3577,42 @@ def m3_player_action_cross_target_evidence(lines, phase, expected_reload_block="
     return position, observed_state_id, player_uuid
 
 
+def m3_player_action_exact_write_completion_index(lines, position, durable_ack_index):
+    normalized = m3_normalize_marker_lines(lines)
+    completion_pattern = re.compile(
+        r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future_completed=true region_file_force=true "
+        r"region_directory_force=true server_thread_wait=false"
+    )
+    target_chunk = (position[0] >> 4, position[2] >> 4)
+    matching_completions = []
+    for index, line in enumerate(normalized):
+        match = completion_pattern.fullmatch(line)
+        if match is not None and tuple(map(int, match.groups())) == target_chunk:
+            matching_completions.append(index)
+    prior_durable_acks = [
+        index
+        for index, line in enumerate(normalized[:durable_ack_index])
+        if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=1 " in line
+    ]
+    previous_ack = max(prior_durable_acks, default=-1)
+    exact_revision_completion = [
+        index for index in matching_completions if previous_ack < index < durable_ack_index
+    ]
+    if not exact_revision_completion:
+        raise AssertionError(
+            "M3 runtime-disable handoff lacks the exact marker chunk's completed forced region write before its durable receipt"
+        )
+    return max(exact_revision_completion)
+
+
 def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_position=None):
     normalized = m3_normalize_marker_lines(lines)
     if phase == "seed":
         pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true "
+            r"exact_write_future_pending=false tick_fence_held=true"
         )
         cleared = [
             (index, pattern.fullmatch(line))
@@ -3120,7 +3644,8 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
             r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2 "
             r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:stone state_id=(\d+) "
             r"participant_owner=java participant_readback=true checkpoint_empty=true "
-            r"rust_map_invalidated=true setter_result=true region_force=true region_readback=true"
+            r"rust_map_invalidated=true setter_result=true region_force=true region_readback=true "
+            r"tick_fence_held=true"
         )
         final = [
             (index, final_pattern.fullmatch(line))
@@ -3146,12 +3671,16 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
                 "M3 runtime-disable seed did not prove one exact post-ack Java ownership handoff and forced Stone write"
             )
         position = tuple(map(int, cleared[0][1].groups()))
+        write_completed = m3_player_action_exact_write_completion_index(
+            normalized, position, durable_acks[0]
+        )
         if (
             position != tuple(map(int, final[0][1].groups()[:3]))
             or position != tuple(map(int, readbacks[0][1].groups()[:3]))
             or int(readbacks[0][1].group(4)) != int(final[0][1].group(4))
             or (expected_position is not None and position != tuple(expected_position))
-            or not durable_acks[0]
+            or not write_completed
+                    < durable_acks[0]
                     < cleared[0][0]
                     < fallbacks[0]
                     < readbacks[0][0]
@@ -3558,7 +4087,8 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             normalized.extend(m3_normalize_marker_lines(client_output.splitlines()))
         cleared_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
-            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true "
+            r"exact_write_future_pending=false tick_fence_held=true"
         )
         cleared = [
             (index, cleared_pattern.fullmatch(line))
@@ -3577,23 +4107,41 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             r"server_setter_attempts=2 server_setter_results=false,false off_thread_attempts=1 "
             r"off_thread_result=false off_thread_latch_observed=true "
             r"participant_owner=java checkpoint_empty=true handoff_latched=true "
-            r"rust_authority_available=false world_after=minecraft:air"
+            r"rust_authority_available=false world_after=minecraft:air tick_fence_held=true"
         )
         blocked = [
             (index, blocked_pattern.fullmatch(line))
             for index, line in enumerate(normalized)
             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED ")
         ]
-        client_disconnect_pattern = re.compile(
-            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
-            r"initial_state_id=\d+ start_sent=True stop_sent=True start_ack=(?:True|False) "
-            r"stop_ack=(?:True|False) final_state_update_observed=(?:True|False) packets=\d+"
+        client_action_pattern = re.compile(
+            r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
+            r"glass_update=True initial_state_id=([1-9]\d*) unpaired_abort_sent=True "
+            r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
+            r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=([1-9]\d*)"
         )
-        client_disconnects = [
-            client_disconnect_pattern.fullmatch(line)
-            for line in normalized
-            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+        client_actions = [
+            client_action_pattern.fullmatch(line)
+            for line in (client_output or "").splitlines()
+            if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
         ]
+        successful_client_sequence = False
+        if len(client_actions) == 2 and all(client_actions):
+            primary_target = tuple(map(int, client_actions[0].groups()[:3]))
+            secondary_target = tuple(map(int, client_actions[1].groups()[:3]))
+            successful_client_sequence = (
+                (expected_position is None or secondary_target == tuple(expected_position))
+                and tuple(map(int, client_actions[0].groups()[4:8])) == (1, 3, 2, 3)
+                and tuple(map(int, client_actions[1].groups()[4:8])) == (4, 6, 5, 6)
+                and m3_player_action_client_sequence_summary_matches(
+                    client_output or "", primary_target, secondary_target, 0
+                )
+            )
+        fail_closed_transport_closed = any(
+            index > blocked[0][0]
+            and line.startswith("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=")
+            for index, line in enumerate(normalized)
+        ) if blocked and blocked[0][1] is not None else False
         durable_acks = [
             index for index, line in enumerate(normalized)
             if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=2 " in line
@@ -3605,18 +4153,26 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
             or len(blocked) != 1
             or blocked[0][1] is None
             or len(durable_acks) != 1
-            or len(client_disconnects) != 1
-            or client_disconnects[0] is None
+            or not successful_client_sequence
+            or not fail_closed_transport_closed
+            or any(
+                line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+                for line in (client_output or "").splitlines()
+            )
             or not durable_acks[0] < cleared[0][0] < injected[0] < blocked[0][0]
         ):
             raise AssertionError(
-                "M3 failed runtime-disable handoff did not block repeated and off-thread setters after injection"
+                "M3 failed runtime-disable handoff did not preserve the durable client result, block later setters, "
+                "and close the Rust transport"
             )
         position = tuple(map(int, cleared[0][1].groups()))
+        write_completed = m3_player_action_exact_write_completion_index(
+            normalized, position, durable_acks[0]
+        )
         if (
             position != tuple(map(int, blocked[0][1].groups()[:3]))
+            or not write_completed < durable_acks[0] < cleared[0][0]
             or blocked[0][1].group(4) != failure_stage
-            or tuple(map(int, client_disconnects[0].groups())) != position
             or (expected_position is not None and position != tuple(expected_position))
             or any(
                 line.startswith(
@@ -4332,18 +4888,33 @@ def m3_player_action_durable_commit_evidence(
         and f"sequence={sequence} " in line
         and f"revision={revision} " in line
     ]
+    receipt_scopes = [
+        line for line in lines if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ")
+    ]
     required_durability = (
-        "flush=true participant_readback=true participant_pending_wal=true "
+        "global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        "participant_readback=true participant_wal_cleared=true "
         "participant_file_force=true participant_directory_force=true region_file_force=true "
-        "region_directory_force=true flush_participant_file_force=true "
-        "flush_participant_directory_force=true flush_region_file_force=true "
-        "flush_region_directory_force=true chunk_clean_at_region_save=true"
+        "region_directory_force=true receipt_participant_file_force=true "
+        "receipt_participant_directory_force=true receipt_region_file_force=true "
+        "receipt_region_directory_force=true chunk_clean_at_region_save=true"
     )
     if len(durable_receipts) != 1 or any(
         required_durability not in line or not line.endswith("durable=true")
         for line in durable_receipts
     ):
-        raise AssertionError("M3 durable player-action receipt lacks exact post-flush file and chunk readback")
+        raise AssertionError("M3 durable player-action receipt lacks exact participant file and chunk readback")
+    receipt_scope = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
+        r"receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+        r"whole_world_flush_required=false global_flush=false "
+        r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        r"participant_and_region_forced=true "
+        r"playerdata_forced_if_transition=true persisted_state_readback=true",
+        receipt_scopes[0] if len(receipt_scopes) == 1 else "",
+    )
+    if receipt_scope is None or lines.index(receipt_scopes[0]) >= lines.index(durable_receipts[0]):
+        raise AssertionError("M3 durable receipt does not follow one exact-participant non-global-flush scope")
     durable_receipt = re.fullmatch(
         r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=[0-9a-f-]{36} sequence=(\d+) revision=(\d+) "
         r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
@@ -4373,7 +4944,8 @@ def m3_player_action_durable_commit_evidence(
     region_forced = [
         re.fullmatch(
             rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} "
-            rf"file_force=true directory_force=true digest={commit_digest}",
+            rf"file_force=true directory_force=true exact_chunk_readback=true "
+            rf"force_and_readback_worker=true server_thread_wait=false digest={commit_digest}",
             line,
         )
         for line in lines
@@ -4436,6 +5008,7 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
                 line.startswith((
                     "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED ",
                     "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+                    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
                 ))
                 and f"sequence={sequence} revision={revision} " in line
             )
@@ -5888,19 +6461,18 @@ def m3_player_action_identity_matches(
 
 
 def m3_player_action_client_sequence_summary_matches(
-    client_output, primary_target, secondary_target, expected_final_state_id, handoff_failure
+    client_output, primary_target, secondary_target, expected_final_state_id
 ):
     summaries = [
         line
         for line in client_output.splitlines()
         if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
     ]
-    second_result = "None" if handoff_failure else str(expected_final_state_id)
     expected = (
         "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
         f"first={tuple(primary_target)} second={tuple(secondary_target)} "
-        f"final_state_ids={expected_final_state_id} second_final_state_id={second_result} "
-        f"second_handoff_failure_disconnect={'True' if handoff_failure else 'False'} "
+        f"final_state_ids={expected_final_state_id} second_final_state_id={expected_final_state_id} "
+        "second_handoff_failure_disconnect=False "
         "same_connection=true sequence_ranges=1-3,4-6"
     )
     return len(summaries) == 1 and summaries[0] == expected
@@ -5914,7 +6486,6 @@ def m3_player_action_cross_target_session_evidence(
     primary_target,
     secondary_target,
     world_identity,
-    handoff_failure=False,
 ):
     if (
         len(primary_target) != 3
@@ -6016,41 +6587,6 @@ def m3_player_action_cross_target_session_evidence(
     ]
     client_primary_position = str(tuple(primary_target))
     client_secondary_position = str(tuple(secondary_target))
-    if handoff_failure:
-        failure_pattern = re.compile(
-            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-            r"position=\((-?\d+), (-?\d+), (-?\d+)\) initial_state_id=(\d+) "
-            r"start_sent=True stop_sent=True start_ack=True stop_ack=True "
-            r"final_state_update_observed=False packets=(\d+)"
-        )
-        failure_disconnects = [
-            failure_pattern.fullmatch(line)
-            for line in client_output.splitlines()
-            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
-        ]
-        if (
-            len(client_actions) != 1
-            or f"position={client_primary_position} " not in client_actions[0]
-            or "sequence_start=1 sequence_end=3 ack_sequences=2,3" not in client_actions[0]
-            or f"final_state_id={expected_final_state_id}" not in client_actions[0]
-            or len(failure_disconnects) != 1
-            or failure_disconnects[0] is None
-            or tuple(map(int, failure_disconnects[0].groups()[:3])) != tuple(secondary_target)
-            or int(failure_disconnects[0].group(4)) != expected_initial_state_id
-            or int(failure_disconnects[0].group(5)) <= 0
-            or not m3_player_action_client_sequence_summary_matches(
-                client_output,
-                primary_target,
-                secondary_target,
-                expected_final_state_id,
-                handoff_failure=True,
-            )
-        ):
-            raise AssertionError(
-                "M3 Protocol 763 client did not close its second action after the exact tested handoff failure: "
-                f"client={client_output[-3000:]}"
-            )
-        return
     if (
         len(client_actions) != 2
         or f"position={client_primary_position} " not in client_actions[0]
@@ -6064,7 +6600,6 @@ def m3_player_action_cross_target_session_evidence(
             primary_target,
             secondary_target,
             expected_final_state_id,
-            handoff_failure=False,
         )
     ):
         raise AssertionError(
@@ -6148,6 +6683,100 @@ def m3_player_action_transaction_matches(lines, java_snapshot, expected_result, 
 
 def m3_player_action_expected_result(mode, durable_commit=False, fabric_mod=False):
     return "minecraft:gold_block" if mode == M3_PLAYER_FABRIC_MOD_MODE or fabric_mod else "minecraft:air"
+
+
+def m3_unknown_callback_readback_mismatch_evidence(lines, position):
+    """Require the headless Fabric callback to hit and fail the exact decoded-readback comparison."""
+    normalized = m3_normalize_marker_lines(lines)
+    coordinates = ",".join(str(value) for value in position)
+    expected = (
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=true "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                rf"handoff_failure={re.escape(M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE)} deferred_ticks=12"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} event=PlayerBlockBreakEvents\.AFTER "
+                rf"position={re.escape(coordinates)} before=minecraft:glass after=minecraft:air "
+                rf"setter_deferred=true rust_write_permit=none"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT "
+                rf"callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                rf"event=ServerTickEvents\.END_SERVER_TICK setter=ServerWorld\.setBlockState "
+                rf"position={re.escape(coordinates)} before=minecraft:air after=minecraft:gold_block "
+                rf"delay_ticks=12 handoff_failure={re.escape(M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE)} "
+                rf"rust_write_permit=none"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED ",
+            re.compile(
+                r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED "
+                r"stage=participant-readback-mismatch field=encoded-committed-receipt"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED ",
+            re.compile(
+                r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_READBACK_MISMATCH_REJECTED "
+                r"field=encoded-committed-receipt"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED ",
+            re.compile(
+                rf"RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position={re.escape(coordinates)} "
+                r"cause=java\.lang\.IllegalStateException"
+            ),
+        ),
+        (
+            "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT ",
+            re.compile(
+                rf"RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT callback_id={re.escape(M3_UNKNOWN_CALLBACK_ID)} "
+                r"setter_result=false applied=false after=minecraft:air state_id=0 failure_expected=true"
+            ),
+        ),
+    )
+    selected = []
+    for prefix, pattern in expected:
+        matches = [line for line in normalized if line.startswith(prefix)]
+        if len(matches) != 1 or pattern.fullmatch(matches[0]) is None:
+            raise AssertionError(
+                "headless M3 unknown callback readback-mismatch evidence is missing or malformed: "
+                f"prefix={prefix!r} matches={matches}"
+            )
+        selected.append(matches[0])
+    if any(
+        line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK ")
+        or line.startswith("RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ")
+        or line.startswith("RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ")
+        for line in normalized
+    ):
+        raise AssertionError("failed unknown callback handoff logged a success fallback or Rust callback permit")
+    indexes = [normalized.index(line) for line in selected]
+    if indexes != sorted(indexes):
+        raise AssertionError(
+            "headless M3 unknown callback mismatch markers were out of order: "
+            f"indexes={indexes} markers={selected}"
+        )
+    return {
+        "callbackId": M3_UNKNOWN_CALLBACK_ID,
+        "position": list(position),
+        "failureStage": M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE,
+        "setterResult": "rejected",
+        "resultingBlock": "minecraft:air",
+        "resultingStateId": 0,
+    }
 
 
 def m3_durable_fabric_callback_enabled(mode, durable_fabric_mod_commit, crash_phase=None):
@@ -7231,6 +7860,25 @@ def expected_m3_player_action_world_write_failure(line, enabled):
     )
 
 
+def expected_m3_unknown_callback_readback_mismatch_shutdown(line, enabled):
+    """Match only the exact post-receipt stop caused by the injected callback handoff rejection."""
+    if not enabled:
+        return None
+    match = re.fullmatch(
+        r"PHASE4_SMOKE_FAILED M3 Rust player sessions ended outside the accepted boundary: "
+        r"ready=true stop_requested=false active_session=true completed_sessions=0 required_sessions=1 "
+        r"clock_opportunities=(?P<ticks>\d+) clock_matched_grants=(?P=ticks) grants=(?P=ticks) "
+        r"acknowledgements=(?P=ticks) minimum_grant_interval_micros=Some\((?P<interval>\d+)\) "
+        r"required_interval_micros=50000 accepted_action_receipts=1 required_action_receipts=None "
+        r"tick_failure=None; M3 server shutdown=already-stopped, "
+        r"acknowledged_ticks=Some\((?P=ticks)\), stop_error=None, observation_error=None",
+        line.rstrip(),
+    )
+    if match is None or int(match.group("interval")) < 50_000:
+        return None
+    return match
+
+
 M3_WORLD_COMMIT_FORCED_CRASH_PHASES = frozenset((
     "crash",
     "queued-crash",
@@ -7466,8 +8114,33 @@ def prepare_generated_directory(
         shutil.copy2(phase5_mod_jar, mods / "rs-fabric-phase5-probe-mod.jar")
     for extra_mod_jar in additional_mod_jars:
         if not extra_mod_jar.is_file() or extra_mod_jar.is_symlink():
-            raise FileNotFoundError(f"Phase 10 extra Fabric Mod jar is missing or symlinked: {extra_mod_jar}")
+            raise FileNotFoundError(f"additional Fabric Mod jar is missing or symlinked: {extra_mod_jar}")
         shutil.copy2(extra_mod_jar, mods / extra_mod_jar.name)
+
+
+def stage_m3_unknown_callback_probe_mod(directory, cache_root, mod_jar):
+    if not mod_jar.is_file() or mod_jar.is_symlink():
+        raise FileNotFoundError(f"M3 unknown callback probe Mod jar is missing or symlinked: {mod_jar}")
+    reject_symlink_path(cache_root, directory)
+    marker = directory / SCENARIO_DIRECTORY_MARKER
+    reject_symlink_path(cache_root, marker)
+    if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+        raise RuntimeError(f"refusing to stage an M3 callback Mod into an unowned scenario directory: {directory}")
+    mods = directory / "mods"
+    reject_symlink_path(cache_root, mods)
+    if not mods.is_dir():
+        raise RuntimeError(f"M3 callback scenario has no owned mods directory: {mods}")
+    destination = mods / mod_jar.name
+    reject_symlink_path(cache_root, destination)
+    expected_digest = sha256_file(mod_jar)
+    if destination.exists():
+        if not destination.is_file() or sha256_file(destination) != expected_digest:
+            raise RuntimeError(f"M3 callback probe Mod destination already contains different bytes: {destination}")
+        return expected_digest
+    shutil.copy2(mod_jar, destination)
+    if not destination.is_file() or sha256_file(destination) != expected_digest:
+        raise RuntimeError(f"M3 callback probe Mod copy failed its digest check: {destination}")
+    return expected_digest
 
 
 def use_gradle_generated_directory(launch_config, frontend, mod_jar):
@@ -7652,12 +8325,14 @@ def launch_scenario(
     m3_chunk_region_write_crash=False,
     m3_region_force_failure=False,
     m3_region_worker_failure=False,
+    m3_region_worker_delay=False,
     m3_world_commit_restart_phase=None,
     m3_rust_world_time_disconnect_reload=False,
     rust_world_time_failure_reload=False,
     rust_world_time_failure_reload_seed=False,
     m3_rust_world_time_persistence_phase=None,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -7708,6 +8383,10 @@ def launch_scenario(
         and m3_player_action_durable_crash_phase in (
             "world-write-failure", "callback-world-write-failure"
         )
+    )
+    expected_unknown_callback_shutdown_mode = (
+        mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and m3_rust_player_action_unknown_callback_handoff_failure
     )
     region_fault_arm_file = None
     persistence_manifest = None
@@ -8092,8 +8771,12 @@ def launch_scenario(
                     "callback-world-write-failure-reload",
                     "callback-after-write-reload", "callback-region-write-reload",
                 )
-                and m3_region_chunk_payload_sha256(region_file, action_persistence_position)
-                != action_persistence_manifest_data["region_chunk_sha256"]
+                and not m3_player_action_region_chunk_matches_manifest(
+                    region_file,
+                    action_persistence_position,
+                    action_persistence_manifest_data,
+                    durable_crash_phase=m3_player_action_durable_crash_phase,
+                )
             )
         ):
             raise RuntimeError(
@@ -8507,13 +9190,16 @@ def launch_scenario(
         scenarios.mkdir(parents=True, exist_ok=True)
         run_directory = scenarios / f"{mode}-{uuid.uuid4().hex}"
         java_port = free_loopback_port()
+        mode_additional_mod_jars = (
+            list(additional_mod_jars) if mode in ("phase10", "phase11") else []
+        )
         prepare_generated_directory(
             run_directory,
             mod_jar,
             java_port,
             cache_root,
             phase5_mod_jar if mode in ("phase5", "phase6", "phase7") else None,
-            additional_mod_jars if mode in ("phase10", "phase11") else (),
+            mode_additional_mod_jars,
             whitelist_enabled=mode == "m3-whitelist-deny",
             view_distance=3 if mode in M3_PLAYER_SESSION_MODES else None,
         )
@@ -8535,6 +9221,27 @@ def launch_scenario(
                 f"PHASE10_CREATE_COPIED_ARTIFACT_OK sha512={copied_digest} path={copied_create}",
                 flush=True,
             )
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    ):
+        m3_inventory_callback_probe_jar = (
+            repository
+            / "fabric-frontend"
+            / "build"
+            / "libs"
+            / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+        )
+        staged_mod_sha256 = stage_m3_unknown_callback_probe_mod(
+            run_directory,
+            cache_root,
+            m3_inventory_callback_probe_jar,
+        )
+        print(
+            "RS_FABRIC_M3_UNKNOWN_CALLBACK_PROBE_MOD_STAGED "
+            f"sha256={staged_mod_sha256} path={run_directory / 'mods' / m3_inventory_callback_probe_jar.name}",
+            flush=True,
+        )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
     reject_symlink_path(report_root, report_path)
@@ -8552,6 +9259,17 @@ def launch_scenario(
         environment.pop("RS_FABRIC_GAME_DIRECTORY", None)
     else:
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    ):
+        environment["RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE"] = "1"
+        environment["RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE"] = (
+            M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE
+        )
+    else:
+        environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE", None)
+        environment.pop("RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE", None)
     environment["RS_FABRIC_PHASE4_MODE"] = phase4_runtime_mode(
         mode,
         rust_world_time_domain=rust_world_time_domain,
@@ -8645,7 +9363,7 @@ def launch_scenario(
                 "-Drsfabric.m3.playerActionDurableCommit=false",
             )
         )
-    if m3_region_worker_failure:
+    if m3_region_worker_failure or m3_region_worker_delay:
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
@@ -8927,6 +9645,23 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "once"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
+    if mode == "m3-tick-gate" and m3_region_worker_delay:
+        if m3_world_commit_restart_phase != "seed":
+            raise RuntimeError("M3 region-write delay simulation is only valid for a successful seed commit")
+        preload = build_m3_region_write_fault_preload(repository, cache_root)
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write delay arm file: {region_fault_arm_file}")
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write delay active file: {region_fault_active_file}")
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
     if m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
         startup_rejection_kind = "foreign-world-identity"
@@ -9048,7 +9783,7 @@ def launch_scenario(
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
     for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
-        if variable == "LD_PRELOAD" and m3_region_worker_failure:
+        if variable == "LD_PRELOAD" and (m3_region_worker_failure or m3_region_worker_delay):
             continue
         environment.pop(variable, None)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
@@ -10026,6 +10761,16 @@ def launch_scenario(
                             )
                         if hold_open_seconds is not None:
                             command.extend(["--hold-open-seconds", str(hold_open_seconds)])
+                        if (
+                            m3_rust_player_action_unknown_callback_handoff_failure
+                            and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                        ):
+                            # Keep the real protocol client connected long enough for the
+                            # deliberately deferred ServerTickEvents callback to run. The
+                            # callback target is captured during the block-break event, but
+                            # the old client exited as soon as it observed the block update,
+                            # which stopped this bounded dedicated-server fixture first.
+                            command.extend(["--hold-open-seconds", "2"])
                         return command
 
                     if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE):
@@ -10243,6 +10988,15 @@ def launch_scenario(
                                     output=client_result.stdout,
                                     stderr=client_result.stderr,
                                 )
+                            if (
+                                m3_rust_player_action_unknown_callback_handoff_failure
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                                and "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_result.stdout
+                            ):
+                                raise AssertionError(
+                                    "M3 unknown-callback Protocol 763 client did not remain connected through "
+                                    "the deferred server-tick handoff window"
+                                )
                             if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
                                 m3_failure_client_output = client_result.stdout
                             if (
@@ -10282,21 +11036,10 @@ def launch_scenario(
                                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                             ):
                                 normal_breaks = client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ")
-                                if m3_rust_player_action_runtime_disable_handoff_failure is None:
-                                    if normal_breaks != 2:
-                                        raise AssertionError(
-                                            "M3 cross-target seed did not complete exactly two Protocol 763 block actions"
-                                        )
-                                elif (
-                                    normal_breaks != 1
-                                    or client_result.stdout.count(
-                                        "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-                                    ) != 1
-                                    or "second_handoff_failure_disconnect=True" not in client_result.stdout
-                                ):
+                                if normal_breaks != 2:
                                     raise AssertionError(
-                                        "M3 failed-handoff seed did not complete its first action and close the "
-                                        "second Protocol 763 action after the fenced ownership failure"
+                                        "M3 durable cross-target seed did not complete both Protocol 763 actions "
+                                        "before the post-ACK runtime handoff probe"
                                     )
                             if (
                                 m3_rust_player_action_durable_commit
@@ -10623,8 +11366,14 @@ def launch_scenario(
                     or expected_m3_player_action_world_write_failure(
                         line, expected_player_action_writer_failure_mode
                     )
+                    or expected_m3_unknown_callback_readback_mismatch_shutdown(
+                        line, expected_unknown_callback_shutdown_mode
+                    ) is not None
                 ),
-                expected_failure_is_terminal=expected_player_action_writer_failure_mode,
+                expected_failure_is_terminal=(
+                    expected_player_action_writer_failure_mode
+                    or expected_unknown_callback_shutdown_mode
+                ),
             )
         combined = "".join(seen)
         if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE) and not m3_reconnect_session_evidence(
@@ -10650,7 +11399,15 @@ def launch_scenario(
                 expected_player_action_writer_failure_mode
                 and expected_m3_player_action_world_write_failure(completion, True)
             )
-            terminal_marker = completion if expected_world_writer_failure else completed_marker
+            expected_unknown_callback_failure = (
+                expected_unknown_callback_shutdown_mode
+                and expected_m3_unknown_callback_readback_mismatch_shutdown(completion, True) is not None
+            )
+            terminal_marker = (
+                completion
+                if expected_world_writer_failure or expected_unknown_callback_failure
+                else completed_marker
+            )
             if not markers_are_ordered(
                 combined,
                 (
@@ -11924,6 +12681,11 @@ def launch_scenario(
                 expected_player_action_writer_failure_mode
                 and expected_m3_player_action_world_write_failure(completion, True)
             )
+            terminal_unknown_callback_failure = (
+                expected_m3_unknown_callback_readback_mismatch_shutdown(completion, True)
+                if expected_unknown_callback_shutdown_mode
+                else None
+            )
             terminal_world_writer_failure_counts = re.fullmatch(
                 r"PHASE4_SMOKE_FAILED M3 Java server callback failed: "
                 r"M3 Java tick acknowledgement failed: sequence=(\d+), tick_after=(\d+), "
@@ -11957,8 +12719,16 @@ def launch_scenario(
                 )
                 world_phase_ticks = parse_m3_world_phase_count(phase_count_line or "")
                 if (
-                    (not terminal_world_writer_failure and not gate_counts)
+                    (
+                        not terminal_world_writer_failure
+                        and not terminal_unknown_callback_failure
+                        and not gate_counts
+                    )
                     or (terminal_world_writer_failure and not terminal_world_writer_failure_counts)
+                    or (
+                        terminal_unknown_callback_failure
+                        and gate_counts is not None
+                    )
                     or not observer_line
                     or not observer_counts
                 ):
@@ -11983,6 +12753,8 @@ def launch_scenario(
                     # The terminal scenario has a real Java END tick for the rejected sequence,
                     # but Rust deliberately acknowledges only the prior sequence.
                     rust_grants = java_acks = tick_after
+                elif terminal_unknown_callback_failure:
+                    rust_grants = java_acks = int(terminal_unknown_callback_failure.group("ticks"))
                 else:
                     rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
                 start_ticks, end_ticks = map(int, observer_counts.groups())
@@ -12055,6 +12827,7 @@ def launch_scenario(
                     or end_ticks != java_acks
                     or (
                         not terminal_world_writer_failure
+                        and not terminal_unknown_callback_failure
                         and gate_counts.group(4) != "None"
                     )
                     or not owner_map_evidence_matches
@@ -12514,10 +13287,10 @@ def launch_scenario(
                 durable_receipts = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
                     r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"flush=true participant_readback=true participant_pending_wal=true participant_file_force=true "
+                    r"global_flush=(?:true|false) overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true participant_wal_cleared=true participant_file_force=true "
                     r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"flush_participant_file_force=true flush_participant_directory_force=true "
-                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+                    r"receipt_region_file_force=true receipt_region_directory_force=true "
                     r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
                     combined,
                 )
@@ -12628,7 +13401,18 @@ def launch_scenario(
                         "after_state_id": int(final_commit.group("after_state_id")),
                     }
                 elif m3_world_commit_restart_phase == "seed":
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    if m3_region_worker_delay:
+                        delayed_region = run_directory / "phase8-custom-world" / "region" / (
+                            f"r.{expected_marker_position[0] >> 9}.{expected_marker_position[2] >> 9}.mca"
+                        )
+                        if not m3_region_worker_delay_probe_matches(
+                            combined,
+                            delayed_region,
+                            (expected_marker_position[0] >> 4, expected_marker_position[2] >> 4),
+                        ):
+                            raise AssertionError(
+                                "M3 delayed region write did not complete exactly once for the pending marker chunk"
+                            )
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
@@ -12645,23 +13429,22 @@ def launch_scenario(
                         or int(first_receipt[11]) <= 0
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
-                        or durable_receipt is None
-                        or durable_receipt[0] != first_receipt[0]
-                        or int(durable_receipt[1]) != durable_sequence
-                        or int(durable_receipt[2]) != durable_revision
-                        or durable_receipt[3] != "minecraft:overworld"
-                        or tuple(map(int, durable_receipt[4:7])) != expected_marker_position
-                        or durable_receipt[7] != final_commit.group("after")
-                        or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
+                        or not m3_world_commit_seed_receipt_chain_matches(
+                            combined,
+                            expected_world_id=first_receipt[0],
+                            expected_position=expected_marker_position,
+                            final_sequence=java_acks,
+                            final_revision=java_acks,
+                            final_block_id=final_commit.group("after"),
+                            final_state_id=int(final_commit.group("after_state_id")),
+                        )
                         or not markers_are_ordered(
                             combined,
                             (
                                 f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={durable_revision}",
                                 f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={durable_revision}",
-                                f"RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={durable_sequence} "
                                 f"revision={durable_revision} durable_revision={durable_revision}",
                                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={first_receipt[0]} "
@@ -12700,7 +13483,7 @@ def launch_scenario(
                         if len(java_owner_baseline_restored) == 1 and not baseline_restored
                         else None
                     )
-                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    durable_receipt = durable_receipts[-1] if durable_receipts else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
@@ -12730,8 +13513,15 @@ def launch_scenario(
                         or int(final_commit.group("revision")) != manifest["revision"] + java_acks
                         or final_commit.group("durable") != "true"
                         or int(final_commit.group("durable_revision")) != durable_revision
-                        or len(durable_receipts) != 1
-                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or not m3_world_commit_durable_receipt_chain_matches(
+                            combined,
+                            expected_world_id=manifest["world_id"] if manifest else "",
+                            expected_dimension=manifest["dimension"] if manifest else "",
+                            expected_position=manifest["position"] if manifest else (),
+                            baseline_revision=manifest["revision"] if manifest else -1,
+                            final_sequence=durable_sequence,
+                            final_revision=durable_revision,
+                        )
                         or durable_receipt is None
                         or durable_receipt[0] != manifest["world_id"]
                         or int(durable_receipt[1]) != durable_sequence
@@ -12802,7 +13592,6 @@ def launch_scenario(
                         combined,
                     )
                     recovery_line = recovery[0] if len(recovery) == 1 else None
-                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
                     durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     shutdown_unload_retries = [
                         re.fullmatch(
@@ -12822,6 +13611,26 @@ def launch_scenario(
                     )
                     first_receipt_revision = int(first_receipt[3]) if first_receipt else -1
                     expected_first_revision = manifest["revision"] + (0 if queued_discard else 1)
+                    if java_owner_baseline_restored:
+                        m3_java_owner_world_commit_baseline_evidence(
+                            combined, expected_baseline, expected_route="rust-world-commit"
+                        )
+                    restored_count = len(baseline_restored) + len(java_owner_baseline_restored)
+                    restored = (
+                        baseline_restored[0]
+                        if len(baseline_restored) == 1 and not java_owner_baseline_restored
+                        else java_owner_baseline_restored[0]
+                        if len(java_owner_baseline_restored) == 1 and not baseline_restored
+                        else None
+                    )
+                    baseline_restore_markers = (
+                        (
+                            "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ",
+                            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ",
+                        )
+                        if java_owner_baseline_restored
+                        else ("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",)
+                    )
                     target_region = m3_persistence_region_file(run_directory, tuple(manifest["position"]))
                     prior_region = m3_persistence_region_file(run_directory, tuple(prior["position"]))
                     try:
@@ -12857,10 +13666,14 @@ def launch_scenario(
                         or int(recovery_line[11]) != manifest["before_state_id"]
                         or recovery_line[12] != manifest["after_block_id"]
                         or int(recovery_line[13]) != manifest["after_state_id"]
-                        or len(baseline_restored) != 1
+                        or restored_count != 1
                         or len(baseline_accepted) != 1
                         or int(baseline_accepted[0]) != expected_baseline["revision"]
                         or restored is None
+                        or (
+                            len(java_owner_baseline_restored) == 1
+                            and java_owner_baseline_restored[0][9] != "rust-world-commit"
+                        )
                         or restored[0] != expected_baseline["world_id"]
                         or int(restored[1]) != expected_baseline["sequence"]
                         or int(restored[2]) != expected_baseline["revision"]
@@ -12905,7 +13718,7 @@ def launch_scenario(
                                 "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome="
                                 + expected_outcome,
                                 "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=",
-                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+                                *baseline_restore_markers,
                                 "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
                             ),
                         )
@@ -13068,11 +13881,11 @@ def launch_scenario(
                 durable_receipts = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
                     r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"flush=true participant_readback=true participant_pending_wal=true "
+                    r"global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true participant_wal_cleared=true "
                     r"participant_file_force=true "
                     r"participant_directory_force=true region_file_force=true region_directory_force=true "
-                    r"flush_participant_file_force=true flush_participant_directory_force=true "
-                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+                    r"receipt_region_file_force=true receipt_region_directory_force=true "
                     r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
                     combined,
                 )
@@ -13121,13 +13934,17 @@ def launch_scenario(
                 or mode in M3_PLAYER_PERSISTENCE_MODES
                 or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
             ):
+                player_session_terminal_halt = (
+                    expected_player_action_writer_failure_mode
+                    or terminal_unknown_callback_failure is not None
+                )
                 required_session_markers = (
                     "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED",
                     "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED",
                     "RS_FABRIC_M3_RUST_PLAYER_BOUND",
                     "RS_FABRIC_M3_RUST_PLAYER_CLOSED",
                 )
-                if not expected_player_action_writer_failure_mode:
+                if not player_session_terminal_halt:
                     required_session_markers += ("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED",)
                 for marker in required_session_markers:
                     if marker not in combined:
@@ -13151,6 +13968,8 @@ def launch_scenario(
                     combined,
                     "Rust_player-session_bridge_failed"
                     if expected_player_action_writer_failure_mode
+                    else "Minecraft_server_stopped"
+                    if terminal_unknown_callback_failure is not None
                     else "Rust_transport_closed",
                 )
                 deferred_player_removal = re.search(
@@ -13158,7 +13977,7 @@ def launch_scenario(
                     r"uuid=([0-9a-f-]+) mounted=\S+ vehicle=\S+",
                     combined,
                 )
-                session = None if expected_player_action_writer_failure_mode else re.search(
+                session = None if player_session_terminal_halt else re.search(
                     r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) "
                     r"uuid=([0-9a-f-]+) username=(\S+) rust_packets_to_java=(\d+) "
                     r"java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
@@ -13232,6 +14051,48 @@ def launch_scenario(
                             f"closed={closed and closed.groups()} failure={failure and failure.groups()} "
                             f"shutdown={shutdown_lines} action_summaries={action_summaries}"
                         )
+                elif terminal_unknown_callback_failure is not None:
+                    shutdown_lines = re.findall(
+                        r"RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+                        r"shutdown=already-stopped acknowledged_ticks=Some\((\d+)\) "
+                        r"stop_error=None observation_error=None",
+                        combined,
+                    )
+                    action_summaries = re.findall(
+                        r"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=(\d+) start_packets=(\d+) "
+                        r"stop_packets=(\d+) world_change=(true|false) "
+                        r"action_transaction_committed=(true|false)",
+                        combined,
+                    )
+                    if (
+                        not authenticated
+                        or not opened
+                        or not bound
+                        or not closed
+                        or authenticated.groups() != opened.groups()
+                        or authenticated.groups() != bound.groups()[:3]
+                        or int(bound.group(4)) != 1
+                        or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
+                        or closed.group(1) != bound.group(1)
+                        or closed.group(2) != "0"
+                        or closed.group(3) != "Minecraft_server_stopped"
+                        or not cleanup_complete
+                        or len(shutdown_lines) != 1
+                        or shutdown_lines[0] != terminal_unknown_callback_failure.group("ticks")
+                        or len(action_summaries) != 1
+                        or action_summaries[0] != (bound.group(1), "1", "1", "true", "true")
+                        or "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED" in combined
+                        or "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED" in combined
+                        or "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE" in combined
+                    ):
+                        raise AssertionError(
+                            "unknown-callback fail-closed stop did not close the exact authenticated player "
+                            "after one committed Rust receipt: "
+                            f"authenticated={authenticated and authenticated.groups()} "
+                            f"opened={opened and opened.groups()} bound={bound and bound.groups()} "
+                            f"closed={closed and closed.groups()} shutdown={shutdown_lines} "
+                            f"action_summaries={action_summaries}"
+                        )
                 elif (
                     not authenticated
                     or not opened
@@ -13259,7 +14120,7 @@ def launch_scenario(
                         f"deferred_removal={deferred_player_removal and deferred_player_removal.groups()} "
                         f"session={session and session.groups()}"
                     )
-                if not expected_player_action_writer_failure_mode and (
+                if not player_session_terminal_halt and (
                     "compression=disabled" not in combined or "java_close=true" not in completion
                 ):
                     raise AssertionError(
@@ -13321,9 +14182,6 @@ def launch_scenario(
                             target,
                             secondary_target,
                             run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json",
-                            handoff_failure=(
-                                m3_rust_player_action_runtime_disable_handoff_failure is not None
-                            ),
                         )
                     action_lines = [
                         line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line
@@ -13401,6 +14259,15 @@ def launch_scenario(
                             f"snapshot_matches={world_snapshot_matches} "
                             f"client={m3_player_action_client_output[-2000:]}"
                         )
+                    if (
+                        m3_rust_player_action_unknown_callback_handoff_failure
+                        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    ):
+                        if expected_final_block != "minecraft:air" or expected_final_state_id != 0:
+                            raise AssertionError(
+                                "unknown-callback failure profile must preserve the durable Glass-to-Air action"
+                            )
+                        m3_unknown_callback_readback_mismatch_evidence(seen, target)
                     if world_write_failure:
                         callback_write_failure = (
                             m3_player_action_durable_crash_phase == "callback-world-write-failure"
@@ -13732,7 +14599,12 @@ def launch_scenario(
                             seen,
                             action_persistence_manifest_data,
                             expected_authority_owner=(
-                                "java" if m3_rust_player_action_durable_cross_target_commit else "rust"
+                                "java"
+                                if (
+                                    m3_rust_player_action_durable_cross_target_commit
+                                    or m3_rust_player_action_unknown_callback_handoff_failure
+                                )
+                                else "rust"
                             ),
                         )
                     if m3_player_action_durable_crash_phase in (
@@ -14292,9 +15164,12 @@ def launch_scenario(
                 )
                 if status not in allowed_statuses:
                     raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
-            elif expected_player_action_writer_failure_mode and process.returncode != 1:
+            elif (
+                expected_player_action_writer_failure_mode
+                or expected_unknown_callback_shutdown_mode
+            ) and process.returncode != 1:
                 raise RuntimeError(
-                    f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
+                    f"{mode} expected the Rust runtime to exit 1 after the terminal M3 failure, "
                     f"got {process.returncode}"
                 )
 
@@ -14746,6 +15621,11 @@ def launch_scenario(
                 "playerdata_file": playerdata_file_name,
                 "playerdata_sha256": playerdata_digest,
             }
+            if is_baseline:
+                manifest["region_chunk_stable_sha256"] = m3_region_chunk_stable_sha256(
+                    region_file,
+                    observed_action_persistence_position,
+                )
             if cross_target_position is not None:
                 manifest["cross_target_position"] = list(cross_target_position)
             if (m3_rust_player_action_durable_commit or m3_rust_player_action_durable_fabric_mod_commit) and not is_baseline:
@@ -16647,6 +17527,7 @@ def selected_smoke_modes(
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
+    m3_region_worker_delay_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_callback_write=False,
     m3_rust_world_time_finish_failure=False,
@@ -16765,6 +17646,7 @@ def selected_smoke_modes(
         m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
+        m3_region_worker_delay_restart,
     )):
         raise ValueError("Rust world-time persistence is an isolated M3 success/reload probe")
     if (
@@ -16790,6 +17672,7 @@ def selected_smoke_modes(
         or m3_chunk_serializer_crash_restart
         or m3_region_force_failure_restart
         or m3_region_worker_failure_restart
+        or m3_region_worker_delay_restart
         or m3_player_session_failure
         or m3_player_session_setup_failure
         or m3_player_session_bind_failure
@@ -16820,7 +17703,19 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_world_commit_cross_target_crash_recovery:
+        if m3_region_worker_delay_restart:
+            conflicts = sorted(
+                name
+                for name, enabled in locals().items()
+                if name.startswith("m3_")
+                and name != "m3_region_worker_delay_restart"
+                and name != "m3_tick_gate"
+                and enabled
+            )
+            if conflicts:
+                raise ValueError("M3 region-worker delay probe is isolated from " + ", ".join(conflicts))
+            modes.extend((M3_WORLD_COMMIT_RESTART_SEED_MODE, M3_WORLD_COMMIT_RESTART_RELOAD_MODE))
+        elif m3_world_commit_cross_target_crash_recovery:
             modes.extend((
                 M3_WORLD_COMMIT_RESTART_SEED_MODE,
                 M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
@@ -17044,6 +17939,7 @@ def run_smoke(
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
+    m3_region_worker_delay_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_domain=False,
     m3_rust_world_time_callback_write=False,
@@ -17054,6 +17950,7 @@ def run_smoke(
     m3_rust_world_time_failure_reload=False,
     m3_rust_world_time_persistence=False,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
@@ -17072,6 +17969,10 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_unknown_callback_handoff_failure:
+        if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
+            raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
+        m3_rust_player_action_durable_commit = True
     if m3_live_startup_checkpoint_mismatch:
         if (
             m3_rust_player_action_startup_disabled_authority_handoff
@@ -17167,6 +18068,7 @@ def run_smoke(
         m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
+        m3_region_worker_delay_restart,
         m3_player_action_persistence,
         m3_rust_world_time_callback_write,
         m3_rust_world_time_finish_failure,
@@ -17262,7 +18164,7 @@ def run_smoke(
         if gradle_home_value
         else cache_root / "gradle-home"
     )
-    target_directory = cache_root / "phase4-cargo-target"
+    target_directory = phase4_cargo_target_directory(initial_environment, cache_root)
     gradle_home.mkdir(parents=True, exist_ok=True)
 
     environment = initial_environment.copy()
@@ -17289,6 +18191,8 @@ def run_smoke(
         gradle_command.append("phase10CreateSpatialProbeModJar")
     if include_phase11:
         gradle_command.append("phase11CreateHotspotProbeModJar")
+    if m3_rust_player_action_unknown_callback_handoff_failure:
+        gradle_command.append("m3InventoryCallbackProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
     config_path = frontend / "build" / "phase4" / "embedded-runtime.json"
@@ -17367,8 +18271,18 @@ def run_smoke(
         raise FileNotFoundError(f"Rust runtime binary was not produced: {runtime_binary}")
     mod_jar = frontend / "build" / "libs" / "rs-fabric-noop-mod.jar"
     phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
+    m3_inventory_callback_mod_jar = (
+        frontend / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
+    )
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
+    if (
+        m3_rust_player_action_unknown_callback_handoff_failure
+        and not m3_inventory_callback_mod_jar.is_file()
+    ):
+        raise FileNotFoundError(
+            f"M3 unknown callback probe Mod jar was not produced: {m3_inventory_callback_mod_jar}"
+        )
     additional_mod_jars = []
     if include_phase10:
         create_mod_jar = Path(initial_environment.get("RS_FABRIC_CREATE_MOD_JAR", "")).expanduser()
@@ -17709,6 +18623,9 @@ def run_smoke(
             ),
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
             m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
+            m3_region_worker_delay=(
+                m3_region_worker_delay_restart and mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
+            ),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
             m3_rust_world_time_disconnect_reload=(mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             rust_world_time_failure_reload=(mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE),
@@ -17729,6 +18646,13 @@ def run_smoke(
                 else None
             ),
             m3_rust_player_action_durable_commit=durable_player_action_enabled,
+            m3_rust_player_action_unknown_callback_handoff_failure=(
+                m3_rust_player_action_unknown_callback_handoff_failure
+                and mode in (
+                    M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                    M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                )
+            ),
             m3_rust_player_action_durable_initial_crash_recovery=(
                 m3_rust_player_action_durable_initial_crash_recovery
             ),
@@ -17926,6 +18850,8 @@ def run_smoke(
         print("M3_REGION_FORCE_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK")
     elif m3_region_worker_failure_restart:
         print("M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK")
+    elif m3_region_worker_delay_restart:
+        print("M3_REGION_WORKER_DELAY_DURABLE_RECEIPT_AND_RESTART_READBACK_OK")
     elif m3_player_queue_recovery:
         print("M3_PLAYER_QUEUE_DISCONNECT_RECOVERY_PROTOCOL_OK")
     elif m3_chunk_serializer_failure:
@@ -18013,6 +18939,11 @@ if __name__ == "__main__":
         "--m3-region-worker-failure-retry-restart",
         action="store_true",
         help="simulate one ENOSPC at the exact marker-region libc write API boundary with an LD_PRELOAD shim, verify bounded reserialization retry and pending-WAL recovery after same-world restart",
+    )
+    parser.add_argument(
+        "--m3-region-worker-delay-restart",
+        action="store_true",
+        help="delay the exact successful marker-region write by 52 seconds, capture a live JVM thread dump, and verify the durable receipt and same-world reload",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -18138,6 +19069,15 @@ if __name__ == "__main__":
         help=(
             "run the Rust player-action durability path through Vanilla Glass-to-Air and the exact "
             "PlayerBlockBreakEvents.AFTER Air-to-Gold mutation, then restart and verify the saved Gold"
+        ),
+    )
+    parser.add_argument(
+        "--m3-rust-player-action-unknown-callback-readback-mismatch",
+        action="store_true",
+        help=(
+            "run the durable Protocol 763 Glass-to-Air action on a headless Fabric server, load the separate "
+            "unknown-callback probe Mod, inject a decoded participant readback mismatch, and verify the setter "
+            "is rejected and Air survives a same-world restart"
         ),
     )
     parser.add_argument(
@@ -18346,6 +19286,7 @@ if __name__ == "__main__":
         m3_java_world_authority_ticks=(
             arguments.m3_java_world_authority_ticks
             or arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
             or arguments.m3_rust_player_action_durable_crash_recovery
             or arguments.m3_rust_player_action_durable_initial_crash_recovery
             or arguments.m3_rust_player_action_durable_fabric_mod_commit
@@ -18353,6 +19294,7 @@ if __name__ == "__main__":
         m3_rust_world_time_domain=(
             arguments.m3_rust_world_time_domain
             or arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
             or arguments.m3_rust_player_action_durable_crash_recovery
             or arguments.m3_rust_player_action_durable_initial_crash_recovery
             or arguments.m3_rust_player_action_durable_fabric_mod_commit
@@ -18381,7 +19323,13 @@ if __name__ == "__main__":
         m3_rust_world_time_persistence=arguments.m3_rust_world_time_persistence,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
-        m3_rust_player_action_durable_commit=arguments.m3_rust_player_action_durable_commit,
+        m3_rust_player_action_durable_commit=(
+            arguments.m3_rust_player_action_durable_commit
+            or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+        ),
+        m3_rust_player_action_unknown_callback_handoff_failure=(
+            arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+        ),
         m3_rust_player_action_durable_cross_target_commit=(
             arguments.m3_rust_player_action_durable_cross_target_commit
         ),
@@ -18428,4 +19376,5 @@ if __name__ == "__main__":
         m3_chunk_serializer_crash_restart=arguments.m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart=arguments.m3_region_force_failure_restart,
         m3_region_worker_failure_restart=arguments.m3_region_worker_failure_retry_restart,
+        m3_region_worker_delay_restart=arguments.m3_region_worker_delay_restart,
     )

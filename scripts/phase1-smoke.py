@@ -14,7 +14,6 @@ import zlib
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
-M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS = 0.2
 MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
@@ -29,9 +28,12 @@ PLAYER_INVENTORY_SCREEN_SLOT_ZERO = 36
 PLAYER_INVENTORY_SCREEN_SLOT_COUNT = 46
 PLAYER_ACTION_PACKET_ID = 29  # Minecraft 1.20.1 / Protocol 763 serverbound Play packet.
 UPDATE_SELECTED_SLOT_PACKET_ID = 40  # Pinned NetworkState.PLAY serverbound registry.
+PLAYER_INTERACT_BLOCK_PACKET_ID = 49  # Pinned NetworkState.PLAY serverbound registry.
 PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
+MAX_PENDING_AUTO_ACTION_CHUNK_DATA_BYTES = 16 * 1024 * 1024
+MAX_PENDING_AUTO_ACTION_OBSERVATIONS = MAX_PENDING_AUTO_BLOCK_UPDATES + MAX_RESPONSE_CHUNK_COUNT
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
 MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
 MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
@@ -275,6 +277,25 @@ def decode_chunk_target_block_state(packet_body, target_position):
             f"target_section={target_section}"
         )
     return target_state_id
+
+
+def decode_auto_player_action_observation(kind, observation, target_position):
+    """Resolve the exact target state from an ordered Block Update or Chunk Data event."""
+    if kind == "block-update":
+        return observation if observation["position"] == target_position else None
+    if kind != "chunk-data":
+        raise ValueError(f"unknown automatic M3 action observation kind: {kind}")
+    chunk_coordinates, packet_body = observation
+    target_chunk = (target_position[0] // 16, target_position[2] // 16)
+    if chunk_coordinates != target_chunk:
+        return None
+    state_id = decode_chunk_target_block_state(packet_body, target_position)
+    return {
+        "packetId": 36,
+        "position": target_position,
+        "stateId": state_id,
+        "source": "chunk-data",
+    }
 
 
 def read_exact(sock, count):
@@ -564,6 +585,33 @@ def player_action_payload(action, position, direction, sequence):
     )
 
 
+def player_interact_block_payload(position, face, sequence):
+    """Encode one exact vanilla main-hand Player Interact Block request (Protocol 763)."""
+    if len(position) != 3 or not all(isinstance(value, int) and not isinstance(value, bool) for value in position):
+        raise ValueError("M3 block-placement support must be an x,y,z integer triple")
+    face_ids = {"down": 0, "up": 1, "north": 2, "south": 3, "west": 4, "east": 5}
+    if face not in face_ids:
+        raise ValueError("M3 block-placement face must be down, up, north, south, west, or east")
+    if not isinstance(sequence, int) or isinstance(sequence, bool) or not 1 <= sequence <= (1 << 31) - 1:
+        raise ValueError("M3 block-placement sequence must be a positive Protocol 763 VarInt")
+    hit_position = {
+        "down": (0.5, 0.0, 0.5),
+        "up": (0.5, 1.0, 0.5),
+        "north": (0.5, 0.5, 0.0),
+        "south": (0.5, 0.5, 1.0),
+        "west": (0.0, 0.5, 0.5),
+        "east": (1.0, 0.5, 0.5),
+    }[face]
+    return (
+        encode_varint(0)  # Hand.MAIN_HAND
+        + encoded_block_position(position)
+        + encode_varint(face_ids[face])
+        + struct.pack(">fff", *hit_position)
+        + b"\x00"  # BlockHitResult.isInsideBlock=false
+        + encode_varint(sequence)
+    )
+
+
 def selected_hotbar_slot_payload(slot):
     if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot <= 8:
         raise ValueError("Protocol 763 selected hotbar slot must be between 0 and 8")
@@ -631,6 +679,7 @@ def perform_m3_player_block_break(
     initial_block_updates=None,
     expected_final_state_id=0,
     allow_abrupt_disconnect=False,
+    disconnect_after_stop_ms=None,
     allow_handoff_failure_disconnect=False,
     select_hotbar_slot=None,
     action_sequence_start=1,
@@ -723,13 +772,15 @@ def perform_m3_player_block_break(
     )
     start_sent_at = time.monotonic()
     stop_sent = False
+    stop_sent_at = None
     # The server runs the client in Survival with an empty hand. Give Vanilla enough
     # 20 TPS ticks to finish breaking Glass before sending STOP, including a small
     # margin for the real server's loaded-world tick scheduling.
     stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
     deadline = start_sent_at + timeout
-    stop_sent_at = None
     action_ack_sequences = set()
+    keep_alive_response_monotonic_ns = []
+    keep_alive_responses = []
     post_stop_block_updates = []
     inventory_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
@@ -772,6 +823,44 @@ def perform_m3_player_block_break(
         )
         return result
 
+    def client_initiated_disconnect_result():
+        result = {
+            "position": list(position),
+            "unmatchedAbortSequence": action_sequence_start,
+            "startSequence": abort_sequence,
+            "stopSequence": stop_sequence,
+            "unpairedAbortSent": True,
+            "stopSent": True,
+            "acknowledgedSequences": sorted(action_ack_sequences),
+            "initialBlockUpdates": initial_block_updates,
+            "glassUpdateObserved": any(
+                update["stateId"] == expected_initial_state_id for update in initial_block_updates
+            ),
+            "expectedInitialStateId": expected_initial_state_id,
+            "expectedFinalStateId": expected_final_state_id,
+            "postStopBlockUpdates": post_stop_block_updates,
+            "blockUpdates": post_stop_block_updates,
+            "finalStateId": None,
+            "packetsObserved": packet_count,
+            "abruptDisconnect": True,
+            "clientInitiatedDisconnect": True,
+            "additionalBlockUpdates": [
+                {"position": list(other_position), "updates": updates}
+                for other_position, updates in additional_block_updates.items()
+            ],
+        }
+        sock.close()
+        print(
+            "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP "
+            f"position={position} initial_state_id={expected_initial_state_id} "
+            f"unpaired_abort_sent=True start_sent=True stop_sent=True "
+            f"start_ack={abort_sequence in action_ack_sequences} "
+            f"stop_ack={stop_sequence in action_ack_sequences} "
+            f"wait_after_stop_ms={disconnect_after_stop_ms} packets={packet_count}",
+            flush=True,
+        )
+        return result
+
     while time.monotonic() < deadline:
         if not stop_sent and time.monotonic() - start_sent_at >= stop_delay_seconds:
             send_play_packet(
@@ -782,18 +871,14 @@ def perform_m3_player_block_break(
                 compression_threshold,
             )
             stop_sent = True
-            stop_sent_at = (
-                time.monotonic()
-                if allow_handoff_failure_disconnect
-                else start_sent_at + stop_delay_seconds
-            )
+            stop_sent_at = time.monotonic() if disconnect_after_stop_ms is not None else None
         if (
-            allow_handoff_failure_disconnect
+            disconnect_after_stop_ms is not None
             and stop_sent
             and stop_sent_at is not None
-            and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
+            and time.monotonic() - stop_sent_at >= disconnect_after_stop_ms / 1000
         ):
-            return handoff_failure_disconnect_result()
+            return client_initiated_disconnect_result()
         remaining = deadline - time.monotonic()
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
@@ -838,13 +923,6 @@ def perform_m3_player_block_break(
             )
             return result
         except socket.timeout:
-            if (
-                allow_handoff_failure_disconnect
-                and stop_sent
-                and stop_sent_at is not None
-                and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
-            ):
-                return handoff_failure_disconnect_result()
             continue
         packet_count += 1
         total_body_bytes += 0 if body is None else len(body)
@@ -868,6 +946,14 @@ def perform_m3_player_block_break(
                 keep_alive_id,
                 compression_enabled,
                 compression_threshold,
+            )
+            keep_alive_response_time = time.monotonic_ns()
+            keep_alive_response_monotonic_ns.append(keep_alive_response_time)
+            keep_alive_responses.append(
+                {
+                    "id": int.from_bytes(keep_alive_id, "big", signed=True),
+                    "monotonicNs": keep_alive_response_time,
+                }
             )
         elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
             _, offset = decode_varint(body)
@@ -939,6 +1025,8 @@ def perform_m3_player_block_break(
         "blockUpdates": post_stop_block_updates,
         "finalStateId": post_stop_block_updates[-1]["stateId"],
         "packetsObserved": packet_count,
+        "keepAliveResponseMonotonicNs": keep_alive_response_monotonic_ns,
+        "keepAliveResponses": keep_alive_responses,
         "inventoryUpdates": inventory_updates,
         "additionalBlockUpdates": [
             {"position": list(other_position), "updates": updates}
@@ -1037,7 +1125,13 @@ def decode_block_update(body, expected_position=None):
 
 
 def decode_inventory_contents(
-    body, expected_packet_id, expected_item_id=None, expected_item_count=None, *, expect_empty=False
+    body,
+    expected_packet_id,
+    expected_item_id=None,
+    expected_item_count=None,
+    *,
+    expect_empty=False,
+    record_empty=False,
 ):
     """Decode the bounded 1.20.1 player inventory packet used by the M3 save fixture."""
     if not isinstance(expected_packet_id, int) or isinstance(expected_packet_id, bool) or not 0 <= expected_packet_id <= 255:
@@ -1046,6 +1140,8 @@ def decode_inventory_contents(
     if packet_id != expected_packet_id:
         return None
     if expect_empty:
+        if record_empty:
+            raise ValueError("an empty inventory expectation cannot also record populated inventory updates")
         if expected_item_id is not None or expected_item_count is not None:
             raise ValueError("empty inventory expectation cannot include an item ID or count")
     elif (
@@ -1090,9 +1186,9 @@ def decode_inventory_contents(
         offset += 1
         if item_id < 0 or item_count < 1:
             raise ValueError("invalid Protocol 763 ItemStack item ID or count")
-        # Diamonds are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
+        # Fixture items are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
         if offset >= len(body) or body[offset] != 0:
-            raise ValueError("M3 diamond inventory packet contained unexpected ItemStack NBT")
+            raise ValueError("M3 inventory packet contained unexpected ItemStack NBT")
         offset += 1
         stacks.append((location, item_id, item_count))
 
@@ -1115,6 +1211,17 @@ def decode_inventory_contents(
             "allEmpty": True,
         }
     if not stacks:
+        if record_empty:
+            return {
+                "packetId": packet_id,
+                "windowId": window_id,
+                "revision": revision,
+                "slotCount": slot_count,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            }
         return None
     expected_slot = PLAYER_INVENTORY_SCREEN_SLOT_ZERO
     if stacks != [(expected_slot, expected_item_id, expected_item_count)]:
@@ -1133,6 +1240,273 @@ def decode_inventory_contents(
     }
 
 
+def decode_empty_player_slot_update(body, expected_packet_id):
+    """Recognize one Protocol 763 sync for the empty main-hand hotbar slot."""
+    if (
+        not isinstance(expected_packet_id, int)
+        or isinstance(expected_packet_id, bool)
+        or not 0 <= expected_packet_id <= 255
+    ):
+        raise ValueError("expected player slot update packet ID must be between 0 and 255")
+    packet_id, offset = decode_varint(body)
+    if packet_id != expected_packet_id:
+        return None
+    if offset >= len(body):
+        raise ValueError("short Protocol 763 ScreenHandlerSlotUpdate sync ID")
+    sync_id = body[offset]
+    offset += 1
+    revision, offset = decode_varint(body, offset)
+    if len(body) - offset < 2:
+        raise ValueError("short Protocol 763 ScreenHandlerSlotUpdate slot")
+    slot = int.from_bytes(body[offset : offset + 2], "big", signed=True)
+    offset += 2
+    if sync_id != PLAYER_INVENTORY_WINDOW_ID or slot != PLAYER_INVENTORY_SCREEN_SLOT_ZERO:
+        return None
+    if offset >= len(body):
+        raise ValueError("short Protocol 763 player slot ItemStack")
+    present = body[offset]
+    offset += 1
+    if present not in (0, 1):
+        raise ValueError("invalid Protocol 763 player slot ItemStack presence flag")
+    if present:
+        item_id, offset = decode_varint(body, offset)
+        if offset >= len(body):
+            raise ValueError("truncated Protocol 763 player slot ItemStack count")
+        count = body[offset]
+        offset += 1
+        if offset >= len(body) or body[offset] != 0 or offset + 1 != len(body):
+            raise ValueError("M3 placement hotbar slot update contained unexpected ItemStack NBT")
+        raise ValueError(
+            "M3 placement did not consume exactly one Stone from the selected hotbar slot: "
+            f"item_id={item_id} count={count}"
+        )
+    if offset != len(body):
+        raise ValueError("trailing bytes in Protocol 763 empty player slot update")
+    return {
+        "packetId": packet_id,
+        "syncId": sync_id,
+        "revision": revision,
+        "screenSlot": slot,
+        "allEmpty": True,
+    }
+
+
+def perform_m3_player_block_placement(
+    sock,
+    support_position,
+    spawn_position,
+    initial_block_updates,
+    initial_inventory_updates,
+    expected_stone_item_id,
+    expected_inventory_packet_id,
+    expected_slot_update_packet_id,
+    expected_stone_state_id,
+    timeout,
+    compression_enabled,
+    compression_threshold,
+    max_response_packet_count,
+    *,
+    face="up",
+    sequence=1,
+    await_disconnect_after_crash=False,
+):
+    if len(support_position) != 3 or not all(
+        isinstance(value, int) and not isinstance(value, bool) for value in support_position
+    ):
+        raise ValueError("M3 block-placement support must be an x,y,z integer triple")
+    if not isinstance(expected_stone_state_id, int) or isinstance(expected_stone_state_id, bool) or expected_stone_state_id <= 0:
+        raise ValueError("M3 block placement requires the exact non-Air Stone block-state ID")
+    if not any(
+        update.get("itemId") == expected_stone_item_id and update.get("itemCount") == 1
+        for update in initial_inventory_updates
+    ):
+        raise ValueError("Protocol 763 client did not receive exactly one Stone before placement")
+    initial_support = next(
+        (update for update in reversed(initial_block_updates) if update.get("stateId", 0) > 0),
+        None,
+    )
+    if initial_support is None:
+        raise ValueError("Protocol 763 client did not observe the prepared non-Air placement support")
+    support_center = tuple(value + 0.5 for value in support_position)
+    eye_position = (spawn_position[0], spawn_position[1] + 1.62, spawn_position[2])
+    distance_squared = sum((support_center[index] - eye_position[index]) ** 2 for index in range(3))
+    if distance_squared > 36.0:
+        raise ValueError(
+            f"M3 placement support {support_position} is outside the six-block server reach from {spawn_position}"
+        )
+    offsets = {
+        "down": (0, -1, 0),
+        "up": (0, 1, 0),
+        "north": (0, 0, -1),
+        "south": (0, 0, 1),
+        "west": (-1, 0, 0),
+        "east": (1, 0, 0),
+    }
+    offset = offsets.get(face)
+    if offset is None:
+        raise ValueError("M3 block-placement face must be down, up, north, south, west, or east")
+    target = tuple(support_position[index] + offset[index] for index in range(3))
+    send_play_packet(
+        sock,
+        PLAYER_INTERACT_BLOCK_PACKET_ID,
+        player_interact_block_payload(support_position, face, sequence),
+        compression_enabled,
+        compression_threshold,
+    )
+    print(
+        "M3_CLIENT_BLOCK_PLACEMENT_SENT "
+        f"packet_id={PLAYER_INTERACT_BLOCK_PACKET_ID} support={support_position} face={face} "
+        f"target={target} sequence={sequence} main_hand=true inside_block=false",
+        flush=True,
+    )
+
+    deadline = time.monotonic() + timeout
+    acknowledgements = set()
+    block_updates = []
+    inventory_updates = []
+    keep_alive_responses = []
+    packet_count = 0
+    total_body_bytes = 0
+    while time.monotonic() < deadline:
+        sock.settimeout(max(0.001, deadline - time.monotonic()))
+        try:
+            packet_id, body, threshold, compressed_frame = read_play_packet(sock, compression_enabled)
+        except socket.timeout:
+            break
+        except (EOFError, ConnectionResetError):
+            if not await_disconnect_after_crash:
+                raise
+            print(
+                "M3_CLIENT_PLACEMENT_CRASH_DISCONNECT observed=true sequence_ack=false "
+                "target_block_update=false inventory_update=false durability_receipt=false",
+                flush=True,
+            )
+            return {
+                "support": list(support_position),
+                "target": list(target),
+                "face": face,
+                "sequence": sequence,
+                "acknowledgedSequences": [],
+                "blockUpdates": [],
+                "inventoryUpdates": [],
+                "packetsObserved": packet_count,
+                "keepAliveResponseMonotonicNs": keep_alive_responses,
+                "crashDisconnectObserved": True,
+            }
+        if threshold is not None:
+            raise ValueError("M3 placement received a second Set Compression packet")
+        packet_count += 1
+        total_body_bytes += len(body)
+        validate_response_budget(
+            packet_count,
+            0,
+            total_body_bytes,
+            max_response_packet_count,
+        )
+        if packet_id == 35:
+            _, offset = decode_varint(body)
+            keep_alive_id = body[offset : offset + 8]
+            if len(keep_alive_id) != 8 or offset + 8 != len(body):
+                raise ValueError("M3 placement received an invalid Keep Alive packet")
+            response_time = time.monotonic_ns()
+            keep_alive_responses.append(response_time)
+            send_play_packet(
+                sock,
+                18,
+                keep_alive_id,
+                compression_enabled,
+                compression_threshold,
+            )
+        elif await_disconnect_after_crash:
+            if packet_id in (PLAYER_ACTION_RESPONSE_PACKET_ID, expected_slot_update_packet_id):
+                raise ValueError(
+                    "M3 placement crash profile received a durability-gated action or inventory packet "
+                    f"before disconnect: packet_id={packet_id}"
+                )
+            response_packet_id, _ = decode_varint(body)
+            if response_packet_id == expected_inventory_packet_id:
+                raise ValueError(
+                    "M3 placement crash profile received an InventoryS2CPacket before disconnect"
+                )
+            if packet_id == BLOCK_UPDATE_PACKET_ID:
+                update = decode_block_update(body, target)
+                if update is not None:
+                    raise ValueError(
+                        "M3 placement crash profile received a target Block Update before disconnect: "
+                        f"{update}"
+                    )
+        elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
+            _, offset = decode_varint(body)
+            acknowledged_sequence, end = decode_varint(body, offset)
+            if end != len(body):
+                raise ValueError("M3 placement acknowledgement contains trailing bytes")
+            if acknowledged_sequence == sequence:
+                acknowledgements.add(acknowledged_sequence)
+        elif packet_id == BLOCK_UPDATE_PACKET_ID:
+            update = decode_block_update(body, target)
+            if update is not None:
+                block_updates.append(update)
+        slot_update = decode_empty_player_slot_update(body, expected_slot_update_packet_id)
+        if slot_update is not None:
+            inventory_updates.append(slot_update)
+        full_empty_inventory = decode_inventory_contents(
+            body,
+            expected_inventory_packet_id,
+            expect_empty=True,
+        )
+        if full_empty_inventory is not None:
+            inventory_updates.append(full_empty_inventory)
+        if (
+            sequence in acknowledgements
+            and block_updates
+            and block_updates[-1]["stateId"] == expected_stone_state_id
+            and len(inventory_updates) == 1
+            and inventory_updates[0].get("allEmpty")
+        ):
+            break
+    if await_disconnect_after_crash:
+        raise TimeoutError(
+            "M3 placement crash profile did not observe the forced Java process disconnect; "
+            f"packets={packet_count} acknowledgements={sorted(acknowledgements)} "
+            f"block_updates={block_updates[-4:]} inventory_updates={inventory_updates[-4:]}"
+        )
+    if sequence not in acknowledgements:
+        raise TimeoutError(
+            f"M3 placement did not receive the exact Vanilla sequence acknowledgement {sequence}: "
+            f"acknowledgements={sorted(acknowledgements)}"
+        )
+    if not block_updates or block_updates[-1]["stateId"] != expected_stone_state_id:
+        raise TimeoutError(
+            "the Java-owned world did not send the exact placed Stone Block Update: "
+            f"target={target} expected_state_id={expected_stone_state_id} updates={block_updates[-8:]}"
+        )
+    if len(inventory_updates) != 1 or not inventory_updates[0].get("allEmpty"):
+        raise TimeoutError(
+            "Vanilla did not send exactly one empty selected-hotbar inventory update after placement: "
+            f"slot_packet_id={expected_slot_update_packet_id} inventory_packet_id={expected_inventory_packet_id} "
+            f"updates={inventory_updates[-8:]}"
+        )
+    result = {
+        "support": list(support_position),
+        "target": list(target),
+        "face": face,
+        "sequence": sequence,
+        "acknowledgedSequences": sorted(acknowledgements),
+        "blockUpdates": block_updates,
+        "inventoryUpdates": inventory_updates,
+        "packetsObserved": packet_count,
+        "keepAliveResponseMonotonicNs": keep_alive_responses,
+    }
+    print(
+        "M3_PLAYER_BLOCK_PLACEMENT_OK "
+        f"support={support_position} target={target} face={face} sequence={sequence} "
+        f"stone_state_id={expected_stone_state_id} vanilla_ack=true stone_update=true "
+        f"stone_consumed=true packets={packet_count}",
+        flush=True,
+    )
+    return result
+
+
 def verify_login_and_chunks(
     host,
     port,
@@ -1146,13 +1520,20 @@ def verify_login_and_chunks(
     expect_inventory_packet_id=None,
     expect_inventory_item_id=None,
     expect_inventory_item_count=None,
+    record_empty_inventory_updates=False,
     expect_empty_inventory_packet_id=None,
     expect_inventory_after_m3_break=False,
     break_block_position=None,
+    place_block_position=None,
+    place_block_face="up",
+    place_block_final_state_id=0,
+    place_block_slot_update_packet_id=None,
+    place_await_disconnect=False,
     break_block_state_id=None,
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
     allow_abrupt_disconnect=False,
+    disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
@@ -1163,6 +1544,7 @@ def verify_login_and_chunks(
     m3_queue_overflow_byte_limit=None,
     break_second_block=False,
     expect_block_in_chunk=None,
+    expect_second_block_in_chunk=None,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -1170,22 +1552,51 @@ def verify_login_and_chunks(
     auto_expected_block_update = expect_block_update_from_spawn
     if expect_block_update_from_spawn:
         expect_block_update = None
-    auto_player_action_target = break_block_position == "auto"
+    if break_block_position is not None and place_block_position is not None:
+        raise ValueError("M3 block break and placement actions cannot share one player session")
+    action_target_position = break_block_position if break_block_position is not None else place_block_position
+    auto_player_action_target = action_target_position == "auto"
+    placement_action = place_block_position is not None
+    if placement_action:
+        if not isinstance(place_block_final_state_id, int) or isinstance(place_block_final_state_id, bool) or not 0 < place_block_final_state_id <= 1_048_575:
+            raise ValueError("M3 placement requires an exact positive final block-state ID")
+        if place_block_face not in ("down", "up", "north", "south", "west", "east"):
+            raise ValueError("M3 placement face is outside the exact Protocol 763 Direction allowlist")
+        if place_block_slot_update_packet_id is None or not isinstance(place_block_slot_update_packet_id, int) or isinstance(place_block_slot_update_packet_id, bool) or not 0 <= place_block_slot_update_packet_id <= 255:
+            raise ValueError("M3 placement requires the exact ScreenHandlerSlotUpdate packet ID")
+        if expect_inventory_packet_id is None or expect_inventory_item_id is None or expect_inventory_item_count != 1:
+            raise ValueError("M3 placement requires one exact initial Stone inventory contents packet")
+        if break_second_block or allow_abrupt_disconnect or disconnect_after_stop_ms is not None:
+            raise ValueError("M3 placement cannot be combined with a block-break disconnect or sequential-action probe")
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
+    if place_await_disconnect and (hold_open_until_disconnect or hold_open_seconds):
+        raise ValueError("M3 placement crash disconnect cannot be combined with a client hold")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
         raise ValueError("M3 handoff-failure disconnect requires the second block break")
+    if expect_second_block_in_chunk is not None and expect_block_in_chunk is None:
+        raise ValueError("a second chunk-state expectation requires the first chunk-state expectation")
+    if (
+        expect_second_block_in_chunk is not None
+        and expect_second_block_in_chunk[:3] == expect_block_in_chunk[:3]
+    ):
+        raise ValueError("the two chunk-state expectations must identify distinct block positions")
     if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
         raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
+    if disconnect_after_stop_ms is not None:
+        if not isinstance(disconnect_after_stop_ms, int) or not 1 <= disconnect_after_stop_ms <= 30_000:
+            raise ValueError("M3 client disconnect delay after STOP must be between 1 and 30000 milliseconds")
+        if break_block_position is None or allow_abrupt_disconnect or allow_second_action_handoff_failure_disconnect:
+            raise ValueError("M3 client disconnect after STOP requires one isolated block-break profile")
     if m3_queue_overflow_packet_count is not None:
         if not 1 <= m3_queue_overflow_packet_count <= 1024:
             raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
         if not hold_open_until_disconnect:
             raise ValueError("M3 queue-overflow packets require --hold-open-until-disconnect")
-        if break_block_position is not None:
-            raise ValueError("M3 queue-overflow packets cannot be combined with a block-break action")
+        if action_target_position is not None:
+            raise ValueError("M3 queue-overflow packets cannot be combined with a block action")
         if break_second_block:
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if (m3_queue_overflow_book_update_packet_id is None) != (m3_queue_overflow_byte_limit is None):
@@ -1195,12 +1606,22 @@ def verify_login_and_chunks(
             raise ValueError("M3 frame and byte queue-overflow probes cannot be combined")
         if not hold_open_until_disconnect:
             raise ValueError("M3 queue byte-overflow packets require --hold-open-until-disconnect")
-        if break_block_position is not None:
-            raise ValueError("M3 queue byte-overflow packets cannot be combined with a block-break action")
+        if action_target_position is not None:
+            raise ValueError("M3 queue byte-overflow packets cannot be combined with a block action")
         if break_second_block:
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
+    if record_empty_inventory_updates and (
+        expect_inventory_packet_id is None
+        or expect_inventory_after_m3_break
+        or place_block_position is not None
+        or break_block_position is not None
+    ):
+        raise ValueError(
+            "recording empty inventory updates requires an initial populated inventory expectation "
+            "without an M3 player action"
+        )
     if expect_empty_inventory_packet_id is not None and (
         not isinstance(expect_empty_inventory_packet_id, int)
         or isinstance(expect_empty_inventory_packet_id, bool)
@@ -1263,7 +1684,8 @@ def verify_login_and_chunks(
         inventory_updates = []
         player_action_block_updates = []
         player_action_second_block_updates = []
-        pending_player_action_block_updates = []
+        pending_player_action_observations = []
+        pending_player_action_chunk_data_bytes = 0
         second_break_block_position = None
         packets = []
         packet_counts = collections.Counter()
@@ -1271,9 +1693,37 @@ def verify_login_and_chunks(
         settings_sent = False
         login_state_complete = False
         total_response_body_bytes = 0
-        idle_deadline = time.monotonic() + timeout
+        login_started_at = time.monotonic()
+        idle_deadline = login_started_at + timeout
+        inventory_observation_deadline = login_started_at + 2 * timeout
+        inventory_observation_started = False
+
+        def remember_auto_player_action_observation(kind, observation):
+            nonlocal pending_player_action_chunk_data_bytes
+            if len(pending_player_action_observations) >= MAX_PENDING_AUTO_ACTION_OBSERVATIONS:
+                raise ValueError("automatic M3 action observation buffer exceeded its packet bound")
+            if kind == "chunk-data":
+                pending_player_action_chunk_data_bytes += len(observation[1])
+                if pending_player_action_chunk_data_bytes > MAX_PENDING_AUTO_ACTION_CHUNK_DATA_BYTES:
+                    raise ValueError("automatic M3 action Chunk Data buffer exceeded its 16 MiB bound")
+            pending_player_action_observations.append((kind, observation))
+            if isinstance(action_target_position, tuple):
+                update = decode_auto_player_action_observation(
+                    kind, observation, action_target_position
+                )
+                if update is not None:
+                    player_action_block_updates.append(update)
+            if isinstance(second_break_block_position, tuple):
+                update = decode_auto_player_action_observation(
+                    kind, observation, second_break_block_position
+                )
+                if update is not None:
+                    player_action_second_block_updates.append(update)
+
         while time.monotonic() < idle_deadline:
             try:
+                if record_empty_inventory_updates:
+                    sock.settimeout(max(0.001, min(timeout, idle_deadline - time.monotonic())))
                 packet_id, body, threshold, compressed_frame = read_play_packet(
                     sock, compression_enabled
                 )
@@ -1330,6 +1780,7 @@ def verify_login_and_chunks(
                         expect_inventory_packet_id,
                         expect_inventory_item_id,
                         expect_inventory_item_count,
+                        record_empty=record_empty_inventory_updates,
                     )
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
@@ -1341,35 +1792,19 @@ def verify_login_and_chunks(
                     )
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
-                if break_second_block:
+                if auto_player_action_target:
                     action_update = decode_block_update(body)
                     if action_update is not None:
-                        if auto_player_action_target:
-                            if len(pending_player_action_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
-                                raise ValueError(
-                                    "automatic sequential M3 Block Update discovery exceeded its bounded buffer"
-                                )
-                            pending_player_action_block_updates.append(action_update)
-                            if action_update["position"] == break_block_position:
-                                player_action_block_updates.append(action_update)
-                            elif action_update["position"] == second_break_block_position:
-                                player_action_second_block_updates.append(action_update)
-                        elif action_update["position"] == break_block_position:
+                        remember_auto_player_action_observation("block-update", action_update)
+                elif break_second_block:
+                    action_update = decode_block_update(body)
+                    if action_update is not None:
+                        if action_update["position"] == action_target_position:
                             player_action_block_updates.append(action_update)
                         elif action_update["position"] == second_break_block_position:
                             player_action_second_block_updates.append(action_update)
-                elif auto_player_action_target:
-                    action_update = decode_block_update(body)
-                    if action_update is not None:
-                        if len(pending_player_action_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
-                            raise ValueError(
-                                "automatic M3 Block Update discovery exceeded its bounded buffer"
-                            )
-                        pending_player_action_block_updates.append(action_update)
-                        if action_update["position"] == break_block_position:
-                            player_action_block_updates.append(action_update)
-                elif isinstance(break_block_position, tuple):
-                    action_update = decode_block_update(body, break_block_position)
+                elif isinstance(action_target_position, tuple):
+                    action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
                         player_action_block_updates.append(action_update)
                 if packet_id == 4 and not login_state_complete:
@@ -1400,12 +1835,21 @@ def verify_login_and_chunks(
                             "sha256": hashlib.sha256(body).hexdigest(),
                         }
                     )
+                    if auto_player_action_target:
+                        remember_auto_player_action_observation("chunk-data", (coordinates, body))
                     if expect_block_in_chunk is not None:
-                        target_position = expect_block_in_chunk[:3]
-                        target_chunk = (target_position[0] // 16, target_position[2] // 16)
-                        if coordinates == target_chunk:
+                        for expected_block in (
+                            expect_block_in_chunk,
+                            expect_second_block_in_chunk,
+                        ):
+                            if expected_block is None:
+                                continue
+                            target_position = expected_block[:3]
+                            target_chunk = (target_position[0] // 16, target_position[2] // 16)
+                            if coordinates != target_chunk:
+                                continue
                             state_id = decode_chunk_target_block_state(body, target_position)
-                            expected_state_id = expect_block_in_chunk[3]
+                            expected_state_id = expected_block[3]
                             if state_id != expected_state_id:
                                 raise ValueError(
                                     "target block state in Protocol 763 Chunk Data did not match: "
@@ -1450,7 +1894,11 @@ def verify_login_and_chunks(
                         ]
                     if auto_player_action_target:
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
-                        break_block_position = player_action_target_from_view(spawn_position, spawn_rotation)
+                        action_target_position = player_action_target_from_view(spawn_position, spawn_rotation)
+                        if break_block_position is not None:
+                            break_block_position = action_target_position
+                        else:
+                            place_block_position = action_target_position
                         player_action_block_updates.clear()
                         player_action_second_block_updates.clear()
                         if break_second_block:
@@ -1466,11 +1914,18 @@ def verify_login_and_chunks(
                                 raise ValueError(
                                     "sequential M3 target must be the immediately adjacent block along the server view ray"
                                 )
-                        for update in pending_player_action_block_updates:
-                            if update["position"] == break_block_position:
+                        for kind, observation in pending_player_action_observations:
+                            update = decode_auto_player_action_observation(
+                                kind, observation, action_target_position
+                            )
+                            if update is not None:
                                 player_action_block_updates.append(update)
-                            elif update["position"] == second_break_block_position:
-                                player_action_second_block_updates.append(update)
+                            if second_break_block_position is not None:
+                                update = decode_auto_player_action_observation(
+                                    kind, observation, second_break_block_position
+                                )
+                                if update is not None:
+                                    player_action_second_block_updates.append(update)
                     teleport_id, _ = decode_varint(body, offset + 1)
                     send_play_packet(
                         sock,
@@ -1498,7 +1953,11 @@ def verify_login_and_chunks(
                 packet_counts[2]
                 and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
-                and (expect_block_in_chunk is None or chunk_block_states)
+                and (
+                    expect_block_in_chunk is None
+                    or len(chunk_block_states)
+                    == 1 + (expect_second_block_in_chunk is not None)
+                )
                 and packet_counts[35]
                 and compression_ready
                 and keep_alive_responses
@@ -1509,14 +1968,18 @@ def verify_login_and_chunks(
                 and (
                     expect_inventory_item_id is None
                     or expect_inventory_after_m3_break
-                    or inventory_updates
+                    or (
+                        any(not update.get("allEmpty") for update in inventory_updates)
+                        if record_empty_inventory_updates
+                        else inventory_updates
+                    )
                 )
                 and (
                     expect_empty_inventory_packet_id is None
                     or inventory_updates
                 )
                 and (
-                    break_block_position is None
+                    action_target_position is None
                     or any(update["stateId"] != 0 for update in player_action_block_updates)
                 )
                 and (
@@ -1524,17 +1987,44 @@ def verify_login_and_chunks(
                     or any(update["stateId"] != 0 for update in player_action_second_block_updates)
                 )
             ):
-                break
+                if record_empty_inventory_updates:
+                    if not inventory_observation_started:
+                        inventory_observation_started = True
+                        idle_deadline = min(
+                            inventory_observation_deadline,
+                            time.monotonic() + timeout,
+                        )
+                else:
+                    break
 
         counts = packet_counts
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
         if expect_block_in_chunk is not None:
-            assert chunk_block_states, (
-                "the target block's Chunk Data was not received; "
-                f"position={expect_block_in_chunk[:3]} packet_counts={dict(packet_counts)}"
+            expected_chunk_positions = [expect_block_in_chunk[:3]]
+            if expect_second_block_in_chunk is not None:
+                expected_chunk_positions.append(expect_second_block_in_chunk[:3])
+            observed_by_position = {}
+            duplicate_positions = []
+            for entry in chunk_block_states:
+                position = tuple(entry["position"])
+                if position in observed_by_position:
+                    duplicate_positions.append(position)
+                observed_by_position[position] = entry
+            expected_positions = set(expected_chunk_positions)
+            observed_positions = set(observed_by_position)
+            assert (
+                len(chunk_block_states) == len(expected_chunk_positions)
+                and not duplicate_positions
+                and observed_positions == expected_positions
+            ), (
+                "the expected block Chunk Data readbacks were not received exactly once; "
+                f"expected={expected_chunk_positions} observed={sorted(observed_positions)} "
+                f"duplicates={duplicate_positions} "
+                f"packet_counts={dict(packet_counts)}"
             )
+            chunk_block_states = [observed_by_position[position] for position in expected_chunk_positions]
         assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
         if allow_uncompressed:
             assert not compression_packets, "uncompressed transport unexpectedly received Set Compression"
@@ -1555,7 +2045,7 @@ def verify_login_and_chunks(
                 f"packet_counts={dict(packet_counts)}"
             )
         if expect_inventory_item_id is not None and not expect_inventory_after_m3_break:
-            assert inventory_updates, (
+            assert any(not update.get("allEmpty") for update in inventory_updates), (
                 "no exact persisted ItemStack reached the Protocol 763 client; "
                 f"item_id={expect_inventory_item_id} count={expect_inventory_item_count} "
                 f"packet_counts={dict(packet_counts)}"
@@ -1566,12 +2056,12 @@ def verify_login_and_chunks(
                     "no exact empty player inventory packet reached the Protocol 763 client; "
                     f"packet_id={expect_empty_inventory_packet_id} packet_counts={dict(packet_counts)}"
                 )
-        if break_block_position is not None and not any(
+        if action_target_position is not None and not any(
             update["stateId"] != 0 for update in player_action_block_updates
         ):
             raise AssertionError(
-                f"Java did not send the prepared glass Block Update to the Protocol 763 player at "
-                f"{break_block_position}; updates={player_action_block_updates[-8:]}"
+                f"Java did not send or include the prepared non-Air target state in Chunk Data for the Protocol 763 player at "
+                f"{action_target_position}; updates={player_action_block_updates[-8:]}"
             )
         assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
             f"invalid server-authoritative spawn position={spawn_position}"
@@ -1594,6 +2084,7 @@ def verify_login_and_chunks(
                 player_action_block_updates,
                 expected_final_state_id=break_block_final_state_id,
                 allow_abrupt_disconnect=allow_abrupt_disconnect,
+                disconnect_after_stop_ms=disconnect_after_stop_ms,
                 select_hotbar_slot=break_block_select_hotbar_slot,
                 additional_positions=(second_break_block_position,) if break_second_block else (),
                 expected_inventory_packet_id=(
@@ -1605,6 +2096,25 @@ def verify_login_and_chunks(
                 expected_inventory_item_count=(
                     expect_inventory_item_count if expect_inventory_after_m3_break else None
                 ),
+            )
+            inventory_updates.extend(player_action.get("inventoryUpdates", []))
+        elif placement_action:
+            player_action = perform_m3_player_block_placement(
+                sock,
+                place_block_position,
+                spawn_position,
+                player_action_block_updates,
+                inventory_updates,
+                expect_inventory_item_id,
+                expect_inventory_packet_id,
+                place_block_slot_update_packet_id,
+                place_block_final_state_id,
+                timeout,
+                compression_enabled,
+                compression_threshold,
+                max_response_packet_count,
+                face=place_block_face,
+                await_disconnect_after_crash=place_await_disconnect,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         player_actions = [player_action] if player_action is not None else []
@@ -1645,7 +2155,8 @@ def verify_login_and_chunks(
                 f"first={break_block_position} second={second_break_block_position} "
                 f"final_state_ids={first_action['finalStateId']} "
                 f"second_final_state_id={second_action['finalStateId']} "
-                f"second_handoff_failure_disconnect={second_action.get('handoffFailureDisconnect', False)} "
+                "second_handoff_failure_disconnect="
+                f"{str(second_action.get('handoffFailureDisconnect', False)).lower()} "
                 "same_connection=true sequence_ranges=1-3,4-6",
                 flush=True,
             )
@@ -1741,7 +2252,14 @@ def verify_login_and_chunks(
             )
         if inventory_updates:
             inventory_update = inventory_updates[-1]
-            if inventory_update.get("allEmpty"):
+            if "syncId" in inventory_update:
+                print(
+                    "INVENTORY_SLOT_UPDATE_RECEIVED "
+                    f"packet_id={inventory_update['packetId']} sync_id={inventory_update['syncId']} "
+                    f"revision={inventory_update['revision']} slot={inventory_update['screenSlot']} "
+                    "all_empty=true"
+                )
+            elif inventory_update.get("allEmpty"):
                 print(
                     "INVENTORY_SYNC_RECEIVED "
                     f"packet_id={inventory_update['packetId']} window_id={inventory_update['windowId']} "
@@ -1785,6 +2303,9 @@ def verify_login_and_chunks(
             ),
             "secondBlockUpdates": second_block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
             "inventoryUpdates": inventory_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
+            "inventoryObservationWindowSeconds": (
+                timeout if inventory_observation_started else None
+            ),
             "playerAction": player_action,
             "playerActions": player_actions,
             "secondPlayerActionBlockUpdates": player_action_second_block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
@@ -1819,6 +2340,10 @@ def main():
         help="require an exact x,y,z:state-ID value in the received Protocol 763 chunk palette",
     )
     parser.add_argument(
+        "--expect-second-block-in-chunk",
+        help="also require a second exact x,y,z:state-ID value, including a separate chunk if needed",
+    )
+    parser.add_argument(
         "--expect-second-block-update",
         help="also require a live Block Update packet for a second x,y,z position in a persisted M3 fixture",
     )
@@ -1838,6 +2363,14 @@ def main():
         help="expected count for --expect-inventory-item-id",
     )
     parser.add_argument(
+        "--record-empty-inventory-updates",
+        action="store_true",
+        help=(
+            "record empty full-inventory packets alongside the expected populated sync and read the "
+            "complete bounded timeout window after login is ready"
+        ),
+    )
+    parser.add_argument(
         "--expect-empty-inventory-packet-id",
         type=int,
         help="require one exact empty 1.20.1 player-inventory packet during login",
@@ -1850,6 +2383,31 @@ def main():
     parser.add_argument(
         "--m3-break-block",
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
+    )
+    parser.add_argument(
+        "--m3-place-block",
+        help="place one exact main-hand block against a support using Protocol 763; use auto for the server view target",
+    )
+    parser.add_argument(
+        "--m3-place-final-state-id",
+        type=int,
+        help="exact non-Air block-state ID expected after a Rust-authorized Vanilla placement",
+    )
+    parser.add_argument(
+        "--m3-place-face",
+        default="up",
+        choices=("down", "up", "north", "south", "west", "east"),
+        help="the Protocol 763 face on the prepared support block (default: up)",
+    )
+    parser.add_argument(
+        "--m3-place-slot-update-packet-id",
+        type=int,
+        help="exact clientbound PLAY ScreenHandlerSlotUpdate packet ID from the pinned protocol registry",
+    )
+    parser.add_argument(
+        "--m3-place-await-disconnect",
+        action="store_true",
+        help="require a crash disconnect before placement ACK, target update, or inventory update (M3 fault injection)",
     )
     parser.add_argument(
         "--m3-break-block-state-id",
@@ -1874,6 +2432,14 @@ def main():
         "--m3-break-allow-abrupt-disconnect",
         action="store_true",
         help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
+    )
+    parser.add_argument(
+        "--m3-break-disconnect-after-stop-ms",
+        type=int,
+        help=(
+            "close the client socket after this bounded delay following STOP, for an isolated "
+            "M3 close-during-I/O probe"
+        ),
     )
     parser.add_argument(
         "--m3-break-second-block-allow-handoff-failure-disconnect",
@@ -1951,9 +2517,21 @@ def main():
         if match is None:
             raise SystemExit("--expect-block-in-chunk must be an x,y,z:state-ID value")
         expected_block_in_chunk = tuple(int(value) for value in match.groups())
+    expected_second_block_in_chunk = None
+    if args.expect_second_block_in_chunk is not None:
+        match = re.fullmatch(
+            r"(-?\d+),(-?\d+),(-?\d+):(\d+)",
+            args.expect_second_block_in_chunk,
+        )
+        if match is None:
+            raise SystemExit("--expect-second-block-in-chunk must be an x,y,z:state-ID value")
+        if expected_block_in_chunk is None:
+            raise SystemExit("--expect-second-block-in-chunk requires --expect-block-in-chunk")
+        expected_second_block_in_chunk = tuple(int(value) for value in match.groups())
 
     break_block_position = None
     break_block_state_id = args.m3_break_block_state_id
+    place_block_position = None
     if args.m3_break_block is not None:
         if args.m3_break_block == "auto":
             break_block_position = "auto"
@@ -1966,6 +2544,18 @@ def main():
                 raise SystemExit("--m3-break-block must be auto or an x,y,z integer triple")
         if args.hold_open_until_disconnect:
             raise SystemExit("--m3-break-block cannot be combined with --hold-open-until-disconnect")
+    if args.m3_place_block is not None:
+        if args.m3_break_block is not None:
+            raise SystemExit("--m3-place-block and --m3-break-block cannot share a player session")
+        if args.m3_place_block == "auto":
+            place_block_position = "auto"
+        else:
+            try:
+                place_block_position = tuple(int(value) for value in args.m3_place_block.split(","))
+            except ValueError as error:
+                raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple") from error
+            if len(place_block_position) != 3:
+                raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple")
     try:
         if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
             raise ValueError("hold-open duration must be between zero and 30 seconds")
@@ -1976,8 +2566,8 @@ def main():
                 raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
             if not args.hold_open_until_disconnect:
                 raise ValueError("--m3-queue-overflow-packet-count requires --hold-open-until-disconnect")
-            if break_block_position is not None:
-                raise ValueError("--m3-queue-overflow-packet-count cannot be combined with --m3-break-block")
+            if break_block_position is not None or place_block_position is not None:
+                raise ValueError("--m3-queue-overflow-packet-count cannot be combined with an M3 block action")
         if (args.m3_queue_overflow_book_update_packet_id is None) != (args.m3_queue_overflow_byte_limit is None):
             raise ValueError(
                 "M3 Book Update packet ID and queue byte limit must be provided together"
@@ -1987,8 +2577,8 @@ def main():
                 raise ValueError("M3 frame and byte queue-overflow probes cannot be combined")
             if not args.hold_open_until_disconnect:
                 raise ValueError("M3 queue byte-overflow packets require --hold-open-until-disconnect")
-            if break_block_position is not None:
-                raise ValueError("M3 queue byte-overflow packets cannot be combined with --m3-break-block")
+            if break_block_position is not None or place_block_position is not None:
+                raise ValueError("M3 queue byte-overflow packets cannot be combined with an M3 block action")
             m3_player_book_update_byte_overflow_frames(
                 args.m3_queue_overflow_book_update_packet_id,
                 args.m3_queue_overflow_byte_limit,
@@ -1997,6 +2587,27 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if place_block_position is not None:
+        if break_block_state_id is not None or break_block_position is not None:
+            raise SystemExit("--m3-place-block cannot be combined with block-break arguments")
+        if args.m3_place_final_state_id is None or not 0 < args.m3_place_final_state_id <= 1_048_575:
+            raise SystemExit("--m3-place-block requires a positive bounded --m3-place-final-state-id")
+        if args.m3_place_slot_update_packet_id is None or not 0 <= args.m3_place_slot_update_packet_id <= 255:
+            raise SystemExit("--m3-place-block requires --m3-place-slot-update-packet-id between 0 and 255")
+        if (
+            args.expect_inventory_packet_id is None
+            or args.expect_inventory_item_id is None
+            or args.expect_inventory_item_count != 1
+        ):
+            raise SystemExit("--m3-place-block requires one exact initial Stone inventory expectation")
+        if args.expect_inventory_after_m3_break or args.expect_empty_inventory_packet_id is not None:
+            raise SystemExit("--m3-place-block cannot be combined with block-break or empty-login inventory expectations")
+    elif args.m3_place_final_state_id is not None or args.m3_place_slot_update_packet_id is not None:
+        raise SystemExit("placement state and slot packet arguments require --m3-place-block")
+    if args.m3_place_await_disconnect and place_block_position is None:
+        raise SystemExit("--m3-place-await-disconnect requires --m3-place-block")
+    if args.m3_place_await_disconnect and (args.hold_open_until_disconnect or args.hold_open_seconds):
+        raise SystemExit("--m3-place-await-disconnect cannot be combined with a client hold")
     if break_block_state_id is not None and break_block_state_id != "auto":
         try:
             break_block_state_id = int(break_block_state_id)
@@ -2014,6 +2625,13 @@ def main():
         raise SystemExit("--m3-select-hotbar-slot requires --m3-break-block and a slot between 0 and 8")
     if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
         raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
+    if args.m3_break_disconnect_after_stop_ms is not None:
+        if not 1 <= args.m3_break_disconnect_after_stop_ms <= 30_000:
+            raise SystemExit("--m3-break-disconnect-after-stop-ms must be between 1 and 30000")
+        if break_block_position is None:
+            raise SystemExit("--m3-break-disconnect-after-stop-ms requires --m3-break-block")
+        if args.m3_break_allow_abrupt_disconnect or args.m3_break_second_block_forward:
+            raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
     if args.m3_break_second_block_forward and args.m3_break_allow_abrupt_disconnect:
@@ -2056,6 +2674,16 @@ def main():
         raise SystemExit(
             "--expect-inventory-after-m3-break requires an M3 block break and an exact expected inventory packet"
         )
+    if args.record_empty_inventory_updates and (
+        args.expect_inventory_packet_id is None
+        or args.expect_inventory_after_m3_break
+        or args.m3_place_block is not None
+        or args.m3_break_block is not None
+    ):
+        raise SystemExit(
+            "--record-empty-inventory-updates requires an initial populated inventory expectation "
+            "without an M3 player action"
+        )
 
     status = verify_status(args.host, args.port, args.timeout)
     try:
@@ -2075,15 +2703,24 @@ def main():
             expect_inventory_packet_id=args.expect_inventory_packet_id,
             expect_inventory_item_id=args.expect_inventory_item_id,
             expect_inventory_item_count=args.expect_inventory_item_count,
+            record_empty_inventory_updates=args.record_empty_inventory_updates,
             expect_empty_inventory_packet_id=args.expect_empty_inventory_packet_id,
             expect_inventory_after_m3_break=args.expect_inventory_after_m3_break,
             break_block_position=break_block_position,
+            place_block_position=place_block_position,
+            place_block_face=args.m3_place_face,
+            place_block_final_state_id=(
+                0 if args.m3_place_final_state_id is None else args.m3_place_final_state_id
+            ),
+            place_block_slot_update_packet_id=args.m3_place_slot_update_packet_id,
+            place_await_disconnect=args.m3_place_await_disconnect,
             break_block_state_id=break_block_state_id,
             break_block_final_state_id=(
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
+            disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(
                 args.m3_break_second_block_allow_handoff_failure_disconnect
             ),
@@ -2095,6 +2732,7 @@ def main():
             m3_queue_overflow_byte_limit=args.m3_queue_overflow_byte_limit,
             break_second_block=args.m3_break_second_block_forward,
             expect_block_in_chunk=expected_block_in_chunk,
+            expect_second_block_in_chunk=expected_second_block_in_chunk,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:
