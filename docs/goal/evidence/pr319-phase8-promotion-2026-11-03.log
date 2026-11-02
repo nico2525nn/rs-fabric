@@ -1,0 +1,1378 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.18.3
+
+> Task :compileBridgeJava UP-TO-DATE
+> Task :processBridgeResources UP-TO-DATE
+> Task :bridgeClasses UP-TO-DATE
+> Task :bridgeJar UP-TO-DATE
+> Task :compileNoopModJava
+> Task :compileNestedModJava
+> Task :compileAgentJava UP-TO-DATE
+> Task :processAgentResources NO-SOURCE
+> Task :agentClasses UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :generateNestedModRemapWitness
+> Task :processNestedModResources
+> Task :nestedModClasses
+> Task :nestedProbeModJar
+> Task :processNoopModResources
+> Task :noopModClasses
+> Task :noopModJar
+> Task :admissionJvmtiTestAgentJar UP-TO-DATE
+> Task :jar
+> Task :observerAgentJar UP-TO-DATE
+> Task :runtimeDefinitionAdmissionFabricSmokeTestAgentJar UP-TO-DATE
+> Task :runtimeDefinitionAdmissionTransformingTestAgentJar UP-TO-DATE
+> Task :generateRuntimeDefinitionAdmissionTrustedAgentHeader UP-TO-DATE
+> Task :compileRuntimeDefinitionAdmissionAgent UP-TO-DATE
+> Task :compileRuntimeDefinitionAdmissionFaultInjectionAgent UP-TO-DATE
+> Task :compileRuntimeDefinitionAdmissionGateJniTestHelper UP-TO-DATE
+> Task :compileRuntimeDefinitionAdmissionMutatingJvmtiAgent UP-TO-DATE
+> Task :extractRuntimeDefinitionAdmissionDecoyJrtFixture
+> Task :extractRuntimeDefinitionAdmissionJrtFixture
+> Task :runtimeDefinitionAdmissionAttachPolicyLiveTest
+> Task :runtimeDefinitionAdmissionCommandLineJavaAgentLiveTest
+> Task :runtimeDefinitionAdmissionJavaAgentOptionInjectionLiveTest
+> Task :runtimeDefinitionAdmissionMainArgumentBoundaryLiveTest
+> Task :runtimeDefinitionAdmissionNativeAgentOrderLiveTest
+> Task :runtimeDefinitionAdmissionOptionInjectionLiveTest
+> Task :runtimeDefinitionAdmissionQuotedAttachOverrideLiveTest
+> Task :runtimeDefinitionAdmissionQuotedJdkOptionAgentInjectionLiveTest
+> Task :runtimeDefinitionAdmissionSafeOptionEnvironmentValuesLiveTest
+
+> Task :runtimeDefinitionAdmissionGateAgentLiveTest
+[0.057s][warning][jni,resolve] Re-registering of platform native method: jdk.internal.misc.Unsafe.defineClass0(Ljava/lang/String;[BIILjava/lang/ClassLoader;Ljava/security/ProtectionDomain;)Ljava/lang/Class; from code in a different classloader
+[0.057s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass0(Ljava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BIILjava/security/ProtectionDomain;ZILjava/lang/Object;)Ljava/lang/Class; from code in a different classloader
+RS_FABRIC_EARLY_JNI_DEFINECLASS_OK name=dev.rsfabric.frontend.observer.GateStartupJniFixture
+rs-fabric definition gate: class load rejected: unwrapped class definition lacks a full-sink admission lease
+rs-fabric definition gate: class load rejected: unarmed bootstrap definition does not match the running JDK image
+RS_FABRIC_UNARMED_BOOTSTRAP_PROXY_OK loader=null class=jdk.proxy1.$Proxy0 counterfeit_rejected=true
+rs-fabric definition gate: class load rejected: class redefinition and retransformation are not admitted
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+rs-fabric definition gate: class load rejected: class redefinition and retransformation are not admitted
+rs-fabric definition gate: class load rejected: class bytes reached the VM without the exact active definition ticket
+runtime definition admission gate agent live test passed
+
+> Task :compileNativeDefinitionAdmissionJvmtiTestAgent UP-TO-DATE
+
+> Task :runtimeDefinitionAdmissionJvmtiLiveTest
+[0.050s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass0(Ljava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BIILjava/security/ProtectionDomain;ZILjava/lang/Object;)Ljava/lang/Class; from code in a different classloader
+[0.050s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass1(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class; from code in a different classloader
+[0.050s][warning][jni,resolve] Re-registering of platform native method: java.lang.ClassLoader.defineClass2(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/ByteBuffer;IILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class; from code in a different classloader
+JDK17_DEFINITION_ADMISSION_OK
+0
+14
+2
+1
+2
+4
+2
+
+> Task :compileNativeDefinitionAdmissionTest UP-TO-DATE
+
+> Task :runtimeDefinitionAdmissionTest
+runtime definition admission tests passed
+
+> Task :compileNativeRuntimeOriginSnapshotTest UP-TO-DATE
+
+> Task :runtimeOriginSnapshotTest
+runtime origin snapshot tests passed
+
+> Task :compileWorldAuthorityFdNativeAgent UP-TO-DATE
+
+> Task :serverPropertiesEvidenceJniLiveTest
+SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD+WP startup-stop=HRCBS+WP rejected=mismatched-raw-digest
+
+> Task :testClasspathContentHashDepthLimit
+> Task :testClasspathContentHashUnicodeOrdering
+> Task :compileWorldAuthorityExecLauncher UP-TO-DATE
+> Task :compileWorldAuthorityExecProbe UP-TO-DATE
+
+> Task :worldAuthorityFdExecInheritanceLiveTest
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=3 readiness_fd=5 config_fd=4 snapshot_fd=-1 properties_v2=disabled
+RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=2372016
+WARNING: A terminally deprecated method in java.lang.System has been called
+WARNING: System::setSecurityManager has been called by dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest (file:/home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest
+WARNING: System::setSecurityManager will be removed in a future release
+
+> Task :test
+
+> Task :compileM3InventoryModJava
+Note: /home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/src/m3inventorymod/java/dev/rsfabric/m3inventory/M3InventoryCallbackProbeMod.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :compilePhase10ModJava
+> Task :processPhase10ModResources
+> Task :phase10ModClasses
+> Task :compilePhase11ModJava
+> Task :compilePhase5ModJava
+> Task :compilePhase9ModJava
+> Task :processIncludeJars
+> Task :generateLog4jConfig
+> Task :generateRemapClasspath
+> Task :generateDLIConfig
+> Task :configureLaunch
+> Task :validatePhase4RunDirectory
+
+> Task :verifyFullJavaReadinessProviders
+RS_FABRIC_READINESS_PROVIDER_REGISTRY_OK count=4
+
+> Task :writeEmbeddedRuntimeConfig
+> Task :remapJar
+
+[Incubating] Problems report is available at: file:///home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 26s
+64 actionable tasks: 42 executed, 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html
+   Compiling valence_network v0.2.0-alpha.1+mc.1.20.1 (/home/nico/dev/rs-fabric-phase8-named-main-pin/runtime-rust/vendor/valence_network)
+   Compiling valence v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
+   Compiling rs-fabric-runtime v0.1.0 (/home/nico/dev/rs-fabric-phase8-named-main-pin/runtime-rust)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.20s
+     Running unittests src/lib.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-379eb3dbbf87f7ce)
+
+running 402 tests
+test contamination::tests::invalid_or_empty_domain_masks_are_rejected_without_declaring_type_policy ... ok
+test bounded_io::tests::caps_reads_when_the_open_file_grows_after_the_path_was_inspected ... ok
+test contamination::tests::dimension_chunk_and_negative_block_coordinates_are_independent ... ok
+test contamination::tests::chunk_stays_contaminated_until_its_last_object_contributor_is_removed ... ok
+test bounded_io::tests::refuses_a_fifo_without_waiting_for_a_writer ... ok
+test bounded_io::tests::accepts_the_limit_and_rejects_one_byte_over_it ... ok
+test contamination::tests::duplicate_unknown_and_wrong_registry_records_leave_the_map_unchanged ... ok
+test bounded_io::tests::reads_the_opened_inode_if_the_path_is_replaced ... ok
+test contamination::tests::exact_type_policy_is_separate_from_live_object_and_chunk_contamination ... ok
+test bounded_io::tests::refuses_a_final_component_symlink ... ok
+test contamination::tests::shutdown_clears_spatial_objects_without_forgetting_type_policy ... ok
+test create_kinetics::tests::empty_snapshot_returns_unloaded_stress ... ok
+test create_kinetics::tests::negative_payload_nan_speed_and_unloaded_stress_remain_nan ... ok
+test create_kinetics::tests::non_finite_inputs_keep_java_float_classification ... ok
+test create_kinetics::tests::ordered_reduction_matches_create_float_operations ... ok
+test contamination::tests::stale_generation_cannot_remove_the_new_objects_chunk_contribution ... ok
+test contamination::tests::type_policy_drives_domain_masks_and_chunk_masks_union_live_types ... ok
+test create_kinetics::tests::signed_zero_and_infinity_match_java_raw_bits ... ok
+test event_dispatch::tests::first_successful_dispatch_promotes_only_the_next_tick_boundary ... ok
+test event_dispatch::tests::no_listener_preserves_the_native_tick_fast_path ... ok
+test execution_profile::fabric_install::tests::parses_continuation_lines_in_fabric_installer_manifests ... ok
+test execution_profile::fabric_install::tests::parses_fabric_installer_properties_without_accepting_duplicates ... ok
+test execution_profile::fabric_install::tests::pins_the_minecraft_1_20_1_server_bundle_digest ... ok
+test execution_profile::fabric_install::tests::pins_the_reviewed_m3_authorization_bridge_artifact_digest ... ok
+test execution_profile::fabric_install::tests::pins_the_reviewed_m3_frontend_mod_artifact_digest ... ok
+test execution_profile::fabric_install::tests::rejects_duplicate_installer_manifest_attributes ... ok
+test execution_profile::launch_snapshot::tests::fallback_copy_stops_after_one_byte_beyond_the_attested_length ... ok
+test execution_profile::fabric_install::tests::m3_runtime_bridge_must_match_its_pinned_authorization_artifact ... ok
+test execution_profile::launch_snapshot::tests::stale_cleanup_does_not_follow_a_symlink_root ... ok
+test execution_profile::fabric_install::tests::m3_bridge_pin_rejects_a_manifest_shadow_before_the_trusted_jar ... ok
+test execution_profile::launch_snapshot::tests::insecure_snapshot_parent_fails_closed_without_creating_a_snapshot ... ok
+test execution_profile::launch_snapshot::tests::temporary_test_directory_is_removed_when_its_guard_drops ... ok
+test execution_profile::fabric_install::tests::discovers_fabric_api_metadata_from_renamed_mod_jars ... ok
+test execution_profile::fabric_install::tests::m3_installed_profile_rejects_a_stale_frontend_without_the_pre_bind_snapshot_mixin ... ok
+test execution_profile::fabric_install::tests::m3_installed_profile_rejects_the_pre_bind_snapshot_mixin_without_its_class_bytes ... ok
+test execution_profile::fabric_install::tests::m3_installed_profile_rejects_a_frontend_mod_without_player_write_guards ... ok
+test execution_profile::tests::authenticated_bind_preserves_ipv4_mapped_ipv6_while_matching_ipv4_configuration ... ok
+test execution_profile::tests::authenticated_bind_accepts_java_normalized_ipv4_for_mapped_ipv6_configuration ... ok
+test execution_profile::tests::an_unverified_modpack_selects_full_java_even_when_the_archive_is_well_formed ... ok
+test execution_profile::tests::authenticated_v2_pins_numeric_bind_endpoint_without_collapsing_mapped_ipv6 ... ok
+test execution_profile::fabric_install::tests::m3_preflight_rejects_a_valid_noop_properties_mixin_before_launch ... ok
+test execution_profile::tests::authenticated_v2_manifest_is_rejected_during_config_validation_before_world_resolution ... ok
+test execution_profile::launch_snapshot::tests::verified_modpack_snapshot_rejects_fabric_api_metadata_mismatch ... ok
+test execution_profile::tests::authenticated_v2_missing_provider_is_rejected_at_launch_entry_without_filesystem_or_child_side_effects ... ok
+test execution_profile::fabric_install::tests::installer_settings_must_explicitly_select_the_pinned_server_bundle ... ok
+test execution_profile::launch_snapshot::tests::persistent_snapshot_cache_is_independent_of_temporary_directory ... ok
+test execution_profile::tests::authenticated_v2_rejects_legacy_logs_incomplete_digest_trailing_data_and_stop ... ok
+test execution_profile::tests::authenticated_v2_requires_every_record_and_actual_pipe_eof ... ok
+test execution_profile::launch_snapshot::tests::verified_modpack_snapshot_rejects_source_bytes_changed_after_fingerprinting ... ok
+test execution_profile::tests::authenticated_v2_requires_raw_server_properties_before_world_resolution ... ok
+test execution_profile::tests::authenticated_v2_rejects_scoped_ipv6_before_world_resolution ... ok
+test execution_profile::launch_snapshot::tests::verified_modpack_snapshot_is_immutable_and_excludes_later_source_additions ... ok
+test execution_profile::tests::classpath_relative_path_order_matches_the_shared_cross_language_vector ... ok
+test execution_profile::tests::directory_entry_limit_is_enforced_before_count_or_storage_can_grow ... ok
+test execution_profile::tests::explicit_fabric_launch_stays_full_java_until_an_exact_profile_is_proven ... ok
+test create_kinetics::tests::malformed_or_oversized_snapshots_are_rejected ... ok
+test execution_profile::tests::authenticated_v2_resolves_hostname_bind_candidates_before_world_selection ... ok
+test execution_profile::tests::eula_rejects_a_symlink_without_touching_its_target ... ok
+test execution_profile::fabric_install::tests::m3_installed_profile_requires_the_real_lifecycle_mod_and_guard_mixins ... ok
+test execution_profile::tests::forged_log_markers_cannot_satisfy_readiness_without_native_transform_records ... ok
+test execution_profile::launch_snapshot::tests::pinned_minecraft_server_bundle_uses_a_read_only_immutable_snapshot ... ok
+test execution_profile::tests::embedded_launch_config_validation_does_not_require_the_linux_only_native_agent ... ok
+test execution_profile::tests::eula_requires_explicit_acceptance_and_never_modifies_the_file ... ok
+test execution_profile::tests::classpath_snapshot_rehash_preserves_source_identity_and_checks_relocated_bytes ... ok
+test execution_profile::tests::fingerprint_covers_runtime_versions_paths_and_exact_bytes ... ok
+test execution_profile::tests::gradle_generated_attestation_is_accepted_by_the_production_resolver ... ignored, run by scripts/phase8-launch-attestation-smoke.py against Gradle output
+test execution_profile::tests::generated_launch_attestation_rejects_a_changed_classpath_before_world_creation ... ok
+test execution_profile::tests::fabric_installer_config_cannot_override_the_verified_modpack_folder ... ok
+test execution_profile::tests::installed_fabric_classpath_puts_the_pinned_bridge_before_manifest_shadow_jars ... ok
+test execution_profile::tests::generated_launch_attestation_rejects_changed_classpath_artifact_bytes ... ok
+test execution_profile::tests::generated_launch_attestation_rejects_a_changed_loom_configuration ... ok
+test execution_profile::tests::child_uses_the_attested_loom_bytes_after_the_generated_path_changes ... ok
+test execution_profile::tests::installed_observer_report_path_is_unique_for_each_launch_invocation ... ok
+test execution_profile::tests::generated_launch_attestation_rejects_changed_observer_agent_bytes ... ok
+test execution_profile::tests::invalid_or_out_of_order_native_readiness_records_fail_closed ... ok
+test execution_profile::tests::generated_launch_attestation_rejects_changed_native_agent_bytes ... ok
+test execution_profile::tests::installed_observer_report_temp_is_kept_until_its_launch_releases_the_reservation ... ok
+test execution_profile::tests::java_child_environment_removes_launcher_and_platform_loader_injection_variables ... ok
+test execution_profile::tests::java_major_version_requires_the_exact_major_component ... ok
+test execution_profile::tests::java_child_environment_removes_unlisted_platform_loader_variable_child ... ok
+test execution_profile::launch_snapshot::tests::m3_frontend_snapshot_rejects_stale_jar_replaced_after_initial_validation ... ok
+test execution_profile::tests::java_version_probe_child_process ... ok
+test execution_profile::tests::installed_fabric_launch_uses_the_pinned_server_bundle_snapshot ... ok
+test execution_profile::tests::launch_config_cannot_override_the_readiness_protocol_selected_by_rust ... ok
+test execution_profile::tests::launch_config_rejects_arguments_that_can_bypass_pinned_world_options ... ok
+test execution_profile::tests::authenticated_bind_verification_requires_the_child_owned_kernel_listener ... ok
+test execution_profile::tests::java_child_environment_removes_unlisted_platform_loader_variables ... ok
+test execution_profile::tests::launch_preflight_rejects_non_utf8_tmpdir_before_world_identity_creation ... ok
+test execution_profile::tests::launch_preflight_rejects_non_utf8_universe_before_world_identity_creation ... ok
+test execution_profile::tests::launch_preflight_rejects_relative_tmpdir_before_world_identity_creation ... ok
+test execution_profile::tests::java_version_probe_clears_injected_launcher_options ... ok
+test execution_profile::tests::m3_installed_profile_accepts_online_java_listener_only_when_expected ... ok
+test execution_profile::tests::launch_config_uses_the_generated_loom_fabric_entry_point ... ok
+test execution_profile::tests::launch_configs_without_a_readiness_field_keep_the_legacy_behavior ... ok
+test execution_profile::tests::m3_installed_profile_rejects_unbounded_java_listener_settings ... ok
+test execution_profile::tests::m3_installed_profile_requires_loopback_offline_server_properties ... ok
+test execution_profile::tests::only_minecraft_done_log_marks_the_full_java_server_ready ... ok
+test execution_profile::tests::proc_tcp_listener_parser_preserves_ipv4_and_ipv6_address_bytes ... ok
+test execution_profile::tests::phase8_full_java_readiness_waits_for_matching_world_and_player_restore_records ... ok
+test execution_profile::tests::phase8_full_java_readiness_rejects_mismatched_state_and_trailing_records ... ok
+test execution_profile::tests::readiness_pipe_reader_reports_eof_after_the_complete_authenticated_stream ... ok
+test execution_profile::tests::m3_installed_profile_rechecks_the_exact_server_properties_snapshot ... ok
+test execution_profile::tests::server_properties_snapshot_hashes_the_exact_bytes_used_for_world_selection ... ok
+test execution_profile::tests::symbolic_links_in_the_modpack_are_rejected_before_selection ... ok
+RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_RETRY error=synthetic transient SIGTERM send failure
+test execution_profile::tests::production_resolver_accepts_the_complete_generated_attestation_schema ... ok
+test execution_profile::tests::unavailable_modpack_fingerprint_fails_safe_to_full_java ... ok
+test execution_profile::tests::unwind_output_drain_stops_after_one_bounded_batch ... ok
+test java_bridge::jni_owner_thread_tests::owner_thread_is_allowed_and_other_threads_are_rejected ... ok
+test java_bridge::m3_chunk_serializer_failure_probe_tests::completed_region_write_crash_probe_is_opt_in_and_requires_the_m3_tick_gate ... ok
+test java_bridge::m3_chunk_serializer_failure_probe_tests::queued_chunk_write_crash_probe_is_opt_in_and_requires_the_m3_tick_gate ... ok
+test java_bridge::m3_chunk_serializer_failure_probe_tests::region_write_delay_probe_is_bounded_and_requires_the_offline_durable_inventory_action ... ok
+test java_bridge::m3_chunk_serializer_failure_probe_tests::serializer_failure_injection_is_opt_in_and_requires_the_m3_tick_gate ... ok
+test java_bridge::m3_durable_startup_recovery_profile_tests::durable_recovery_allows_only_isolated_callback_or_java_owned_state_readbacks ... ok
+test java_bridge::m3_player_action_durable_commit_capability_tests::installed_player_session_can_use_rust_time_only_for_the_explicit_durable_action_profile ... ok
+test java_bridge::m3_player_action_durable_commit_capability_tests::startup_recovery_can_keep_receipt_support_while_java_policy_is_disabled ... ok
+test java_bridge::m3_player_action_persistence_probe_tests::action_persistence_prepare_and_restart_modes_bind_the_expected_options ... ok
+test java_bridge::m3_player_action_persistence_probe_tests::action_persistence_seed_and_reload_positions_require_exact_bounded_coordinates ... ok
+test java_bridge::m3_player_action_persistence_probe_tests::cross_target_probe_requires_a_canonical_optional_reload_position ... ok
+test java_bridge::m3_player_action_reload_expectation_tests::air_readback_can_pair_with_a_restored_stone_inventory ... ok
+test java_bridge::m3_player_action_reload_expectation_tests::saved_block_expectations_select_the_exact_persistence_readback_mode ... ok
+test java_bridge::m3_player_persistence_probe_tests::persistence_probe_options_are_opt_in_and_require_mode_specific_inputs ... ok
+test java_bridge::m3_player_persistence_probe_tests::persistence_reload_position_must_be_an_exact_in_bounds_triplet ... ok
+test java_bridge::m3_player_session_authorization_tests::authorization_keys_are_rejected_outside_the_installed_m3_profile ... ok
+test java_bridge::m3_player_session_authorization_tests::m3_authorization_binds_online_mode_to_the_immutable_server_properties_snapshot ... ok
+test java_bridge::m3_player_session_authorization_tests::m3_authorization_requires_a_matching_digest_endpoint_and_safe_listener_flags ... ok
+test java_bridge::m3_world_time_test_injection_tests::disconnect_and_finish_failure_can_share_one_exact_tick ... ok
+test java_bridge::m3_world_time_test_injection_tests::scheduled_callback_write_probe_requires_a_canonical_tick_sequence_and_rust_authority ... ok
+test java_bridge::m3_world_time_test_injection_tests::unknown_scheduled_callback_write_probe_requires_a_canonical_tick_sequence_and_rust_authority ... ok
+test java_bridge::phase4_stop_lifecycle_tests::expected_world_time_failure_stop_requires_exact_injected_fault_and_one_unacknowledged_grant ... ok
+test java_bridge::phase4_stop_lifecycle_tests::pinned_server_class_accepts_named_and_intermediary_namespaces_only ... ok
+test java_bridge::phase4_stop_lifecycle_tests::rejected_startup_remains_pending_until_failure_is_published_after_shutdown ... ok
+test java_bridge::phase4_stop_lifecycle_tests::stop_is_pending_until_the_post_cleanup_callback_completes ... ok
+test java_bridge::world_directory_tests::command_line_world_root_overrides_are_rejected ... ok
+test java_bridge::world_directory_tests::effective_relative_level_name_selects_the_world_root ... ok
+test java_bridge::world_directory_tests::empty_absolute_and_traversing_level_names_are_rejected ... ok
+test java_bridge::world_directory_tests::process_lease_owner_probe ... ok
+RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit
+RS_FABRIC_CHILD_UNWIND_GRACEFUL_TIMEOUT action=force-stop world_authority=held
+test execution_profile::tests::launch_config_rejects_other_java_launcher_modes_and_agents ... ok
+test execution_profile::tests::installed_observer_report_retention_is_bounded ... ok
+test java_bridge::world_directory_tests::process_lease_survives_the_startup_owner_scope_and_blocks_another_process ... ok
+test execution_profile::tests::supervised_child_inherits_observer_report_reservation_until_after_report_write ... ok
+RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit
+test execution_profile::tests::invalid_authenticated_v2_requests_graceful_save_and_reaps_child_before_releasing_authority ... ok
+test execution_profile::tests::child_authority_guard_reaps_child_when_readiness_assertion_panics ... ok
+test execution_profile::launch_snapshot::tests::cleanup_directory_bound_covers_supported_classpath_entry_count ... ok
+test java_bridge::world_directory_tests::world_authority_process_probe ... ok
+test m3_player_action::tests::abort_closes_the_pair_without_authorizing_a_later_stop ... ok
+test m3_player_action::tests::accepts_a_face_change_while_preserving_each_exact_packet_face ... ok
+test java_properties::tests::parses_java_properties_syntax_and_raw_utf8_written_by_minecraft ... ok
+test java_properties::tests::falls_back_to_iso_8859_1_when_the_file_is_not_valid_utf8 ... ok
+RS_FABRIC_FULL_JAVA_CHILD_STATUS_RETRY error=cannot inspect FULL_JAVA child status: synthetic transient child status inspection failure
+RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_TIMEOUT action=force-stop world_authority=held
+test java_properties::tests::malformed_unicode_fails_and_unpaired_unrelated_values_are_preserved ... ok
+test m3_player_action::tests::accepts_only_the_exact_rust_action_receipt_and_consumes_it_once ... ok
+test m3_player_action::tests::enforces_operation_limit_after_accepting_the_exact_world_receipt ... ok
+test java_properties::tests::joins_continuation_lines_and_last_duplicate_property_wins ... ok
+test execution_profile::tests::forced_child_termination_quarantines_world_authority_until_parent_exit ... ok
+test execution_profile::tests::hybrid_shutdown_deadline_force_reaps_sigint_ignoring_worker_and_quarantines_world ... ok
+test m3_player_action::tests::missing_action_world_receipt_expires_and_blocks_the_next_operation ... ok
+test m3_player_action::tests::inventory_callback_mode_issues_v3_permits_and_requires_its_exact_world_receipt ... ok
+test m3_player_action::tests::emits_one_identity_bound_permit_for_matching_start_and_stop ... ok
+test m3_player_action::tests::missing_action_world_receipt_fails_the_tracker_immediately ... ok
+test m3_player_action::tests::rejects_a_completion_for_a_different_block_position ... ok
+test m3_player_transport::expected_playerdata_failure_tests::exact_participant_force_failure_stops_without_a_player_session_error ... ok
+test m3_player_action::tests::rejects_stale_duplicate_reordered_and_expired_completions ... ok
+test m3_player_transport::expected_playerdata_failure_tests::only_the_exact_playerdata_force_failure_can_finish_the_fault_profile ... ok
+test m3_player_action::tests::stone_placement_permit_binds_the_adjacent_cell_and_single_packet_receipt ... ok
+test m3_player_action::tests::stone_placement_tracker_rejects_wrong_hand_replay_and_break_packets_closed ... ok
+test m3_player_transport::expected_playerdata_failure_tests::unexpected_or_incomplete_failure_evidence_stays_a_runtime_error ... ok
+test m3_player_action::tests::rejects_player_action_receipts_with_wrong_operation_or_live_world_result ... ok
+test m3_player_transport::expected_playerdata_failure_tests::exact_region_force_failure_stops_without_a_player_session_error ... ok
+test m3_player_action::tests::tracker_accepts_snapshot_recorded_before_deadline_even_if_confirmed_afterward ... ok
+test m3_player_transport::failure_injection_tests::authenticated_reconnect_waits_for_active_generation_but_respects_lifetime_limit ... ok
+test m3_player_transport::failure_injection_tests::failure_injection_accepts_prestart_and_positive_ack_thresholds ... ok
+test m3_player_transport::failure_injection_tests::failure_injection_defaults_to_none ... ok
+test m3_player_transport::failure_injection_tests::failure_injection_rejects_invalid_or_ambiguous_settings ... ok
+test m3_player_transport::failure_injection_tests::network_admits_only_the_bounded_number_of_required_sequential_clients ... ok
+test m3_player_transport::tests::player_action_observation_keeps_receipt_requirements_valid ... ok
+RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit
+RS_FABRIC_FULL_JAVA_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit
+test m3_player_transport::tests::protocol_varint_requires_canonical_nonnegative_encoding ... ok
+test m3_player_transport::tests::queue_drain_pause_is_explicit_and_boolean ... ok
+test m3_player_transport::tests::player_session_tick_clock_requires_exact_opportunity_grant_and_ack_counts ... ok
+test m3_player_transport::tests::protocol_frame_round_trips_boundaries_and_empty_packet_bodies ... ok
+test m3_player_transport::tests::required_player_session_count_is_bounded_and_defaults_to_one ... ok
+test m3_player_transport::tests::world_snapshot_expectation_requires_the_player_action_probe_and_selects_exact_mode ... ok
+test m3_player_transport::tests::transaction_receipt_mode_requires_the_exact_player_action_probe ... ok
+test m3_player_transport::failure_injection_tests::transport_profile_rejects_an_app_with_an_existing_valence_server ... ok
+test m3_player_transport::tests::unobserved_world_receipt_is_polled_before_expiring_the_action_tracker ... ok
+test m3_player_transport::tests::world_snapshot_expectation_is_explicit_and_keeps_exact_block_state_rules ... ok
+test m3_player_transport::tests::outbound_stream_chunks_preserve_frame_order_and_byte_budget ... ok
+test m3_playerdata::tests::rejects_noncanonical_identity_and_trailing_fields ... ok
+test m3_playerdata::tests::accepts_only_the_exact_forced_single_stone_placement_playerdata_receipt ... ok
+test m3_playerdata::tests::accepts_one_canonical_forced_callback_playerdata_receipt ... ok
+test m3_playerdata::tests::rejects_unforced_wrong_callback_or_unbounded_playerdata_receipts ... ok
+test m3_player_transport::expected_playerdata_failure_tests::only_the_exact_playerdata_receipt_rejection_can_finish_its_fault_profile ... ok
+test m3_player_transport::tests::inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow ... ok
+test m3_tick_gate::tests::callback_playerdata_readback_with_a_different_action_identity_fails_closed ... ok
+test m3_tick_gate::tests::callback_time_write_rejects_a_world_epoch_mismatch_before_mutation ... ok
+test m3_tick_gate::tests::active_player_action_cannot_ack_without_its_live_world_receipt ... ok
+test m3_tick_gate::tests::durable_callback_world_receipt_requires_the_exact_forced_playerdata_readback ... ok
+test m3_tick_gate::tests::duplicate_world_snapshot_closes_the_active_permit ... ok
+test m3_tick_gate::tests::callback_playerdata_commit_cannot_be_overwritten_by_a_later_world_snapshot ... ok
+test m3_tick_gate::tests::duplicate_marker_commit_receipt_fails_the_tick_closed ... ok
+test m3_player_transport::tests::inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed ... ok
+test m3_tick_gate::tests::durable_player_action_recovery_restores_checkpoint_without_mutation_authority ... ok
+test m3_tick_gate::tests::java_owned_world_gate_fails_closed_when_the_world_owner_snapshot_is_invalid ... ok
+test m3_tick_gate::tests::exact_player_action_receipt_is_required_before_the_active_tick_can_be_acknowledged ... ok
+test m3_tick_gate::tests::java_owned_commit_only_action_invalidates_and_commits_after_restart ... ok
+test m3_tick_gate::tests::exact_callback_playerdata_readback_unlocks_the_matching_durable_world_receipt ... ok
+test m3_tick_gate::tests::java_owned_world_gate_grants_an_empty_versioned_batch_without_a_marker ... ok
+test m3_tick_gate::tests::callback_time_write_rejects_more_than_one_operation_or_a_wrong_live_receipt ... ok
+test m3_tick_gate::tests::java_request_waits_for_one_rust_grant_and_matching_acknowledgement ... ok
+test m3_tick_gate::tests::java_owned_restart_restores_revision_before_next_action_and_next_restart ... ok
+test m3_tick_gate::tests::java_world_empty_gate_allows_startup_invalidation_without_durable_player_policy ... ok
+test m3_tick_gate::tests::marker_height_must_match_the_fixture_fail_closed ... ok
+test m3_tick_gate::tests::marker_commit_receipts_are_single_use_and_must_match_the_next_revision ... ok
+test m3_tick_gate::tests::marker_commit_receipts_must_match_the_transaction_and_be_single_use ... ok
+test m3_tick_gate::tests::marker_position_must_be_registered_before_the_first_tick_request ... ok
+test m3_tick_gate::tests::marker_tick_cannot_be_acknowledged_without_an_applied_commit_receipt ... ok
+test m3_tick_gate::tests::marker_position_is_bound_once_and_duplicate_registration_fails_closed ... ok
+test m3_tick_gate::tests::non_durable_rust_world_time_can_discard_only_an_unrestored_startup_checkpoint ... ok
+test m3_tick_gate::tests::out_of_range_marker_coordinates_fail_closed ... ok
+test m3_tick_gate::tests::player_action_receipt_at_its_deadline_fails_before_tick_acknowledgement ... ok
+test m3_tick_gate::tests::registered_action_allows_its_in_flight_tick_but_fails_at_the_next_undispatched_tick ... ok
+test m3_tick_gate::tests::rust_player_world_authority_commits_one_exact_stone_placement_receipt ... ok
+test m3_tick_gate::tests::restored_durable_revision_advances_independently_of_the_new_tick_sequence ... ok
+test m3_tick_gate::tests::player_action_tick_ack_at_deadline_fails_after_an_on_time_receipt ... ok
+test m3_tick_gate::tests::rust_world_time_authority_carries_commit_and_callback_values_across_ticks ... ok
+test m3_tick_gate::tests::rust_player_action_callback_write_requires_the_exact_second_rust_grant_before_gold_receipt ... ok
+test m3_tick_gate::tests::rust_world_time_authority_rejects_external_state_between_ticks ... ok
+test m3_tick_gate::tests::rust_world_time_gate_fails_closed_when_the_overworld_owner_is_absent ... ok
+test m3_tick_gate::tests::rust_world_time_gate_issues_identity_bound_transitions_and_requires_both_phases ... ok
+test m3_tick_gate::tests::rust_world_time_gate_skips_disabled_world_time_without_mutating_or_running_phase_two ... ok
+test m3_tick_gate::tests::rust_world_time_player_action_requires_commit_receipt_before_acknowledgement ... ok
+test m3_tick_gate::tests::rust_world_time_player_action_revision_must_fit_jni_signed_long ... ok
+test m3_tick_gate::tests::rust_world_time_player_mutation_can_advance_to_another_target_after_durable_receipt ... ok
+test m3_tick_gate::tests::rust_world_time_player_mutation_rejects_a_new_target_before_prior_revision_is_durable ... ok
+test m3_tick_gate::tests::rust_world_time_player_mutation_requires_exact_start_write_and_durable_receipts ... ok
+test m3_tick_gate::tests::rust_world_time_tick_cannot_be_acknowledged_without_end_state_validation ... ok
+test m3_tick_gate::tests::rust_world_time_tick_rejects_divergence_at_end_of_server_tick ... ok
+test m3_tick_gate::tests::scheduled_event_time_write_is_authorized_and_committed_as_one_rust_transaction ... ok
+test m3_tick_gate::tests::rust_world_time_player_action_commit_is_exact_and_restores_durable_revision ... ok
+test m3_tick_gate::tests::server_stop_cancels_and_wakes_an_unanswered_java_request ... ok
+test m3_tick_gate::tests::server_stop_cancels_a_started_tick_that_was_never_acknowledged ... ok
+test m3_tick_gate::tests::server_stop_closes_an_idle_gate_without_recording_a_failure ... ok
+test m3_tick_gate::tests::tick_cannot_be_acknowledged_until_its_transaction_is_taken_once ... ok
+test m3_tick_gate::tests::startup_checkpoint_discard_preflight_rejects_commit_capable_and_java_empty_gates ... ok
+test m3_world_authority_checkpoint::tests::checkpoint_rejects_oversized_and_noncanonical_encodings ... ok
+test m3_world_authority_checkpoint::tests::checkpoint_rejects_checksum_duplicate_identity_revision_and_capacity_errors ... ok
+test m3_world_authority_checkpoint::tests::checkpoint_round_trips_cells_in_canonical_order ... ok
+test m3_world_commit::tests::persisted_receipt_round_trips_and_rejects_tampering ... ok
+test m3_world_commit::tests::receipt_preserves_bounded_applied_revision_without_claiming_durability ... ok
+test m3_world_commit::tests::receipt_rejects_nil_identity_noncanonical_keys_and_out_of_world_values ... ok
+test m3_world_mutation::tests::callback_result_rejects_a_state_id_outside_the_registry_bound ... ok
+test m3_world_mutation::tests::accepts_a_new_target_only_after_the_previous_world_revision_is_durable ... ok
+test m3_world_mutation::tests::callback_result_requires_ordered_exact_rust_write_grants_before_commit ... ok
+test m3_world_mutation::tests::cancelling_a_new_target_keeps_the_last_committed_receipt_as_the_revision_anchor ... ok
+test m3_tick_gate::tests::rust_world_time_tick_rejects_missing_and_mismatched_live_commit_receipts ... ok
+test m3_world_mutation::tests::checkpoint_rejects_receipt_that_is_more_than_one_revision_ahead ... ok
+test m3_world_mutation::tests::checkpoint_reconciles_exactly_one_durable_receipt_after_a_crash ... ok
+test m3_world_mutation::tests::exact_glass_break_commits_in_rust_before_projection_receipt_arrives ... ok
+test m3_world_mutation::tests::exact_stone_placement_requires_the_rust_observed_air_cell_and_one_main_hand_stone ... ok
+test m3_world_mutation::tests::durable_baseline_restores_the_applied_state_and_revision ... ok
+test m3_world_mutation::tests::java_owned_baseline_restores_revision_without_restoring_rust_cells ... ok
+test m3_world_mutation::tests::java_owned_receipts_keep_world_revisions_monotonic_after_authority_downgrade ... ok
+test m3_world_mutation::tests::first_receipt_only_revision_reconstructs_a_complete_single_cell_checkpoint ... ok
+test m3_world_mutation::tests::receipt_mismatch_preserves_the_rust_commit_and_pending_projection ... ok
+test m3_tick_gate::tests::tick_request_without_a_marker_fails_closed_and_wakes_the_server_thread ... ok
+test m3_world_mutation::tests::receipt_only_legacy_baseline_fails_closed_without_a_complete_checkpoint ... ok
+test m3_world_mutation::tests::rejects_wrong_live_state_inventory_mode_result_and_revision_before_mutation ... ok
+test m3_world_mutation::tests::stone_placement_rejects_non_exact_items_game_mode_state_and_packet_target ... ok
+test m3_world_mutation::tests::requires_one_exact_world_setter_authorization_before_accepting_a_receipt ... ok
+test m3_tick_gate::tests::undispatched_player_action_expectation_fails_the_tick_closed ... ok
+test m3_tick_gate::tests::world_snapshot_from_a_different_sequence_closes_the_active_permit ... ok
+test m3_world_owner::tests::loaded_world_snapshot_preserves_the_exact_bounded_dimension_order ... ok
+test m3_world_owner::tests::rust_overworld_time_assigns_exactly_one_domain_to_one_exact_dimension ... ok
+test m3_world_owner::tests::loaded_world_snapshot_rejects_noncanonical_counts_ids_duplicates_and_unbounded_sets ... ok
+test m3_world_owner::tests::rust_overworld_time_rejects_world_sets_without_the_exact_overworld ... ok
+test m3_world_snapshot::tests::action_receipt_is_versioned_and_retains_the_exact_rust_operation_identity ... ok
+test m3_world_snapshot::tests::action_receipt_rejects_unknown_versions_incomplete_identity_and_reordered_packets ... ok
+test m3_world_snapshot::tests::inventory_callback_receipt_accepts_only_its_versioned_single_slot_transition ... ok
+test m3_world_snapshot::tests::inventory_callback_receipt_rejects_version_callback_domain_slot_and_stack_changes ... ok
+test m3_world_snapshot::tests::placement_receipt_rejects_missing_inventory_wrong_baseline_and_two_packet_sequences ... ok
+test m3_world_snapshot::tests::world_snapshot_rejects_stale_identities_invalid_resources_and_out_of_world_values ... ok
+test m3_world_snapshot::tests::placement_receipt_requires_one_exact_stone_consumption_and_same_packet_sequence ... ok
+test m3_world_snapshot::tests::world_snapshot_preserves_the_live_java_observation_identity_and_state ... ok
+test m3_world_time::tests::callback_transaction_rejects_noncanonical_identity_or_unbounded_fields ... ok
+test m3_world_time::tests::matches_java_signed_long_wraparound_and_daylight_rule ... ok
+test m3_world_time::tests::callback_transaction_round_trips_its_world_epoch_operation_and_exact_values ... ok
+test m3_world_time::tests::preserves_the_exact_java_world_time_identity_and_signed_values ... ok
+test object_handles::tests::drain_releases_all_values_and_does_not_reuse_slots ... ok
+test m3_world_time::tests::rejects_noncanonical_or_impossible_world_time_transactions ... ok
+test m3_tick_gate::tests::wrong_player_action_dispatch_fails_the_gate_closed_before_mutation ... ok
+test object_handles::tests::a_max_generation_slot_is_retired_instead_of_wrapping ... ok
+test object_handles::tests::handle_resolves_until_release_then_becomes_stale ... ok
+test object_handles::tests::malformed_and_zero_handles_are_rejected ... ok
+test m3_tick_gate::tests::wrong_player_action_live_result_fails_before_tick_acknowledgement ... ok
+test object_handles::tests::slot_reuse_advances_generation_and_never_aliases_stale_handles ... ok
+test phase8_lifecycle_evidence::tests::lifecycle_reader_rejects_missing_duplicate_mixed_and_unbounded_records ... ok
+test phase8_lifecycle_evidence::tests::lifecycle_save_and_restore_evidence_use_an_independent_typed_channel ... ok
+test readiness_protocol::tests::authenticated_v2_bind_payload_rejects_noncanonical_ipv4_and_unknown_families ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_checks_raw_properties_digest_and_lowercase_hex ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_fails_closed_on_bad_order_and_magic ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_rejects_invalid_bind_and_truncated_streams ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_preserves_ipv6_and_ipv4_mapped_ipv6_identity ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_accepts_golden_stream_at_every_chunk_boundary ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_requires_eof_before_accepting_terminal_readiness ... ok
+test readiness_protocol::tests::authenticated_v2_payload_encoders_match_shared_golden_vectors ... ok
+test readiness_protocol::tests::authenticated_v2_decoder_rejects_trailing_bytes_after_terminal_record ... ok
+test readiness_protocol::tests::authenticated_v2_requires_complete_capabilities_available_in_this_build ... ok
+test readiness_protocol::tests::authenticated_v2_startup_stop_is_terminal_but_never_ready ... ok
+test readiness_protocol::tests::legacy_manifest_rejects_authenticated_capabilities_and_duplicates ... ok
+test readiness_protocol::tests::readiness_provider_registry_rejects_malformed_duplicate_and_unknown_entries ... ok
+test readiness_protocol::tests::unknown_protocol_versions_and_capabilities_are_rejected ... ok
+test readiness_protocol::tests::omitted_manifest_defaults_to_the_unchanged_legacy_protocol ... ok
+test readiness_protocol::tests::rust_contract_matches_the_shared_java_fixture ... ok
+test runtime_guard::tests::concurrent_invalidations_publish_exactly_one_complete_requirement ... ok
+test runtime_guard::tests::first_runtime_requirement_closes_the_gate_and_is_never_overwritten ... ok
+test runtime_guard::tests::unknown_observer_reasons_fail_closed_and_subjects_are_bounded ... ok
+test test_support::tests::cleanup_error_reporting_does_not_panic_when_stderr_write_fails ... ok
+test tests::pinned_network_frontend_matches_the_target_protocol ... ok
+test test_support::tests::removes_directory_after_normal_scope_exit ... ok
+test test_support::tests::removes_directory_during_unwinding ... ok
+test tick::tests::tick_clock_emits_one_tick_per_fifty_milliseconds ... ok
+test tick::tests::tick_clock_keeps_fractional_time_between_updates ... ok
+test tick_authority::tests::acknowledgement_requires_a_successfully_started_permit ... ok
+test tick_authority::tests::close_after_begin_allows_only_that_started_tick_to_acknowledge ... ok
+test tick_authority::tests::close_invalidates_epoch_and_discards_request ... ok
+test tick_authority::tests::close_revokes_a_granted_permit_before_it_can_begin ... ok
+test tick_authority::tests::dropping_coordinator_revokes_an_unstarted_permit ... ok
+test tick_authority::tests::duplicate_request_closes_admission_before_a_second_permit ... ok
+test tick_authority::tests::granted_tick_starts_a_full_interval_after_grant_completion ... ok
+test tick_authority::tests::maximum_sized_input_batch_is_accepted ... ok
+test tick_authority::tests::minecraft_tick_counter_wraps_without_reusing_tick_sequence ... ok
+test tick_authority::tests::next_sequence_requires_the_previous_exact_tick_acknowledgement ... ok
+test tick_authority::tests::nil_epoch_is_rejected_without_panicking ... ok
+test tick_authority::tests::one_rust_permit_matches_one_java_tick_before_next_sequence ... ok
+test tick_authority::tests::oversized_input_is_rejected_before_a_permit_is_published ... ok
+test tick_authority::tests::permit_after_deadline_is_rejected ... ok
+test tick_authority::tests::permit_at_exact_deadline_is_rejected_and_invalidates_epoch ... ok
+test tick_authority::tests::duplicate_or_missing_acknowledgement_closes_admission ... ok
+test tick_authority::tests::permit_can_begin_once_and_old_permit_cannot_start_a_later_tick ... ok
+test tick_authority::tests::permit_published_strictly_before_deadline_is_accepted ... ok
+test tick_authority::tests::public_grant_uses_current_time_after_pending_deadline ... ok
+test tick_authority::tests::rust_tick_permit_scheduler_does_not_replay_startup_intervals ... ok
+test tick_authority::tests::rust_tick_permit_scheduler_emits_one_opportunity_and_drops_overdue_ticks ... ok
+test tick_authority::tests::rust_tick_permit_scheduler_restarts_full_interval_after_pause ... ok
+test tick_authority::tests::sequence_exhaustion_closes_before_sequence_reuse ... ok
+test tick_authority::tests::sequence_mismatch_closes_pending_request ... ok
+test tick_authority::tests::stale_epoch_closes_admission ... ok
+test tick_authority::tests::test_coordinator_context_rejects_nil_world_and_epoch ... ok
+test tick_authority::tests::validated_batch_cannot_be_replayed_into_a_later_sequence ... ok
+test tick_authority::tests::validated_batch_identity_can_be_consumed_only_once ... ok
+test tick_authority::tests::validated_batch_must_match_persisted_world_and_negotiated_protocol ... ok
+test tick_authority::tests::validated_batch_must_match_request_idempotency_key ... ok
+test tick_authority::tests::waiting_java_tick_expires_at_the_inclusive_deadline ... ok
+test tick_authority::tests::wrong_tick_counter_closes_admission ... ok
+test type_ownership::tests::domain_mask_is_bound_to_the_exact_type_declaration ... ok
+test m3_tick_gate::tests::rust_world_time_player_action_commit_rejects_each_snapshot_mismatch ... ok
+test type_ownership::tests::duplicate_and_conflicting_declarations_fail_closed ... ok
+test type_ownership::tests::invalid_registry_type_and_class_names_are_rejected ... ok
+test type_ownership::tests::live_instance_must_match_the_registered_class ... ok
+test type_ownership::tests::only_the_exact_declared_registry_type_is_java_owned ... ok
+test world_authority::tests::authority_acquisition_does_not_create_an_unprepared_world_path ... ok
+test pumpkin_adapter::tests::generator_source_exposes_only_the_states_mapped_by_this_adapter ... ok
+test tick_authority::tests::production_constructor_binds_the_world_lease_and_rejects_unnegotiated_version ... ok
+test world_authority::tests::corrupt_identity_is_fail_closed_without_replacing_it ... ok
+test world_authority::tests::existing_unidentified_world_data_is_not_silently_adopted ... ok
+test world_authority::tests::game_directory_symlink_swap_is_rejected_before_external_world_creation ... ok
+test world_authority::tests::authority_directory_lock_survives_unlinking_a_legacy_sidecar_name ... ok
+test tick_authority::tests::close_and_begin_race_has_one_linearized_outcome ... ok
+test world_authority::tests::concurrent_world_authority_is_rejected_until_the_owner_releases_it ... ok
+test pumpkin_adapter::tests::worker_generates_and_adapts_chunks_off_the_update_thread ... ok
+test world_authority::tests::inherited_authority_child_entry ... ok
+test pumpkin_adapter::tests::pinned_pumpkin_terrain_maps_into_the_763_chunk_registry ... ok
+test world_authority::tests::identity_is_stable_across_exclusive_lease_reacquisition ... ok
+test world_authority::tests::nested_symlink_world_path_never_creates_or_claims_data_outside_game_directory ... ok
+test world_authority::tests::inherited_authority_rejects_an_independent_descriptor_while_parent_holds_lease ... ok
+test world_authority::tests::identity_retry_preserves_conflicting_exact_staging_path ... ok
+test world_authority::tests::identity_retry_preserves_unrelated_staging_lookalike_data ... ok
+test world_authority::tests::nil_world_identity_is_rejected_without_repairing_the_file ... ok
+test world_authority::tests::non_file_identity_stage_entry_is_rejected_and_preserved ... ok
+test world_authority::tests::only_lock_contention_uses_the_busy_marker ... ok
+test world_authority::tests::inherited_authority_rejects_a_descriptor_without_an_active_parent_lease ... ok
+test world_authority::tests::partial_identity_stage_does_not_allow_adopting_unidentified_world_data ... ok
+test world_authority::tests::child_handoff_keeps_world_inode_and_lock_after_visible_path_is_replaced ... ok
+test world_authority::tests::nested_world_parent_symlink_swap_is_rejected_without_external_side_effects ... ok
+test execution_profile::tests::try_wait_error_keeps_world_authority_until_child_is_stopped_and_reaped ... ok
+test world_authority::tests::sidecar_entry_must_still_name_the_active_lock_inode_during_identity_creation ... ok
+test world_authority::tests::stale_sidecar_does_not_make_an_unidentified_world_look_empty ... ok
+test world_authority::tests::symlink_identity_stage_entry_is_rejected_without_following_it ... ok
+test world_authority::tests::world_root_symlink_swap_is_rejected_before_external_identity_or_lock_creation ... ok
+test world_authority::tests::partial_identity_staging_files_are_preserved_and_new_identity_is_published ... ok
+test world_authority::tests::retry_syncs_identity_after_directory_sync_failed_after_publication ... ok
+test world_authority::tests::retry_accepts_durable_identity_after_staging_cleanup_failed ... ok
+test world_authority::tests::nested_world_path_is_created_component_by_component_under_the_game_directory ... ok
+test world_authority::tests::parent_directory_sync_failure_prevents_world_startup ... ok
+test world_authority::tests::inherited_authority_reuses_parent_identity_without_releasing_parent_lock ... ok
+test execution_profile::tests::java_process_loads_class_bytes_from_the_launch_snapshot_after_source_rewrite ... ok
+test execution_profile::tests::full_java_shutdown_deadline_force_reaps_sigterm_ignoring_child_and_quarantines_world ... ok
+test world_authority::tests::unclaimed_world_scan_accepts_4096_entries_and_rejects_4097 ... ok
+test execution_profile::launch_snapshot::tests::inherited_lifetime_lock_preserves_then_reaps_a_snapshot ... ok
+test execution_profile::tests::child_authority_guard_saves_reaps_and_only_then_releases_lease_on_unwind ... ok
+test execution_profile::tests::spawned_child_is_stopped_and_reaped_when_reader_attachment_fails ... ok
+test m3_world_mutation::tests::one_receipt_recovery_merge_rejects_a_checkpoint_over_the_byte_bound ... ok
+test m3_world_mutation::tests::new_cell_checkpoint_byte_overflow_is_rejected_before_projection_admission ... ok
+test execution_profile::tests::installed_observer_report_reservations_bound_concurrent_pending_launches ... ok
+
+test result: ok. 401 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.71s
+
+     Running unittests src/main.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-20f224ae3208de0e)
+
+running 52 tests
+test tests::embedded_server_start_timeout_allows_a_slow_mixin_startup_window ... ok
+test tests::embedded_server_stop_timeout_is_bounded_to_five_minutes ... ok
+test tests::installed_m3_action_profiles_are_explicit_and_saved_air_requires_a_position ... ok
+test tests::installed_m3_empty_inventory_readback_profile_is_explicit ... ok
+test tests::installed_m3_java_listener_mode_matches_rust_session_auth_mode ... ok
+test tests::installed_m3_inventory_callback_profiles_are_explicit_and_bind_saved_air_position ... ok
+test tests::installed_m3_offline_profiles_remain_explicit_and_reject_auth_conflicts ... ok
+test tests::installed_m3_online_callback_after_write_crash_command_selects_the_fault_profile ... ok
+test tests::installed_m3_online_durable_fabric_callback_command_selects_the_callback_profile ... ok
+test tests::installed_m3_online_durable_fabric_callback_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_durable_glass_break_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_durable_player_action_command_selects_the_combined_profile ... ok
+test tests::installed_m3_online_fabric_callback_after_write_crash_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_glass_break_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_player_action_command_selects_authenticated_mutation_profile ... ok
+test tests::installed_m3_online_player_session_command_selects_authenticated_transport_profile ... ok
+test tests::installed_m3_online_profile_uses_online_auth_on_loopback_only ... ok
+test tests::installed_m3_online_saved_air_durable_recovery_command_binds_exact_position ... ok
+test tests::installed_m3_online_saved_air_reload_command_binds_exact_position ... ok
+test tests::installed_m3_online_saved_air_reload_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_saved_glass_reload_command_binds_exact_position ... ok
+test tests::installed_m3_online_saved_glass_reload_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_online_saved_gold_durable_recovery_command_binds_exact_position ... ok
+test tests::installed_m3_online_saved_gold_reload_command_binds_exact_position ... ok
+test tests::installed_m3_online_saved_gold_reload_requires_authenticated_loopback_profile ... ok
+test tests::installed_m3_participant_durability_delay_probe_is_bounded_and_exactly_scoped ... ok
+test tests::installed_m3_participant_force_failure_probe_is_exactly_scoped ... ok
+test tests::installed_m3_player_session_command_requires_one_server_directory ... ok
+test tests::installed_m3_player_session_command_selects_only_its_explicit_profile ... ok
+test tests::installed_m3_playerdata_force_delay_probe_is_bounded_and_exactly_scoped ... ok
+test tests::installed_m3_playerdata_force_failure_probe_is_exactly_scoped ... ok
+test tests::installed_m3_playerdata_receipt_rejection_probe_is_exactly_scoped ... ok
+test tests::installed_m3_profile_rejects_ambient_jvm_option_overrides ... ok
+test tests::installed_m3_region_durability_delay_probe_is_bounded_and_exactly_scoped ... ok
+test tests::installed_m3_saved_glass_readback_binds_the_exact_world_position ... ok
+test tests::installed_m3_sequential_durable_probe_environment_is_exactly_scoped ... ok
+test tests::java_owned_m3_tick_gate_does_not_require_a_rust_world_commit_receipt ... ok
+test tests::m3_failure_recovery_waits_for_start_or_launcher_exit_then_stops_captured_server ... ok
+test tests::m3_java_world_authority_is_opt_in_and_requires_the_m3_gate ... ok
+test tests::m3_permit_deadline_is_expected_only_in_the_explicit_deny_fixture ... ok
+test tests::m3_rust_world_time_is_opt_in_and_requires_the_java_world_gate ... ok
+test tests::m3_tick_gate_clock_fixture_and_player_transport_use_separate_rust_authority_drivers ... ok
+test tests::m3_unacknowledged_time_tick_is_expected_only_in_the_failure_injection_fixture ... ok
+test tests::offline_auth_accepts_explicit_loopback_bind ... ok
+test tests::offline_auth_defaults_to_loopback ... ok
+test tests::offline_auth_rejects_external_bind_addresses ... ok
+test tests::online_auth_preserves_valence_default_bind ... ok
+test tests::only_explicit_durable_recovery_profiles_restore_a_persisted_receipt_baseline ... ok
+test tests::startup_rejection_mode_accepts_only_a_finalized_no_tick_startup_rejection ... ok
+test tests::world_time_state_divergence_failure_is_expected_only_when_explicitly_injected ... ok
+test tests::world_time_state_divergence_sequence_is_canonical_and_probe_scoped ... ok
+test tests::installed_m3_action_smoke_requires_its_exact_owned_fixture_marker ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/m3_prebind_artifact.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/m3_prebind_artifact-b4bcf615b24bba86)
+
+running 1 test
+test tests::noop_m3_properties_mixin_is_rejected_before_jvm_and_listener_bind ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/phase8_cli_feature_gate.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/phase8_cli_feature_gate-a11af3bff34af8b9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rs_fabric_runtime
+
+running 1 test
+test runtime-rust/src/tick_authority.rs - tick_authority::TickPermit (line 414) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 active_supervisor_lease=true
+RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=bf1f213560ef14cf46ae0a92dc6c54aded9d63b87b00622e900cea60fcbf0f9f world_name=phase8 custom-world-雪 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2374815 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 authority_fd=9
+RS_FABRIC_PHASE8_PROMOTION_WORKER_PROFILE_VERIFIED fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=bf1f213560ef14cf46ae0a92dc6c54aded9d63b87b00622e900cea60fcbf0f9f
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=9 readiness_fd=11 config_fd=7 snapshot_fd=3 properties_v2=enabled
+RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2
+RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/server/MinecraftServer max=65536
+RS_FABRIC_PHASE4_BRIDGE_LOADER system
+RS_FABRIC_PHASE4_JVM_STARTED mode=phase8-guard
+[07:03:58] [rs-fabric-embedded-server/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.19.5
+[07:03:58] [rs-fabric-embedded-server/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.12+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.15+93aa238b77
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.68+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.4.0+238242b777
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.6+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.15+0caff8d077
+	- fabric-networking-v0 0.3.55+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.25+1802ada577
+	- fabric-registry-sync-v0 2.4.1+4c0a70e677
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.34+1802ada577
+	- fabric-tag-api-v1 1.3.0+238242b777
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.19.5
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.5
+	- rs_fabric_frontend_probe 0.1.0
+	- rs_fabric_noop_mod 0.1.0
+	   \-- rs_fabric_nested_probe_mod 0.1.0
+2026-11-02T22:03:59.756836Z  INFO rs_fabric_runtime::tick: runtime basic tick 20
+2026-11-02T22:04:00.757371Z  INFO rs_fabric_runtime::tick: runtime basic tick 40
+2026-11-02T22:04:01.763747Z  INFO rs_fabric_runtime::tick: runtime basic tick 60
+RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b
+2026-11-02T22:04:02.766138Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
+RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
+2026-11-02T22:04:03.717690Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
+[07:04:03] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:04:03] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[07:04:04] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+2026-11-02T22:04:04.724680Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
+2026-11-02T22:04:05.728328Z  INFO rs_fabric_runtime::tick: runtime basic tick 140
+2026-11-02T22:04:06.730049Z  INFO rs_fabric_runtime::tick: runtime basic tick 160
+2026-11-02T22:04:07.731672Z  INFO rs_fabric_runtime::tick: runtime basic tick 180
+2026-11-02T22:04:08.735731Z  INFO rs_fabric_runtime::tick: runtime basic tick 200
+2026-11-02T22:04:09.737088Z  INFO rs_fabric_runtime::tick: runtime basic tick 220
+RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
+[07:04:10] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED
+[07:04:10] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:04:10] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:04:10] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+[07:04:10] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+2026-11-02T22:04:10.738405Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
+2026-11-02T22:04:11.742673Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
+[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
+RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK
+[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=REDIRECT
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=PROPERTIES
+2026-11-02T22:04:12.748776Z  INFO rs_fabric_runtime::tick: runtime basic tick 280
+2026-11-02T22:04:13.750021Z  INFO rs_fabric_runtime::tick: runtime basic tick 300
+[07:04:14] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 7 recipes
+[07:04:14] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 1271 advancements
+[07:04:14] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED
+[07:04:14] [rs-fabric-embedded-server/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.341 ms
+[07:04:14] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[07:04:14] [Server thread/INFO] (Minecraft) Loading properties
+[07:04:14] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[07:04:14] [Server thread/INFO] (Minecraft) Generating keypair
+[07:04:14] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:53889
+2026-11-02T22:04:14.752748Z  INFO rs_fabric_runtime::tick: runtime basic tick 320
+[07:04:14] [Server thread/INFO] (Minecraft) Using epoll channel type
+[07:04:14] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[07:04:14] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[07:04:14] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[07:04:14] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=BIND
+[07:04:14] [Server thread/INFO] (Minecraft) Preparing level "phase8 custom-world-雪"
+2026-11-02T22:04:15.758398Z  INFO rs_fabric_runtime::tick: runtime basic tick 340
+2026-11-02T22:04:16.760040Z  INFO rs_fabric_runtime::tick: runtime basic tick 360
+2026-11-02T22:04:17.720106Z  INFO rs_fabric_runtime::tick: runtime basic tick 380
+[07:04:18] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+2026-11-02T22:04:18.719725Z  INFO rs_fabric_runtime::tick: runtime basic tick 400
+[07:04:18] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 0%
+[07:04:18] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 0%
+[07:04:19] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 0%
+[07:04:19] [Worker-Main-15/INFO] (Minecraft) Preparing spawn area: 0%
+2026-11-02T22:04:19.737558Z  INFO rs_fabric_runtime::tick: runtime basic tick 420
+[07:04:20] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 2%
+[07:04:20] [Worker-Main-13/INFO] (Minecraft) Preparing spawn area: 4%
+2026-11-02T22:04:20.741519Z  INFO rs_fabric_runtime::tick: runtime basic tick 440
+[07:04:21] [Worker-Main-9/INFO] (Minecraft) Preparing spawn area: 7%
+[07:04:21] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 9%
+2026-11-02T22:04:21.747989Z  INFO rs_fabric_runtime::tick: runtime basic tick 460
+[07:04:22] [Worker-Main-11/INFO] (Minecraft) Preparing spawn area: 13%
+[07:04:22] [Worker-Main-7/INFO] (Minecraft) Preparing spawn area: 16%
+2026-11-02T22:04:22.752952Z  INFO rs_fabric_runtime::tick: runtime basic tick 480
+[07:04:23] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 19%
+[07:04:23] [Worker-Main-5/INFO] (Minecraft) Preparing spawn area: 24%
+2026-11-02T22:04:23.726808Z  INFO rs_fabric_runtime::tick: runtime basic tick 500
+[07:04:24] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 28%
+[07:04:24] [Worker-Main-13/INFO] (Minecraft) Preparing spawn area: 33%
+2026-11-02T22:04:24.731438Z  INFO rs_fabric_runtime::tick: runtime basic tick 520
+[07:04:25] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 38%
+[07:04:25] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 44%
+2026-11-02T22:04:25.742811Z  INFO rs_fabric_runtime::tick: runtime basic tick 540
+[07:04:26] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 46%
+[07:04:26] [Worker-Main-13/INFO] (Minecraft) Preparing spawn area: 53%
+2026-11-02T22:04:26.745504Z  INFO rs_fabric_runtime::tick: runtime basic tick 560
+[07:04:27] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 56%
+[07:04:27] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 59%
+2026-11-02T22:04:27.751620Z  INFO rs_fabric_runtime::tick: runtime basic tick 580
+[07:04:28] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 65%
+[07:04:28] [Worker-Main-3/INFO] (Minecraft) Preparing spawn area: 70%
+2026-11-02T22:04:28.754603Z  INFO rs_fabric_runtime::tick: runtime basic tick 600
+[07:04:29] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 74%
+[07:04:29] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 81%
+2026-11-02T22:04:29.727450Z  INFO rs_fabric_runtime::tick: runtime basic tick 620
+[07:04:30] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 85%
+[07:04:30] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 91%
+2026-11-02T22:04:30.729214Z  INFO rs_fabric_runtime::tick: runtime basic tick 640
+[07:04:31] [Worker-Main-15/INFO] (Minecraft) Preparing spawn area: 98%
+[07:04:31] [Server thread/INFO] (Minecraft) Time elapsed: 13067 ms
+[07:04:31] [Server thread/INFO] (Minecraft) Done (16.282s)! For help, type "help"
+RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class=3dff0761 bridge_loader=jdk.internal.loader.ClassLoaders$AppClassLoader@1dbd16a6 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=9157973
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=SERVER_SETUP
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_SERVER_READY
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=1 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=9157973
+2026-11-02T22:04:31.756078Z  INFO rs_fabric_runtime::tick: runtime basic tick 660
+2026-11-02T22:04:32.758582Z  INFO rs_fabric_runtime::tick: runtime basic tick 680
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=9157973
+RS_FABRIC_PHASE4_STATE_ROUNDTRIP value=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=9157973
+RS_FABRIC_PHASE8_WORLD_STATE_ROUNDTRIP value=40 source=overworld-persistent-state mod_state=phase8-promotion:b41bc542b3704c029b18a857068bec77 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=9157973
+RS_FABRIC_PHASE8_WORLD_STATE_CONFIRMED value=40 source=overworld-persistent-state rust_sequence=40
+RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick=690 rust_event_dispatches=40 hybrid_ticks=39
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_SOURCE class=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl rust_sequence=41 sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 receipt_consumed=true
+RS_FABRIC_PHASE8_MIXINEXTRAS_LATE_LOCAL_REF_FIXTURE_PASSED rust_sequence=41
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41
+2026-11-02T22:04:33.758632Z  INFO rs_fabric_runtime::tick: runtime basic tick 700
+RS_FABRIC_PHASE8_PROMOTION_PLAYER_SETUP_READY runtime_tick=711 rust_event_dispatches=41
+2026-11-02T22:04:34.759882Z  INFO rs_fabric_runtime::tick: runtime basic tick 720
+2026-11-02T22:04:35.761282Z  INFO rs_fabric_runtime::tick: runtime basic tick 740
+2026-11-02T22:04:36.762776Z  INFO rs_fabric_runtime::tick: runtime basic tick 760
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric:custom_ingredient_sync
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric-networking-api-v1:early_registration
+[07:04:37] [Server thread/INFO] (Minecraft) PhaseESmoke[/127.0.0.1:55210] logged in with entity id 55 at (-2.5, 67.0, 39.5)
+[07:04:37] [Server thread/INFO] (Minecraft) PhaseESmoke joined the game
+[07:04:37] [Server thread/INFO] (Minecraft) PhaseESmoke has made the advancement [Diamonds!]
+[07:04:37] [Server thread/INFO] (Minecraft) Gave 3 [Diamond] to PhaseESmoke
+[07:04:37] [Server thread/INFO] (Minecraft) Saving the game (this may take a moment!)
+2026-11-02T22:04:37.765881Z  INFO rs_fabric_runtime::tick: runtime basic tick 780
+[07:04:38] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (9): All chunks are saved
+[07:04:38] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:04:38] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:04:38] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[07:04:38] [Server thread/INFO] (Minecraft) Saved the game
+RS_FABRIC_PHASE8_RUNTIME_GUARD_STOP_REQUESTED rust_event_dispatches=41
+[07:04:38] [Server thread/INFO] (Minecraft) Stopping server
+[07:04:38] [Server thread/INFO] (Minecraft) Saving players
+PHASE8_HYBRID_PLAYER_DISCONNECTED_BEFORE_WORKER_EXIT_OK
+[07:04:38] [Server thread/INFO] (Minecraft) Saving worlds
+2026-11-02T22:04:38.720265Z  INFO rs_fabric_runtime::tick: runtime basic tick 800
+[07:04:39] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:overworld
+2026-11-02T22:04:39.721240Z  INFO rs_fabric_runtime::tick: runtime basic tick 820
+2026-11-02T22:04:40.722662Z  INFO rs_fabric_runtime::tick: runtime basic tick 840
+[07:04:41] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_end
+[07:04:41] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_nether
+[07:04:41] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (9): All chunks are saved
+[07:04:41] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:04:41] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:04:41] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+RS_FABRIC_PHASE8_PROMOTION_SAVED_STATE_VERIFIED sequence=41 mod_state=phase8-promotion:b41bc542b3704c029b18a857068bec77 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3
+RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=false
+RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE
+PHASE8_RUNTIME_GUARD_OK mode=hybrid generation=1 kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41 rust_to_java_event_calls=41 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=9157973 hybrid_ticks=203 native_ticks=651 dispatch_closed_for_ticks=20 server_stopped=true
+RS_FABRIC_PHASE8_PROMOTION_WORKER_EVIDENCE_PUBLISHED
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_EXITED pid=2374815 exit_code=0 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 saved_sequence=41
+RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 saved_sequence=41
+RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA reason=no_exact_verified_hybrid_profile fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 mod_files=1 minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1
+RS_FABRIC_WORLD_AUTHORITY_REUSED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY fd=15 path=/proc/self/fd/15
+RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid=2375507
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=15 readiness_fd=13 config_fd=9 snapshot_fd=3 properties_v2=enabled
+RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2
+RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/server/MinecraftServer max=65536
+[07:04:47] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.19.5
+[07:04:48] [main/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.12+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.15+93aa238b77
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.68+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.4.0+238242b777
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.6+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.15+0caff8d077
+	- fabric-networking-v0 0.3.55+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.25+1802ada577
+	- fabric-registry-sync-v0 2.4.1+4c0a70e677
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.34+1802ada577
+	- fabric-tag-api-v1 1.3.0+238242b777
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.19.5
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.5
+	- rs_fabric_frontend_probe 0.1.0
+	- rs_fabric_noop_mod 0.1.0
+	   \-- rs_fabric_nested_probe_mod 0.1.0
+[07:04:51] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:04:51] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[07:04:52] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[07:04:57] [main/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:04:57] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:04:57] [main/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+[07:04:57] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
+[07:04:59] [main/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_PROBE_DISABLED reason=no-embedded-host
+[07:04:59] [main/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+[07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
+RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK
+[07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=PROPERTIES
+[07:05:00] [main/INFO] (Minecraft) Loaded 7 recipes
+[07:05:00] [main/INFO] (Minecraft) Loaded 1271 advancements
+[07:05:01] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED
+[07:05:01] [main/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.178 ms
+[07:05:01] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[07:05:01] [Server thread/INFO] (Minecraft) Loading properties
+[07:05:01] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[07:05:01] [Server thread/INFO] (Minecraft) Generating keypair
+[07:05:01] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:53889
+[07:05:01] [Server thread/INFO] (Minecraft) Using epoll channel type
+[07:05:01] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[07:05:01] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[07:05:01] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[07:05:01] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=BIND
+[07:05:01] [Server thread/INFO] (Minecraft) Preparing level "phase8 custom-world-雪"
+[07:05:02] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+[07:05:04] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:04] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:04] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:04] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:04] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 25%
+[07:05:04] [Server thread/INFO] (Minecraft) Time elapsed: 2379 ms
+[07:05:04] [Server thread/INFO] (Minecraft) Done (3.376s)! For help, type "help"
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=SERVER_SETUP
+RS_FABRIC_PHASE8_PROMOTION_WORLD_STATE_RESTORED sequence=41 mod_state=phase8-promotion:b41bc542b3704c029b18a857068bec77
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric-networking-api-v1:early_registration
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric:custom_ingredient_sync
+[07:05:05] [Server thread/INFO] (Minecraft) PhaseESmoke[/127.0.0.1:60088] logged in with entity id 101 at (-2.5, 67.0, 39.5)
+RS_FABRIC_PHASE8_PROMOTION_PLAYER_RESTORED uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3
+[07:05:05] [Server thread/INFO] (Minecraft) PhaseESmoke joined the game
+RS_FABRIC_PHASE8_PROMOTION_LIFECYCLE_PROOF_VERIFIED
+RS_FABRIC_FULL_JAVA_SERVER_READY
+[07:05:05] [Server thread/INFO] (Minecraft) PhaseESmoke lost connection: Disconnected
+[07:05:05] [Server thread/INFO] (Minecraft) PhaseESmoke left the game
+[07:05:05] [Server thread/INFO] (Minecraft) Stopping the server
+[07:05:05] [Server thread/INFO] (Minecraft) Stopping server
+[07:05:05] [Server thread/INFO] (Minecraft) Saving players
+[07:05:05] [Server thread/INFO] (Minecraft) Saving worlds
+[07:05:06] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:overworld
+[07:05:08] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_end
+[07:05:08] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_nether
+[07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (15): All chunks are saved
+[07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+RS Fabric class observation written: /home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/phase2-observations.json
+RS_FABRIC_EFFECTIVE_PROPERTIES_RECEIPT_ACCEPTED protocol=authenticated-v2 loaded_digest=eb07705c70d40f0d047ccf739c05560b592036f5ffd0353683b59cb073ce9419 authorized_raw_digest=a1f1056a441e3499c568d53c20942366f7f01ee20224eebf68a563263465ca16
+RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_RESTORED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 sequence=41 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3
+RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0
+PHASE8_PROMOTION_OK world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3 authority_held_across_worker_and_full_java=true
+PHASE8_F_LIVE_PROMOTION_OK world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed hybrid_ready=True full_java_ready=True same_world_inode=true same_player_reconnected=true authority_held_across_handoff=true
+PHASE8_F_UNPINNED_PROFILE_REFUSED_BEFORE_WORLD_CLAIM_OK hybrid_started=false
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=d0a65988-d756-4841-9153-490e4aa17286 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
+RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=d0a65988-d756-4841-9153-490e4aa17286 active_supervisor_lease=true
+RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=2c0d1241207d05c152dfe3046377ac6ad7e110b95524a22e2939cf21a2687234 world_name=phase8 custom-world-雪 world_id=d0a65988-d756-4841-9153-490e4aa17286
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2375931 world_id=d0a65988-d756-4841-9153-490e4aa17286 authority_fd=9
+RS_FABRIC_PHASE8_PROMOTION_WORKER_PROFILE_VERIFIED fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=2c0d1241207d05c152dfe3046377ac6ad7e110b95524a22e2939cf21a2687234
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=9 readiness_fd=11 config_fd=7 snapshot_fd=3 properties_v2=enabled
+RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2
+RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/server/MinecraftServer max=65536
+RS_FABRIC_PHASE4_BRIDGE_LOADER system
+RS_FABRIC_PHASE4_JVM_STARTED mode=phase8-guard
+[07:05:22] [rs-fabric-embedded-server/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.19.5
+[07:05:22] [rs-fabric-embedded-server/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.12+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.15+93aa238b77
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.68+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.4.0+238242b777
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.6+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.15+0caff8d077
+	- fabric-networking-v0 0.3.55+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.25+1802ada577
+	- fabric-registry-sync-v0 2.4.1+4c0a70e677
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.34+1802ada577
+	- fabric-tag-api-v1 1.3.0+238242b777
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.19.5
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.5
+	- rs_fabric_frontend_probe 0.1.0
+	- rs_fabric_noop_mod 0.1.0
+	   \-- rs_fabric_nested_probe_mod 0.1.0
+2026-11-02T22:05:23.215353Z  INFO rs_fabric_runtime::tick: runtime basic tick 20
+2026-11-02T22:05:24.219606Z  INFO rs_fabric_runtime::tick: runtime basic tick 40
+2026-11-02T22:05:25.221577Z  INFO rs_fabric_runtime::tick: runtime basic tick 60
+2026-11-02T22:05:26.225010Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
+RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b
+2026-11-02T22:05:27.226404Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
+RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
+[07:05:27] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-7f1aacb3-5869-424f-83bd-a4e17055c692/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:05:27] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+2026-11-02T22:05:28.228217Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
+[07:05:28] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+2026-11-02T22:05:29.229677Z  INFO rs_fabric_runtime::tick: runtime basic tick 140
+2026-11-02T22:05:30.230905Z  INFO rs_fabric_runtime::tick: runtime basic tick 160
+2026-11-02T22:05:31.232814Z  INFO rs_fabric_runtime::tick: runtime basic tick 180
+2026-11-02T22:05:32.234051Z  INFO rs_fabric_runtime::tick: runtime basic tick 200
+2026-11-02T22:05:33.235418Z  INFO rs_fabric_runtime::tick: runtime basic tick 220
+RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
+[07:05:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED
+[07:05:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:05:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:05:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+[07:05:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+2026-11-02T22:05:34.236665Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
+2026-11-02T22:05:35.238234Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
+[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
+[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
+RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK
+[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=REDIRECT
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=PROPERTIES
+2026-11-02T22:05:36.244936Z  INFO rs_fabric_runtime::tick: runtime basic tick 280
+2026-11-02T22:05:37.198724Z  INFO rs_fabric_runtime::tick: runtime basic tick 300
+[07:05:37] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 7 recipes
+[07:05:37] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 1271 advancements
+[07:05:37] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED
+[07:05:37] [rs-fabric-embedded-server/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.575 ms
+[07:05:37] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[07:05:37] [Server thread/INFO] (Minecraft) Loading properties
+[07:05:37] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[07:05:37] [Server thread/INFO] (Minecraft) Generating keypair
+[07:05:37] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:40769
+[07:05:37] [Server thread/INFO] (Minecraft) Using epoll channel type
+[07:05:38] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[07:05:38] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[07:05:38] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[07:05:38] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=BIND
+[07:05:38] [Server thread/INFO] (Minecraft) Preparing level "phase8 custom-world-雪"
+2026-11-02T22:05:38.199479Z  INFO rs_fabric_runtime::tick: runtime basic tick 320
+2026-11-02T22:05:39.215586Z  INFO rs_fabric_runtime::tick: runtime basic tick 340
+2026-11-02T22:05:40.215408Z  INFO rs_fabric_runtime::tick: runtime basic tick 360
+[07:05:41] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+2026-11-02T22:05:41.218848Z  INFO rs_fabric_runtime::tick: runtime basic tick 380
+[07:05:41] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:41] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 0%
+[07:05:42] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 0%
+2026-11-02T22:05:42.243473Z  INFO rs_fabric_runtime::tick: runtime basic tick 400
+[07:05:42] [Worker-Main-9/INFO] (Minecraft) Preparing spawn area: 1%
+[07:05:43] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 2%
+2026-11-02T22:05:43.246657Z  INFO rs_fabric_runtime::tick: runtime basic tick 420
+[07:05:43] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 4%
+[07:05:44] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 6%
+2026-11-02T22:05:44.198539Z  INFO rs_fabric_runtime::tick: runtime basic tick 440
+[07:05:44] [Worker-Main-11/INFO] (Minecraft) Preparing spawn area: 9%
+[07:05:45] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 12%
+2026-11-02T22:05:45.205546Z  INFO rs_fabric_runtime::tick: runtime basic tick 460
+[07:05:45] [Worker-Main-7/INFO] (Minecraft) Preparing spawn area: 16%
+[07:05:46] [Worker-Main-15/INFO] (Minecraft) Preparing spawn area: 20%
+2026-11-02T22:05:46.206965Z  INFO rs_fabric_runtime::tick: runtime basic tick 480
+[07:05:46] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 24%
+[07:05:47] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 28%
+2026-11-02T22:05:47.211553Z  INFO rs_fabric_runtime::tick: runtime basic tick 500
+[07:05:47] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 33%
+[07:05:48] [Worker-Main-3/INFO] (Minecraft) Preparing spawn area: 37%
+2026-11-02T22:05:48.213027Z  INFO rs_fabric_runtime::tick: runtime basic tick 520
+[07:05:48] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 44%
+[07:05:49] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 48%
+2026-11-02T22:05:49.216777Z  INFO rs_fabric_runtime::tick: runtime basic tick 540
+[07:05:49] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 54%
+[07:05:50] [Worker-Main-15/INFO] (Minecraft) Preparing spawn area: 58%
+2026-11-02T22:05:50.226362Z  INFO rs_fabric_runtime::tick: runtime basic tick 560
+[07:05:50] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 65%
+[07:05:51] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 69%
+2026-11-02T22:05:51.227540Z  INFO rs_fabric_runtime::tick: runtime basic tick 580
+[07:05:51] [Worker-Main-13/INFO] (Minecraft) Preparing spawn area: 75%
+[07:05:52] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 83%
+2026-11-02T22:05:52.227676Z  INFO rs_fabric_runtime::tick: runtime basic tick 600
+[07:05:52] [Worker-Main-7/INFO] (Minecraft) Preparing spawn area: 87%
+[07:05:53] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 93%
+2026-11-02T22:05:53.229733Z  INFO rs_fabric_runtime::tick: runtime basic tick 620
+[07:05:53] [Server thread/INFO] (Minecraft) Time elapsed: 12469 ms
+[07:05:53] [Server thread/INFO] (Minecraft) Done (15.512s)! For help, type "help"
+RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class=50bdf4e9 bridge_loader=jdk.internal.loader.ClassLoaders$AppClassLoader@1dbd16a6 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=432606573
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=SERVER_SETUP
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_SERVER_READY
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=1 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=432606573
+2026-11-02T22:05:54.460885Z  INFO rs_fabric_runtime::tick: runtime basic tick 645
+2026-11-02T22:05:55.201901Z  INFO rs_fabric_runtime::tick: runtime basic tick 660
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=432606573
+RS_FABRIC_PHASE4_STATE_ROUNDTRIP value=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=432606573
+RS_FABRIC_PHASE8_WORLD_STATE_ROUNDTRIP value=40 source=overworld-persistent-state mod_state=phase8-promotion:d7a78865120e4a60a9c2e14677d8e276 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=432606573
+RS_FABRIC_PHASE8_WORLD_STATE_CONFIRMED value=40 source=overworld-persistent-state rust_sequence=40
+RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick=666 rust_event_dispatches=40 hybrid_ticks=39
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_SOURCE class=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl rust_sequence=41 sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 receipt_consumed=true
+RS_FABRIC_PHASE8_MIXINEXTRAS_LATE_LOCAL_REF_FIXTURE_PASSED rust_sequence=41
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41
+2026-11-02T22:05:56.203112Z  INFO rs_fabric_runtime::tick: runtime basic tick 680
+RS_FABRIC_PHASE8_PROMOTION_PLAYER_SETUP_READY runtime_tick=687 rust_event_dispatches=41
+2026-11-02T22:05:57.204604Z  INFO rs_fabric_runtime::tick: runtime basic tick 700
+2026-11-02T22:05:58.205919Z  INFO rs_fabric_runtime::tick: runtime basic tick 720
+2026-11-02T22:05:59.207331Z  INFO rs_fabric_runtime::tick: runtime basic tick 740
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric-networking-api-v1:early_registration
+PLAYER_LOGIN_PLUGIN_QUERY_RESPONDED channel=fabric:custom_ingredient_sync
+[07:05:59] [Server thread/INFO] (Minecraft) PhaseESmoke[/127.0.0.1:40608] logged in with entity id 332 at (-1.5, 98.0, 3.5)
+[07:05:59] [Server thread/INFO] (Minecraft) PhaseESmoke joined the game
+[07:05:59] [Server thread/INFO] (Minecraft) PhaseESmoke has made the advancement [Diamonds!]
+[07:05:59] [Server thread/INFO] (Minecraft) Gave 3 [Diamond] to PhaseESmoke
+[07:05:59] [Server thread/INFO] (Minecraft) Saving the game (this may take a moment!)
+2026-11-02T22:06:00.210535Z  INFO rs_fabric_runtime::tick: runtime basic tick 760
+[07:06:00] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (9): All chunks are saved
+[07:06:00] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:06:00] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:06:00] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[07:06:00] [Server thread/INFO] (Minecraft) Saved the game
+2026-11-02T22:06:01.211894Z  INFO rs_fabric_runtime::tick: runtime basic tick 780
+RS_FABRIC_PHASE8_RUNTIME_GUARD_STOP_REQUESTED rust_event_dispatches=41
+[07:06:01] [Server thread/INFO] (Minecraft) Stopping server
+[07:06:01] [Server thread/INFO] (Minecraft) Saving players
+PHASE8_HYBRID_PLAYER_DISCONNECTED_BEFORE_WORKER_EXIT_OK
+[07:06:01] [Server thread/INFO] (Minecraft) Saving worlds
+2026-11-02T22:06:02.224725Z  INFO rs_fabric_runtime::tick: runtime basic tick 800
+[07:06:02] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:overworld
+2026-11-02T22:06:03.225709Z  INFO rs_fabric_runtime::tick: runtime basic tick 820
+2026-11-02T22:06:04.227163Z  INFO rs_fabric_runtime::tick: runtime basic tick 840
+[07:06:05] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_end
+[07:06:05] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_nether
+[07:06:05] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (9): All chunks are saved
+[07:06:05] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:06:05] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:06:05] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+RS_FABRIC_PHASE8_PROMOTION_SAVED_STATE_VERIFIED sequence=41 mod_state=phase8-promotion:d7a78865120e4a60a9c2e14677d8e276 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3
+RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=false
+RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE
+PHASE8_RUNTIME_GUARD_OK mode=hybrid generation=1 kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41 rust_to_java_event_calls=41 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=432606573 hybrid_ticks=230 native_ticks=627 dispatch_closed_for_ticks=20 server_stopped=true
+RS_FABRIC_PHASE8_PROMOTION_WORKER_EVIDENCE_PUBLISHED
+Phase 8 promotion smoke failed: Modpack fingerprint changed before Phase 8 FullJava restart; refusing to resume a different profile
+PHASE8_F_PROFILE_CHANGE_REFUSED_BEFORE_FULL_JAVA_OK full_java_restarted=false
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
+RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 active_supervisor_lease=true
+RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=1be3683c622e5f4bb25a06ef93929b36ff44d4758b671840d4598c372208b640 world_name=phase8 custom-world-雪 world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2376706 world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 authority_fd=9
+RS_FABRIC_PHASE8_PROMOTION_WORKER_PROFILE_VERIFIED fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=1be3683c622e5f4bb25a06ef93929b36ff44d4758b671840d4598c372208b640
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=9 readiness_fd=11 config_fd=7 snapshot_fd=3 properties_v2=enabled
+RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2
+RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/server/MinecraftServer max=65536
+RS_FABRIC_PHASE4_BRIDGE_LOADER system
+RS_FABRIC_PHASE4_JVM_STARTED mode=phase8-guard
+[07:06:18] [rs-fabric-embedded-server/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.19.5
+[07:06:18] [rs-fabric-embedded-server/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.12+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.15+93aa238b77
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.68+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.4.0+238242b777
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.6+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.15+0caff8d077
+	- fabric-networking-v0 0.3.55+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.25+1802ada577
+	- fabric-registry-sync-v0 2.4.1+4c0a70e677
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.34+1802ada577
+	- fabric-tag-api-v1 1.3.0+238242b777
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.19.5
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.5
+	- rs_fabric_frontend_probe 0.1.0
+	- rs_fabric_noop_mod 0.1.0
+	   \-- rs_fabric_nested_probe_mod 0.1.0
+2026-11-02T22:06:19.586717Z  INFO rs_fabric_runtime::tick: runtime basic tick 20
+2026-11-02T22:06:20.583677Z  INFO rs_fabric_runtime::tick: runtime basic tick 40
+2026-11-02T22:06:21.588858Z  INFO rs_fabric_runtime::tick: runtime basic tick 60
+RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b
+2026-11-02T22:06:22.592451Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
+RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
+[07:06:23] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-8e171ab0-ec82-422f-adf8-e57b6526c8b7/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+2026-11-02T22:06:23.593782Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
+[07:06:23] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[07:06:24] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+2026-11-02T22:06:24.596973Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
+2026-11-02T22:06:25.598401Z  INFO rs_fabric_runtime::tick: runtime basic tick 140
+2026-11-02T22:06:26.601163Z  INFO rs_fabric_runtime::tick: runtime basic tick 160
+2026-11-02T22:06:27.601806Z  INFO rs_fabric_runtime::tick: runtime basic tick 180
+2026-11-02T22:06:28.603102Z  INFO rs_fabric_runtime::tick: runtime basic tick 200
+[07:06:29] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:06:29] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:06:29] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+[07:06:29] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true
+2026-11-02T22:06:29.604489Z  INFO rs_fabric_runtime::tick: runtime basic tick 220
+2026-11-02T22:06:30.605993Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
+RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
+2026-11-02T22:06:31.608673Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK
+RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=REDIRECT
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=PROPERTIES
+2026-11-02T22:06:32.610291Z  INFO rs_fabric_runtime::tick: runtime basic tick 280
+[07:06:32] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 7 recipes
+[07:06:33] [rs-fabric-embedded-server/INFO] (Minecraft) Loaded 1271 advancements
+[07:06:33] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED
+[07:06:33] [rs-fabric-embedded-server/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 1.581 ms
+[07:06:33] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[07:06:33] [Server thread/INFO] (Minecraft) Loading properties
+[07:06:33] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[07:06:33] [Server thread/INFO] (Minecraft) Generating keypair
+2026-11-02T22:06:33.614909Z  INFO rs_fabric_runtime::tick: runtime basic tick 301
+[07:06:33] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:33179
+[07:06:33] [Server thread/INFO] (Minecraft) Using epoll channel type
+[07:06:33] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[07:06:33] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[07:06:33] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[07:06:33] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=BIND
+[07:06:33] [Server thread/INFO] (Minecraft) Preparing level "phase8 custom-world-雪"
+2026-11-02T22:06:34.580002Z  INFO rs_fabric_runtime::tick: runtime basic tick 320
+2026-11-02T22:06:35.588893Z  INFO rs_fabric_runtime::tick: runtime basic tick 340
+2026-11-02T22:06:36.594032Z  INFO rs_fabric_runtime::tick: runtime basic tick 360
+[07:06:36] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+[07:06:37] [Worker-Main-9/INFO] (Minecraft) Preparing spawn area: 0%
+[07:06:37] [Worker-Main-11/INFO] (Minecraft) Preparing spawn area: 0%
+2026-11-02T22:06:37.595964Z  INFO rs_fabric_runtime::tick: runtime basic tick 380
+[07:06:37] [Worker-Main-13/INFO] (Minecraft) Preparing spawn area: 0%
+[07:06:38] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 0%
+2026-11-02T22:06:38.598392Z  INFO rs_fabric_runtime::tick: runtime basic tick 400
+[07:06:38] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 1%
+[07:06:39] [Worker-Main-5/INFO] (Minecraft) Preparing spawn area: 3%
+2026-11-02T22:06:39.606880Z  INFO rs_fabric_runtime::tick: runtime basic tick 420
+[07:06:39] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 5%
+[07:06:40] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 9%
+2026-11-02T22:06:40.611635Z  INFO rs_fabric_runtime::tick: runtime basic tick 440
+[07:06:40] [Worker-Main-11/INFO] (Minecraft) Preparing spawn area: 12%
+[07:06:41] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 15%
+2026-11-02T22:06:41.567838Z  INFO rs_fabric_runtime::tick: runtime basic tick 460
+[07:06:41] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 19%
+[07:06:42] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 23%
+2026-11-02T22:06:42.567476Z  INFO rs_fabric_runtime::tick: runtime basic tick 480
+[07:06:42] [Worker-Main-9/INFO] (Minecraft) Preparing spawn area: 28%
+[07:06:43] [Worker-Main-1/INFO] (Minecraft) Preparing spawn area: 32%
+2026-11-02T22:06:43.574465Z  INFO rs_fabric_runtime::tick: runtime basic tick 500
+[07:06:43] [Worker-Main-3/INFO] (Minecraft) Preparing spawn area: 37%
+[07:06:44] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 43%
+2026-11-02T22:06:44.580497Z  INFO rs_fabric_runtime::tick: runtime basic tick 520
+[07:06:44] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 50%
+[07:06:45] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 55%
+2026-11-02T22:06:45.586492Z  INFO rs_fabric_runtime::tick: runtime basic tick 540
+[07:06:45] [Worker-Main-10/INFO] (Minecraft) Preparing spawn area: 60%
+[07:06:46] [Worker-Main-8/INFO] (Minecraft) Preparing spawn area: 65%
+2026-11-02T22:06:46.605675Z  INFO rs_fabric_runtime::tick: runtime basic tick 560
+[07:06:46] [Worker-Main-14/INFO] (Minecraft) Preparing spawn area: 69%
+[07:06:47] [Worker-Main-12/INFO] (Minecraft) Preparing spawn area: 74%
+2026-11-02T22:06:47.564483Z  INFO rs_fabric_runtime::tick: runtime basic tick 580
+[07:06:47] [Worker-Main-4/INFO] (Minecraft) Preparing spawn area: 81%
+[07:06:48] [Worker-Main-11/INFO] (Minecraft) Preparing spawn area: 87%
+2026-11-02T22:06:48.613498Z  INFO rs_fabric_runtime::tick: runtime basic tick 601
+[07:06:48] [Worker-Main-9/INFO] (Minecraft) Preparing spawn area: 93%
+[07:06:49] [Server thread/INFO] (Minecraft) Time elapsed: 12448 ms
+[07:06:49] [Server thread/INFO] (Minecraft) Done (15.273s)! For help, type "help"
+RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class=3dff0761 bridge_loader=jdk.internal.loader.ClassLoaders$AppClassLoader@1dbd16a6 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=854081521
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=SERVER_SETUP
+RS_FABRIC_PHASE8_PROMOTION_HYBRID_SERVER_READY
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=1 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=854081521
+2026-11-02T22:06:49.771407Z  INFO rs_fabric_runtime::tick: runtime basic tick 624
+2026-11-02T22:06:50.589851Z  INFO rs_fabric_runtime::tick: runtime basic tick 640
+RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=854081521
+RS_FABRIC_PHASE4_STATE_ROUNDTRIP value=40 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=854081521
+RS_FABRIC_PHASE8_WORLD_STATE_ROUNDTRIP value=40 source=overworld-persistent-state mod_state=phase8-promotion:4dfc1d0d18724adcbfdbcb39d6056b56 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=854081521
+RS_FABRIC_PHASE8_WORLD_STATE_CONFIRMED value=40 source=overworld-persistent-state rust_sequence=40
+RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick=651 rust_event_dispatches=40 hybrid_ticks=39
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_SOURCE class=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl rust_sequence=41 sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 receipt_consumed=true
+RS_FABRIC_PHASE8_MIXINEXTRAS_LATE_LOCAL_REF_FIXTURE_PASSED rust_sequence=41
+RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41
+2026-11-02T22:06:51.592476Z  INFO rs_fabric_runtime::tick: runtime basic tick 660
+RS_FABRIC_PHASE8_PROMOTION_PLAYER_SETUP_READY runtime_tick=672 rust_event_dispatches=41
+RS_FABRIC_PHASE8_RUNTIME_GUARD_STOP_REQUESTED rust_event_dispatches=41
+[07:06:52] [Server thread/INFO] (Minecraft) Stopping server
+[07:06:52] [Server thread/INFO] (Minecraft) Saving players
+[07:06:52] [Server thread/INFO] (Minecraft) Saving worlds
+2026-11-02T22:06:52.593908Z  INFO rs_fabric_runtime::tick: runtime basic tick 680
+[07:06:52] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:overworld
+2026-11-02T22:06:53.595238Z  INFO rs_fabric_runtime::tick: runtime basic tick 700
+2026-11-02T22:06:54.596577Z  INFO rs_fabric_runtime::tick: runtime basic tick 720
+[07:06:55] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_end
+[07:06:55] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[phase8 custom-world-雪]'/minecraft:the_nether
+[07:06:55] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (9): All chunks are saved
+[07:06:55] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:06:55] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:06:55] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[07:06:55] [Server thread/INFO] (Minecraft) [STDERR]: RS_FABRIC_PHASE8_PROMOTION_SAVE_FAILED reason=IOException: injected rejection of the worker save proof
+RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=false
+RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE
+PHASE8_RUNTIME_GUARD_OK mode=hybrid generation=1 kind=unplanned-class-definition subject=com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl@rust-sequence=41#sha256=4587fb0a36bb152c8d7b6115588308a156663d64ad3c5992b60ccc8556784f47 rust_event_dispatches=41 rust_to_java_event_calls=41 runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity=854081521 hybrid_ticks=121 native_ticks=612 dispatch_closed_for_ticks=20 server_stopped=true
+PHASE4_SMOKE_FAILED normal Hybrid save proof failed: IOException: injected rejection of the worker save proof
+Phase 8 promotion smoke failed: Phase 8 Hybrid worker exited unsuccessfully: exit status: 1
+PHASE8_F_SAVE_PROOF_REJECTION_FAILS_CLOSED_OK full_java_restarted=false

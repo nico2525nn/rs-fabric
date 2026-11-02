@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Exact-source local verification evidence for the PR 319 Phase 8 Knot Main source-pin correction.",
+  "productHeadUnderTest": "0e5f61d553a7b936341538226fc64205e12411c3",
+  "productTreeUnderTest": "741a89f969ad2a704a6eee8631dfa85ac816f513",
+  "baseHead": "a01892812adc83d0d2ba77fb5a4d171e9871c9bb",
+  "verificationCapturedAtUtc": "2026-11-02T22:14:30Z",
+  "sourceFiles": [
+    {
+      "path": "fabric-frontend/src/agent/java/dev/rsfabric/frontend/observer/ServerPropertiesEvidenceTransformer.java",
+      "bytes": 44701,
+      "sha256": "e453106df1863baba36423f9a3b5ef32738f4df466daa31673530961deddf627"
+    },
+    {
+      "path": "fabric-frontend/src/test/java/dev/rsfabric/frontend/observer/ServerPropertiesEvidenceTransformerTest.java",
+      "bytes": 28473,
+      "sha256": "1e3ba9beb9c48130ee57d227028a9ed3c9a90f0e3f3988b60bdea812451838f9"
+    }
+  ],
+  "environment": {
+    "repositoryVisibility": "PRIVATE",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
+    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/cargo-target",
+    "minecraftJava": "17.0.20.1",
+    "gradleHostJava": "25.0.4.1",
+    "gradle": "9.8.1",
+    "fabricLoom": "1.18.3",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "yarn": "1.20.1+build.10",
+    "mixin": "0.8.7",
+    "mixinExtras": "0.5.5",
+    "rust": "1.98.1"
+  },
+  "pinnedKnotMainSourceArtifacts": [
+    {
+      "archivePath": "/home/nico/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archiveSha256": "b40b3e299756ecc9dc87be0ae6733cb8106eafa8110fd9def0ed325f5f7934be",
+      "archiveBytes": 25567957,
+      "entry": "net/minecraft/server/Main.class",
+      "entryBytes": 26535,
+      "entrySha256": "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813"
+    },
+    {
+      "archivePath": "/home/nico/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archiveSha256": "9c66ff19a7276ee2b67196c8c3cb1e286acc35a477a07e77ff85b5df0b016ab0",
+      "archiveBytes": 25567957,
+      "entry": "net/minecraft/server/Main.class",
+      "entryBytes": 26535,
+      "entrySha256": "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813"
+    },
+    {
+      "archivePath": "/home/nico/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged-intermediary/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-intermediary-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archiveSha256": "50a70032431e95a8686ba1664da8940b67a538b0cec0f07bd05b73627d28b798",
+      "entry": "net/minecraft/server/Main.class",
+      "entryBytes": 22683,
+      "entrySha256": "a904a19985c74c01fd580c8885456aff724670ad864119a4888731fa13d795cd"
+    }
+  ],
+  "runs": [
+    {
+      "name": "Focused ServerPropertiesEvidenceTransformerTest and live admission gates",
+      "command": "./fabric-frontend/gradlew --no-daemon -p fabric-frontend test --tests dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest",
+      "exitCode": 0,
+      "completedAfterProductCommit": true,
+      "summary": "Gradle BUILD SUCCESSFUL; 42 tasks; JDK17/Gradle-host JNI and definition-admission live gates passed.",
+      "log": {
+        "path": "docs/goal/evidence/pr319-focused-gradle-2026-11-03.log",
+        "bytes": 5811,
+        "sha256": "32d6d6e174004a8d68266b357fb63e930a27de83f526c54d6353ce33cdd7bc1f",
+        "normalization": "Trailing spaces and tabs trimmed at line ends for diff hygiene; no other content changed.",
+        "normalizedLineCount": 1
+      },
+      "rawLogSourcePath": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
+      "rawLogSha256": "733e5b5001c4746483e3e127051e7ba0467dfebdf598e4813fc235f6cacc4320",
+      "rawLogBytes": 5812,
+      "rawLogArchive": {
+        "path": "docs/goal/evidence/pr319-focused-gradle-2026-11-03.log.gz",
+        "bytes": 1731,
+        "sha256": "0e3d52e19ccfffae3bd8a2e5a6592fa84e312b32fe5cbda827239a8ebae97325"
+      }
+    },
+    {
+      "name": "Full Phase 8 Hybrid-to-Full-Java promotion and fail-closed matrix",
+      "command": "python3 scripts/phase8-promotion-smoke.py",
+      "exitCode": 0,
+      "completedAfterProductCommit": true,
+      "summary": "Gradle test/build successful (64 tasks); Rust 401 library, 52 binary, 1 integration, and 1 doctest passed (1 ignored); headless Minecraft 1.20.1/Fabric 0.19.5 Hybrid-to-Full-Java same-world promotion passed; unpinned-profile, changed-profile, and injected save-proof rejection passed.",
+      "log": {
+        "path": "docs/goal/evidence/pr319-phase8-promotion-2026-11-03.log",
+        "bytes": 123245,
+        "sha256": "14c320d712bb9330554572456c1eb677f902648eab29d4cb34eb886018fffd01",
+        "normalization": "Trailing spaces and tabs trimmed at line ends for diff hygiene; no other content changed.",
+        "normalizedLineCount": 1
+      },
+      "rawLogSourcePath": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
+      "rawLogSha256": "e2676bf38aba3f433e1dd75ebc8ad71345356cc0105376f25519987de5f2bc3b",
+      "rawLogBytes": 123246,
+      "rawLogArchive": {
+        "path": "docs/goal/evidence/pr319-phase8-promotion-2026-11-03.log.gz",
+        "bytes": 21373,
+        "sha256": "a165e810deb3829264201d3727f0fa2a0c40d1384f57e272d818e35fb1e885d2"
+      }
+    }
+  ],
+  "githubActions": {
+    "runs": 0,
+    "checks": 0,
+    "manuallyDispatched": false
+  },
+  "notes": [
+    "The current Yarn intermediary merged archive contains a different Main.class representation and is not the new pin.",
+    "All Minecraft integration ran headless. Prism and Minecraft GUI were not launched.",
+    "Both named merged archives contain byte-identical Main.class bytes despite different archive SHA-256 values.",
+    "The current Yarn intermediary merged archive contains a different Main.class representation and is not the new pin.",
+    "Readable transcripts are included beside this manifest; gzip archives preserve the exact raw stdout/stderr bytes for each test run.",
+    "All Minecraft integration ran headless. Prism and Minecraft GUI were not launched."
+  ]
+}
