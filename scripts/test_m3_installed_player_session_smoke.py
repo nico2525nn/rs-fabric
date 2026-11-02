@@ -4221,6 +4221,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(result["participantForceAndReadbackWorker"]["serverThreadRunnableDuringDelay"])
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
 
+        interleaved_start = output.replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD",
+            "RS_FABRIC_M3_REGION_WRITE_ASYNC_QUEUED chunk_x=2"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD",
+            1,
+        )
+        interleaved_result = smoke.verify_live_tick_region_write_delay(interleaved_start, report)
+        self.assertEqual(1, interleaved_result["keepAliveResponsesDuringDelay"])
+
         readback_line = (
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
             "participant_file_force=true participant_directory_force=true persisted_state_readback=true "

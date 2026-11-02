@@ -3702,13 +3702,13 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         else (client_report.get("playerAction") if isinstance(client_report, dict) else None)
     )
     started = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
         r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
         runtime_output,
         re.MULTILINE,
     )
     completed = re.findall(
-        r"^RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
         r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)$",
         runtime_output,
         re.MULTILINE,
