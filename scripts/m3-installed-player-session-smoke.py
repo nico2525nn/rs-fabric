@@ -4070,8 +4070,16 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
         raise RuntimeError("participant delay thread dump lacks one Minecraft Server and participant worker thread")
     server_stack = thread_stack(window, server_headers, 0)
     worker_stack = thread_stack(window, worker_headers, 0)
+    server_state = re.search(r"(?m)^\s*java\.lang\.Thread\.State: ([A-Z_]+)", server_stack)
+    server_in_tick_loop = server_state is not None and server_state.group(1) == "RUNNABLE"
+    server_in_normal_tick_wait = (
+        server_state is not None
+        and server_state.group(1) == "TIMED_WAITING"
+        and "java.util.concurrent.locks.LockSupport.parkNanos" in server_stack
+        and "net.minecraft.server.MinecraftServer.method_16208" in server_stack
+    )
     if (
-        "java.lang.Thread.State: RUNNABLE" not in server_stack
+        not (server_in_tick_loop or server_in_normal_tick_wait)
         or any(
             token in server_stack
             for token in (
@@ -4129,7 +4137,7 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
         "delayMilliseconds": int(start[0]),
         "elapsedMilliseconds": elapsed_ns // 1_000_000,
         "workerThread": start[2],
-        "serverThreadRunnableDuringDelay": True,
+        "serverThreadNotBlockedDuringDelay": True,
         "clientKeepAliveResponsesDuringDelay": len(matched_responses),
         "exactReadbackBeforeReceipt": True,
         "receiptBeforePacketRelease": True,
@@ -12360,7 +12368,7 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
-                "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by 52 seconds and the participant force/readback worker by five seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread RUNNABLE, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
+                "one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by 52 seconds and the participant force/readback worker by five seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
                 "one offline Protocol 763 session disconnected 250 ms after STOP while the exact playerdata force was delayed for five seconds. The live Fabric server deferred connection close and tick admission through the matching playerdata receipt and durable world receipt, released the gate, then retired the session; a recovery-only runtime and headless client read back Air and the Diamond callback inventory in the same world for the same player UUID. The action client's disconnect preceded its inventory packet, so same-world recovery supplies that inventory observation. Java remained the physical writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, power-loss behavior, or M3 Exit"

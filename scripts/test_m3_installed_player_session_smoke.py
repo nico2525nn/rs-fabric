@@ -4218,7 +4218,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "rsfabric-m3-participant-durability",
             result["participantForceAndReadbackWorker"]["workerThread"],
         )
-        self.assertTrue(result["participantForceAndReadbackWorker"]["serverThreadRunnableDuringDelay"])
+        self.assertTrue(result["participantForceAndReadbackWorker"]["serverThreadNotBlockedDuringDelay"])
         self.assertTrue(result["durabilityGateReleasedAfterWrite"])
 
         interleaved_start = output.replace(
@@ -4229,6 +4229,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         interleaved_result = smoke.verify_live_tick_region_write_delay(interleaved_start, report)
         self.assertEqual(1, interleaved_result["keepAliveResponsesDuringDelay"])
+
+        normal_tick_wait = output.replace(
+            '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
+            "at net.minecraft.server.MinecraftServer.runTasks(MinecraftServer.java:1)\n",
+            '"Server thread" #3\njava.lang.Thread.State: TIMED_WAITING (parking)\n'
+            "at jdk.internal.misc.Unsafe.park(Native Method)\n"
+            "at java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:252)\n"
+            "at net.minecraft.server.MinecraftServer.method_16208(MinecraftServer.java:743)\n",
+            1,
+        )
+        normal_wait_result = smoke.verify_live_tick_region_write_delay(normal_tick_wait, report)
+        self.assertTrue(
+            normal_wait_result["participantForceAndReadbackWorker"]["serverThreadNotBlockedDuringDelay"]
+        )
 
         readback_line = (
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
