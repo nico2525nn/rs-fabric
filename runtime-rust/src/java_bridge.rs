@@ -2258,6 +2258,17 @@ impl M3PlayerActionReloadExpectation {
             Self::Stone => "reload-stone",
         }
     }
+
+    fn expects_air_state(self) -> bool {
+        matches!(self, Self::Air | Self::AirReadbackOnly)
+    }
+
+    fn requires_empty_inventory_verification(self) -> bool {
+        matches!(
+            self,
+            Self::Glass | Self::GlassReadbackOnly | Self::Gold | Self::Stone
+        )
+    }
 }
 
 fn m3_durable_startup_recovery_profile_is_isolated(
@@ -2443,6 +2454,20 @@ mod m3_player_action_reload_expectation_tests {
             "reload-stone",
             M3PlayerActionReloadExpectation::Stone.persistence_mode()
         );
+    }
+
+    #[test]
+    fn air_readback_can_pair_with_a_restored_stone_inventory() {
+        assert!(M3PlayerActionReloadExpectation::AirReadbackOnly.expects_air_state());
+        assert!(!M3PlayerActionReloadExpectation::AirReadbackOnly
+            .requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Air.expects_air_state());
+        assert!(!M3PlayerActionReloadExpectation::Air.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Glass.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::GlassReadbackOnly
+            .requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Gold.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::Stone.requires_empty_inventory_verification());
     }
 }
 
@@ -2663,7 +2688,7 @@ impl JavaCallbackRuntime {
                 || player_inventory_callback_probe
                 || player_inventory_callback_reload
                 || player_persistence_verify_empty
-                || player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+                || !player_action_reload_expectation.expects_air_state()
                 || player_action_reload_position.is_none())
         {
             return Err("M3 Stone inventory readback requires an isolated Air recovery without another inventory probe".into());
@@ -2673,7 +2698,7 @@ impl JavaCallbackRuntime {
         {
             return Err("M3 saved block readback requires the saved world position".into());
         }
-        if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+        if player_action_reload_expectation.requires_empty_inventory_verification()
             && !player_persistence_verify_empty
         {
             return Err(
@@ -3056,14 +3081,14 @@ impl JavaCallbackRuntime {
                 || m3_player_inventory_callback_reload
                 || m3_player_persistence_verify_empty
                 || m3_player_action_reload_position.is_none()
-                || m3_player_action_reload_expectation != M3PlayerActionReloadExpectation::Air)
+                || !m3_player_action_reload_expectation.expects_air_state())
         {
             return Err(
                 "M3 Stone inventory readback requires an isolated Air recovery player session"
                     .into(),
             );
         }
-        if m3_player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
+        if m3_player_action_reload_expectation.requires_empty_inventory_verification()
             && (!m3_player_session_runtime_probe
                 || m3_player_action_transaction_probe
                 || m3_player_action_reload_position.is_none()
