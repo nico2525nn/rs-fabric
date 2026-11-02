@@ -7077,3 +7077,41 @@ Private docs/evidence-only [PR #313](https://github.com/nico2525nn/rs-fabric/pul
 The final independent strict exact-head review scored **10/10 with zero actionable findings**. PR #313 was marked ready after that review and squash-merged at `2026-11-02T12:13:07Z` as `601328a2b5423dad46df6f98c28284544fc382be`. GitHub and local Git agree on the merge commit, sole parent `486c354347e5df661c34238bfdba88704cee6d6a`, and tree `7cce2a9c07d9c3fb99174d784a65d4966529aa9e`, identical to the reviewed PR tree. It changed four documentation/evidence files and no product/test source or plan. Its merge tree `7cce2a9c07d9c3fb99174d784a65d4966529aa9e` differs from tested source tree `c1b573bb38f7a273fd0abfdaf4d909e1886eb108` only by those docs/evidence paths; product and test files are unchanged. GitHub reports zero Actions runs, check-runs, and commit statuses. No post-merge product/test rerun was performed because their source files were unchanged.
 
 The structured identities, review history, unchanged plan hashes, and post-merge verification are recorded in [the PR #313 merge evidence](evidence/m3-pr313-merge-2026-11-02.json). This ledger closeout does not establish the cause of historical `c946`, close B-M3/M3 Exit, or complete M4–M12; the long-term Goal remains active.
+
+<a id="m3-c946-shutdown-region-delay-2026-11-02"></a>
+## M3 exact normal-shutdown region-write delay and same-world reload — PR #315 source verification — 2026-11-02
+
+### Source and implementation
+
+Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) is a Draft based on current `origin/main` `b04064638672156a1f845f980fe1427aae2338a7`. The implementation/test source is commit `30a0d05a714aa4d7ea4a771f302f5ac8ab06b94d` / tree `343650b88f9fb7e9c096eded0d64bca9de5552f0`. A test-only `MinecraftServer.shutdown()` probe requires the exact committed Overworld Glass-to-Air receipt, a settled non-quarantined save fence, and the exact loaded Air chunk. It marks only that chunk for one normal shutdown serialization and arms the existing region-write shim for the corresponding chunk and `.mca` path. It does not mutate the block. The shutdown probe is opt-in and disabled on ordinary runs.
+
+The Phase 4 command `--m3-shutdown-region-write-delay-restart` delays only the seed server's exact target region `pwrite64` for 52 seconds, captures JVM thread dumps, verifies all dimension saves finish after the delay-completion marker, and reloads the same world. Its verifier requires the exact commit/revision/digest, region file, chunk, delay order, and reload state. A regression case rejects evidence where a matching saved marker occurred only before the delayed write. The action parser was also corrected for the current `REGION_WRITE_FORCED` marker fields.
+
+### Local build and test results
+
+All verification was local; GitHub Actions were not used.
+
+| Gate | Result |
+|---|---|
+| Gradle `clean test build`, Java 25 host and pinned Java 17 toolchain | Pass: **61 reports / 473 tests**, no failures, errors, or skips; 56 actionable tasks executed |
+| `scripts/test_phase4_smoke.py` | **184 passed** |
+| `scripts/test_m3_installed_player_session_smoke.py` | **113 passed** |
+| Full Phase 4 live runtime profile | Exit 0; `M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK` |
+| Rust default runtime suite in the Phase 4 runner | 401 library + 52 binary + 1 integration + 0 additional + 1 doc test passed; 1 library test ignored |
+| Rust `jvm-callback` runtime suite in the Phase 4 runner | 337 library + 29 binary + 0 additional + 1 integration + 1 doc test passed; 1 library test ignored |
+
+The exact build and test logs are retained under `/home/nico/dev/rs-fabric-cache/logs/` and their byte counts and SHA-256 digests are listed in the [machine-readable evidence manifest](evidence/m3-c946-shutdown-region-delay-2026-11-02.json). The clean Gradle build was performed on the exact implementation/test commit; runtime and verifier source correspond to that commit. Gradle generated a zero-byte untracked `fabric-frontend/logs/latest.log`; it was removed before publication. No large artifact or cache was put in `/tmp` or on external storage.
+
+### Headless Minecraft result
+
+The profile ran Minecraft **1.20.1**, Fabric Loader **0.19.5**, Java **17.0.20.1**, and an offline loopback Protocol 763 client. World ID `4dba110b-044d-4290-967d-384d7107736b` and player UUID `8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0` were kept across seed, action, and reload. The action committed sequence **367**, revision **1**, digest `643afd0f9e3181836a95fc13f9b2ca052136a0bff06f0b54f5f59c0c385009be`, changing Glass to Air at `(-1, 74, 1)` in chunk `(-1, 0)`, region `r.-1.0.mca`.
+
+At normal shutdown the probe logged `previously_dirty=false` and `forced_shutdown_serialization=true`, then armed only `r.-1.0.mca` / chunk `(-1, 0)`. The delay shim recorded a `pwrite64` start at monotonic `458126531401242` ns and completion at `458178531475171` ns: **52,000,073,929 ns** elapsed for the configured 52,000 ms delay. The retained thread dump showed `MinecraftServer.shutdown` and `ThreadedAnvilChunkStorage.save` on the Server thread while `IO-Worker-19` was in `FileDispatcherImpl.pwrite0`, `RegionFile.writeChunk`, and `StorageIoWorker.write`. After the write completed, `MinecraftServer.shutdown()` returned, all three dimension chunk-save markers and `All dimensions are saved` appeared, and the harness accepted the seed before reload.
+
+Rust grants and Java acknowledgements matched at **368/368** during the action cycle and **332/332** during same-world reload. Reload recovered the same world identity and player UUID, read Air from the persisted region with state ID 0, and the same Protocol 763 client observed Air. The world identity hash stayed `e80d60f6a23d68b7833e975a06a53986b16ce2defa40d01468cbbcea0b475190`; the region hash changed from `c8039bf71084fa3ef2ebf33ff710c6217af462a34fb486acb1ed9a6f1eebd204` to `4f0dd61193645c840c09814c6875345d02ff0d7388fc8a99e141e14c60967830`. Playerdata hashes were `6d982dd5251b3f7b37a4bfb1b78ac058b9564bb79dd4edc0a14fdb57c2bae82f` before reload and `7991f062b47a8f882279de71d052beaecc4a52f0cae4ab05e10876761e15e468` afterward.
+
+The full combined live transcript is `/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-30a0d05a-rerun-20261102.log`. The runner removed its disposable Minecraft fixture after success; the source-bound console transcript, thread dumps, tick counts, exact markers, and region hashes remain in the retained log. No Prism or Minecraft GUI was launched for this M3 runtime verification.
+
+### Scope and review status
+
+This is a controlled userspace `pwrite64` delay against one test fixture and an already committed Air chunk. It proves that this exact shutdown serialization waits for the delayed write and that the resulting region survives the same-world reload. It does **not** identify the historical `c946` incident's cause: that incident's original authenticated runtime still lacks these exact per-call timings and a source-bound thread dump. It does not prove physical power-loss durability, the complete M3 failure matrix, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, soak/release, or M4–M12. Java remains the physical world writer. PR #315 remains Draft pending independent strict exact-head review; no merge is claimed.

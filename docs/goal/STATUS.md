@@ -18,6 +18,15 @@ After review and merge, Cargo reported removing 6,324 files and 4.8 GiB total; t
 
 PR #329 provides exact-coordinate diagnostic evidence; it does not resolve the original authenticated c946 failure. B-M3 and PR #315's known P2 remain open because the original session/world, timeout, and approximately 52-second save interval are still unreproduced. No Prism or Minecraft GUI was launched; the user's focus-stealing report remains the acceptance result. M3 Exit and M4–M12 remain incomplete, and the long-term Goal stays active.
 
+<a id="m3-c946-shutdown-region-delay-2026-11-02"></a>
+## M3 exact shutdown region-write delay and same-world reload — private PR #315 Draft — 2026-11-02
+
+Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) adds a test-only shutdown probe for the exact already-committed Overworld Glass-to-Air chunk and a Phase 4 runtime profile that delays its real region `pwrite64` during normal shutdown. The product/test source is commit `30a0d05a714aa4d7ea4a771f302f5ac8ab06b94d` / tree `343650b88f9fb7e9c096eded0d64bca9de5552f0`, based on `origin/main` `b04064638672156a1f845f980fe1427aae2338a7`. PR #315 remains Draft pending independent strict exact-head review; it is not ready to merge.
+
+On exact source, Gradle `clean test build` passed with 61 JUnit reports / 473 tests and no failures, errors, or skips; the Phase 4 Python suite passed **184/184** and the M3 installed-player-session suite passed **113/113**. Headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline Protocol 763 delayed the exact `r.-1.0.mca` `pwrite64` by 52 seconds at shutdown. The thread dump captured the server in `MinecraftServer.shutdown` / `ThreadedAnvilChunkStorage.save` and the I/O worker in `FileDispatcherImpl.pwrite0` / `RegionFile.writeChunk` / `StorageIoWorker.write`. Normal shutdown completed all dimension saves after the delay. Rust and Java matched at **368/368** ticks for the action run and **332/332** on reload; the same world and player reloaded with Air persisted and observed. Logs, hashes, identity, and limits are in [the exact-source verification entry](VERIFICATION.md#m3-c946-shutdown-region-delay-2026-11-02) and [manifest](evidence/m3-c946-shutdown-region-delay-2026-11-02.json).
+
+This controlled `pwrite64` delay reproduces the shutdown wait at the exact region-write boundary; it does **not** establish the historical `c946` incident's root cause. Java remains the physical world writer, and B-M3 / M3 Exit, power-loss behavior, broad Fabric/Mixin/Create compatibility, soak/release, and M4–M12 remain open. This M3 run launched no Prism or Minecraft GUI. The separate Prism focus-isolation smoke is not included in this M3 PR.
+
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>
 ## M3 stale frontend pre-bind digest — private PR #327 merged — 2026-11-03
 
