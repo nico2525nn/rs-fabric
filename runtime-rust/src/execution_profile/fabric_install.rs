@@ -36,11 +36,13 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // process-local exact-region M3 tick fence, and the bounded asynchronous playerdata force/readback
 // worker with its combined durable-I/O tick fence, post-force duplicate-save suppression, and player
 // close deferral through the matching durable receipt. It also binds asynchronous region-force
-// failure injection to the exact durability worker. It binds Vanilla's bounded Stone placement to
-// the Rust world permit, the exact playerdata transition, and post-receipt packet release.
+// failure injection to the exact durability worker. It binds final M3 participant file and parent
+// forcing plus persisted NBT readback to a bounded worker and the combined durable-I/O tick fence.
+// It binds Vanilla's bounded Stone placement to the Rust world permit, the exact playerdata
+// transition, and post-receipt packet release.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "2080f5dd28212a8274c84011f4d81c71bf2e03ce8453aeefb08e271c15d651cd";
+    "db4d528be3153e4cb7597ab71d051d4775db3bf2c78635f8fb3dc5e82e45c954";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -844,7 +846,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "2080f5dd28212a8274c84011f4d81c71bf2e03ce8453aeefb08e271c15d651cd"
+            "db4d528be3153e4cb7597ab71d051d4775db3bf2c78635f8fb3dc5e82e45c954"
         );
     }
 

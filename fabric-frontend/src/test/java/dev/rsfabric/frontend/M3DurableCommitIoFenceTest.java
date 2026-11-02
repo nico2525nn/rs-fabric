@@ -68,4 +68,63 @@ final class M3DurableCommitIoFenceTest {
         fence.releasePlayerDataReadbackCompletionHandling();
         assertFalse(fence.shouldDeferTick());
     }
+
+    @Test
+    void participantReadbackHoldsTickThroughServerThreadCompletionHandling() {
+        M3DurableCommitIoFence fence = new M3DurableCommitIoFence();
+        fence.beginParticipantReadback();
+        assertTrue(fence.shouldDeferTick());
+        assertTrue(fence.participantReadbackPending());
+
+        fence.markParticipantReadbackCompleted();
+        assertFalse(fence.participantReadbackPending());
+        assertTrue(fence.participantReadbackCompletionHandling());
+        assertTrue(fence.shouldDeferTick());
+
+        fence.releaseParticipantReadbackCompletionHandling();
+        assertFalse(fence.participantReadbackCompletionHandling());
+        assertFalse(fence.shouldDeferTick());
+    }
+
+    @Test
+    void participantCompletionCannotReleaseAnotherDurabilityFence() {
+        M3DurableCommitIoFence fence = new M3DurableCommitIoFence();
+        fence.setRegionWritePending(true);
+        fence.beginParticipantReadback();
+        fence.markParticipantReadbackCompleted();
+
+        fence.releaseParticipantReadbackCompletionHandling();
+        assertTrue(fence.shouldDeferTick());
+
+        fence.setRegionWritePending(false);
+        assertFalse(fence.shouldDeferTick());
+    }
+
+    @Test
+    void duplicateParticipantReadbackAndOutOfOrderCompletionFailClosed() {
+        M3DurableCommitIoFence fence = new M3DurableCommitIoFence();
+        assertThrows(IllegalStateException.class, fence::markParticipantReadbackCompleted);
+        fence.beginParticipantReadback();
+        assertThrows(IllegalStateException.class, fence::beginParticipantReadback);
+        fence.markParticipantReadbackCompleted();
+        assertThrows(IllegalStateException.class, fence::beginParticipantReadback);
+        fence.releaseParticipantReadbackCompletionHandling();
+        assertFalse(fence.shouldDeferTick());
+    }
+
+    @Test
+    void participantDurabilityFailureLatchesTickFenceAndBlocksRetryUntilRestart() {
+        M3DurableCommitIoFence fence = new M3DurableCommitIoFence();
+        fence.beginParticipantReadback();
+        fence.markParticipantReadbackCompleted();
+
+        fence.latchParticipantReadbackFailure();
+
+        assertTrue(fence.participantReadbackFailureLatched());
+        assertFalse(fence.participantReadbackPending());
+        assertFalse(fence.participantReadbackCompletionHandling());
+        assertTrue(fence.shouldDeferTick());
+        assertThrows(IllegalStateException.class, fence::beginParticipantReadback);
+        assertThrows(IllegalStateException.class, fence::releaseParticipantReadbackCompletionHandling);
+    }
 }

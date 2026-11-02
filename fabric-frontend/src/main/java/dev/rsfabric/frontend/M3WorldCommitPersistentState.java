@@ -2,6 +2,7 @@ package dev.rsfabric.frontend;
 
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.BlockState;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtHelper;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtTagSizeTracker;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
@@ -213,6 +215,31 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     record LiveBlockState(String blockId, int blockStateId) {}
+
+    record ParticipantReadback(
+            String committedReceipt,
+            String pendingReceipt,
+            String rollbackReceipt,
+            String worldAuthorityCheckpoint,
+            String workerThreadName) {
+        ParticipantReadback {
+            if (committedReceipt == null
+                    || pendingReceipt == null
+                    || rollbackReceipt == null
+                    || worldAuthorityCheckpoint == null
+                    || workerThreadName == null) {
+                throw new IllegalArgumentException("M3 participant readback is incomplete");
+            }
+        }
+    }
+
+    private record PendingReceiptParticipantIo(
+            MinecraftServer server,
+            M3WorldCommitPersistentState participant,
+            Snapshot expected,
+            String expectedCheckpoint,
+            boolean globalFlush,
+            CompletableFuture<ParticipantReadback> future) {}
 
     private enum AuthorityOwner {
         UNKNOWN("unknown"),
@@ -561,6 +588,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** Process-local fences for exact region and playerdata commit I/O and completion handoffs. */
     private transient M3DurableCommitIoFence durableCommitIoFence = new M3DurableCommitIoFence();
     private transient boolean durableCommitIoTickDeferralReported;
+    private transient PendingReceiptParticipantIo pendingReceiptParticipantIo;
+    /** Serialized final participant state held off the canonical WAL until its worker force succeeds. */
+    private transient byte[] pendingReceiptParticipantCandidate;
 
     private M3WorldCommitPersistentState() {}
 
@@ -947,6 +977,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         state.forcedRegionReadbackReceipt = "";
         state.forcedReceiptParticipantFile = "";
         state.forcedReceiptRegionFile = "";
+        state.pendingReceiptParticipantCandidate = null;
         state.failedRegionWriteReceipt = "";
         state.markDirty();
         return snapshot;
@@ -1232,9 +1263,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             Snapshot latest = pending == null ? participant.committedSnapshot() : pending;
             System.out.printf(
                     "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
-                            + "region_write_pending=%s playerdata_readback_pending=%s revision=%d%n",
+                            + "region_write_pending=%s playerdata_readback_pending=%s "
+                            + "participant_readback_pending=%s revision=%d%n",
                     participant.durableCommitIoFence.regionWritePending(),
                     participant.durableCommitIoFence.playerDataReadbackPending(),
+                    participant.durableCommitIoFence.participantReadbackPending(),
                     latest == null ? 0 : latest.revision());
         }
         return true;
@@ -1311,9 +1344,32 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return state(server).durableCommitIoFence.playerDataReadbackCompletionHandling();
     }
 
+    /** Arms the M3 tick fence before participant force/readback leaves the server thread. */
+    public static void beginParticipantReadbackIo(MinecraftServer server) {
+        requireServerThread(server, "begin M3 participant receipt readback I/O");
+        state(server).durableCommitIoFence.beginParticipantReadback();
+    }
+
+    /** Retains the tick fence while the exact participant readback is handled on the server thread. */
+    public static void markParticipantReadbackIoCompleted(MinecraftServer server) {
+        requireServerThread(server, "complete M3 participant receipt readback I/O");
+        state(server).durableCommitIoFence.markParticipantReadbackCompleted();
+    }
+
+    /** Releases the participant portion of the durable-commit fence after receipt handling returns. */
+    public static void releaseParticipantReadbackIoFence(MinecraftServer server) {
+        requireServerThread(server, "release M3 participant receipt readback I/O fence");
+        M3WorldCommitPersistentState participant = state(server);
+        participant.durableCommitIoFence.releaseParticipantReadbackCompletionHandling();
+        if (!participant.durableCommitIoFence.shouldDeferTick()) {
+            participant.durableCommitIoTickDeferralReported = false;
+        }
+    }
+
     /**
      * Advances the in-memory baseline only after Vanilla's region storage worker completed the
-     * exact chunk write. The durable journal remains the pre-write intent for restart recovery.
+     * exact chunk write. Durable commits serialize a final participant candidate but leave the
+     * canonical write-ahead receipt untouched until the bounded worker has forced and read it back.
      */
     public static void recordSuccessfulChunkSave(MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "record an M3 chunk save");
@@ -1396,21 +1452,37 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             // The write-intent guard persisted this downgrade before the setter was allowed.
             state.setWorldAuthorityCheckpoint(server, "");
         }
-        persistAndVerify(
-                server,
-                state,
-                state.encodedCommittedReceipt,
-                "",
-                "M3 committed receipt after exact region readback");
-        System.out.printf(
-                "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=%d chunk_x=%d chunk_z=%d "
-                        + "region_worker_complete=true region_file_force=true region_directory_force=true "
-                        + "participant_file_force=true participant_directory_force=true participant_readback=true "
-                        + "pending_wal_cleared=true digest=%s%n",
-                pending.revision(),
-                chunk.getPos().x,
-                chunk.getPos().z,
-                pending.digest());
+        if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            // The canonical participant file still contains the forced WAL. Publish the final
+            // committed receipt only after a worker has forced and verified its separate candidate.
+            state.setDirty(false);
+            state.pendingReceiptParticipantCandidate = encodeParticipantCandidate(state);
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=%d chunk_x=%d chunk_z=%d "
+                            + "region_worker_complete=true region_file_force=true region_directory_force=true "
+                            + "candidate_serialized=true candidate_wal_cleared=true "
+                            + "canonical_wal_preserved=true participant_file_force_pending=true digest=%s%n",
+                    pending.revision(),
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    pending.digest());
+        } else {
+            persistAndVerify(
+                    server,
+                    state,
+                    state.encodedCommittedReceipt,
+                    "",
+                    "M3 committed receipt after exact region readback");
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=%d chunk_x=%d chunk_z=%d "
+                            + "region_worker_complete=true region_file_force=true region_directory_force=true "
+                            + "participant_file_force=true participant_directory_force=true participant_readback=true "
+                            + "pending_wal_cleared=true digest=%s%n",
+                    pending.revision(),
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    pending.digest());
+        }
     }
 
     /** Restores a monotonic baseline only after reconciling any write-ahead intent with the live chunk. */
@@ -2360,13 +2432,31 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     /**
      * Called after Vanilla's save loop returns and the post-save storage worker barrier and exact-region
-     * force/readback have completed. This stage forces and verifies the participant file, then binds the
-     * earlier exact region proof into the receipt without synchronously forcing a region on the server thread.
+     * force/readback have completed. The participant artifact is forced and decoded by a bounded worker;
+     * its server-thread handoff revalidates the exact receipt before Rust can accept durability.
      */
     public static boolean acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
         M3WorldCommitPersistentState participant = state(server);
         Snapshot expected = participant.committedSnapshot();
+        PendingReceiptParticipantIo inFlight = participant.pendingReceiptParticipantIo;
+        if (inFlight != null) {
+            if (inFlight.server() != server
+                    || inFlight.participant() != participant
+                    || expected == null
+                    || !expected.equals(inFlight.expected())) {
+                throw new IllegalStateException("M3 participant I/O no longer identifies the committed receipt");
+            }
+            return false;
+        }
+        if (participant.durableCommitIoFence.participantReadbackFailureLatched()) {
+            Snapshot failed = participant.committedSnapshot();
+            System.err.printf(
+                    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_RETRY_BLOCKED revision=%d "
+                            + "durable_receipt=false tick_fence_held=true restart_reconciliation_required=true%n",
+                    failed == null ? 0 : failed.revision());
+            return false;
+        }
         if (participant.pendingSnapshot() != null) {
             Snapshot pending = participant.pendingSnapshot();
             participant.deferredAsyncRegionSaveReceipt = pending.encode();
@@ -2436,17 +2526,185 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             requireLiveWorldMatches(server, position, expected);
         }
-        forceWorldCommitArtifactsForReceipt(server, participant, expected);
+        scheduleReceiptParticipantReadback(server, participant, expected, globalFlush);
+        return false;
+    }
+
+    private static void scheduleReceiptParticipantReadback(
+            MinecraftServer server,
+            M3WorldCommitPersistentState participant,
+            Snapshot expected,
+            boolean globalFlush) {
+        Path participantFile = participantPath(server).toAbsolutePath().normalize();
+        byte[] candidateNbt = participant.pendingReceiptParticipantCandidate;
+        if (candidateNbt == null || candidateNbt.length == 0) {
+            throw new IllegalStateException("M3 committed receipt has no immutable participant candidate");
+        }
+        String expectedCheckpoint = participant.encodedWorldAuthorityCheckpoint;
+        ParticipantReadback expectedReadback = new ParticipantReadback(
+                expected.encode(), "", "", expectedCheckpoint, "");
+        byte[] immutableCandidate = candidateNbt.clone();
+        beginParticipantReadbackIo(server);
+        System.out.printf(
+                "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED sequence=%d revision=%d "
+                        + "participant_file=%s candidate_bytes=%d candidate_write_force_readback_worker=true "
+                        + "atomic_publish_after_candidate_force=true canonical_wal_preserved=true "
+                        + "server_thread_wait=false receipt_deferred=true%n",
+                expected.sequence(),
+                expected.revision(),
+                participantFile.getFileName(),
+                immutableCandidate.length);
+        System.out.flush();
+        CompletableFuture<ParticipantReadback> future = M3ParticipantDurabilityIo.publishCandidateAndReadBack(
+                participantFile, immutableCandidate, expectedReadback);
+        PendingReceiptParticipantIo pending =
+                new PendingReceiptParticipantIo(
+                        server,
+                        participant,
+                        expected,
+                        expectedCheckpoint,
+                        globalFlush,
+                        future);
+        participant.pendingReceiptParticipantIo = pending;
+        participant.pendingReceiptParticipantCandidate = null;
+        participant.forcedReceiptParticipantFile = "";
+        participant.forcedReceiptRegionFile = "";
+        future.whenComplete((readback, error) -> {
+            try {
+                server.send(new net.minecraft.server.ServerTask(
+                        server.getTicks(),
+                        () -> completeReceiptParticipantReadback(pending, readback, error)));
+            } catch (RuntimeException queueError) {
+                System.err.printf(
+                        "RS_FABRIC_M3_PARTICIPANT_DURABILITY_COMPLETION_QUEUE_FAILED revision=%d "
+                                + "error=%s durable_receipt=false server_shutdown_requested=true "
+                                + "wal_reconciliation_required=true%n",
+                        expected.revision(),
+                        queueError.getClass().getName());
+                server.stop(false);
+            }
+        });
+    }
+
+    private static void completeReceiptParticipantReadback(
+            PendingReceiptParticipantIo pending, ParticipantReadback readback, Throwable workerFailure) {
+        MinecraftServer server = pending.server();
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 participant readback completion must run on the server thread");
+        }
+        M3WorldCommitPersistentState participant = state(server);
+        if (participant != pending.participant()
+                || participant.pendingReceiptParticipantIo != pending
+                || pending.future() == null) {
+            M3WorldCommitPersistentState failedParticipant = pending.participant();
+            failedParticipant.pendingReceiptParticipantIo = null;
+            failedParticipant.durableCommitIoFence.latchParticipantReadbackFailure();
+            System.err.printf(
+                    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IDENTITY_FAILED revision=%d "
+                            + "durable_receipt=false restart_reconciliation_required=true%n",
+                    pending.expected().revision());
+            server.stop(false);
+            return;
+        }
+        markParticipantReadbackIoCompleted(server);
+        boolean receiptAccepted = false;
+        try {
+            participant.pendingReceiptParticipantIo = null;
+            if (workerFailure != null) {
+                Throwable cause = workerFailure instanceof java.util.concurrent.CompletionException
+                                && workerFailure.getCause() != null
+                        ? workerFailure.getCause()
+                        : workerFailure;
+                throw new IllegalStateException("M3 participant force/readback worker failed", cause);
+            }
+            Snapshot expected = pending.expected();
+            if (readback == null
+                    || !expected.equals(participant.committedSnapshot())
+                    || participant.pendingSnapshot() != null
+                    || !expected.encode().equals(readback.committedReceipt())
+                    || !readback.pendingReceipt().isEmpty()
+                    || !readback.rollbackReceipt().isEmpty()
+                    || !pending.expectedCheckpoint().equals(participant.encodedWorldAuthorityCheckpoint)
+                    || !pending.expectedCheckpoint().equals(readback.worldAuthorityCheckpoint())) {
+                throw new IllegalStateException(
+                        "M3 participant readback does not contain the exact committed receipt/checkpoint with a cleared WAL");
+            }
+            if (!expected.encode().equals(participant.forcedRegionReceipt)
+                    || !expected.encode().equals(participant.forcedRegionReadbackReceipt)) {
+                throw new IllegalStateException("M3 participant readback lost its exact forced-region proof");
+            }
+            participant.forcedReceiptParticipantFile = expected.encode();
+            participant.forcedReceiptRegionFile = expected.encode();
+            System.out.printf(
+                    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=%d revision=%d "
+                            + "participant_file_force=true participant_directory_force=true "
+                            + "persisted_state_readback=true participant_wal_cleared=true "
+                            + "candidate_atomic_publish=true canonical_path_readback=true "
+                            + "region_file_force=true region_directory_force=true "
+                            + "worker_thread=%s%n",
+                    expected.sequence(),
+                    expected.revision(),
+                    readback.workerThreadName());
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=%d chunk_x=%d chunk_z=%d "
+                            + "region_worker_complete=true region_file_force=true region_directory_force=true "
+                            + "participant_file_force=true participant_directory_force=true participant_readback=true "
+                            + "pending_wal_cleared=true digest=%s%n",
+                    expected.revision(),
+                    expected.x() >> 4,
+                    expected.z() >> 4,
+                    expected.digest());
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=%d "
+                            + "participant_file_force=true participant_directory_force=true "
+                            + "region_file_force=true region_directory_force=true "
+                            + "region_force_worker_completed=true exact_region_chunk_readback=true digest=%s%n",
+                    expected.revision(), expected.digest());
+            acceptDurableReceiptAfterParticipantReadback(server, participant, expected, pending.globalFlush());
+            receiptAccepted = true;
+        } catch (RuntimeException error) {
+            participant.durableCommitIoFence.latchParticipantReadbackFailure();
+            System.err.printf(
+                    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=%d "
+                            + "tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true%n",
+                    pending.expected().revision());
+            System.err.printf(
+                    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision=%d error=%s message=%s "
+                            + "durable_receipt=false restart_reconciliation_required=true%n",
+                    pending.expected().revision(),
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+            server.stop(false);
+        } finally {
+            participant.pendingReceiptParticipantIo = null;
+            if (receiptAccepted) {
+                releaseParticipantReadbackIoFence(server);
+            }
+        }
+        if (receiptAccepted) {
+            try {
+                // This continuation previously ran immediately after synchronous receipt acceptance.
+                // Keep it behind the same async receipt boundary so test-only ownership handoff and
+                // subsequent Java writes cannot run before the participant file is proven durable.
+                runRuntimeDisableJavaOwnershipHandoffProbeAfterDurableAck(server);
+            } catch (RuntimeException error) {
+                System.err.printf(
+                        "RS_FABRIC_M3_POST_ACK_HANDOFF_PROBE_FAILED error=%s message=%s%n",
+                        error.getClass().getName(),
+                        String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+                server.stop(false);
+            }
+        }
+    }
+
+    private static void acceptDurableReceiptAfterParticipantReadback(
+            MinecraftServer server,
+            M3WorldCommitPersistentState participant,
+            Snapshot expected,
+            boolean globalFlush) {
         if (!expected.encode().equals(participant.forcedReceiptParticipantFile)
                 || !expected.encode().equals(participant.forcedReceiptRegionFile)) {
             throw new IllegalStateException("M3 participant and region lack matching final force proofs");
-        }
-        M3WorldCommitPersistentState persisted = readPersistedState(server);
-        if (!hasExactCommittedReceipt(persisted, expected)
-                || !participant.encodedWorldAuthorityCheckpoint.equals(
-                        persisted.encodedWorldAuthorityCheckpoint)) {
-            throw new IllegalStateException(
-                    "M3 persisted participant does not contain the exact receipt/checkpoint with a cleared WAL");
         }
         boolean acknowledged = Boolean.TRUE.equals(invokeBridge(
                 "recordM3WorldDurableReceipt",
@@ -2498,7 +2756,6 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 globalFlush,
                 expected.digest());
         M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, expected);
-        return true;
     }
 
     /** Finalizes the exact save only after both Vanilla's save return and its worker future complete. */
@@ -2733,6 +2990,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && persisted.rollbackSnapshot() == null;
     }
 
+    static boolean hasExactCommittedReceipt(ParticipantReadback persisted, Snapshot expected) {
+        return persisted != null
+                && expected != null
+                && expected.encode().equals(persisted.committedReceipt())
+                && persisted.pendingReceipt().isEmpty()
+                && persisted.rollbackReceipt().isEmpty();
+    }
+
     public static boolean hasSnapshot(MinecraftServer server) {
         requireServerThread(server, "inspect the M3 commit participant");
         return state(server).latestSnapshot() != null;
@@ -2811,6 +3076,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException(
                     "M3 initial player-action Glass baseline was not forced and read back", error);
         }
+        int glassStateId = Block.STATE_IDS.getRawId(glass);
+        player.networkHandler.sendPacket(new BlockUpdateS2CPacket(position, glass));
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT position=%d,%d,%d "
+                        + "block=minecraft:glass state_id=%d after_region_readback=true "
+                        + "exact_player=true player_uuid=%s%n",
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                glassStateId,
+                player.getUuid());
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED position=%d,%d,%d "
                         + "block=minecraft:glass state_id=%d region_file_force=true "
@@ -2819,7 +3095,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 position.getX(),
                 position.getY(),
                 position.getZ(),
-                Block.STATE_IDS.getRawId(glass),
+                glassStateId,
                 player.getUuid());
     }
 
@@ -3374,6 +3650,42 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         } catch (IOException error) {
             throw new IllegalStateException("could not read back the M3 commit participant", error);
         }
+    }
+
+    static ParticipantReadback readParticipantForReceipt(Path statePath) {
+        M3WorldCommitPersistentState persisted = readPersistedState(statePath);
+        if (persisted == null) {
+            throw new IllegalStateException("M3 participant file has no persisted state");
+        }
+        return new ParticipantReadback(
+                persisted.encodedCommittedReceipt,
+                persisted.encodedPendingReceipt,
+                persisted.encodedRollbackReceipt,
+                persisted.encodedWorldAuthorityCheckpoint,
+                Thread.currentThread().getName());
+    }
+
+    private static byte[] encodeParticipantCandidate(M3WorldCommitPersistentState state) {
+        if (state == null
+                || state.encodedCommittedReceipt.isEmpty()
+                || !state.encodedPendingReceipt.isEmpty()
+                || !state.encodedRollbackReceipt.isEmpty()) {
+            throw new IllegalStateException("M3 final participant candidate is not a cleared committed receipt");
+        }
+        NbtCompound root = new NbtCompound();
+        root.put("data", state.writeNbt(new NbtCompound()));
+        NbtHelper.putDataVersion(root);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try {
+            NbtIo.writeCompressed(root, output);
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 final participant candidate could not be serialized", error);
+        }
+        byte[] encoded = output.toByteArray();
+        if (encoded.length == 0 || encoded.length > MAX_PARTICIPANT_FILE_BYTES) {
+            throw new IllegalStateException("M3 final participant candidate exceeds its bounded file size");
+        }
+        return encoded;
     }
 
     private static void persistAndVerify(
@@ -4114,33 +4426,6 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 persistedBlockStateId,
                 markerRegionPath(server, chunk).getFileName(),
                 purpose);
-    }
-
-    private static void forceWorldCommitArtifactsForReceipt(
-            MinecraftServer server, M3WorldCommitPersistentState participant, Snapshot snapshot) {
-        String encoded = snapshot.encode();
-        participant.forcedReceiptParticipantFile = "";
-        participant.forcedReceiptRegionFile = "";
-        if (!encoded.equals(participant.forcedRegionReceipt)
-                || !encoded.equals(participant.forcedRegionReadbackReceipt)) {
-            throw new IllegalStateException(
-                    "M3 receipt lacks the exact post-save worker force and chunk readback proof");
-        }
-        try {
-            M3FileSystemDurability.forceFileAndParent(
-                    participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT);
-        } catch (IOException error) {
-            throw new IllegalStateException(
-                    "could not force the M3 participant before receipt acceptance", error);
-        }
-        participant.forcedReceiptParticipantFile = encoded;
-        participant.forcedReceiptRegionFile = encoded;
-        System.out.printf(
-                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=%d "
-                        + "participant_file_force=true participant_directory_force=true "
-                        + "region_file_force=true region_directory_force=true "
-                        + "region_force_worker_completed=true exact_region_chunk_readback=true digest=%s%n",
-                snapshot.revision(), snapshot.digest());
     }
 
     private Snapshot committedSnapshot() {
