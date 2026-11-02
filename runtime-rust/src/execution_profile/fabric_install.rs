@@ -39,7 +39,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // placement to the Rust world permit, the exact playerdata transition, and post-receipt packet release.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "5394a1d8d01ccf1a611e5180a7628e1aae0bcfdb1bdf44f56bd03f1e8dd7b5a4";
+    "6dca5e87550b4328372be7cc7409a9bb05a749237078e268698ff812a7d91eca";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -843,7 +843,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "5394a1d8d01ccf1a611e5180a7628e1aae0bcfdb1bdf44f56bd03f1e8dd7b5a4"
+            "6dca5e87550b4328372be7cc7409a9bb05a749237078e268698ff812a7d91eca"
         );
     }
 
