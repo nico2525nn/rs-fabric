@@ -34,7 +34,10 @@ PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED 
 M3_REGION_WRITE_DELAY_STARTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED "
 M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
+M3_REGION_DURABILITY_DELAY_STARTED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED "
+M3_REGION_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
+M3_REGION_DURABILITY_DELAY_MS = 5000
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -3227,7 +3230,8 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     completed_writes = re.findall(
         r"^RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
         r"storage_worker_batch_future_completed=true region_file_force=true "
-        r"region_directory_force=true server_thread_wait=false$",
+        r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"server_thread_wait=false$",
         runtime_output,
         re.MULTILINE,
     )
@@ -3239,7 +3243,59 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     if len(matching_completed_writes) != 1:
         raise RuntimeError(
             "live-tick save-delay run did not prove exactly one completed StorageIoWorker region write "
-            "with force/readback ordering for the action chunk"
+            "with asynchronous force/readback ordering for the action chunk"
+        )
+
+    durability_started = re.findall(
+        r"^RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=(\d+) "
+        r"region_file=(\S+) thread=(\S+) monotonic_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    durability_completed = re.findall(
+        r"^RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=(\d+) "
+        r"region_file=(\S+) thread=(\S+) monotonic_ns=(\d+) elapsed_ns=(\d+)$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    queued_region_io = re.findall(
+        r"^RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=(\d+) "
+        r"chunk_x=(-?\d+) chunk_z=(-?\d+) region_file=(\S+) "
+        r"force_and_readback_worker=true server_thread_wait=false digest=([0-9a-f]{64})$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    forced_region = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FORCED revision=(\d+) chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"file_force=true directory_force=true exact_chunk_readback=true "
+        r"force_and_readback_worker=true server_thread_wait=false digest=([0-9a-f]{64})$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if len(durability_started) != 1 or len(durability_completed) != 1:
+        raise RuntimeError("live-tick save-delay run lacks exactly one delayed region force/readback worker")
+    if len(queued_region_io) != 1 or len(forced_region) != 1:
+        raise RuntimeError("live-tick save-delay run lacks exact region durability queue/force receipts")
+    durability_start = durability_started[0]
+    durability_end = durability_completed[0]
+    if (
+        durability_start[:3] != durability_end[:3]
+        or durability_start[0] != str(M3_REGION_DURABILITY_DELAY_MS)
+        or durability_start[2] != "rsfabric-m3-region-durability"
+        or Path(durability_start[1]).name != Path(started[0][2]).name
+        or queued_region_io[0][1:4]
+        != (str(expected_chunk[0]), str(expected_chunk[1]), Path(started[0][2]).name)
+        or forced_region[0][1:3] != (str(expected_chunk[0]), str(expected_chunk[1]))
+        or forced_region[0][0] != queued_region_io[0][0]
+        or forced_region[0][3] != queued_region_io[0][4]
+    ):
+        raise RuntimeError("region durability delay and receipts do not identify the exact action region/chunk")
+    durability_started_ns = int(durability_start[3])
+    durability_completed_ns = int(durability_end[3])
+    durability_elapsed_ns = durability_completed_ns - durability_started_ns
+    if not 4_500_000_000 <= durability_elapsed_ns <= 30_000_000_000:
+        raise RuntimeError(
+            f"region durability worker delay lasted {durability_elapsed_ns / 1e9:.3f}s, expected 4.5–30s"
         )
 
     started_ns, completed_ns = int(started[0][3]), int(completed[0][3])
@@ -3282,16 +3338,38 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     if not matching_live_responses:
         raise RuntimeError("no client KeepAlive reply matched a server heartbeat during the delayed region write")
 
+    durability_sends = [
+        (int(keep_alive_id), int(sent_ns))
+        for _, keep_alive_id, sent_ns in keep_alive_sends
+        if durability_started_ns < int(sent_ns) < durability_completed_ns
+    ]
+    responses_during_durability = [
+        response
+        for response in responses
+        if durability_started_ns < response["monotonicNs"] < durability_completed_ns
+        and any(
+            sent_id == response["id"] and sent_ns < response["monotonicNs"]
+            for sent_id, sent_ns in durability_sends
+        )
+    ]
+    if not responses_during_durability:
+        raise RuntimeError("no client KeepAlive reply matched a heartbeat during async region force/readback")
+
     started_position = runtime_output.index(M3_REGION_WRITE_DELAY_STARTED)
     completed_position = runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
     write_completed = re.search(
         rf"(?m)^{re.escape(M3_REGION_WRITE_COMPLETED)}"
         rf"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
         r"storage_worker_batch_future_completed=true region_file_force=true "
-        r"region_directory_force=true server_thread_wait=false$",
+        r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"server_thread_wait=false$",
         runtime_output,
     )
-    if write_completed is None or write_completed.start() < completed_position:
+    if (
+        write_completed is None
+        or write_completed.start() < completed_position
+        or write_completed.start() < runtime_output.index(M3_REGION_DURABILITY_DELAY_COMPLETED)
+    ):
         raise RuntimeError("exact StorageIoWorker region write did not complete after the injected delay")
     window = runtime_output[started_position:completed_position]
     server_headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', window))
@@ -3331,11 +3409,16 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "delayElapsedMilliseconds": elapsed_ns // 1_000_000,
         "keepAliveResponsesDuringDelay": len(live_responses),
         "matchedDeferredWorldTickKeepAliveResponses": len(matching_live_responses),
+        "keepAliveResponsesDuringRegionForceAndReadback": len(responses_during_durability),
         "deferredWorldTickKeepAlivePacketsSent": len(live_sends),
+        "deferredWorldTickKeepAlivePacketsDuringRegionDurability": len(durability_sends),
         "firstKeepAliveResponseMonotonicNs": min(live_responses),
         "lastKeepAliveResponseMonotonicNs": max(live_responses),
         "serverThreadRunnableDuringWrite": True,
         "storageIoWorkerBlockedInRegionWrite": True,
+        "regionForceAndReadbackWorker": durability_start[2],
+        "regionForceAndReadbackDelayMilliseconds": durability_elapsed_ns // 1_000_000,
+        "regionForceAndReadbackKeptLiveKeepAlives": True,
         "exactRegionWriteFutureCompletedBeforePacketRelease": True,
         "durabilityGateReleasedAfterWrite": True,
     }
@@ -9141,7 +9224,12 @@ def main():
                     "exact licensed vanilla playerdata baseline changed before the crash-injection session"
                 )
         runtime_environment = environment
-        if offline_durable_inventory_callback_playerdata_file_force_failure:
+        if live_tick_save_delay_profile:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS"] = str(
+                M3_REGION_DURABILITY_DELAY_MS
+            )
+        elif offline_durable_inventory_callback_playerdata_file_force_failure:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "playerdata-file"
         elif offline_durable_inventory_callback_playerdata_receipt_rejection:

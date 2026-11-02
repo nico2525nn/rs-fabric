@@ -9,6 +9,7 @@ import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3RegionWriteFaultProbe;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
+import dev.rsfabric.frontend.M3RegionDurabilityIo;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
@@ -49,6 +50,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
 
     @Unique
     private CompletableFuture<Void> rsfabric$m3PendingMarkerWriteFuture;
+
+    @Unique
+    private CompletableFuture<M3RegionDurabilityIo.Readback> rsfabric$m3PendingMarkerDurabilityFuture;
 
     @Unique
     private boolean rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
@@ -320,39 +324,81 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     chunk.getPos().x,
                     chunk.getPos().z);
         }
+        CompletableFuture<M3RegionDurabilityIo.Readback> durabilityFuture;
         try {
-            try {
-                M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
-            } finally {
-                M3WorldCommitPersistentState.endTestSerializerChunkUnloadedMapProbe();
-            }
+            durabilityFuture = M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
         } catch (RuntimeException error) {
-            rsfabric$recordMarkerWriteFailure(chunk, error);
-            M3GuardedChunkSaveResult.complete(
-                    server, world, chunk.getPos().toLong(), true, chunk::setNeedsSaving);
-            System.err.printf(
-                    "%s chunk_x=%d chunk_z=%d error=%s message=%s cause=%s%n",
-                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED",
-                    chunk.getPos().x,
-                    chunk.getPos().z,
-                    error.getClass().getName(),
-                    error.getMessage(),
-                    error.getCause());
+            rsfabric$failMarkerDurability(server, chunk, future, error);
+            return;
+        }
+        rsfabric$m3PendingMarkerDurabilityFuture = durabilityFuture;
+        durabilityFuture.whenComplete((readback, error) -> {
+            try {
+                server.send(new ServerTask(
+                        server.getTicks(),
+                        () -> rsfabric$completeMarkerDurabilityOnServerThread(
+                                chunk, future, durabilityFuture, readback, error)));
+            } catch (RuntimeException queueError) {
+                System.err.printf(
+                        "RS_FABRIC_M3_REGION_DURABILITY_COMPLETION_QUEUE_FAILED chunk_x=%d chunk_z=%d "
+                                + "error=%s durable_receipt=false server_shutdown_requested=true "
+                                + "wal_reconciliation_required=true%n",
+                        chunk.getPos().x,
+                        chunk.getPos().z,
+                        queueError.getClass().getName());
+                server.stop(false);
+            }
+        });
+    }
+
+    @Unique
+    private void rsfabric$completeMarkerDurabilityOnServerThread(
+            Chunk chunk,
+            CompletableFuture<Void> storageFuture,
+            CompletableFuture<M3RegionDurabilityIo.Readback> durabilityFuture,
+            M3RegionDurabilityIo.Readback readback,
+            Throwable ioError) {
+        MinecraftServer server = world.getServer();
+        if (!server.isOnThread()) {
+            throw new IllegalStateException("M3 region durability completion must run on the server thread");
+        }
+        if (storageFuture != rsfabric$m3PendingMarkerWriteFuture
+                || durabilityFuture != rsfabric$m3PendingMarkerDurabilityFuture
+                || chunk != rsfabric$m3PendingMarkerWriteChunk) {
+            rsfabric$recordMarkerWriteFailure(
+                    chunk, new IllegalStateException("M3 region durability completion identity changed"));
             server.stop(false);
-            rsfabric$clearPendingMarkerWrite(future);
+            return;
+        }
+        if (ioError != null || readback == null) {
+            Throwable cause = ioError instanceof java.util.concurrent.CompletionException && ioError.getCause() != null
+                    ? ioError.getCause()
+                    : ioError;
+            rsfabric$failMarkerDurability(
+                    server,
+                    chunk,
+                    storageFuture,
+                    new IllegalStateException("M3 asynchronous region force/readback failed", cause));
+            return;
+        }
+        try {
+            M3WorldCommitPersistentState.completeForcedRegionWrite(server, world, chunk, readback);
+        } catch (RuntimeException error) {
+            rsfabric$failMarkerDurability(server, chunk, storageFuture, error);
             return;
         }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d "
                         + "storage_worker_batch_future_completed=true region_file_force=true "
-                        + "region_directory_force=true server_thread_wait=false%n",
+                        + "region_directory_force=true region_readback=true region_durability_worker=true "
+                        + "server_thread_wait=false%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
         M3ChunkSerializerRegionWriteCrashProbe.haltAfterCompletedWrite(server, world, chunk);
         boolean guarded = M3GuardedChunkSaveResult.complete(
                 server, world, chunk.getPos().toLong(), true, chunk::setNeedsSaving);
         if (!guarded) {
-            rsfabric$clearPendingMarkerWrite(future);
+            rsfabric$clearPendingMarkerWrite(storageFuture);
             return;
         }
         if (M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(server, world, chunk)) {
@@ -362,7 +408,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                             + "restart_reconciliation_required=true%n",
                     chunk.getPos().x,
                     chunk.getPos().z);
-            rsfabric$clearPendingMarkerWrite(future);
+            rsfabric$clearPendingMarkerWrite(storageFuture);
             return;
         }
         boolean durableReceiptAccepted = false;
@@ -377,7 +423,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
             server.stop(false);
         } finally {
-            rsfabric$clearPendingMarkerWrite(future, !durableReceiptAccepted);
+            rsfabric$clearPendingMarkerWrite(storageFuture, !durableReceiptAccepted);
         }
         if (durableReceiptAccepted) {
             try {
@@ -390,6 +436,27 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 server.stop(false);
             }
         }
+    }
+
+    @Unique
+    private void rsfabric$failMarkerDurability(
+            MinecraftServer server, Chunk chunk, CompletableFuture<Void> storageFuture, RuntimeException error) {
+        rsfabric$recordMarkerWriteFailure(chunk, error);
+        M3GuardedChunkSaveResult.complete(
+                server, world, chunk.getPos().toLong(), true, chunk::setNeedsSaving);
+        System.err.printf(
+                "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=%d chunk_z=%d error=%s message=%s "
+                        + "cause=%s durable_receipt=false restart_reconciliation_required=true%n",
+                chunk.getPos().x,
+                chunk.getPos().z,
+                error.getClass().getName(),
+                String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '),
+                error.getCause() == null
+                        ? "none"
+                        : error.getCause().getClass().getName() + ":"
+                                + String.valueOf(error.getCause().getMessage()).replace('\n', ' ').replace('\r', ' '));
+        server.stop(false);
+        rsfabric$clearPendingMarkerWrite(storageFuture);
     }
 
     @Unique
@@ -469,6 +536,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             }
             rsfabric$m3PendingMarkerWriteChunk = null;
             rsfabric$m3PendingMarkerWriteFuture = null;
+            rsfabric$m3PendingMarkerDurabilityFuture = null;
             rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
             rsfabric$m3PendingMarkerRetryUsed = false;
             rsfabric$m3PendingMarkerSkipReported = false;
