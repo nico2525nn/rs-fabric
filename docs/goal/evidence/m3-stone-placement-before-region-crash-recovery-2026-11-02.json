@@ -5,8 +5,8 @@
   "source": {
     "branch": "goal/m3-stone-placement-fault-recovery",
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "testedCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
-    "testedTree": "56527e91f20fb63ffc7b57616bf0dfa541370aba",
+    "testedCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+    "testedTree": "e7dd645873bc0010b8b044a9bd99315dd6058859",
     "workingTreeCleanAtRuntime": true,
     "prVisibility": "private"
   },
@@ -23,13 +23,13 @@
     "fabricLoaderVersion": "0.19.5",
     "protocolVersion": 763,
     "authentication": "offline synthetic identity; loopback only",
-    "worldId": "4d98b0c5-894f-4ccc-9606-8f3ec3422a4c",
-    "worldName": "rs-fabric-m3-130602e560d54a1b8fe2e565003d61b3",
+    "worldId": "e648c5da-ea30-4d99-a3bb-0edd92b91f5e",
+    "worldName": "rs-fabric-m3-1dfa1233a0b34eca8ac497b51e962f65",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "position": [
-      110,
-      72,
-      -153
+      -169,
+      71,
+      119
     ],
     "crashExitCode": 86,
     "crashBoundary": "After exact Vanilla playerdata file/directory force and readback; before durable world receipt and outbound packet-gate release.",
@@ -50,10 +50,10 @@
     }
   },
   "runtimeResult": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/result.json",
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/1dfa1233a0b34eca8ac497b51e962f65/result.json",
     "bytes": 8969,
-    "sha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
-    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-result-2026-11-02.json"
+    "sha256": "dac3b1476d45ab47332be658061e5baebb9bc508bf7d24655e3046ca8b992543",
+    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-result-2026-11-02.json"
   },
   "runtimeArtifacts": {
     "rustRuntime": "e3f381f6dda08e025aad7c479c1678c7b4740bd5cd1f58663e05b8eba6e8b1a5",
@@ -66,42 +66,57 @@
     "python": {
       "m3InstalledPlayerSession": {
         "result": "107 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-m3-post-inventory-window.log",
+        "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-m3-final-exact-aa34813.log",
         "bytes": 207,
-        "sha256": "f1b689c8676ac517c07bdc6a248d0410b88cf8598ffaf1295986610988b07dd5"
+        "sha256": "f2c278d6c0ee286c3f4fccd1fe188da4e350fbb1cf773dbc29e3c9c859afdad6"
       },
       "phase1Protocol763": {
         "result": "75 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-phase1-post-inventory-window.log",
+        "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-phase1-final-exact-aa34813.log",
         "bytes": 2282,
-        "sha256": "f1447208ba8f1a62e150621015ebc8bfd6e61dcedc695baa1854b51cf0caba49"
+        "sha256": "e0043ef2501242fa415b3407ced80e9e101a5f2ca4c5bfb1fe191f4a0cccdba9"
       }
     },
     "rust": {
       "format": "cargo fmt --check passed",
       "defaultTests": "337 library passed, 1 ignored; 26 binary passed; 1 CLI gate passed; 1 doctest passed",
       "defaultTestLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-default.log",
-        "bytes": 50692,
-        "sha256": "bda2125f68c0fcf2fbebda1289d2f3aa237528933365796a892bfb72b9d86fee"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-default-revised.log",
+        "bytes": 50193,
+        "sha256": "ad1e949cda5d0c6db4ebda46f7284a906e0b31a8d189b0ecca14da922ace09f2"
       },
       "jvmCallbackTests": "399 library passed, 1 ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed",
       "jvmCallbackTestLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-jvm-callback.log",
-        "bytes": 48818,
-        "sha256": "4734c1a54483e6dc721fb1d4a7ffcfb6d34dc400c1b2b151b003c6e93b4573b2"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-test-final-jvm-callback-revised.log",
+        "bytes": 48706,
+        "sha256": "6def41755a8598d3b6a56de30a1d24f4fcf5d6272fa416f565c5048f613f3d94"
       },
       "build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-build-final.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-build-final-revised.log",
         "bytes": 72,
         "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
       },
       "clippy": "passed with correctness, suspicious, and unsafe_op_in_unsafe_fn denied; existing non-denied warnings remain",
       "clippyLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-clippy-final.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-clippy-final-revised.log",
         "bytes": 18737,
-        "sha256": "0a2c86f867cbe8776ac87cb104061057bee6dffba7aa4fe1cf0dffccc0271b6e"
+        "sha256": "ba7b2c04af0f659855b2a70bb045d526f1a8a5063da17b3eac2f4815ebc88419"
+      },
+      "formatLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-fmt-final.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "appleTargetCrossCheck": {
+        "command": "cargo check --locked --all-targets --features jvm-callback -p rs-fabric-runtime --target x86_64-apple-darwin",
+        "status": "blocked-before-project-source-check",
+        "reason": "The host lacks a Darwin C cross-compiler; ring build.rs invoked Linux cc with Apple -arch/-mmacosx-version-min flags and stopped before checking rs-fabric-runtime.",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/cargo-check-macos-jni-post-macos-fix.log",
+        "bytes": 9525,
+        "sha256": "ea09604c740aa3a2b09875df63c3d3c5e96e2bb2946145b60e66824c6b4a3102"
       }
     },
     "gradle": {
@@ -125,12 +140,12 @@
     "headlessMinecraft": {
       "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery --skip-build --player-durable-stone-placement-after-playerdata-force-crash-and-reload",
       "result": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK",
-      "resultSha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
+      "resultSha256": "dac3b1476d45ab47332be658061e5baebb9bc508bf7d24655e3046ca8b992543",
       "guiLaunched": false,
       "prismLaunched": false,
       "githubActionsUsed": false,
-      "sourceCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
-      "sourceTree": "56527e91f20fb63ffc7b57616bf0dfa541370aba",
+      "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+      "sourceTree": "e7dd645873bc0010b8b044a9bd99315dd6058859",
       "inventoryObservationWindowSeconds": 90.0,
       "postRecoveryFullInventoryUpdates": [
         {
@@ -152,14 +167,42 @@
           "itemCount": 1
         }
       ],
-      "postRecoveryEmptyFullInventorySyncs": 0
+      "postRecoveryEmptyFullInventorySyncs": 0,
+      "clientReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/1dfa1233a0b34eca8ac497b51e962f65/placement-crash-recovery-client-report.json",
+        "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-client-report-2026-11-02.json",
+        "bytes": 15699,
+        "sha256": "95879f393bf49c413ca4e2559420dd0c2c9f3a8344754ed8bdaaa042188a8b3f"
+      }
     },
     "whitespace": "git diff --check passed before evidence update",
     "pythonHarnessOnlyFollowup": {
-      "commit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
-      "change": "Record empty full-inventory packets and read the full bounded post-ready observation window; require the latest full sync to retain exactly one Stone.",
-      "rustAndFabricSourcesChanged": false,
-      "reusedArtifactDigestsMatchPriorBuild": true
+      "harnessCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
+      "platformFixCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+      "platformFix": "Explicitly type the non-Linux M3 authorization as Option<M3PlayerSessionAuthorizationConfig>, resolving macOS E0282.",
+      "rustAndFabricSourcesChangedInHarnessFollowup": false,
+      "compiledArtifactDigestsMatchPriorBuild": true
+    },
+    "platformActions": {
+      "automaticWorkflowRun": "https://github.com/nico2525nn/rs-fabric/actions/runs/41368212704",
+      "runId": 41368212704,
+      "triggerHead": "905323b7996f3d07c1c8898d8276ed7d78c0556f",
+      "workflow": "world-authority-platform",
+      "runConclusion": "cancelled after the macOS compile failure was diagnosed",
+      "ubuntu": "passed",
+      "macos": {
+        "result": "failed before the fix",
+        "error": "E0282: Option<_> type annotation required at runtime-rust/src/java_bridge.rs:3162 in the non-Linux branch",
+        "fixedIn": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/actions-41368212704-macos-failed.log",
+          "bytes": 98659,
+          "sha256": "0ae1b0b543c8627a6ace7ed47d67705be9d609ed22bf1c496e02fddb68db509b"
+        }
+      },
+      "windows": "cancelled to limit additional hosted execution",
+      "fixedHeadFollowupRuns": 0,
+      "reasonForNoRerun": "The user requested local-first verification and minimized Actions usage; this host lacks a Darwin C cross-compiler for the equivalent Apple target check."
     }
   },
   "focusAcceptance": {
@@ -187,20 +230,20 @@
     "state": "OPEN",
     "draft": true,
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "independentStrictReview": "pending for final exact head after inventory-observation hardening",
+    "independentStrictReview": "pending for final exact head after non-Linux compile fix and reverified M3 integration",
     "mergeAllowed": false,
-    "workflowRuns": 0,
-    "checkRuns": 0,
+    "workflowRuns": 1,
+    "checkRuns": 3,
     "commitStatuses": 0,
     "headWhenOpened": "48e8b4d88cf2e9a86f5ad43ba7fe871791508255",
     "headTreeWhenOpened": "1441d6570d9b6aee9237507eb6c5b9bfd238decd",
-    "reviewedHead": null
-  },
-  "previousRuntimeResult": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
-    "bytes": 8891,
-    "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
-    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+    "reviewedHead": null,
+    "latestObservedCodeHead": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+    "latestObservedCodeTree": "e7dd645873bc0010b8b044a9bd99315dd6058859",
+    "workflowRunsForLatestObservedCodeHead": 0,
+    "checkRunsForLatestObservedCodeHead": 0,
+    "commitStatusesForLatestObservedCodeHead": 0,
+    "latestWorkflowRun": 41368212704
   },
   "priorReview": {
     "head": "2ff989ec086f3d4809f0dbe1cd56571639c7496b",
@@ -209,18 +252,32 @@
     "status": "reviewed before inventory-observation hardening; superseded and not final approval"
   },
   "followupEvidence": {
-    "problemFound": "The earlier decoder ignored empty full-inventory packets after matching a populated sync.",
-    "fix": "The M3 recovery profile records all empty and exact Stone packets through a bounded 90-second window after login readiness.",
-    "result": "Two full syncs were observed at revisions 1 and 2; both contained Stone x1 in slot 36, and no empty full sync followed.",
-    "unitTests": {
-      "phase1Protocol763": 75,
-      "m3InstalledPlayerSession": 107
+    "inventoryObservation": {
+      "problemFound": "The earlier decoder ignored empty full-inventory packets after matching a populated sync.",
+      "fix": "Record empty full-inventory packets and read a bounded 90-second window after login readiness.",
+      "result": "The latest exact-source run observed revisions 1 and 2, both Stone x1 in slot 36, and zero empty full-inventory syncs.",
+      "clientReportCopy": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-client-report-2026-11-02.json"
     },
-    "clientReport": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/placement-crash-recovery-client-report.json",
-      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-client-report-2026-11-02.json",
-      "bytes": 15663,
-      "sha256": "68b2f589e47eb7e6ccab1e2cd0f45165bbbaa5dc4c2793a730bfa17fdccecc47"
+    "platformCompileFix": {
+      "problemFound": "An automatically triggered macOS JNI world-authority check found E0282 in the non-Linux authorization branch.",
+      "fixCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+      "localVerification": "Linux default/JNI full tests, focused world-authority/process-lease tests, build, fmt, and strict Clippy pass.",
+      "remainingToolingLimit": "The Apple target cargo check could not pass the ring C build because no Darwin cross-compiler is installed locally.",
+      "postFixMacRunner": "not run; local cross-target compilation stopped in ring before project source"
     }
-  }
+  },
+  "previousRuntimeResults": [
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/result.json",
+      "bytes": 8969,
+      "sha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
+      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-result-2026-11-02.json"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
+      "bytes": 8891,
+      "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+    }
+  ]
 }

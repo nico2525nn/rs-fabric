@@ -5,33 +5,39 @@
 
 ### Source, architecture, and result
 
-The bounded change is on dedicated branch/worktree `goal/m3-stone-placement-fault-recovery`, based on `origin/main` `ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0`. The source-bound run used clean commit `5c5bf5c83f2355366b9ebeb1c805f1920233659c` / tree `56527e91f20fb63ffc7b57616bf0dfa541370aba`. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
+The bounded change is on dedicated branch/worktree `goal/m3-stone-placement-fault-recovery`, based on `origin/main` `ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0`. The latest source-bound integration used clean commit `aa34813e5f68f0a8f48dcd3cdb7c8adf72113037` / tree `e7dd645873bc0010b8b044a9bd99315dd6058859`. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither changed.
 
-This profile places one Vanilla Stone through the installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server and a headless offline Protocol 763 client, then injects exit 86 after the exact canonical playerdata file and directory are forced and read back but before the durable world receipt and outbound packet-gate release. Restart of the same world durably discards the revision-one Air-to-Stone intent, restores Stone x1 to the same player UUID, and reads Air without a Java block write. The client observes Air in Chunk Data and a live Block Update.
+One Vanilla Stone placement through installed Minecraft 1.20.1 / Fabric Loader 0.19.5 and a headless offline Protocol 763 client was halted with exit 86 after the canonical playerdata file and directory were forced/read back but before the durable world receipt and outbound packet-gate release. Same-world restart durably discarded the revision-one Air-to-Stone intent, restored Stone x1 to the same UUID, and read Air without Java writing the target. The client saw Air in Chunk Data and a live Block Update.
 
-A strict-evidence gap was corrected after the initial run. The client now records empty and populated full-inventory packets and reads a full **90-second post-readiness observation window**. The exact recovery login observed two full-inventory syncs: revision 1 and revision 2, each with exactly Stone x1 in screen slot 36. No empty full-inventory sync appeared after either Stone sync. The [current source-bound runtime report](evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-result-2026-11-02.json) has SHA-256 `b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d`. The earlier run remains at [the initial runtime report](evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json); the [structured manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json) records both.
+The inventory decoder now records both empty and populated full-inventory packets. It observes for 90 seconds after login readiness. Two full syncs arrived, revisions 1 and 2; each contained exactly Stone x1 in screen slot 36, and no empty full sync followed. The [current source-bound runtime report](evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-result-2026-11-02.json) has SHA-256 `dac3b1476d45ab47332be658061e5baebb9bc508bf7d24655e3046ca8b992543`. The [exact client report](evidence/m3-stone-placement-before-region-crash-recovery-after-nonlinux-fix-client-report-2026-11-02.json) contains the complete 90-second packet record. The [structured manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json) records prior runs, artifact hashes, test logs, and the platform compile finding.
 
-Java remains the physical Minecraft world/playerdata writer; Rust validates the bounded action and reconciles its durable world/playerdata outcome before packet release. This recovered an uncommitted action and does not claim a committed checkpoint restore or broader world-owner transition.
+Java remains the physical Minecraft world/playerdata writer; Rust validates the bounded action and reconciles durable world/playerdata outcome before packet release. This is recovery of one uncommitted action, not a committed checkpoint restore or a broader owner transition.
 
 ### Local build, test, and integration gates
 
 | Gate | Result |
 |---|---|
-| Rust default, previously tested compiled source | 337 library passed (1 existing ignored); 26 binary passed; 1 CLI gate passed; 1 doctest passed |
-| Rust `jvm-callback`, previously tested compiled source | 399 library passed (1 existing ignored); 49 binary passed; 1 pre-bind integration passed; 1 doctest passed |
-| Rust build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` and `cargo fmt --check` passed; Rust source unchanged in the follow-up |
+| Rust default, clean fixed source | 337 library passed (1 existing ignored); 26 binary passed; 1 CLI gate passed; 1 doctest passed |
+| Rust `jvm-callback`, clean fixed source | 399 library passed (1 existing ignored); 49 binary passed; 1 pre-bind integration passed; 1 doctest passed |
+| Rust build and format | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` and `cargo fmt --check` passed |
 | JNI-enabled Clippy | Passed with `correctness`, `suspicious`, and `unsafe_op_in_unsafe_fn` denied; existing non-denied warnings remain |
-| M3 installed-player-session Python, exact harness source | **107 passed** |
-| Phase 1 Protocol 763 Python, exact harness source | **75 passed** |
-| Gradle `clean test build`, previously tested compiled source | BUILD SUCCESSFUL; 457 JUnit tests / 59 reports, zero failures/errors/skips; Java sources unchanged in the follow-up |
-| Exact Minecraft crash/recovery integration | `M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK`; clean source commit `5c5bf5c8` / tree `56527e91`; report records the 90-second inventory observation and no empty sync |
+| M3 installed-player-session Python, exact source | **107 passed** |
+| Phase 1 Protocol 763 Python, exact source | **75 passed** |
+| Gradle `clean test build`, compiled sources unchanged | BUILD SUCCESSFUL; 457 JUnit tests / 59 reports, zero failures/errors/skips |
+| Exact Minecraft crash/recovery integration | `M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK`; clean commit `aa34813e` / tree `e7dd6458`; 90-second inventory window passed |
 | Whitespace | `git diff --check` passed before the evidence update |
 
-Rust and Fabric artifacts were reused because this follow-up changes only Python harness/tests; their SHA-256 values match the prior successful build and are included in the [structured evidence manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json). Test logs and runtime artifacts remain under `/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery`. The fixture was removed after the run. No `/tmp` heavy output, external storage, GitHub Actions, Prism, or Minecraft desktop GUI was used.
+### Platform workflow finding
+
+A path-filtered `world-authority-platform` Actions run started automatically on pre-fix head `905323b7996f3d07c1c8898d8276ed7d78c0556f`. Ubuntu passed. macOS failed to compile `runtime-rust/src/java_bridge.rs:3162` with `E0282` because the non-Linux authorization `None` had no concrete `Option` type. Commit `aa34813e` adds the explicit existing config type. Windows was canceled after the failure was identified, and the run was canceled to limit hosted use. The current tested head has no Actions run. A local Apple-target `cargo check` was attempted but stopped inside dependency `ring` before this project was checked: the host lacks a Darwin C cross-compiler and Linux `cc` rejected Apple target flags. This is recorded as a platform-verification limitation; the post-fix Apple branch has not been run on a Mac. Linux full tests/build and the real Minecraft run are source-bound to the fixed commit.
+
+The relevant run is [Actions #41368212704](https://github.com/nico2525nn/rs-fabric/actions/runs/41368212704); its failing Mac log hash and the local cross-check log are retained in the [evidence manifest](evidence/m3-stone-placement-before-region-crash-recovery-2026-11-02.json). The fix commit message suppresses another automatic run per the local-first instruction.
+
+Rust/Python/Gradle logs and caches remain on internal storage under `/home/nico/dev/rs-fabric-cache`; the disposable fixture was removed. No heavy output went to `/tmp`, and no external storage, Prism, or Minecraft desktop GUI was used. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved and this headless result is not focus evidence.
 
 ### Limits and review status
 
-This proves one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust physical Minecraft writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. The user reports that Prism aggressively steals focus; focus acceptance remains unresolved and this headless run is not focus evidence. Private [PR #302](https://github.com/nico2525nn/rs-fabric/pull/302) is open as Draft; independent strict review of the final exact PR head is pending, and merge remains blocked until that review finds no actionable defect.
+This proves one offline loopback Vanilla placement and one named process-halt boundary. It does not prove Microsoft/Mojang authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, production Rust physical Minecraft writes, the complete M3 fault matrix, long-duration stability, M3 Exit, release, or M4–M12 acceptance. Private [PR #302](https://github.com/nico2525nn/rs-fabric/pull/302) remains Draft. Independent strict review of the final exact PR head is pending; merge remains blocked until the review finds no actionable defect.
 
 <a id="m3-durable-stone-placement-recovery-2026-11-02"></a>
 ## M3 durable Vanilla Stone placement and same-world recovery — strict review passed and merged — 2026-11-02
