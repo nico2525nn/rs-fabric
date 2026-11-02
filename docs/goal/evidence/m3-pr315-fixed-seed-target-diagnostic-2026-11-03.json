@@ -22,8 +22,8 @@
   "runtime": {
     "profile": "M3 shutdown region-write delay and same-world reload",
     "entrypoint": "scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
-    "runner": "/home/nico/dev/rs-fabric-cache/pr315-seeded-repro-wrapper-20261103.py",
-    "runnerAdjustment": "In-memory server_properties wrapper fixed level-seed to the historical fixture value; no repository source or test file was modified.",
+    "seedOverrideMethod": "An ephemeral in-memory server_properties wrapper fixed level-seed to the historical fixture value; the wrapper was removed after the run and its content/hash was not retained. The raw log records M3_REPRO_WORLD_SEED_FIXED with the configured value. No repository source or test file was modified.",
+    "newWorldSpawnReadback": "Not retained after harness cleanup; this evidence does not claim the new run used the same SpawnX/Y/Z as the historical fixture.",
     "headless": true,
     "displayEnvironment": {
       "DISPLAY": "unset",
@@ -35,8 +35,7 @@
     "fabricLoaderVersion": "0.19.5",
     "javaVersion": "17.0.20.1",
     "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
-    "seed": -2601013356324841465,
-    "historicalFixtureWorldSpawn": [-64, 70, 128],
+    "configuredLevelSeed": -2601013356324841465,
     "worldId": "4b867118-5dda-4e4f-ae1a-0e24b9f75b47",
     "worldEpoch": "a996c9ca-4d5e-4190-ae7e-c958bd2a2520",
     "worldIdentitySha256": "4c3c63d90f1798d19fed52e36f7a444c6303096e652a21db2db766c11838e9cb",
@@ -105,11 +104,24 @@
   },
   "historicalFailure": {
     "position": [-73, 70, 138],
-    "sameSeed": true,
-    "sameWorldSpawn": true,
+    "rawLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
+      "bytes": 248741,
+      "sha256": "6af98bc9dc6af2f00ad30bbc78a938484612727c57d4ec64a5dfeff4ba14db03"
+    },
+    "fixtureLevelDat": {
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-player-action-persistence-prepare-4359fb66cfc14dcf9dba8c39342c6754/phase8-custom-world/level.dat",
+      "bytes": 1413,
+      "sha256": "65ca16eec90e4f7e9b7d9908b224943c938a7f19552d9e23e807ad3d8f8e9421",
+      "worldGenSeed": -2601013356324841465,
+      "worldSpawn": [-64, 70, 128],
+      "fixturePathMatchesRawLog": true
+    },
+    "configuredSeedMatchesHistoricalFixture": true,
+    "newRunSpawnComparedToHistoricalFixture": false,
     "priorObservation": "The prior client received baseline Glass but timed out without the final Air update after the durable receipt and packet-gate release.",
-    "currentObservation": "With the historical seed and world spawn, this run selected (-56, 70, 132), not (-73, 70, 138), and the client received Air.",
-    "interpretation": "Seed and world spawn alone did not reproduce the previous selected target in this run. This successful different-target run is a non-reproduction and does not diagnose or close the missing-update finding."
+    "currentObservation": "The configured level seed matched the historical fixture seed. This run selected (-56, 70, 132), not (-73, 70, 138), and the client received Air.",
+    "interpretation": "The historical fixture's seed and spawn are verified from its retained level.dat, but the new run's generated spawn was not retained for comparison. This successful different-target run is a non-reproduction and does not diagnose or close the missing-update finding."
   },
   "cleanup": {
     "cargoTarget": {
