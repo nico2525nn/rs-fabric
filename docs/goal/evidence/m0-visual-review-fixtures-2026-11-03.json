@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-02T22:23:43Z",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 320,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/320",
+    "stateAtRecord": "OPEN",
+    "draftAtRecord": true,
+    "baseBranch": "main",
+    "baseCommit": "a766b7bfd201387d3a42c2e508701c0dd6fdfb3e",
+    "testedImplementationCommit": "fa3fe2a324521344e8c6bd93eb4d70cb107af748",
+    "testedImplementationTree": "558aa8e4037c8a83be9c96b2771740a9e4245473"
+  },
+  "scope": "M0 test-only fixture storage correction; no runtime code changed",
+  "rootCause": "scripts/m2-record-visual-review.py intentionally rejects reports and screenshots under /tmp, but test_m2_visual_review.py used tempfile.TemporaryDirectory() with its default /tmp parent.",
+  "correction": "The tests create automatically cleaned TemporaryDirectory fixtures under the repository workspace, so the production path policy is exercised rather than violated.",
+  "source": {
+    "file": "scripts/test_m2_visual_review.py",
+    "sha256": "9fd077a33324b348a505e7dc1c92ab419e65975e55f61871fa537c5c77fdb90a"
+  },
+  "verification": {
+    "pythonVersion": "Python 3.14.4",
+    "fullSuite": {
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "result": "PASS: 458 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
+      "logBytes": 3678,
+      "logSha256": "a8283898879725e5545632988700e8d61bfee7d084cad2990e9fa80172fb6cb9"
+    },
+    "focusedSuite": {
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_m2_visual_review.py'",
+      "result": "PASS: 4 tests",
+      "log": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
+      "logSha256": "e73c3805f810fdcf3d0167ced7085c48306c9482a952ffb710551d230cdb3e51"
+    },
+    "diffCheck": "PASS",
+    "temporaryStorage": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
+    "pythonBytecodeStorage": "/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode",
+    "actions": {
+      "matchedPullRequestPathFilters": [],
+      "workflowRuns": 0,
+      "checkRuns": 0
+    },
+    "prismOrMinecraftGuiLaunched": false
+  },
+  "planIntegrity": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "goalStatus": "M0 remains in progress; this test-only correction does not satisfy the M0 exit criteria."
+}

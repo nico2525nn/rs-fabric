@@ -1,3 +1,10 @@
+<a id="m0-visual-review-fixtures-2026-11-03"></a>
+## M0 — visual-review test fixture storage and baseline progress — 2026-11-03
+
+M0 remains in progress. PR #319 merged the pinned Yarn Main admission fix at `a766b7bfd201387d3a42c2e508701c0dd6fdfb3e`. Private [PR #320](https://github.com/nico2525nn/rs-fabric/pull/320) isolates a test-harness defect: four visual-review unit tests created evidence in `/tmp`, although the production helper rejects `/tmp` by design. Their fixtures now live temporarily under the workspace. The exact implementation commit passed the complete Python script suite (**458/458**) and the focused suite (**4/4**); no matching Actions workflow ran. No Minecraft GUI was started.
+
+This does not satisfy M0 exit. The complete baseline still needs one current-main-bound inventory of production paths versus fixtures, unverified acceptance areas, dependency/artifact hashes and launch setup, CI coverage, and open-PR disposition. See [the source-bound verification record](VERIFICATION.md#m0-visual-review-fixtures-2026-11-03) and [its manifest](evidence/m0-visual-review-fixtures-2026-11-03.json).
+
 <a id="m3-valence-outbound-write-failure-2026-11-03"></a>
 ## M3 Valence outbound TCP write failure is fail-closed — PR #316 merged — 2026-11-03
 

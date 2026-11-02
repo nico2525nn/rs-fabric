@@ -1,5 +1,16 @@
 # Goal Verification Ledger
 
+<a id="m0-visual-review-fixtures-2026-11-03"></a>
+## M0 visual-review test fixtures stay on persistent workspace storage — PR #320 — 2026-11-03
+
+Private [PR #320](https://github.com/nico2525nn/rs-fabric/pull/320) is an open Draft based on `main` commit `a766b7bfd201387d3a42c2e508701c0dd6fdfb3e` (the PR #319 squash merge). Its test-only implementation commit is `fa3fe2a324521344e8c6bd93eb4d70cb107af748` / tree `558aa8e4037c8a83be9c96b2771740a9e4245473`. It changes only `scripts/test_m2_visual_review.py`; `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged.
+
+The production helper at `scripts/m2-record-visual-review.py` deliberately rejects reports and screenshots under `/tmp`, while these four unit tests used `tempfile.TemporaryDirectory()`'s default `/tmp` parent. The tests therefore violated the exact storage constraint they were meant to exercise. They now create isolated temporary directories under the checked-out workspace, and `TemporaryDirectory` still removes each fixture at test completion. No production behavior changed.
+
+The exact implementation commit passed all 458 Python script tests and the focused visual-review suite (4/4). The complete raw log is `/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log`, 3,678 bytes, SHA-256 `a8283898879725e5545632988700e8d61bfee7d084cad2990e9fa80172fb6cb9`; the focused log is `/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log`, SHA-256 `e73c3805f810fdcf3d0167ced7085c48306c9482a952ffb710551d230cdb3e51`. Both runs used persistent task-cache paths for `TMPDIR` and Python bytecode. `git diff --check` passed. The change is test-only, so it does not alter runtime/build artifacts or need a Minecraft launch. No Prism or Minecraft GUI was launched.
+
+The changed path matches neither workflow's `pull_request.paths` filters. GitHub reports zero Actions runs and no check runs for this PR; all relevant tests were run locally. The structured source-bound record is [the PR #320 evidence manifest](evidence/m0-visual-review-fixtures-2026-11-03.json). This small test repair does not complete M0: the consolidated environment, dependency, compatibility, build/integration baseline and existing-PR disposition audit remains in progress.
+
 <a id="m3-valence-outbound-write-failure-2026-11-03"></a>
 ## M3 Valence outbound TCP writer failure — verified, reviewed, and merged — 2026-11-03
 
