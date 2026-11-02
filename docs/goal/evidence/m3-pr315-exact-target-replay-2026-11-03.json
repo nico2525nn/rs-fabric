@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "record": "PR #315 exact historical M3 target replay",
+  "capturedAt": "2026-11-03T04:14:00+09:00",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "base": "b04064638672156a1f845f980fe1427aae2338a7",
+    "testedCodeHead": "23078c660f0c62ab8afa6928dbb4a3f25f2e9289",
+    "testedCodeTree": "7c1b7896ecd5a21cbffd5ca4e330c3672b85f562"
+  },
+  "purpose": "Replay the previously missing Protocol 763 Air Block Update at the exact historical coordinate and world seed, verify the outbound trace boundaries, then repeat under the exact 52-second shutdown region-write delay profile.",
+  "diagnosticChanges": {
+    "productNetworkingBehaviorChanged": false,
+    "fixtureOnly": true,
+    "fixedTargetSystemProperty": "rsfabric.m3.playerActionPersistencePreparePosition",
+    "seedSystemProperty": "server.properties level-seed",
+    "historicalLevelSeed": -2601013356324841465,
+    "savedWorldReadbackRequired": true,
+    "expectedSavedSpawn": [-64, 70, 128],
+    "target": [-73, 70, 138],
+    "temporaryStandingFixtureMayWriteOnlyInTheDisposableWorld": true,
+    "planFilesChanged": false
+  },
+  "environment": {
+    "headless": true,
+    "DISPLAY": "unset",
+    "WAYLAND_DISPLAY": "unset",
+    "prismOrMinecraftGuiLaunched": false,
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "javaRuntime": "17.0.20.1",
+    "client": "offline loopback Protocol 763 test client",
+    "temporaryAndBuildStorage": "/home/nico/dev/rs-fabric-cache on internal storage"
+  },
+  "packetTraceStages": [
+    "Java mailbox-enqueued while durable tick was pending",
+    "Java mailbox-dequeued after durable gate release",
+    "Rust mailbox poll",
+    "Valence asynchronous writer queue accepted"
+  ],
+  "runs": [
+    {
+      "name": "fixed historical coordinate and seed",
+      "exitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-verified-20261103.log",
+        "bytes": 268512,
+        "sha256": "974e282a248e2be6b8074e6ef06dbc1593a84d0b73bf01d9bc95507b02a42afa"
+      },
+      "savedSeed": -2601013356324841465,
+      "savedSpawn": [-64, 70, 128],
+      "worldId": "254f2c2d-120d-4cb4-afcd-157070b59324",
+      "durableReceipt": {
+        "sequence": 371,
+        "revision": 1,
+        "position": [-73, 70, 138],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "e59764c7c13682ee75adfc6f9f618d64576e78a45c1e8342dd2578c1052aff48"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 334
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "4c85cf5bd5b12437c8b8ca3e9de7c03f728eb582334af386fa45ba608bcc8bd0",
+        "samePlayerUuid": true
+      }
+    },
+    {
+      "name": "same-seed same-coordinate repeat",
+      "exitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-repeat2-20261103.log",
+        "bytes": 262144,
+        "sha256": "9294081c4d7f2eb5698b298beec879c64d4d47885438f7ff8a2d775016473a94"
+      },
+      "savedSeed": -2601013356324841465,
+      "savedSpawn": [-64, 70, 128],
+      "worldId": "e21b0c8e-0900-4992-9a7f-4e5a57212f20",
+      "durableReceipt": {
+        "sequence": 370,
+        "revision": 1,
+        "position": [-73, 70, 138],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "307c3f2f3ad0fe467e6be7e313183b55fcde3a553d86a0c1e26c0cbf6f857fcd"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 429
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "afa22362af6feb878b7a0fb0a19735d4eb5fd63584d3622346a57f9c2dff0c27",
+        "samePlayerUuid": true
+      }
+    },
+    {
+      "name": "same-seed same-coordinate full shutdown-delay profile",
+      "exitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-shutdown-delay-20261103.log",
+        "bytes": 308846,
+        "sha256": "15a463dd118c0c9e8a0e94f8746d75469caecda55a328415168a8720c52fa2d8"
+      },
+      "savedSeed": -2601013356324841465,
+      "savedSpawn": [-64, 70, 128],
+      "worldId": "98b5e913-5d98-4edf-9ef6-69007706980c",
+      "durableReceipt": {
+        "sequence": 370,
+        "revision": 1,
+        "position": [-73, 70, 138],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "76d6ee2d4d4adac9d51832608846d2ff744a84488922456bab1c1062ecb5fdb5"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 326
+      },
+      "shutdownRegionWriteDelay": {
+        "regionFile": "r.-1.0.mca",
+        "interface": "pwrite64",
+        "configuredMilliseconds": 52000,
+        "startedMonotonicNs": 477426051226152,
+        "completedMonotonicNs": 477478051298632,
+        "elapsedNanoseconds": 52000072480,
+        "completedBeforeAllDimensionsSaved": true,
+        "shutdownWaitedForExactWrite": true,
+        "threadDumpCaptured": true
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "7a81b7cae3df0aec91d2210c8801c8f6339be32fae23e76a7b82b27a2babc4ae",
+        "samePlayerUuid": true
+      }
+    }
+  ],
+  "localVerification": {
+    "phase4Python": {
+      "testsPassed": 188,
+      "failures": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/logs/pr315-fixed-target-unit-tests-20261103.log",
+      "logBytes": 780,
+      "logSha256": "6f471fc02b81c9d3557e5988ccc83aa5ced481bdea0481839cf279f4581e8ce5"
+    },
+    "gradle": {
+      "buildsSuccessful": ["64 tasks", "20 tasks"],
+      "junitTests": 476,
+      "junitReports": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rust": {
+      "jvmCallback": {
+        "libraryPassed": 402,
+        "libraryIgnored": 1,
+        "binaryPassed": 52,
+        "integrationPassed": 1,
+        "docPassed": 1
+      },
+      "default": {
+        "libraryPassed": 337,
+        "libraryIgnored": 1,
+        "binaryPassed": 29,
+        "integrationPassed": 1,
+        "docPassed": 1
+      }
+    },
+    "cargoFormat": "cargo fmt --all -- --check passed",
+    "gitDiffCheck": "passed",
+    "actions": "No workflow was manually dispatched; commits use [skip ci]."
+  },
+  "interpretation": {
+    "sameHistoricalSeedAndSpawnVerifiedFromNewLevelDat": true,
+    "exactHistoricalTargetVerified": true,
+    "clientMissReproduced": false,
+    "clientUpdateReceivedInRuns": 3,
+    "historicalFailureCause": "The prior failing transcript predates the outbound trace; the failure's exact lost boundary cannot be reconstructed from it. Three exact-seed, exact-spawn, exact-target replays, including the same shutdown-delay profile, all deliver Air and reload Air. This closes the repeatable client-update symptom in the tested profile but does not identify why the one prior run missed it.",
+    "pr315Decision": "Keep Draft and unmerged until independent exact-head strict review assesses this exact replay and the remaining M3 scope."
+  },
+  "limitations": [
+    "The Valence outbound trace ends at asynchronous writer-queue acceptance, not TCP completion; the separate Protocol 763 client receipt is the delivery evidence.",
+    "Java remains the physical region and playerdata writer.",
+    "This does not complete M3 Exit, the entire failure matrix, broad Fabric/Mixin/Create compatibility, physical power-loss behavior, soak/release, or M4-M12."
+  ]
+}

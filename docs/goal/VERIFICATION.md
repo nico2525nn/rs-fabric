@@ -7186,3 +7186,37 @@ The offline wrapper only set the seed in memory; no product or test source chang
 ### Scope and review status
 
 This is a controlled userspace `pwrite64` delay against a test fixture and an already committed Air chunk. It proves that the exercised shutdown serialization waits for the delayed write and that the resulting region survives the same-world reload. It does **not** identify the historical `c946` incident's cause: that incident's original authenticated runtime still lacks these exact per-call timings and a source-bound thread dump. The intervening missing Block Update after a durable commit also remains unexplained pending a reproducible fixture. This work does not prove physical power-loss durability, the complete M3 failure matrix, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, soak/release, or M4–M12. Java remains the physical world writer. PR #315 remains Draft pending independent strict exact-head review; no merge is claimed.
+
+
+<a id="m3-pr315-exact-target-replay-2026-11-03"></a>
+## PR #315 exact historical target replay — local headless verification — 2026-11-03
+
+### Source, fixture, and decision boundary
+
+Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) is OPEN / Draft, based on `b04064638672156a1f845f980fe1427aae2338a7`. The source/test head exercised by these runs is `23078c660f0c62ab8afa6928dbb4a3f25f2e9289` / tree `7c1b7896ecd5a21cbffd5ca4e330c3672b85f562`; the final evidence-only PR head is recorded in the PR itself after this ledger commit. This change adds only opt-in test-fixture preparation and bounded input validation. It does not alter product networking or the packet path. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged.
+
+The three disposable worlds used the historical level seed `-2601013356324841465`. Each newly generated and saved `level.dat` was read back and verified to contain that seed and spawn `(-64, 70, 128)`. All runs prepared the exact historical target `(-73, 70, 138)`. The prior Protocol 763 client miss is therefore tested under the same seed, spawn, and coordinate, unlike the earlier different-target probes. The initial run, same-condition repeat, and full 52-second shutdown-region-write-delay run each exited 0. The separate raw Protocol 763 client received the Air Block Update in all three runs; same-world/player reload read Air each time. Per-run world UUIDs, durable receipt sequence/revision/digest, packet counts, reload identity, and raw transcript hashes are in [the machine-readable evidence manifest](evidence/m3-pr315-exact-target-replay-2026-11-03.json).
+
+The delayed run injected a configured 52,000 ms `pwrite64` delay on `r.-1.0.mca`; measured elapsed time was **52,000,072,480 ns**. It completed before all dimensions were saved, and the exact delayed write completed before the same-world/player reload verified Air. This is a controlled userspace delay, not a power-loss test.
+
+### Exact-source local gates
+
+All checks were run locally on internal storage.
+
+| Gate | Result |
+|---|---|
+| `python3 -B scripts/test_phase4_smoke.py` | **188/188 passed** |
+| Gradle build | Both recorded builds succeeded (64 tasks and 20 tasks); **476 tests / 61 JUnit reports**, zero failures, errors, or skips |
+| Rust `jvm-callback` | 402 library passed (1 ignored), 52 binary, 1 integration, and 1 doc test passed |
+| Rust default | 337 library passed (1 ignored), 29 binary, 1 integration, and 1 doc test passed |
+| `cargo fmt --all -- --check` | Passed |
+| `git diff --check` | Passed |
+| Minecraft/Fabric integration | Three headless 1.20.1 / Fabric Loader 0.19.5 / Java 17.0.20.1 runs; offline Protocol 763 client received Air and same-world/player reload recovered Air |
+
+The Python test log is `/home/nico/dev/rs-fabric-cache/logs/pr315-fixed-target-unit-tests-20261103.log` (780 bytes; SHA-256 `6f471fc02b81c9d3557e5988ccc83aa5ced481bdea0481839cf279f4581e8ce5`). Runtime logs are the three files listed in the evidence manifest; all recorded byte lengths and SHA-256 values were rechecked against the retained files. The test-only commits use `[skip ci]`; no workflow was manually dispatched.
+
+### Result and remaining M3 blocker
+
+The prior missing Block Update was **not reproduced** in three exact-condition runs, including the full shutdown-delay profile. This closes the repeatable symptom only within this pinned test profile; it does not reconstruct the old run's missing outbound boundary or identify its cause. The historical failure predates the complete outbound trace. Keep PR #315 Draft and unmerged pending independent exact-head review; do not claim that the historical root cause is known. Java remains the physical world and playerdata writer. M3 Exit, physical power-loss behavior, the complete M3 failure matrix, broad Fabric/Mixin/Create compatibility, soak/release, performance acceptance, and M4–M12 remain open.
+
+All three runs set `DISPLAY` and `WAYLAND_DISPLAY` unset. No Prism, Minecraft GUI, or GUI launcher was started. The user's report that Prism steals foreground focus remains authoritative; focus-safe GUI startup has not been established.
