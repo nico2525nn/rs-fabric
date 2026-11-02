@@ -1299,8 +1299,8 @@ def offline_region_force_failure_recovery_evidence(action):
         )
     )
     client_output = (
-        f"INVENTORY_SYNC_RECEIVED packet_id={packet_id} window_id=0 revision=3 "
-        f"slot=36 item_id={item_id} count=1 observations=1\n"
+        f"INVENTORY_SYNC_RECEIVED packet_id={packet_id} window_id=0 revision=2 slot_count=46 "
+        f"slot=36 item_id={item_id} count=1 observations=2\n"
     )
     client_report = {
         "status": {"version": {"protocol": 763}},
@@ -1309,12 +1309,20 @@ def offline_region_force_failure_recovery_evidence(action):
                 {
                     "packetId": packet_id,
                     "windowId": 0,
-                    "revision": 3,
+                    "revision": 1,
                     "slotCount": 46,
                     "screenSlot": 36,
                     "itemId": item_id,
                     "itemCount": 1,
-                    "allEmpty": False,
+                },
+                {
+                    "packetId": packet_id,
+                    "windowId": 0,
+                    "revision": 2,
+                    "slotCount": 46,
+                    "screenSlot": 36,
+                    "itemId": item_id,
+                    "itemCount": 1,
                 },
             ],
             "uniqueChunkCoordinates": [[chunk_x, chunk_z]],
@@ -3160,7 +3168,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 self.assertTrue(recovery["sameWorld"])
                 self.assertTrue(recovery["samePlayerUuid"])
                 self.assertTrue(recovery["sameClientIdentitySawAirInChunkData"])
-                self.assertEqual(1, recovery["diamondInventoryPacketsObserved"])
+                self.assertEqual(2, recovery["diamondInventoryPacketsObserved"])
                 self.assertFalse(recovery["savedGlassReadbackWithoutWrite"])
 
                 partial_recovery = recovery_output.replace(
@@ -3187,6 +3195,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                         wrong_inventory,
                         recovery_client_output,
                         recovery_report,
+                        action,
+                        region_force_failure_boundary=boundary,
+                    )
+
+                mixed_inventory = json.loads(json.dumps(recovery_report))
+                mixed_inventory["login"]["inventoryUpdates"][1]["itemId"] += 1
+                with self.assertRaisesRegex(RuntimeError, "only the exact promoted Diamond inventory"):
+                    smoke.verify_offline_playerdata_force_crash_recovery(
+                        recovery_output,
+                        recovery_client_output,
+                        mixed_inventory,
                         action,
                         region_force_failure_boundary=boundary,
                     )
