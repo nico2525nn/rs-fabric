@@ -35,6 +35,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
             "PIPEWIRE_REMOTE": "pipewire-0",
             "PIPEWIRE_RUNTIME_DIR": "/run/user/1000",
+            "ALSOFT_DRIVERS": "pulse",
+            "SDL_AUDIODRIVER": "pulse",
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
@@ -61,6 +63,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         ):
             with self.subTest(variable=variable):
                 self.assertNotIn(variable, environment)
+        self.assertEqual(environment["ALSOFT_DRIVERS"], "null")
+        self.assertEqual(environment["SDL_AUDIODRIVER"], "dummy")
         self.assertEqual(source["DISPLAY"], ":0")
         self.assertEqual(source["XAUTHORITY"], "/home/example/.Xauthority")
 
@@ -72,6 +76,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
             "PIPEWIRE_REMOTE": "pipewire-0",
             "PIPEWIRE_RUNTIME_DIR": "/run/user/1000",
+            "ALSOFT_DRIVERS": "pulse",
+            "SDL_AUDIODRIVER": "pipewire",
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
@@ -94,6 +100,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertNotIn("PULSE_SERVER", environment)
         self.assertNotIn("PIPEWIRE_REMOTE", environment)
         self.assertNotIn("PIPEWIRE_RUNTIME_DIR", environment)
+        self.assertEqual(environment["ALSOFT_DRIVERS"], "null")
+        self.assertEqual(environment["SDL_AUDIODRIVER"], "dummy")
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_BUS_TYPE", environment)
@@ -121,6 +129,8 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
                 "--no-documents-portal",
                 "--env=DISPLAY=:42",
                 "--env=QT_QPA_PLATFORM=xcb",
+                "--env=ALSOFT_DRIVERS=null",
+                "--env=SDL_AUDIODRIVER=dummy",
             ),
         )
 

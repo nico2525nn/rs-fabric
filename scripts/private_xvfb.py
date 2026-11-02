@@ -22,6 +22,8 @@ def isolated_flatpak_display_options(display):
         "--no-documents-portal",
         f"--env=DISPLAY={display}",
         "--env=QT_QPA_PLATFORM=xcb",
+        "--env=ALSOFT_DRIVERS=null",
+        "--env=SDL_AUDIODRIVER=dummy",
     )
 
 
@@ -156,6 +158,8 @@ def private_x11_environment(source, display):
     environment.pop("DBUS_STARTER_BUS_TYPE", None)
     environment.pop("XDG_ACTIVATION_TOKEN", None)
     environment.pop("DESKTOP_STARTUP_ID", None)
+    environment["ALSOFT_DRIVERS"] = "null"
+    environment["SDL_AUDIODRIVER"] = "dummy"
     return environment
 
 
