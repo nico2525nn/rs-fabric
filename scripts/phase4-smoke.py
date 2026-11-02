@@ -8742,6 +8742,7 @@ def launch_scenario(
     rust_world_time_unknown_scheduled_event_write=False,
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
+    m3_trace_outbound_block_updates=False,
 ):
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
         (m3_rust_player_action_startup_disable_handoff
@@ -9778,6 +9779,7 @@ def launch_scenario(
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
     if m3_shutdown_region_write_delay:
         java_tool_options.append("-Drsfabric.m3.shutdownRegionWriteDelayProbe=true")
+    if m3_shutdown_region_write_delay or m3_trace_outbound_block_updates:
         java_tool_options.append("-Drsfabric.m3.traceOutboundBlockUpdates=true")
         environment["RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES"] = "1"
     else:
@@ -19112,6 +19114,10 @@ def run_smoke(
                 m3_player_action_persistence_prepare_seed
                 if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
                 else None
+            ),
+            m3_trace_outbound_block_updates=(
+                m3_player_action_persistence_prepare_position is not None
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
             ),
             preserve_scenario=(
                 mode in (
