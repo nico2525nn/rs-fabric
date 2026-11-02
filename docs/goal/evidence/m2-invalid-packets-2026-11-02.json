@@ -137,8 +137,23 @@
     "Terrain parity, gameplay, online authentication, arbitrary Fabric/Mixin/Create compatibility, focus safety, soak stability, and M3-M12 acceptance remain outside this evidence."
   ],
   "reviewGate": {
-    "independentExactHeadReview": "PENDING",
-    "merge": "NOT MERGED",
+    "independentExactHeadReview": {
+      "status": "PASS",
+      "scoreOutOf10": 10,
+      "actionableFindings": 0,
+      "head": "b687a39d91f1d0d47083e5c58386aea143f3281d",
+      "tree": "2fb3852c21027e20862061fc2649c7a459583dec"
+    },
+    "merge": {
+      "status": "SQUASH_MERGED",
+      "pullRequest": 306,
+      "baseCommit": "188495766e96ff8e19b0e1c337455d0ed9e522f6",
+      "mergeCommit": "9eb6cebf729cf1c641db5ef3468ee7c83582968f",
+      "mergeParent": "188495766e96ff8e19b0e1c337455d0ed9e522f6",
+      "mergeTree": "2fb3852c21027e20862061fc2649c7a459583dec",
+      "matchesReviewedTree": true,
+      "mergedAtUtc": "2026-11-02T04:57:14Z"
+    },
     "longTermGoal": "ACTIVE"
   }
 }
