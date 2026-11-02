@@ -7189,34 +7189,41 @@ This is a controlled userspace `pwrite64` delay against a test fixture and an al
 
 
 <a id="m3-pr315-exact-target-replay-2026-11-03"></a>
-## PR #315 exact historical target replay — local headless verification — 2026-11-03
+## PR #315 exact historical target replay — clean-source traced/untraced controls — 2026-11-03
 
-### Source, fixture, and decision boundary
+### Source identity and exact fixture
 
-Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) is OPEN / Draft, based on `b04064638672156a1f845f980fe1427aae2338a7`. The source/test head exercised by these runs is `23078c660f0c62ab8afa6928dbb4a3f25f2e9289` / tree `7c1b7896ecd5a21cbffd5ca4e330c3672b85f562`; the final evidence-only PR head is recorded in the PR itself after this ledger commit. This change adds only opt-in test-fixture preparation and bounded input validation. It does not alter product networking or the packet path. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged.
+Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) is OPEN / Draft, based on `b04064638672156a1f845f980fe1427aae2338a7`. All source-bound runs below used the pushed, clean source/test commit `45b5669e178ea9c15c3180bee62248c01dba690c`, tree `aa0cef770e01d62626f96025dad05284252f3cb4`. That commit changes only the Phase 4 diagnostic harness and its unit tests, adding an explicit switch to run the fixed-target profile without packet tracing. Product Java/Rust behavior is unchanged by this control. Each raw run starts with its exact commit/tree and SHA-256 values for the Python harness, Python tests, Rust transport, and Java player mailbox. Full identities and hashes are in [the structured evidence](evidence/m3-pr315-exact-target-replay-2026-11-03.json).
 
-The three disposable worlds used the historical level seed `-2601013356324841465`. Each newly generated and saved `level.dat` was read back and verified to contain that seed and spawn `(-64, 70, 128)`. All runs prepared the exact historical target `(-73, 70, 138)`. The prior Protocol 763 client miss is therefore tested under the same seed, spawn, and coordinate, unlike the earlier different-target probes. The initial run, same-condition repeat, and full 52-second shutdown-region-write-delay run each exited 0. The separate raw Protocol 763 client received the Air Block Update in all three runs; same-world/player reload read Air each time. Per-run world UUIDs, durable receipt sequence/revision/digest, packet counts, reload identity, and raw transcript hashes are in [the machine-readable evidence manifest](evidence/m3-pr315-exact-target-replay-2026-11-03.json).
+Each new disposable Minecraft world read back the historical level seed `-2601013356324841465` and saved spawn `(-64, 70, 128)` from `level.dat`; each action targeted `(-73, 70, 138)`. The actual client was a separate offline Protocol 763 loopback implementation. The four runs used the exact same source/test head and fixture conditions: three with all outbound trace instrumentation disabled, and one traced run with the full 52-second shutdown region-write delay.
 
-The delayed run injected a configured 52,000 ms `pwrite64` delay on `r.-1.0.mca`; measured elapsed time was **52,000,072,480 ns**. It completed before all dimensions were saved, and the exact delayed write completed before the same-world/player reload verified Air. This is a controlled userspace delay, not a power-loss test.
+The three earlier exact-condition logs produced immediately before commit `23078c66` are retained in the manifest but **not counted as source-bound evidence**: their raw files lack the source identity header and their timestamps precede that commit. The four clean-head runs below replace them for source-bound conclusions.
 
-### Exact-source local gates
+### Source-bound runtime outcomes
 
-All checks were run locally on internal storage.
+| Run | Trace | Durable result and client | Reload | Raw transcript |
+|---|---|---|---|---|
+| Exact target, untraced 1 | Disabled; zero trace markers | Sequence 370/revision 1, Glass→Air, digest `939560ce289b78c6270dfd5bf069db1716ef4a8e4f525d43dbb88b529cb13d06`; client `air_update=True`, state 0, 310 packets | Same world/player reloaded Air | `/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-source-bound-20261103.log`, 245,588 bytes, SHA-256 `1f0e5e75020e8e8efc43ab29766da0ad88cfa0a80eda91da2331ad149f9542b5` |
+| Exact target, untraced repeat 2 | Disabled; zero trace markers | Sequence 371/revision 1, Glass→Air, digest `2460385fe3e135b6c9bf8654b1c4d042958ab6385f9f2e12be4655c8b285c2bc`; client `air_update=True`, state 0, 320 packets | Same world/player reloaded Air | `/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat2-source-bound-20261103.log`, 233,997 bytes, SHA-256 `50642ff96d05e1017fb7909450d2b8edc1b34f20f5b968e425d714ac13f02c8f` |
+| Exact target, untraced repeat 3 | Disabled; zero trace markers | Sequence 370/revision 1, Glass→Air, digest `f7346c38d00ecc1f20d1df6c4be8d0acc7f217d6aa83b47a41c636fbc80d5a78`; client `air_update=True`, state 0, 340 packets | Same world/player reloaded Air | `/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat3-source-bound-20261103.log`, 234,148 bytes, SHA-256 `42df2fc2fe9e311b5fb7614aa29d0f866bb238f61ef3fed686572c2b11e4131e` |
+| Exact target, traced shutdown delay | 168 trace markers; exact target update traversed mailbox enqueue/dequeue, Rust poll, and Valence queue acceptance | Sequence 370/revision 1, Glass→Air, digest `6fab684136085193021f0a287ab8aab0b956fd15df894041feea4d10e05b2d2e`; client `air_update=True`, state 0, 385 packets | Same world/player reloaded Air after shutdown | `/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-traced-delay-source-bound-20261103.log`, 309,013 bytes, SHA-256 `12fbce3530f9d7b2a19b4a8eebb0ffdfff430d45369a6e63e4a1bca92b50eb8f` |
+
+The traced shutdown run delayed the exact `r.-1.0.mca` `pwrite64` for **52,000,073,829 ns** (configured 52,000 ms). It started at monotonic `479353186474798` ns and completed at `479405186548627` ns, before the subsequent `All dimensions are saved` marker. The JVM thread dump was captured. The separate Protocol 763 client received Air; the subsequent same-world/player restart read Air with state ID 0. The required success marker is `M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK`.
+
+### Local verification on the clean source/test head
 
 | Gate | Result |
 |---|---|
-| `python3 -B scripts/test_phase4_smoke.py` | **188/188 passed** |
-| Gradle build | Both recorded builds succeeded (64 tasks and 20 tasks); **476 tests / 61 JUnit reports**, zero failures, errors, or skips |
+| `python3 -B scripts/test_phase4_smoke.py` | **189/189 passed**; log records commit/tree and is 1,116 bytes, SHA-256 `a9ae0b2d02385d06a9ccb54017094a7fd6ed98230747cb22717df5d7aae7b635` |
+| Gradle build | Both runs succeeded: 64 tasks (22 executed), then 20 tasks (2 executed); **476 JUnit tests / 61 reports**, zero failures/errors/skips |
 | Rust `jvm-callback` | 402 library passed (1 ignored), 52 binary, 1 integration, and 1 doc test passed |
 | Rust default | 337 library passed (1 ignored), 29 binary, 1 integration, and 1 doc test passed |
 | `cargo fmt --all -- --check` | Passed |
 | `git diff --check` | Passed |
-| Minecraft/Fabric integration | Three headless 1.20.1 / Fabric Loader 0.19.5 / Java 17.0.20.1 runs; offline Protocol 763 client received Air and same-world/player reload recovered Air |
+| Minecraft/Fabric runtime | Three untraced exact-condition runs and one traced 52-second shutdown-delay run; all four clients received Air and all four same-world/player reloads recovered Air |
 
-The Python test log is `/home/nico/dev/rs-fabric-cache/logs/pr315-fixed-target-unit-tests-20261103.log` (780 bytes; SHA-256 `6f471fc02b81c9d3557e5988ccc83aa5ced481bdea0481839cf279f4581e8ce5`). Runtime logs are the three files listed in the evidence manifest; all recorded byte lengths and SHA-256 values were rechecked against the retained files. The test-only commits use `[skip ci]`; no workflow was manually dispatched.
+The harness outputs, build results, Rust test output, test client, and all temporary files stayed on `/home/nico/dev/rs-fabric-cache`. The source commit uses `[skip ci]`; no Actions workflow was manually dispatched. All four Minecraft runs unset `DISPLAY` and `WAYLAND_DISPLAY`. No Prism, Minecraft GUI, or GUI launcher was started.
 
-### Result and remaining M3 blocker
+### Interpretation and remaining blocker
 
-The prior missing Block Update was **not reproduced** in three exact-condition runs, including the full shutdown-delay profile. This closes the repeatable symptom only within this pinned test profile; it does not reconstruct the old run's missing outbound boundary or identify its cause. The historical failure predates the complete outbound trace. Keep PR #315 Draft and unmerged pending independent exact-head review; do not claim that the historical root cause is known. Java remains the physical world and playerdata writer. M3 Exit, physical power-loss behavior, the complete M3 failure matrix, broad Fabric/Mixin/Create compatibility, soak/release, performance acceptance, and M4–M12 remain open.
-
-All three runs set `DISPLAY` and `WAYLAND_DISPLAY` unset. No Prism, Minecraft GUI, or GUI launcher was started. The user's report that Prism steals foreground focus remains authoritative; focus-safe GUI startup has not been established.
+The old Protocol 763 client miss did **not** recur in three clean-source runs with tracing off or in one clean-source traced run with the full shutdown delay. Therefore trace logging alone is not required for the successful packet delivery. The old failure transcript predates outbound tracing and has no per-packet boundary record, so its lost boundary and root cause remain unknown. Do not claim the historical issue is fixed or diagnosed from non-reproduction. Keep PR #315 Draft and unmerged pending independent exact-head review; B-M3 remains Critical/Open. Java remains the physical region/playerdata writer. M3 Exit, physical power-loss behavior, the full failure matrix, broad Fabric/Mixin/Create compatibility, soak/release, performance acceptance, and M4–M12 remain open.
