@@ -122,16 +122,28 @@
   },
   "actions": {
     "manualRunsDispatched": 0,
-    "skipCiRequestedInSourceCommit": true
+    "allEightPullRequestCommitsRequestedSkipCi": true,
+    "reviewedHeadRuns": 0,
+    "reviewedHeadChecks": 0,
+    "mergeCommitRuns": 0,
+    "mergeCommitChecks": 0
   },
   "pullRequest": {
     "number": 304,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/304",
     "visibility": "PRIVATE",
-    "state": "OPEN",
+    "state": "MERGED",
     "implementationHead": "3dd46e3306452b547972921281dffd435d8586ff",
-    "checksAtEvidenceCapture": 0,
-    "merged": false
+    "reviewedHead": "7dcb98728009217ad62454d867d2750ee09fad51",
+    "reviewedTree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+    "baseCommit": "65b63265260ed4e5b9eda78026e924c93d534a35",
+    "mergeCommit": "303fff9ee676b6fe6f201752e025d0a1e193a63e",
+    "mergeTree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+    "mergeParent": "65b63265260ed4e5b9eda78026e924c93d534a35",
+    "mergedAt": "2026-11-02T03:16:10Z",
+    "finalStrictReviewScore": 10,
+    "finalActionableFindings": 0,
+    "merged": true
   },
   "reviewHistory": [
     {
@@ -149,7 +161,15 @@
       "tree": "c41f3be1cc1dfac14196c8aceda485541aea216e",
       "score": 9,
       "actionableFinding": "P3: review-state wording still said exact-head review was pending.",
-      "resolution": "This documentation update records the 9/10 review result in STATUS and VERIFICATION; the PR body is updated. Product code and tests are unchanged."
+      "resolution": "Updated the review-state record in STATUS, VERIFICATION, the evidence manifest, and PR body before final review. Product code and tests are unchanged."
+    },
+    {
+      "head": "7dcb98728009217ad62454d867d2750ee09fad51",
+      "tree": "46fc9a9f43e870e268944bd49dbb861e5de688c1",
+      "base": "65b63265260ed4e5b9eda78026e924c93d534a35",
+      "score": 10,
+      "actionableFindings": 0,
+      "resolution": "Independent exact-head review approved the fully corrected implementation, evidence, and review-state record. The identical tree was squash-merged as 303fff9ee676b6fe6f201752e025d0a1e193a63e."
     }
   ],
   "desktop": {
