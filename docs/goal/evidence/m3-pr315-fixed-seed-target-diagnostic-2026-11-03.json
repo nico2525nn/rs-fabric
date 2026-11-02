@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "record": "PR #315 fixed-seed target-selection diagnostic",
+  "capturedAt": "2026-11-03T03:10:46+09:00",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "base": "b04064638672156a1f845f980fe1427aae2338a7",
+    "testedHead": "b2688fd6c849b7b7418e91fa6ad7fa579f5407d5",
+    "testedTree": "86367e4925dccc6e7a9d3f514991c5b162e3031f",
+    "productTestSource": "27c408bcf37c55177b86cae50ed1aca361deb84a",
+    "productTestTree": "829a81bc681aa9854226253dadc2385ae4dbdcb0",
+    "previousExactHeadReview": {
+      "head": "b2688fd6c849b7b7418e91fa6ad7fa579f5407d5",
+      "scoreOutOfTen": 6,
+      "remainingFinding": "The historical Protocol 763 client run at (-73, 70, 138) missed the final Air Block Update after durable receipt and gate release; its cause remains undiagnosed."
+    }
+  },
+  "runtime": {
+    "profile": "M3 shutdown region-write delay and same-world reload",
+    "entrypoint": "scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+    "runner": "/home/nico/dev/rs-fabric-cache/pr315-seeded-repro-wrapper-20261103.py",
+    "runnerAdjustment": "In-memory server_properties wrapper fixed level-seed to the historical fixture value; no repository source or test file was modified.",
+    "headless": true,
+    "displayEnvironment": {
+      "DISPLAY": "unset",
+      "WAYLAND_DISPLAY": "unset"
+    },
+    "prismOrMinecraftGuiLaunched": false,
+    "client": "offline loopback Protocol 763 client",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "javaVersion": "17.0.20.1",
+    "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_WRITE_DELAY_AND_SAME_WORLD_RELOAD_READBACK_OK",
+    "seed": -2601013356324841465,
+    "historicalFixtureWorldSpawn": [-64, 70, 128],
+    "worldId": "4b867118-5dda-4e4f-ae1a-0e24b9f75b47",
+    "worldEpoch": "a996c9ca-4d5e-4190-ae7e-c958bd2a2520",
+    "worldIdentitySha256": "4c3c63d90f1798d19fed52e36f7a444c6303096e652a21db2db766c11838e9cb",
+    "player": {
+      "uuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "username": "Phase1Smoke",
+      "joinedPosition": [-55.5, 69.0, 131.5]
+    },
+    "selectedTarget": [-56, 70, 132],
+    "baseline": {"block": "minecraft:glass", "stateId": 519},
+    "action": {
+      "sequence": 372,
+      "revision": 1,
+      "operationSequence": 1,
+      "idempotencyKey": "74092f6d-fb63-4b96-8fe0-bcac573ad65f",
+      "before": {"block": "minecraft:glass", "stateId": 519},
+      "after": {"block": "minecraft:air", "stateId": 0},
+      "durable": true,
+      "digest": "6fdab8d7375a9e3ec031c88caf9e15a8f69c7351b6f5ae33d675b9594c7361cb"
+    },
+    "outboundBlockUpdate": {
+      "position": [-56, 70, 132],
+      "stateId": 0,
+      "traceStagesInOrder": [
+        "mailbox-enqueued while durable tick 372 was pending",
+        "mailbox-dequeued after gate release at tick 372",
+        "rust-polled",
+        "valence-writer-queue-accepted"
+      ],
+      "protocol763Client": "M3_PLAYER_BLOCK_BREAK_OK; glass_update=true; air_update=true; final_state_id=0; packets=170",
+      "boundary": "Valence async-writer queue acceptance is not TCP completion; the separate Protocol 763 client received Air in this run."
+    },
+    "shutdownRegionWriteDelay": {
+      "regionFile": "r.-1.0.mca",
+      "interface": "pwrite64",
+      "configuredMilliseconds": 52000,
+      "startedMonotonicNs": 473533740460767,
+      "completedMonotonicNs": 473585740524181,
+      "elapsedNs": 52000063414,
+      "completedBeforeAllDimensionsSaved": true,
+      "shutdownWaitedForExactDelayedWrite": true,
+      "threadDumpCaptured": true
+    },
+    "sameWorldReload": {
+      "position": [-56, 70, 132],
+      "block": "minecraft:air",
+      "stateId": 0,
+      "sameWorldIdentity": true,
+      "samePlayerUuid": true,
+      "loaded": true,
+      "write": false,
+      "viewMatch": true,
+      "clientObservedStateId": 0
+    },
+    "tickCounts": {
+      "actionRustGrants": 373,
+      "actionJavaAcknowledgements": 373,
+      "reloadRustGrants": 335,
+      "reloadJavaAcknowledgements": 335
+    },
+    "rawLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-target-rerun-20261103.log",
+      "bytes": 308689,
+      "sha256": "7863de1850caba7e285c8bd58e300a2588bcd4068f952a7bc203e96fd91b61e9"
+    }
+  },
+  "historicalFailure": {
+    "position": [-73, 70, 138],
+    "sameSeed": true,
+    "sameWorldSpawn": true,
+    "priorObservation": "The prior client received baseline Glass but timed out without the final Air update after the durable receipt and packet-gate release.",
+    "currentObservation": "With the historical seed and world spawn, this run selected (-56, 70, 132), not (-73, 70, 138), and the client received Air.",
+    "interpretation": "Seed and world spawn alone did not reproduce the previous selected target in this run. This successful different-target run is a non-reproduction and does not diagnose or close the missing-update finding."
+  },
+  "cleanup": {
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/pr315-seeded-repro-cargo-target",
+      "cargoCleanRemovedFiles": 4743,
+      "cargoReportedFreed": "4.3 GiB",
+      "absentAfterCleanup": true
+    },
+    "frontendBuild": "The 12 MiB task-generated fabric-frontend/build directory was removed.",
+    "taskTmpDir": "The exact 8 KiB task TMPDIR was removed.",
+    "wrapper": "The exact 859-byte task wrapper was removed.",
+    "generatedFixture": "Absent after the harness completed.",
+    "rawLog": "Retained on internal storage.",
+    "filesystem": "Internal storage only; no external disk or large /tmp output was used."
+  },
+  "limitations": [
+    "The historical missing-update cause remains unknown; PR #315 stays Draft and unmerged.",
+    "The offline loopback Protocol 763 client is not the official Mojang client.",
+    "The Valence trace boundary ends at async writer-queue acceptance, not socket completion.",
+    "Java remains the physical region and playerdata writer.",
+    "This run does not establish physical power-loss behavior, M3 Exit, broad Fabric/Mixin/Create compatibility, soak, release, or M4-M12 acceptance."
+  ]
+}
