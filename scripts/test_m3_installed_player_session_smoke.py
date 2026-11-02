@@ -4108,7 +4108,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         durability_started_ns = completed_ns + 1_000_000_000
         durability_completed_ns = durability_started_ns + 20_000_000_000
         participant_started_ns = durability_completed_ns + 1_000_000_000
-        participant_completed_ns = participant_started_ns + 5_000_000_000
+        participant_completed_ns = participant_started_ns + 20_000_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
@@ -4156,7 +4156,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
             "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
             "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
             f"monotonic_ns={participant_started_ns}\n"
             '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
@@ -4167,9 +4167,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at java.lang.Thread.sleep(Thread.java:1)\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
             f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
-            f"monotonic_ns={participant_completed_ns} elapsed_ns=5000000000\n"
+            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
             "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
@@ -4283,7 +4283,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         durability_started_ns = completed_ns + 1_000_000_000
         durability_completed_ns = durability_started_ns + 20_000_000_000
         participant_started_ns = durability_completed_ns + 1_000_000_000
-        participant_completed_ns = participant_started_ns + 5_000_000_000
+        participant_completed_ns = participant_started_ns + 20_000_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
@@ -4330,7 +4330,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
             "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
             "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
             f"monotonic_ns={participant_started_ns}\n"
             '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
@@ -4341,9 +4341,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at java.lang.Thread.sleep(Thread.java:1)\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
             f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=5000 "
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
-            f"monotonic_ns={participant_completed_ns} elapsed_ns=5000000000\n"
+            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
             "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "

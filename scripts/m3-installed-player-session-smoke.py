@@ -44,7 +44,7 @@ M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABILITY
 M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
 M3_REGION_DURABILITY_DELAY_MS = 20000
-M3_PARTICIPANT_DURABILITY_DELAY_MS = 5000
+M3_PARTICIPANT_DURABILITY_DELAY_MS = 20000
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -4145,7 +4145,7 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
 
 
 def run_client_during_live_tick_region_write_delay(command, environment, client_log, runtime, runtime_log):
-    timeout_seconds = 115
+    timeout_seconds = 150
     deadline = time.monotonic() + timeout_seconds
     region_signaled_at_ns = None
     participant_signaled_at_ns = None
