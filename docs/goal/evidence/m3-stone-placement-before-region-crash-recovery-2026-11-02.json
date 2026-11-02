@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-11-02",
-  "status": "verified-locally-awaiting-independent-strict-review",
+  "status": "verified-locally-awaiting-final-exact-head-independent-strict-review",
   "source": {
     "branch": "goal/m3-stone-placement-fault-recovery",
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "testedCommit": "df0dd5f3d3b28e85c9012d47e465e8b9c47b0690",
-    "testedTree": "7f1d6b469c9f4f1d003d0a75338fa24e7285d751",
+    "testedCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
+    "testedTree": "56527e91f20fb63ffc7b57616bf0dfa541370aba",
     "workingTreeCleanAtRuntime": true,
     "prVisibility": "private"
   },
@@ -23,13 +23,13 @@
     "fabricLoaderVersion": "0.19.5",
     "protocolVersion": 763,
     "authentication": "offline synthetic identity; loopback only",
-    "worldId": "cee10caf-83bc-4d4a-ac80-1954605e3c64",
-    "worldName": "rs-fabric-m3-36a7ef617dee4626b2c6bf2b60931a60",
+    "worldId": "4d98b0c5-894f-4ccc-9606-8f3ec3422a4c",
+    "worldName": "rs-fabric-m3-130602e560d54a1b8fe2e565003d61b3",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "position": [
-      -235,
-      66,
-      -313
+      110,
+      72,
+      -153
     ],
     "crashExitCode": 86,
     "crashBoundary": "After exact Vanilla playerdata file/directory force and readback; before durable world receipt and outbound packet-gate release.",
@@ -39,7 +39,10 @@
     "clientObservedAirInChunkAndBlockUpdate": true,
     "clientStoneInventorySyncs": {
       "packetCount": 2,
+      "stonePacketCount": 2,
+      "emptyPacketCount": 0,
       "latestRevision": 2,
+      "latestStoneRevision": 2,
       "screenSlot": 36,
       "itemId": 1,
       "itemCount": 1,
@@ -47,10 +50,10 @@
     }
   },
   "runtimeResult": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
-    "bytes": 8891,
-    "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
-    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/result.json",
+    "bytes": 8969,
+    "sha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
+    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-result-2026-11-02.json"
   },
   "runtimeArtifacts": {
     "rustRuntime": "e3f381f6dda08e025aad7c479c1678c7b4740bd5cd1f58663e05b8eba6e8b1a5",
@@ -62,16 +65,16 @@
   "verification": {
     "python": {
       "m3InstalledPlayerSession": {
-        "result": "106 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-m3-final.log",
-        "bytes": 206,
-        "sha256": "234ee3b7225ca553ab473b226cd92db3396efeaff7b01f847a8a5cad55f29031"
+        "result": "107 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-m3-post-inventory-window.log",
+        "bytes": 207,
+        "sha256": "f1b689c8676ac517c07bdc6a248d0410b88cf8598ffaf1295986610988b07dd5"
       },
       "phase1Protocol763": {
-        "result": "74 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-phase1-final.log",
-        "bytes": 2281,
-        "sha256": "854c02fe4a1a2d6ffded2a159c0da808263dae1975f2c240363e064a4c8f1861"
+        "result": "75 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/logs/python-phase1-post-inventory-window.log",
+        "bytes": 2282,
+        "sha256": "f1447208ba8f1a62e150621015ebc8bfd6e61dcedc695baa1854b51cf0caba49"
       }
     },
     "rust": {
@@ -122,12 +125,42 @@
     "headlessMinecraft": {
       "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery --skip-build --player-durable-stone-placement-after-playerdata-force-crash-and-reload",
       "result": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK",
-      "resultSha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+      "resultSha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
       "guiLaunched": false,
       "prismLaunched": false,
-      "githubActionsUsed": false
+      "githubActionsUsed": false,
+      "sourceCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
+      "sourceTree": "56527e91f20fb63ffc7b57616bf0dfa541370aba",
+      "inventoryObservationWindowSeconds": 90.0,
+      "postRecoveryFullInventoryUpdates": [
+        {
+          "packetId": 18,
+          "windowId": 0,
+          "revision": 1,
+          "slotCount": 46,
+          "screenSlot": 36,
+          "itemId": 1,
+          "itemCount": 1
+        },
+        {
+          "packetId": 18,
+          "windowId": 0,
+          "revision": 2,
+          "slotCount": 46,
+          "screenSlot": 36,
+          "itemId": 1,
+          "itemCount": 1
+        }
+      ],
+      "postRecoveryEmptyFullInventorySyncs": 0
     },
-    "whitespace": "git diff --check passed before evidence update"
+    "whitespace": "git diff --check passed before evidence update",
+    "pythonHarnessOnlyFollowup": {
+      "commit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
+      "change": "Record empty full-inventory packets and read the full bounded post-ready observation window; require the latest full sync to retain exactly one Stone.",
+      "rustAndFabricSourcesChanged": false,
+      "reusedArtifactDigestsMatchPriorBuild": true
+    }
   },
   "focusAcceptance": {
     "userReportedFocusTheft": true,
@@ -154,7 +187,7 @@
     "state": "OPEN",
     "draft": true,
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
-    "independentStrictReview": "pending",
+    "independentStrictReview": "pending for final exact head after inventory-observation hardening",
     "mergeAllowed": false,
     "workflowRuns": 0,
     "checkRuns": 0,
@@ -162,5 +195,32 @@
     "headWhenOpened": "48e8b4d88cf2e9a86f5ad43ba7fe871791508255",
     "headTreeWhenOpened": "1441d6570d9b6aee9237507eb6c5b9bfd238decd",
     "reviewedHead": null
+  },
+  "previousRuntimeResult": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
+    "bytes": 8891,
+    "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+    "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+  },
+  "priorReview": {
+    "head": "2ff989ec086f3d4809f0dbe1cd56571639c7496b",
+    "score": "9/10",
+    "actionableFindings": 0,
+    "status": "reviewed before inventory-observation hardening; superseded and not final approval"
+  },
+  "followupEvidence": {
+    "problemFound": "The earlier decoder ignored empty full-inventory packets after matching a populated sync.",
+    "fix": "The M3 recovery profile records all empty and exact Stone packets through a bounded 90-second window after login readiness.",
+    "result": "Two full syncs were observed at revisions 1 and 2; both contained Stone x1 in slot 36, and no empty full sync followed.",
+    "unitTests": {
+      "phase1Protocol763": 75,
+      "m3InstalledPlayerSession": 107
+    },
+    "clientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/placement-crash-recovery-client-report.json",
+      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-client-report-2026-11-02.json",
+      "bytes": 15663,
+      "sha256": "68b2f589e47eb7e6ccab1e2cd0f45165bbbaa5dc4c2793a730bfa17fdccecc47"
+    }
   }
 }
