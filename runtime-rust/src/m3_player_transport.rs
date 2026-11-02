@@ -249,12 +249,13 @@ struct M3PlayerTransportRunConfig {
     stop_after_required_sessions: bool,
     expected_playerdata_file_force_failure: bool,
     expected_playerdata_receipt_rejection: bool,
+    expected_region_force_failure: bool,
 }
 
 #[derive(Clone, Copy)]
-struct ExpectedPlayerDataFailureEvidence<'a> {
+struct ExpectedDurabilityFailureEvidence<'a> {
     player_session_failure: Option<&'a str>,
-    expected_failure: &'a str,
+    expected_player_session_failure: Option<&'a str>,
     ready_reported: bool,
     stop_requested: bool,
     active_session: bool,
@@ -268,26 +269,26 @@ struct ExpectedPlayerDataFailureEvidence<'a> {
     minimum_grant_interval_micros: Option<u128>,
 }
 
-fn validate_expected_playerdata_failure(
-    evidence: ExpectedPlayerDataFailureEvidence<'_>,
+fn validate_expected_durability_failure(
+    evidence: ExpectedDurabilityFailureEvidence<'_>,
 ) -> Result<(), &'static str> {
-    if evidence.player_session_failure != Some(evidence.expected_failure) {
-        return Err("Java player session did not report the exact injected playerdata failure");
+    if evidence.player_session_failure != evidence.expected_player_session_failure {
+        return Err("Java player session did not report the expected exact durability failure");
     }
     if !evidence.ready_reported || evidence.stop_requested || !evidence.active_session {
         return Err(
-            "expected playerdata failure did not stop an active ready session before a normal stop",
+            "expected durability failure did not stop an active ready session before a normal stop",
         );
     }
     if evidence.completed_sessions != 0 || evidence.world_snapshot_sequence == 0 {
-        return Err("expected playerdata failure crossed session completion or lacked its exact world snapshot");
+        return Err("expected durability failure crossed session completion or lacked its exact world snapshot");
     }
     if evidence.required_action_receipts != Some(1) || evidence.accepted_action_receipts != 1 {
-        return Err("expected playerdata failure did not preserve exactly one correlated callback action receipt");
+        return Err("expected durability failure did not preserve exactly one correlated callback action receipt");
     }
     if evidence.tick_failure_mismatch || !evidence.tick_counts_match {
         return Err(
-            "expected playerdata failure had a mismatched Rust tick-gate fault or grant counts",
+            "expected durability failure had a mismatched Rust tick-gate fault or grant counts",
         );
     }
     if evidence.acknowledged_ticks < REQUIRED_ACKNOWLEDGED_TICKS
@@ -295,7 +296,7 @@ fn validate_expected_playerdata_failure(
             .minimum_grant_interval_micros
             .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
     {
-        return Err("expected playerdata failure did not preserve the bounded Rust tick cadence");
+        return Err("expected durability failure did not preserve the bounded Rust tick cadence");
     }
     Ok(())
 }
@@ -511,6 +512,7 @@ pub fn run_on_app(
             stop_after_required_sessions: false,
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: false,
+            expected_region_force_failure: false,
         },
         action_observation,
     )
@@ -534,6 +536,7 @@ pub fn run_on_app_until_required_sessions_finish(
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: false,
+            expected_region_force_failure: false,
         },
         action_observation,
     )
@@ -556,6 +559,7 @@ pub fn run_on_app_until_playerdata_file_force_failure(
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: true,
             expected_playerdata_receipt_rejection: false,
+            expected_region_force_failure: false,
         },
         action_observation,
     )
@@ -578,6 +582,30 @@ pub fn run_on_app_until_playerdata_receipt_rejection(
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
             expected_playerdata_receipt_rejection: true,
+            expected_region_force_failure: false,
+        },
+        action_observation,
+    )
+}
+
+pub fn run_on_app_until_region_force_failure(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    action_observation: M3PlayerActionObservation,
+) -> Result<(), String> {
+    run_on_app_profile(
+        app,
+        runtime,
+        M3PlayerTransportRunConfig {
+            network,
+            failure_injection: FailureInjection::None,
+            required_sessions: 1,
+            pause_packet_drain_after_player_action: false,
+            stop_after_required_sessions: true,
+            expected_playerdata_file_force_failure: false,
+            expected_playerdata_receipt_rejection: false,
+            expected_region_force_failure: true,
         },
         action_observation,
     )
@@ -597,6 +625,7 @@ fn run_on_app_profile(
         stop_after_required_sessions,
         expected_playerdata_file_force_failure,
         expected_playerdata_receipt_rejection,
+        expected_region_force_failure,
     } = config;
     let expected_world_snapshot = action_observation.expected_world_snapshot();
     let require_player_action_world_receipt = action_observation.requires_world_receipt();
@@ -749,7 +778,10 @@ fn run_on_app_profile(
                 .map(|generation| runtime.m3_player_session_failure(generation))
                 .transpose()?
                 .flatten();
-            if expected_playerdata_file_force_failure || expected_playerdata_receipt_rejection {
+            if expected_playerdata_file_force_failure
+                || expected_playerdata_receipt_rejection
+                || expected_region_force_failure
+            {
                 let state = app.world().resource::<M3PlayerTransportState>();
                 let active = state.active.as_ref();
                 let accepted_action_receipts = state
@@ -770,14 +802,17 @@ fn run_on_app_profile(
                 } else {
                     tick_failure.is_some()
                 };
+                let expected_player_session_failure = if expected_region_force_failure {
+                    None
+                } else if expected_playerdata_receipt_rejection {
+                    Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION)
+                } else {
+                    Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE)
+                };
                 if let Err(reason) =
-                    validate_expected_playerdata_failure(ExpectedPlayerDataFailureEvidence {
+                    validate_expected_durability_failure(ExpectedDurabilityFailureEvidence {
                         player_session_failure: player_session_failure.as_deref(),
-                        expected_failure: if expected_playerdata_receipt_rejection {
-                            EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION
-                        } else {
-                            EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE
-                        },
+                        expected_player_session_failure,
                         ready_reported,
                         stop_requested,
                         active_session: active.is_some_and(|session| {
@@ -801,12 +836,14 @@ fn run_on_app_profile(
                     })
                 {
                     return Err(format!(
-                        "M3 expected playerdata failure did not stop at its exact expected session boundary: {reason}; player_session_failure={player_session_failure:?} ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} world_snapshot_sequence={last_observed_world_snapshot_sequence} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} tick_failure={tick_failure:?}",
+                        "M3 expected durability failure did not stop at its exact expected session boundary: {reason}; player_session_failure={player_session_failure:?} ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} world_snapshot_sequence={last_observed_world_snapshot_sequence} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} tick_failure={tick_failure:?}",
                         active.is_some(),
                         state.completed_sessions.len(),
                     ));
                 }
-                let marker = if expected_playerdata_receipt_rejection {
+                let marker = if expected_region_force_failure {
+                    "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED"
+                } else if expected_playerdata_receipt_rejection {
                     "RS_FABRIC_M3_PLAYERDATA_RECEIPT_REJECTION_EXPECTED"
                 } else {
                     "RS_FABRIC_M3_PLAYERDATA_FILE_FORCE_FAILURE_EXPECTED"
@@ -1182,14 +1219,14 @@ fn ensure_transport_profile_can_be_added(app: &App) -> Result<(), String> {
 #[cfg(test)]
 mod expected_playerdata_failure_tests {
     use super::{
-        validate_expected_playerdata_failure, ExpectedPlayerDataFailureEvidence,
+        validate_expected_durability_failure, ExpectedDurabilityFailureEvidence,
         EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE, EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION,
     };
 
-    fn valid_evidence() -> ExpectedPlayerDataFailureEvidence<'static> {
-        ExpectedPlayerDataFailureEvidence {
+    fn valid_evidence() -> ExpectedDurabilityFailureEvidence<'static> {
+        ExpectedDurabilityFailureEvidence {
             player_session_failure: Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE),
-            expected_failure: EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE,
+            expected_player_session_failure: Some(EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE),
             ready_reported: true,
             stop_requested: false,
             active_session: true,
@@ -1206,58 +1243,72 @@ mod expected_playerdata_failure_tests {
 
     #[test]
     fn only_the_exact_playerdata_force_failure_can_finish_the_fault_profile() {
-        assert!(validate_expected_playerdata_failure(valid_evidence()).is_ok());
+        assert!(validate_expected_durability_failure(valid_evidence()).is_ok());
     }
 
     #[test]
     fn only_the_exact_playerdata_receipt_rejection_can_finish_its_fault_profile() {
         let mut evidence = valid_evidence();
         evidence.player_session_failure = Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION);
-        evidence.expected_failure = EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION;
-        assert!(validate_expected_playerdata_failure(evidence).is_ok());
+        evidence.expected_player_session_failure =
+            Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION);
+        assert!(validate_expected_durability_failure(evidence).is_ok());
 
         let mut wrong_failure = valid_evidence();
-        wrong_failure.expected_failure = EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION;
-        assert!(validate_expected_playerdata_failure(wrong_failure).is_err());
+        wrong_failure.expected_player_session_failure =
+            Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_REJECTION);
+        assert!(validate_expected_durability_failure(wrong_failure).is_err());
+    }
+
+    #[test]
+    fn exact_region_force_failure_stops_without_a_player_session_error() {
+        let mut evidence = valid_evidence();
+        evidence.player_session_failure = None;
+        evidence.expected_player_session_failure = None;
+        assert!(validate_expected_durability_failure(evidence).is_ok());
+
+        let mut unexpected_session_error = evidence;
+        unexpected_session_error.player_session_failure = Some("unrelated server failure");
+        assert!(validate_expected_durability_failure(unexpected_session_error).is_err());
     }
 
     #[test]
     fn unexpected_or_incomplete_failure_evidence_stays_a_runtime_error() {
         let mut mismatched = valid_evidence();
         mismatched.player_session_failure = Some("java.io.IOException: another failure");
-        assert!(validate_expected_playerdata_failure(mismatched).is_err());
+        assert!(validate_expected_durability_failure(mismatched).is_err());
 
         let mut early_stop = valid_evidence();
         early_stop.ready_reported = false;
-        assert!(validate_expected_playerdata_failure(early_stop).is_err());
+        assert!(validate_expected_durability_failure(early_stop).is_err());
 
         let mut normal_stop = valid_evidence();
         normal_stop.stop_requested = true;
-        assert!(validate_expected_playerdata_failure(normal_stop).is_err());
+        assert!(validate_expected_durability_failure(normal_stop).is_err());
 
         let mut completed_session = valid_evidence();
         completed_session.completed_sessions = 1;
-        assert!(validate_expected_playerdata_failure(completed_session).is_err());
+        assert!(validate_expected_durability_failure(completed_session).is_err());
 
         let mut missing_snapshot = valid_evidence();
         missing_snapshot.world_snapshot_sequence = 0;
-        assert!(validate_expected_playerdata_failure(missing_snapshot).is_err());
+        assert!(validate_expected_durability_failure(missing_snapshot).is_err());
 
         let mut wrong_receipt_count = valid_evidence();
         wrong_receipt_count.accepted_action_receipts = 0;
-        assert!(validate_expected_playerdata_failure(wrong_receipt_count).is_err());
+        assert!(validate_expected_durability_failure(wrong_receipt_count).is_err());
 
         let mut tick_failure = valid_evidence();
         tick_failure.tick_failure_mismatch = true;
-        assert!(validate_expected_playerdata_failure(tick_failure).is_err());
+        assert!(validate_expected_durability_failure(tick_failure).is_err());
 
         let mut incomplete_tick_window = valid_evidence();
         incomplete_tick_window.acknowledged_ticks = 39;
-        assert!(validate_expected_playerdata_failure(incomplete_tick_window).is_err());
+        assert!(validate_expected_durability_failure(incomplete_tick_window).is_err());
 
         let mut short_interval = valid_evidence();
         short_interval.minimum_grant_interval_micros = Some(49_999);
-        assert!(validate_expected_playerdata_failure(short_interval).is_err());
+        assert!(validate_expected_durability_failure(short_interval).is_err());
     }
 }
 
