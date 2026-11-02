@@ -1,6 +1,6 @@
 # Vanilla 1.20.1 feature and compatibility matrix
 
-Updated: 2026-11-02. Scope: M2 gap measurement for Minecraft 1.20.1 / Protocol 763. This matrix describes tested behavior of the pinned Java baseline and the current standalone Rust candidate. `PASS_*` is restricted to the named operation; it does not promote adjacent, broader behavior. `UNSUPPORTED` means the current Rust implementation lacks that behavior by source inspection. `UNPROVEN` means no sufficient runtime evidence exists yet. The latest exact-source local report is retained outside Git at `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-compression-probe.json`; its manifest is `evidence/m2-invalid-packets-2026-11-02.json`.
+Updated: 2026-11-02. Scope: M2 gap measurement for Minecraft 1.20.1 / Protocol 763. This matrix describes tested behavior of the pinned Java baseline and the current standalone Rust candidate. `PASS_*` is restricted to the named operation; it does not promote adjacent, broader behavior. `UNSUPPORTED` means the current Rust implementation lacks that behavior by source inspection. `UNPROVEN` means no sufficient runtime evidence exists yet. The latest exact-source local report is retained outside Git at `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-login-label.json`; its manifest is `evidence/m2-invalid-packets-2026-11-02.json`.
 
 ## Reproducible fixtures
 
