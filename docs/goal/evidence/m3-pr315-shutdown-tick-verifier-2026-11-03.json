@@ -37,6 +37,22 @@
             }
           ],
           "commitStatusContexts": 0
+        },
+        {
+          "id": 41477838465,
+          "head": "f19bbc4ed1453f0bb9f84e6caef7117f8c09ad79",
+          "event": "pull_request",
+          "workflow": "phase4-smoke-selection",
+          "status": "completed",
+          "conclusion": "success",
+          "createdToCompletionSeconds": 26,
+          "checkRuns": [
+            {
+              "name": "smoke-mode-selection",
+              "conclusion": "success"
+            }
+          ],
+          "commitStatusContexts": 0
         }
       ],
       "fullBuildTestIntegrationValidation": "performed locally"
