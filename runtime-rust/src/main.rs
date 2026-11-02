@@ -371,6 +371,7 @@ fn validate_m3_test_probe_environment(
     ];
     const PLAYERDATA_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    const REGION_FORCE_FAILURE_BOUNDARIES: [&str; 2] = ["region-file", "region-directory"];
     const PLAYERDATA_FORCE_DELAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
     const REGION_DURABILITY_DELAY_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
@@ -380,7 +381,7 @@ fn validate_m3_test_probe_environment(
     const CROSS_TARGET_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
 
-    let allows_region_write_delay =
+    let allows_offline_inventory_durability_probes =
         mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
     let requires_playerdata_force_failure = mode
         == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure;
@@ -408,10 +409,19 @@ fn validate_m3_test_probe_environment(
             continue;
         }
 
-        if allows_region_write_delay && REGION_WRITE_DELAY_ENVIRONMENT.contains(&name.as_str()) {
+        if allows_offline_inventory_durability_probes
+            && REGION_WRITE_DELAY_ENVIRONMENT.contains(&name.as_str())
+        {
             continue;
         }
-        if allows_region_write_delay && name == PLAYERDATA_FORCE_DELAY_ENVIRONMENT {
+        if allows_offline_inventory_durability_probes
+            && name == PLAYERDATA_FORCE_FAILURE_ENVIRONMENT
+            && REGION_FORCE_FAILURE_BOUNDARIES.contains(&value.as_str())
+        {
+            continue;
+        }
+        if allows_offline_inventory_durability_probes && name == PLAYERDATA_FORCE_DELAY_ENVIRONMENT
+        {
             let delay_millis = value.parse::<u64>().ok();
             if delay_millis.is_some_and(|delay| {
                 delay > 0 && delay <= 120_000 && delay.to_string() == value.as_str()
@@ -422,7 +432,8 @@ fn validate_m3_test_probe_environment(
                 "{PLAYERDATA_FORCE_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
             ));
         }
-        if allows_region_write_delay && name == REGION_DURABILITY_DELAY_ENVIRONMENT {
+        if allows_offline_inventory_durability_probes && name == REGION_DURABILITY_DELAY_ENVIRONMENT
+        {
             let delay_millis = value.parse::<u64>().ok();
             if delay_millis.is_some_and(|delay| {
                 delay > 0 && delay <= 120_000 && delay.to_string() == value.as_str()
@@ -3621,6 +3632,24 @@ mod tests {
         assert!(
             validate_m3_test_probe_environment(regular_mode, force_failure_environment).is_err()
         );
+        for boundary in ["region-file", "region-directory"] {
+            assert!(validate_m3_test_probe_environment(
+                regular_mode,
+                [(
+                    "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+                    boundary.to_string(),
+                )]
+            )
+            .is_ok());
+            assert!(validate_m3_test_probe_environment(
+                failure_mode,
+                [(
+                    "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+                    boundary.to_string(),
+                )]
+            )
+            .is_err());
+        }
         assert!(validate_m3_test_probe_environment(
             failure_mode,
             [("RS_FABRIC_PHASE4_MODE".to_string(), "tick".to_string())]
