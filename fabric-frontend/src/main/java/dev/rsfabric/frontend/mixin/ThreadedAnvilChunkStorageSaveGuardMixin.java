@@ -486,6 +486,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d "
                         + "storage_worker_batch_future_completed=true region_file_force=true "
                         + "region_directory_force=true region_readback=true region_durability_worker=true "
+                        + "final_storage_worker_batch_future_completed=true "
                         + "server_thread_wait=false%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
