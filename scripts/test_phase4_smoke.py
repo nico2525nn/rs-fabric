@@ -6185,6 +6185,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
         self.assertTrue(m3_shutdown_region_write_delay_probe_matches(text, region, (154, 65, 9)))
         self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("previously_dirty=false", "previously_dirty=true", 1),
+                region,
+                (154, 65, 9),
+            )
+        )
+        self.assertFalse(
             m3_shutdown_region_write_delay_probe_matches(text, "/fixture/world/region/r.1.0.mca", (154, 65, 9))
         )
         self.assertFalse(m3_shutdown_region_write_delay_probe_matches(text, region, (153, 65, 9)))

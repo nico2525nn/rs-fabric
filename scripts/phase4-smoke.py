@@ -815,7 +815,16 @@ def m3_shutdown_region_write_delay_probe_matches(
         return False
 
     sequence, revision, x, y, z, chunk_x, chunk_z, region = armed[0]
-    save_sequence, save_revision, save_x, save_y, save_z, save_chunk_x, save_chunk_z, _ = save_requests[0]
+    (
+        save_sequence,
+        save_revision,
+        save_x,
+        save_y,
+        save_z,
+        save_chunk_x,
+        save_chunk_z,
+        previously_dirty,
+    ) = save_requests[0]
     receipt_sequence, receipt_revision, receipt_x, receipt_y, receipt_z = durable_receipts[0]
     expected_chunk = (expected_position[0] >> 4, expected_position[2] >> 4)
     expected_chunk_coordinates = tuple(str(value) for value in expected_chunk)
@@ -850,6 +859,7 @@ def m3_shutdown_region_write_delay_probe_matches(
         and int(revision) > 0
         and (save_sequence, save_revision, save_x, save_y, save_z, save_chunk_x, save_chunk_z)
         == (sequence, revision, x, y, z, chunk_x, chunk_z)
+        and previously_dirty == "false"
         and (sequence, revision, x, y, z)
         == (receipt_sequence, receipt_revision, receipt_x, receipt_y, receipt_z)
         and (int(x), int(y), int(z)) == expected_position
