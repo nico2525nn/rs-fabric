@@ -2242,7 +2242,7 @@ def verify_offline_playerdata_force_crash_recovery(
             line for line in client_output.splitlines() if line.startswith(INVENTORY_SYNC_RECEIVED)
         ]
         expected_inventory_sync = re.fullmatch(
-            rf"INVENTORY_SYNC_RECEIVED packet_id={expected_packet} window_id=0 revision=\d+ "
+            rf"INVENTORY_SYNC_RECEIVED packet_id={expected_packet} window_id=0 revision=\d+ slot_count=46 "
             rf"slot=36 item_id={expected_item} count=1 observations=\d+",
             inventory_sync[0] if len(inventory_sync) == 1 else "",
         )
@@ -2289,19 +2289,29 @@ def verify_offline_playerdata_force_crash_recovery(
     if region_force_failure:
         expected_packet_id = playerdata_recovery["playerdataRecovery"]["inventoryPacketId"]
         expected_item_id = playerdata_recovery["playerdataRecovery"]["inventoryItemId"]
+        inventory_revisions = [
+            update.get("revision") for update in client_inventory_updates
+            if isinstance(update, dict)
+        ] if isinstance(client_inventory_updates, list) else []
         if (
             not isinstance(client_inventory_updates, list)
-            or len(client_inventory_updates) != 1
-            or not isinstance(client_inventory_updates[0], dict)
-            or client_inventory_updates[0].get("packetId") != expected_packet_id
-            or client_inventory_updates[0].get("windowId") != 0
-            or client_inventory_updates[0].get("slotCount") != 46
-            or client_inventory_updates[0].get("screenSlot") != 36
-            or client_inventory_updates[0].get("itemId") != expected_item_id
-            or client_inventory_updates[0].get("itemCount") != 1
-            or client_inventory_updates[0].get("allEmpty") is not False
+            or not client_inventory_updates
+            or any(
+                not isinstance(update, dict)
+                or update.get("packetId") != expected_packet_id
+                or update.get("windowId") != 0
+                or update.get("slotCount") != 46
+                or update.get("screenSlot") != 36
+                or update.get("itemId") != expected_item_id
+                or update.get("itemCount") != 1
+                or update.get("allEmpty") is True
+                for update in client_inventory_updates
+            )
+            or len(inventory_revisions) != len(client_inventory_updates)
+            or any(type(revision) is not int or revision < 0 for revision in inventory_revisions)
+            or inventory_revisions != sorted(set(inventory_revisions))
         ):
-            raise RuntimeError("region-force recovery client did not observe the exact promoted Diamond inventory")
+            raise RuntimeError("region-force recovery client did not observe only the exact promoted Diamond inventory")
     else:
         expected_empty_packet_id = playerdata_recovery["playerdataRecovery"]["emptyInventoryPacketId"]
         if (
