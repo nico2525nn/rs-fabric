@@ -54,7 +54,21 @@
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "testsReRunAfterMerge": false,
-    "reasonTestsNotRerun": "Docs/evidence-only merge; the merge tree is byte-identical to the source tree already built and used by the source-bound headless live run."
+    "reasonTestsNotRerun": "PR #313 adds only the four listed documentation/evidence paths. Its merge tree differs from the tested source tree because of those docs; all product and test files are unchanged from clean source tree c1b573bb38f7a273fd0abfdaf4d909e1886eb108, so the source-bound product verification remains applicable.",
+    "sourceTreeComparison": {
+      "testSourceCommit": "37d787a2f4ddf3cfffb64fed8726286a30268d84",
+      "testSourceTree": "c1b573bb38f7a273fd0abfdaf4d909e1886eb108",
+      "mergeCommit": "601328a2b5423dad46df6f98c28284544fc382be",
+      "mergeTree": "7cce2a9c07d9c3fb99174d784a65d4966529aa9e",
+      "overallTreesEqual": false,
+      "changedPathsBetweenTestSourceAndMerge": [
+        "docs/goal/STATUS.md",
+        "docs/goal/VERIFICATION.md",
+        "docs/goal/evidence/m3-pr312-live-tick-save-delay-rerun-2026-11-02.json",
+        "docs/goal/evidence/m3-pr312-live-tick-save-delay-rerun-result-2026-11-02.json"
+      ],
+      "productAndTestFilesUnchanged": true
+    }
   },
   "projectStatus": "This PR records one bounded offline headless verification and closes no M3 Exit criterion. The original c946 cause remains unresolved; focus-safe GUI, B-M3, M4-M12, and the long-term Goal remain open."
 }
