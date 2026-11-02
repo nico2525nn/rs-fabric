@@ -4944,7 +4944,8 @@ def m3_player_action_durable_commit_evidence(
     region_forced = [
         re.fullmatch(
             rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} "
-            rf"file_force=true directory_force=true digest={commit_digest}",
+            rf"file_force=true directory_force=true exact_chunk_readback=true "
+            rf"force_and_readback_worker=true server_thread_wait=false digest={commit_digest}",
             line,
         )
         for line in lines

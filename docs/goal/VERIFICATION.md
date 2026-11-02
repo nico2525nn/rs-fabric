@@ -1,5 +1,50 @@
 # Goal Verification Ledger
 
+<a id="m3-valence-outbound-write-failure-2026-11-03"></a>
+## M3 Valence outbound TCP writer failure — exact-source local verification — 2026-11-03
+
+### Source and change
+
+The dedicated worktree /home/nico/dev/rs-fabric-m3-valence-write-failure uses branch goal/m3-valence-write-failure-closed, based on private origin/main commit b04064638672156a1f845f980fe1427aae2338a7 / tree 1e9c9619114c98a1177acc197ca4e6d660ba903b. The implementation/test commit is ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b / tree 36053cb23065cb70e077f1a266402020bfe06e12. To bind the matrix to committed source, a full post-commit revalidation ran on exact PR head 828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724 / tree 0c86b4c6c644c017c11816b824047e632873e79d. The retained source-binding report records clean worktree status and identical commit/tree plus five tracked-file hashes before and after all checks. Initial pre-commit logs are superseded; only the source-bound logs and compact JUnit/artifact hash report are authoritative. PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; docs/goal/MASTER_PLAN.md SHA-256 is 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70. Both architecture documents are unchanged.
+
+In runtime-rust/vendor/valence_network/src/packet_io.rs, a failed write_all now terminates the writer task. Because write_all can fail after writing a prefix, continuing would drop part of a frame and permit later frames to be queued to a corrupt stream. Dropping the outgoing receiver marks the byte sender disconnected. The connection checks its writer task before try_send and try_recv, returning an error that Valence's event loop treats as client disconnection. The unit test injects a three-byte prefix followed by BrokenPipe and asserts writer termination, sender disconnection, and connection send/receive errors.
+
+The same commit corrects the durable commit smoke verifier to require all fields now emitted by RS_FABRIC_M3_REGION_WRITE_FORCED: exact chunk readback, dedicated force/readback worker, and no server-thread wait. Its fixture uses the same full marker. This preserves exact evidence checking rather than broadening the match.
+
+### Local build and test matrix
+
+All build, test, integration, and runtime verification was local; no Actions run was manually dispatched. Creating PR #316 caused one automatic phase4-smoke-selection run for tested commit ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b; it completed successfully.
+
+| Gate | Result |
+|---|---|
+| Gradle phase4 build/test tasks with Java 25 host | 473 tests / 61 reports, zero failures, errors, or skips |
+| Frontend JAR | 462,127 bytes; SHA-256 57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec |
+| Bridge JAR | 106,363 bytes; SHA-256 926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6 |
+| Runtime binary on source-bound PR tree | 288,119,776 bytes; SHA-256 099c0ac464b54cf6ea757f6b78fc8dac2b6b0a9793e987d27a2980db5990dcb1 |
+| Vendored valence_network tests and doctests | 6 unit tests + 1 doctest passed, including partial-write/BrokenPipe fault injection |
+| Runtime default tests | 337 library passed, 1 ignored; 29 binary; 1 CLI gate; 1 doctest passed |
+| Runtime jvm-callback tests | 401 library passed, 1 ignored; 52 binary; 1 pre-bind integration; 1 doctest passed |
+| Phase 4 Python | 183/183 passed |
+| Rust formatting | cargo fmt --all -- --check and vendored crate format check passed |
+| Vendored Valence strict Clippy | cargo clippy --offline --manifest-path runtime-rust/vendor/valence_network/Cargo.toml --all-targets -- -D warnings: passed |
+| Workspace Clippy | cargo clippy --locked --offline --workspace --all-targets --all-features: passed with existing warnings |
+
+A separate strict workspace invocation adding -D warnings fails on 39 existing Clippy lints in untouched runtime-rust files under Rust/Clippy 1.98. The diagnostics do not include this patch; the modified vendored crate passes its own -D warnings gate. This distinction and both transcripts are retained rather than hiding the broader baseline.
+
+### Headless Minecraft verification
+
+The exact-source local command was scripts/phase4-smoke.py --m3-rust-player-action-durable-commit, with DISPLAY and WAYLAND_DISPLAY unset, a Java 25 Gradle host, the pinned Java 17 runtime, and Gradle/Cargo/temp paths under /home/nico/dev/rs-fabric-cache. The source-bound run on PR head 828dc3f424d9f848e7e5dab5f9c6eb0e6e1ae724 / tree 0c86b4c6c644c017c11816b824047e632873e79d used Minecraft 1.20.1, Fabric Loader 0.19.5, an offline loopback Protocol 763 client, and server nogui mode. It staged the exact Glass-to-Air intent, forced the world receipt, delivered the Air Block Update at (-69,76,57), and restarted the same world and player UUID. The restart read Air from r.-1.0.mca; world identity digest 9d9aa1653b50457e55be1d71c5ce1338a7f48c0615bd53386179532b5e6f271e was unchanged. The run ended with M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK.
+
+The source-bound live transcript is /home/nico/dev/rs-fabric-cache/logs/pr316-sourcebound-live_phase4_m3_durable_commit-20261103.log, 237,109 bytes, SHA-256 b5dcfc7fbca9a57b5a715ab7be477b1e91fd7bda5d69c3bfa0b8c555fd3f194d. Phase 4 Python output is 775 bytes / SHA-256 dbfb167b6589f4bee1ff775f79225426d58a3a5974aa57d1171f5ff5a72f5b99. Vendored crate tests are 9,870 bytes / SHA-256 8452406a810bd204d0fcdc4cf53623fc2503c7ea93c215d52a20566891d8add6. Strict vendored Clippy is 7,501 bytes / c00ae9625137b01f7cd6308117b7e2497bb379896e5b63951524856c4dabe5d8; workspace Clippy is 26,067 bytes / 90236cfa1bfb2964239c61b091b4cfd88ce12e1c8c94b17db0b85fc30a1ad485. The strict workspace -D warnings diagnostic is 21,214 bytes / 53f3fd6815b64587079cff640b3d9816584e04356b60d093eda533d91b1b4efb; it again reports the same pre-existing lints outside this patch.
+
+The compact source-binding report includes all command timestamps, exact source identities and five tracked-file SHA-256 values, the 61-file Gradle JUnit inventory with per-file size/hash, three built artifact size/hashes, run log hashes, and live success markers. It is retained at /home/nico/dev/rs-fabric-cache/reports/pr316-source-bound-verification-2026-11-03.json (27,398 bytes, SHA-256 3382724cd5b5a4e4beb3ecb66a6d850f33c8837f76284cd09fd8e80a88a1d49e). The runner script is /home/nico/dev/rs-fabric-cache/scripts/pr316-source-bound-verification.py (SHA-256 8fe5b56b371e2875074f92d5ff2bc9345f84a4eb3bef3628f9ee9691d046ebde); its log is 1,463 bytes / fce47b4bf2e5c4994355d6b0e691d9f9cd02fa22f90d189c05c4401346bd0a25. The source-bound report independently verifies 72 logs, JUnit reports, and build artifacts before cleanup. Full artifact details are in [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json).
+
+No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. The validation confirms the healthy real-client path after the transport change and separately injects a deterministic partial write at the AsyncWrite boundary; it does not inject an OS TCP failure through the full integrated server. It also does not prove this Valence defect caused the historical c946 timeout or missing Air update. B-M3, M3 Exit, arbitrary Mod/Mixin/Create compatibility, long-duration stability, performance/release acceptance, and M4–M12 remain open. PR #316 is private, Draft, and awaits final independent exact-head review.
+
+### Task artifact cleanup
+
+After the initial verification, cargo clean removed /home/nico/dev/rs-fabric-cache/m3-valence-write-failure-target (7,633 files; Cargo reported 5.6 GiB). For the source-bound rerun, cargo clean removed /home/nico/dev/rs-fabric-cache/pr316-sourcebound-cargo-target (7,635 files; Cargo reported 5.7 GiB). Across both runs Cargo removed 15,268 files / 11.3 GiB. Gradle clean removed the generated fabric-frontend/build tree (18 MiB) and its worktree-local fabric-frontend/.gradle cache (58 MiB). The source-bound rerun's generated vendored Cargo.lock (65,297 bytes), empty fabric-frontend/logs/latest.log, and task-specific TMPDIR were removed. Eight superseded pre-commit logs (393,057 bytes total) were deleted; source-bound logs, the runner, and the compact report remain under /home/nico/dev/rs-fabric-cache. Free space on the internal filesystem measured 105 GiB before and 110 GiB after the source-bound cleanup. The dedicated worktree remains registered because PR #316 is still open. Other user worktrees and untracked plans were not changed.
+
 <a id="m3-participant-force-off-thread-2026-11-02"></a>
 ## M3 final participant force/readback off the server thread — exact-source local verification — 2026-11-02
 

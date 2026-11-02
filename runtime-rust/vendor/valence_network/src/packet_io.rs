@@ -5,7 +5,7 @@ use std::{io, mem};
 
 use anyhow::bail;
 use bytes::BytesMut;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
@@ -15,7 +15,7 @@ use valence_server::client::{ClientBundleArgs, ClientConnection, ReceivedPacket}
 use valence_server::protocol::decode::PacketFrame;
 use valence_server::protocol::{Decode, Encode, Packet, PacketDecoder, PacketEncoder};
 
-use crate::byte_channel::{byte_channel, ByteSender, TrySendError};
+use crate::byte_channel::{byte_channel, ByteReceiver, ByteSender, TrySendError};
 use crate::{CleanupOnDrop, NewClientInfo};
 
 pub(crate) struct PacketIo {
@@ -99,7 +99,7 @@ impl PacketIo {
         let recv_sem = Arc::new(Semaphore::new(incoming_byte_limit));
         let recv_sem_clone = recv_sem.clone();
 
-        let (mut reader, mut writer) = self.stream.into_split();
+        let (mut reader, writer) = self.stream.into_split();
 
         let reader_task = tokio::spawn(async move {
             let mut buf = BytesMut::new();
@@ -168,23 +168,9 @@ impl PacketIo {
             }
         });
 
-        let (outgoing_sender, mut outgoing_receiver) = byte_channel(outgoing_byte_limit);
+        let (outgoing_sender, outgoing_receiver) = byte_channel(outgoing_byte_limit);
 
-        let writer_task = tokio::spawn(async move {
-            loop {
-                let bytes = match outgoing_receiver.recv_async().await {
-                    Ok(bytes) => bytes,
-                    Err(e) => {
-                        debug!("error receiving packet data: {e}");
-                        break;
-                    }
-                };
-
-                if let Err(e) = writer.write_all(&bytes).await {
-                    debug!("error writing data to stream: {e}");
-                }
-            }
-        });
+        let writer_task = tokio::spawn(write_outgoing_packets(writer, outgoing_receiver));
 
         ClientBundleArgs {
             username: info.username,
@@ -204,6 +190,30 @@ impl PacketIo {
     }
 }
 
+async fn write_outgoing_packets<W>(mut writer: W, mut outgoing_receiver: ByteReceiver)
+where
+    W: AsyncWrite + Unpin,
+{
+    loop {
+        let bytes = match outgoing_receiver.recv_async().await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                debug!("error receiving packet data: {error}");
+                break;
+            }
+        };
+
+        if let Err(error) = writer.write_all(&bytes).await {
+            // `write_all` may already have written a prefix of this byte stream.
+            // Continuing would silently discard the rest of this frame and make
+            // every later frame undecodable, so terminate and disconnect the
+            // sender instead of accepting more outbound packets.
+            warn!("error writing data to stream; closing client connection: {error}");
+            break;
+        }
+    }
+}
+
 struct RealClientConnection {
     send: ByteSender,
     recv: flume::Receiver<ReceivedPacket>,
@@ -217,6 +227,7 @@ struct RealClientConnection {
 
 impl ClientConnection for RealClientConnection {
     fn try_send(&mut self, bytes: BytesMut) -> anyhow::Result<()> {
+        self.ensure_writer_task_running()?;
         match self.send.try_send(bytes) {
             Ok(()) => Ok(()),
             Err(TrySendError::Full(_)) => bail!(
@@ -228,6 +239,7 @@ impl ClientConnection for RealClientConnection {
     }
 
     fn try_recv(&mut self) -> anyhow::Result<Option<ReceivedPacket>> {
+        self.ensure_writer_task_running()?;
         match self.recv.try_recv() {
             Ok(packet) => {
                 let cost = mem::size_of::<ReceivedPacket>() + packet.body.len();
@@ -247,9 +259,115 @@ impl ClientConnection for RealClientConnection {
     }
 }
 
+impl RealClientConnection {
+    fn ensure_writer_task_running(&self) -> anyhow::Result<()> {
+        if self.writer_task.is_finished() {
+            bail!("client disconnected after its outbound TCP writer stopped");
+        }
+        Ok(())
+    }
+}
+
 impl Drop for RealClientConnection {
     fn drop(&mut self) {
         self.writer_task.abort();
         self.reader_task.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io,
+        pin::Pin,
+        sync::Arc,
+        task::{Context, Poll},
+        time::Duration,
+    };
+
+    use bytes::BytesMut;
+    use tokio::io::AsyncWrite;
+    use tokio::sync::Semaphore;
+    use valence_server::client::ClientConnection;
+
+    use super::{write_outgoing_packets, RealClientConnection};
+    use crate::byte_channel::{byte_channel, TrySendError};
+    use crate::CleanupOnDrop;
+
+    struct PartialThenFailWriter {
+        successful_bytes_remaining: usize,
+    }
+
+    impl AsyncWrite for PartialThenFailWriter {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            _context: &mut Context<'_>,
+            bytes: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            let this = self.get_mut();
+            if this.successful_bytes_remaining == 0 {
+                return Poll::Ready(Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "injected partial TCP write failure",
+                )));
+            }
+
+            let written = bytes.len().min(this.successful_bytes_remaining);
+            this.successful_bytes_remaining -= written;
+            Poll::Ready(Ok(written))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn partial_socket_write_failure_disconnects_outbound_sender() {
+        let (mut sender, receiver) = byte_channel(64);
+        let mut writer_task = tokio::spawn(write_outgoing_packets(
+            PartialThenFailWriter {
+                successful_bytes_remaining: 3,
+            },
+            receiver,
+        ));
+
+        sender
+            .try_send(BytesMut::from(&b"complete protocol frame"[..]))
+            .unwrap();
+
+        tokio::time::timeout(Duration::from_secs(1), &mut writer_task)
+            .await
+            .expect("writer task did not stop after the injected socket failure")
+            .expect("writer task panicked");
+
+        assert!(matches!(
+            sender.try_send(BytesMut::from(&b"next protocol frame"[..])),
+            Err(TrySendError::Disconnected(_))
+        ));
+
+        let (incoming_sender, incoming_receiver) = flume::unbounded();
+        let mut client = RealClientConnection {
+            send: sender,
+            recv: incoming_receiver,
+            recv_sem: Arc::new(Semaphore::new(64)),
+            _cleanup: CleanupOnDrop(None),
+            reader_task: tokio::spawn(async {}),
+            writer_task,
+        };
+
+        assert!(matches!(
+            client.try_send(BytesMut::from(&b"later frame"[..])),
+            Err(error) if error.to_string().contains("outbound TCP writer stopped")
+        ));
+        assert!(matches!(
+            client.try_recv(),
+            Err(error) if error.to_string().contains("outbound TCP writer stopped")
+        ));
+        drop(incoming_sender);
     }
 }
