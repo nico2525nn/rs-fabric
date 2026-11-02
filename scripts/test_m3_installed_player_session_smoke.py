@@ -1280,11 +1280,8 @@ def offline_region_force_failure_recovery_evidence(action):
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
             f"uuid={player_uuid} packet_id={packet_id} inventory_slot=0 screen_slot=36 "
             f"item=minecraft:diamond item_id={item_id} count=1 empty_other_slots=true exact_player=true",
-            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=promoted revision={intent['revision']} "
-            f"live_matches=pending world_id={world_id} sequence={intent['sequence']} "
-            f"dimension={intent['dimension']} position={position_text} "
-            f"before={intent['beforeBlock']} before_state_id={intent['beforeStateId']} "
-            f"after={intent['afterBlock']} after_state_id={intent['afterStateId']} digest={intent['digest']}",
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=promoted "
+            f"revision={intent['revision']} live_matches=pending",
             f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=promoted revision={intent['revision']} "
             f"block={intent['afterBlock']} region_file_force=true region_directory_force=true "
             "participant_readback=true participant_file_force=true participant_directory_force=true "

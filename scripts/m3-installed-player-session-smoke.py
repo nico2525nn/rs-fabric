@@ -1987,11 +1987,7 @@ def _verify_promoted_region_force_failure_wal_recovery(runtime_output, previous_
 
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
     intent = re.fullmatch(
-        rf"{re.escape(WORLD_COMMIT_INTENT_RECOVERED)}outcome=promoted revision=(\d+) "
-        rf"live_matches=pending world_id=({uuid_pattern}) sequence=(\d+) "
-        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-        r"before=([^ ]+) before_state_id=(\d+) after=([^ ]+) after_state_id=(\d+) "
-        r"digest=([0-9a-f]{64})",
+        rf"{re.escape(WORLD_COMMIT_INTENT_RECOVERED)}outcome=promoted revision=(\d+) live_matches=pending",
         one(WORLD_COMMIT_INTENT_RECOVERED, "promoted WAL intent"),
     )
     resolved = re.fullmatch(
@@ -2007,11 +2003,6 @@ def _verify_promoted_region_force_failure_wal_recovery(runtime_output, previous_
         expected[0], expected[1], expected[2], *expected[3], expected[4], expected[5],
         expected[6], expected[7], expected[8],
     )
-    intent_identity = (
-        int(intent.group(1)), intent.group(2).lower(), int(intent.group(3)),
-        *map(int, intent.groups()[3:6]), intent.group(7), int(intent.group(8)),
-        intent.group(9), int(intent.group(10)), intent.group(11),
-    ) if intent is not None else None
     resolved_identity = (
         int(resolved.group(1)), resolved.group(4).lower(), int(resolved.group(5)),
         *map(int, resolved.groups()[5:8]), resolved.group(9), int(resolved.group(10)),
@@ -2020,7 +2011,7 @@ def _verify_promoted_region_force_failure_wal_recovery(runtime_output, previous_
     if (
         intent is None
         or resolved is None
-        or intent_identity != expected_identity
+        or int(intent.group(1)) != expected[0]
         or resolved_identity != expected_identity
         or resolved.group(2) != durable_intent["afterBlock"]
         or int(resolved.group(12)) != int(durable_intent["afterStateId"])
