@@ -266,18 +266,24 @@
       "postFixMacRunner": "not run; local cross-target compilation stopped in ring before project source"
     }
   },
-  "previousRuntimeResults": [
+  "supersededRunHistory": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/130602e560d54a1b8fe2e565003d61b3/result.json",
-      "bytes": 8969,
-      "sha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
-      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-post-inventory-window-result-2026-11-02.json"
+      "sourceCommit": "df0dd5f3d3b28e85c9012d47e465e8b9c47b0690",
+      "sourceTree": "7f1d6b469c9f4f1d003d0a75338fa24e7285d751",
+      "runtimeResultSha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
+      "clientReportSha256": "0950d5714ac5d7e912674504a48efa5c05bc8893813d5d58deaf233388523a90",
+      "status": "superseded; raw copies are retained in branch history, not the final PR tree",
+      "reason": "Initial run predated the full-inventory empty-packet observation fix."
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stone-placement-fault-recovery/evidence/36a7ef617dee4626b2c6bf2b60931a60/result.json",
-      "bytes": 8891,
-      "sha256": "47608deb0280b6bb5322a269e2fc16c67a1c786b0652c9c7ed6e588df29198f7",
-      "copyInRepository": "docs/goal/evidence/m3-stone-placement-before-region-crash-recovery-result-2026-11-02.json"
+      "sourceCommit": "5c5bf5c83f2355366b9ebeb1c805f1920233659c",
+      "sourceTree": "56527e91f20fb63ffc7b57616bf0dfa541370aba",
+      "runtimeResultSha256": "b71945797279d5ce7e07ca0fe022e0fef9db8f8a32b171626688f5086b4af47d",
+      "clientReportSha256": "68b2f589e47eb7e6ccab1e2cd0f45165bbbaa5dc4c2793a730bfa17fdccecc47",
+      "status": "superseded; raw copies are retained in branch history, not the final PR tree",
+      "reason": "Inventory-observation fix passed before the later non-Linux compile fix; the final source-bound run supersedes this report.",
+      "observedInventoryObservationWindowSeconds": 90.0,
+      "emptyFullInventorySyncs": 0
     }
   ]
 }
