@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
@@ -982,8 +983,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 pending.digest());
     }
 
-    /** Forces the exact region file only after Vanilla's storage worker completed this pending chunk write. */
-    public static void forceCompletedRegionWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {
+    /** Starts exact region force and raw NBT readback after Vanilla's storage worker has completed. */
+    public static CompletableFuture<M3RegionDurabilityIo.Readback> forceCompletedRegionWrite(
+            MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "force an M3 region write");
         if (world == null || chunk == null || world != server.getOverworld()) {
             throw new IllegalStateException("M3 region force has no exact live overworld chunk");
@@ -996,7 +998,6 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         requireSnapshotChunk(world, chunk, pending);
         boolean startupRollback = pending.encode().equals(state.startupRollbackReceipt);
         BlockPos position = new BlockPos(pending.x(), pending.y(), pending.z());
-        beginSerializerUnloadedMapProbe(world, position);
         boolean intermediateAirCrash = Boolean.getBoolean(
                         "rsfabric.m3.crashAfterFabricIntermediateAirRegionWrite")
                 && "minecraft:glass".equals(pending.beforeBlockId())
@@ -1014,8 +1015,54 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!pending.encode().equals(state.forcedIntentReceipt)) {
             throw new IllegalStateException("M3 region write began without its forced write-ahead intent");
         }
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=%d chunk_x=%d chunk_z=%d "
+                        + "region_file=%s force_and_readback_worker=true server_thread_wait=false digest=%s%n",
+                pending.revision(), chunk.getPos().x, chunk.getPos().z,
+                markerRegionPath(server, chunk).getFileName(), pending.digest());
+        return M3RegionDurabilityIo.forceAndReadBack(markerRegionPath(server, chunk), chunk.getPos());
+    }
+
+    /** Validates the worker's forced file result and exact chunk state on Minecraft's server thread. */
+    public static void completeForcedRegionWrite(
+            MinecraftServer server,
+            ServerWorld world,
+            Chunk chunk,
+            M3RegionDurabilityIo.Readback readback) {
+        requireServerThread(server, "complete an M3 region write readback");
+        if (world == null || chunk == null || world != server.getOverworld() || readback == null) {
+            throw new IllegalStateException("M3 region readback has no exact live overworld chunk");
+        }
+        M3WorldCommitPersistentState state = state(server);
+        Snapshot pending = state.pendingSnapshot();
+        if (pending == null || !isSnapshotChunk(chunk, pending)) {
+            throw new IllegalStateException("M3 region readback does not identify the pending marker chunk");
+        }
+        requireSnapshotChunk(world, chunk, pending);
+        Path expectedRegionPath = markerRegionPath(server, chunk).toAbsolutePath().normalize();
+        if (!expectedRegionPath.equals(readback.regionPath())
+                || readback.packedChunkPosition() != chunk.getPos().toLong()) {
+            throw new IllegalStateException("M3 region readback result changed its exact file or chunk identity");
+        }
+        boolean startupRollback = pending.encode().equals(state.startupRollbackReceipt);
+        BlockPos position = new BlockPos(pending.x(), pending.y(), pending.z());
+        boolean intermediateAirCrash = Boolean.getBoolean(
+                        "rsfabric.m3.crashAfterFabricIntermediateAirRegionWrite")
+                && "minecraft:glass".equals(pending.beforeBlockId())
+                && "minecraft:gold_block".equals(pending.afterBlockId())
+                && chunkBlockMatches(chunk, position, "minecraft:air", 0);
+        String expectedBlockId = startupRollback
+                ? pending.beforeBlockId()
+                : intermediateAirCrash ? "minecraft:air" : pending.afterBlockId();
+        int expectedBlockStateId = startupRollback
+                ? pending.beforeBlockStateId()
+                : intermediateAirCrash ? 0 : pending.afterBlockStateId();
+        if (!chunkBlockMatches(chunk, position, expectedBlockId, expectedBlockStateId)
+                || !pending.encode().equals(state.forcedIntentReceipt)) {
+            throw new IllegalStateException("M3 live chunk or forced intent changed during region durability I/O");
+        }
         try {
-            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+            beginSerializerUnloadedMapProbe(world, position);
             verifyRegionChunkState(
                     server,
                     world,
@@ -1023,19 +1070,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     position,
                     expectedBlockId,
                     expectedBlockStateId,
-                    startupRollback ? "startup-rollback" : "pending-commit");
+                    startupRollback ? "startup-rollback" : "pending-commit",
+                    readback.chunkNbt());
             state.forcedRegionReadbackReceipt = pending.encode();
             if (startupRollback) {
                 M3ChunkSerializerRegionWriteCrashProbe.haltAfterStartupRollbackRegionForce(
                         server, world, chunk, pending);
             }
         } catch (IOException error) {
-            throw new IllegalStateException("could not force the exact M3 marker region file and directory", error);
+            throw new IllegalStateException("could not verify the exact forced M3 marker region readback", error);
+        } finally {
+            endTestSerializerChunkUnloadedMapProbe();
         }
         state.forcedRegionReceipt = pending.encode();
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_FORCED revision=%d chunk_x=%d chunk_z=%d "
-                        + "file_force=true directory_force=true digest=%s%n",
+                        + "file_force=true directory_force=true exact_chunk_readback=true "
+                        + "force_and_readback_worker=true server_thread_wait=false digest=%s%n",
                 pending.revision(), chunk.getPos().x, chunk.getPos().z, pending.digest());
         if (intermediateAirCrash) {
             M3ChunkSerializerRegionWriteCrashProbe.haltAfterFabricIntermediateAirRegionForce(
@@ -3995,7 +4046,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 .resolve("r." + (chunkX >> 5) + "." + (chunkZ >> 5) + ".mca");
     }
 
-    private static void forceCompletedRegionArtifact(Path path) throws IOException {
+    static void forceCompletedRegionArtifact(Path path) throws IOException {
         String injection = System.getenv(FORCE_FAILURE_INJECTION_ENV);
         M3FileSystemDurability.forceFileAndParent(
                 path,
@@ -4031,29 +4082,53 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             try (input) {
                 chunkNbt = NbtIo.read(input, new NbtTagSizeTracker(16L * 1024 * 1024));
             }
-            ProtoChunk persistedChunk = ChunkSerializer.deserialize(
-                    world, world.getPointOfInterestStorage(), chunk.getPos(), chunkNbt);
-            BlockState persistedState = persistedChunk.getBlockState(position);
-            String persistedBlockId = Registries.BLOCK.getId(persistedState.getBlock()).toString();
-            int persistedBlockStateId = Block.STATE_IDS.getRawId(persistedState);
-            if (!expectedBlockId.equals(persistedBlockId) || expectedBlockStateId != persistedBlockStateId) {
-                throw new IOException("M3 forced rollback region readback has a different block state");
-            }
-            String marker = "startup-rollback".equals(purpose)
-                    ? "RS_FABRIC_M3_ROLLBACK_REGION_READBACK"
-                    : "RS_FABRIC_M3_REGION_CHUNK_READBACK";
-            System.out.printf(
-                    "%s position=%d,%d,%d block=%s state_id=%d region_file=%s "
-                            + "exact_chunk_entry=true purpose=%s%n",
-                    marker,
-                    position.getX(),
-                    position.getY(),
-                    position.getZ(),
-                    persistedBlockId,
-                    persistedBlockStateId,
-                    regionPath.getFileName(),
-                    purpose);
+            verifyRegionChunkState(
+                    server,
+                    world,
+                    chunk,
+                    position,
+                    expectedBlockId,
+                    expectedBlockStateId,
+                    purpose,
+                    chunkNbt);
         }
+    }
+
+    private static void verifyRegionChunkState(
+            MinecraftServer server,
+            ServerWorld world,
+            Chunk chunk,
+            BlockPos position,
+            String expectedBlockId,
+            int expectedBlockStateId,
+            String purpose,
+            NbtCompound chunkNbt)
+            throws IOException {
+        if (chunkNbt == null) {
+            throw new IOException("M3 forced region readback has no exact chunk NBT");
+        }
+        ProtoChunk persistedChunk = ChunkSerializer.deserialize(
+                world, world.getPointOfInterestStorage(), chunk.getPos(), chunkNbt);
+        BlockState persistedState = persistedChunk.getBlockState(position);
+        String persistedBlockId = Registries.BLOCK.getId(persistedState.getBlock()).toString();
+        int persistedBlockStateId = Block.STATE_IDS.getRawId(persistedState);
+        if (!expectedBlockId.equals(persistedBlockId) || expectedBlockStateId != persistedBlockStateId) {
+            throw new IOException("M3 forced rollback region readback has a different block state");
+        }
+        String marker = "startup-rollback".equals(purpose)
+                ? "RS_FABRIC_M3_ROLLBACK_REGION_READBACK"
+                : "RS_FABRIC_M3_REGION_CHUNK_READBACK";
+        System.out.printf(
+                "%s position=%d,%d,%d block=%s state_id=%d region_file=%s "
+                        + "exact_chunk_entry=true purpose=%s%n",
+                marker,
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                persistedBlockId,
+                persistedBlockStateId,
+                markerRegionPath(server, chunk).getFileName(),
+                purpose);
     }
 
     private static void forceWorldCommitArtifactsForReceipt(

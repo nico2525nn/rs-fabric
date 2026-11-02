@@ -28,7 +28,7 @@ def main() -> None:
     admit_end = tick_gate.index("\n    @Inject", admit_start + 1)
     require_ordered(
         tick_gate[admit_start:admit_end],
-        ("shouldDeferM3TickForExactRegionWrite(server)", '"requestM3Tick"'),
+        ("shouldDeferM3TickForDurableCommitIo(server)", '"requestM3Tick"'),
         "an exact region worker future fences the next Rust tick permit",
     )
 
@@ -55,7 +55,7 @@ def main() -> None:
         "tickGateEnabled && (!javaWorldAuthorityEnabled || durablePlayerActionEnabled)" in helper,
         "receipt eligibility remains restricted to intended M3 modes",
     )
-    receipt_start = persistence.index("public static void acknowledgeAfterSuccessfulExactSave(")
+    receipt_start = persistence.index("public static boolean acknowledgeAfterSuccessfulExactSave(")
     receipt_end = persistence.index("static boolean hasExactCommittedReceipt(", receipt_start)
     receipt = persistence[receipt_start:receipt_end]
     require_ordered(
@@ -87,15 +87,15 @@ def main() -> None:
         "durable receipt log distinguishes its shared storage barrier from exact forced artifacts",
     )
     require(
-        "public static void acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)" in receipt
+        "public static boolean acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)" in receipt
         and "participant.deferredAsyncRegionSaveGlobalFlush = globalFlush" in receipt
         and "boolean globalFlush = participant.deferredAsyncRegionSaveGlobalFlush" in receipt
         and "acknowledgeAfterSuccessfulExactSave(server, globalFlush)" in receipt,
         "the actual save flush flag survives deferred worker completion",
     )
     require(
-        "private transient boolean exactRegionWriteFuturePending" in persistence
-        and "public static boolean shouldDeferM3TickForExactRegionWrite(MinecraftServer server)" in persistence
+        "private transient M3DurableCommitIoFence durableCommitIoFence" in persistence
+        and "public static boolean shouldDeferM3TickForDurableCommitIo(MinecraftServer server)" in persistence
         and "public static void setExactRegionWriteFuturePending(MinecraftServer server, boolean pending)" in persistence,
         "the durable participant owns a process-local exact-region tick fence",
     )
@@ -162,17 +162,28 @@ def main() -> None:
         "synchronous worker barrier creation failure is not mislabeled as retried",
     )
     completion_start = chunk_save.index("private void rsfabric$completeMarkerWriteOnServerThread(")
-    completion_end = chunk_save.index("\n    @Unique", completion_start + 1)
+    durability_start = chunk_save.index("private void rsfabric$completeMarkerDurabilityOnServerThread(")
+    completion = chunk_save[completion_start:durability_start]
+    completion_end = chunk_save.index("\n    @Unique", durability_start + 1)
     require_ordered(
-        chunk_save[completion_start:completion_end],
+        completion,
         (
             "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
+            "durabilityFuture.whenComplete(",
+            "rsfabric$completeMarkerDurabilityOnServerThread(",
+        ),
+        "the exact region force/readback runs asynchronously after the StorageIoWorker future",
+    )
+    require_ordered(
+        chunk_save[durability_start:completion_end],
+        (
+            "M3WorldCommitPersistentState.completeForcedRegionWrite(server, world, chunk, readback)",
             "M3WorldCommitPersistentState.recordSuccessfulChunkSave(server, world, chunk)",
             "M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server)",
         ),
-        "the exact region is forced and read back before its durable receipt is acknowledged",
+        "the asynchronous exact region force/readback completes before its durable receipt is acknowledged",
     )
-    print("PASS: M3 receipt waits for the exact StorageIoWorker future without blocking the server thread")
+    print("PASS: M3 receipt waits for StorageIoWorker and bounded off-thread region force/readback")
 
 
 if __name__ == "__main__":
