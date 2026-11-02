@@ -37,6 +37,10 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
     private static final String M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe";
     private static final String M3_REGION_WRITE_FAULT_MIXIN = "M3RegionFileWriteFailureMixin";
+    private static final String M3_SHUTDOWN_REGION_WRITE_DELAY_PROPERTY =
+            "rsfabric.m3.shutdownRegionWriteDelayProbe";
+    private static final String M3_SHUTDOWN_REGION_WRITE_DELAY_MIXIN =
+            "M3ShutdownRegionWriteDelayProbeMixin";
     private static volatile boolean m3PlayerActionWorldWriteGuardInstalled;
 
     @Override
@@ -99,6 +103,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.endsWith(M3_REGION_WRITE_FAULT_MIXIN)) {
             return Boolean.getBoolean(M3_REGION_WRITE_FAULT_PROPERTY);
+        }
+        if (mixinClassName.endsWith(M3_SHUTDOWN_REGION_WRITE_DELAY_MIXIN)) {
+            return Boolean.getBoolean(M3_SHUTDOWN_REGION_WRITE_DELAY_PROPERTY);
         }
         return true;
     }

@@ -3,6 +3,7 @@ package dev.rsfabric.frontend;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.Chunk;
 
@@ -12,11 +13,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-/** Arms a test-only LD_PRELOAD write-API fault for the exact pending M3 region write. */
+/** Arms a test-only LD_PRELOAD write-API fault for one exact M3 region chunk. */
 public final class M3RegionWriteFaultProbe {
     private static final String FAILURE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT";
     private static final String ARM_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE";
     private static final String ACTIVE_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE";
+    private static final String SHUTDOWN_DELAY_PROPERTY = "rsfabric.m3.shutdownRegionWriteDelayProbe";
 
     private M3RegionWriteFaultProbe() {}
 
@@ -26,19 +28,92 @@ public final class M3RegionWriteFaultProbe {
     }
 
     public static void armBeforePendingRegionWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {
-        if (!enabled() || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
+        if (Boolean.getBoolean(SHUTDOWN_DELAY_PROPERTY)
+                || !enabled()
+                || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
             return;
         }
-        String armFileValue = System.getenv(ARM_FILE_ENV);
-        if (armFileValue == null || armFileValue.isBlank()) {
-            throw new IllegalStateException("M3 region-write fault simulation has no owned arm file");
-        }
-
         ChunkPos position = chunk.getPos();
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT).toAbsolutePath().normalize();
         Path region = worldRoot.resolve("region")
                 .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
                 .normalize();
+        armExactChunkWrite(worldRoot, region, position);
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=%d chunk_z=%d region=%s%n",
+                position.x,
+                position.z,
+                region);
+    }
+
+    /** Requeues one durable action chunk and arms its exact write delay at normal shutdown. */
+    public static void armBeforeShutdownCommittedRegionWrite(MinecraftServer server) {
+        if (!Boolean.getBoolean(SHUTDOWN_DELAY_PROPERTY)) {
+            return;
+        }
+        if (!enabled() || !"delay".equals(System.getenv(FAILURE_ENV))) {
+            throw new IllegalStateException("M3 shutdown region-write delay probe has no active delay shim");
+        }
+        if (M3WorldTimeSaveFence.pendingSequence(server) != 0 || M3WorldTimeSaveFence.isQuarantined(server)) {
+            throw new IllegalStateException("M3 shutdown region-write delay probe requires a settled save fence");
+        }
+        M3WorldCommitPersistentState.Snapshot committed =
+                M3WorldCommitPersistentState.committedSnapshotForTest(server);
+        if (committed == null
+                || !"minecraft:overworld".equals(committed.dimension())
+                || !"minecraft:glass".equals(committed.beforeBlockId())
+                || !"minecraft:air".equals(committed.afterBlockId())) {
+            throw new IllegalStateException(
+                    "M3 shutdown region-write delay probe requires one committed Overworld Glass-to-Air player action");
+        }
+
+        ChunkPos position = new ChunkPos(committed.x() >> 4, committed.z() >> 4);
+        ServerWorld world = server.getOverworld();
+        BlockPos blockPosition = new BlockPos(committed.x(), committed.y(), committed.z());
+        if (world == null
+                || !world.isChunkLoaded(position.x, position.z)
+                || !world.getBlockState(blockPosition).isAir()) {
+            throw new IllegalStateException(
+                    "M3 shutdown region-write delay probe requires the exact committed Air chunk to remain loaded");
+        }
+        Chunk chunk = world.getChunk(position.x, position.z);
+        boolean previouslyDirty = chunk.needsSaving();
+        chunk.setNeedsSaving(true);
+        Path worldRoot = server.getSavePath(WorldSavePath.ROOT).toAbsolutePath().normalize();
+        Path region = worldRoot.resolve("region")
+                .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
+                .normalize();
+        armExactChunkWrite(worldRoot, region, position);
+        System.out.printf(
+                "RS_FABRIC_M3_SHUTDOWN_REGION_CHUNK_SAVE_REQUESTED sequence=%d revision=%d "
+                        + "position=%d,%d,%d chunk_x=%d chunk_z=%d block=minecraft:air "
+                        + "previously_dirty=%s forced_shutdown_serialization=true%n",
+                committed.sequence(),
+                committed.revision(),
+                committed.x(),
+                committed.y(),
+                committed.z(),
+                position.x,
+                position.z,
+                previouslyDirty);
+        System.out.printf(
+                "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_FAULT_ARMED sequence=%d revision=%d "
+                        + "position=%d,%d,%d chunk_x=%d chunk_z=%d region=%s%n",
+                committed.sequence(),
+                committed.revision(),
+                committed.x(),
+                committed.y(),
+                committed.z(),
+                position.x,
+                position.z,
+                region);
+    }
+
+    private static void armExactChunkWrite(Path worldRoot, Path region, ChunkPos position) {
+        String armFileValue = System.getenv(ARM_FILE_ENV);
+        if (armFileValue == null || armFileValue.isBlank()) {
+            throw new IllegalStateException("M3 region-write fault simulation has no owned arm file");
+        }
         Path armFile = Path.of(armFileValue).toAbsolutePath().normalize();
         if (!region.startsWith(worldRoot)
                 || armFile.getParent() == null
@@ -64,11 +139,6 @@ public final class M3RegionWriteFaultProbe {
         } catch (IOException error) {
             throw new IllegalStateException("could not arm the exact M3 region-write fault simulation", error);
         }
-        System.out.printf(
-                "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=%d chunk_z=%d region=%s%n",
-                position.x,
-                position.z,
-                region);
     }
 
     public static void activateExactChunkWrite(ChunkPos position) {

@@ -50,6 +50,7 @@ m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_
 m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
 m3_tick_gate_protocol_probe_should_run = smoke_module.m3_tick_gate_protocol_probe_should_run
+m3_shutdown_region_write_delay_probe_matches = smoke_module.m3_shutdown_region_write_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
 m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
 m3_world_commit_seed_receipt_chain_matches = smoke_module.m3_world_commit_seed_receipt_chain_matches
@@ -6148,6 +6149,72 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "\tat net.minecraft.world.storage.StorageIoWorker.completeAll(StorageIoWorker.java:107)",
         )
         self.assertFalse(m3_region_worker_delay_probe_matches(joined, region, (-13, 24)))
+
+    def test_m3_shutdown_region_delay_binds_exact_durable_chunk_and_completed_shutdown(self):
+        region = "/fixture/world/region/r.0.0.mca"
+        text = (
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=fixture sequence=369 revision=1 "
+            "dimension=minecraft:overworld position=154,65,9 after=minecraft:air after_state_id=0 "
+            "digest=fixture durable=true\n"
+            "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_BEGIN\n"
+            "RS_FABRIC_M3_SHUTDOWN_REGION_CHUNK_SAVE_REQUESTED sequence=369 revision=1 "
+            "position=154,65,9 chunk_x=9 chunk_z=0 block=minecraft:air previously_dirty=false "
+            "forced_shutdown_serialization=true\n"
+            "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_FAULT_ARMED sequence=369 revision=1 "
+            "position=154,65,9 chunk_x=9 chunk_z=0 region=" + region + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=9 chunk_z=0 region="
+            + region
+            + "\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
+            "delay_ms=52000 target=" + region + " monotonic_ns=1000000000\n"
+            '"Server thread" #82 prio=8 elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat net.minecraft.server.MinecraftServer.shutdown(MinecraftServer.java:234)\n"
+            "\tat net.minecraft.server.world.ThreadedAnvilChunkStorage.save(ThreadedAnvilChunkStorage.java:700)\n\n"
+            '"IO-Worker-1" #83 prio=8 elapsed=40s runnable\n'
+            "   java.lang.Thread.State: RUNNABLE\n"
+            "\tat sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
+            "\tat net.minecraft.world.storage.RegionFile.writeChunk(RegionFile.java:500)\n"
+            "\tat net.minecraft.world.storage.StorageIoWorker.write(StorageIoWorker.java:300)\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
+            "delay_ms=52000 target=" + region + " monotonic_ns=53000000000\n"
+            "ThreadedAnvilChunkStorage: All dimensions are saved\n"
+            "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE\n"
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true\n"
+        )
+
+        self.assertTrue(m3_shutdown_region_write_delay_probe_matches(text, region, (154, 65, 9)))
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(text, "/fixture/world/region/r.1.0.mca", (154, 65, 9))
+        )
+        self.assertFalse(m3_shutdown_region_write_delay_probe_matches(text, region, (153, 65, 9)))
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("monotonic_ns=53000000000", "monotonic_ns=52999999999"), region, (154, 65, 9)
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("chunk_x=9 chunk_z=0", "chunk_x=8 chunk_z=0", 1), region, (154, 65, 9)
+            )
+        )
+        saved_before_delay_only = text.replace(
+            "ThreadedAnvilChunkStorage: All dimensions are saved\n", ""
+        ).replace(
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ",
+            "ThreadedAnvilChunkStorage: All dimensions are saved\nRS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ",
+        )
+        self.assertFalse(m3_shutdown_region_write_delay_probe_matches(saved_before_delay_only, region, (154, 65, 9)))
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("net.minecraft.world.storage.RegionFile.writeChunk", "other.Write"), region, (154, 65, 9)
+            )
+        )
+        self.assertFalse(
+            m3_shutdown_region_write_delay_probe_matches(
+                text.replace("ThreadedAnvilChunkStorage: All dimensions are saved\n", ""), region, (154, 65, 9)
+            )
+        )
 
     def test_m3_durable_receipt_scope_matches_the_actual_save_flush_argument(self):
         def evidence(global_flush, whole_world_flush_required="false"):
