@@ -25,6 +25,7 @@ public final class M3RegionDurabilityIo {
     private static final long MAX_REGION_FORCE_DELAY_MILLIS = 120_000;
     private static final long MAX_REGION_CHUNK_NBT_BYTES = 16L * 1024 * 1024;
     private static final String FORCE_DELAY_ENV = "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
+    private static final String FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     private static final AtomicBoolean FORCE_DELAY_CONSUMED = new AtomicBoolean();
     private static final Pattern CANONICAL_POSITIVE_DECIMAL = Pattern.compile("[1-9][0-9]{0,8}");
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
@@ -90,7 +91,7 @@ public final class M3RegionDurabilityIo {
             throw new IOException("M3 region durability target is not an exact regular region file");
         }
         applyTestDelay(regionPath);
-        M3WorldCommitPersistentState.forceCompletedRegionArtifact(regionPath);
+        forceRegionArtifact(regionPath, System.getenv(FORCE_FAILURE_ENV));
         ChunkPos chunkPosition = new ChunkPos(packedChunkPosition);
         try (RegionFile region = new RegionFile(regionPath, regionPath.getParent(), true)) {
             DataInputStream input = region.getChunkInputStream(chunkPosition);
@@ -102,6 +103,22 @@ public final class M3RegionDurabilityIo {
                 return new Readback(regionPath, packedChunkPosition, chunkNbt);
             }
         }
+    }
+
+    static void forceRegionArtifact(Path regionPath, String injection) throws IOException {
+        M3FileSystemDurability.forceFileAndParent(
+                regionPath,
+                M3FileSystemDurability.Artifact.REGION,
+                (artifact, boundary, target) -> {
+                    String point = "region-" + boundary.name().toLowerCase(java.util.Locale.ROOT);
+                    if (point.equals(injection)) {
+                        System.err.printf(
+                                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s boundary=%s%n",
+                                artifact.name().toLowerCase(java.util.Locale.ROOT),
+                                boundary.name().toLowerCase(java.util.Locale.ROOT));
+                        throw new IOException("injected M3 durability force failure at " + point);
+                    }
+                });
     }
 
     private static void applyTestDelay(Path regionPath) throws IOException {
