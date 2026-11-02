@@ -53,7 +53,7 @@
     "javaInitialChunkDataPackets": [77, 77, 77],
     "rustInitialChunkDataPackets": [49, 49, 49],
     "fragmentationProfilesPerCandidateCycle": 2,
-    "invalidPacketProbesPerCandidateCycle": 8,
+    "distinctInvalidPacketCasesPerCandidateCycle": 4,
     "postProbeServiceHealth": "verified",
     "terrainParity": "UNPROVEN",
     "fragmentationBoundary": "client sendall calls, TCP_NODELAY, and requested delays were recorded; TCP segmentation and server recv boundaries were not observed",
