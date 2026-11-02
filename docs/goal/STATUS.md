@@ -13,6 +13,14 @@ Private docs-only [PR #311](https://github.com/nico2525nn/rs-fabric/pull/311), h
 
 The worktree/cache audit found a superseded Rust target and seven exploratory, source-unbound Minecraft fixtures under internal persistent storage. `cargo clean` removed 6,325 generated files (Cargo reported 4.8 GiB); the seven fixture directories accounted for 925,700,096 allocated bytes. The 47 exploratory evidence/log files and exact-source live reports/runtime were retained. Available space rose from 110 GiB to 115 GiB (rounded). The cleanup record and hashes are in [the machine-readable cleanup evidence](evidence/m3-pr311-merge-cleanup-2026-11-02.json). All 17 registered worktrees were inspected; user-owned untracked `PLAN2.md` / `plan.md` and dirty Phase 8/POC worktrees were preserved. No Prism/Minecraft GUI or external disk was used, and no large files were put in `/tmp`.
 
+### PR #312 closeout and exact-tree live save-delay rerun — 2026-11-02
+
+Private docs-only [PR #312](https://github.com/nico2525nn/rs-fabric/pull/312), based on `ecc830a11dc4f21ae742ea86cc1f4cc746daa011`, received an independent strict exact-head review at **10/10 with zero actionable findings** and merged as `486c354347e5df661c34238bfdba88704cee6d6a`. Its merge tree `c1b573bb38f7a273fd0abfdaf4d909e1886eb108` exactly matches the reviewed head tree.
+
+The exact reviewed tree also passed a headless live save-delay and same-world reload run: 52-second real region `pwrite64` delay; separate 20-second region force/readback and participant force/readback delays; responsive KeepAlive; exact durability receipt before packet release; **372/372** Rust tick grants and Java acknowledgements; same-world/player restart with Air and Diamond inventory recovered. Details and hashes are in [the verification entry](VERIFICATION.md#m3-pr312-live-tick-save-delay-rerun-2026-11-02) and [the machine-readable manifest](evidence/m3-pr312-live-tick-save-delay-rerun-2026-11-02.json). The raw result is checked in as [the source-bound smoke report](evidence/m3-pr312-live-tick-save-delay-rerun-result-2026-11-02.json).
+
+This bounded rerun does not establish the historical `c946` root cause or close B-M3/M3 Exit. Prism and Minecraft GUI were not launched because the user reports active focus theft. Actions were not run; M4–M12 and the long-term Goal remain open.
+
 ### Next executable actions
 
 1. Continue M3 Exit work by specifying and testing the next exact Rust-authorized production mutation/commit boundary, with stale/duplicate identity rejection, guarded Java projection, and a durable revision receipt; keep ordinary Hybrid disabled.
