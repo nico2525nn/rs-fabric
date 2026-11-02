@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-11-02",
-  "status": "verified-locally-under-independent-strict-review",
+  "status": "verified-locally-awaiting-independent-strict-review",
   "source": {
     "branch": "goal/m3-stone-placement-fault-recovery",
     "baseCommit": "ff44fe6ee9fc5a7336919eb11f8b19f9f51852e0",
