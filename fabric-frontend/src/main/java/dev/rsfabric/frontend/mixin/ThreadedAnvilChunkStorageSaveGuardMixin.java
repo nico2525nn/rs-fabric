@@ -55,6 +55,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     private CompletableFuture<M3RegionDurabilityIo.Readback> rsfabric$m3PendingMarkerDurabilityFuture;
 
     @Unique
+    private CompletableFuture<Void> rsfabric$m3PendingMarkerFinalStorageFuture;
+
+    @Unique
     private boolean rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
 
     @Unique
@@ -324,11 +327,101 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     chunk.getPos().x,
                     chunk.getPos().z);
         }
+        rsfabric$queueFinalMarkerStorageBarrier(chunk, future);
+    }
+
+    @Unique
+    private void rsfabric$queueFinalMarkerStorageBarrier(Chunk chunk, CompletableFuture<Void> storageFuture) {
+        MinecraftServer server = world.getServer();
+        CompletableFuture<Void> finalStorageFuture;
+        try {
+            // The first batch future is armed at marker serialization, before Vanilla finishes
+            // queueing the enclosing world save. This second barrier runs after save() returns,
+            // so the region force covers every chunk write from that save without joining here.
+            finalStorageFuture = ((StorageIoWorker) ((ThreadedAnvilChunkStorage) (Object) this).getWorker())
+                    .completeAll(true);
+        } catch (RuntimeException error) {
+            rsfabric$failMarkerDurability(
+                    server,
+                    chunk,
+                    storageFuture,
+                    new IllegalStateException("M3 final StorageIoWorker barrier could not be started", error));
+            return;
+        }
+        rsfabric$m3PendingMarkerFinalStorageFuture = finalStorageFuture;
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=%d chunk_z=%d "
+                        + "storage_worker_batch_future=true server_thread_wait=false%n",
+                chunk.getPos().x,
+                chunk.getPos().z);
+        finalStorageFuture.whenComplete((ignored, error) -> {
+            try {
+                server.send(new ServerTask(
+                        server.getTicks(),
+                        () -> rsfabric$completeFinalMarkerStorageBarrierOnServerThread(
+                                chunk, storageFuture, finalStorageFuture, error)));
+            } catch (RuntimeException queueError) {
+                System.err.printf(
+                        "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETION_QUEUE_FAILED "
+                                + "chunk_x=%d chunk_z=%d error=%s durable_receipt=false "
+                                + "server_shutdown_requested=true wal_reconciliation_required=true%n",
+                        chunk.getPos().x,
+                        chunk.getPos().z,
+                        queueError.getClass().getName());
+                server.stop(false);
+            }
+        });
+    }
+
+    @Unique
+    private void rsfabric$completeFinalMarkerStorageBarrierOnServerThread(
+            Chunk chunk,
+            CompletableFuture<Void> storageFuture,
+            CompletableFuture<Void> finalStorageFuture,
+            Throwable barrierError) {
+        MinecraftServer server = world.getServer();
+        if (!server.isOnThread()) {
+            throw new IllegalStateException("M3 final storage barrier must complete on the server thread");
+        }
+        if (storageFuture != rsfabric$m3PendingMarkerWriteFuture || chunk != rsfabric$m3PendingMarkerWriteChunk) {
+            return;
+        }
+        if (finalStorageFuture != rsfabric$m3PendingMarkerFinalStorageFuture) {
+            rsfabric$failMarkerDurability(
+                    server,
+                    chunk,
+                    storageFuture,
+                    new IllegalStateException("M3 final StorageIoWorker barrier identity changed"));
+            return;
+        }
+        if (barrierError != null) {
+            Throwable cause = barrierError instanceof java.util.concurrent.CompletionException
+                            && barrierError.getCause() != null
+                    ? barrierError.getCause()
+                    : barrierError;
+            rsfabric$failMarkerDurability(
+                    server,
+                    chunk,
+                    storageFuture,
+                    new IllegalStateException("M3 final StorageIoWorker barrier failed", cause));
+            return;
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=%d chunk_z=%d "
+                        + "worker_future_completed=true server_thread_wait=false%n",
+                chunk.getPos().x,
+                chunk.getPos().z);
+        rsfabric$startMarkerRegionDurabilityWorker(chunk, storageFuture);
+    }
+
+    @Unique
+    private void rsfabric$startMarkerRegionDurabilityWorker(Chunk chunk, CompletableFuture<Void> storageFuture) {
+        MinecraftServer server = world.getServer();
         CompletableFuture<M3RegionDurabilityIo.Readback> durabilityFuture;
         try {
             durabilityFuture = M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
         } catch (RuntimeException error) {
-            rsfabric$failMarkerDurability(server, chunk, future, error);
+            rsfabric$failMarkerDurability(server, chunk, storageFuture, error);
             return;
         }
         rsfabric$m3PendingMarkerDurabilityFuture = durabilityFuture;
@@ -337,7 +430,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 server.send(new ServerTask(
                         server.getTicks(),
                         () -> rsfabric$completeMarkerDurabilityOnServerThread(
-                                chunk, future, durabilityFuture, readback, error)));
+                                chunk, storageFuture, durabilityFuture, readback, error)));
             } catch (RuntimeException queueError) {
                 System.err.printf(
                         "RS_FABRIC_M3_REGION_DURABILITY_COMPLETION_QUEUE_FAILED chunk_x=%d chunk_z=%d "
@@ -363,6 +456,8 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             throw new IllegalStateException("M3 region durability completion must run on the server thread");
         }
         if (storageFuture != rsfabric$m3PendingMarkerWriteFuture
+                || rsfabric$m3PendingMarkerFinalStorageFuture == null
+                || !rsfabric$m3PendingMarkerFinalStorageFuture.isDone()
                 || durabilityFuture != rsfabric$m3PendingMarkerDurabilityFuture
                 || chunk != rsfabric$m3PendingMarkerWriteChunk) {
             rsfabric$recordMarkerWriteFailure(
@@ -537,6 +632,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             rsfabric$m3PendingMarkerWriteChunk = null;
             rsfabric$m3PendingMarkerWriteFuture = null;
             rsfabric$m3PendingMarkerDurabilityFuture = null;
+            rsfabric$m3PendingMarkerFinalStorageFuture = null;
             rsfabric$m3PendingMarkerVanillaSaveSucceeded = true;
             rsfabric$m3PendingMarkerRetryUsed = false;
             rsfabric$m3PendingMarkerSkipReported = false;

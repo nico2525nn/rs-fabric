@@ -34,6 +34,9 @@ PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED 
 M3_REGION_WRITE_DELAY_STARTED = "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED "
 M3_REGION_WRITE_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED "
 M3_REGION_WRITE_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
+M3_FINAL_STORAGE_BARRIER_QUEUED = "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED "
+M3_FINAL_STORAGE_BARRIER_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED "
+M3_REGION_DURABILITY_IO_QUEUED = "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED "
 M3_REGION_DURABILITY_DELAY_STARTED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED "
 M3_REGION_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED "
 M3_REGION_WRITE_DELAY_MS = 52000
@@ -3231,6 +3234,7 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         r"^RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
         r"storage_worker_batch_future_completed=true region_file_force=true "
         r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"final_storage_worker_batch_future_completed=true "
         r"server_thread_wait=false$",
         runtime_output,
         re.MULTILINE,
@@ -3244,6 +3248,27 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         raise RuntimeError(
             "live-tick save-delay run did not prove exactly one completed StorageIoWorker region write "
             "with asynchronous force/readback ordering for the action chunk"
+        )
+    final_barrier_queued = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"storage_worker_batch_future=true server_thread_wait=false$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    final_barrier_completed = re.findall(
+        r"^RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"worker_future_completed=true server_thread_wait=false$",
+        runtime_output,
+        re.MULTILINE,
+    )
+    if (
+        final_barrier_queued != [(str(expected_chunk[0]), str(expected_chunk[1]))]
+        or final_barrier_completed != final_barrier_queued
+        or runtime_output.index(M3_FINAL_STORAGE_BARRIER_QUEUED) < runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
+        or runtime_output.index(M3_FINAL_STORAGE_BARRIER_COMPLETED) < runtime_output.index(M3_FINAL_STORAGE_BARRIER_QUEUED)
+    ):
+        raise RuntimeError(
+            "live-tick save-delay run lacks one completed post-save StorageIoWorker barrier for the exact chunk"
         )
 
     durability_started = re.findall(
@@ -3362,6 +3387,7 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         rf"chunk_x={expected_chunk[0]} chunk_z={expected_chunk[1]} "
         r"storage_worker_batch_future_completed=true region_file_force=true "
         r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"final_storage_worker_batch_future_completed=true "
         r"server_thread_wait=false$",
         runtime_output,
     )
@@ -3400,6 +3426,14 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     release = runtime_output.find("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
     if release < write_completed.start():
         raise RuntimeError("durable player-action packets were released before the completed StorageIoWorker region write")
+    receipt_artifacts = _marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED ")
+    if (
+        len(receipt_artifacts) != 1
+        or "region_force_worker_completed=true exact_region_chunk_readback=true" not in receipt_artifacts[0]
+        or runtime_output.index(M3_FINAL_STORAGE_BARRIER_COMPLETED) > runtime_output.index(M3_REGION_DURABILITY_IO_QUEUED)
+        or runtime_output.index("RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED ") > runtime_output.index(WORLD_DURABLE_RECEIPT)
+    ):
+        raise RuntimeError("durable receipt does not bind the post-save worker region force/readback proof")
     return {
         "targetRegionFile": started[0][2],
         "writeInterface": started[0][0],
@@ -3420,6 +3454,7 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "regionForceAndReadbackDelayMilliseconds": durability_elapsed_ns // 1_000_000,
         "regionForceAndReadbackKeptLiveKeepAlives": True,
         "exactRegionWriteFutureCompletedBeforePacketRelease": True,
+        "finalStorageBarrierCompletedBeforeRegionForce": True,
         "durabilityGateReleasedAfterWrite": True,
     }
 
