@@ -130,7 +130,7 @@
     "visibility": "PRIVATE",
     "state": "OPEN",
     "implementationHead": "3dd46e3306452b547972921281dffd435d8586ff",
-    "checksOnCurrentHead": 0,
+    "checksAtEvidenceCapture": 0,
     "merged": false
   },
   "reviewHistory": [
@@ -142,7 +142,7 @@
     },
     {
       "head": "3dd46e3306452b547972921281dffd435d8586ff",
-      "status": "strict exact-head re-review pending"
+      "status": "independent reviewer confirmed the P2 code fix; full PR exact-head review pending"
     }
   ],
   "desktop": {
