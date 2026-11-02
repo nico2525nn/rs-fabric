@@ -468,6 +468,89 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
         self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 1) packet_id=10 state_id=95", output.getvalue())
 
+    def test_auto_player_action_reads_exact_target_state_from_spawn_chunk_data(self):
+        spawn = (0.5, 64.0, 0.5)
+        target = phase1.player_action_target_from_view(spawn, (0.0, 0.0))
+
+        def compressed_chunk(position, state_id):
+            chunk_body = test_chunk_packet(position, state_id, "single")
+            return phase1.packet(
+                phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
+            )
+
+        target_chunk = (target[0] // 16, target[2] // 16)
+        base_frames = valid_login_response_frames()
+        spawn_frame = base_frames[-2]
+        keep_alive_frame = base_frames[-1]
+        chunk_frames = [
+            compressed_chunk(
+                target if coordinates == target_chunk else (coordinates[0] * 16, 65, coordinates[1] * 16),
+                519 if coordinates == target_chunk else 0,
+            )
+            for coordinates in phase1.expected_chunks_around(spawn)
+        ]
+        frames = base_frames[:3] + chunk_frames + [spawn_frame, keep_alive_frame]
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+        observed = {}
+
+        def capture_action(
+            _sock,
+            position,
+            _spawn_position,
+            expected_initial_state_id,
+            _timeout,
+            _compression_enabled,
+            _compression_threshold,
+            _max_response_packet_count,
+            initial_block_updates,
+            **_kwargs,
+        ):
+            observed["position"] = position
+            observed["expectedInitialStateId"] = expected_initial_state_id
+            observed["initialBlockUpdates"] = initial_block_updates
+            return {"position": list(position), "inventoryUpdates": []}
+
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            mock.patch.object(phase1, "perform_m3_player_block_break", side_effect=capture_action),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                break_block_position="auto",
+                break_block_state_id="auto",
+            )
+
+        self.assertEqual(target, observed["position"])
+        self.assertEqual(519, observed["expectedInitialStateId"])
+        self.assertEqual(
+            [
+                {
+                    "packetId": 36,
+                    "position": target,
+                    "stateId": 519,
+                    "source": "chunk-data",
+                }
+            ],
+            observed["initialBlockUpdates"],
+        )
+        self.assertEqual(target, tuple(result["playerAction"]["position"]))
+
     def test_automatic_block_update_target_tracks_the_latest_server_position_and_rotation(self):
         def compressed_packet(packet_id, payload=b""):
             body = phase1.encode_varint(packet_id) + payload

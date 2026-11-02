@@ -3466,7 +3466,7 @@ def run_client_during_live_tick_region_write_delay(command, environment, client_
     if client_process.returncode != 0:
         raise RuntimeError(
             f"headless Protocol 763 client exited with {client_process.returncode} during save-delay run:\n"
-            f"{read_recent(client_log, limit=128 * 1024).decode('utf-8', errors='replace')}"
+            f"{read_recent(client_log, limit=128 * 1024)}"
         )
     output = read_recent(runtime_log, limit=8 * 1024 * 1024)
     if signaled_at_ns is None or M3_REGION_WRITE_DELAY_COMPLETED not in output:

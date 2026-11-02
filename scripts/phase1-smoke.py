@@ -32,6 +32,8 @@ PLAYER_INTERACT_BLOCK_PACKET_ID = 49  # Pinned NetworkState.PLAY serverbound reg
 PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
+MAX_PENDING_AUTO_ACTION_CHUNK_DATA_BYTES = 16 * 1024 * 1024
+MAX_PENDING_AUTO_ACTION_OBSERVATIONS = MAX_PENDING_AUTO_BLOCK_UPDATES + MAX_RESPONSE_CHUNK_COUNT
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
 MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
 MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
@@ -275,6 +277,25 @@ def decode_chunk_target_block_state(packet_body, target_position):
             f"target_section={target_section}"
         )
     return target_state_id
+
+
+def decode_auto_player_action_observation(kind, observation, target_position):
+    """Resolve the exact target state from an ordered Block Update or Chunk Data event."""
+    if kind == "block-update":
+        return observation if observation["position"] == target_position else None
+    if kind != "chunk-data":
+        raise ValueError(f"unknown automatic M3 action observation kind: {kind}")
+    chunk_coordinates, packet_body = observation
+    target_chunk = (target_position[0] // 16, target_position[2] // 16)
+    if chunk_coordinates != target_chunk:
+        return None
+    state_id = decode_chunk_target_block_state(packet_body, target_position)
+    return {
+        "packetId": 36,
+        "position": target_position,
+        "stateId": state_id,
+        "source": "chunk-data",
+    }
 
 
 def read_exact(sock, count):
@@ -1663,7 +1684,8 @@ def verify_login_and_chunks(
         inventory_updates = []
         player_action_block_updates = []
         player_action_second_block_updates = []
-        pending_player_action_block_updates = []
+        pending_player_action_observations = []
+        pending_player_action_chunk_data_bytes = 0
         second_break_block_position = None
         packets = []
         packet_counts = collections.Counter()
@@ -1675,6 +1697,29 @@ def verify_login_and_chunks(
         idle_deadline = login_started_at + timeout
         inventory_observation_deadline = login_started_at + 2 * timeout
         inventory_observation_started = False
+
+        def remember_auto_player_action_observation(kind, observation):
+            nonlocal pending_player_action_chunk_data_bytes
+            if len(pending_player_action_observations) >= MAX_PENDING_AUTO_ACTION_OBSERVATIONS:
+                raise ValueError("automatic M3 action observation buffer exceeded its packet bound")
+            if kind == "chunk-data":
+                pending_player_action_chunk_data_bytes += len(observation[1])
+                if pending_player_action_chunk_data_bytes > MAX_PENDING_AUTO_ACTION_CHUNK_DATA_BYTES:
+                    raise ValueError("automatic M3 action Chunk Data buffer exceeded its 16 MiB bound")
+            pending_player_action_observations.append((kind, observation))
+            if isinstance(action_target_position, tuple):
+                update = decode_auto_player_action_observation(
+                    kind, observation, action_target_position
+                )
+                if update is not None:
+                    player_action_block_updates.append(update)
+            if isinstance(second_break_block_position, tuple):
+                update = decode_auto_player_action_observation(
+                    kind, observation, second_break_block_position
+                )
+                if update is not None:
+                    player_action_second_block_updates.append(update)
+
         while time.monotonic() < idle_deadline:
             try:
                 if record_empty_inventory_updates:
@@ -1747,33 +1792,17 @@ def verify_login_and_chunks(
                     )
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
-                if break_second_block:
+                if auto_player_action_target:
                     action_update = decode_block_update(body)
                     if action_update is not None:
-                        if auto_player_action_target:
-                            if len(pending_player_action_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
-                                raise ValueError(
-                                    "automatic sequential M3 Block Update discovery exceeded its bounded buffer"
-                                )
-                            pending_player_action_block_updates.append(action_update)
-                            if action_update["position"] == action_target_position:
-                                player_action_block_updates.append(action_update)
-                            elif action_update["position"] == second_break_block_position:
-                                player_action_second_block_updates.append(action_update)
-                        elif action_update["position"] == action_target_position:
+                        remember_auto_player_action_observation("block-update", action_update)
+                elif break_second_block:
+                    action_update = decode_block_update(body)
+                    if action_update is not None:
+                        if action_update["position"] == action_target_position:
                             player_action_block_updates.append(action_update)
                         elif action_update["position"] == second_break_block_position:
                             player_action_second_block_updates.append(action_update)
-                elif auto_player_action_target:
-                    action_update = decode_block_update(body)
-                    if action_update is not None:
-                        if len(pending_player_action_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
-                            raise ValueError(
-                                "automatic M3 Block Update discovery exceeded its bounded buffer"
-                            )
-                        pending_player_action_block_updates.append(action_update)
-                        if action_update["position"] == action_target_position:
-                            player_action_block_updates.append(action_update)
                 elif isinstance(action_target_position, tuple):
                     action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
@@ -1806,6 +1835,8 @@ def verify_login_and_chunks(
                             "sha256": hashlib.sha256(body).hexdigest(),
                         }
                     )
+                    if auto_player_action_target:
+                        remember_auto_player_action_observation("chunk-data", (coordinates, body))
                     if expect_block_in_chunk is not None:
                         for expected_block in (
                             expect_block_in_chunk,
@@ -1883,11 +1914,18 @@ def verify_login_and_chunks(
                                 raise ValueError(
                                     "sequential M3 target must be the immediately adjacent block along the server view ray"
                                 )
-                        for update in pending_player_action_block_updates:
-                            if update["position"] == action_target_position:
+                        for kind, observation in pending_player_action_observations:
+                            update = decode_auto_player_action_observation(
+                                kind, observation, action_target_position
+                            )
+                            if update is not None:
                                 player_action_block_updates.append(update)
-                            elif update["position"] == second_break_block_position:
-                                player_action_second_block_updates.append(update)
+                            if second_break_block_position is not None:
+                                update = decode_auto_player_action_observation(
+                                    kind, observation, second_break_block_position
+                                )
+                                if update is not None:
+                                    player_action_second_block_updates.append(update)
                     teleport_id, _ = decode_varint(body, offset + 1)
                     send_play_packet(
                         sock,
@@ -2022,7 +2060,7 @@ def verify_login_and_chunks(
             update["stateId"] != 0 for update in player_action_block_updates
         ):
             raise AssertionError(
-                f"Java did not send the prepared non-Air support Block Update to the Protocol 763 player at "
+                f"Java did not send or include the prepared non-Air target state in Chunk Data for the Protocol 763 player at "
                 f"{action_target_position}; updates={player_action_block_updates[-8:]}"
             )
         assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
