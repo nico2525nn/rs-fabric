@@ -4863,7 +4863,7 @@ def verify_offline_playerdata_force_before_region_crash(
         PLAYER_ACTION_DURABILITY_GATE_RELEASED,
         PLAYER_ACTION_RECEIPTS_ACCEPTED,
     )
-    if not force_failure and not receipt_rejection:
+    if not force_failure and not receipt_rejection and region_force_failure_boundary is None:
         forbidden += (
             "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
             "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ",
@@ -4999,6 +4999,17 @@ def verify_offline_playerdata_force_before_region_crash(
             or "crash report has been saved" in runtime_output
         ):
             raise RuntimeError("region force failure did not end at the verified active-session boundary")
+        expected_action_summary = (
+            f"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={snapshot.group(5)} "
+            "start_packets=1 stop_packets=1 world_change=true action_transaction_committed=true"
+        )
+        if (
+            _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
+            != [expected_action_summary]
+            or _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY ")
+            != ["RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"]
+        ):
+            raise RuntimeError("region force failure did not gracefully summarize its exact active session")
     elif any(value is None for value in (playerdata, rust_playerdata, crash)):
         raise RuntimeError("offline playerdata force crash lacks its exact forced-readback and halt evidence")
 
