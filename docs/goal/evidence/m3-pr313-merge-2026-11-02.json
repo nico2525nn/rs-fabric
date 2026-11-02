@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "record": "PR #313 review and merge closeout",
+  "date": "2026-11-02",
+  "pullRequest": {
+    "number": 313,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/313",
+    "visibility": "private",
+    "finalState": "merged",
+    "base": "486c354347e5df661c34238bfdba88704cee6d6a",
+    "finalReviewedHead": "752b36e0eab5766324f986af7d07d233503b1067",
+    "finalReviewedTree": "7cce2a9c07d9c3fb99174d784a65d4966529aa9e",
+    "finalIndependentStrictReview": {
+      "scoreOutOf10": 10,
+      "actionableFindings": 0
+    },
+    "earlierReviewFinding": {
+      "head": "135356a9353c36ae96882518692559f5041e19a9",
+      "scoreOutOf10": 9,
+      "finding": "P3: Gradle build transcript was missing for the probe Mod task/count claim"
+    },
+    "remediation": "Forced all 17 Gradle dependency tasks on the exact clean source, retained the 1,727-byte success transcript, and matched the regenerated probe Mod hash to the live result.",
+    "mergeCommit": "601328a2b5423dad46df6f98c28284544fc382be",
+    "mergeTree": "7cce2a9c07d9c3fb99174d784a65d4966529aa9e",
+    "mergeParent": "486c354347e5df661c34238bfdba88704cee6d6a",
+    "reviewedTreeMatchesMergeTree": true,
+    "mergedAtUtc": "2026-11-02T12:13:07Z",
+    "githubActionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0
+  },
+  "scope": {
+    "changedFiles": [
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-pr312-live-tick-save-delay-rerun-2026-11-02.json",
+      "docs/goal/evidence/m3-pr312-live-tick-save-delay-rerun-result-2026-11-02.json"
+    ],
+    "productSourceChanged": false,
+    "testSourceChanged": false,
+    "PLAN.mdChanged": false,
+    "MASTER_PLAN.mdChanged": false
+  },
+  "postMergeVerification": {
+    "mergeTreeMatchesReviewedTree": true,
+    "gitDiffCheckPassed": true,
+    "evidenceJsonParses": true,
+    "rawSmokeReportSha256": "9aed0149d17b1835cc701fceb64775a080d820899ee1f1a4363915e4bacb13b9",
+    "probeModBuildLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/pr312-probe-mod-build-forced.log",
+      "bytes": 1727,
+      "sha256": "247285fff9fefa86637213036d269204e4cde9321e86166720f5646852a244d7"
+    },
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "testsReRunAfterMerge": false,
+    "reasonTestsNotRerun": "Docs/evidence-only merge; the merge tree is byte-identical to the source tree already built and used by the source-bound headless live run."
+  },
+  "projectStatus": "This PR records one bounded offline headless verification and closes no M3 Exit criterion. The original c946 cause remains unresolved; focus-safe GUI, B-M3, M4-M12, and the long-term Goal remain open."
+}

@@ -21,6 +21,12 @@ The exact reviewed tree also passed a headless live save-delay and same-world re
 
 This bounded rerun does not establish the historical `c946` root cause or close B-M3/M3 Exit. Prism and Minecraft GUI were not launched because the user reports active focus theft. Actions were not run; M4–M12 and the long-term Goal remain open.
 
+### PR #313 closeout and merge — 2026-11-02
+
+Private docs/evidence-only [PR #313](https://github.com/nico2525nn/rs-fabric/pull/313), based on `486c354347e5df661c34238bfdba88704cee6d6a`, was reviewed at final head `752b36e0eab5766324f986af7d07d233503b1067` / tree `7cce2a9c07d9c3fb99174d784a65d4966529aa9e`. Its first exact review found one P3 because the callback-probe Gradle transcript was not retained. The P3 was fixed by rebuilding all 17 tasks on the exact clean source and recording the output log/hash. The final independent strict review scored **10/10 with zero actionable findings**. The PR was marked ready only after review and squash-merged at `2026-11-02T12:13:07Z` as `601328a2b5423dad46df6f98c28284544fc382be`; its merge tree equals the final reviewed tree and its sole parent is the recorded base.
+
+GitHub reports zero Actions runs, check-runs, or commit statuses. The PR changed only the goal ledgers and evidence files; no product source, test source, `PLAN.md`, or `MASTER_PLAN.md` changed. Post-merge static/evidence verification passed; the source-bound smoke and build reruns are recorded in [the exact-tree verification entry](VERIFICATION.md#m3-pr312-live-tick-save-delay-rerun-2026-11-02) and [the structured merge record](evidence/m3-pr313-merge-2026-11-02.json). B-M3/M3 Exit and M4–M12 remain open; the long-term Goal remains active.
+
 ### Next executable actions
 
 1. Continue M3 Exit work by specifying and testing the next exact Rust-authorized production mutation/commit boundary, with stale/duplicate identity rejection, guarded Java projection, and a durable revision receipt; keep ordinary Hybrid disabled.
