@@ -3598,10 +3598,34 @@ def source_revision_for_profile(repository, args):
         "online_auth_durable_player_inventory_callback_after_vanilla_playerdata_backup_crash_and_reload",
         "online_auth_durable_fabric_callback_after_write_crash_and_reload",
         "player_durable_inventory_callback_region_force_failure_and_reload",
+        "player_durable_inventory_callback_participant_force_failure_and_reload",
     )
     if any(getattr(args, name, False) for name in source_bound_profiles):
         return verified_source_revision(repository)
     return None
+
+
+def participant_force_failure_scope(boundary):
+    if boundary == "participant-published-directory":
+        return (
+            "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata "
+            "after-images, then atomically published the final participant candidate before the canonical "
+            "directory force failed. The same-world restart accepted that already-committed candidate without "
+            "WAL promotion; the headless client read Air in chunk data and the same player's saved Diamond "
+            "inventory. The action receipt and packets remained withheld. This is local injected-force evidence "
+            "only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed "
+            "authentication, visual review, or M3 Exit"
+        )
+    if boundary in ("participant-file", "participant-directory"):
+        return (
+            "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata "
+            "after-images, then the participant staging file or directory force failed before canonical "
+            "publication. The preserved participant WAL was promoted on same-world restart; the headless client "
+            "read Air in chunk data and the same player's saved Diamond inventory. The action receipt and packets "
+            "remained withheld. This is local injected-force evidence only; it does not prove power-loss behavior, "
+            "arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit"
+        )
+    raise ValueError("participant force-failure scope requires an exact supported boundary")
 
 
 def retain_online_client_log(client_report, report_path, evidence_directory, name):
@@ -12387,7 +12411,7 @@ def main():
                 "one offline, headless Protocol 763 player broke two adjacent Glass cells over one Rust-bridged Fabric session. Each cell received its own exact Rust durable world receipt before its action packets were released; after a same-world restart, Rust restored the complete two-cell authority checkpoint and Java plus Protocol 763 Chunk Data reported both cells as Air without fixture writes. Java remained the physical world writer. This bounded run proves the two-cell Vanilla break and recovery path only; it does not prove placement, arbitrary Mod/Create compatibility, power-loss behavior, licensed authentication, visual review, or M3 Exit"
                 if offline_durable_sequential_break_profile
                 else
-                "one offline loopback Protocol 763 inventory-callback action forced the exact region and playerdata after-images, then the candidate participant force failed before canonical publication. The preserved participant WAL was promoted on same-world restart; the headless client read Air in chunk data and the same player's saved Diamond inventory. The action receipt and packets remained withheld. This is local injected-force evidence only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit"
+                participant_force_failure_scope(participant_force_failure_boundary)
                 if offline_participant_force_failure_profile
                 else
                 "one offline loopback Protocol 763 Fabric inventory callback reached the exact asynchronous region durability worker. Rust accepted the correlated action, inventory callback, and forced playerdata readback receipts, then the injected region-file or region-directory force failed before the durable world receipt or action packet gate released. A fresh same-world restart promoted and forced the retained WAL after-image, then independently verified Air in Protocol 763 chunk data and Diamond in the same player's saved inventory. This is local injected-force evidence only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, licensed authentication, visual review, or M3 Exit"

@@ -11,6 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m3-installed-player-session-smoke.py")
@@ -3478,6 +3479,30 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                             action,
                             participant_force_failure_boundary=boundary,
                         )
+
+    def test_participant_force_failure_scope_matches_the_publication_boundary(self):
+        before_publication = smoke.participant_force_failure_scope("participant-file")
+        directory_before_publication = smoke.participant_force_failure_scope("participant-directory")
+        after_publication = smoke.participant_force_failure_scope("participant-published-directory")
+
+        self.assertIn("before canonical publication", before_publication)
+        self.assertIn("WAL was promoted", before_publication)
+        self.assertIn("before canonical publication", directory_before_publication)
+        self.assertIn("WAL was promoted", directory_before_publication)
+        self.assertIn("already-committed candidate without WAL promotion", after_publication)
+        self.assertNotIn("WAL was promoted", after_publication)
+        with self.assertRaisesRegex(ValueError, "exact supported boundary"):
+            smoke.participant_force_failure_scope("unknown")
+
+    def test_participant_force_failure_profile_records_exact_source_revision(self):
+        repository = Path("/repo")
+        args = SimpleNamespace(player_durable_inventory_callback_participant_force_failure_and_reload=True)
+        source_revision = {"commit": "a" * 40, "tree": "b" * 40, "workingTreeClean": True}
+
+        with mock.patch.object(smoke, "verified_source_revision", return_value=source_revision) as verify:
+            self.assertEqual(source_revision, smoke.source_revision_for_profile(repository, args))
+
+        verify.assert_called_once_with(repository)
 
     def test_offline_player_close_waits_for_receipt_gate_before_retiring_the_session(self):
         output, client_output = offline_playerdata_close_deferral_evidence()
