@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "recordedDate": "2026-11-02",
+  "recordType": "m2-protocol-763-invalid-packet-probes-local-exact-source-verification",
+  "goal": "RS-Fabric M0-M12 completion; this record covers a bounded M2 protocol probe and does not complete M2 or the Goal",
+  "sourceRevision": {
+    "branch": "goal/m2-invalid-packet-probes",
+    "worktree": "/home/nico/dev/rs-fabric-m2-invalid-packet-probes",
+    "baseCommit": "188495766e96ff8e19b0e1c337455d0ed9e522f6",
+    "testedCommit": "ce37f7e53a1c310c72b89dd1a94516cf9fe58af1",
+    "testedTree": "14fc9903c248155f2afe8c77af01815b11c1d29c",
+    "workingTreeCleanAtTestedCommit": true,
+    "pushState": "tested code commit was pushed before the documentation evidence commit"
+  },
+  "architectureDocuments": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "changeSummary": [
+    {
+      "rootCause": "The earlier padded Teleport Confirm probe could be rejected due to packet trailing-data parsing and did not isolate the compressed-frame uncompressed-length mismatch.",
+      "correction": "Send a structurally valid Protocol 763 Play minecraft:brand custom payload (serverbound packet 0x0D) with actual decompressed length 257 and declared length 258, after Game Join and Client Information. Observe the full five-second window while draining output, then verify a fresh status/login/chunk health path."
+    }
+  ],
+  "verification": {
+    "pythonSuite": {
+      "result": "PASS",
+      "tests": 451,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-compression.log",
+        "bytes": 3527,
+        "sha256": "4aaab132820940e07c85d33f41a81767ade94758439cd02543060382fedd45a1"
+      }
+    },
+    "pythonCompile": {
+      "result": "PASS",
+      "files": [
+        "scripts/protocol763_invalid_packet_probes.py",
+        "scripts/test_protocol763_invalid_packet_probes.py",
+        "scripts/m2-vanilla-matrix.py",
+        "scripts/test_m2_vanilla_matrix.py",
+        "scripts/m1-prism-client.py"
+      ]
+    },
+    "rustReleaseBuild": {
+      "result": "PASS",
+      "sourceChangedByTestedCommit": false,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rust-release-build.log",
+        "bytes": 20397,
+        "sha256": "c49ea9d7d16f95c1713731d9a4f443e657e53bbb7e6b67e159e4eaf5007d196c"
+      }
+    },
+    "gradleBuild": {
+      "result": "PASS",
+      "javaSourceChangedByTestedCommit": false,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/gradle-build.log",
+        "bytes": 7433,
+        "sha256": "3b163e0f5ab8044c9bab1872db167f5b611cc7813ac9dd52fe4e9baa7788b964"
+      }
+    },
+    "m2VanillaMatrix": {
+      "result": "PASS_FOR_RECORDED_SYNTHETIC_PROTOCOL_SCOPE",
+      "capturedAtUtc": "2026-11-02T04:33:04.244152+00:00",
+      "minecraft": "1.20.1",
+      "protocol": 763,
+      "worldSeed": 0,
+      "sourceCommitMatchesTestedCommit": true,
+      "workingTreeDirty": false,
+      "javaCycles": 3,
+      "rustCycles": 3,
+      "invalidPacketCases": [
+        "overlong-frame-length-varint",
+        "truncated-frame-after-finite-length",
+        "login-acknowledgement-before-login-start",
+        "compressed-packet-uncompressed-length-mismatch"
+      ],
+      "observedOutcomes": {
+        "java": {
+          "overlongVarint": "closed in all three cycles",
+          "truncatedFrame": "closed in all three cycles",
+          "unexpectedLoginAcknowledgement": "closed in all three cycles",
+          "compressionMismatch": "remained open for each full five-second observation; response bytes 425213, 418244, 399684",
+          "postProbeHealth": "fresh status, login, Game Join, and chunk probe passed after each cycle"
+        },
+        "rust": {
+          "overlongVarint": "closed in all three cycles",
+          "truncatedFrame": "closed in all three cycles",
+          "unexpectedLoginAcknowledgement": "closed in all three cycles",
+          "compressionMismatch": "closed with EOF in about 0.099 seconds in each cycle",
+          "postProbeHealth": "fresh status, login, Game Join, and chunk probe passed after each cycle"
+        }
+      },
+      "realMinecraftClient": {
+        "status": "SKIPPED_BY_REQUEST",
+        "launchAttempted": false,
+        "reason": "User reported that Prism aggressively steals desktop focus; the latest run therefore did not launch Prism or Minecraft GUI.",
+        "focusSafety": "UNPROVEN"
+      },
+      "rawReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-compression-probe.json",
+        "bytes": 460114,
+        "sha256": "a6f0ac26c9d56be261b35939add1a9b95c9b4d1eded4b763b3ca44c203cd9d5a"
+      },
+      "terminalLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-final-compression-probe.log",
+        "bytes": 259,
+        "sha256": "dc96ccc0f2b699bad0d45b479fdc8ba0f217cccc1151f9986800f776b688d7b0"
+      },
+      "artifacts": {
+        "runtimeSha256": "e8f93ba59b4a0c47faa27f9a5a416fababb4fcb58674e43c87d0ddc05977d7ee",
+        "fabricApiSha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
+        "frontendJarSha256": "c3117ee6e61b937e721acdeb6ecd0ae18d3206a5a5f6a34e8a330c1d0a1cc48f"
+      }
+    },
+    "gitDiffCheck": "PASS"
+  },
+  "environment": {
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/tmp",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rs-cache",
+    "storage": "internal persistent filesystem; no external disk",
+    "githubActionsRuns": 0,
+    "guiClientLaunched": false,
+    "prismOrMinecraftGuiRunningAfterVerification": false
+  },
+  "evidenceLimits": [
+    "Synthetic offline protocol probes do not prove that a real Minecraft client renders or plays in the Rust world.",
+    "The run records the pinned Minecraft 1.20.1 Java baseline behavior and does not generalize it to all Java servers.",
+    "Post-probe status/login/chunk health is not process-level crash recovery.",
+    "Terrain parity, gameplay, online authentication, arbitrary Fabric/Mixin/Create compatibility, focus safety, soak stability, and M3-M12 acceptance remain outside this evidence."
+  ],
+  "reviewGate": {
+    "independentExactHeadReview": "PENDING",
+    "merge": "NOT MERGED",
+    "longTermGoal": "ACTIVE"
+  }
+}

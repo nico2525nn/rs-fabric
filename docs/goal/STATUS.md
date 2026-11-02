@@ -1,3 +1,10 @@
+<a id="m2-invalid-packets-2026-11-02"></a>
+## M2 Protocol 763 invalid-packet probes — local exact-source evidence — 2026-11-02
+
+The dedicated `goal/m2-invalid-packet-probes` worktree is based on `origin/main` `188495766e96ff8e19b0e1c337455d0ed9e522f6`. Code commit `ce37f7e53a1c310c72b89dd1a94516cf9fe58af1` / tree `14fc9903c248155f2afe8c77af01815b11c1d29c` is pushed. The exact commit passed the local M2 Protocol 763 matrix for three server cycles each on pinned Minecraft 1.20.1: Java closed the overlong VarInt, truncated frame, and unexpected login-state probes; it kept the structurally valid compressed `minecraft:brand` packet with a one-byte uncompressed-length mismatch open for each full five-second observation. Rust closed all four probes. A normal status/login/chunk health probe succeeded after each candidate's malformed-packet series. These results describe this pinned Java baseline and this Rust candidate only.
+
+The full Python suite passed **451 tests**. The existing Rust release binary and Java/Fabric artifacts were built successfully and their recorded hashes match the exact-source live matrix; this code commit changes only the probe and its tests. No GitHub Actions run was used. The M2 protocol-invalid-packet row is now observed, but real-client rendering was skipped at the user's request because Prism aggressively takes desktop focus. No GUI client was launched for this run; focus safety, Rust real-client rendering in this run, terrain parity, process-level recovery, and broad protocol compatibility remain unproven. The machine-readable report and log hashes are in the [verification ledger](VERIFICATION.md#m2-protocol-763-invalid-packet-probes-2026-11-02) and [evidence manifest](evidence/m2-invalid-packets-2026-11-02.json). The private Draft PR requires independent exact-head review before any merge; nothing is merged. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged, and the M0–M12 Goal remains active.
+
 <a id="m3-world-commit-cross-target-crash-recovery-2026-11-02"></a>
 ## M3 cross-target world-commit crash/recovery — PR #304 merged after 10/10 strict review — 2026-11-02
 

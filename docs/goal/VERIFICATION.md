@@ -1,5 +1,34 @@
 # Goal Verification Ledger
 
+<a id="m2-protocol-763-invalid-packet-probes-2026-11-02"></a>
+## M2 Protocol 763 invalid-packet probes — exact-source local verification — 2026-11-02
+
+### Source and scope
+
+The dedicated worktree `/home/nico/dev/rs-fabric-m2-invalid-packet-probes`, branch `goal/m2-invalid-packet-probes`, is based on `origin/main` `188495766e96ff8e19b0e1c337455d0ed9e522f6`. The tested code commit is `ce37f7e53a1c310c72b89dd1a94516cf9fe58af1`, tree `14fc9903c248155f2afe8c77af01815b11c1d29c`; the working tree was clean, with no tracked delta or untracked files. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`, and `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+This change fixes the adversarial probe to send a valid Protocol 763 Play `minecraft:brand` custom payload (serverbound packet `0x0D`) whose compressed frame declares an uncompressed size one byte larger than its actual decompressed size. The previous padded Teleport Confirm could be rejected for trailing packet bytes and did not isolate the compression-length mismatch. The probe now reaches Game Join, sends Client Information, observes the candidate-specific outcome for the full bounded window while draining server output, and then requires a fresh status/login/chunk health check.
+
+### Verification
+
+| Gate | Result |
+|---|---|
+| Python suite | Full local Python suite — **451 tests passed**; exact log `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-compression.log`, 3,527 bytes, SHA-256 `4aaab132820940e07c85d33f41a81767ade94758439cd02543060382fedd45a1` |
+| Python compile | Probe, probe tests, M2 matrix, matrix tests, and M1 client runner compiled successfully with `py_compile` |
+| Rust release build | Passed; log `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rust-release-build.log`, 20,397 bytes, SHA-256 `c49ea9d7d16f95c1713731d9a4f443e657e53bbb7e6b67e159e4eaf5007d196c` |
+| Gradle build | Passed; log `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/gradle-build.log`, 7,433 bytes, SHA-256 `3b163e0f5ab8044c9bab1872db167f5b611cc7813ac9dd52fe4e9baa7788b964` |
+| Whitespace | `git diff --check` passed |
+
+The Rust and Java source was unchanged by `ce37f7e`; the exact-source matrix report records the runtime, Fabric API, native libraries, bridge, frontend, and agent artifact hashes. The matrix completed three Java and three Rust server cycles on Minecraft 1.20.1 / Protocol 763. On each cycle, both candidates closed the overlong frame-length VarInt, truncated finite-length frame, and Login Acknowledgement-before-Login-Start connection. Java kept the structurally valid compressed Play brand payload with declared uncompressed size 258 and actual size 257 open for all five seconds in each cycle; it received 425,213, 418,244, and 399,684 response bytes. Rust closed that same probe with EOF in approximately 0.099 seconds on each cycle. Each cycle then passed a fresh status/login/Game Join/chunk health probe. The matrix correctly treats Java's pinned behavior and Rust's rejection as distinct observed outcomes; it does not claim Java rejected every malformed input or that this probe proves process-level recovery.
+
+The full 460,114-byte raw report is retained outside Git at `/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-compression-probe.json`, SHA-256 `a6f0ac26c9d56be261b35939add1a9b95c9b4d1eded4b763b3ca44c203cd9d5a`. Its 259-byte terminal log has SHA-256 `dc96ccc0f2b699bad0d45b479fdc8ba0f217cccc1151f9986800f776b688d7b0`. The report records the exact source commit, clean tree, three cycles, outcomes, artifact hashes, and `realMinecraftClientSkippedByRequest=true`.
+
+### Client and environment limits
+
+The opt-in Prism/Minecraft GUI test was omitted after the user reported that Prism aggressively steals focus. No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched for this validation. The private-Xvfb behavior from an earlier attempt is not treated as proof of focus safety. `M2-REAL-CLIENT` remains `UNPROVEN` for this validation; `NET-02`, `NET-07`, and `WLD-03` do not gain a real-client pass from synthetic protocol probes. The run remains headless and establishes neither actual Rust rendering nor desktop focus safety. Terrain parity, arbitrary Fabric/Mixin/Create compatibility, process-level recovery, online authentication, and untested gameplay also remain outside the evidence.
+
+All generated test data, caches, and `TMPDIR` were placed on internal persistent storage under `/home/nico/dev/rs-fabric-cache`; no external disk or GitHub Actions was used. No Prism/Minecraft GUI process remained after the run. Code commit `ce37f7e` is pushed; this evidence update is a separate commit. The private Draft PR requires independent exact-head review before any merge. No merge was performed. This bounded M2 test does not complete M2 as a whole or any later phase; the M0–M12 Goal remains active.
+
 <a id="m3-world-commit-cross-target-crash-recovery-2026-11-02"></a>
 ## M3 cross-target world-commit crash/recovery — exact-head reviewed and merged — 2026-11-02
 
