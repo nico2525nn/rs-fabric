@@ -983,7 +983,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 pending.digest());
     }
 
-    /** Starts exact region force and raw NBT readback after Vanilla's storage worker has completed. */
+    /** Starts exact region force and raw NBT readback after the post-save StorageIoWorker barrier. */
     public static CompletableFuture<M3RegionDurabilityIo.Readback> forceCompletedRegionWrite(
             MinecraftServer server, ServerWorld world, Chunk chunk) {
         requireServerThread(server, "force an M3 region write");
@@ -2360,10 +2360,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     /**
-     * Called after Vanilla's save loop returns. Saving the marker chunk joined the Overworld's shared
-     * storage I/O worker barrier, which can include other earlier writes queued for that dimension.
-     * Its exact region file, directory, and participant file are then forced and read back here. This
-     * closes the receipt without enabling Minecraft's global flush across every dimension.
+     * Called after Vanilla's save loop returns and the post-save storage worker barrier and exact-region
+     * force/readback have completed. This stage forces and verifies the participant file, then binds the
+     * earlier exact region proof into the receipt without synchronously forcing a region on the server thread.
      */
     public static boolean acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
@@ -4136,21 +4135,25 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         String encoded = snapshot.encode();
         participant.forcedReceiptParticipantFile = "";
         participant.forcedReceiptRegionFile = "";
+        if (!encoded.equals(participant.forcedRegionReceipt)
+                || !encoded.equals(participant.forcedRegionReadbackReceipt)) {
+            throw new IllegalStateException(
+                    "M3 receipt lacks the exact post-save worker force and chunk readback proof");
+        }
         try {
             M3FileSystemDurability.forceFileAndParent(
                     participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT);
-            M3FileSystemDurability.forceFileAndParent(
-                    markerRegionPath(server, snapshot), M3FileSystemDurability.Artifact.REGION);
         } catch (IOException error) {
             throw new IllegalStateException(
-                    "could not force the M3 participant and exact marker region before receipt acceptance", error);
+                    "could not force the M3 participant before receipt acceptance", error);
         }
         participant.forcedReceiptParticipantFile = encoded;
         participant.forcedReceiptRegionFile = encoded;
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=%d "
                         + "participant_file_force=true participant_directory_force=true "
-                        + "region_file_force=true region_directory_force=true digest=%s%n",
+                        + "region_file_force=true region_directory_force=true "
+                        + "region_force_worker_completed=true exact_region_chunk_readback=true digest=%s%n",
                 snapshot.revision(), snapshot.digest());
     }
 

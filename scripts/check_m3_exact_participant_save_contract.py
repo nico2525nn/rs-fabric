@@ -162,17 +162,43 @@ def main() -> None:
         "synchronous worker barrier creation failure is not mislabeled as retried",
     )
     completion_start = chunk_save.index("private void rsfabric$completeMarkerWriteOnServerThread(")
+    require_ordered(
+        chunk_save[completion_start : chunk_save.index("\n    @Unique", completion_start + 1)],
+        (
+            "rsfabric$queueFinalMarkerStorageBarrier(chunk, future)",
+        ),
+        "the first StorageIoWorker future must complete before the post-save barrier is queued",
+    )
+    barrier_start = chunk_save.index("private void rsfabric$queueFinalMarkerStorageBarrier(")
+    barrier_end = chunk_save.index("\n    @Unique", barrier_start + 1)
+    barrier = chunk_save[barrier_start:barrier_end]
+    require(
+        ".completeAll(true)" in barrier
+        and "server_thread_wait=false" in barrier
+        and "rsfabric$completeFinalMarkerStorageBarrierOnServerThread(" in barrier,
+        "post-save StorageIoWorker barrier is awaited asynchronously without a server-thread join",
+    )
+    final_barrier_start = chunk_save.index("private void rsfabric$completeFinalMarkerStorageBarrierOnServerThread(")
+    final_barrier_end = chunk_save.index("\n    @Unique", final_barrier_start + 1)
+    final_barrier = chunk_save[final_barrier_start:final_barrier_end]
+    require_ordered(
+        final_barrier,
+        (
+            "worker_future_completed=true server_thread_wait=false",
+            "rsfabric$startMarkerRegionDurabilityWorker(chunk, storageFuture)",
+        ),
+        "the exact region proof starts only after the post-save storage barrier",
+    )
     durability_start = chunk_save.index("private void rsfabric$completeMarkerDurabilityOnServerThread(")
-    completion = chunk_save[completion_start:durability_start]
     completion_end = chunk_save.index("\n    @Unique", durability_start + 1)
     require_ordered(
-        completion,
+        chunk_save[chunk_save.index("private void rsfabric$startMarkerRegionDurabilityWorker(") : durability_start],
         (
             "M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk)",
             "durabilityFuture.whenComplete(",
             "rsfabric$completeMarkerDurabilityOnServerThread(",
         ),
-        "the exact region force/readback runs asynchronously after the StorageIoWorker future",
+        "the exact region force/readback is dispatched only after both storage barriers",
     )
     require_ordered(
         chunk_save[durability_start:completion_end],
@@ -182,6 +208,16 @@ def main() -> None:
             "M3WorldCommitPersistentState.acknowledgeAfterAsynchronousExactChunkWrite(server)",
         ),
         "the asynchronous exact region force/readback completes before its durable receipt is acknowledged",
+    )
+    receipt_start = persistence.index("private static void forceWorldCommitArtifactsForReceipt(")
+    receipt_end = persistence.index("\n    private Snapshot committedSnapshot(", receipt_start)
+    receipt = persistence[receipt_start:receipt_end]
+    require(
+        "participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT" in receipt
+        and "forceFileAndParent(markerRegionPath" not in receipt
+        and "participant.forcedRegionReceipt" in receipt
+        and "participant.forcedRegionReadbackReceipt" in receipt,
+        "receipt reuses the final worker's exact region force/readback proof instead of fsyncing the region synchronously",
     )
     print("PASS: M3 receipt waits for StorageIoWorker and bounded off-thread region force/readback")
 

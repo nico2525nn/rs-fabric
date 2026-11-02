@@ -3614,6 +3614,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at net.minecraft.class_4698.method_23701(class_4698.java:1)\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
             f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=2 chunk_z=3 "
+            "worker_future_completed=true server_thread_wait=false\n"
             "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=1 chunk_x=2 chunk_z=3 "
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
@@ -3630,7 +3634,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future_completed=true region_file_force=true "
             "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
+            "participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true "
+            "region_force_worker_completed=true exact_region_chunk_readback=true "
+            f"digest={digest}\n"
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=1 revision=1\n"
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
         )
         report = {
@@ -3664,6 +3675,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future_completed=true region_file_force=true "
             "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n",
             "",
         )
@@ -3696,6 +3708,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at net.minecraft.world.storage.StorageIoWorker.write(StorageIoWorker.java:1)\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
             f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=2 chunk_z=3 "
+            "storage_worker_batch_future=true server_thread_wait=false\n"
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=2 chunk_z=3 "
+            "worker_future_completed=true server_thread_wait=false\n"
             "RS_FABRIC_M3_REGION_DURABILITY_IO_QUEUED revision=1 chunk_x=2 chunk_z=3 "
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
@@ -3712,7 +3728,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future_completed=true region_file_force=true "
             "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n"
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
+            "participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true "
+            "region_force_worker_completed=true exact_region_chunk_readback=true "
+            f"digest={digest}\n"
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=1 revision=1\n"
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
         )
         report = {
@@ -3742,10 +3765,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future_completed=true region_file_force=true "
             "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true "
             "server_thread_wait=false\n"
         )
         release_line = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED sequence=1\n"
-        output = output.replace(completion_line + release_line, release_line + completion_line)
+        receipt_artifact_line = (
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=1 "
+            "participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true "
+            "region_force_worker_completed=true exact_region_chunk_readback=true "
+            f"digest={digest}\n"
+        )
+        durable_receipt_line = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=1 revision=1\n"
+        completed_receipt_lines = completion_line + receipt_artifact_line + durable_receipt_line + release_line
+        output = output.replace(
+            completed_receipt_lines,
+            release_line + completion_line + receipt_artifact_line + durable_receipt_line,
+        )
         with self.assertRaisesRegex(RuntimeError, "released before"):
             smoke.verify_live_tick_region_write_delay(output, report)
 
