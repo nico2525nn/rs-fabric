@@ -3679,7 +3679,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "participant_file_force=true participant_directory_force=true participant_readback=true "
             "pending_wal_cleared=true digest=" + "a" * 64,
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=-13 chunk_z=24 "
-            "file_force=true directory_force=true digest=" + "a" * 64,
+            "file_force=true directory_force=true exact_chunk_readback=true "
+            "force_and_readback_worker=true server_thread_wait=false digest=" + "a" * 64,
         ]
         self.assertEqual((41, 1, "a" * 64), m3_player_action_durable_commit_evidence(lines))
         with self.assertRaisesRegex(AssertionError, "one receipt and one packet gate release"):
