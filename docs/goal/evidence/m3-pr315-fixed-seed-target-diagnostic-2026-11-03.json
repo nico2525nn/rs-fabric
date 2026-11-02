@@ -34,7 +34,7 @@
     "minecraftVersion": "1.20.1",
     "fabricLoaderVersion": "0.19.5",
     "javaVersion": "17.0.20.1",
-    "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_WRITE_DELAY_AND_SAME_WORLD_RELOAD_READBACK_OK",
+    "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
     "seed": -2601013356324841465,
     "historicalFixtureWorldSpawn": [-64, 70, 128],
     "worldId": "4b867118-5dda-4e4f-ae1a-0e24b9f75b47",
