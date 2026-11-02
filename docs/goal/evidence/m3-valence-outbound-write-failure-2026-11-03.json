@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-03",
+  "recordedAtUtc": "2026-11-02T20:32:21Z",
+  "record": "M3 Valence outbound TCP writer fail-closed handling and exact-source healthy-client verification",
+  "source": {
+    "repository": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "worktree": "/home/nico/dev/rs-fabric-m3-valence-write-failure",
+    "branch": "goal/m3-valence-write-failure-closed",
+    "baseCommit": "b04064638672156a1f845f980fe1427aae2338a7",
+    "baseTree": "1e9c9619114c98a1177acc197ca4e6d660ba903b",
+    "testedCommit": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
+    "testedTree": "36053cb23065cb70e077f1a266402020bfe06e12",
+    "trackedTestedFilesMatchCommit": true,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pullRequest": {
+    "number": 316,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/316",
+    "state": "OPEN",
+    "draft": true,
+    "testedProductCommit": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
+    "independentExactHeadReview": "pending",
+    "merged": false,
+    "actionsManuallyDispatched": false,
+    "automaticChecks": [
+      {
+        "name": "phase4-smoke-selection",
+        "event": "pull_request",
+        "headSha": "ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "implementation": {
+    "files": [
+      "runtime-rust/vendor/valence_network/src/packet_io.rs",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ],
+    "behavior": "A failed outbound write_all ends the writer task and drops the outgoing receiver; RealClientConnection reports a finished writer as disconnected from both try_send and try_recv.",
+    "faultInjection": "A deterministic AsyncWrite test writes a 3-byte prefix and then returns BrokenPipe; it asserts writer termination, disconnected sender, and connection send/receive errors.",
+    "verifierCorrection": "The exact REGION_WRITE_FORCED matcher and fixture now require exact_chunk_readback=true, force_and_readback_worker=true, and server_thread_wait=false, matching the runtime's complete emitted marker."
+  },
+  "verification": {
+    "gradle": {
+      "command": "scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
+      "result": "473 tests in 61 reports; 0 failures, errors, or skips",
+      "frontendJar": {
+        "sizeBytes": 462127,
+        "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
+      },
+      "bridgeJar": {
+        "sizeBytes": 106363,
+        "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+      }
+    },
+    "valenceNetwork": {
+      "command": "cargo test --offline --manifest-path runtime-rust/vendor/valence_network/Cargo.toml",
+      "result": "6 unit tests and 1 doctest passed"
+    },
+    "runtimeDefault": {
+      "command": "cargo test --locked --offline -p rs-fabric-runtime",
+      "result": "337 library passed, 1 ignored; 29 binary; 1 CLI gate; 1 doctest passed"
+    },
+    "runtimeJvmCallback": {
+      "command": "cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback",
+      "result": "401 library passed, 1 ignored; 52 binary; 1 pre-bind integration; 1 doctest passed"
+    },
+    "phase4Python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "result": "183 passed"
+    },
+    "format": {
+      "commands": [
+        "cargo fmt --all -- --check",
+        "cargo fmt --manifest-path runtime-rust/vendor/valence_network/Cargo.toml -- --check"
+      ],
+      "result": "passed"
+    },
+    "clippyVendoredStrict": {
+      "command": "cargo clippy --offline --manifest-path runtime-rust/vendor/valence_network/Cargo.toml --all-targets -- -D warnings",
+      "result": "passed"
+    },
+    "clippyWorkspace": {
+      "command": "cargo clippy --locked --offline --workspace --all-targets --all-features",
+      "result": "passed with existing warnings"
+    },
+    "clippyWorkspaceDenyWarnings": {
+      "command": "cargo clippy --locked --offline -p rs-fabric-runtime --all-targets --all-features -- -D warnings",
+      "result": "failed on 39 pre-existing Clippy lints in untouched runtime-rust files under Rust/Clippy 1.98; no diagnostics refer to this patch"
+    },
+    "headlessMinecraft": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "hostJdk": "OpenJDK 25.0.4.1",
+      "runtimeJdk": "Temurin 17.0.20.1",
+      "scenario": "Rust world-time authority with a real Protocol 763 player action, exact forced Glass-to-Air receipt, outbound Air update, and same-world/same-player process restart",
+      "position": [-20, 72, -20],
+      "commitSequence": 370,
+      "revision": 1,
+      "receiptDigest": "221bf7000dc0cff342cce7f344a8820906eb70f590848c49bf06d1ac17a6e41f",
+      "clientResult": "air_update=true final_state_id=0",
+      "reloadResult": "same world identity, same player UUID, persisted minecraft:air, client_observed_state_id=0",
+      "resultMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-live-smoke-20261103.log",
+      "sizeBytes": 231292,
+      "sha256": "da07fd49da66b800a353097dd7275e244daf20c759dc9791638fa101b2ce14e7"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-phase4-python-test-20261103.log",
+      "sizeBytes": 775,
+      "sha256": "8d3c0a71fe3ae703805436f3e1effa93d203544aa37446b2d45e34232c21ea59"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-runtime-test-20261103.log",
+      "sizeBytes": 55074,
+      "sha256": "cacae406d63129919b0524bc0506772946d7126b17a86b13dc42da49d215211f"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-runtime-jvm-callback-test-20261103.log",
+      "sizeBytes": 50064,
+      "sha256": "404d241de65293baa2f280d7ea13d2a2d0e1c2d2d60933e688d3766717e53d9b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-full-crate-test-20261103.log",
+      "sizeBytes": 1098,
+      "sha256": "89b3bc2aa09cfab8b50431823d54936ea514cec504c44421a075d5c02a4d6db0"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-valence-clippy-20261103.log",
+      "sizeBytes": 2996,
+      "sha256": "3f6a04f1f7f8563f69e19927b58362efa7cda737189f52ed1353d5f170c729fb"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-workspace-clippy-20261103.log",
+      "sizeBytes": 21397,
+      "sha256": "3d694448797be5042848b9e74e719f0bac97ed072948fec28394647bc5b22564"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-clippy-20261103.log",
+      "sizeBytes": 30361,
+      "sha256": "a61cc878dd56520fa0396a4024dcd13f42f8b9c9c436cd4b22293651981d115f"
+    }
+  ],
+  "environment": {
+    "guiLaunched": false,
+    "prismLaunched": false,
+    "displayUnset": true,
+    "waylandDisplayUnset": true,
+    "serverGuiMode": "nogui",
+    "githubActionsManuallyDispatched": false,
+    "automaticPrCheckRuns": 1,
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-runtime-20261103",
+    "externalDiskUsed": false,
+    "largeArtifactsInTmp": false
+  },
+  "scopeLimits": [
+    "The injected write failure is a deterministic AsyncWrite unit test and is not an OS-level TCP fault injected through the complete server.",
+    "The healthy real-client run verifies outbound Air delivery and same-world recovery after this change; it does not prove the historical c946 timeout or missing Air update had this root cause.",
+    "The broader M3 failure matrix, M3 Exit, arbitrary Fabric/Mixin/Create compatibility, long-duration stability, performance/release acceptance, and M4-M12 remain incomplete."
+  ],
+  "goal": {
+    "status": "active",
+    "currentPhase": "M3",
+    "goalComplete": false
+  }
+}

@@ -1,3 +1,14 @@
+<a id="m3-valence-outbound-write-failure-2026-11-03"></a>
+## M3 Valence outbound TCP write failure is fail-closed — PR #316 Draft — 2026-11-03
+
+Private [PR #316](https://github.com/nico2525nn/rs-fabric/pull/316) is open as Draft on dedicated branch/worktree goal/m3-valence-write-failure-closed, based on origin/main b04064638672156a1f845f980fe1427aae2338a7. Its tested product/test source is commit ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b / tree 36053cb23065cb70e077f1a266402020bfe06e12.
+
+The vendored Valence TCP writer previously logged write_all errors and continued accepting packets. A partial write can leave an incomplete protocol frame on the TCP stream, so the writer now stops and disconnects the outgoing sender. RealClientConnection reports a finished writer as disconnected through both send and receive polling, which causes Valence's event loop to retire the client. A deterministic three-byte partial-write then BrokenPipe test verifies this fail-closed path. The Phase 4 durable receipt verifier and fixture were also aligned with the exact chunk-readback, worker, and server-thread fields already emitted by the runtime.
+
+On this tested tree, the vendored Valence crate passed all 6 unit tests plus 1 doctest; runtime default and jvm-callback suites passed; Phase 4 Python passed 183/183; Gradle produced 473 tests in 61 reports, with zero failures/errors/skips; and a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 durable action delivered Air and read it back after restarting the same world and player UUID. The exact commands and hashes are in [VERIFICATION](VERIFICATION.md#m3-valence-outbound-write-failure-2026-11-03) and the [evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json). No Actions were manually dispatched; PR creation triggered one automatic phase4-smoke-selection run, which passed.
+
+Independent exact-head review is pending; PR #316 remains Draft and unmerged. This concrete writer failure path is now fail-closed, but no OS-level TCP fault was injected through the complete server, and the historical c946 client timeout/Air-update miss remains undiagnosed. The review and run do not close B-M3 or M3 Exit. Broad Fabric/Mixin/Create compatibility, soak/release, performance acceptance, and M4–M12 remain open; the long-term Goal remains active. No Prism or Minecraft GUI was launched because the user reports aggressive focus theft.
+
 <a id="m3-participant-force-off-thread-2026-11-02"></a>
 ## M3 exact participant force/readback off the server thread — merged after independent review — 2026-11-02
 

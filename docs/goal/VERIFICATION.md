@@ -1,5 +1,44 @@
 # Goal Verification Ledger
 
+<a id="m3-valence-outbound-write-failure-2026-11-03"></a>
+## M3 Valence outbound TCP writer failure — exact-source local verification — 2026-11-03
+
+### Source and change
+
+The dedicated worktree /home/nico/dev/rs-fabric-m3-valence-write-failure uses branch goal/m3-valence-write-failure-closed, based on private origin/main commit b04064638672156a1f845f980fe1427aae2338a7 / tree 1e9c9619114c98a1177acc197ca4e6d660ba903b. The tested product/test commit is ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b / tree 36053cb23065cb70e077f1a266402020bfe06e12; the tree was clean for the headless integration. PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; docs/goal/MASTER_PLAN.md SHA-256 is 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70. Both architecture documents are unchanged.
+
+In runtime-rust/vendor/valence_network/src/packet_io.rs, a failed write_all now terminates the writer task. Because write_all can fail after writing a prefix, continuing would drop part of a frame and permit later frames to be queued to a corrupt stream. Dropping the outgoing receiver marks the byte sender disconnected. The connection checks its writer task before try_send and try_recv, returning an error that Valence's event loop treats as client disconnection. The unit test injects a three-byte prefix followed by BrokenPipe and asserts writer termination, sender disconnection, and connection send/receive errors.
+
+The same commit corrects the durable commit smoke verifier to require all fields now emitted by RS_FABRIC_M3_REGION_WRITE_FORCED: exact chunk readback, dedicated force/readback worker, and no server-thread wait. Its fixture uses the same full marker. This preserves exact evidence checking rather than broadening the match.
+
+### Local build and test matrix
+
+All build, test, integration, and runtime verification was local; no Actions run was manually dispatched. Creating PR #316 caused one automatic phase4-smoke-selection run for tested commit ce1a78c4b23b87e030d9c1c1c9912a0fb8eab84b; it completed successfully.
+
+| Gate | Result |
+|---|---|
+| Gradle phase4 build/test tasks with Java 25 host | 473 tests / 61 reports, zero failures, errors, or skips |
+| Frontend JAR | 462,127 bytes; SHA-256 57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec |
+| Bridge JAR | 106,363 bytes; SHA-256 926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6 |
+| Runtime binary | 288,119,800 bytes; SHA-256 5ee3b9732dba7ab1ebe9d295b638d4df893f27498d43d99ac3606e7f27dd44b0 |
+| Vendored valence_network tests and doctests | 6 unit tests + 1 doctest passed, including partial-write/BrokenPipe fault injection |
+| Runtime default tests | 337 library passed, 1 ignored; 29 binary; 1 CLI gate; 1 doctest passed |
+| Runtime jvm-callback tests | 401 library passed, 1 ignored; 52 binary; 1 pre-bind integration; 1 doctest passed |
+| Phase 4 Python | 183/183 passed |
+| Rust formatting | cargo fmt --all -- --check and vendored crate format check passed |
+| Vendored Valence strict Clippy | cargo clippy --offline --manifest-path runtime-rust/vendor/valence_network/Cargo.toml --all-targets -- -D warnings: passed |
+| Workspace Clippy | cargo clippy --locked --offline --workspace --all-targets --all-features: passed with existing warnings |
+
+A separate strict workspace invocation adding -D warnings fails on 39 existing Clippy lints in untouched runtime-rust files under Rust/Clippy 1.98. The diagnostics do not include this patch; the modified vendored crate passes its own -D warnings gate. This distinction and both transcripts are retained rather than hiding the broader baseline.
+
+### Headless Minecraft verification
+
+The exact-source local command was scripts/phase4-smoke.py --m3-rust-player-action-durable-commit, with DISPLAY and WAYLAND_DISPLAY unset, a Java 25 Gradle host, the pinned Java 17 runtime, and Gradle/Cargo/temp paths under /home/nico/dev/rs-fabric-cache. The integrated test used Minecraft 1.20.1, Fabric Loader 0.19.5, an offline loopback Protocol 763 client, and server nogui mode. It staged the exact Glass-to-Air intent, forced the world receipt, delivered the Air Block Update to the client at (-20,72,-20), and then restarted the same world and same player UUID. The restart read the Air block from r.-1.-1.mca; the world identity digest remained 1c80d3203826e4830e344c8053b55c192fb4ba324f45d4ee06de445609f69040. The run ended with M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK.
+
+The successful live transcript is /home/nico/dev/rs-fabric-cache/logs/m3-valence-write-failure-live-smoke-20261103.log, 231,292 bytes, SHA-256 da07fd49da66b800a353097dd7275e244daf20c759dc9791638fa101b2ce14e7. Phase 4 Python output is 775 bytes / SHA-256 8d3c0a71fe3ae703805436f3e1effa93d203544aa37446b2d45e34232c21ea59. Default Rust tests are 55,074 bytes / cacae406d63129919b0524bc0506772946d7126b17a86b13dc42da49d215211f; jvm-callback tests 50,064 bytes / 404d241de65293baa2f280d7ea13d2a2d0e1c2d2d60933e688d3766717e53d9b; vendored crate tests 1,098 bytes / 89b3bc2aa09cfab8b50431823d54936ea514cec504c44421a075d5c02a4d6db0. Clippy logs, artifact hashes, and the complete structured record are in [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json).
+
+No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. The validation confirms the healthy real-client path after the transport change and separately injects a deterministic partial write at the AsyncWrite boundary; it does not inject an OS TCP failure through the full integrated server. It also does not prove this Valence defect caused the historical c946 timeout or missing Air update. B-M3, M3 Exit, arbitrary Mod/Mixin/Create compatibility, long-duration stability, performance/release acceptance, and M4–M12 remain open. PR #316 is private, Draft, and awaits independent exact-head review.
+
 <a id="m3-participant-force-off-thread-2026-11-02"></a>
 ## M3 final participant force/readback off the server thread — exact-source local verification — 2026-11-02
 

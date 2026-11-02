@@ -1,5 +1,11 @@
 # Goal Blockers and Risks
 
+## B-M3 update — Valence outbound write failure — 2026-11-03
+
+Private PR #316 adds fail-closed handling for a concrete vendored Valence defect: after a partial TCP write failure, the writer now stops and the server event loop observes the client as disconnected. Its deterministic AsyncWrite fault-injection test and exact-source healthy Protocol 763 action/reload run pass; details are in [VERIFICATION](VERIFICATION.md#m3-valence-outbound-write-failure-2026-11-03) and [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json). PR #316 remains Draft pending independent strict review.
+
+This narrows one network error path only. It does not establish an OS-level TCP fault in the full server and does not identify the cause of the historical c946 timeout/Air-update miss. B-M3 remains Critical/Open: physical Rust world authority, the broader player/world failure matrix, focus, compatibility, M3 Exit, soak/release, and M4–M12 acceptance remain unfinished. No GUI was launched; the user reports that Prism aggressively steals focus.
+
 Historical GitHub snapshot for the merged PR #195 record: `2026-10-25T14:26:19Z`. The blocker rows below have been updated with later evidence; consult each linked PR for live status. Earlier 14:14:57Z and 14:18:20Z captures are also historical. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
