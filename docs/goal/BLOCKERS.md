@@ -2,7 +2,7 @@
 
 ## B-M3 update — Valence outbound write failure — 2026-11-03
 
-Private PR #316 adds fail-closed handling for a concrete vendored Valence defect: after a partial TCP write failure, the writer now stops and the server event loop observes the client as disconnected. Its deterministic AsyncWrite fault-injection test and exact-source healthy Protocol 763 action/reload run pass; details are in [VERIFICATION](VERIFICATION.md#m3-valence-outbound-write-failure-2026-11-03) and [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json). PR #316 remains Draft pending independent strict review.
+Private PR #316 was squash-merged as `76efba87f3ba19af1f027bbc8edefe153f9b38a2` after independent exact-head review scored 9/10 with zero actionable P0–P3 findings. The merge tree exactly matches the reviewed PR head. It adds fail-closed handling for a concrete vendored Valence defect: after a partial TCP write failure, the writer now stops and the server event loop observes the client as disconnected. Its deterministic AsyncWrite fault-injection test and source-bound healthy Protocol 763 action/reload run passed; details are in [VERIFICATION](VERIFICATION.md#m3-valence-outbound-write-failure-2026-11-03) and [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json).
 
 This narrows one network error path only. It does not establish an OS-level TCP fault in the full server and does not identify the cause of the historical c946 timeout/Air-update miss. B-M3 remains Critical/Open: physical Rust world authority, the broader player/world failure matrix, focus, compatibility, M3 Exit, soak/release, and M4–M12 acceptance remain unfinished. No GUI was launched; the user reports that Prism aggressively steals focus.
 
