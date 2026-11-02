@@ -39,6 +39,10 @@ The successful live transcript is /home/nico/dev/rs-fabric-cache/logs/m3-valence
 
 No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. The validation confirms the healthy real-client path after the transport change and separately injects a deterministic partial write at the AsyncWrite boundary; it does not inject an OS TCP failure through the full integrated server. It also does not prove this Valence defect caused the historical c946 timeout or missing Air update. B-M3, M3 Exit, arbitrary Mod/Mixin/Create compatibility, long-duration stability, performance/release acceptance, and M4–M12 remain open. PR #316 is private, Draft, and awaits independent exact-head review.
 
+### Task artifact cleanup
+
+After verification, cargo clean removed the dedicated target /home/nico/dev/rs-fabric-cache/m3-valence-write-failure-target: 7,633 files and Cargo-reported 5.6 GiB. Gradle clean removed the 18 MiB generated fabric-frontend/build tree; the 58 MiB worktree-local fabric-frontend/.gradle cache was then removed. The standalone vendored test's untracked 65,297-byte runtime-rust/vendor/valence_network/Cargo.lock, an empty generated fabric-frontend/logs/latest.log, and both task-specific TMPDIR directories were removed. The captured test logs and hashes above remain on internal storage. Available filesystem space changed from 106 GiB to 110 GiB as shown by df -h. The dedicated worktree remains registered because PR #316 is still open. Other user worktrees and untracked plans were not changed.
+
 <a id="m3-participant-force-off-thread-2026-11-02"></a>
 ## M3 final participant force/readback off the server thread — exact-source local verification — 2026-11-02
 

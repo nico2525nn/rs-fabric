@@ -9,6 +9,8 @@ On this tested tree, the vendored Valence crate passed all 6 unit tests plus 1 d
 
 Independent exact-head review is pending; PR #316 remains Draft and unmerged. This concrete writer failure path is now fail-closed, but no OS-level TCP fault was injected through the complete server, and the historical c946 client timeout/Air-update miss remains undiagnosed. The review and run do not close B-M3 or M3 Exit. Broad Fabric/Mixin/Create compatibility, soak/release, performance acceptance, and M4–M12 remain open; the long-term Goal remains active. No Prism or Minecraft GUI was launched because the user reports aggressive focus theft.
 
+The dedicated worktree's generated Rust target was cleaned after verification (**7,633 files / Cargo-reported 5.6 GiB**); Gradle's generated build and 58 MiB worktree-local cache, the generated vendored Cargo.lock, and task temp directories were also removed. Verified raw logs remain under internal /home/nico/dev/rs-fabric-cache. The worktree itself remains registered while PR #316 is open.
+
 <a id="m3-participant-force-off-thread-2026-11-02"></a>
 ## M3 exact participant force/readback off the server thread — merged after independent review — 2026-11-02
 

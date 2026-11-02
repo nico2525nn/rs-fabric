@@ -169,6 +169,47 @@
     "The healthy real-client run verifies outbound Air delivery and same-world recovery after this change; it does not prove the historical c946 timeout or missing Air update had this root cause.",
     "The broader M3 failure matrix, M3 Exit, arbitrary Fabric/Mixin/Create compatibility, long-duration stability, performance/release acceptance, and M4-M12 remain incomplete."
   ],
+  "cleanup": {
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-valence-write-failure-target",
+      "removed": true,
+      "filesRemoved": 7633,
+      "cargoReportedSize": "5.6 GiB"
+    },
+    "gradleBuild": {
+      "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/fabric-frontend/build",
+      "removedWith": "Gradle clean",
+      "apparentSizeBefore": "18 MiB"
+    },
+    "gradleWorktreeCache": {
+      "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/fabric-frontend/.gradle",
+      "removed": true,
+      "apparentSizeBefore": "58 MiB"
+    },
+    "generatedFiles": [
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/runtime-rust/vendor/valence_network/Cargo.lock",
+        "sizeBytes": 65297,
+        "removed": true
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-valence-write-failure/fabric-frontend/logs/latest.log",
+        "sizeBytes": 0,
+        "removed": true
+      }
+    ],
+    "taskTemporaryDirectoriesRemoved": [
+      "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-20261103",
+      "/home/nico/dev/rs-fabric-cache/tmp/m3-valence-write-failure-runtime-20261103"
+    ],
+    "availableSpaceRounded": {
+      "before": "106 GiB",
+      "after": "110 GiB"
+    },
+    "retainedEvidenceLogs": true,
+    "activePrWorktreeRetained": true,
+    "otherWorktreesAndUserPlansChanged": false
+  },
   "goal": {
     "status": "active",
     "currentPhase": "M3",
