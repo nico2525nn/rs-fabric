@@ -85,6 +85,9 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             "5a765f858f9188909cd646e432aabb88f690900fd45dc88d0b14c19cc2657b9a";
     private static final String EXPECTED_KNOT_MAIN_SOURCE_SHA256 =
             "e2ac2f63b6e3ef59a741c095e00fce97aedbea1a40e1b8703c5b98630358fdf4";
+    // Loom 1.18.3's pinned Minecraft 1.20.1 Yarn build 10 merged jar exposes this named Knot resource.
+    private static final String EXPECTED_KNOT_NAMED_MAIN_SOURCE_SHA256 =
+            "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813";
     private static final String BRIDGE = "dev/rsfabric/bridge/ServerPropertiesEvidence";
 
     enum MainSymbolMapping {
@@ -212,9 +215,10 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
 
     static MainSymbolMapping pinKnotMinecraftMain(byte[] bytes, String sourceSha256)
             throws IllegalClassFormatException {
-        if (!EXPECTED_KNOT_MAIN_SOURCE_SHA256.equals(sourceSha256)) {
+        if (!EXPECTED_KNOT_MAIN_SOURCE_SHA256.equals(sourceSha256)
+                && !EXPECTED_KNOT_NAMED_MAIN_SOURCE_SHA256.equals(sourceSha256)) {
             throw new IllegalClassFormatException(
-                    "Knot Minecraft Main source differs from the pinned Minecraft 1.20.1 intermediary class"
+                    "Knot Minecraft Main source differs from the pinned Minecraft 1.20.1 class"
                             + " (sha256=" + sourceSha256 + ")");
         }
         String methodSet = fingerprintMethodSet(MAIN, bytes);
