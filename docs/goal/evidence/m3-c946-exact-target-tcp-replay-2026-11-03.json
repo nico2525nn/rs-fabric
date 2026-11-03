@@ -170,5 +170,18 @@
     "externalDiskUsed": false,
     "cargoTargetCleanupPendingExactHeadReview": true,
     "worktreeBuildAndGradleCachesRetainedUntilReview": true
+  },
+  "pullRequest": {
+    "number": 329,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/329",
+    "visibility": "private",
+    "stateAtCreation": "OPEN",
+    "draftAtCreation": true,
+    "base": "5ae9ca43615beeb5e74721340a4cf8be569ba30b",
+    "createdAtHead": "cb0492900d1b0e7d5f01e4146bd5467c6fc20a52",
+    "createdAtTree": "a424434f4de727bebca20ce9628b44479a6dd68a",
+    "actionsRunsAtCheck": 0,
+    "checkRunsAtCheck": 0,
+    "independentExactHeadReview": "pending"
   }
 }
