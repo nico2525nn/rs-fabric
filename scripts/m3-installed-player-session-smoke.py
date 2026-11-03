@@ -12190,10 +12190,18 @@ def main():
                 raise TimeoutError(f"installed M3 recovery process group PGID={process.pid} did not stop after SIGKILL")
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
-            reload_world_domain_ownership = verify_m3_world_domain_ownership(
-                reload_output,
-                label="saved-world reload runtime",
-            )
+            reload_fail_closed_world_identity = None
+            if duplicate_start_failure_profile:
+                reload_fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
+                    reload_output,
+                    label="duplicate-start same-world reload",
+                )
+                reload_world_domain_ownership = reload_fail_closed_world_identity["ownership"]
+            else:
+                reload_world_domain_ownership = verify_m3_world_domain_ownership(
+                    reload_output,
+                    label="saved-world reload runtime",
+                )
             if (
                 reconnect_profile
                 or offline_durable_receipt_failure_profile
@@ -12231,6 +12239,13 @@ def main():
                     ]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
+            if duplicate_start_failure_profile and (
+                reload_fail_closed_world_identity["worldId"] != reload_world_id
+                or reload_fail_closed_world_identity["worldName"] != reload_level
+            ):
+                raise RuntimeError(
+                    "same-world reload owner map belongs to a different runtime world identity"
+                )
             reload_completed_sessions = [
                 line for line in reload_output.splitlines() if line.startswith(SESSION_COMPLETE)
             ]
