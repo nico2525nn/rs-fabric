@@ -74,7 +74,11 @@
     "postMergeLedgerMarkdownLinksVerified": 480,
     "postMergeEvidencePathEntriesVerified": 22,
     "postMergeGitDiffCheckPassed": true,
-    "rawResultPath": "persistent internal cache after task worktree cleanup"
+    "rawResultPath": "persistent internal cache after task worktree cleanup",
+    "postMergeBrokenFragmentsFoundBeforeRepair": 12,
+    "explicitFragmentAliasesAdded": 10,
+    "postMergeBrokenFragmentsAfterRepair": 0,
+    "markdownFragmentValidation": "Local GFM-style heading slug plus explicit HTML id validation over STATUS.md and VERIFICATION.md."
   },
   "cleanup": {
     "taskWorktree": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary",
