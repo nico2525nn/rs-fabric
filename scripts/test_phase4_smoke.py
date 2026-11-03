@@ -1199,9 +1199,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         gate = (
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
             "tick_sequence=1 operation_sequence=1 generation=1 position=-73,70,138 "
-            f"durable_receipt=true world_id={world_id}"
+            "durable_receipt=true"
         )
-        prefix = f"{receipt}\n{gate}\n"
+        identity = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY "
+            f"tick_sequence=1 world_id={world_id} operation_sequence=1 generation=1 "
+            "position=-73,70,138 durable_receipt=true"
+        )
+        prefix = f"{receipt}\n{gate}\n{identity}\n"
         observed = (
             "RS_FABRIC_M3_TCP_WRITE_OBSERVED source=LD_PRELOAD fd=7 local_port=43210 "
             "position=-73,70,138 state_id=0 packet_id=10 frame_offset=3 frame_bytes=11 "
@@ -1256,8 +1261,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_tcp_write_observation_matches(
                 prefix.replace(
-                    f"durable_receipt=true world_id={world_id}",
-                    f"durable_receipt=true world_id={other_world_id}",
+                    f"tick_sequence=1 world_id={world_id}",
+                    f"tick_sequence=1 world_id={other_world_id}",
                 ) + observed,
                 43210,
                 (-73, 70, 138),
@@ -1293,6 +1298,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_tcp_write_observation_matches(
                 prefix + gate + "\n" + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + identity + "\n" + observed,
                 43210,
                 (-73, 70, 138),
             )

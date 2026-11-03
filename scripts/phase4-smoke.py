@@ -4575,7 +4575,7 @@ def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, requi
         release = re.fullmatch(
             r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=(\d+) "
             r"operation_sequence=(\d+) generation=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
-            r"durable_receipt=true(?: world_id=[0-9a-f-]{36})?",
+            r"durable_receipt=true",
             line,
         )
         if release is not None and int(release.group(1)) == tick_sequence:
@@ -5788,39 +5788,49 @@ def m3_tcp_write_observation_matches(text, expected_port, position):
     )
     receipt_marker = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
     gate_marker = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+    identity_marker = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY "
     write_marker = "RS_FABRIC_M3_TCP_WRITE_OBSERVED "
     receipt = unique_marker(receipt_marker)
     gate = unique_marker(gate_marker)
+    identity = unique_marker(identity_marker)
     observed = unique_marker(write_marker)
-    if receipt is None or gate is None or observed is None:
+    if receipt is None or gate is None or identity is None or observed is None:
         return False
 
     receipt_fields = fields(receipt[1], receipt_marker)
     gate_fields = fields(gate[1], gate_marker)
+    identity_fields = fields(identity[1], identity_marker)
     write_match = pattern.fullmatch(observed[1])
     uuid_pattern = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-    if receipt_fields is None or gate_fields is None or write_match is None:
+    if receipt_fields is None or gate_fields is None or identity_fields is None or write_match is None:
         return False
     try:
         receipt_sequence = int(receipt_fields["sequence"])
         gate_sequence = int(gate_fields["tick_sequence"])
+        identity_sequence = int(identity_fields["tick_sequence"])
         receipt_revision = int(receipt_fields["revision"])
         operation_sequence = int(gate_fields["operation_sequence"])
+        identity_operation_sequence = int(identity_fields["operation_sequence"])
         generation = int(gate_fields["generation"])
+        identity_generation = int(identity_fields["generation"])
         receipt_position = tuple(map(int, receipt_fields["position"].split(",")))
         gate_position = tuple(map(int, gate_fields["position"].split(",")))
+        identity_position = tuple(map(int, identity_fields["position"].split(",")))
     except (KeyError, TypeError, ValueError):
         return False
 
     if (
         position is None
         or not uuid_pattern.fullmatch(receipt_fields.get("world_id", ""))
-        or gate_fields.get("world_id") != receipt_fields.get("world_id")
+        or identity_fields.get("world_id") != receipt_fields.get("world_id")
         or receipt_sequence <= 0
         or gate_sequence != receipt_sequence
+        or identity_sequence != receipt_sequence
         or receipt_revision <= 0
         or operation_sequence <= 0
+        or identity_operation_sequence != operation_sequence
         or generation <= 0
+        or identity_generation != generation
         or receipt_fields.get("dimension") != "minecraft:overworld"
         or receipt_fields.get("after") != "minecraft:air"
         or receipt_fields.get("after_state_id") != "0"
@@ -5828,8 +5838,8 @@ def m3_tcp_write_observation_matches(text, expected_port, position):
         or gate_fields.get("durable_receipt") != "true"
         or receipt_position != expected_position
         or gate_position != expected_position
-        or observed[0] <= gate[0]
-        or gate[0] <= receipt[0]
+        or identity_position != expected_position
+        or not receipt[0] < gate[0] < identity[0] < observed[0]
         or int(write_match.group(1)) != expected_port
         or tuple(map(int, write_match.groups()[1:4])) != expected_position
         or int(write_match.group(5)) < 0
