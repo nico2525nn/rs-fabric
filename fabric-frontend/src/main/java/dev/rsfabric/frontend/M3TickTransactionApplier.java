@@ -1649,6 +1649,9 @@ public final class M3TickTransactionApplier {
                     .equals(target)) {
                 continue;
             }
+            boolean changed = !originalFloor.equals(Blocks.STONE.getDefaultState())
+                    || !originalFeet.isAir()
+                    || !originalHead.isAir();
             boolean accepted = false;
             try {
                 // This disposable generated fixture uses known-safe support instead of treating arbitrary
@@ -1670,14 +1673,15 @@ public final class M3TickTransactionApplier {
                 }
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_FIXED_VIEW_STAND_PREPARED target=%s floor=%s floor_before=%s "
-                                + "feet=%s feet_before=%s head=%s head_before=%s test_world_write=true%n",
+                                + "feet=%s feet_before=%s head=%s head_before=%s test_world_write=%s%n",
                         target,
                         floor,
                         Registries.BLOCK.getId(originalFloor.getBlock()),
                         feet,
                         Registries.BLOCK.getId(originalFeet.getBlock()),
                         head,
-                        Registries.BLOCK.getId(originalHead.getBlock()));
+                        Registries.BLOCK.getId(originalHead.getBlock()),
+                        changed);
                 accepted = true;
                 return feet;
             } finally {
