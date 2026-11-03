@@ -269,7 +269,7 @@
     "fault_fixture_binaries": "48 KiB removed",
     "preload_library": "20 KiB removed",
     "python_bytecode": "task-specific cache removed",
-    "verification_logs_retained": "256 KiB under /home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure",
+    "verification_logs_retained": "231,599-byte live integration log plus 848 bytes of unit, fixture, syntax, and diff-check logs; all remain under /home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure.",
     "worktree_branch_remote_branch": "removed",
     "user_root_checkout_and_other_worktrees": "preserved",
     "external_disk_used": false,
