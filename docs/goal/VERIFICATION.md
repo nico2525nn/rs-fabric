@@ -1,3 +1,37 @@
+<a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
+## M3 duplicate START fail-closed and same-world no-mutation recovery — 2026-11-03
+
+Implementation source branch `goal/m3-duplicate-start-fail-closed` is based on `origin/main` `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. The exact clean source used by the final run was commit `09eac39bba1438e3380a8bb29d50eebf27f80755`, tree `628334d416cf8d802d4f36e1ca819719f6e7b3df`. The source-bound report is [the raw installed-session result](evidence/m3-duplicate-start-fail-closed-result-2026-11-03.json); sizes and SHA-256 identities for the report, retained logs, and runtime artifacts are in [the evidence manifest](evidence/m3-duplicate-start-fail-closed-2026-11-03.json). Full logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/5ac07d4ca70d4394a7f762052aeb304f/`.
+
+### Local build and tests
+
+- `python3 scripts/test_phase1_smoke.py`: **79 passed**.
+- `python3 scripts/test_m3_installed_player_session_smoke.py`: **114 passed**.
+- `python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py scripts/test_phase1_smoke.py scripts/test_m3_installed_player_session_smoke.py`: passed.
+- `git diff --check`: passed.
+- The installed-session runner's local Gradle build completed successfully (20 actionable tasks up-to-date), then `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed.
+
+### Headless Minecraft integration
+
+The exact command was:
+
+```sh
+python3 scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed \
+  --player-duplicate-start-fail-closed-and-reload
+```
+
+The runner used a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 server and an offline synthetic Protocol 763 player. Its client sent two same-position Player Action START frames, action ID 0, in a single application write and did not send STOP. Rust issued the first START permit, rejected the second with `M3 player-action START arrived before the prior action completed and was read back`, and closed the session. The runtime exited with the expected code 1 after a clean server save/stop. The client observed no duplicate ACK, no target update, and the server close; the Rust/Java evidence contains no world mutation transaction or accepted/durable receipt. The prepared block was Glass/state 519 at `(47,71,28)`.
+
+The reload process exited 0 and preserved world ID `3b02d9b8-90f7-47a5-8813-3c435bdf6427`, level `rs-fabric-m3-5ac07d4ca70d4394a7f762052aeb304f`, and offline player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`. Java's read-only world check reported the saved Glass with `write=false`; the returning Protocol 763 client independently saw state ID 519 in chunk data. Both initial and reload runtimes emitted the complete Java-only owner map (`rustMask=0`, `javaMask=2047`) for Overworld, End, and Nether.
+
+No Prism, Minecraft GUI, Xvfb, GitHub Actions, external disk, or large `/tmp` output was used. Superseded integration attempts were rejected by the harness because its owner-map ordering and client-report assumptions did not match real output; the final runner validates the exact observed schema and dynamic dimension order. Only the final source-bound result is counted as a passing integration run.
+
+### Limits and review state
+
+This is one malformed action-sequence fail-closed proof with same-world no-mutation recovery, not proof of ordinary gameplay completion, durable-world recovery, arbitrary Mod/Create compatibility, licensed authentication, power-loss behavior, long-duration stability, performance, the historical authenticated `c946` issue, M3 Exit, or M4–M12. The private source PR remains unmerged pending independent exact-head strict review. The long-term Goal remains active.
+
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03
 
