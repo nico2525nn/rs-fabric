@@ -7144,6 +7144,42 @@ The earlier P2 remains unchanged: the `74cbd2c0` run recorded durable Air and pa
 
 This live rerun used a fresh fixture at `(26, 64, -1)`; it does not by itself demonstrate the new predicate on that same runtime stack. The new predicate was directly exercised against the retained exact-position Server dump, where both older alternatives are false and the full verifier now accepts all exact-delay evidence. The fresh runtime separately proves a complete delay/shutdown/reload pass. The earlier missing Air Block Update remains unexplained: the later exact-position diagnostic delay run at `(-73, 70, 138)` reported the update, so the missing-update observation was not reproduced and is not claimed fixed. Details and cleanup are in [the machine-readable follow-up evidence](evidence/m3-pr315-shutdown-tick-verifier-2026-11-03.json).
 
+<a id="m3-pr315-main-rebase-rerun-2026-11-03"></a>
+## PR #315 current-main rebase: exact historical target reruns — 2026-11-03
+
+### Identity and fixture
+
+Private [PR #315](https://github.com/nico2525nn/rs-fabric/pull/315) was still Open/Draft at its pre-rebase remote head `8a16919497e255baadb57b16cc8995a6a1314e17`, based on the earlier main snapshot `b04064638672156a1f845f980fe1427aae2338a7`. The dedicated worktree was rebased locally onto current main `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. Both source-bound Minecraft runs used code/test head `335b8f41e8e8b8ae503cf62be72f9ef714e924a6`, tree `28a96a3b6b2fb17050f301ecc303b204cd88f2e3`. The worktree was clean before and after each run; source hashes and Git identity were unchanged. `PLAN.md` did not change.
+
+The fixture used Minecraft **1.20.1**, Fabric Loader **0.19.5**, an offline headless Protocol 763 loopback test client, level seed `-2601013356324841465`, saved spawn `(-64,70,128)`, target `(-73,70,138)`, and player UUID `8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0`. Each disposable run prepared exact Glass, exercised a player break to Air through the vanilla handler after the Rust durable-intent authorization, and verified the client update and persisted reload.
+
+### Source-bound runs
+
+| Profile | Result | Raw source-bound transcript |
+|---|---|---|
+| Outbound trace disabled | Exit 0; Glass→Air commit sequence 369/revision 1, digest `88d7fe98e5793eca1765babbeb1a6fd25df0e7dd868911ec9ab5198a51bcfac9`; Protocol 763 client reported `air_update=true`, state ID 0, 261 packets; same world/player reload read Air. | `/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-untraced.log` — 238,649 bytes, SHA-256 `02126641d016404bd145e4c558396b6d6ac57938603bad270050c70a598d8e0b` |
+| Exact shutdown region-write delay | Exit 0; Glass→Air commit sequence 369/revision 1, digest `0eb07de1b43ee09ec90ec305407d7e88084336076d5673f0b8204fdf1fbf24a6`; client reported `air_update=true`, state ID 0, 486 packets; same world/player reload read Air. | `/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-shutdown-delay.log` — 313,638 bytes, SHA-256 `e5983fec88d87130969d73ae00bd82a0f43f1655192032c3dcaac3f3d436cdfb` |
+
+The second run's exact `r.-1.0.mca` `pwrite64` delay was configured for **52,000 ms**, starting at monotonic `516862936345722` ns and completing at `516914936626619` ns (**52,000,280,897 ns**). The Server thread dump was captured. The test matched the exact committed chunk at `(-73,70,138)`, waited for the delayed write before `ThreadedAnvilChunkStorage: All dimensions are saved`, then restarted the same world and verified Air/state ID 0 in both disk and the Protocol 763 client. Its marker is `M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK`.
+
+### Local verification and cleanup
+
+| Gate | Result |
+|---|---|
+| Phase 1 Python | 76/76 passed |
+| Phase 4 Python | 191/191 passed |
+| Gradle | 59 tasks; 61 JUnit reports; 476 tests, zero failures/errors/skips. The 46,409-byte JUnit archive is SHA-256 `0400c1e11cb91defa0d9f8d086aa1e028470d0f0df29f503290143b6a2ed23f9`. |
+| Rust default | 337 library passed (1 ignored), 29 binary, 1 integration, and 1 doc test passed |
+| Rust `jvm-callback` | 402 library passed (1 ignored), 52 binary, 1 M3 integration, and 1 doc test passed |
+| Rust release builds | Default and `jvm-callback` passed |
+| `cargo fmt --all -- --check`; `git diff --check` | Passed |
+
+All output stayed on the internal `/home/nico/dev/rs-fabric-cache` filesystem; the runs unset `DISPLAY` and `WAYLAND_DISPLAY`, and no Prism or Minecraft GUI was started. After capturing logs and the JUnit archive, `cargo clean` removed the dedicated target's 7,437 files (Cargo reported 5.2 GiB), and the generated 13 MiB frontend build directory was removed. The exact per-log/source hashes and run commands are in [the structured evidence manifest](evidence/m3-pr315-main-rebase-rerun-2026-11-03.json).
+
+### Interpretation and blocker
+
+These are successful non-reproductions at the historical target and seed. They prove that this tested head can send the Air Block Update and survive a 52-second exact region-write delay followed by same-world/player reload. They do not reproduce the original authenticated c946 session, the original timeout, or the earlier missing Air update; they do not explain that miss or establish its root cause. Keep PR #315 Draft and unmerged while its historical client-update P2 remains unresolved. Java remains the physical Minecraft world/playerdata writer; the full M3 exit matrix, focus acceptance, broad compatibility, performance/soak/release, and M4–M12 remain incomplete.
+
 <a id="m3-pr315-outbound-block-update-trace-boundary-correction-2026-11-03"></a>
 ### PR #315 opt-in outbound Block Update trace and boundary correction — 2026-11-03
 

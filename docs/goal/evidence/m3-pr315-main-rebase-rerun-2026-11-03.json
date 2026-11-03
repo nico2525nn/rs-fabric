@@ -1,0 +1,127 @@
+{
+  "schema": "rsfabric.m3.pr315_main_rebase_rerun.v1",
+  "capturedAt": "2026-11-03",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "stateAtCapture": "open-draft",
+    "remoteHeadAtCapture": "8a16919497e255baadb57b16cc8995a6a1314e17",
+    "remoteBaseAtCapture": "b04064638672156a1f845f980fe1427aae2338a7"
+  },
+  "source": {
+    "localRebasedHead": "335b8f41e8e8b8ae503cf62be72f9ef714e924a6",
+    "tree": "28a96a3b6b2fb17050f301ecc303b204cd88f2e3",
+    "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "worktreeCleanBeforeAndAfterEachRun": true,
+    "sourceHashesUnchangedBeforeAndAfterEachRun": true,
+    "planChanged": false,
+    "display": "unset",
+    "waylandDisplay": "unset",
+    "prismOrMinecraftGuiLaunched": false
+  },
+  "fixture": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "client": "offline headless Protocol 763 loopback test client",
+    "seed": "-2601013356324841465",
+    "spawn": [-64, 70, 128],
+    "position": [-73, 70, 138],
+    "operation": "Overworld Glass to Air player break",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+  },
+  "runs": [
+    {
+      "profile": "untraced",
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-commit --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465 --m3-player-action-persistence-disable-outbound-trace",
+      "exitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-untraced.log",
+        "bytes": 238649,
+        "sha256": "02126641d016404bd145e4c558396b6d6ac57938603bad270050c70a598d8e0b"
+      },
+      "result": {
+        "blockBreakMarker": "M3_PLAYER_BLOCK_BREAK_OK",
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packets": 261,
+        "commitSequence": 369,
+        "commitRevision": 1,
+        "commitDigest": "88d7fe98e5793eca1765babbeb1a6fd25df0e7dd868911ec9ab5198a51bcfac9",
+        "reloadMarker": "M3_PLAYER_ACTION_PERSISTENCE_RELOAD_VERIFIED",
+        "sameWorldAndPlayerReloadedAir": true
+      }
+    },
+    {
+      "profile": "shutdown-delay",
+      "command": "python3 -B scripts/phase4-smoke.py --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465 --m3-shutdown-region-write-delay-restart",
+      "exitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-shutdown-delay.log",
+        "bytes": 313638,
+        "sha256": "e5983fec88d87130969d73ae00bd82a0f43f1655192032c3dcaac3f3d436cdfb"
+      },
+      "result": {
+        "blockBreakMarker": "M3_PLAYER_BLOCK_BREAK_OK",
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packets": 486,
+        "commitSequence": 369,
+        "commitRevision": 1,
+        "commitDigest": "0eb07de1b43ee09ec90ec305407d7e88084336076d5673f0b8204fdf1fbf24a6",
+        "shutdownProbe": "M3_SHUTDOWN_REGION_WRITE_DELAY_AND_SAME_WORLD_RELOAD_READY",
+        "region": "r.-1.0.mca",
+        "writeApi": "pwrite64",
+        "configuredDelayMs": 52000,
+        "delayStartMonotonicNs": 516862936345722,
+        "delayCompleteMonotonicNs": 516914936626619,
+        "measuredDelayNs": 52000280897,
+        "serverThreadDumpCaptured": true,
+        "shutdownWaitedForWriteBeforeAllDimensionsSaved": true,
+        "reloadMarker": "M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+        "sameWorldAndPlayerReloadedAir": true
+      }
+    }
+  ],
+  "localVerification": {
+    "phase1Python": {"tests": 76, "failures": 0, "logSha256": "469e65121e8c9d8ff22de586aa619a168f51d0e425589c1c589987e8abee8fa3"},
+    "phase4Python": {"tests": 191, "failures": 0, "logSha256": "796bfacc1075dc74681aeefc3dd50881166fdaeeef3b34c369d2afc49126a169"},
+    "gradle": {
+      "tasks": 59,
+      "junitReports": 61,
+      "tests": 476,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logSha256": "4597b02e6ab23d92cd52212661309efcf13df7983c46a7218799a1628b83bd76",
+      "junitArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/junit-reports.zip",
+        "bytes": 46409,
+        "sha256": "0400c1e11cb91defa0d9f8d086aa1e028470d0f0df29f503290143b6a2ed23f9",
+        "reportManifestSha256": "88fbcd2e549288d7d8357b5cb3014568cc2d328fa363659378815820b0c6a94a"
+      }
+    },
+    "rustDefault": {"libraryPassed": 337, "libraryIgnored": 1, "binaryPassed": 29, "integrationPassed": 1, "docPassed": 1, "logSha256": "0da421d6ce50e1d75963df7bf77565796540a1014afab7eeda8fa70de8d3d8c1"},
+    "rustJvmCallback": {"libraryPassed": 402, "libraryIgnored": 1, "binaryPassed": 52, "integrationPassed": 1, "docPassed": 1, "logSha256": "7a6805e0e53d966b93f1d93f85577f8c9c9796deebf6321a01611c0d81a4e38d"},
+    "releaseBuilds": {"defaultPassed": true, "jvmCallbackPassed": true},
+    "cargoFormat": "passed",
+    "gitDiffCheck": "passed"
+  },
+  "cleanup": {
+    "cargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-main-rebase/cargo-target",
+    "cargoCleanRemovedFiles": 7437,
+    "cargoCleanReportedBytes": "5.2GiB",
+    "frontendBuildRemoved": true,
+    "generatedMinecraftRunDirectories": "removed by the smoke runner",
+    "largeTmpOutput": false,
+    "externalDiskUsed": false
+  },
+  "limitations": [
+    "The historical c946 authenticated client/session and timeout condition was not recreated.",
+    "The earlier client Air-update miss remains unexplained; these successful same-target runs are non-reproduction, not a root-cause fix.",
+    "Java remains the physical Minecraft world and playerdata writer.",
+    "This does not complete M3 Exit, the full failure/compatibility matrix, M4-M12, performance or soak acceptance."
+  ],
+  "mergeDecision": "Keep PR #315 Draft and unmerged while its historical client-update P2 remains unresolved."
+}
