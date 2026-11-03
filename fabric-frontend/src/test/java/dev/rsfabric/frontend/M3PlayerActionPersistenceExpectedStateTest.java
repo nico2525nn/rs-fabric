@@ -47,6 +47,19 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     }
 
     @Test
+    void fixedPrepareTargetUsesTheSameBoundedCoordinateParserAsRestartReadback() {
+        assertEquals(
+                new BlockPos(-73, 70, 138),
+                M3TickTransactionApplier.parsePlayerActionPersistencePosition("-73,70,138"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3TickTransactionApplier.parsePlayerActionPersistencePosition("-73,70"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3TickTransactionApplier.parsePlayerActionPersistencePosition("0,320,0"));
+    }
+
+    @Test
     void retainsThePreparedWorldTargetAcrossPlayerReconnectsWithoutChangingPersistenceProfiles() {
         BlockPos target = new BlockPos(4, 70, -2);
 
