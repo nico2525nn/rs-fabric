@@ -1309,6 +1309,26 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 (-73, 70, 138),
             )
         )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace(
+                    identity,
+                    identity.replace("durable_receipt=true", "durable_receipt=false"),
+                ) + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace(
+                    identity,
+                    identity.replace(" durable_receipt=true", ""),
+                ) + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
 
     def test_headless_unknown_callback_readback_mismatch_requires_exact_ordered_failure_evidence(self):
         position = (-31, 80, 1)

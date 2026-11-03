@@ -5836,6 +5836,7 @@ def m3_tcp_write_observation_matches(text, expected_port, position):
         or receipt_fields.get("after_state_id") != "0"
         or receipt_fields.get("durable") != "true"
         or gate_fields.get("durable_receipt") != "true"
+        or identity_fields.get("durable_receipt") != "true"
         or receipt_position != expected_position
         or gate_position != expected_position
         or identity_position != expected_position
