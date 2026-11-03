@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-03T00:07:31Z",
+  "pullRequest": {
+    "number": 259,
+    "title": "M1/M2: private-display Prism tooling (focus unresolved)",
+    "visibility": "private",
+    "state": "merged",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/259",
+    "mergedAt": "2026-11-03T00:03:59Z",
+    "base": "bf8d0e9db66f4b18150a0f55f68413d6578fc264",
+    "finalReviewedHead": "d888d5526389d3e3f33a989a18d79f88bf43867e",
+    "finalReviewedTree": "9318d3cbc3a7d4bc30ec535a71fe31d820d57477",
+    "mergeCommit": "72c168f037a3d33e66e9e6b357798e5288cdff26",
+    "mergeTree": "9318d3cbc3a7d4bc30ec535a71fe31d820d57477",
+    "mergeParents": [
+      "bf8d0e9db66f4b18150a0f55f68413d6578fc264"
+    ],
+    "prBodySha256AfterMerge": "5d9adfb03dfedafa45b9a519cbeb61e46736ec00bb2c719cb92bc85df1342a22"
+  },
+  "independentReviews": [
+    {
+      "head": "56b9cf0cbf409bb20ff2e092779f58a97db3b0c2",
+      "score": "7/10",
+      "findings": [
+        "P3: aggregate object field count was mistaken for invalid-packet case count; corrected to four distinct cases per candidate cycle"
+      ]
+    },
+    {
+      "head": "d2e4c6bb520ee3131f786e47d94ac462a9fd5719",
+      "score": "9/10",
+      "actionableFindings": 0
+    },
+    {
+      "head": "d888d5526389d3e3f33a989a18d79f88bf43867e",
+      "tree": "9318d3cbc3a7d4bc30ec535a71fe31d820d57477",
+      "score": "9/10",
+      "actionableFindings": 0
+    }
+  ],
+  "canonicalPlans": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "implementationEvidence": {
+    "m1": {
+      "source": "8ce16fabd8bcb562c457e256e88f26abd8d6bc3e",
+      "sourceTree": "2afced0d9f0ca3afa8afb53115609503b277f5c7",
+      "pythonTests": "495 passed",
+      "gradleTasks": "56/56 passed",
+      "headlessCycles": 3,
+      "licensedOnlineClientCycles": 3,
+      "evidencePath": "docs/goal/evidence/m1-private-xvfb-prism-three-cycle-2026-11-03.json",
+      "evidenceSha256": "f5d055036800beb5c83085f1d5d852048f3bdb1be92905e56976ffcc7264ffb8"
+    },
+    "m2": {
+      "source": "543f4444dc326ac606361056b9b65036f2b6bd88",
+      "sourceTree": "6ce9d8805ff8c54cbf3f1b931b426b2bf9557c84",
+      "javaProtocolCycles": 3,
+      "rustProtocolCycles": 3,
+      "invalidPacketCasesPerCyclePerCandidate": 4,
+      "realClientResult": "Minecraft 1.20.1 / Protocol 763 client login and rendered Superflat world",
+      "terrainParity": "UNPROVEN",
+      "reportSha256": "8414fed37c5da942dd3d7dff6807dc87e0e5f190d4b241a99ddd02aebaa591fc",
+      "screenshotSha256": "80485bd3e75c3c8f1089e38d57ccd1011ada5dcb469a3b249861fd8cc0696311",
+      "evidencePath": "docs/goal/evidence/m2-private-display-vanilla-matrix-2026-11-03.json",
+      "evidenceSha256": "dfe3e7747c1a097d670bc326d3d632ba4f857b16571ba58e19e03dd8ecb589c7"
+    }
+  },
+  "integrationAndCleanup": {
+    "githubChecks": 0,
+    "githubActionsRuns": 0,
+    "localBuildTestIntegrationUsed": true,
+    "featureWorktreeRemoved": "/home/nico/dev/rs-fabric-prism-private-display",
+    "localFeatureBranchRemoved": true,
+    "remoteFeatureBranchRemoved": true,
+    "largeTmpOutputUsed": false,
+    "externalDiskUsed": false
+  },
+  "focusBoundary": {
+    "userReportedAggressiveFocusTheft": true,
+    "normalDesktopFocusSafety": "FAILED/UNVERIFIED",
+    "normalDesktopLaunchClaimed": false,
+    "privateXvfbEvidenceProvesDesktopFocusSafety": false,
+    "remaining": "M1/M2 acceptance and the long-term Goal remain active; this PR only integrates bounded test tooling and evidence."
+  }
+}
