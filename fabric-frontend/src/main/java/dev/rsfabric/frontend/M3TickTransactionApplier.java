@@ -1512,10 +1512,12 @@ public final class M3TickTransactionApplier {
             ServerWorld world, ServerPlayerEntity player, String configuredTargetPosition) {
         if (!configuredTargetPosition.isEmpty()) {
             BlockPos target = parsePlayerActionPersistencePosition(configuredTargetPosition);
+            if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
+                throw new IllegalStateException(
+                        "M3 fixed player-action target is outside the world build limits or border: " + target);
+            }
             world.getChunk(target.getX() >> 4, target.getZ() >> 4);
-            if (!world.isChunkLoaded(target)
-                    || !world.isInBuildLimit(target)
-                    || !world.getWorldBorder().contains(target)) {
+            if (!world.isChunkLoaded(target)) {
                 throw new IllegalStateException(
                         "M3 fixed player-action target is not a loaded in-bounds world cell: " + target);
             }
@@ -1621,10 +1623,11 @@ public final class M3TickTransactionApplier {
             BlockPos feet = BlockPos.ofFloored(playerX, feetY, playerZ);
             BlockPos floor = feet.down();
             BlockPos head = feet.up();
+            if (!world.isInBuildLimit(floor) || !world.getWorldBorder().contains(feet)) {
+                continue;
+            }
             world.getChunk(feet.getX() >> 4, feet.getZ() >> 4);
             if (!world.isChunkLoaded(feet)
-                    || !world.isInBuildLimit(floor)
-                    || !world.getWorldBorder().contains(feet)
                     || !world.getFluidState(floor).isEmpty()
                     || !world.getFluidState(feet).isEmpty()
                     || !world.getFluidState(head).isEmpty()
