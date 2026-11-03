@@ -14,7 +14,7 @@
     "preChangeFrontendDigest": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
     "cleanBuildFrontendDigest": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
     "cleanBuildFrontendBytes": 462212,
-    "reproducedByTwoCleanBuilds": true,
+    "reproducedByRunnerBuildAndCleanRebuild": true,
     "preChangeRuntimeBehavior": "The Rust pre-bind SHA-256 check rejected the clean-built frontend Mod before the JVM launched.",
     "triggeringSourceChange": "PR #325 added the gate-identity diagnostic to M3PlayerSessionBridge, which is included in the pinned frontend Mod JAR; the Rust digest was not refreshed.",
     "correctedRuntimeBehavior": "The Rust pin and its unit assertion now match the stable clean-build artifact digest; the fail-closed SHA-256 check remains enabled."
@@ -28,12 +28,13 @@
       "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
       "result": "BUILD SUCCESSFUL; all 24 actionable tasks executed",
       "frontendJarSha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
-      "firstCleanBuildLog": {
+      "initialSmokeBuild": "BUILD SUCCESSFUL; all 23 actionable tasks executed; this build did not explicitly invoke clean",
+      "initialSmokeBuildLog": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/40486955f3044a369212699c8ab45dab/gradle.log",
         "bytes": 1867,
         "sha256": "bd5b3c6f4228b04e42daf59c322a923e5460091f29974fd152e52e555a89ae8a"
       },
-      "secondCleanBuildLog": {
+      "explicitCleanRebuildLog": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/clean-rebuild.log",
         "bytes": 1862,
         "sha256": "d4be39d4c3203fb0229450694a2b9b55bf3dc283d6aabbd79e446f8c68afbf07"
@@ -98,7 +99,7 @@
     },
     "rawResult": {
       "path": "m3-frontend-prebind-pin-live-delay-result-2026-11-03.json",
-      "bytes": 20356,
+      "bytes": 15289,
       "sha256": "2be4b8721ca1b163424caae6ba05544ee28b01f31ec64e2b85608a5a84a8628a"
     },
     "completionLog": {
@@ -142,6 +143,13 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
       "bytes": 462212,
       "sha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80"
+    },
+    "retainedInventoryCallbackProbeMod": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/fixtures/75d797ee32cc4eed8d2a2cc42b449cd5/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "bytes": 6534,
+      "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
+      "byteIdenticalToReportedBuildArtifact": true,
+      "preservedByCopyingBuildArtifactAfterFixtureCleanup": true
     }
   },
   "preCorrectionFailure": {
