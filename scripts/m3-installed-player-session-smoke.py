@@ -8870,6 +8870,72 @@ def verify_m3_prepare_java_world_domain_ownership(output, *, label):
     }
 
 
+def verify_m3_fail_closed_java_world_authority(output, *, label):
+    """Verify the abrupt action-failure run retained the exact Java-only owner map."""
+    ready_rows = _marker_lines(output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY ")
+    ready = re.fullmatch(
+        r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([^ ]+) level=([^ ]+) "
+        r"marker_prepared=false marker_registered=false owner=java",
+        ready_rows[0] if len(ready_rows) == 1 else "",
+    )
+    expected_dimensions = (
+        "minecraft:overworld",
+        "minecraft:the_end",
+        "minecraft:the_nether",
+    )
+    assignments = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT ")
+    parsed_assignments = []
+    for row in assignments:
+        match = re.fullmatch(
+            r"RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=(\d+) dimension=([^ ]+) "
+            r"rust_mask=0 java_mask=2047",
+            row,
+        )
+        if match is None:
+            raise RuntimeError(f"{label} emitted a malformed or non-Java world-domain owner assignment")
+        parsed_assignments.append((int(match.group(1)), match.group(2)))
+    admitted_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED ")
+    admitted = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=(\d+) dimensions=3 "
+        r"ids=minecraft:overworld\|minecraft:the_end\|minecraft:the_nether "
+        r"rust_mask=0 java_mask=2047",
+        admitted_rows[0] if len(admitted_rows) == 1 else "",
+    )
+    summary_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY ")
+    summary = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=(\d+) "
+        r"rust_owned_domain_mask=0 java_owned_domain_mask=2047",
+        summary_rows[0] if len(summary_rows) == 1 else "",
+    )
+    if (
+        ready is None
+        or len(parsed_assignments) != len(expected_dimensions)
+        or tuple(dimension for _, dimension in parsed_assignments) != expected_dimensions
+        or len({sequence for sequence, _ in parsed_assignments}) != 1
+        or admitted is None
+        or int(admitted.group(1)) != parsed_assignments[0][0]
+        or summary is None
+        or int(summary.group(1)) <= 0
+        or "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in output
+        or "RS_FABRIC_M3_WORLD_OWNER_FINAL " in output
+    ):
+        raise RuntimeError(
+            f"{label} did not retain one admitted Java-only owner map across Overworld, End, and Nether"
+        )
+    return {
+        "worldId": ready.group(1),
+        "worldName": ready.group(2),
+        "ownership": {
+            "worldAuthority": "java",
+            "worldTimeAuthority": "java",
+            "ticks": int(summary.group(1)),
+            "rustDomainMask": 0,
+            "javaDomainMask": 2047,
+            "verifiedAt": "exact-three-dimension-owner-map-before-fail-closed-session-shutdown",
+        },
+    }
+
+
 def verify_offline_durable_stone_placement(
     runtime_output, *, world_id, player_uuid, support, target, registry
 ):
@@ -11719,7 +11785,13 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        if offline_durable_receipt_failure_profile or duplicate_start_failure_profile:
+        if duplicate_start_failure_profile:
+            fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
+                output,
+                label="fail-closed player action",
+            )
+            world_domain_ownership = fail_closed_world_identity["ownership"]
+        elif offline_durable_receipt_failure_profile:
             owner_rows = _marker_lines(
                 output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
             )
@@ -11730,7 +11802,7 @@ def main():
             )
             if owner_match is None:
                 raise RuntimeError(
-                    "fail-closed player action did not start under one Java world owner and Rust time owner"
+                    "durable-receipt failure did not start under one Java world owner and Rust time owner"
                 )
             world_domain_ownership = {
                 "worldAuthority": "java",
@@ -11943,6 +12015,13 @@ def main():
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
             action_position = tuple(action_evidence["position"])
+            if duplicate_start_failure_profile and (
+                fail_closed_world_identity["worldId"] != action_world_id
+                or fail_closed_world_identity["worldName"] != action_level
+            ):
+                raise RuntimeError(
+                    "fail-closed Java-only world owner map belongs to a different runtime world identity"
+                )
 
             if observer_report_source.exists():
                 observer_report_source.unlink()
