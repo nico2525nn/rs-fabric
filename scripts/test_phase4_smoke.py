@@ -49,6 +49,7 @@ phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+m3_tick_gate_protocol_probe_should_run = smoke_module.m3_tick_gate_protocol_probe_should_run
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
 m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
 m3_world_commit_seed_receipt_chain_matches = smoke_module.m3_world_commit_seed_receipt_chain_matches
@@ -6056,6 +6057,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
             selected_smoke_modes(m3_region_worker_delay_restart=True),
         )
+        self.assertFalse(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate", region_worker_delay=True)
+        )
+        self.assertTrue(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate", region_worker_delay=False)
+        )
+        self.assertTrue(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate-deny", region_worker_delay=True)
+        )
         with self.assertRaisesRegex(ValueError, "isolated"):
             selected_smoke_modes(m3_region_worker_delay_restart=True, m3_world_commit_restart=True)
         self.assertEqual(
@@ -6106,7 +6116,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1\n"
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
             "storage_worker_batch_future_completed=true region_file_force=true "
-            "region_directory_force=true server_thread_wait=false\n"
+            "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true server_thread_wait=false\n"
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT sequence=2 revision=1 durable=true\n"
         )
 
@@ -6181,14 +6192,16 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} chunk_x=0 chunk_z=0 "
                 f"file_force=true directory_force=true digest={digest}",
                 f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x=0 chunk_z=0 "
-                f"file_force=true directory_force=true digest={digest}",
+                f"file_force=true directory_force=true exact_chunk_readback=true "
+                f"force_and_readback_worker=true server_thread_wait=false digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x=0 chunk_z=0 "
                 "region_worker_complete=true region_file_force=true region_directory_force=true "
                 "participant_file_force=true participant_directory_force=true participant_readback=true "
                 f"pending_wal_cleared=true digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
                 f"participant_file_force=true participant_directory_force=true region_file_force=true "
-                f"region_directory_force=true digest={digest}",
+                f"region_directory_force=true region_force_worker_completed=true "
+                f"exact_region_chunk_readback=true digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} "
                 f"durable_revision={revision}",
                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={revision} "
@@ -6270,14 +6283,16 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={sequence} chunk_x=0 chunk_z=0 "
                 f"file_force=true directory_force=true digest={digest}",
                 f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={sequence} chunk_x=0 chunk_z=0 "
-                f"file_force=true directory_force=true digest={digest}",
+                f"file_force=true directory_force=true exact_chunk_readback=true "
+                f"force_and_readback_worker=true server_thread_wait=false digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={sequence} chunk_x=0 chunk_z=0 "
                 "region_worker_complete=true region_file_force=true region_directory_force=true "
                 "participant_file_force=true participant_directory_force=true participant_readback=true "
                 f"pending_wal_cleared=true digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={sequence} "
                 f"participant_file_force=true participant_directory_force=true region_file_force=true "
-                f"region_directory_force=true digest={digest}",
+                f"region_directory_force=true region_force_worker_completed=true "
+                f"exact_region_chunk_readback=true digest={digest}",
                 f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={sequence} "
                 f"durable_revision={sequence}",
                 f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence={sequence} revision={sequence} "

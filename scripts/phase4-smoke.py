@@ -658,7 +658,8 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
     async_completed = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
         r"storage_worker_batch_future_completed=true region_file_force=true "
-        r"region_directory_force=true server_thread_wait=false",
+        r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"final_storage_worker_batch_future_completed=true server_thread_wait=false",
         text,
     )
     marker_counts = (
@@ -705,6 +706,11 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
             ),
         )
     )
+
+
+def m3_tick_gate_protocol_probe_should_run(mode, *, region_worker_delay):
+    """Avoid a vanilla client that cannot answer keepalive while an M3 tick is deferred."""
+    return not (mode == "m3-tick-gate" and region_worker_delay)
 
 
 def m3_world_commit_durable_receipt_scope_matches(text, expected_sequence, expected_revision):
@@ -860,14 +866,16 @@ def m3_world_commit_durable_receipt_chain_matches(
                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} "
                     f"chunk_x={chunk_x} chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
                     f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} "
-                    f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"chunk_z={chunk_z} file_force=true directory_force=true exact_chunk_readback=true "
+                    f"force_and_readback_worker=true server_thread_wait=false digest={digest}",
                     f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x={chunk_x} "
                     f"chunk_z={chunk_z} region_worker_complete=true region_file_force=true "
                     f"region_directory_force=true participant_file_force=true participant_directory_force=true "
                     f"participant_readback=true pending_wal_cleared=true digest={digest}",
                     f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
                     f"participant_file_force=true participant_directory_force=true region_file_force=true "
-                    f"region_directory_force=true digest={digest}",
+                    f"region_directory_force=true region_force_worker_completed=true "
+                    f"exact_region_chunk_readback=true digest={digest}",
                     accepted_prefix,
                     scope_lines[0][1],
                     receipt_lines[0][1],
@@ -11172,33 +11180,43 @@ def launch_scenario(
                                     client.kill()
                                     client.communicate()
                     else:
-                        client_command = make_player_client_command()
-                        client_result = subprocess.run(
-                            client_command,
-                            cwd=repository,
-                            env=environment,
-                            check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
-                                                M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
-                                   and mode not in M3_PLAYER_PERSISTENCE_MODES
-                                   and mode not in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            timeout=300,
-                            capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
-                                                     M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
-                                            or mode in M3_PLAYER_PERSISTENCE_MODES
-                                            or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
-                                           M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
-                                  or mode in M3_PLAYER_PERSISTENCE_MODES
-                                  or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
-                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
-                            or mode in M3_PLAYER_PERSISTENCE_MODES
-                            or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
-                            errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
-                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
-                            or mode in M3_PLAYER_PERSISTENCE_MODES
-                            or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
-                        )
+                        if m3_tick_gate_protocol_probe_should_run(
+                            mode, region_worker_delay=m3_region_worker_delay
+                        ):
+                            client_command = make_player_client_command()
+                            client_result = subprocess.run(
+                                client_command,
+                                cwd=repository,
+                                env=environment,
+                                check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                    M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                                       and mode not in M3_PLAYER_PERSISTENCE_MODES
+                                       and mode not in M3_PLAYER_ACTION_PERSISTENCE_MODES),
+                                timeout=300,
+                                capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                         M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                                                or mode in M3_PLAYER_PERSISTENCE_MODES
+                                                or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
+                                text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                               M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                                      or mode in M3_PLAYER_PERSISTENCE_MODES
+                                      or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
+                                encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                              M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                                or mode in M3_PLAYER_PERSISTENCE_MODES
+                                or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
+                                errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                              M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                                or mode in M3_PLAYER_PERSISTENCE_MODES
+                                or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
+                            )
+                        else:
+                            client_result = None
+                            print(
+                                "M3_REGION_WORKER_DELAY_PROTOCOL_CLIENT_SKIPPED "
+                                "reason=unbound_vanilla_client_cannot_service_deferred_tick_keepalive "
+                                "bound_keepalive_profile=player-durable-inventory-callback-live-tick-save-delay"
+                            )
                         if (
                             mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
@@ -15435,10 +15453,18 @@ def launch_scenario(
                     if marker not in completion:
                         raise AssertionError(f"Phase 10 restart proof omitted {marker!r}: {completion}")
 
-        print(
-            f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
-            f"rust_port={rust_port} ready={ready} completion={completion}"
-        )
+        if m3_tick_gate_protocol_probe_should_run(
+            mode, region_worker_delay=m3_region_worker_delay
+        ):
+            print(
+                f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
+                f"rust_port={rust_port} ready={ready} completion={completion}"
+            )
+        else:
+            print(
+                f"PHASE4_{mode.upper()}_REGION_DELAY_DURABILITY_OK "
+                f"rust_port={rust_port} ready={ready} completion={completion}"
+            )
     finally:
         def cleanup_region_write_fault_markers():
             if region_fault_arm_file is not None and region_fault_arm_file.exists():
@@ -19372,7 +19398,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--m3-region-worker-delay-restart",
         action="store_true",
-        help="delay the exact successful marker-region write by 52 seconds, capture a live JVM thread dump, and verify the durable receipt and same-world reload",
+        help="delay the exact marker-region write by 52 seconds, capture a live JVM thread dump, and verify the durable receipt and same-world reload without an unbound vanilla client",
     )
     parser.add_argument(
         "--m3-player-action-persistence-prepare-position",
