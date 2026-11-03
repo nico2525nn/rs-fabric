@@ -87,15 +87,19 @@
   "private_pr": {
     "number": 323,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/323",
-    "state": "OPEN",
-    "draft": true,
-    "review": "pending independent strict exact-head review",
+    "state": "MERGED",
+    "draft": false,
+    "review": "independent strict exact-head review scored 9/10; zero actionable P0-P3 findings",
     "manual_actions_dispatch": false,
     "actions_run_snapshot": [],
-    "current_review_state": "pending independent strict exact-head review"
+    "current_review_state": "passed at exact final PR head",
+    "merged_at": "2026-11-03T01:11:19Z",
+    "merge_commit": "b01b43604db0fcce27cb2a7c69e4e807e46f5bf6",
+    "merge_tree": "a982b4fa9f70a53fd8acca2c19267e2bee51a35d",
+    "reviewed_head": "9bae3e5f2d79d119c2eebb68cc23eeb656aad9c7",
+    "reviewed_tree": "a982b4fa9f70a53fd8acca2c19267e2bee51a35d"
   },
   "git": {
-    "branch": "goal/m3-live-tcp-write-failure",
     "base_commit": "6fbca67137ae5346f906edebe97fdfb0877fcb48",
     "base_tree": "13031a511186fce93783258df16d1c0c295cc25a",
     "implementation_commit": "d5a4fd85bcc595f92a70be39483285c073e6b7f1",
@@ -112,7 +116,17 @@
         "tree": "31b5190c599a141e9c0c499cb160015635b4935c",
         "subject": "fix(m3): observe kernel EPIPE after socket shutdown [skip ci]"
       }
-    ]
+    ],
+    "implementation_branch": "goal/m3-live-tcp-write-failure",
+    "final_reviewed_pr_head": "9bae3e5f2d79d119c2eebb68cc23eeb656aad9c7",
+    "final_reviewed_pr_tree": "a982b4fa9f70a53fd8acca2c19267e2bee51a35d",
+    "squash_merge_commit": "b01b43604db0fcce27cb2a7c69e4e807e46f5bf6",
+    "squash_merge_tree": "a982b4fa9f70a53fd8acca2c19267e2bee51a35d",
+    "squash_merge_parent": "6fbca67137ae5346f906edebe97fdfb0877fcb48",
+    "squash_merge_subject": "M3: verify fail-closed partial Block Update over live TCP (#323)",
+    "implementation_branch_local_removed": true,
+    "implementation_branch_remote_removed": true,
+    "implementation_worktree_removed": true
   },
   "architecture": {
     "plan_path": "PLAN.md",
@@ -234,6 +248,31 @@
         }
       ],
       "re_review": "pending"
+    },
+    {
+      "head": "9bae3e5f2d79d119c2eebb68cc23eeb656aad9c7",
+      "tree": "a982b4fa9f70a53fd8acca2c19267e2bee51a35d",
+      "score": 9,
+      "p0_p3_findings": 0,
+      "summary": "Independent strict exact-head review; commit subject mapping correction verified, source/log hashes matched, no actionable findings.",
+      "runtime_tests_reexecuted_by_reviewer": false
     }
-  ]
+  ],
+  "cleanup": {
+    "cargo_target": {
+      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "files_removed": 4743,
+      "bytes_reported": "4.3 GiB"
+    },
+    "worktree_frontend_build": "19 MiB removed",
+    "worktree_gradle_cache": "58 MiB removed",
+    "fault_fixture_binaries": "48 KiB removed",
+    "preload_library": "20 KiB removed",
+    "python_bytecode": "task-specific cache removed",
+    "verification_logs_retained": "256 KiB under /home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure",
+    "worktree_branch_remote_branch": "removed",
+    "user_root_checkout_and_other_worktrees": "preserved",
+    "external_disk_used": false,
+    "large_tmp_output_used": false
+  }
 }
