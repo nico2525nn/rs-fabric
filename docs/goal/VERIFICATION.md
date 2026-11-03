@@ -17,7 +17,13 @@ Independent review of exact PR head `fa90d2cc7197db13829ed43d7edf237aff227383` /
 
 ### Docs-only exact-head correction
 
-An exact-head check of docs/evidence head `554c0dd2891a16bd0985ef2be0266cff532e3089` / tree `1db7ebc8695f602feb50b88faae3f02791a4e71b` scored **8/10** with a P3 timeline inconsistency. The ledger attributed the prior **9/10** disposition to tested source commit `b28ac24a` instead of reviewed evidence head `fa90d2cc` / tree `8255029b`; it also described a completed evidence update as still in progress. The PR body called the two docs commits after the tested source a single “only later commit.” The following docs-only correction distinguishes implementation source from the later reviewed heads, records all documentation updates without assuming a count, and removes the stale in-progress wording. No source, tests, or run evidence changed; a final exact-head review is pending.
+An exact-head check of docs/evidence head `554c0dd2891a16bd0985ef2be0266cff532e3089` / tree `1db7ebc8695f602feb50b88faae3f02791a4e71b` scored **8/10** with a P3 timeline inconsistency. The ledger attributed the prior **9/10** disposition to tested source commit `b28ac24a` instead of reviewed evidence head `fa90d2cc` / tree `8255029b`; it also described a completed evidence update as still in progress. The PR body called the two docs commits after the tested source a single “only later commit.” The following docs-only correction distinguishes implementation source from the later reviewed heads, records all documentation updates without assuming a count, and removes the stale in-progress wording. No source, tests, or run evidence changed; the corrected head then received the final independent review recorded below.
+
+### Final exact-head review and merge
+
+The corrected docs/evidence head `064a53021f2d715669790ab6dee146b1edb61d3d` / tree `8b1dd219ce598f758214dc92b5cf336a542f45bd`, based on `1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb`, received final independent exact-head review at **9/10 with zero actionable P0–P3 findings**. The review found the source, review, and evidence identities consistent and recommended merge. The one-point provenance limitation on the raw integration log remains disclosed; it was non-blocking.
+
+Private PR [#325](https://github.com/nico2525nn/rs-fabric/pull/325) was squash-merged at `2026-11-03T02:58:14Z` as `7dc123e0ed5bf82b4e55c1a6b8dfd6f14969153e`. Its sole parent is the recorded base `1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb`; merge tree `8b1dd219ce598f758214dc92b5cf336a542f45bd` exactly equals the reviewed PR head's tree. GitHub reports the PR closed/merged and zero check runs, commit statuses, or Actions runs for the reviewed head. The trace remains test-only and does not resolve historical `c946`, close B-M3 or M3 Exit, or satisfy M4–M12. Prism steals foreground focus, so no Prism or Minecraft GUI will be launched for this Goal; further Minecraft verification remains headless.
 
 ### Exact-source verification
 
@@ -41,7 +47,7 @@ Raw integration log `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery
 
 Cleanup removed Cargo's **4,743 files / 4.3 GiB**, frontend `build` (**930 files / 17,248,256 allocated bytes**) and `.gradle` (**186 files / 60,235,776 allocated bytes**), plus this run's Python bytecode, preload fixture, task temporary files, empty run directory, and generated empty `latest.log`. Compact logs and JUnit archive/summary remain under internal storage; prior task evidence was preserved.
 
-This dynamic-target run does not reproduce historical `c946` coordinates `(-73,70,138)`, authentication/session state, client timeout, or roughly 52-second save interval, and does not resolve the old shutdown stall or close M3 Exit. No Prism/Minecraft GUI or audio-producing client was launched; focus-safe desktop startup remains unverified. PR #325 remains Draft/unmerged pending new independent exact-head review. PR #315, B-M3, M3 Exit, and M4–M12 remain open; the long-term Goal remains active.
+This dynamic-target run does not reproduce historical `c946` coordinates `(-73,70,138)`, authentication/session state, client timeout, or roughly 52-second save interval, and does not resolve the old shutdown stall or close M3 Exit. No Prism/Minecraft GUI or audio-producing client was launched; focus-safe desktop startup remains unverified. When this run record was first written, PR #325 was still Draft; its final review and merge are recorded above. PR #315, B-M3, M3 Exit, and M4–M12 remain open; the long-term Goal remains active.
 
 <a id="m3-successful-block-update-kernel-write-trace-2026-11-03"></a>
 ## M3 successful durable Block Update kernel-write trace — PR #325 — 2026-11-03
