@@ -203,7 +203,7 @@
     "This run uses the scenario's dynamically selected position; it does not reproduce historical c946 target (-73,70,138), authentication/session state, client timeout, or roughly 52-second save interval.",
     "The historical c946 Air-update miss and shutdown stall remain unresolved; PR #315 remains Draft and B-M3 remains open.",
     "No Prism or Minecraft GUI was launched. The user reports that Prism aggressively steals foreground focus; focus-safe desktop startup remains unverified.",
-    "This bounded test-only trace does not close M3 Exit or any M4-M12 acceptance condition."
+    "The TCP observer and preload shim are test-only; the merged PR also adds one production diagnostic identity log marker that changes diagnostic output but not runtime decisions, world state, or packet bytes. This bounded trace does not close M3 Exit or any M4-M12 acceptance condition."
   ],
   "private_pr": {
     "number": 325,
@@ -212,7 +212,22 @@
     "draft_at_manifest_capture": true,
     "independent_review_at_manifest_capture": "source evidence head fa90d2cc scored 9/10 with no actionable findings; exact docs head 554c0dd received a P3 timeline finding; correction and final exact review pending",
     "implementation_source_commit": "b28ac24af284021a0a5e8a786d651d11af1715af",
-    "implementation_source_tree": "dea79cd2de42ea38712fe6026a56ef9e024f75c7"
+    "implementation_source_tree": "dea79cd2de42ea38712fe6026a56ef9e024f75c7",
+    "final_state_verified": "CLOSED_MERGED",
+    "final_draft": false,
+    "merged_at_utc": "2026-11-03T02:58:14Z",
+    "merge_commit": "7dc123e0ed5bf82b4e55c1a6b8dfd6f14969153e",
+    "reviewed_pr_head": "064a53021f2d715669790ab6dee146b1edb61d3d",
+    "reviewed_pr_head_tree": "8b1dd219ce598f758214dc92b5cf336a542f45bd",
+    "reviewed_base_commit": "1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb",
+    "merge_parent_commit": "1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb",
+    "merge_tree": "8b1dd219ce598f758214dc92b5cf336a542f45bd",
+    "merge_tree_matches_reviewed_head": true,
+    "reviewed_head_check_runs": 0,
+    "reviewed_head_commit_statuses": 0,
+    "reviewed_head_actions_runs": 0,
+    "final_exact_head_review_score_out_of_10": 9,
+    "final_exact_head_review_actionable_findings": []
   },
   "review_corrections": {
     "previous_exact_head": "638b8babd05e5938fe2177faec752df68bad2bd2",
@@ -237,7 +252,7 @@
       "Python syntax command is exact and replayable",
       "61 retained JUnit XML reports reaggregate to 473 tests with zero failures/errors/skips"
     ],
-    "current_exact_head_review": "pending after docs timeline correction",
+    "current_exact_head_review": "final exact review of PR head 064a53021f2d715669790ab6dee146b1edb61d3d scored 9/10 with zero actionable P0-P3 findings; PR #325 merged",
     "durability_flag_review_head": "0670e7cd957b30b6ba4fdd05a2bd2570c393c343",
     "durability_flag_review_score_out_of_10": 8,
     "durability_flag_review_finding": "P3: identity marker durable_receipt was not required to equal true and had no false/missing-field negative cases",
@@ -252,7 +267,16 @@
     "docs_timeline_review_tree": "1db7ebc8695f602feb50b88faae3f02791a4e71b",
     "docs_timeline_review_score_out_of_10": 8,
     "docs_timeline_review_finding": "P3: STATUS attributed the 9/10 evidence-head review to source commit b28ac24 and called completed evidence update in progress; PR body inaccurately said there was one later docs commit",
-    "docs_timeline_correction": "distinguish tested source commit b28ac24 from reviewed evidence head fa90d2cc; describe later commits without an incorrect count; replace stale in-progress wording"
+    "docs_timeline_correction": "distinguish tested source commit b28ac24 from reviewed evidence head fa90d2cc; describe later commits without an incorrect count; replace stale in-progress wording",
+    "final_exact_head_review": {
+      "head": "064a53021f2d715669790ab6dee146b1edb61d3d",
+      "tree": "8b1dd219ce598f758214dc92b5cf336a542f45bd",
+      "score_out_of_10": 9,
+      "actionable_findings": [],
+      "nonblocking_score_note": "one point reserved because the raw integration log does not print source commit/tree; the committed manifest, clean-worktree record, exact source hashes, and source commit bind the run",
+      "recommendation": "ready/merge",
+      "reviewed_base": "1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb"
+    }
   },
   "cleanup": {
     "cargo_target_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
