@@ -4211,6 +4211,31 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     client_output,
                 )
 
+    def test_duplicate_start_reload_rejects_durable_receipts_and_stale_checkpoint(self):
+        valid = smoke.verify_duplicate_start_no_mutation_reload(
+            "",
+            saved_glass_readback=True,
+            same_world=True,
+            same_player_identity=True,
+        )
+        self.assertEqual("duplicate-start-no-mutation-recovery", valid["mode"])
+        self.assertFalse(valid["staleWorldCheckpointPresent"])
+
+        forbidden_markers = tuple(dict.fromkeys((
+            *smoke.PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
+            smoke.WORLD_AUTHORITY_CHECKPOINT_RESTORED,
+        )))
+        for marker in forbidden_markers:
+            with self.subTest(reload_marker=marker.strip()), self.assertRaisesRegex(
+                RuntimeError, "replayed a world mutation, receipt, or stale checkpoint"
+            ):
+                smoke.verify_duplicate_start_no_mutation_reload(
+                    marker + "forged=true",
+                    saved_glass_readback=True,
+                    same_world=True,
+                    same_player_identity=True,
+                )
+
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)
 

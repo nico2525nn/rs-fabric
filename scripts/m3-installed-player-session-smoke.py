@@ -58,6 +58,7 @@ WORLD_COMMIT_DURABLE_ACCEPTED = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
 WORLD_DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
 WORLD_DURABLE_RECEIPT_SCOPE = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE "
 WORLD_AUTHORITY_CHECKPOINT_ENCODED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED "
+WORLD_AUTHORITY_CHECKPOINT_RESTORED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
 WORLD_AUTHORITY_JAVA_FALLBACK = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK "
 WORLD_COMMIT_INTENT_RECOVERED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED "
 WORLD_COMMIT_RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
@@ -4631,6 +4632,25 @@ def verify_duplicate_start_client_report(report_data, action_evidence):
         "gameJoinPackets": 1,
         "acknowledgedSequences": acknowledgements,
         "targetUpdates": updates,
+    }
+
+
+def verify_duplicate_start_no_mutation_reload(
+    output, *, saved_glass_readback, same_world, same_player_identity
+):
+    """Reject mutation, receipt, or stale checkpoint evidence on duplicate-START reload."""
+    forbidden = (*PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS, WORLD_AUTHORITY_CHECKPOINT_RESTORED)
+    if any(marker in output for marker in forbidden):
+        raise RuntimeError("duplicate START reload replayed a world mutation, receipt, or stale checkpoint")
+    if not saved_glass_readback or not same_world or not same_player_identity:
+        raise RuntimeError("duplicate START reload did not verify saved Glass for the same world and player")
+    return {
+        "mode": "duplicate-start-no-mutation-recovery",
+        "startupRecoveryRequired": False,
+        "staleWorldCheckpointPresent": False,
+        "savedGlassReadback": True,
+        "sameWorld": True,
+        "samePlayerIdentity": True,
     }
 
 
@@ -12346,20 +12366,12 @@ def main():
                     ),
                 )
             if duplicate_start_failure_profile:
-                if (
-                    PLAYER_ACTION_DURABLE_INTENT in reload_output
-                    or WORLD_DURABLE_RECEIPT in reload_output
-                    or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED " in reload_output
-                ):
-                    raise RuntimeError("duplicate START recovery replayed a world mutation or stale action checkpoint")
-                durable_reload_evidence = {
-                    "mode": "duplicate-start-no-mutation-recovery",
-                    "startupRecoveryRequired": False,
-                    "staleWorldCheckpointPresent": False,
-                    "savedGlassReadback": reload_glass_readback,
-                    "sameWorld": reload_world_id == action_world_id,
-                    "samePlayerIdentity": reload_uuid == action_uuid,
-                }
+                durable_reload_evidence = verify_duplicate_start_no_mutation_reload(
+                    reload_output,
+                    saved_glass_readback=reload_glass_readback,
+                    same_world=reload_world_id == action_world_id,
+                    same_player_identity=reload_uuid == action_uuid,
+                )
             if inventory_callback_profile:
                 reload_mod_loaded = [
                     line for line in reload_output.splitlines()
