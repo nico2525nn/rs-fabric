@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "title": "M3 non-durable marker commit receipt acceptance and exact frontend pin",
+  "date": "2026-11-03",
+  "sourceRevision": {
+    "commit": "d1cb7af93c5226f79a4a9ad49edb4c8e267d5fa1",
+    "tree": "e8e0063baee6b727d99356af267bb0be666e6b0e",
+    "workingTreeClean": true,
+    "contentVerificationCommit": "ce06d912a62b0ee2ece817d095ed72f243a526c3",
+    "contentVerificationTreeMatchesFinalCommit": true,
+    "finalCommitMessageAddsSkipCi": true
+  },
+  "branch": "fix/m3-nondurable-commit-receipt",
+  "worktree": "/home/nico/dev/rs-fabric-m3-nondurable-receipt",
+  "baseCommit": "820537ac1fbb9427ca5901999e097a3f96621186",
+  "architecture": {
+    "source": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "m0ToM12Copy": "docs/goal/MASTER_PLAN.md",
+    "m0ToM12CopySha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "rootCause": "Normal marker commits synchronously force and verify the final participant during recordSuccessfulChunkSave, so they do not produce pendingReceiptParticipantCandidate. acknowledgeAfterSuccessfulExactSave nevertheless always scheduled the durable player-action candidate readback and then failed closed for every normal marker commit.",
+  "implementation": [
+    "Keep the bounded asynchronous immutable-candidate path for durable player actions.",
+    "For ordinary marker commits, re-read the participant already synchronously forced by the exact chunk-save callback, compare the committed receipt, checkpoint, and owners, then use the shared durable receipt acceptance path.",
+    "Update the receipt-chain verifier and fixtures to require the exact worker/readback fields emitted by the current Java source.",
+    "Rebuild the frontend Mod and update the Rust pre-bind SHA-256 pin and its regression assertion to the clean-build artifact. The Python delayed-write harness skips only its unbound Vanilla probe during the 52-second deferred-tick case; a separate Rust-bound headless client profile verifies KeepAlive across equivalent storage delays."
+  ],
+  "checks": [
+    {
+      "name": "Gradle clean test build",
+      "command": "./gradlew clean build --no-daemon",
+      "result": "passed; 56 tasks executed; 474 tests across 61 reports; zero failures, errors, or skips",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-clean-build-178abf26.log",
+        "bytes": 7071,
+        "sha256": "cc6bb22e78d7425dae698821873167a320e8e8ccfd1079f35e869dd58f52b6b6"
+      },
+      "frontendJar": {
+        "bytes": 463978,
+        "sha256": "7b14ac141b6c29092d1621636b5294773c87a82d61b37e109eeaf45396f47d27"
+      }
+    },
+    {
+      "name": "Frontend Gradle test",
+      "command": "./gradlew test --no-daemon",
+      "result": "passed; BUILD SUCCESSFUL; 42 actionable tasks",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-gradle-test-178abf26.log",
+        "bytes": 5851,
+        "sha256": "4afd3ab85441d22a0fdb46d4aec1bfc34bb18b50f1e01e38e7733811b9fda5a9"
+      }
+    },
+    {
+      "name": "Phase 4 Python tests",
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "result": "189 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-phase4-python-ce06d912.log",
+        "bytes": 781,
+        "sha256": "56a77ce94246273aac504da4b62c4cf6140c3ba37e92ea31874f178e1483a136"
+      }
+    },
+    {
+      "name": "Rust jvm-callback tests",
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "401 library tests passed, 1 ignored; 52 binary tests passed; 1 pre-bind integration test passed; 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-cargo-test-ce06d912.log",
+        "bytes": 49210,
+        "sha256": "bf056c7e74a3612161e31167c2ff8d8d537429eae5cab84bc2038dc8ecd8304c"
+      }
+    },
+    {
+      "name": "Rust jvm-callback runtime build",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "passed",
+      "artifact": {
+        "bytes": 75173856,
+        "sha256": "722d6f39c3b5fd10171a7ba91ce956e2d3e525f8d43afb4597497e02f10ea8a6"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-cargo-build-178abf26.log",
+        "bytes": 60,
+        "sha256": "f694a9e074374d315f58b8a63ce849858b1b8708cf56b3d194218605bd2a9d6e"
+      }
+    }
+  ],
+  "headlessMinecraftIntegration": {
+    "noDelayCommitAndRestart": {
+      "sourceCommit": "178abf265e071ec6217062b246c7a3ae97e993d4",
+      "command": "python3 -B scripts/phase4-smoke.py --m3-world-commit-restart",
+      "result": "passed; offline Protocol 763 login/chunk/update; revision 239 restored and 239 new ACKs advanced the same world to revision 478; durable receipt and same-world reload verified",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-world-commit-restart-178abf26.log",
+        "bytes": 181514,
+        "sha256": "dd7d179070a7203739f76b6b362ee875d783d2240cd299c5836d30efed534bde"
+      }
+    },
+    "exactRegionDelayAndRestart": {
+      "sourceCommit": "ce06d912a62b0ee2ece817d095ed72f243a526c3",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-region-worker-delay-restart",
+      "result": "passed; one exact region pwrite64 was delayed 52000 ms, the forced participant/region receipt reached durable=true, restart restored the same world from revision 43 to 231, and the reload Protocol 763 client read the saved state",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-region-delay-ce06d912.log",
+        "bytes": 229511,
+        "sha256": "dd70a4861665306f573f5aa9ce3f32ca0d0223488822cee502fb8782a3ea6bee"
+      },
+      "clientHandling": "The delayed seed omits only the unbound Vanilla probe, which cannot service KeepAlive while this fixture defers the world tick. The same-world reload still runs Protocol 763. Bound-session KeepAlive during region and participant delays is verified separately below."
+    },
+    "rustBoundPlayerKeepAliveAndRecovery": {
+      "sourceRevision": {
+        "commit": "faf730d1821f331bbb216e062f95270431271012",
+        "tree": "75acc692467cbf8add0793bb48ce78f6cfb33f36",
+        "workingTreeClean": true
+      },
+      "command": "scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-inventory-callback-live-tick-save-delay-and-reload",
+      "result": "passed; Rust grants/Java ACKs 371/371; one headless Protocol 763 player; same-world recovery read Air and Diamond for the same synthetic player UUID",
+      "delayEvidence": {
+        "exactRegionPwriteMilliseconds": 52000,
+        "keepAliveRepliesDuringRegionWrite": 3,
+        "regionForceAndReadbackWorkerDelayMilliseconds": 20000,
+        "keepAliveRepliesDuringRegionForceAndReadback": 2,
+        "participantForceAndReadbackWorkerDelayMilliseconds": 20000,
+        "keepAliveRepliesDuringParticipantDelay": 1,
+        "minecraftServerThreadRunnableDuringRegionWrite": true,
+        "receiptBeforePacketRelease": true
+      },
+      "resultReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/evidence/056d5db8f6b4460d92ede34594d1e732/result.json",
+        "bytes": 15517,
+        "sha256": "2e47ede113aeb804ae751ab4db968d04e0ff171813a03f7ed8afd4695bb59fc6"
+      },
+      "driverLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-player-delay-178abf26-final2.log",
+        "bytes": 259,
+        "sha256": "9f715284c0bc5edc72ccead833e3d1ac96f582a59feee023857f4f597750ff0a"
+      }
+    }
+  },
+  "limitations": [
+    "The evidence covers the pinned Minecraft 1.20.1 / Fabric Loader 0.19.5 setup and the bounded M3 profiles above; it does not prove arbitrary Fabric/Mixin/Create compatibility, power-loss behavior, full production Rust world writes, long-duration soak, or M3 Exit.",
+    "The user's report that Prism steals foreground focus remains authoritative. No Prism, Minecraft GUI, or Xvfb process was launched; focus acceptance remains unmet.",
+    "No GitHub Actions runs were used. All build, test, integration, and runtime checks ran locally with TMPDIR and generated artifacts under internal /home/nico/dev/rs-fabric-cache."
+  ],
+  "goalStatus": "M3 remains in progress; M4-M12 and the long-term Goal remain open."
+}
