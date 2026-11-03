@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 script_path = Path(__file__).with_name("m1-official-client-smoke.py")
@@ -127,6 +128,63 @@ class SharedProbePositionTest(unittest.TestCase):
             "Changed the block at 512, 90, -768",
             script_module.SERVER_BLOCK_CHANGE_TEXT,
         )
+
+
+class LauncherExitDetectionTest(unittest.TestCase):
+    def test_window_discovery_does_not_pass_host_xauthority_to_xdotool(self):
+        completed = script_module.subprocess.CompletedProcess(
+            ["xdotool"], 1, stdout="", stderr=""
+        )
+        with patch.dict(
+            script_module.os.environ,
+            {
+                "DISPLAY": ":0",
+                "XAUTHORITY": "/home/example/.Xauthority",
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+            },
+        ), patch.object(script_module.subprocess, "run", return_value=completed) as run:
+            self.assertIsNone(script_module.find_minecraft_window(":42"))
+
+        environment = run.call_args.kwargs["env"]
+        self.assertEqual(environment["DISPLAY"], ":42")
+        for variable in ("XAUTHORITY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+            self.assertNotIn(variable, environment)
+
+    def test_does_not_wait_for_a_window_after_flatpak_exits(self):
+        class ExitedLauncher:
+            returncode = 1
+
+            def poll(self):
+                return self.returncode
+
+        with patch.object(script_module, "find_minecraft_window", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "exited with status 1"):
+                script_module.wait_for_minecraft_window(
+                    ":42", timeout=30, launcher_process=ExitedLauncher()
+                )
+
+    def test_accepts_successful_flatpak_single_instance_handoff(self):
+        class HandedOffLauncher:
+            returncode = 0
+
+            def poll(self):
+                return self.returncode
+
+        with (
+            patch.object(script_module, "find_minecraft_window", side_effect=[None, "42"]),
+            patch.object(
+                script_module.subprocess,
+                "run",
+                return_value=type("Completed", (), {"stdout": "Minecraft"})(),
+            ),
+        ):
+            self.assertEqual(
+                script_module.wait_for_minecraft_window(
+                    ":42", timeout=30, launcher_process=HandedOffLauncher()
+                ),
+                ("42", "Minecraft"),
+            )
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):

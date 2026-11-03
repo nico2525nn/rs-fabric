@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run three real Prism GUI client cycles against the installed Fabric server fixture."""
+"""Run three real Prism GUI client cycles on a private display against Fabric."""
 
 import argparse
 import hashlib
@@ -13,12 +13,27 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from private_xvfb import (
+    assert_private_display,
+    isolated_flatpak_display_options,
+    private_display_environment,
+    private_x11_environment,
+    prism_background_launch_options,
+    start_private_xvfb,
+    stop_private_xvfb,
+)
+from private_prism import prism_filesystem_options, stage_private_prism_root
+
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_GUI_CLIENT_BLOCK_OBSERVED"
@@ -76,7 +91,7 @@ SERVER_BLOCK_CHANGE_TEXT = f"Changed the block at {', '.join(BLOCK_POSITION.spli
 def find_minecraft_window(display):
     result = subprocess.run(
         ["xdotool", "search", "--onlyvisible", "--name", "Minecraft"],
-        env={**os.environ, "DISPLAY": display},
+        env=private_x11_environment(os.environ, display),
         check=False,
         capture_output=True,
         text=True,
@@ -87,14 +102,15 @@ def find_minecraft_window(display):
     return windows[-1] if windows else None
 
 
-def wait_for_minecraft_window(display, timeout=180):
+def wait_for_minecraft_window(display, timeout=180, launcher_process=None):
     deadline = time.monotonic() + timeout
+    successful_handoff_deadline = None
     while time.monotonic() < deadline:
         window = find_minecraft_window(display)
         if window:
             title = subprocess.run(
                 ["xdotool", "getwindowname", window],
-                env={**os.environ, "DISPLAY": display},
+                env=private_x11_environment(os.environ, display),
                 check=True,
                 capture_output=True,
                 text=True,
@@ -102,6 +118,20 @@ def wait_for_minecraft_window(display, timeout=180):
             if "Minecraft" not in title:
                 raise RuntimeError(f"the detected GUI client window is not Minecraft: {title!r}")
             return window, title
+        if launcher_process is not None:
+            exit_status = launcher_process.poll()
+            if exit_status is not None:
+                if exit_status != 0:
+                    raise RuntimeError(
+                        "Prism launcher exited with status "
+                        f"{exit_status} before the Minecraft window appeared"
+                    )
+                if successful_handoff_deadline is None:
+                    successful_handoff_deadline = min(deadline, time.monotonic() + 30)
+                elif time.monotonic() >= successful_handoff_deadline:
+                    raise TimeoutError(
+                        "Prism accepted the launch request but no Minecraft window appeared within 30 seconds"
+                    )
         time.sleep(0.25)
     raise TimeoutError("the Prism-launched Minecraft GUI window did not appear")
 
@@ -110,7 +140,7 @@ def send_client_command(display, command):
     window = find_minecraft_window(display)
     if window is None:
         raise RuntimeError("cannot send a Minecraft command because its GUI window is absent")
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=True)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "t"], env=env, check=True)
     time.sleep(0.25)
@@ -130,7 +160,7 @@ def capture_gui_screenshot(display, screenshot_tool, path):
         return None
     subprocess.run(
         [screenshot_tool, "-root", "-silent", "-out", str(path)],
-        env={**os.environ, "DISPLAY": display},
+        env=private_x11_environment(os.environ, display),
         check=True,
     )
     return str(path)
@@ -148,7 +178,7 @@ def wait_for_server_line(server, marker, timeout=20):
 
 
 def close_minecraft_window(display, timeout=30):
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     window = find_minecraft_window(display)
     if window is None:
         return
@@ -281,10 +311,7 @@ def main():
 
     if os.name != "posix" or not Path("/proc").is_dir():
         raise RuntimeError("this installed-server GUI integration smoke currently requires Linux")
-    display = os.environ.get("DISPLAY")
-    if not display:
-        raise RuntimeError("a graphical X11 display is required; xvfb-run is supported")
-    for executable in ("xdotool", args.flatpak):
+    for executable in ("xdotool", args.flatpak, "Xvfb"):
         if shutil.which(executable) is None:
             raise RuntimeError(f"required client-test executable is not on PATH: {executable}")
     if args.screenshot_tool and shutil.which(args.screenshot_tool) is None:
@@ -398,6 +425,9 @@ def main():
         raise RuntimeError("the disposable Java server fixture does not match the requested authentication mode")
 
     server_environment = os.environ.copy()
+    server_environment.pop("DISPLAY", None)
+    server_environment.pop("WAYLAND_DISPLAY", None)
+    server_environment.pop("XAUTHORITY", None)
     server_environment["RS_FABRIC_RUNTIME_ARTIFACTS_DIR"] = str(artifacts)
     server_environment["RS_FABRIC_JDK17_HOME"] = str(jdk17_home)
     server_environment["TMPDIR"] = str(temp_directory)
@@ -405,11 +435,29 @@ def main():
     launcher_environment = os.environ.copy()
     launcher_environment["TMPDIR"] = str(temp_directory)
     args.report.parent.mkdir(parents=True, exist_ok=True)
+    xvfb_log_path = args.report.parent / f"m1-private-xvfb-{uuid.uuid4().hex[:12]}.log"
 
+    xvfb = None
+    display = None
     launcher_processes = []
     runs = []
     active_server = None
+    prism_data_temporary_directory = None
+    private_prism_root = None
     try:
+        prism_data_temporary_directory = tempfile.TemporaryDirectory(
+            prefix="m1-prism-data-", dir=temp_directory
+        )
+        private_prism_root = stage_private_prism_root(
+            prism_root,
+            args.prism_instance,
+            Path(prism_data_temporary_directory.name) / "data",
+            prism_player_name,
+        )
+        host_display = os.environ.get("DISPLAY")
+        xvfb, display = start_private_xvfb(xvfb_log_path)
+        assert_private_display(display, host_display)
+        launcher_environment = private_display_environment(launcher_environment, display, temp_directory)
         for cycle in range(1, 4):
             server = smoke.ServerRun(
                 server_command,
@@ -436,25 +484,23 @@ def main():
             command = [
                 args.flatpak,
                 "run",
+                *isolated_flatpak_display_options(display),
                 f"--filesystem={jdk17_home}",
-                f"--filesystem={prism_root}",
+                *prism_filesystem_options(prism_root, private_prism_root),
                 f"--filesystem={temp_directory}",
             ]
             if launcher_environment.get("XAUTHORITY"):
                 command.append(f"--filesystem={launcher_environment['XAUTHORITY']}")
             command.extend(
-                [
-                    args.prism_app_id,
-                    "--dir",
-                    str(prism_root),
-                    "--launch",
-                    args.prism_instance,
-                    "--server",
-                    f"127.0.0.1:{port}",
-                    "--profile",
-                    prism_player_name,
-                    "--show-window",
-                ]
+                [args.prism_app_id]
+                + list(
+                    prism_background_launch_options(
+                        private_prism_root,
+                        args.prism_instance,
+                        f"127.0.0.1:{port}",
+                        prism_player_name,
+                    )
+                )
             )
             launcher = subprocess.Popen(
                 command,
@@ -464,7 +510,7 @@ def main():
                 start_new_session=True,
             )
             launcher_processes.append(launcher)
-            window, title = wait_for_minecraft_window(display, timeout=300)
+            window, title = wait_for_minecraft_window(display, timeout=300, launcher_process=launcher)
             wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
             if args.java_online_auth:
                 wait_for_server_line(
@@ -575,6 +621,19 @@ def main():
             "prismProfileUuidSha256": sha256_uuid(uuid.UUID(prism_profile_uuid)),
             "minecraft": "1.20.1",
             "protocol": 763,
+            "privateX11Display": display,
+            "privateX11DisplayLogPath": str(xvfb_log_path),
+            "prismLaunchIsolation": {
+                "separatePerRunDataRoot": True,
+                "onlyActiveAccountCopied": True,
+                "sharedCacheBackingReadOnly": True,
+                "cacheFilesLinkedIntoPrivateWritableTree": True,
+                "assetIndexesCopiedWritable": True,
+                "metadataAndSmallCachesCopied": True,
+                "preexistingMinecraftUserDataCopied": False,
+                "firstRunWizardSuppressedInPrivateConfig": True,
+                "temporaryRootRemovedAfterRun": True,
+            },
             "fabricLoader": "0.19.5",
             "mods": [
                 {"id": "fabric-api", "version": smoke.FABRIC_API_VERSION, "sha256": fabric_api_sha256},
@@ -596,7 +655,7 @@ def main():
     except BaseException:
         if active_server is not None:
             active_server.cleanup()
-        if args.screenshot_tool:
+        if args.screenshot_tool and display is not None:
             try:
                 capture_gui_screenshot(
                     display,
@@ -605,14 +664,23 @@ def main():
                 )
             except Exception as screenshot_error:
                 print(f"GUI failure screenshot could not be captured: {type(screenshot_error).__name__}")
-        try:
-            close_minecraft_window(display, timeout=10)
-        except Exception as cleanup_error:
-            print(f"GUI close during failure cleanup did not complete: {type(cleanup_error).__name__}")
+        if display is not None:
+            try:
+                close_minecraft_window(display, timeout=10)
+            except Exception as cleanup_error:
+                print(f"GUI close during failure cleanup did not complete: {type(cleanup_error).__name__}")
         print("M1 official GUI client smoke failed; logs retained under", args.report.parent)
         raise
     finally:
-        stop_launcher_processes(launcher_processes)
+        try:
+            stop_launcher_processes(launcher_processes)
+        finally:
+            try:
+                if xvfb is not None:
+                    stop_private_xvfb(xvfb)
+            finally:
+                if prism_data_temporary_directory is not None:
+                    prism_data_temporary_directory.cleanup()
 
 
 if __name__ == "__main__":
