@@ -2293,6 +2293,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_duplicate_start_fail_closed_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -4074,6 +4075,40 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(POSITION, smoke.player_action_position_from_client_output(output))
         with self.assertRaisesRegex(RuntimeError, "exactly one exact M3 block-action position"):
             smoke.player_action_position_from_client_output(output + output)
+
+    def test_duplicate_start_failure_requires_exact_rust_rejection_and_no_world_receipt(self):
+        runtime_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=world "
+                "marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
+                f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+                f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
+                f"uuid={PLAYER_UUID} phase=start position={POSITION[0]},{POSITION[1]},{POSITION[2]} packet_sequence=1",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
+                f"M3 Rust player-action transaction rejected generation=1 uuid={PLAYER_UUID}: "
+                "M3 player-action START arrived before the prior action completed and was read back",
+            )
+        )
+        client_output = (
+            f"M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            "initial_state_id=519 first_sequence=1 duplicate_sequence=2 duplicate_ack=false "
+            "target_unchanged=true server_closed=true coalesced_write=true packets=1\n"
+        )
+
+        result = smoke.verify_duplicate_start_fail_closed_action(runtime_output, client_output)
+
+        self.assertEqual(WORLD_ID, result["worldId"])
+        self.assertEqual(PLAYER_UUID, result["playerUuid"])
+        self.assertEqual(list(POSITION), result["position"])
+        self.assertEqual(0, result["acceptedReceiptCount"])
+        self.assertFalse(result["worldMutationReceiptIssued"])
+
+        with self.assertRaisesRegex(RuntimeError, "crossed into Java world mutation"):
+            smoke.verify_duplicate_start_fail_closed_action(
+                runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT} forged=true",
+                client_output,
+            )
 
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

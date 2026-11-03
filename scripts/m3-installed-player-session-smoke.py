@@ -3587,6 +3587,7 @@ def source_revision_for_profile(repository, args):
         "online_auth_player_inventory_callback_and_reload",
         "player_durable_inventory_callback_and_reload",
         "player_durable_sequential_break_and_reload",
+        "player_duplicate_start_fail_closed_and_reload",
         "player_durable_stone_placement_and_reload",
         "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -4475,6 +4476,114 @@ def verify_player_action_identity(
     if inventory_callback_evidence is not None:
         evidence["inventoryCallback"] = inventory_callback_evidence
     return evidence
+
+
+def verify_duplicate_start_fail_closed_action(output, client_output):
+    """Bind a real duplicate START to Rust's exact fail-closed rejection before mutation."""
+    client_rows = [
+        line
+        for line in client_output.splitlines()
+        if line.startswith("M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED ")
+    ]
+    client = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED "
+        r"position=\((-?\d+), (-?\d+), (-?\d+)\) initial_state_id=(\d+) "
+        r"first_sequence=(\d+) duplicate_sequence=(\d+) duplicate_ack=false "
+        r"target_unchanged=true server_closed=true coalesced_write=true packets=(\d+)",
+        client_rows[0] if len(client_rows) == 1 else "",
+    )
+    opened_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED ")
+    opened = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=(\d+) "
+        r"uuid=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}) username=M3Installed",
+        opened_rows[0] if len(opened_rows) == 1 else "",
+    )
+    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED ")
+    close_request = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=(\d+)",
+        close_rows[0] if len(close_rows) == 1 else "",
+    )
+    failure_rows = [
+        line
+        for line in output.splitlines()
+        if line.startswith("M3 Rust player-action transaction rejected ")
+    ]
+    failure = re.fullmatch(
+        r"M3 Rust player-action transaction rejected generation=(\d+) "
+        r"uuid=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}): "
+        r"M3 player-action START arrived before the prior action completed and was read back",
+        failure_rows[0] if len(failure_rows) == 1 else "",
+    )
+    start_intents = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+    ]
+    start_intent = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+        r"operation_sequence=(\d+) idempotency_key=([^ ]+) generation=(\d+) "
+        r"uuid=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}) phase=start position=(-?\d+),(-?\d+),(-?\d+) "
+        r"packet_sequence=(\d+)",
+        start_intents[0] if len(start_intents) == 1 else "",
+    )
+    if (
+        client is None
+        or opened is None
+        or close_request is None
+        or failure is None
+        or start_intent is None
+    ):
+        raise RuntimeError(
+            "duplicate START evidence must bind one client transcript, Rust START permit, "
+            "opened player identity, and exact fail-closed tracker error"
+        )
+    position = tuple(map(int, client.groups()[:3]))
+    uuid_value = opened.group(2).lower()
+    world_id, world_name = installed_world_identity(output, "duplicate-start failure")
+    if (
+        len({opened.group(1), close_request.group(1), failure.group(1), start_intent.group(5)}) != 1
+        or len({opened.group(2).lower(), failure.group(2).lower(), start_intent.group(6).lower()}) != 1
+        or int(client.group(6)) != int(client.group(5)) + 1
+        or int(client.group(5)) != int(start_intent.group(10))
+        or int(start_intent.group(3)) != 1
+        or start_intent.group(1) != world_id
+        or tuple(map(int, start_intent.groups()[6:9])) != position
+        or int(client.group(4)) <= 0
+    ):
+        raise RuntimeError("duplicate START, first Rust permit, Java world, and player identities disagree")
+    forbidden = (
+        PLAYER_ACTION_DURABLE_INTENT,
+        PLAYER_ACTION_WORLD_SNAPSHOT,
+        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
+        WORLD_DURABLE_RECEIPT,
+        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+        PLAYER_ACTION_RECEIPTS_ACCEPTED,
+    )
+    if any(marker in output for marker in forbidden):
+        raise RuntimeError("duplicate START crossed into Java world mutation or a durable receipt")
+    if _marker_lines(output, SESSION_COMPLETE):
+        raise RuntimeError("rejected duplicate START unexpectedly completed the player session")
+    return {
+        "worldId": world_id,
+        "worldName": world_name,
+        "playerUuid": uuid_value,
+        "sessionGenerations": [int(opened.group(1))],
+        "completedSessions": 0,
+        "position": list(position),
+        "initialGlassStateId": int(client.group(4)),
+        "clientAction": {
+            "firstStartSequence": int(client.group(5)),
+            "duplicateStartSequence": int(client.group(6)),
+            "duplicateStartAcknowledged": False,
+            "clientObservedTargetUnchanged": True,
+            "clientObservedServerClose": True,
+            "framesCoalescedInOneWrite": True,
+        },
+        "trackerFailure": failure_rows[0],
+        "worldMutationReceiptIssued": False,
+        "acceptedReceiptCount": 0,
+    }
 
 
 def verify_sequential_player_action_identity(output, client_output, *, expected_completed_sessions=1):
@@ -10179,6 +10288,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-duplicate-start-fail-closed-and-reload",
+        action="store_true",
+        help=(
+            "send two coalesced Protocol 763 START packets without STOP, require Rust to fail closed "
+            "before any world receipt, then verify the same Glass cell after same-world restart"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -10288,6 +10405,7 @@ def main():
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
+            args.player_duplicate_start_fail_closed_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -10340,6 +10458,7 @@ def main():
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_sequential_break_and_reload
+        or args.player_duplicate_start_fail_closed_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -10369,6 +10488,7 @@ def main():
         or live_tick_save_delay_profile
     )
     offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
+    duplicate_start_failure_profile = args.player_duplicate_start_fail_closed_and_reload
     offline_durable_stone_placement_profile = (
         args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
@@ -10465,6 +10585,7 @@ def main():
         if live_tick_save_delay_profile
         or offline_durable_receipt_failure_profile
         or offline_playerdata_close_deferral_profile
+        or duplicate_start_failure_profile
         else None
     )
     gradle_log = evidence / "gradle.log"
@@ -10712,6 +10833,8 @@ def main():
                         if online_durable_inventory_callback_after_playerdata_force_crash
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
                         if online_durable_inventory_callback_and_reload
+                        else "--m3-player-action-smoke"
+                        if duplicate_start_failure_profile
                         else "--m3-player-action-offline-durable-sequential-smoke"
                         if offline_durable_sequential_break_profile
                         else "--m3-player-action-offline-durable-inventory-callback-smoke"
@@ -11314,6 +11437,14 @@ def main():
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
             if offline_durable_sequential_break_profile:
                 client_command.append("--m3-break-second-block-forward")
+            if duplicate_start_failure_profile:
+                if action_client_report is None:
+                    raise RuntimeError("duplicate-start profile did not reserve its Protocol 763 client report")
+                client_command.extend((
+                    "--m3-break-reject-duplicate-start",
+                    "--report",
+                    str(action_client_report),
+                ))
             if offline_durable_receipt_failure_profile:
                 if action_client_report is None:
                     raise RuntimeError("offline playerdata force-boundary profile did not reserve its client report")
@@ -11424,7 +11555,9 @@ def main():
         if not terminate_profile_runtime_group(process):
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
         expected_status = (
-            86 if offline_durable_inventory_callback_after_playerdata_force_crash else 0
+            1 if duplicate_start_failure_profile
+            else 86 if offline_durable_inventory_callback_after_playerdata_force_crash
+            else 0
         )
         if status != expected_status:
             raise RuntimeError(
@@ -11439,7 +11572,25 @@ def main():
                     environment[name] = original_value
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
-        if offline_durable_receipt_failure_profile:
+        if duplicate_start_failure_profile:
+            verify_duplicate_start_fail_closed_action(output, client_output)
+            if any(
+                marker in output
+                for marker in (
+                    SESSION_COMPLETE,
+                    PROFILE_COMPLETE,
+                    "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
+                    PLAYER_ACTION_DURABLE_INTENT,
+                    PLAYER_ACTION_WORLD_SNAPSHOT,
+                    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+                    "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
+                    WORLD_DURABLE_RECEIPT,
+                    PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                    PLAYER_ACTION_RECEIPTS_ACCEPTED,
+                )
+            ):
+                raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
+        elif offline_durable_receipt_failure_profile:
             if offline_durable_inventory_callback_after_playerdata_force_crash:
                 for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
                     if marker in output:
@@ -11499,6 +11650,8 @@ def main():
             expected_client_action_marker = (
                 "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP"
                 if offline_playerdata_close_deferral_profile
+                else "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED"
+                if duplicate_start_failure_profile
                 else "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
                 if offline_durable_receipt_failure_profile
                 else "M3_PLAYER_BLOCK_BREAK_OK"
@@ -11508,7 +11661,7 @@ def main():
                     f"Protocol 763 client did not complete expected action marker {expected_client_action_marker}:\n"
                     f"{client_output[-8000:]}"
                 )
-            if not offline_durable_receipt_failure_profile and (
+            if not offline_durable_receipt_failure_profile and not duplicate_start_failure_profile and (
                 (
                     "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
                     if offline_durable_sequential_break_profile
@@ -11566,7 +11719,7 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        if offline_durable_receipt_failure_profile:
+        if offline_durable_receipt_failure_profile or duplicate_start_failure_profile:
             owner_rows = _marker_lines(
                 output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
             )
@@ -11577,20 +11730,20 @@ def main():
             )
             if owner_match is None:
                 raise RuntimeError(
-                    "offline playerdata crash did not start under one Java world owner and Rust time owner"
+                    "fail-closed player action did not start under one Java world owner and Rust time owner"
                 )
             world_domain_ownership = {
                 "worldAuthority": "java",
                 "worldTimeAuthority": "rust",
                 "ticks": None,
-                "verifiedAt": "installed-server-startup-before-playerdata-force-boundary",
+                "verifiedAt": "installed-server-startup-before-player-action-fail-closed",
             }
         else:
             world_domain_ownership = verify_m3_world_domain_ownership(
                 output,
                 label="installed runtime",
             )
-        if not offline_durable_receipt_failure_profile and (
+        if not offline_durable_receipt_failure_profile and not duplicate_start_failure_profile and (
             "All dimensions are saved" not in output
             or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output
         ):
@@ -11600,9 +11753,9 @@ def main():
             r"rust_grants=(\d+) java_acks=(\d+) failure=None",
             output,
         )
-        if offline_durable_receipt_failure_profile:
+        if offline_durable_receipt_failure_profile or duplicate_start_failure_profile:
             if tick_summary is not None:
-                raise RuntimeError("intentional playerdata crash unexpectedly emitted a graceful tick summary")
+                raise RuntimeError("failed player-action profile unexpectedly emitted a graceful tick summary")
         elif tick_summary is None or tick_summary.group(1) != tick_summary.group(2):
             raise RuntimeError("installed runtime did not finish with matching Rust grants and Java ACKs")
         completed_sessions = [
@@ -11610,7 +11763,7 @@ def main():
         ]
         expected_completed_sessions = (
             0
-            if offline_durable_receipt_failure_profile
+            if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
             else 2
             if reconnect_profile
             else 1
@@ -11666,7 +11819,34 @@ def main():
         reload_evidence = None
         live_tick_save_delay_evidence = None
         if action_profile:
-            if offline_durable_receipt_failure_profile:
+            if duplicate_start_failure_profile:
+                if action_client_report is None or not action_client_report.is_file():
+                    raise RuntimeError("duplicate-start profile did not retain its Protocol 763 client report")
+                client_report_data = json.loads(action_client_report.read_text(encoding="utf-8"))
+                client_login = client_report_data.get("login")
+                client_action = (
+                    client_login.get("playerAction")
+                    if isinstance(client_login, dict)
+                    else None
+                )
+                if (
+                    client_report_data.get("status", {}).get("version", {}).get("protocol") != 763
+                    or not isinstance(client_login, dict)
+                    or client_login.get("loginCompleted") is not True
+                    or not isinstance(client_action, dict)
+                    or client_action.get("duplicateStartRejected") is not True
+                    or client_action.get("targetUnchanged") is not True
+                    or client_action.get("serverClosed") is not True
+                ):
+                    raise RuntimeError("duplicate-start client report lacks the exact Protocol 763 fail-closed action")
+                action_evidence = verify_duplicate_start_fail_closed_action(output, client_output)
+                if (
+                    client_action.get("position") != action_evidence["position"]
+                    or client_action.get("duplicateStartSequence")
+                    != action_evidence["clientAction"]["duplicateStartSequence"]
+                ):
+                    raise RuntimeError("duplicate-start client JSON report disagrees with its action transcript")
+            elif offline_durable_receipt_failure_profile:
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("offline playerdata crash did not retain its Protocol 763 action report")
                 action_evidence = verify_offline_playerdata_force_boundary_action_identity(
@@ -11780,6 +11960,7 @@ def main():
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
                 or offline_durable_sequential_break_profile
+                or duplicate_start_failure_profile
                 else None
             )
             reload_chunk_state = None
@@ -11797,6 +11978,8 @@ def main():
                         (
                             "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
                             if offline_durable_sequential_break_profile
+                        else "--m3-player-action-smoke-reload-glass"
+                            if duplicate_start_failure_profile
                         else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
                         if offline_after_image_force_failure_profile
                             else "--m3-player-action-glass-durable-recovery-smoke-reload"
@@ -11861,7 +12044,7 @@ def main():
                         action_evidence["afterStateId"]
                         if offline_after_image_force_failure_profile
                         else action_evidence["initialGlassStateId"]
-                        if offline_durable_receipt_failure_profile
+                        if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
                         else 0
                     ),
                 ))
@@ -11907,6 +12090,7 @@ def main():
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
                 or offline_durable_sequential_break_profile
+                or duplicate_start_failure_profile
             ):
                 if reload_client_report is None:
                     raise RuntimeError("recovery profile did not retain its Protocol 763 chunk report")
@@ -11918,12 +12102,12 @@ def main():
                     action_evidence["afterStateId"]
                     if offline_after_image_force_failure_profile
                     else action_evidence["initialGlassStateId"]
-                    if offline_durable_receipt_failure_profile
+                    if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
                     else 0,
                     "offline durable-force promotion recovery"
                     if offline_after_image_force_failure_profile
                     else "offline playerdata force recovery"
-                    if offline_durable_receipt_failure_profile
+                    if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
                     else "saved-world reload",
                 )
                 if offline_durable_sequential_break_profile:
@@ -11963,7 +12147,7 @@ def main():
                 for line in reload_client_output.splitlines()
             )
             reload_glass_readback = (
-                offline_durable_receipt_failure_profile
+                (offline_durable_receipt_failure_profile or duplicate_start_failure_profile)
                 and not offline_after_image_force_failure_profile
                 and f"block=minecraft:glass state_id={action_evidence['initialGlassStateId']} "
                 "loaded=true write=false view_match=true exact_player=true"
@@ -12019,6 +12203,21 @@ def main():
                         participant_force_failure_boundary if offline_participant_force_failure_profile else None
                     ),
                 )
+            if duplicate_start_failure_profile:
+                if (
+                    PLAYER_ACTION_DURABLE_INTENT in reload_output
+                    or WORLD_DURABLE_RECEIPT in reload_output
+                    or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED " in reload_output
+                ):
+                    raise RuntimeError("duplicate START recovery replayed a world mutation or stale action checkpoint")
+                durable_reload_evidence = {
+                    "mode": "duplicate-start-no-mutation-recovery",
+                    "startupRecoveryRequired": False,
+                    "staleWorldCheckpointPresent": False,
+                    "savedGlassReadback": reload_glass_readback,
+                    "sameWorld": reload_world_id == action_world_id,
+                    "samePlayerIdentity": reload_uuid == action_uuid,
+                }
             if inventory_callback_profile:
                 reload_mod_loaded = [
                     line for line in reload_output.splitlines()
@@ -12049,6 +12248,8 @@ def main():
                     if offline_after_image_force_failure_profile
                     else not reload_glass_readback or not reload_inventory_readback
                     if offline_durable_receipt_failure_profile
+                    else not reload_glass_readback
+                    if duplicate_start_failure_profile
                     else (
                         "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
                         not in reload_output
@@ -12094,6 +12295,8 @@ def main():
                 "runtimeCommand": (
                     "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
                     if offline_durable_sequential_break_profile
+                    else "--m3-player-action-smoke-reload-glass"
+                    if duplicate_start_failure_profile
                     else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
                     if offline_after_image_force_failure_profile
                     else "--m3-player-action-glass-durable-recovery-smoke-reload"
@@ -12112,9 +12315,9 @@ def main():
                 "rustBind": f"127.0.0.1:{reload_rust_port}",
                 "sameWorld": True,
                 "position": list(action_position),
-                "serverReadAirFromSavedWorld": offline_after_image_force_failure_profile or not offline_durable_receipt_failure_profile,
+                "serverReadAirFromSavedWorld": offline_after_image_force_failure_profile or not (offline_durable_receipt_failure_profile or duplicate_start_failure_profile),
                 "serverReadSavedGlassWithoutWrite": reload_glass_readback,
-                "sameClientIdentitySawAir": offline_after_image_force_failure_profile or not offline_durable_receipt_failure_profile,
+                "sameClientIdentitySawAir": offline_after_image_force_failure_profile or not (offline_durable_receipt_failure_profile or duplicate_start_failure_profile),
                 "sameClientIdentitySawEmptyInventory": (
                     reload_inventory_readback
                     if offline_durable_receipt_failure_profile and not offline_after_image_force_failure_profile
@@ -12124,7 +12327,12 @@ def main():
                 "chunkStatesFromChunkData": reload_chunk_states,
                 "serverReadDiamondFromSavedPlayerdata": reload_inventory_readback if inventory_callback_profile or offline_after_image_force_failure_profile else None,
                 "sameClientIdentitySawDiamond": reload_inventory_readback if inventory_callback_profile or offline_after_image_force_failure_profile else None,
-                "durableStartupRecovery": durable_reload_evidence,
+                "durableStartupRecovery": (
+                    None if duplicate_start_failure_profile else durable_reload_evidence
+                ),
+                "noMutationRecovery": (
+                    durable_reload_evidence if duplicate_start_failure_profile else None
+                ),
                 "logs": {
                     "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
                     "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
@@ -12148,7 +12356,9 @@ def main():
             "schema": 1,
             **({"sourceRevision": source_revision} if source_revision is not None else {}),
             "runtimeCommand": (
-                "--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke"
+                "--m3-player-action-smoke"
+                if duplicate_start_failure_profile
+                else "--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke"
                 if offline_durable_inventory_callback_after_playerdata_force_crash
                 else "--m3-player-action-offline-durable-inventory-callback-playerdata-file-force-failure-smoke"
                 if offline_durable_inventory_callback_playerdata_file_force_failure
@@ -12187,6 +12397,13 @@ def main():
                 JAVA_LISTENER_VERIFIED,
                 TRANSPORT_READY,
                 *(
+                    [
+                        "M3 Rust player-action transaction rejected",
+                        "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
+                        "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED",
+                    ]
+                    if duplicate_start_failure_profile
+                    else
                     [
                         PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
                         PLAYER_ACTION_BASELINE_PREPARED,
@@ -12342,6 +12559,17 @@ def main():
             "logs": {
                 "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
                 "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
+                    **(
+                        {
+                            "clientProtocolReport": {
+                                "path": action_client_report.name,
+                                "bytes": action_client_report.stat().st_size,
+                                "sha256": sha256(action_client_report),
+                            }
+                        }
+                        if action_client_report is not None and action_client_report.is_file()
+                        else {}
+                    ),
                 "observerReport": (
                     {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)}
                     if observer_report is not None
@@ -12388,6 +12616,7 @@ def main():
                 or offline_after_image_force_failure_profile
                         or offline_playerdata_close_deferral_profile
                         or offline_durable_sequential_break_profile
+                        or duplicate_start_failure_profile
                     )
                     and reload_client_report is not None
                     else {}
@@ -12400,6 +12629,9 @@ def main():
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
                 f"one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by {M3_REGION_WRITE_DELAY_MS // 1000} seconds and the participant force/readback worker by {M3_PARTICIPANT_DURABILITY_DELAY_MS // 1000} seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
+                "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
+                if duplicate_start_failure_profile
+                else f"one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by {M3_REGION_WRITE_DELAY_MS // 1000} seconds and the participant force/readback worker by {M3_PARTICIPANT_DURABILITY_DELAY_MS // 1000} seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
                 "one offline Protocol 763 session disconnected 250 ms after STOP while the exact playerdata force was delayed for five seconds. The live Fabric server deferred connection close and tick admission through the matching playerdata receipt and durable world receipt, released the gate, then retired the session; a recovery-only runtime and headless client read back Air and the Diamond callback inventory in the same world for the same player UUID. The action client's disconnect preceded its inventory packet, so same-world recovery supplies that inventory observation. Java remained the physical writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, power-loss behavior, or M3 Exit"
@@ -12439,7 +12671,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_OFFLINE_PLAYERDATA_FILE_FORCE_FAILURE_RECOVERY_OK"
+            "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK"
+            if duplicate_start_failure_profile
+            else "M3_INSTALLED_OFFLINE_PLAYERDATA_FILE_FORCE_FAILURE_RECOVERY_OK"
             if offline_durable_inventory_callback_playerdata_file_force_failure
             else "M3_INSTALLED_OFFLINE_PLAYERDATA_RECEIPT_REJECTION_RECOVERY_OK"
             if offline_durable_inventory_callback_playerdata_receipt_rejection
