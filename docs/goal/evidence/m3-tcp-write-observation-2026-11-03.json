@@ -203,7 +203,7 @@
     "This run uses the scenario's dynamically selected position; it does not reproduce historical c946 target (-73,70,138), authentication/session state, client timeout, or roughly 52-second save interval.",
     "The historical c946 Air-update miss and shutdown stall remain unresolved; PR #315 remains Draft and B-M3 remains open.",
     "No Prism or Minecraft GUI was launched. The user reports that Prism aggressively steals foreground focus; focus-safe desktop startup remains unverified.",
-    "This bounded test-only trace does not close M3 Exit or any M4-M12 acceptance condition."
+    "The TCP observer and preload shim are test-only; the merged PR also adds one production diagnostic identity log marker that changes diagnostic output but not runtime decisions, world state, or packet bytes. This bounded trace does not close M3 Exit or any M4-M12 acceptance condition."
   ],
   "private_pr": {
     "number": 325,
