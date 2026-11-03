@@ -194,6 +194,9 @@ def sequential_durable_action_evidence():
                 f"chunk_clean_at_region_save=true digest={digest} durable=true",
                 f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence={tick_sequence} "
                 f"operation_sequence={operation} generation=1 position={x},{y},{z} durable_receipt=true",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY "
+                f"tick_sequence={tick_sequence} world_id={WORLD_ID} operation_sequence={operation} "
+                f"generation=1 position={x},{y},{z} durable_receipt=true",
             )
         )
     runtime_lines.extend(
@@ -304,6 +307,9 @@ def durable_action_evidence():
             f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 "
             f"operation_sequence=1 generation=1 position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "durable_receipt=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY "
+            f"tick_sequence=374 world_id={WORLD_ID} operation_sequence=1 generation=1 "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
         )
     )
     client_report = {

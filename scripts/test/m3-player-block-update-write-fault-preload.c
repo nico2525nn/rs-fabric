@@ -33,10 +33,12 @@ enum m3_write_decision {
     M3_WRITE_PASS_THROUGH = 0,
     M3_WRITE_PARTIAL_FRAME = 1,
     M3_WRITE_AFTER_SOCKET_SHUTDOWN = 2,
+    M3_WRITE_OBSERVE_FRAME = 3,
 };
 
 static int injected_fd = -1;
 static int injection_state = M3_INJECTION_IDLE;
+static int observation_state = 0;
 
 struct fault_target {
     unsigned int port;
@@ -45,6 +47,16 @@ struct fault_target {
     int32_t z;
     uint32_t state_id;
 };
+
+struct target_frame {
+    size_t partial_length;
+    size_t frame_offset;
+    size_t frame_length;
+    char frame_hex[128];
+};
+
+static _Thread_local struct fault_target observed_target;
+static _Thread_local struct target_frame observed_frame;
 
 static int parse_bounded_integer(const char *name, long minimum, long maximum, long *value) {
     const char *text = getenv(name);
@@ -125,7 +137,7 @@ static int find_target_update(
         const unsigned char *bytes,
         size_t length,
         const struct fault_target *target,
-        size_t *partial_length) {
+        struct target_frame *found) {
     size_t cursor = 0;
     uint64_t expected_position = packed_position(target->x, target->y, target->z);
     while (cursor < length) {
@@ -160,13 +172,35 @@ static int find_target_update(
                             frame_end - frame_start - state_offset, &state_id, &state_length)
                     && state_id == target->state_id
                     && frame_start + state_offset + state_length == frame_end) {
-                *partial_length = frame_start + packet_id_length;
+                found->partial_length = frame_start + packet_id_length;
+                found->frame_offset = cursor;
+                found->frame_length = frame_end - cursor;
+                if (found->frame_length * 2U + 1U > sizeof(found->frame_hex)) {
+                    return 0;
+                }
+                static const char hex[] = "0123456789abcdef";
+                for (size_t index = 0; index < found->frame_length; index++) {
+                    unsigned char byte = bytes[cursor + index];
+                    found->frame_hex[index * 2U] = hex[byte >> 4U];
+                    found->frame_hex[index * 2U + 1U] = hex[byte & 0x0fU];
+                }
+                found->frame_hex[found->frame_length * 2U] = '\0';
                 return 1;
             }
         }
         cursor = frame_end;
     }
     return 0;
+}
+
+static int observation_mode_enabled(void) {
+    const char *mode = getenv("RS_FABRIC_M3_TEST_TCP_WRITE_OBSERVE");
+    return mode != NULL && strcmp(mode, "once") == 0;
+}
+
+static int fault_mode_enabled(void) {
+    const char *mode = getenv("RS_FABRIC_M3_TEST_TCP_WRITE_FAULT");
+    return mode != NULL && strcmp(mode, "once") == 0;
 }
 
 static void write_marker(const char *kind, int fd, unsigned int port, size_t expected, ssize_t actual) {
@@ -182,6 +216,34 @@ static void write_marker(const char *kind, int fd, unsigned int port, size_t exp
         size_t bounded = (size_t)length < sizeof(marker) ? (size_t)length : sizeof(marker) - 1U;
         (void)syscall(SYS_write, STDERR_FILENO, marker, bounded);
     }
+}
+
+static void write_observation_marker(
+        int fd,
+        unsigned int port,
+        const struct fault_target *target,
+        const struct target_frame *frame,
+        ssize_t actual) {
+    char marker[768];
+    int frame_fully_written = actual >= 0
+            && (size_t)actual >= frame->frame_offset + frame->frame_length;
+    int length = snprintf(marker, sizeof(marker),
+            "RS_FABRIC_M3_TCP_WRITE_OBSERVED source=LD_PRELOAD fd=%d local_port=%u "
+            "position=%d,%d,%d state_id=%u packet_id=%u frame_offset=%zu frame_bytes=%zu "
+            "actual_bytes=%zd frame_fully_written=%s frame_hex=%s\n",
+            fd, port, target->x, target->y, target->z, target->state_id, M3_BLOCK_UPDATE_PACKET_ID,
+            frame->frame_offset, frame->frame_length, actual,
+            frame_fully_written ? "true" : "false", frame->frame_hex);
+    if (length > 0) {
+        size_t bounded = (size_t)length < sizeof(marker) ? (size_t)length : sizeof(marker) - 1U;
+        (void)syscall(SYS_write, STDERR_FILENO, marker, bounded);
+    }
+}
+
+static void record_observed_write(int fd, ssize_t actual) {
+    int write_error = errno;
+    write_observation_marker(fd, local_port(fd), &observed_target, &observed_frame, actual);
+    errno = write_error;
 }
 
 static void shutdown_after_partial_write(int fd, size_t partial_length) {
@@ -203,10 +265,23 @@ static int inspect_write(int fd, const unsigned char *bytes, size_t length, size
         return 0;
     }
     struct fault_target target;
+    struct target_frame frame = {0};
     if (!read_target(&target) || local_port(fd) != target.port
-            || !find_target_update(bytes, length, &target, partial_length)) {
+            || !find_target_update(bytes, length, &target, &frame)) {
         return 0;
     }
+    if (observation_mode_enabled()) {
+        if (!__sync_bool_compare_and_swap(&observation_state, 0, 1)) {
+            return 0;
+        }
+        observed_target = target;
+        observed_frame = frame;
+        return M3_WRITE_OBSERVE_FRAME;
+    }
+    if (!fault_mode_enabled()) {
+        return 0;
+    }
+    *partial_length = frame.partial_length;
     if (!__sync_bool_compare_and_swap(
                 &injection_state, M3_INJECTION_IDLE, M3_INJECTION_IN_PROGRESS)) {
         return 0;
@@ -233,6 +308,11 @@ ssize_t write(int fd, const void *buffer, size_t count) {
     if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
         return record_closed_socket_write(fd, (ssize_t)syscall(SYS_write, fd, buffer, count));
     }
+    if (decision == M3_WRITE_OBSERVE_FRAME) {
+        ssize_t written = (ssize_t)syscall(SYS_write, fd, buffer, count);
+        record_observed_write(fd, written);
+        return written;
+    }
     if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_write, fd, buffer, partial_length);
         write_marker("PARTIAL", fd, local_port(fd), partial_length, written);
@@ -251,6 +331,11 @@ ssize_t send(int fd, const void *buffer, size_t length, int flags) {
     if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
         return record_closed_socket_write(fd,
                 (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags, NULL, 0));
+    }
+    if (decision == M3_WRITE_OBSERVE_FRAME) {
+        ssize_t sent = (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags, NULL, 0);
+        record_observed_write(fd, sent);
+        return sent;
     }
     if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_sendto, fd, buffer, partial_length, flags, NULL, 0);
@@ -273,6 +358,12 @@ ssize_t sendto(int fd, const void *buffer, size_t length, int flags,
         return record_closed_socket_write(fd,
                 (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags,
                         destination, destination_length));
+    }
+    if (decision == M3_WRITE_OBSERVE_FRAME) {
+        ssize_t sent = (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags,
+                destination, destination_length);
+        record_observed_write(fd, sent);
+        return sent;
     }
     if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_sendto, fd, buffer, partial_length, flags,
@@ -317,6 +408,12 @@ ssize_t writev(int fd, const struct iovec *vectors, int vector_count) {
         ssize_t result = (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
         free(partial_vectors);
         return record_closed_socket_write(fd, result);
+    }
+    if (decision == M3_WRITE_OBSERVE_FRAME) {
+        ssize_t written = (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
+        record_observed_write(fd, written);
+        free(partial_vectors);
+        return written;
     }
     if (decision == M3_WRITE_PASS_THROUGH) {
         free(partial_vectors);
