@@ -12,6 +12,17 @@
   },
   "branch": "fix/m3-nondurable-commit-receipt",
   "worktree": "/home/nico/dev/rs-fabric-m3-nondurable-receipt",
+  "pullRequest": {
+    "number": 333,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/333",
+    "stateAtCreation": "open",
+    "draftAtCreation": true,
+    "headAtCreation": "955d14007012cbec9b92ba6b8ed90c20c9989664",
+    "actionsRunsAtCreation": 0,
+    "checkRunsAtCreation": 0,
+    "commitStatusesAtCreation": 0,
+    "independentExactHeadReview": "pending"
+  },
   "baseCommit": "820537ac1fbb9427ca5901999e097a3f96621186",
   "architecture": {
     "source": "PLAN.md",

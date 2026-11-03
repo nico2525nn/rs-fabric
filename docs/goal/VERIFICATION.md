@@ -9,7 +9,7 @@ Local verification passed: Gradle clean test/build (**474 tests / 61 reports**, 
 
 Full test and runtime log paths, sizes, artifact hashes, run scopes, and the raw installed-session report are in the [structured evidence](evidence/m3-nondurable-marker-receipt-2026-11-03.json). The two earlier runs that stopped before Minecraft due a stale artifact pin and a dirty generated empty log were not counted; the source-bound final player-session run passed after updating the pin and cleaning that exact empty file. The initial Phase 4 delayed probe also exposed an unbound Vanilla client timeout; its corrected delayed seed and separate M3-bound KeepAlive profile both passed.
 
-No Actions, Prism, Minecraft GUI, or Xvfb was used. The user reports Prism steals foreground focus; focus acceptance remains unmet. Java remains the physical world writer, arbitrary Fabric/Mixin/Create compatibility and power-loss behavior are unproven, M3 Exit and M4–M12 remain open, and the long-term Goal stays active. This candidate awaits its private PR and independent exact-head strict review.
+No Actions, Prism, Minecraft GUI, or Xvfb was used. Private [PR #333](https://github.com/nico2525nn/rs-fabric/pull/333) is open as Draft for independent exact-head review; its creation head had zero Actions runs, check runs, or commit statuses. The user reports Prism steals foreground focus; focus acceptance remains unmet. Java remains the physical world writer, arbitrary Fabric/Mixin/Create compatibility and power-loss behavior are unproven, M3 Exit and M4–M12 remain open, and the long-term Goal stays active.
 
 <a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
 ## M3 duplicate START fail-closed and same-world no-mutation recovery — strict-review corrections — 2026-11-03
