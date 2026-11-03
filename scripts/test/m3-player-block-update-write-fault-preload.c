@@ -29,6 +29,12 @@ enum m3_injection_state {
     M3_INJECTION_IN_PROGRESS = 3,
 };
 
+enum m3_write_decision {
+    M3_WRITE_PASS_THROUGH = 0,
+    M3_WRITE_PARTIAL_FRAME = 1,
+    M3_WRITE_AFTER_SOCKET_SHUTDOWN = 2,
+};
+
 static int injected_fd = -1;
 static int injection_state = M3_INJECTION_IDLE;
 
@@ -183,16 +189,14 @@ static void shutdown_after_partial_write(int fd, size_t partial_length) {
     write_marker("SHUTDOWN", fd, local_port(fd), partial_length, shutdown_result);
 }
 
-/* Returns -1 for the forced EPIPE, 1 for a matching partial write, and 0 to pass through. */
+/* Returns a decision to emit the exact partial frame, observe the kernel's EPIPE, or pass through. */
 static int inspect_write(int fd, const unsigned char *bytes, size_t length, size_t *partial_length) {
     int state = __atomic_load_n(&injection_state, __ATOMIC_ACQUIRE);
     if (state == M3_INJECTION_PENDING_EPIPE
             && fd == __atomic_load_n(&injected_fd, __ATOMIC_ACQUIRE)) {
         if (__sync_bool_compare_and_swap(
                     &injection_state, M3_INJECTION_PENDING_EPIPE, M3_INJECTION_EPIPE_SENT)) {
-            write_marker("FAIL_CLOSED", fd, local_port(fd), 0, -1);
-            errno = EPIPE;
-            return -1;
+            return M3_WRITE_AFTER_SOCKET_SHUTDOWN;
         }
     }
     if (state != M3_INJECTION_IDLE) {
@@ -209,7 +213,15 @@ static int inspect_write(int fd, const unsigned char *bytes, size_t length, size
     }
     __atomic_store_n(&injected_fd, fd, __ATOMIC_RELEASE);
     __atomic_store_n(&injection_state, M3_INJECTION_PENDING_EPIPE, __ATOMIC_RELEASE);
-    return 1;
+    return M3_WRITE_PARTIAL_FRAME;
+}
+
+static ssize_t record_closed_socket_write(int fd, ssize_t result) {
+    int write_error = errno;
+    const char *kind = result < 0 && write_error == EPIPE ? "KERNEL_EPIPE" : "FAILURE";
+    write_marker(kind, fd, local_port(fd), 0, result);
+    errno = write_error;
+    return result;
 }
 
 ssize_t write(int fd, const void *buffer, size_t count) {
@@ -218,10 +230,10 @@ ssize_t write(int fd, const void *buffer, size_t count) {
     }
     size_t partial_length = 0;
     int decision = inspect_write(fd, buffer, count, &partial_length);
-    if (decision < 0) {
-        return -1;
+    if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
+        return record_closed_socket_write(fd, (ssize_t)syscall(SYS_write, fd, buffer, count));
     }
-    if (decision > 0) {
+    if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_write, fd, buffer, partial_length);
         write_marker("PARTIAL", fd, local_port(fd), partial_length, written);
         shutdown_after_partial_write(fd, partial_length);
@@ -236,10 +248,11 @@ ssize_t send(int fd, const void *buffer, size_t length, int flags) {
     }
     size_t partial_length = 0;
     int decision = inspect_write(fd, buffer, length, &partial_length);
-    if (decision < 0) {
-        return -1;
+    if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
+        return record_closed_socket_write(fd,
+                (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags, NULL, 0));
     }
-    if (decision > 0) {
+    if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_sendto, fd, buffer, partial_length, flags, NULL, 0);
         write_marker("PARTIAL", fd, local_port(fd), partial_length, written);
         shutdown_after_partial_write(fd, partial_length);
@@ -256,10 +269,12 @@ ssize_t sendto(int fd, const void *buffer, size_t length, int flags,
     }
     size_t partial_length = 0;
     int decision = inspect_write(fd, buffer, length, &partial_length);
-    if (decision < 0) {
-        return -1;
+    if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
+        return record_closed_socket_write(fd,
+                (ssize_t)syscall(SYS_sendto, fd, buffer, length, flags,
+                        destination, destination_length));
     }
-    if (decision > 0) {
+    if (decision == M3_WRITE_PARTIAL_FRAME) {
         ssize_t written = (ssize_t)syscall(SYS_sendto, fd, buffer, partial_length, flags,
                 destination, destination_length);
         write_marker("PARTIAL", fd, local_port(fd), partial_length, written);
@@ -298,11 +313,12 @@ ssize_t writev(int fd, const struct iovec *vectors, int vector_count) {
     size_t partial_length = 0;
     int decision = inspect_write(fd, flattened, total, &partial_length);
     free(flattened);
-    if (decision < 0) {
+    if (decision == M3_WRITE_AFTER_SOCKET_SHUTDOWN) {
+        ssize_t result = (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
         free(partial_vectors);
-        return -1;
+        return record_closed_socket_write(fd, result);
     }
-    if (decision == 0) {
+    if (decision == M3_WRITE_PASS_THROUGH) {
         free(partial_vectors);
         return (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
     }

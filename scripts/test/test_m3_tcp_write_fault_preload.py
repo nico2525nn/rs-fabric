@@ -99,7 +99,7 @@ def run_case(preload, fixture, payload, *, should_inject):
             raise AssertionError(f"partial-write marker missing from stderr: {stderr!r}")
         if "RS_FABRIC_M3_TCP_WRITE_FAULT_SHUTDOWN " not in stderr:
             raise AssertionError(f"partial-write TCP shutdown marker missing from stderr: {stderr!r}")
-        if "RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED " not in stderr:
+        if "RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE " not in stderr:
             raise AssertionError(f"fail-closed EPIPE marker missing from stderr: {stderr!r}")
         if "M3_TCP_FAULT_FIXTURE_EPIPE " not in stdout_tail:
             raise AssertionError(f"fixture did not observe EPIPE: {stdout_tail!r}")

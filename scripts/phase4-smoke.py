@@ -11456,7 +11456,7 @@ def launch_scenario(
                 r"partial_bytes=(\d+) actual_bytes=0 packet_id=10"
             )
             fail_closed_pattern = re.compile(
-                r"RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED source=LD_PRELOAD fd=\d+ "
+                r"RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE source=LD_PRELOAD fd=\d+ "
                 r"local_port=(\d+) position=(-?\d+),(-?\d+),(-?\d+) state_id=0 "
                 r"partial_bytes=0 actual_bytes=-1 packet_id=10"
             )
@@ -11473,7 +11473,7 @@ def launch_scenario(
             fail_closed_matches = [
                 fail_closed_pattern.fullmatch(line.strip())
                 for line in seen
-                if "RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED " in line
+                if "RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE " in line
             ]
             if (
                 expected_fault_position is None
@@ -11499,7 +11499,7 @@ def launch_scenario(
                     (
                         "RS_FABRIC_M3_TCP_WRITE_FAULT_PARTIAL ",
                         "RS_FABRIC_M3_TCP_WRITE_FAULT_SHUTDOWN ",
-                        "RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED ",
+                        "RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE ",
                         "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
                         "RS_FABRIC_M3_RUST_PLAYER_CLOSED ",
                     ),
