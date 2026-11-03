@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "profile": "M3 duplicate Protocol 763 START fail-closed and same-world no-mutation recovery, strict-review correction rerun",
+  "sourceRevision": {
+    "commit": "8c4bd1ffaa9fc59f51a88e7765255838d7ce899c",
+    "tree": "fe53708258ab0a0d4853aee5c769d600cd9ae098",
+    "workingTreeClean": true
+  },
+  "priorIndependentReview": {
+    "head": "a3a95a6c0d7f1152d5ae2081f2dc7789579d0c05",
+    "tree": "48eaac5b89b1bd03f2802116406a5f621f45de6f",
+    "score": "5/10",
+    "recommendation": "do not merge",
+    "findings": [
+      {
+        "severity": "P2",
+        "summary": "The no-receipt verifier omitted WORLD_COMMIT_DURABLE_ACCEPTED and WORLD_DURABLE_RECEIPT_SCOPE.",
+        "correction": "A shared forbidden-marker tuple now covers these acceptance markers in both the evidence verifier and the runtime-profile guard; regression tests inject each marker."
+      },
+      {
+        "severity": "P2",
+        "summary": "The Java-only owner-map verifier did not require map admission before the failed player action.",
+        "correction": "The verifier now enforces world-ready < all three domain assignments < map admission < player session < action START; a reversed-order regression test rejects late admission."
+      }
+    ],
+    "result": "Both findings addressed; exact-head independent re-review is pending."
+  },
+  "correctionSource": {
+    "commit": "8c4bd1ffaa9fc59f51a88e7765255838d7ce899c",
+    "tree": "fe53708258ab0a0d4853aee5c769d600cd9ae098",
+    "workingTreeClean": true,
+    "productSourceChanged": false
+  },
+  "supersededVerifierAttempt": {
+    "runId": "0e4dab7c9683427086b451668c334332",
+    "outcome": "excluded",
+    "reason": "The action failure and same-world runtime completed, then the newly added verifier incorrectly required an action START marker from the action-free reload runtime. The reload verifier now explicitly checks owner-map admission before session open while requiring no action START; the final rerun passed."
+  },
+  "localVerification": {
+    "tests": {
+      "installedSessionPython": {
+        "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+        "result": "114 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-m3-final.log",
+        "bytes": 214,
+        "sha256": "e53fdb2dc3c700398265576ad8052784a63467749fcd5f077a8b267a1930a0d6"
+      },
+      "phase1Python": {
+        "command": "python3 -B scripts/test_phase1_smoke.py",
+        "result": "79 passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-phase1-final.log",
+        "bytes": 2674,
+        "sha256": "7984056db18eeabe8ed8525695bda250963a28a060c0402ba2a7113a9b57387e"
+      },
+      "syntaxAndDiff": {
+        "command": "Python compile() over four changed/related scripts; git diff --check",
+        "result": "passed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/syntax-diff-check.log",
+        "bytes": 30,
+        "sha256": "be966b1061838bf889c0cb6086f965587d1985712f4eb6a3e3e685ae54a42963"
+      }
+    },
+    "gradleBuild": {
+      "command": "smoke runner: bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "result": "BUILD SUCCESSFUL; 20 actionable tasks up-to-date",
+      "path": "gradle.log",
+      "bytes": 1445,
+      "sha256": "fad7ec7eec0b5710925a3af5b5b85eca64f74b5074799fb16ff4d1537ed66607"
+    },
+    "rustBuild": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "passed; target up-to-date",
+      "path": "cargo.log",
+      "bytes": 72,
+      "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
+    },
+    "hostedActions": "not used"
+  },
+  "installedRuntime": {
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed --player-duplicate-start-fail-closed-and-reload",
+    "runId": "7effa034a68643178a585910a4493089",
+    "resultMarker": "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK",
+    "rawResult": {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/docs/goal/evidence/m3-duplicate-start-fail-closed-review-fix-result-2026-11-03.json",
+      "bytes": 8270,
+      "sha256": "0a67efd98d3707366197fed359f17cb4bbe7065636dc794ef17e82231cfadd4d",
+      "runtimeGeneratedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/result.json"
+    },
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "mode": "headless installed Fabric server; synthetic offline loopback player",
+    "guiLaunched": false,
+    "prismLaunched": false,
+    "runtimeExitCode": 1,
+    "expectedRuntimeExitCode": 1,
+    "action": {
+      "worldId": "1574f6c5-23fa-484a-8a86-6c17394e26e3",
+      "worldName": "rs-fabric-m3-7effa034a68643178a585910a4493089",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "sessionGenerations": [
+        1
+      ],
+      "completedSessions": 0,
+      "position": [
+        -57,
+        70,
+        -4
+      ],
+      "initialGlassStateId": 519,
+      "clientAction": {
+        "firstStartSequence": 1,
+        "duplicateStartSequence": 2,
+        "duplicateStartAcknowledged": false,
+        "clientObservedTargetUnchanged": true,
+        "clientObservedServerClose": true,
+        "framesCoalescedInOneWrite": true
+      },
+      "trackerFailure": "M3 Rust player-action transaction rejected generation=1 uuid=39cb45fa-4e1c-3a4a-af8b-f1ae57570e91: M3 player-action START arrived before the prior action completed and was read back",
+      "worldMutationReceiptIssued": false,
+      "acceptedReceiptCount": 0,
+      "clientReport": {
+        "protocol": 763,
+        "loginSuccessPackets": 1,
+        "gameJoinPackets": 1,
+        "acknowledgedSequences": [],
+        "targetUpdates": []
+      }
+    },
+    "worldDomainOwnership": {
+      "worldAuthority": "java",
+      "worldTimeAuthority": "java",
+      "ticks": 336,
+      "rustDomainMask": 0,
+      "javaDomainMask": 2047,
+      "verifiedAt": "exact-three-dimension-owner-map-before-runtime-shutdown"
+    },
+    "sameWorldReload": {
+      "runtimeCommand": "--m3-player-action-smoke-reload-glass",
+      "runtimeExitCode": 0,
+      "worldId": "1574f6c5-23fa-484a-8a86-6c17394e26e3",
+      "worldName": "rs-fabric-m3-7effa034a68643178a585910a4493089",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "worldDomainOwnership": {
+        "worldAuthority": "java",
+        "worldTimeAuthority": "java",
+        "ticks": 338,
+        "rustDomainMask": 0,
+        "javaDomainMask": 2047,
+        "verifiedAt": "exact-three-dimension-owner-map-before-runtime-shutdown"
+      },
+      "rustBind": "127.0.0.1:47751",
+      "sameWorld": true,
+      "position": [
+        -57,
+        70,
+        -4
+      ],
+      "serverReadAirFromSavedWorld": false,
+      "serverReadSavedGlassWithoutWrite": true,
+      "sameClientIdentitySawAir": false,
+      "sameClientIdentitySawEmptyInventory": null,
+      "chunkStateFromChunkData": {
+        "position": [
+          -57,
+          70,
+          -4
+        ],
+        "chunk": [
+          -4,
+          -1
+        ],
+        "stateId": 519,
+        "observations": 1,
+        "allObservationsMatched": true
+      },
+      "chunkStatesFromChunkData": null,
+      "serverReadDiamondFromSavedPlayerdata": null,
+      "sameClientIdentitySawDiamond": null,
+      "durableStartupRecovery": null,
+      "noMutationRecovery": {
+        "mode": "duplicate-start-no-mutation-recovery",
+        "startupRecoveryRequired": false,
+        "staleWorldCheckpointPresent": false,
+        "savedGlassReadback": true,
+        "sameWorld": true,
+        "samePlayerIdentity": true
+      },
+      "logs": {
+        "runtime": {
+          "path": "reload-runtime.log",
+          "bytes": 21820,
+          "sha256": "ad7ea274925542e50ef629cf6df5bdf2a70d742851793dcc7471d587abc61c7f"
+        },
+        "client": {
+          "path": "reload-client.log",
+          "bytes": 394,
+          "sha256": "3ab6c3b9acea2a9b3e1b4bbdce990fb2edb72918929409979f23995d06361e61"
+        },
+        "observerReport": {
+          "path": "reload-observer-report.json",
+          "bytes": 1366137,
+          "sha256": "795262bbaa047b0b0c4f7d7a14cac96d6e4dd735ae5f6a22c396767bca04c570"
+        }
+      }
+    },
+    "eventOrder": {
+      "javaOnlyAssignmentsLines": [
+        119,
+        120,
+        121
+      ],
+      "ownerMapAdmissionLine": 122,
+      "playerSessionOpenedLine": 201,
+      "actionStartIntentLine": 209,
+      "runtimeLogSha256": "1c9933db3f88ca434acd2e62271044434eb714ea13d452250335332ecdab5df9"
+    },
+    "runtimeArtifacts": {
+      "rustRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-runtime",
+        "bytes": 288030864,
+        "sha256": "8991e21f808c55c8c54a457b4eb61550d8153835f2cb242593ec8080f49e9d22"
+      },
+      "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 463792,
+        "sha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
+      },
+      "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-bridge.jar",
+        "bytes": 106363,
+        "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+      },
+      "observerAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-agent.jar",
+        "bytes": 314087,
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+      },
+      "worldAuthorityNativeAgent": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    },
+    "retainedLogs": {
+      "runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/action-runtime.log",
+        "bytes": 23272,
+        "sha256": "1c9933db3f88ca434acd2e62271044434eb714ea13d452250335332ecdab5df9"
+      },
+      "client": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/action-client.log",
+        "bytes": 530,
+        "sha256": "cb928c27c032a0e268662f9f603618be870ded8fa47709b9aefba7e470aa9abc"
+      },
+      "clientProtocolReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/action-client-report.json",
+        "bytes": 15499,
+        "sha256": "485de69f59ee2e3e41249e82b16b9796185bed95bc60d299961f42ed3ef464a1"
+      },
+      "observerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/observer-report.json",
+        "bytes": 1390837,
+        "sha256": "9adc6c27b7606ae944e06f429220273df2bd52b9e957974bc12c5017290da6a2"
+      },
+      "reloadClientChunkReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/reload-client-report.json",
+        "bytes": 15263,
+        "sha256": "ec019ec1c1d203a9c13dd31e721c847f7b20608a5663cad69bc406a96dd129f2"
+      },
+      "reload.runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/reload-runtime.log",
+        "bytes": 21820,
+        "sha256": "ad7ea274925542e50ef629cf6df5bdf2a70d742851793dcc7471d587abc61c7f"
+      },
+      "reload.client": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/reload-client.log",
+        "bytes": 394,
+        "sha256": "3ab6c3b9acea2a9b3e1b4bbdce990fb2edb72918929409979f23995d06361e61"
+      },
+      "reload.observerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/7effa034a68643178a585910a4493089/reload-observer-report.json",
+        "bytes": 1366137,
+        "sha256": "795262bbaa047b0b0c4f7d7a14cac96d6e4dd735ae5f6a22c396767bca04c570"
+      }
+    }
+  },
+  "scopeLimits": [
+    "This proves one malformed duplicate START fail-closed/no-mutation sequence with a synthetic offline Protocol 763 player and one installed Fabric server.",
+    "It does not prove licensed authentication, arbitrary Fabric/Mixin/Create compatibility, power-loss durability, performance, long-duration stability, or M3 Exit.",
+    "It does not reproduce or diagnose the historical authenticated c946 timeout and missing-update report."
+  ],
+  "workspace": {
+    "buildAndCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/tmp",
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false
+  },
+  "pullRequest": {
+    "number": 331,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/331",
+    "visibility": "private repository",
+    "state": "open",
+    "draft": true,
+    "reviewStatus": "initial review 5/10 findings fixed; independent review of corrected exact head pending",
+    "mergeState": "unmerged"
+  },
+  "focusAcceptance": {
+    "status": "failed per user report that Prism aggressively steals foreground focus",
+    "furtherGuiLaunchAllowed": false,
+    "thisVerificationLaunchedGui": false
+  },
+  "goal": {
+    "status": "active",
+    "currentMilestone": "M3",
+    "complete": false
+  }
+}

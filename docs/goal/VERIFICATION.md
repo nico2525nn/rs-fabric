@@ -1,36 +1,34 @@
 <a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
-## M3 duplicate START fail-closed and same-world no-mutation recovery — 2026-11-03
+## M3 duplicate START fail-closed and same-world no-mutation recovery — review corrections — 2026-11-03
 
-Implementation source branch `goal/m3-duplicate-start-fail-closed` is based on `origin/main` `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. The exact clean source used by the final run was commit `09eac39bba1438e3380a8bb29d50eebf27f80755`, tree `628334d416cf8d802d4f36e1ca819719f6e7b3df`. The source-bound report is [the raw installed-session result](evidence/m3-duplicate-start-fail-closed-result-2026-11-03.json); sizes and SHA-256 identities for the report, retained logs, and runtime artifacts are in [the evidence manifest](evidence/m3-duplicate-start-fail-closed-2026-11-03.json). Full logs remain under `/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/5ac07d4ca70d4394a7f762052aeb304f/`.
+Dedicated branch/worktree `goal/m3-duplicate-start-fail-closed` is based on `origin/main` `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. The initial exact-source run was commit `09eac39bba1438e3380a8bb29d50eebf27f80755` / tree `628334d416cf8d802d4f36e1ca819719f6e7b3df`; its result is retained in [the initial raw report](evidence/m3-duplicate-start-fail-closed-result-2026-11-03.json) and [initial manifest](evidence/m3-duplicate-start-fail-closed-2026-11-03.json).
 
-### Local build and tests
+### Independent review and corrections
 
-- `python3 scripts/test_phase1_smoke.py`: **79 passed**.
-- `python3 scripts/test_m3_installed_player_session_smoke.py`: **114 passed**.
-- `python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py scripts/test_phase1_smoke.py scripts/test_m3_installed_player_session_smoke.py`: passed.
-- `git diff --check`: passed.
-- The installed-session runner's local Gradle build completed successfully (20 actionable tasks up-to-date), then `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed.
+The independent strict review of PR #331 head `a3a95a6c0d7f1152d5ae2081f2dc7789579d0c05` / tree `48eaac5b89b1bd03f2802116406a5f621f45de6f` scored **5/10** and recommended no merge. It found two P2 gaps in the evidence verifier:
 
-### Headless Minecraft integration
+- The no-receipt assertion omitted `WORLD_COMMIT_DURABLE_ACCEPTED` and `WORLD_DURABLE_RECEIPT_SCOPE`, although either marker would contradict `acceptedReceiptCount=0`.
+- The owner-map verifier checked the complete Java-only map but did not assert that map admission preceded the failed player session/action.
 
-The exact command was:
+Commit `8c4bd1ffaa9fc59f51a88e7765255838d7ce899c` / tree `fe53708258ab0a0d4853aee5c769d600cd9ae098` adds both receipt markers to a shared forbidden-marker set used by the evidence verifier and live-profile guard; negative tests inject both, plus the existing durable-receipt marker. The verifier now enforces `world ready < all dimension assignments < owner-map admission < player session < action START`, with a reordered-admission negative test. The reload process has no Player Action START, so its check separately requires the owner map before session open and rejects unexpected action intents.
 
-```sh
-python3 scripts/m3-installed-player-session-smoke.py \
-  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
-  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed \
-  --player-duplicate-start-fail-closed-and-reload
-```
+### Local build, tests, and exact-source integration
 
-The runner used a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 server and an offline synthetic Protocol 763 player. Its client sent two same-position Player Action START frames, action ID 0, in a single application write and did not send STOP. Rust issued the first START permit, rejected the second with `M3 player-action START arrived before the prior action completed and was read back`, and closed the session. The runtime exited with the expected code 1 after a clean server save/stop. The client observed no duplicate ACK, no target update, and the server close; the Rust/Java evidence contains no world mutation transaction or accepted/durable receipt. The prepared block was Glass/state 519 at `(47,71,28)`.
+On the clean corrected source, `python3 -B scripts/test_phase1_smoke.py` passed **79/79** and `python3 -B scripts/test_m3_installed_player_session_smoke.py` passed **114/114**. Python syntax checks for the four related scripts and `git diff --check` passed. The runner's Gradle build completed successfully with **20 actionable tasks up-to-date**; `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed from the up-to-date target. Test and build log identities are in the [correction manifest](evidence/m3-duplicate-start-fail-closed-review-fix-2026-11-03.json).
 
-The reload process exited 0 and preserved world ID `3b02d9b8-90f7-47a5-8813-3c435bdf6427`, level `rs-fabric-m3-5ac07d4ca70d4394a7f762052aeb304f`, and offline player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`. Java's read-only world check reported the saved Glass with `write=false`; the returning Protocol 763 client independently saw state ID 519 in chunk data. Both initial and reload runtimes emitted the complete Java-only owner map (`rustMask=0`, `javaMask=2047`) for Overworld, End, and Nether.
+The exact source-bound headless run was `7effa034a68643178a585910a4493089`, using Minecraft 1.20.1, Fabric Loader 0.19.5, and an offline synthetic Protocol 763 player. The runner reported `M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK`. The corrected raw result is [available here](evidence/m3-duplicate-start-fail-closed-review-fix-result-2026-11-03.json), SHA-256 `0a67efd98d3707366197fed359f17cb4bbe7065636dc794ef17e82231cfadd4d`; it records clean source commit/tree `8c4bd1ffaa9fc59f51a88e7765255838d7ce899c` / `fe53708258ab0a0d4853aee5c769d600cd9ae098`.
 
-No Prism, Minecraft GUI, Xvfb, GitHub Actions, external disk, or large `/tmp` output was used. Superseded integration attempts were rejected by the harness because its owner-map ordering and client-report assumptions did not match real output; the final runner validates the exact observed schema and dynamic dimension order. Only the final source-bound result is counted as a passing integration run.
+The headless client sent two same-position action-ID-0 START frames in one application write and sent no STOP. Rust accepted the first START permit, rejected the second with `M3 player-action START arrived before the prior action completed and was read back`, and closed the session. The expected action-runtime exit was 1 after orderly save/stop; the client received no ACK and no target update. The report records zero accepted receipts and no world mutation receipt. The Java-only domain assignments are on runtime-log lines 119–121, admission is line 122, player-session open is line 201, and the START intent is line 209; the runtime log is 23,272 bytes, SHA-256 `1c9933db3f88ca434acd2e62271044434eb714ea13d452250335332ecdab5df9`.
 
-### Limits and review state
+The same world ID `1574f6c5-23fa-484a-8a86-6c17394e26e3`, level `rs-fabric-m3-7effa034a68643178a585910a4493089`, and offline player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` reloaded with exit 0. At `(-57,70,-4)`, the server's read-only check (`write=false`) and the Protocol 763 Chunk Data both returned Glass/state ID 519. The result and hashes for client reports, observer reports, and runtime artifacts are listed in the [correction manifest](evidence/m3-duplicate-start-fail-closed-review-fix-2026-11-03.json).
 
-This is one malformed action-sequence fail-closed proof with same-world no-mutation recovery, not proof of ordinary gameplay completion, durable-world recovery, arbitrary Mod/Create compatibility, licensed authentication, power-loss behavior, long-duration stability, performance, the historical authenticated `c946` issue, M3 Exit, or M4–M12. Private draft [PR #331](https://github.com/nico2525nn/rs-fabric/pull/331) remains unmerged pending independent exact-head strict review. The long-term Goal remains active.
+An intermediate rerun `0e4dab7c9683427086b451668c334332` is excluded from passing results. The action failure and reload succeeded, but the newly strengthened verifier incorrectly required an action START marker from the action-free reload runtime. The verifier was corrected to distinguish action and reload profiles; the complete run then passed on the clean source commit above.
+
+### Limits and current review state
+
+The first passing integration on the older test source does not replace the corrected source-bound run. Private [PR #331](https://github.com/nico2525nn/rs-fabric/pull/331) remains open, Draft, and unmerged; independent exact-head re-review of the corrected PR head is pending. No GitHub Actions, PrismLauncher, Minecraft GUI, Xvfb, external disk, or large `/tmp` output was used. The user reports Prism aggressively steals foreground focus; focus acceptance is failed, and no further GUI launch is allowed.
+
+This proves one malformed duplicate-START fail-closed/no-mutation recovery case only. It does not prove licensed authentication, ordinary gameplay completion, arbitrary Fabric/Mixin/Create compatibility, physical Rust world writes, power-loss durability, performance, soak stability, the historical authenticated `c946` root cause, M3 Exit, or M4–M12. The long-term Goal remains active.
 
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03
