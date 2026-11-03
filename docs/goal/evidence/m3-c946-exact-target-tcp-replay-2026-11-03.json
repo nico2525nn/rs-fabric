@@ -151,6 +151,12 @@
         "bytes": 458540,
         "sha256": "a02718ebd3ef7fcff077b4e4f9357af0caf67868b695a28bd501e3b24d1e86d4"
       }
+    },
+    "fixtureWarning": {
+      "message": "Vanilla logged one Mismatch in destroy block pos at BlockPos(0,0,0) before the action intent at (-73,70,138).",
+      "cause": "The Protocol 763 fixture intentionally sends an unpaired ABORT action (action 1, sequence 1) before START (action 0, sequence 2) and STOP (action 2, sequence 3).",
+      "correlatedTargetIntent": true,
+      "disposition": "Retained and disclosed; it is not treated as a warning-free run or as evidence of the historical c946 cause."
     }
   },
   "limits": [
