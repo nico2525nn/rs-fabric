@@ -55,7 +55,7 @@ This attempt used PR #315 code/test head `5d3392f42042eb1c749d005ba3403c04c41766
 
 The capture time was `2026-11-03T06:48:21.315402Z`. The online-client report confirms a connection attempt, client connection, and one held left-click action (1.0 seconds); its automated login/world-load verdict remained unverified. The Rust runtime exited with code 1 before `RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED`. The observed failure was: `M3 player-action START arrived before the prior action completed and was read back`. The action had started, but no durable receipt/gate release was emitted. The server was already 141 ticks (7,050 ms) behind at the action boundary. This is a bounded overlap rejection and not evidence about the distinct historical missing-Air-update P2; that P2 remains unresolved and PR #315 stays Draft.
 
-A proposed warm-up retry did not reach Prism: its Python wrapper failed import with `ModuleNotFoundError: m3_smoke_process`. It is not a second runtime attempt. The captured screenshot was deleted because it could expose licensed-profile data; its former SHA-256 is retained only in the local report. Raw account identifiers and tokens are not included in the repository.
+A proposed warm-up retry did not reach Prism: its Python wrapper failed import with `ModuleNotFoundError: m3_smoke_process`. It is not a second runtime attempt. The captured screenshot was deleted because it could expose licensed-profile data; its former SHA-256 is retained in the local report and this sanitized evidence manifest. Raw account identifiers and tokens are not included in the repository.
 
 | Artifact | Result | SHA-256 |
 |---|---:|---|
@@ -67,6 +67,8 @@ A proposed warm-up retry did not reach Prism: its Python wrapper failed import w
 | `cargo.log` | 10,858 bytes | `17c94a964701dc926b27bc63dd33a6d4806e7bc43537f7af10aeb906ac037f61` |
 
 Logs remain in the private internal cache at `/home/nico/dev/rs-fabric-cache/goal-m3-pr315-prism-xvfb/evidence/8f21eabbd19240d49c1f9d2ddda67c6b`; the top-level attempt log is alongside that directory. The failed attempt did not change product source. No GitHub Actions run was started. The 2.6-GiB Cargo target was cleaned after confirming no test process remained. This report records a failed real-client attempt; it does not close M3 or any M4–M12 gate. See [the machine-readable manifest](evidence/m3-pr315-online-authenticated-client-attempt-2026-11-03.json).
+
+The independent strict review of exact head `e1d90a1cd1243f4028ea9c28e05da20936d49023` / tree `5ef3ca91f2a32fbdf5b20012ca0380eab6156e3b` scored **6/10** and found one **P3**: the preceding sentence said the screenshot hash was retained only in the local report, although the committed manifest also records it. This wording correction resolves that finding; the screenshot remains deleted and the manifest remains sanitized. The historical client-update P2 remains unresolved, so PR #315 stays Draft and unmerged pending further work and exact-head review.
 
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03
