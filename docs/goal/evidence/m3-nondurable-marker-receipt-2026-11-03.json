@@ -26,7 +26,13 @@
     "initialReviewScore": 9,
     "initialActionableP0ToP3Findings": [],
     "initialReviewRecommendation": "merge after recording the result",
-    "followupExactHeadReview": "pending after this documentation-only ledger commit"
+    "followupExactHeadReview": {
+      "status": "passed",
+      "head": "8453a164c743209fafbae4573cc8c85bad5e712a",
+      "tree": "f1f24802cf12f2ac39c6c33328ac5d1d5a2d8b4c",
+      "newActionableP0ToP3Findings": [],
+      "sourceReviewScoreCarriedForward": 9
+    }
   },
   "baseCommit": "820537ac1fbb9427ca5901999e097a3f96621186",
   "architecture": {
