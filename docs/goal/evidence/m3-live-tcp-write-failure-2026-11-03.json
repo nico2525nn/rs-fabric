@@ -100,10 +100,18 @@
     "base_tree": "13031a511186fce93783258df16d1c0c295cc25a",
     "implementation_commit": "d5a4fd85bcc595f92a70be39483285c073e6b7f1",
     "implementation_tree": "31b5190c599a141e9c0c499cb160015635b4935c",
-    "commit_subject": "test(m3): exercise live TCP Block Update write failure [skip ci]",
+    "commit_subject": "fix(m3): observe kernel EPIPE after socket shutdown [skip ci]",
     "implementation_commits": [
-      "1d6e42e2068407c3a9e802416260a573851bbeb2",
-      "d5a4fd85bcc595f92a70be39483285c073e6b7f1"
+      {
+        "commit": "1d6e42e2068407c3a9e802416260a573851bbeb2",
+        "tree": "52c1c5de58d401ac8818ac4ace5bd83b6c2a44fe",
+        "subject": "test(m3): exercise live TCP Block Update write failure [skip ci]"
+      },
+      {
+        "commit": "d5a4fd85bcc595f92a70be39483285c073e6b7f1",
+        "tree": "31b5190c599a141e9c0c499cb160015635b4935c",
+        "subject": "fix(m3): observe kernel EPIPE after socket shutdown [skip ci]"
+      }
     ]
   },
   "architecture": {
@@ -211,5 +219,21 @@
   "verification_worktree_status": {
     "implementation_source_at_committed_head": true,
     "status_and_verification_ledger_edits_pending_commit_during_test": true
-  }
+  },
+  "reviews": [
+    {
+      "head": "95b25dd8efea1e9e606aebe560280082b157c889",
+      "tree": "7342317f04920d2b895c2e7346ae5cc6f717e6d3",
+      "score": 8,
+      "p0_p2_findings": 0,
+      "findings": [
+        {
+          "priority": "P3",
+          "summary": "The evidence manifest used the first implementation commit subject for the later implementation commit hash.",
+          "resolution": "Correct the final commit subject and record every implementation commit with its own commit, tree, and subject; request exact-head re-review."
+        }
+      ],
+      "re_review": "pending"
+    }
+  ]
 }
