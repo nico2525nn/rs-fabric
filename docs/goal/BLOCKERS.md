@@ -1,5 +1,9 @@
 # Goal Blockers and Risks
 
+## B-M3 update — successful kernel write trace and historical c946 gap — 2026-11-03
+
+Private [PR #325](https://github.com/nico2525nn/rs-fabric/pull/325) adds test-only observation after the kernel returns from a TCP write. The exact-source headless Minecraft 1.20.1 / Fabric 0.19.5 / Protocol 763 run proves one durable Air frame (packet 10, 11 bytes) fully accepted after the receipt and packet gate; the same test client received Air and the same-world reload read Air. The run used the scenario-generated coordinate `(10,64,9)`, not historical `c946` target `(-73,70,138)`. It does not reproduce the original authentication/session or 52-second save interval. B-M3 and the historical client miss/shutdown stall remain Critical/Open; do not count this observation as a root-cause fix. See [verification](VERIFICATION.md#m3-successful-block-update-kernel-write-trace-2026-11-03) and [evidence](evidence/m3-tcp-write-observation-2026-11-03.json). No Prism or Minecraft GUI was launched because focus theft remains reported.
+
 ## B-M3 update — Valence outbound write failure — 2026-11-03
 
 Private PR #316 was squash-merged as `76efba87f3ba19af1f027bbc8edefe153f9b38a2` after independent exact-head review scored 9/10 with zero actionable P0–P3 findings. The merge tree exactly matches the reviewed PR head. It adds fail-closed handling for a concrete vendored Valence defect: after a partial TCP write failure, the writer now stops and the server event loop observes the client as disconnected. Its deterministic AsyncWrite fault-injection test and source-bound healthy Protocol 763 action/reload run passed; details are in [VERIFICATION](VERIFICATION.md#m3-valence-outbound-write-failure-2026-11-03) and [the evidence manifest](evidence/m3-valence-outbound-write-failure-2026-11-03.json).

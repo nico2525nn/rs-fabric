@@ -1,3 +1,12 @@
+<a id="m3-successful-block-update-kernel-write-trace-2026-11-03"></a>
+## M3 successful durable Block Update write trace — private PR #325 — 2026-11-03
+
+Private [PR #325](https://github.com/nico2525nn/rs-fabric/pull/325) adds a test-only observe mode to the existing Linux x86_64 TCP probe. On exact implementation commit `ad0218cfedb06d8ecd033ad893e22cdb581d868f` / tree `8103b320d96797b5d790a9e1d18f82f34df51603`, a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline Protocol 763 run durably committed Air at `(10,64,9)`, then observed the complete 11-byte packet 10/state 0 frame returned by a successful kernel write. The same Protocol 763 client reported that Air update, and same-world restart with the same UUID read Air again. The exact source log is 233,176 bytes with SHA-256 `b220401ca9b445b715efb402042f8bdb08b29f91c8a42c5ff60a607023dca147`.
+
+The local matrix passed: standalone preload fixture 8/8, Phase 4 Python 185/185, Gradle 473 tests in 61 reports, Rust `jvm-callback` (401 library, 52 binary, one integration, one doctest; one existing ignored library test), and Rust default (337 library, 29 binary, one integration, one doctest; one existing ignored library test). The output and source hashes are in [the evidence manifest](evidence/m3-tcp-write-observation-2026-11-03.json) and [verification ledger](VERIFICATION.md#m3-successful-block-update-kernel-write-trace-2026-11-03).
+
+This trace ran at the smoke scenario's dynamically selected position. It does not reproduce the historical `c946` target `(-73,70,138)`, its client timeout, authentication/session state, or roughly 52-second save interval, so the original missing-update and shutdown-stall cause remains open and PR #315 remains Draft. PR #325's current review disposition is recorded in the live PR body. No Prism/Minecraft GUI or audio-producing client was launched after the focus report. M3 Exit and M4–M12 remain incomplete; the long-term Goal remains active.
+
 <a id="m3-live-tcp-write-failure-2026-11-03"></a>
 ## M3 integrated TCP partial Block Update failure/recovery — private PR #323 merged — 2026-11-03
 
@@ -73,7 +82,7 @@ GitHub reports zero Actions runs, check-runs, or commit statuses. The PR changed
 ### Next executable actions
 
 1. Continue M3 Exit work by specifying and testing the next exact Rust-authorized production mutation/commit boundary, with stale/duplicate identity rejection, guarded Java projection, and a durable revision receipt; keep ordinary Hybrid disabled.
-2. Investigate the original `c946` save/shutdown stall with source-bound, headless instrumentation and preserve the limits of the earlier offline replay; do not launch Prism or a Minecraft GUI.
+2. Reproduce the original `c946` target `(-73,70,138)` and client/save conditions with source-bound headless instrumentation, capture per-write and save/shutdown timing, and keep the root-cause blocker open until that exact path is explained; do not launch Prism or a Minecraft GUI.
 3. Complete the remaining single-authority, player/session, durability, compatibility, and failure-recovery matrix before entering M4, then continue M4–M12 in `PLAN2.md` order. The Goal remains active.
 
 <a id="m3-region-force-off-thread-2026-11-02"></a>
