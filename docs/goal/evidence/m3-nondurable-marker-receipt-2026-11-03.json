@@ -21,7 +21,12 @@
     "actionsRunsAtCreation": 0,
     "checkRunsAtCreation": 0,
     "commitStatusesAtCreation": 0,
-    "independentExactHeadReview": "pending"
+    "initialReviewedHead": "524e218d663d17405efb1b51e8c1361337962b8d",
+    "initialReviewedTree": "5eb5aae47ce4ff69cee960d21cc59dea08e65b9f",
+    "initialReviewScore": 9,
+    "initialActionableP0ToP3Findings": [],
+    "initialReviewRecommendation": "merge after recording the result",
+    "followupExactHeadReview": "pending after this documentation-only ledger commit"
   },
   "baseCommit": "820537ac1fbb9427ca5901999e097a3f96621186",
   "architecture": {
