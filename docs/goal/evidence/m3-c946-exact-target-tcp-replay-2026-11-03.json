@@ -948,7 +948,7 @@
     "actionsRunsAtLastCheck": 0,
     "checkRunsAtLastCheck": 0,
     "independentExactHeadReview": "9/10; zero actionable P0–P3 findings; Ready/merge recommendation.",
-    "reconciliation": "After this extracted diagnostic lands, reconcile PR #315 against main, remove duplicate helper and refresh stale artifacts; do not claim its authenticated c946 P2 is fixed.",
+    "reconciliation": "PR #315 still needs reconciliation against merged main: remove the duplicate helper and refresh stale artifacts, without claiming its authenticated c946 P2 is fixed.",
     "stateAtRecord": "MERGED",
     "draftAtMerge": false,
     "mergedAt": "2026-11-03T05:32:09Z",
