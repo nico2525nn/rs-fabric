@@ -38,6 +38,8 @@ M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE = "m3-player-action-persistence-prepare"
 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE = "m3-player-action-persistence-seed"
 M3_PLAYER_ACTION_PERSISTENCE_DIAGNOSTIC_LEVEL_SEED = -2601013356324841465
+M3_DEFAULT_WORLD_BORDER_MIN_BLOCK = -29_999_984
+M3_DEFAULT_WORLD_BORDER_MAX_BLOCK = 29_999_983
 M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE = "m3-player-action-persistence-reload"
 M3_UNKNOWN_CALLBACK_ID = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
 M3_UNKNOWN_CALLBACK_HANDOFF_FAILURE = "participant-readback-mismatch"
@@ -2197,11 +2199,11 @@ def parse_m3_block_position(value):
         raise ValueError("M3 fixed player-action target must be an integer x,y,z triplet")
     position = tuple(int(coordinate) for coordinate in match.groups())
     if (
-        abs(position[0]) > 30_000_000
+        not M3_DEFAULT_WORLD_BORDER_MIN_BLOCK <= position[0] <= M3_DEFAULT_WORLD_BORDER_MAX_BLOCK
         or not -64 <= position[1] <= 319
-        or abs(position[2]) > 30_000_000
+        or not M3_DEFAULT_WORLD_BORDER_MIN_BLOCK <= position[2] <= M3_DEFAULT_WORLD_BORDER_MAX_BLOCK
     ):
-        raise ValueError("M3 fixed player-action target is outside the bounded Minecraft world coordinates")
+        raise ValueError("M3 fixed player-action target is outside the default Minecraft world border coordinates")
     return position
 
 

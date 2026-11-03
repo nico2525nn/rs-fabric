@@ -898,14 +898,21 @@ class M3UnknownCallbackProbeModStagingTest(unittest.TestCase):
 class SmokeModeSelectionTest(unittest.TestCase):
     def test_fixed_player_action_position_accepts_bounded_exact_coordinates(self):
         self.assertEqual((-73, 70, 138), parse_m3_block_position("-73,70,138"))
-        self.assertEqual((-30_000_000, -64, 30_000_000), parse_m3_block_position("-30000000,-64,30000000"))
-        self.assertEqual((30_000_000, 319, -30_000_000), parse_m3_block_position("30000000,319,-30000000"))
+        self.assertEqual((-29_999_984, -64, 29_999_983), parse_m3_block_position("-29999984,-64,29999983"))
+        self.assertEqual((29_999_983, 319, -29_999_984), parse_m3_block_position("29999983,319,-29999984"))
 
     def test_fixed_player_action_position_rejects_malformed_or_out_of_world_coordinates(self):
         for value in ("-73,70", "-73,70,138,1", "-73, 70,138", "x,70,138", "-73,+70,138"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 parse_m3_block_position(value)
-        for value in ("-30000001,70,0", "0,-65,0", "0,320,0", "0,70,30000001"):
+        for value in (
+            "-29999985,70,0",
+            "29999984,70,0",
+            "0,-65,0",
+            "0,320,0",
+            "0,70,-29999985",
+            "0,70,29999984",
+        ):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "outside"):
                 parse_m3_block_position(value)
 

@@ -1639,37 +1639,35 @@ public final class M3TickTransactionApplier {
             BlockState originalFloor = world.getBlockState(floor);
             BlockState originalFeet = world.getBlockState(feet);
             BlockState originalHead = world.getBlockState(head);
-            boolean changed = false;
-            if (originalFloor.getCollisionShape(world, floor).isEmpty()) {
-                if (!world.setBlockState(floor, Blocks.STONE.getDefaultState(), 0)) {
-                    throw new IllegalStateException("M3 fixed player-action support floor could not be installed");
-                }
-                changed = true;
-            }
-            if (!originalFeet.isAir()) {
-                if (!world.setBlockState(feet, Blocks.AIR.getDefaultState(), 0)) {
-                    throw new IllegalStateException("M3 fixed player-action standing cell could not be cleared");
-                }
-                changed = true;
-            }
-            if (!originalHead.isAir()) {
-                if (!world.setBlockState(head, Blocks.AIR.getDefaultState(), 0)) {
-                    throw new IllegalStateException("M3 fixed player-action head-clearance cell could not be cleared");
-                }
-                changed = true;
-            }
             Box destinationBox = player.getBoundingBox().offset(
                     playerX - player.getX(), feetY - player.getY(), playerZ - player.getZ());
-            Vec3d eye = new Vec3d(playerX, feetY + player.getStandingEyeHeight(), playerZ);
-            if (!isSafeLoadedAir(world, feet)
-                    || !isSafeLoadedAir(world, head)
-                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
-                    || !world.isSpaceEmpty(player, destinationBox)
-                    || !BlockPos.ofFloored(eye.add(new Vec3d(directionX, 0.0, directionZ).multiply(0.7)))
-                            .equals(target)) {
+            if (!world.getOtherEntities(player, destinationBox).isEmpty()) {
                 continue;
             }
-            if (changed) {
+            Vec3d eye = new Vec3d(playerX, feetY + player.getStandingEyeHeight(), playerZ);
+            if (!BlockPos.ofFloored(eye.add(new Vec3d(directionX, 0.0, directionZ).multiply(0.7)))
+                    .equals(target)) {
+                continue;
+            }
+            boolean accepted = false;
+            try {
+                // This disposable generated fixture uses known-safe support instead of treating arbitrary
+                // collision blocks (such as magma) as safe player stands.
+                setFixedPlayerActionFixtureBlock(
+                        world, floor, originalFloor, Blocks.STONE.getDefaultState(),
+                        "M3 fixed player-action support floor could not be installed");
+                setFixedPlayerActionFixtureBlock(
+                        world, feet, originalFeet, Blocks.AIR.getDefaultState(),
+                        "M3 fixed player-action standing cell could not be cleared");
+                setFixedPlayerActionFixtureBlock(
+                        world, head, originalHead, Blocks.AIR.getDefaultState(),
+                        "M3 fixed player-action head-clearance cell could not be cleared");
+                if (!isSafeLoadedAir(world, feet)
+                        || !isSafeLoadedAir(world, head)
+                        || !world.getBlockState(floor).isOf(Blocks.STONE)
+                        || !world.isSpaceEmpty(player, destinationBox)) {
+                    continue;
+                }
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_FIXED_VIEW_STAND_PREPARED target=%s floor=%s floor_before=%s "
                                 + "feet=%s feet_before=%s head=%s head_before=%s test_world_write=true%n",
@@ -1680,10 +1678,36 @@ public final class M3TickTransactionApplier {
                         Registries.BLOCK.getId(originalFeet.getBlock()),
                         head,
                         Registries.BLOCK.getId(originalHead.getBlock()));
+                accepted = true;
+                return feet;
+            } finally {
+                if (!accepted) {
+                    restoreFixedPlayerActionFixtureBlock(world, head, originalHead);
+                    restoreFixedPlayerActionFixtureBlock(world, feet, originalFeet);
+                    restoreFixedPlayerActionFixtureBlock(world, floor, originalFloor);
+                }
             }
-            return feet;
         }
         return null;
+    }
+
+    private static void setFixedPlayerActionFixtureBlock(
+            ServerWorld world,
+            BlockPos position,
+            BlockState original,
+            BlockState replacement,
+            String failureMessage) {
+        if (!original.equals(replacement) && !world.setBlockState(position, replacement, 0)) {
+            throw new IllegalStateException(failureMessage);
+        }
+    }
+
+    private static void restoreFixedPlayerActionFixtureBlock(
+            ServerWorld world, BlockPos position, BlockState original) {
+        if (!world.getBlockState(position).equals(original) && !world.setBlockState(position, original, 0)) {
+            throw new IllegalStateException(
+                    "M3 fixed player-action rejected stand candidate could not be restored: " + position);
+        }
     }
 
     private static InitialCrashRecoveryFixture prepareInitialCrashRecoveryTarget(
