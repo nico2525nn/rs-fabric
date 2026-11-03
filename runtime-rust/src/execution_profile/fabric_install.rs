@@ -43,7 +43,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // committed and pending authority-owner provenance persisted in that participant.
 // Update these hashes only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3";
+    "7b14ac141b6c29092d1621636b5294773c87a82d61b37e109eeaf45396f47d27";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -847,7 +847,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
+            "7b14ac141b6c29092d1621636b5294773c87a82d61b37e109eeaf45396f47d27"
         );
     }
 
