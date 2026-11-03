@@ -11,6 +11,10 @@ Review of `08c58533937f3db428c3207a25d7e9359deb5fbd` scored **7/10** and found a
 
 The next independent exact-head review, of `0670e7cd957b30b6ba4fdd05a2bd2570c393c343`, scored **8/10** and found a P3: the checker matched identity fields but did not require that marker's `durable_receipt` value itself be `true`. Commit `b28ac24af284021a0a5e8a786d651d11af1715af` / tree `dea79cd2de42ea38712fe6026a56ef9e024f75c7` adds that check and rejects both `durable_receipt=false` and a missing field. The matcher requires unique receipt, legacy release, identity, and successful TCP frame markers and correlates their world ID, receipt/tick sequence, operation, generation, position, durability flags, expected packet frame, successful syscall length, and strict ordering. No runtime decisions, world state, or packet bytes changed.
 
+### Follow-up exact-head review
+
+Independent review of exact PR head `fa90d2cc7197db13829ed43d7edf237aff227383` / tree `8255029bff6d28cf4cd414d55a28587b682e47c8`, based on `1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb`, scored **9/10 with no actionable P0–P3 findings** and recommended Ready/merge. The review independently verified the separate identity marker, preserved six legacy parser consumers, false/missing durability-flag negatives, all source/log/plan hashes, and JUnit report reaggregation. One point was reserved because the raw integration log itself does not print its source commit/tree; the manifest, clean-worktree record, source hashes, and exact source commit bind the result. The PR remains Draft pending the final exact review after this review disposition is recorded in the evidence head.
+
 ### Exact-source verification
 
 On source commit `b28ac24af284021a0a5e8a786d651d11af1715af`, local verification passed:

@@ -210,7 +210,7 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/325",
     "state_at_manifest_capture": "OPEN",
     "draft_at_manifest_capture": true,
-    "independent_review_at_manifest_capture": "review of exact evidence head 0670e7cd scored 8/10 with a P3 on identity durability flag validation; fixed and pushed at b28ac24a; fresh exact-head review pending",
+    "independent_review_at_manifest_capture": "evidence head fa90d2cc was independently reviewed at 9/10 with no actionable findings; one nonblocking provenance point withheld; docs now record review and need final exact-head read",
     "implementation_source_commit": "b28ac24af284021a0a5e8a786d651d11af1715af",
     "implementation_source_tree": "dea79cd2de42ea38712fe6026a56ef9e024f75c7"
   },
@@ -237,11 +237,17 @@
       "Python syntax command is exact and replayable",
       "61 retained JUnit XML reports reaggregate to 473 tests with zero failures/errors/skips"
     ],
-    "current_exact_head_review": "pending after final evidence update",
+    "current_exact_head_review": "pending for docs-updated review-disposition head",
     "durability_flag_review_head": "0670e7cd957b30b6ba4fdd05a2bd2570c393c343",
     "durability_flag_review_score_out_of_10": 8,
     "durability_flag_review_finding": "P3: identity marker durable_receipt was not required to equal true and had no false/missing-field negative cases",
-    "durability_flag_correction_commit": "b28ac24af284021a0a5e8a786d651d11af1715af"
+    "durability_flag_correction_commit": "b28ac24af284021a0a5e8a786d651d11af1715af",
+    "latest_reviewed_evidence_head": "fa90d2cc7197db13829ed43d7edf237aff227383",
+    "latest_reviewed_evidence_tree": "8255029bff6d28cf4cd414d55a28587b682e47c8",
+    "latest_review_score_out_of_10": 9,
+    "latest_review_actionable_findings": [],
+    "latest_review_nonblocking_score_note": "one point reserved because raw integration log does not print source commit/tree; manifest, clean-worktree record, exact source hashes, and source commit bind the run",
+    "latest_review_recommendation": "ready/merge after final exact review of the docs-updated head"
   },
   "cleanup": {
     "cargo_target_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
