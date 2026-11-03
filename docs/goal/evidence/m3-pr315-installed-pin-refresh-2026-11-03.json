@@ -14,6 +14,17 @@
       ]
     }
   },
+  "intermediateExactHeadReview": {
+    "head": "323293b44dc79112dd7b7f39a730a68eb7d10859",
+    "tree": "bf5da6b3e666b8bfb483788bb467dfadf1218014",
+    "scoreOutOf10": 6,
+    "findings": [
+      "P2 historical client-update miss remains a merge blocker.",
+      "P3 Gradle wording overstated clean-build count and release-build claims were not bound to the corrected source head."
+    ],
+    "correctionCommit": "3883ac0a039e08819cb88144c83d115d5d559e7c",
+    "correction": "State that the second Gradle artifact rebuild ran :clean and attribute the two Rust release builds to source head 335b8f41e8e8b8ae503cf62be72f9ef714e924a6."
+  },
   "correctedSource": {
     "commit": "bfe9e5ad91f2790919fe2001cc959d2edcc66e71",
     "tree": "4140294d133bf8c27bb64fb16fd36ad46aae2b12",
