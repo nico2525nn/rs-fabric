@@ -1,20 +1,20 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "record": "M3 exact-target c946-path replay and final pinned installed-profile verification",
   "date": "2026-11-03",
   "source": {
     "branch": "goal/m3-c946-main-exact-tcp-replay",
     "base": "5ae9ca43615beeb5e74721340a4cf8be569ba30b",
-    "testedImplementationCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-    "testedImplementationTree": "7813cb5b7e1820deae5feb3c172562b3cb5aeee9",
-    "earlierJavaBorderGuardCommit": "acdbc33721ff333a69913562c285c75dd8b5c888",
-    "earlierJavaBorderGuardTree": "ab895ecb4ca61db499a0a4439420e6d0d6c25c0b",
+    "testedImplementationCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+    "testedImplementationTree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
+    "javaFixtureImplementationCommit": "03ff824f54da59436ad00a2d570aa8a0c775c24a",
+    "javaFixtureImplementationTree": "a9aae9bff947f8f4f6eed8d6fb4c22d7be75528b",
     "sourceFilesSha256": {
-      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3TickTransactionApplier.java": "a2d79d20db7fd2fea1b8bd6b9526b45eb5e26f43eb98a3e29c328a06bc3e000a",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3TickTransactionApplier.java": "ef92011c5ef5624b42bf3108219101b0a5cca909b83d018cd2e6a35e14f3cf6c",
       "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerActionPersistenceExpectedStateTest.java": "ef4376ee920f3eb6f1b0e8f56eab7106a8780845f69bbb322749ac59291df65e",
-      "runtime-rust/src/execution_profile/fabric_install.rs": "f6f52ef6d584d419d26c7f85ad8dd8d9f9f3515fa23796c6163b75d78c71a86d",
-      "scripts/phase4-smoke.py": "397169bd5f69afbde59d7f883a6027dab1021ef9816b0049457cd68854086134",
-      "scripts/test_phase4_smoke.py": "3c8308d1113fd740581c70ec18cda4ba642c99658cf497d0972c473e960a9874"
+      "runtime-rust/src/execution_profile/fabric_install.rs": "b84b291e0b7b9c1e92e4b0e70167222e799cb781c45794666d02e6ce616c16e3",
+      "scripts/phase4-smoke.py": "434bc3e56e396de5d3dc31cd6ffef162567a617e2eba4c2e915174b41bab08f0",
+      "scripts/test_phase4_smoke.py": "f69f78572434ae31bc8266f7748c44cda20b4591145aaf8aeea5f65930e6e675"
     },
     "planHashes": {
       "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -31,84 +31,103 @@
   "reviewCorrections": [
     {
       "severity": "P3",
-      "issue": "Evidence ledger claimed per-report JUnit hashes without listing all report identities.",
-      "correction": "Manifest now records all 61 report names, byte counts, test counts, and SHA-256 values plus the sorted aggregate digest.",
+      "issue": "Evidence ledger claimed per-report JUnit hashes without listing report identities.",
+      "correction": "Manifest lists every report name, byte count, test count, and SHA-256 plus the sorted aggregate digest.",
       "commit": "ff5d0212"
     },
     {
       "severity": "P3",
-      "issue": "Fixed target and adjacent chunk loads occurred before build-height/world-border validation.",
-      "correction": "Validate both coordinates before requesting chunks; the guard prevents out-of-border chunk generation.",
+      "issue": "Target/adjacent chunk loads could occur before bounds validation.",
+      "correction": "Build-height and world-border checks precede each relevant chunk request. Python target parsing is additionally bounded to the generated server default border.",
       "commit": "acdbc33721ff333a69913562c285c75dd8b5c888"
     },
     {
       "severity": "P1",
-      "issue": "Java frontend JAR changed while Rust exact artifact pin remained stale.",
-      "correction": "Updated Rust pinned SHA and assertion to match the reproducible clean-build JAR; exact installed-profile run passed on final source.",
-      "commit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b"
+      "issue": "Java frontend JAR changes left the Rust exact-artifact pin stale.",
+      "correction": "Pin and assertion now match the clean-built 463,792-byte frontend JAR SHA-256 0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3; exact final installed-profile run passed.",
+      "commit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972"
+    },
+    {
+      "severity": "P2",
+      "issue": "Rejected adjacent stand candidates could leave persistent floor/feet/head edits; any collision floor could be misreported as safe.",
+      "correction": "Entity overlap is checked before writes; the disposable fixture uses a stone support floor; rejected candidates restore the exact original states; the stand marker reports whether any write actually occurred.",
+      "commit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972"
+    },
+    {
+      "severity": "P3",
+      "issue": "Python accepted coordinates beyond the generated server default world border.",
+      "correction": "Parser and boundary tests use x/z range -29,999,984 through 29,999,983 and y range -64 through 319; Java still checks the live world border before chunk access.",
+      "commit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972"
+    },
+    {
+      "severity": "P3",
+      "issue": "Inventory probe JAR paths in the installed-profile result referenced build/fixture outputs that the runner later removed.",
+      "correction": "The successful run result/log bundle and byte-for-byte copies of all six runtime artifacts, including the 6,534-byte inventory probe JAR, are preserved at stable evidence paths under final-installed-profile-result/ and final-installed-profile-artifacts/. The raw result’s original temporary paths are explicitly treated as historical run paths.",
+      "commit": "evidence update"
     }
   ],
   "localVerification": {
     "pythonPhase4": {
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_phase4_smoke.py",
       "result": "189 passed",
-      "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/phase4-python-final.log",
+      "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/phase4-python-final-head.log",
       "bytes": 781,
-      "sha256": "e314c8737aa3fe787ea48603936df8c5a1967c521b98b246df12e8c0321ffcd3"
+      "sha256": "b8c132aa79b97f1feaa41b7822f735ec297e666e7a17bf2333f832dcb184b095"
     },
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
-      "result": "BUILD SUCCESSFUL; 56 tasks; 61 JUnit reports; 474 tests; zero failures, errors, or skips",
-      "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/gradle-final-source.log",
-      "bytes": 8163,
-      "sha256": "121ed03d266ffd517b72e32652f04f799a3378f73c970742aa70f1d274c65677"
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build m3InventoryCallbackProbeModJar",
+      "result": "BUILD SUCCESSFUL; 59 actionable tasks; 474 tests across 61 JUnit reports; zero failures, errors, or skips",
+      "javaSourceCommit": "03ff824f54da59436ad00a2d570aa8a0c775c24a",
+      "javaSourceTree": "a9aae9bff947f8f4f6eed8d6fb4c22d7be75528b",
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/gradle-final-reviewed-source.log",
+      "bytes": 8319,
+      "sha256": "43014621f4b68d167b1ee3857927145bfae7beedf2c7b335467ce787713195cf"
     },
     "rustDefault": {
       "command": "RUST_TEST_THREADS=1 cargo test --locked -p rs-fabric-runtime",
-      "result": "337 library passed, one pre-existing ignored; 29 binary; one CLI feature-gate integration; one doctest passed",
-      "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/rust-default-pin-refresh.log",
+      "result": "337 library passed, one existing ignored; 29 binary; one CLI feature-gate integration; one doctest passed",
+      "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-final-head.log",
       "bytes": 50608,
-      "sha256": "278efcda2e3bbc64497157d2bbf9ed316ff7f4d521dd1a367c3d8ea34bfd87ce"
+      "sha256": "97f2218268f5f55395c79e23aa02e8e27872e62d2cdb0313d914931cf1dc1072"
     },
     "rustJvmCallback": {
       "command": "RUST_TEST_THREADS=1 cargo test --locked --features jvm-callback -p rs-fabric-runtime",
-      "result": "401 library passed, one pre-existing ignored; 52 binary; one M3 pre-bind integration; one doctest passed",
-      "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/rust-jvm-callback-pin-refresh.log",
+      "result": "401 library passed, one existing ignored; 52 binary; one M3 pre-bind integration; one doctest passed",
+      "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-final-head.log",
       "bytes": 49390,
-      "sha256": "b0a1173a7fcabbcd69a69908cd4868b3e79a2114ce145e6cfb492c30992d2fbe"
+      "sha256": "00827b29c1d38015d9eeae5ffe78651fa55b747c3cfc8afbd6d74bfa1ec29756"
     },
     "rustBuilds": [
       {
         "command": "cargo build --locked -p rs-fabric-runtime",
-        "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/rust-default-build-pin-refresh.log",
+        "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-build-final-head.log",
         "bytes": 10020,
-        "sha256": "0271900b7260b4ca764a19af606170fb9a24b81159704690ed604fdc1808a291"
+        "sha256": "46fee199f0768859116c7f9d4c74fb06e27ed3c1bb32e86fd46806ac26260655"
       },
       {
         "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
-        "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/rust-jvm-callback-build-pin-refresh.log",
+        "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-build-final-head.log",
         "bytes": 72,
-        "sha256": "5604fc8f0c276397a55db4bd7008236712075c0ad37d3b3a0f1fe362b1b85a36"
+        "sha256": "732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd"
       }
     ],
     "rustFormat": {
       "command": "cargo fmt --all -- --check",
       "result": "passed",
-      "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/rust-fmt-pin-refresh.log",
-      "bytes": 35,
-      "sha256": "29b2fbb373d9d703dbd56055bd7f960e4957e5d6e8931a001652e77d08aefb4e"
+      "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-fmt-final-head.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "additional": [
-      "Python phase4-smoke source suite passed 189/189.",
-      "git diff --check passed before evidence update; final docs diff check is recorded in the PR review gate.",
-      "All test builds and TMPDIR data use persistent local storage under /home/nico/dev/rs-fabric-cache."
+      "git diff --check passed before evidence update; final documentation diff check is required before push.",
+      "Python validation rejects coordinates outside the generated server default border before launching Minecraft.",
+      "All temp, build, Gradle, and Cargo output stayed under persistent local /home/nico/dev paths."
     ],
     "junit": {
       "reports": 61,
@@ -116,14 +135,14 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "directory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/junit-final",
-      "aggregateSha256": "0ebbac139591be83b95c888a797ffa903d52aa90b99adfe5af2db9d2e4de558a",
+      "directory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/junit-final-head",
+      "aggregateSha256": "49031dce5a30aea92c198d55c860afc7d413a656243da81a5866bd6fcb9cda15",
       "aggregateAlgorithm": "SHA-256 over sorted UTF-8 lines: filename, one space, report SHA-256, newline",
       "reportFiles": [
         {
           "filename": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
-          "bytes": 667,
-          "sha256": "726de4695fd65deb2944f01c2d2bbbb195f823fc6f914b4951c1517a24c9b20e",
+          "bytes": 666,
+          "sha256": "a2ace49ab2cf07385d81def7e400a8aae68ab58e7d62ecc347e3cf2822f559f0",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -131,8 +150,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
-          "bytes": 2910,
-          "sha256": "d09aaa1b101a0627427b907a4c5767a03fa0344612209a8108b78a1335fea11d",
+          "bytes": 2911,
+          "sha256": "6e2d6267eb5d0e0d79a4e1065023662affe8c18b4d274cf00dadd9791f69e464",
           "tests": 16,
           "failures": 0,
           "errors": 0,
@@ -140,8 +159,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
-          "bytes": 3227,
-          "sha256": "f16db4e3668fb708310eb2c0c5bbdfbdc57b2a202f592828837e24fbb9297644",
+          "bytes": 3233,
+          "sha256": "9351dce4e73c1d01b73c591a71530eb6976fe0e0c6fdb449be7c9d76adadcb48",
           "tests": 19,
           "failures": 0,
           "errors": 0,
@@ -149,8 +168,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
-          "bytes": 2632,
-          "sha256": "7f5dd1bcd5f56ce20925787d871f79bdd732a4090456da906417377011587347",
+          "bytes": 2638,
+          "sha256": "c7244630fedeba4e69f075344ca48c43911f7d27c742cd37b6a9eb852073461d",
           "tests": 14,
           "failures": 0,
           "errors": 0,
@@ -159,7 +178,7 @@
         {
           "filename": "TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
           "bytes": 499,
-          "sha256": "63d93997dfc8058dfa4b40fae219951d414eef0340348f2c53b7284533582e5e",
+          "sha256": "250fa0f4c1fabe998819a47a83d83d6fa044a0c2142b1a62a2d9f4e753ed422f",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -167,8 +186,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
-          "bytes": 1301,
-          "sha256": "92b6aa6cb335d1c17d2807081d24327ad28e4d4d08ce7ff00c104fc1668bce06",
+          "bytes": 1306,
+          "sha256": "b8de6b40c5d00f7cb9802da87a2703174e7a0897183789164fa01818cb79dde6",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -177,7 +196,7 @@
         {
           "filename": "TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
           "bytes": 770,
-          "sha256": "753b437edf5202b035a86a99031142250b7d776de0a7ae8762481f07c6c78174",
+          "sha256": "fbe82510c855fc9aded6dd71e72e2c3daa1ef7ac418291e17e7b52586452ee7d",
           "tests": 3,
           "failures": 0,
           "errors": 0,
@@ -186,7 +205,7 @@
         {
           "filename": "TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
           "bytes": 481,
-          "sha256": "f129b830e89f6d3bf0767e6076df6302ec12e9855c9621a8bd10753f9605cd52",
+          "sha256": "7d2f47a64e37d7a9ce5080aabc45110316ccba8579e440c238385b4aa9d26712",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -195,7 +214,7 @@
         {
           "filename": "TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
           "bytes": 640,
-          "sha256": "5084c7dc8de81fab29b30eaf8f150ae484d79dd5c06d3b6b51db8041ef668359",
+          "sha256": "fe0bc6aed46aed93b769a001f1a13c3539ee9e8e406d87872391af0c31ecfe12",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -203,8 +222,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
-          "bytes": 1173,
-          "sha256": "436de5222242a2359e1ade94792f03f9ff134142cc24b9f11f5da9c83f7d589f",
+          "bytes": 1174,
+          "sha256": "94efb1f050da5430dea2e61f52e5a97fb4884359b98f6a06284c75d43599f033",
           "tests": 5,
           "failures": 0,
           "errors": 0,
@@ -212,8 +231,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3DurableCommitIoFenceTest.xml",
-          "bytes": 1711,
-          "sha256": "b97be78248c678470bd24ab848642671e6af2bc23aebffadfd05c15b602d0deb",
+          "bytes": 1709,
+          "sha256": "40731da24dc8362681da51d8d1aea32cdcf6bf7a883a11dd13201462a33edf13",
           "tests": 9,
           "failures": 0,
           "errors": 0,
@@ -222,7 +241,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
           "bytes": 1532,
-          "sha256": "dca2cbfc9f766bad9decf937ece290ca8376a09a0ade1d8b72960babe2331dfd",
+          "sha256": "f5c3fa9780016e7cf0abf4d9da7d2df003003e693b2ad3606eb02ba13f500098",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -231,7 +250,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
           "bytes": 1120,
-          "sha256": "5239d06208f339203fd65e5bb5bb04aa641dcd4877e167418653b79f769b36c0",
+          "sha256": "af886d6b5621d2a51b1023c82441237f4301e1c46b06475463174dd063661626",
           "tests": 5,
           "failures": 0,
           "errors": 0,
@@ -239,8 +258,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
-          "bytes": 1245,
-          "sha256": "d42a58572ea77b5767611b8429d0859673c62ffe849049e745964f3baa1fcc5a",
+          "bytes": 1243,
+          "sha256": "86852716cfec7d058535f237884af290abfb79ffe6f707443ad867c8ae9ed83a",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -248,8 +267,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3ParticipantDurabilityIoTest.xml",
-          "bytes": 2475,
-          "sha256": "758ebd09f0c6e7e15e28036602d8e35ac4cd820c2b8bce1825b53402fcb7cf62",
+          "bytes": 2474,
+          "sha256": "5ff8acc9bb1dd88af60aa82138edc14e5354778730d890439b8f79a6362ac4b4",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -257,8 +276,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
-          "bytes": 1014,
-          "sha256": "0f452070827592718afd295e1027c6dc6a0ec769e38692259d503ee6dca2343b",
+          "bytes": 1017,
+          "sha256": "8137da6613e48f8640906f8ed0447524d2cff9ddb01f4810fdc743328d7f9711",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -267,7 +286,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
           "bytes": 1706,
-          "sha256": "2309130dd5f8514e10a200c317031ee7cbbfb4ade0e0894cc5c6e3cd11934a49",
+          "sha256": "1f1ef71bfdf8a2785e98a1f6327ebc3dcfd94f8d9bb21d651c2646dddb15f48b",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -275,8 +294,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
-          "bytes": 1899,
-          "sha256": "515fcfad5cbc277b6373f6786a6f30f3d676e2a47316a82cc4857e87ec7557b7",
+          "bytes": 1897,
+          "sha256": "73ee667a215fca05d3aec7325dc33a6ace249466b5e41cb2c8df8a23d4b8e736",
           "tests": 10,
           "failures": 0,
           "errors": 0,
@@ -285,7 +304,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerDataFileReadbackTest.xml",
           "bytes": 7712,
-          "sha256": "642378a949382e701640447ede381e377dc02c7a43bf974f484ef7e8cdd0ae38",
+          "sha256": "75e79128d3e2ec0c7d725c59168ab28dcbd97ec653b1d50e6c0709590c2cc4fc",
           "tests": 28,
           "failures": 0,
           "errors": 0,
@@ -293,8 +312,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerInventoryCallbackAdmissionTest.xml",
-          "bytes": 2064,
-          "sha256": "193f0cae479af49145a46db9af4e29b470fc6e8bfb7babedeb1ae95739675734",
+          "bytes": 2066,
+          "sha256": "856ab7e5bbd1e4715053a2a074af0a43889fe6f601e2ee2c85974fa8eb7a82d4",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -302,8 +321,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerInventoryCallbackReceiptTest.xml",
-          "bytes": 678,
-          "sha256": "c29f992700a6c511fa0378128cb5e4708561373da72af11f2600735d4aa0978e",
+          "bytes": 676,
+          "sha256": "f02dcf2ab79a3a000923613f86fbbdb7d312b51f26218a8771ed456eaf30b631",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -312,7 +331,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerInventoryCallbackThreadBoundaryTest.xml",
           "bytes": 522,
-          "sha256": "d0ed527289b625e5b360a22c3d99c286bd40c0263651b70c3aa5ed4c38baa5b1",
+          "sha256": "50e378c24175550ccf2dbffdd2fe03ea2f584277d28bbf66fc3058cde5691902",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -321,7 +340,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
           "bytes": 480,
-          "sha256": "bdafb1bb179526a345e9e0dc1db1c93c4ffcc364312aa9806576a9588db25d82",
+          "sha256": "fc1b807e0eaaa1411fb3d0ac8ab9661ccd589a0973d4c73d4df2603121b7c1ee",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -329,8 +348,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
-          "bytes": 1144,
-          "sha256": "b9c86c384d801b019de6a90eb8a63f4e2a0472dd17b6fbd11c0f1e888562df4a",
+          "bytes": 1142,
+          "sha256": "0b1d0dac51db79c59b2db7f5580649438240cafeb33fbeebeaf221ae8a8ab464",
           "tests": 5,
           "failures": 0,
           "errors": 0,
@@ -338,8 +357,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
-          "bytes": 510,
-          "sha256": "9899127c38f06a69fbbb98430c1dbb71abc5feef8d384f3df8e03d7a7e1b979c",
+          "bytes": 506,
+          "sha256": "a2ecbfce044f10719ec6e1b5d5b16cdbb0e8f709246f6b1f2058319cca3ca45e",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -348,7 +367,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3RegionDurabilityIoTest.xml",
           "bytes": 1302,
-          "sha256": "3755e2b756937381f9ea0acbece5b1b7ed779d4cb4c622ad887bf069eeb64c54",
+          "sha256": "8d55eef2e5796161f81e7fe11182721bd1f4a732c917cdd815d0baf811f8d1a4",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -356,8 +375,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
-          "bytes": 1056,
-          "sha256": "48dd0c77bb950340b7c0df8e20cb2fbd77f20d5fdb9ce3206a0c2643f8b45d65",
+          "bytes": 1058,
+          "sha256": "38d77dbee5adb7d826f2c925fba1e3ed322ad4367950fd17bb28fa1cf1b5f830",
           "tests": 5,
           "failures": 0,
           "errors": 0,
@@ -365,8 +384,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
-          "bytes": 1206,
-          "sha256": "325fa7ac9aa556a849092b14a442715aef983f90d51367c984b964d5822047b3",
+          "bytes": 1205,
+          "sha256": "63b5259413d0dabe786be4f1ad742f4d68f511b97749af34d8008dedc2209e32",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -374,8 +393,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
-          "bytes": 2075,
-          "sha256": "c9fd834402fc2b10650c42a11fafcde0eba633f8b6e8a62f62513f60a5219e70",
+          "bytes": 2081,
+          "sha256": "44e2fdfb85697652da50732d16581fd1813833de5773393e6d1f49ab1c9d3792",
           "tests": 11,
           "failures": 0,
           "errors": 0,
@@ -384,7 +403,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
           "bytes": 1137,
-          "sha256": "3b64ad0b910fceca7db6ee05f515f5d38f7ccc386f9ff55d04abf06f244a5bab",
+          "sha256": "8b50da06d355967111bdf044188454120e1bbc9e5f9408f0070d85ad0b25d587",
           "tests": 5,
           "failures": 0,
           "errors": 0,
@@ -392,8 +411,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
-          "bytes": 6388,
-          "sha256": "d03fde86f52d57f26a91f355efffc2b3e6f8e8b6e6e43689d2ad02c61e152a14",
+          "bytes": 6393,
+          "sha256": "f7741503f99b034220b39b271735f874293fe954349b870d8fca8d3c5ab18039",
           "tests": 35,
           "failures": 0,
           "errors": 0,
@@ -402,7 +421,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
           "bytes": 779,
-          "sha256": "d6917162fdfcd17d04622344f77c3f981e053e4dd78002867f195bc600e0bdae",
+          "sha256": "e22a025dbad3ac4aa1d2789d553a0d86f7d6c9caf6c10db07ebd3f36589c40cc",
           "tests": 3,
           "failures": 0,
           "errors": 0,
@@ -410,8 +429,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
-          "bytes": 911,
-          "sha256": "56a7e71fe943dba93662d78b5edb202ef1ff0b9722b2ae4b94055655a6004b8d",
+          "bytes": 915,
+          "sha256": "eba93726cc64838ac4d3b562dd5200116e61da17a28a23a03432aed51364578b",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -420,7 +439,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
           "bytes": 973,
-          "sha256": "97ddabab919b3b586273aecb970f413c805427ee27b63c6940be5cc22a88e145",
+          "sha256": "a10f14eeca5bd963d7bcae05eb72f4b2a717dd96ded2c4e419583104c0091d92",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -428,8 +447,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
-          "bytes": 1599,
-          "sha256": "4fa4f077e3992ce98f7f760566cc30fd6829f410e9e0b0b359bc2675e5cc78b3",
+          "bytes": 1601,
+          "sha256": "ca5d3777e267711fd4fef8341ab653cccd6b767093edba99df15df6c681b91f9",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -438,7 +457,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
           "bytes": 643,
-          "sha256": "d92ed01c2d3f3bc0c0f536556b901c7eb1f6ecd93eeed1bfa9dfd84233dec866",
+          "sha256": "24142be4afd33c6a727b7a498420ddd446be6c49c083c728f0fa66e09f469332",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -446,8 +465,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
-          "bytes": 5626,
-          "sha256": "e3821fa69bb894dfd55d544be2ba534bf3551b4820f4144e829954404439310c",
+          "bytes": 5627,
+          "sha256": "e04a4aa34887361f4ddaa3f86d329a7c7e5e11a40074411941dcadf4147a8eb9",
           "tests": 19,
           "failures": 0,
           "errors": 0,
@@ -455,8 +474,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
-          "bytes": 805,
-          "sha256": "0f38e02d0dccf71b2c18e0562818895f6d22005c730de58737f9e1f2841a63f8",
+          "bytes": 804,
+          "sha256": "d34dbd467f42b36c35c7968b4e31c1ac6fce022858a74bc8898df2a322cd798b",
           "tests": 3,
           "failures": 0,
           "errors": 0,
@@ -464,8 +483,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
-          "bytes": 1607,
-          "sha256": "68720610070b475486f263df9b237c36fcb491cb2ea455a26f91c077c15864f4",
+          "bytes": 1611,
+          "sha256": "704e71485de93929907b8cecb4924c55f42ff565f2aa1148f48984ef1c7b2274",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -473,8 +492,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
-          "bytes": 730,
-          "sha256": "c1b90177e24454c1a3e3de422fd231f2afcced617d30a009478191f02e0e55b6",
+          "bytes": 732,
+          "sha256": "d0a0417b6bc83e88d82c2061c7f72c205940f9417d1b14fbc81bea26e662fcbe",
           "tests": 3,
           "failures": 0,
           "errors": 0,
@@ -482,8 +501,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
-          "bytes": 1708,
-          "sha256": "d844a14537427d06b6a28863d782176f3fe46c9b21d6c83fc1ef691951cd342d",
+          "bytes": 1710,
+          "sha256": "009e4c77dab49a91d7327d94daecbaee9e6e4d7d0838baae12289e40f57c1fc1",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -491,8 +510,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
-          "bytes": 672,
-          "sha256": "456eb405eb87e4efb3ea6208096801cd906196ce6e0c01493e6e174a3eac4e5b",
+          "bytes": 674,
+          "sha256": "868538014db2a4b7b647b1c30617e751e88ea601efc1bd79611730171321f550",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -501,7 +520,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
           "bytes": 695,
-          "sha256": "f5ea75acac1b63f75b79b1945726b3c999bb7b94263a2effd9c60666145adb3a",
+          "sha256": "bd87ca8920f3ff7ad82796f8597ca1cfe7d3de52c859e6dede9e70ecdb82e269",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -509,8 +528,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
-          "bytes": 3880,
-          "sha256": "d1d3d5c441cf2ce166f60e71c1ef9d951a882ab35960ef2df77f89f1aa2d89d8",
+          "bytes": 3894,
+          "sha256": "fb92ba3f7b9b01e96690cae31e58c6c1d2d58344ff3dd0e60d62749dd01b7122",
           "tests": 21,
           "failures": 0,
           "errors": 0,
@@ -518,8 +537,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
-          "bytes": 885,
-          "sha256": "14b45f78073f6180eaa0857f0265a157bf69d13617111c3a4430f44a3c480484",
+          "bytes": 886,
+          "sha256": "1c41c6d2bf6b477322333cb66141e9c26d6a309f1d20664b27def949d51d79e2",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -527,8 +546,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
-          "bytes": 1489,
-          "sha256": "c837a0ef32be071b83651d4dc87f741f41ee6dbdb3cd77102a741d9a5b7ffa49",
+          "bytes": 1491,
+          "sha256": "6b24f83952d7910553ad91e002751c9c0885dc44a8437f3847cc5d6650bd4d11",
           "tests": 7,
           "failures": 0,
           "errors": 0,
@@ -537,7 +556,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
           "bytes": 707,
-          "sha256": "bb68952da72d8b55cdbeba537f8ba810dcb9b07c7299d1a3b9a62270a2534d55",
+          "sha256": "9dcaedf233bd4b96763b2502a845931748ca30b7003b0f0077d311a4737fd823",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -545,8 +564,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
-          "bytes": 2769,
-          "sha256": "f3192bf3d057cb9760088955bfe81a6048e7a62783e6eec450a0e64f8aeaa1ba",
+          "bytes": 2771,
+          "sha256": "9c351f24ad75be157c92edc1e8b1d31212c956ce8bbc649b075d50f3d02b6ccf",
           "tests": 12,
           "failures": 0,
           "errors": 0,
@@ -555,7 +574,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
           "bytes": 1501,
-          "sha256": "c14470e0930db9ad39aa72dabbdcb24e03eec75ae10da3e16cf6f4d5b31e0503",
+          "sha256": "e0a30c0eab9eb1a521f07ef35cdc3abf8af0d63030ede870ee13a9a691f36d2f",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -563,8 +582,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
-          "bytes": 1281,
-          "sha256": "f08e0db054698487d0797c47b0304e3b2eaf33338a3bc0e9e4154698556e5935",
+          "bytes": 1285,
+          "sha256": "c14234a60b420fa1ca12a901a91074942707f3d45470fb642083d755bae3375c",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -572,8 +591,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
-          "bytes": 1347,
-          "sha256": "d49c37569169529caf5ea1345efd5d30492227dcb9c8bfade52ed5880e4ee199",
+          "bytes": 1349,
+          "sha256": "25ce14e9b97ef5b12f4f4a0d70b06a78db1dfc2e198c7d5d7a7c83eceb51eb02",
           "tests": 6,
           "failures": 0,
           "errors": 0,
@@ -582,7 +601,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
           "bytes": 488,
-          "sha256": "076559c42b97c8c649d9a60b9718df482518402b3d1d44bf417c2c29ba45b8a2",
+          "sha256": "55e52648214900d1fec08545d6877c7d3891f635cd5c17be23b8ddd0f1cf713b",
           "tests": 1,
           "failures": 0,
           "errors": 0,
@@ -590,8 +609,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
-          "bytes": 2238,
-          "sha256": "bbe7a737cf537d0f467092f600fef4678e84fce7a822d40f5eee24868604d15f",
+          "bytes": 2236,
+          "sha256": "f18c0a3d76db8a5cb2afc876c906311d620f8694d849b235fe66213e4516de99",
           "tests": 11,
           "failures": 0,
           "errors": 0,
@@ -600,7 +619,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
           "bytes": 685,
-          "sha256": "53ebbaa86fd0327cba2f86fa5b61e7e9184fd97edfcc1c9297be7be3c27c2824",
+          "sha256": "2c98e4a9edb6c44fbd0cec5e4a6cd1b79708d3ad21d0acac1df6350c3cb8f39e",
           "tests": 2,
           "failures": 0,
           "errors": 0,
@@ -609,7 +628,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
           "bytes": 4410,
-          "sha256": "7096a4973c731cf8537c2a1598e0befa941d5d40de44011410c577420d55d1ef",
+          "sha256": "03287f9404c8ca5302bd332dd7953f6b74ea04fe0accb3bc7a13afb10b4145b4",
           "tests": 24,
           "failures": 0,
           "errors": 0,
@@ -618,7 +637,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
           "bytes": 1706,
-          "sha256": "48c6c60815073467d32083ed901cbff8fcde0688a37e816bc9f43764843b150c",
+          "sha256": "e77dafa48f7bb8a78f35e8a19f4f08babc21e510ab588be8df71245fe8ae6111",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -626,8 +645,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
-          "bytes": 1904,
-          "sha256": "784a5966b59a1d800b2403734e6e6b540f511b8cd4621febb3ddb1e2c8afe4fd",
+          "bytes": 1905,
+          "sha256": "1c123dd67c911e91b5e281c8b0849ff48b8aa6103c82d38acf29b2e6418680be",
           "tests": 8,
           "failures": 0,
           "errors": 0,
@@ -635,8 +654,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
-          "bytes": 4113,
-          "sha256": "5d9db526b0cb42d793e1d656ef1a2a40e553be06d093e2b0e2488ca93b343985",
+          "bytes": 4114,
+          "sha256": "b037f08a52f19394a335ef01d485ccbf32cba00439c0967232784711168138dd",
           "tests": 20,
           "failures": 0,
           "errors": 0,
@@ -644,8 +663,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
-          "bytes": 1240,
-          "sha256": "94d62ed650199ea0db4b3b41b5bc5f89759a583609c97c6fbb2f068db62a5a61",
+          "bytes": 1241,
+          "sha256": "73a5ffc00d3e5b675b132200f30aa0ab82740c2bde4741809005d55a6b6f66d3",
           "tests": 4,
           "failures": 0,
           "errors": 0,
@@ -654,7 +673,7 @@
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
           "bytes": 2728,
-          "sha256": "4e1fe3ade5f94f4ccd45cfb5a2cbe8cdb6301066d061c268805997cbe4ad9c6b",
+          "sha256": "c1ea7b606cd331eab27ab96f6aab9d109926b5c46bbd1b584a840da76edca4a1",
           "tests": 13,
           "failures": 0,
           "errors": 0,
@@ -662,8 +681,8 @@
         },
         {
           "filename": "TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
-          "bytes": 3325,
-          "sha256": "d66e59228d7f330f42e6bab42c13251a04fcaf2c2216fc75135271696bdd9a55",
+          "bytes": 3327,
+          "sha256": "24d34e01455234574f5dc4de446b99c0bdca8f43e8fae18bea28dc9db16deab5",
           "tests": 16,
           "failures": 0,
           "errors": 0,
@@ -674,26 +693,45 @@
   },
   "headlessMinecraftIntegration": {
     "kind": "generated offline world; exact historical block coordinate; headless Protocol 763 client; kernel TCP write observation",
-    "sourceCommit": "acdbc33721ff333a69913562c285c75dd8b5c888",
-    "sourceTree": "ab895ecb4ca61db499a0a4439420e6d0d6c25c0b",
-    "finalSourceDifference": "The final source adds only the Rust pinned frontend-JAR digest update after the Java border-guard source; the tested Java files are unchanged.",
-    "command": "env -u DISPLAY -u WAYLAND_DISPLAY PYTHONDONTWRITEBYTECODE=1 ... python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace --m3-player-action-persistence-prepare-position=-73,70,138",
+    "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+    "sourceTree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
+    "javaFixtureCommit": "03ff824f54da59436ad00a2d570aa8a0c775c24a",
+    "javaFixtureTree": "a9aae9bff947f8f4f6eed8d6fb4c22d7be75528b",
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "client": "offline Protocol 763",
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY PYTHONDONTWRITEBYTECODE=1 ... python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace --m3-player-action-persistence-prepare-position=-73,70,138",
     "diagnosticSeed": -2601013356324841465,
     "spawn": [
       -64,
       70,
       128
     ],
-    "worldId": "272d8739-1d31-4c51-ab2e-66154f964eec",
+    "worldId": "2e8ed3b0-2070-43c4-8c04-2dbdd1f5904f",
     "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
     "target": [
       -73,
       70,
       138
     ],
+    "preparedStand": {
+      "position": [
+        -73,
+        69,
+        137
+      ],
+      "floor": [
+        -73,
+        68,
+        137
+      ],
+      "floorBefore": "minecraft:grass_block",
+      "feetBefore": "minecraft:air",
+      "headBefore": "minecraft:air",
+      "replacementFloor": "minecraft:stone",
+      "testWorldWrite": true,
+      "marker": "RS_FABRIC_M3_PLAYER_ACTION_FIXED_VIEW_STAND_PREPARED"
+    },
     "durableSequence": 369,
     "transition": {
       "before": "minecraft:glass",
@@ -701,69 +739,87 @@
       "after": "minecraft:air",
       "afterStateId": 0
     },
-    "durableIntent": "Rust readback, file force, directory force, and chunk-save hold were observed before vanilla write; packet gate released after durable receipt.",
+    "durableIntent": "Rust participant readback, file force, directory force, and chunk-save hold were observed before vanilla mutation; packet gate released after durable receipt.",
     "successfulSyscallObservation": {
       "source": "LD_PRELOAD",
       "packetId": 10,
       "stateId": 0,
+      "frameOffset": 75,
       "frameBytes": 11,
       "frameFullyWritten": true,
-      "actualBytesReturnedByWriteCall": 135
+      "writeCallReturnedBytes": 86
     },
     "clientReceivedAir": true,
     "sameWorldSamePlayerReloadReadAir": true,
     "completionMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
     "runtimeLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/live-border-guard.log",
-      "bytes": 247600,
-      "sha256": "1fe4588c966caa57b383d483205fc34ed2fff480dc371811a83ba6dc8c463f98"
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/live-exact-target-final-head.log",
+      "bytes": 235836,
+      "sha256": "4281261070c5a3cd023ac36d84b2844f02718f2b2fbbce053647175542f1cb5a"
     },
     "warnings": [
-      "Vanilla logged one destroy-position mismatch caused by the diagnostic fixture sending an unpaired ABORT before the matching START/STOP sequence; the durable intent and TCP observer identify the expected target.",
-      "The server logged a 60-tick scheduling delay during the short run; this is retained as a runtime observation, not hidden or treated as a product pass condition."
+      "Vanilla logged one destroy-position mismatch from the diagnostic fixture’s unpaired ABORT before START/STOP; the durable intent and TCP observer identify the expected target.",
+      "The server logged a 42-tick scheduling delay during this short run.",
+      "The JDK 17 native library loader emitted its JNI exception-check warning on each of the three server starts.",
+      "The default Rust test/build configuration emits existing feature-dependent dead-code warnings; the jvm-callback configuration is also tested."
     ]
   },
   "finalInstalledProfileVerification": {
-    "sourceCommit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-    "sourceTree": "7813cb5b7e1820deae5feb3c172562b3cb5aeee9",
+    "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+    "sourceTree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
     "sourceWorkingTreeClean": true,
     "result": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
     "runtimeExitCode": 0,
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/evidence/0150281e533f42b4bdd107927f24083c/result.json",
-      "bytes": 11286,
-      "sha256": "195fbe4cbeda32a93d6ff88511c757d0cd39278d0dcef7d5c8055c5743087d5a"
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/result.json",
+      "bytes": 11277,
+      "sha256": "673b10b641b5df98d5c3a055e10d169a990bc26dc3ca12ee3aa73c59143fab31"
     },
     "resultJsonSourceRevision": {
-      "commit": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-      "tree": "7813cb5b7e1820deae5feb3c172562b3cb5aeee9",
+      "commit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+      "tree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
       "workingTreeClean": true
     },
     "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "offline": true,
-    "worldId": "d7d6725f-6fd1-485a-9401-55f6847f20bc",
+    "worldId": "39d27157-312a-426a-9b99-f8ce3c16c956",
     "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
     "position": [
-      234,
-      76,
-      -34
+      -9,
+      66,
+      7
     ],
-    "durableSequence": 369,
+    "durableSequence": 368,
     "worldTransition": "minecraft:glass -> minecraft:air",
-    "inventoryCallback": "installed PlayerBlockBreakEvents.AFTER probe produced one Diamond; exact playerdata readback, file force, directory force, and Rust receipt accepted before packet release",
+    "inventoryCallback": {
+      "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+      "sameActionIdentity": true,
+      "grant": "minecraft:diamond x1",
+      "playerdataReadback": {
+        "normalSaveReadback": true,
+        "playerUuidMatch": true,
+        "inventoryEntries": 1,
+        "fileBytes": 871,
+        "sha256": "bb3af12476d5e32d81e01239849286b7a178bd99e3fa322f993e426baeb731d3",
+        "fileForce": true,
+        "directoryForce": true,
+        "rustReceiptAccepted": true
+      },
+      "packetsReleasedAfterDurableReceipt": true
+    },
     "sameWorldSamePlayerReload": {
-      "worldId": "d7d6725f-6fd1-485a-9401-55f6847f20bc",
-      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
       "sameWorld": true,
+      "worldId": "39d27157-312a-426a-9b99-f8ce3c16c956",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
       "serverReadAirFromSavedWorld": true,
       "serverReadDiamondFromSavedPlayerdata": true,
       "durableStartupRecovery": {
         "recoveryOnlyCapability": true,
         "sameWorld": true,
         "samePlayerUuid": true,
-        "baselineSequence": 369,
+        "baselineSequence": 368,
         "baselineRevision": 1,
         "worldReadbackWriteFlagFalse": true,
         "inventoryReadbackMatchesSavedPlayerdata": true,
@@ -777,70 +833,89 @@
     },
     "runtimeArtifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/cargo-target/debug/rs-fabric-runtime",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-runtime",
         "bytes": 288031120,
-        "sha256": "bfa6492c6f65fdfd063e45763a4bf53f65583ebc5c67ee0f58c057d37c70f166"
+        "sha256": "f585ca5daa4120c95490419d6abaf25148ef4fee01ff055500fb2e814d4f3940"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
-        "bytes": 463358,
-        "sha256": "27331ac449113555989b299dbaa3fcdd425740494165bdfad5dbb338f5f98386"
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 463792,
+        "sha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
       },
       "bridgeJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-bridge.jar",
         "bytes": 106363,
         "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
       },
       "observerAgentJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-agent.jar",
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
       },
       "worldAuthorityNativeAgent": {
-        "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       },
       "inventoryCallbackProbeMod": {
-        "buildArtifact": {
-          "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
-          "bytes": 6534,
-          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
-        },
-        "fixtureCopy": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/fixtures/0150281e533f42b4bdd107927f24083c/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
-          "bytes": 6534,
-          "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
-        }
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 6534,
+        "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
       }
     },
+    "artifactPathDisposition": "All exact profile artifacts are preserved at the evidence copies listed above. The raw result also records the original build/fixture paths from the test run; those temporary paths are not used as retained evidence.",
     "logs": {
-      "actionRuntime": {
-        "path": "action-runtime.log",
-        "bytes": 42904,
-        "sha256": "6a4fc0ad31611e189ac9b566d6b0fdc65a5b6eb88b77548f0b82717f1c07408b"
+      "action-runtime.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-runtime.log",
+        "bytes": 43197,
+        "sha256": "9b52bf9233bfef2c36eef89721d29f99762294b333bd9e58997baa4bd4962cd5"
       },
-      "actionClient": {
-        "path": "action-client.log",
-        "bytes": 539,
-        "sha256": "918711090820662941e989c1b8ba6d5ca025e43d7f5f88f170e58294e7ca9ddd"
+      "action-client.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-client.log",
+        "bytes": 533,
+        "sha256": "5de99b15523975f824c4d8a2d460fe9a4e4c207080055a0a9715c8ddecfc640e"
       },
-      "reloadObserver": {
-        "path": "reload-observer-report.json",
-        "bytes": 1384305,
-        "sha256": "99071e5a64cfda488e74d0cd2ceacbf0f51b7d3859f9f3f16f3378abd5e532bc"
+      "reload-runtime.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-runtime.log",
+        "bytes": 25719,
+        "sha256": "22bcc8625fe17a02a6005e0f378d2583578c616466cab4ffdaf8802c0d2711fe"
+      },
+      "reload-client.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-client.log",
+        "bytes": 407,
+        "sha256": "ac451f58587ddcf83340a3fa8cf010869369e2d788f3290e6205007750d62ec4"
+      },
+      "observer-report.json": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/observer-report.json",
+        "bytes": 1393380,
+        "sha256": "82b059df96a4f93182d9098a69cbce4acc07c734bf6c6bdf5b915be334ba5a80"
+      },
+      "reload-observer-report.json": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-observer-report.json",
+        "bytes": 1362360,
+        "sha256": "7761e162bb76842b67a4c7e7260d9895abc135e67543e4dda8dc42bfb857285f"
+      },
+      "gradle.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/gradle.log",
+        "bytes": 1644,
+        "sha256": "93e55df7e8812217f46b68118efcc82d425ac7a0842999162e10953bdb93f166"
+      },
+      "cargo.log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/cargo.log",
+        "bytes": 72,
+        "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
       }
     },
-    "installScriptLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-border-guard-2026-11-03/install-profile-pin-refresh.log",
+    "runnerOutput": {
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/install-profile-final-head.log",
       "bytes": 274,
-      "sha256": "77a3d7e47c436a071d46317516f3dd186e8ac73e4a870312c5739630d9479b6d"
+      "sha256": "db0f9c4b4eb2166d0a289e43c17ecd4012449c311b3dd8b8ce9e71314eedade0"
     }
   },
   "limits": [
-    "This exact-target run uses a generated offline world and synthetic player. It does not reproduce the original authenticated c946 client/session or world, the original timeout, or the approximately 52-second save interval.",
+    "This exact-target replay uses a generated offline world and synthetic player. It does not reproduce the original authenticated c946 session/world, client timeout, or approximately 52-second save interval.",
     "The successful exact-coordinate write narrows the missing-update hypothesis but is not a root-cause fix. PR #315 P2 and B-M3 remain open.",
-    "The separate final installed-profile run proves the updated artifact pin and bounded inventory callback/reload path, not the c946 incident or Rust physical world-writer authority.",
+    "The final installed-profile run verifies the updated artifact pin and one bounded inventory callback/reload path, not Rust physical world-writer authority.",
     "No visual GUI or focus-safe Prism startup was verified; no GUI was launched in this verification."
   ],
   "cleanup": {
@@ -849,10 +924,11 @@
     "cargoTargetCleanupPendingExactHeadReview": true,
     "worktreeBuildAndGradleCachesRetainedUntilReview": true,
     "generatedZeroByteLatestLogRemoved": true,
+    "inventoryProbeArtifactPreserved": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
     "cleanupAfterReview": [
       "Remove the exact task Cargo target through cargo clean after final reviewer disposition.",
-      "Remove only generated build/.gradle/TMPDIR/fixture content after preserving final evidence.",
-      "Audit registered worktrees and disk usage; preserve the root PLAN2.md and plan.md and unrelated dirty worktrees."
+      "Remove only generated build/.gradle/TMPDIR/fixture content after preserving final evidence copies.",
+      "Audit registered worktrees and disk usage; preserve root PLAN2.md and plan.md and unrelated dirty worktrees."
     ]
   },
   "pullRequest": {
@@ -864,11 +940,11 @@
     "base": "main",
     "createdAtHead": "cb0492900d1b0e7d5f01e4146bd5467c6fc20a52",
     "createdAtTree": "a424434f4de727bebca20ce9628b44479a6dd68a",
-    "testedImplementationHead": "aa65cf1ac3619cb1418d9c76d7c9177870002a2b",
-    "testedImplementationTree": "7813cb5b7e1820deae5feb3c172562b3cb5aeee9",
+    "testedImplementationHead": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
+    "testedImplementationTree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
     "actionsRunsAtLastCheck": 0,
     "checkRunsAtLastCheck": 0,
     "independentExactHeadReview": "Pending final evidence/doc head; keep Draft and do not merge.",
-    "reconciliation": "After this extracted diagnostic lands, reconcile PR #315 against main, remove duplicate helper and refresh its stale artifacts; do not claim its authenticated c946 P2 is fixed."
+    "reconciliation": "After this extracted diagnostic lands, reconcile PR #315 against main, remove duplicate helper and refresh stale artifacts; do not claim its authenticated c946 P2 is fixed."
   }
 }
