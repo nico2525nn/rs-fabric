@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "implementation_commit": "d5a4fd85bcc595f92a70be39483285c073e6b7f1",
+  "source_sha256": {
+    "scripts/phase4-smoke.py": "685880247dc6469e884aa0cc8c662cb405724433d054de3e50dc0d7f1ca82641",
+    "scripts/test_phase4_smoke.py": "9c8e718ee4e1dd0a4a130c4c45710df4f63477f24e5c3eb7fca41d2177f01eb3",
+    "scripts/test/m3-player-block-update-write-fault-preload.c": "f79349ea2cb14d92a11b97cd41424284a7cf7aa2f29c15a3436c5bc026d54397",
+    "scripts/test/m3-tcp-write-fault-fixture.c": "b2d4f8caa939fbe48ea86b3b4c94dde4b9998ba5167a7924e932ae1f17b234e3",
+    "scripts/test/test_m3_tcp_write_fault_preload.py": "71385559f93b6d103f997b0864c8ac3097a6207191125979f95ca60b8244cee7"
+  },
+  "commands": [
+    {
+      "name": "phase4-python-unit",
+      "command": [
+        "python3",
+        "scripts/test_phase4_smoke.py"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.205,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/phase4-python-unit.log",
+      "log_bytes": 776,
+      "log_sha256": "9ccfa883663dd0c3665dc2dbe01241a4835e899f2c4ef5caca834fda4dc91d7c",
+      "tail": [
+        ".M3_FAILURE_CLIENT_START address=127.0.0.1:25565 timeout=60",
+        "M3_FAILURE_CLIENT_EXIT status=0",
+        "M3_FAILURE_CLIENT_DISCONNECTED after_login=true",
+        ".......................................................................................................................",
+        "----------------------------------------------------------------------",
+        "Ran 184 tests in 0.085s",
+        "",
+        "OK"
+      ]
+    },
+    {
+      "name": "tcp-preload-fixture",
+      "command": [
+        "python3",
+        "scripts/test/test_m3_tcp_write_fault_preload.py",
+        "--build-dir",
+        "/home/nico/dev/rs-fabric-cache/m3-live-tcp-write-failure-test"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.252,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/tcp-preload-fixture.log",
+      "log_bytes": 72,
+      "log_sha256": "0c445baab23434ebfff609ca85fd14f329146ba38215bd40a83a4c84b400de4a",
+      "tail": [
+        "M3_TCP_WRITE_FAULT_PRELOAD_TESTS_PASSED cases=4 matched=1 nonmatching=3"
+      ]
+    },
+    {
+      "name": "python-syntax",
+      "command": [
+        "python3",
+        "-m",
+        "py_compile",
+        "scripts/phase4-smoke.py",
+        "scripts/test_phase4_smoke.py",
+        "scripts/test/test_m3_tcp_write_fault_preload.py"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.278,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/python-syntax.log",
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    },
+    {
+      "name": "git-diff-check",
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "duration_seconds": 0.021,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/git-diff-check.log",
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    }
+  ],
+  "live_integration_log": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/phase4-smoke-live-tcp-write-failure.log",
+  "live_integration_log_sha256": "6b539447ad2cc91cbc0543321b6b8be7204a2453e308755dae765688bbb0e9ee",
+  "date": "2026-11-03",
+  "goal_phase": "M3",
+  "private_pr": {
+    "number": 323,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/323",
+    "state": "OPEN",
+    "draft": true,
+    "review": "pending independent strict exact-head review",
+    "manual_actions_dispatch": false,
+    "actions_run_snapshot": [],
+    "current_review_state": "pending independent strict exact-head review"
+  },
+  "git": {
+    "branch": "goal/m3-live-tcp-write-failure",
+    "base_commit": "6fbca67137ae5346f906edebe97fdfb0877fcb48",
+    "base_tree": "13031a511186fce93783258df16d1c0c295cc25a",
+    "implementation_commit": "d5a4fd85bcc595f92a70be39483285c073e6b7f1",
+    "implementation_tree": "31b5190c599a141e9c0c499cb160015635b4935c",
+    "commit_subject": "test(m3): exercise live TCP Block Update write failure [skip ci]",
+    "implementation_commits": [
+      "1d6e42e2068407c3a9e802416260a573851bbeb2",
+      "d5a4fd85bcc595f92a70be39483285c073e6b7f1"
+    ]
+  },
+  "architecture": {
+    "plan_path": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_path": "docs/goal/MASTER_PLAN.md",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "plan_files_changed": false,
+    "design_change": false,
+    "runtime_product_code_changed": false
+  },
+  "tests": {
+    "phase4_python_tests": {
+      "passed": 184,
+      "failed": 0
+    },
+    "tcp_write_fault_fixture": {
+      "passed_cases": 4,
+      "matched_injection_cases": 1,
+      "unchanged_nonmatching_cases": 3
+    },
+    "gradle": {
+      "passed": 473,
+      "reports": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rust_jvm_callback": {
+      "library_passed": 401,
+      "binary_passed": 52,
+      "integration_passed": 1,
+      "doctest_passed": 1,
+      "library_ignored_existing": 1
+    },
+    "rust_default": {
+      "library_passed": 337,
+      "binary_passed": 29,
+      "integration_passed": 1,
+      "doctest_passed": 1,
+      "library_ignored_existing": 1
+    },
+    "python_syntax": "passed",
+    "git_diff_check": "passed"
+  },
+  "live_minecraft": {
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "protocol": 763,
+    "server": "headless --nogui",
+    "client": "single offline loopback Protocol 763 test client",
+    "modes": [
+      "m3-player-action-persistence-prepare",
+      "m3-player-action-persistence-seed",
+      "m3-player-action-persistence-reload"
+    ],
+    "compression": "disabled",
+    "target_position": [
+      -5,
+      119,
+      -3
+    ],
+    "initial_block": "minecraft:glass",
+    "initial_state_id": 519,
+    "fault": {
+      "mechanism": "Linux LD_PRELOAD syscall-level TCP write shim",
+      "rust_socket_local_port": 39037,
+      "packet_id": 10,
+      "target_block": "minecraft:air",
+      "target_state_id": 0,
+      "partial_bytes_requested": 5,
+      "partial_bytes_written": 5,
+      "socket_shutdown": true,
+      "subsequent_write_errno": "EPIPE",
+      "rust_transport_disconnected": true,
+      "player_retired": true,
+      "kernel_errno_verified": "EPIPE",
+      "verification_marker": "RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE",
+      "partial_write_boundary": "The requested buffer prefix ends immediately after the exact target frame packet-ID VarInt; byte count includes any earlier frames coalesced into the same write buffer."
+    },
+    "seed_client": {
+      "initial_glass_observed": true,
+      "break_sequence_acknowledged": true,
+      "disconnected_before_final_block_update": true,
+      "successful_break_marker_observed": false,
+      "final_block_update_observed": false
+    },
+    "reload": {
+      "same_world_identity_sha256": "294b474c8b334ef6c33685464503859d47e4e2f883ff5ea5f0f7a74f2b29e5e3",
+      "same_world_air_state_read_from_region": true,
+      "client_observed_final_state_id": 0,
+      "region_file": "r.-1.-1.mca",
+      "same_synthetic_player_uuid": true
+    },
+    "result": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK"
+  },
+  "runtime_limits": [
+    "The shim supports the verified Linux x86_64 syscall ABI only and targets uncompressed Protocol 763 frames.",
+    "The shim emits KERNEL_EPIPE only after the raw syscall on the locally shut-down TCP socket returns -1 with errno EPIPE.",
+    "This bounded transport test does not diagnose the historical c946 client timeout/Air-update miss; PR #315 remains Draft.",
+    "This does not complete B-M3, M3 Exit, general Fabric/Mixin/Create compatibility, soak, performance, release, or M4-M12.",
+    "No Prism, Minecraft GUI, Xvfb, host audio, external disk, or large /tmp output was used."
+  ],
+  "implementation_tree": "31b5190c599a141e9c0c499cb160015635b4935c",
+  "verification_worktree_status": {
+    "implementation_source_at_committed_head": true,
+    "status_and_verification_ledger_edits_pending_commit_during_test": true
+  }
+}

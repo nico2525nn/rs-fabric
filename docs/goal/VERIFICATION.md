@@ -1,5 +1,37 @@
 # Goal Verification Ledger
 
+<a id="m3-integrated-tcp-partial-block-update-failure-2026-11-03"></a>
+## M3 integrated TCP partial Block Update failure and recovery — private PR #323 Draft — 2026-11-03
+
+### Source and environment
+
+This verification is bound to implementation commits `1d6e42e2068407c3a9e802416260a573851bbeb2` and `d5a4fd85bcc595f92a70be39483285c073e6b7f1`; the tested implementation head is `d5a4fd85bcc595f92a70be39483285c073e6b7f1` / tree `31b5190c599a141e9c0c499cb160015635b4935c` on `goal/m3-live-tcp-write-failure`, based on private `main` commit `6fbca67137ae5346f906edebe97fdfb0877fcb48` / tree `13031a511186fce93783258df16d1c0c295cc25a`. It is PR #323, still Draft pending independent strict exact-head review. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+The probe runs only on Linux x86_64 and instruments the Rust server process with a test-only `LD_PRELOAD` shim. It parses uncompressed Protocol 763 frames, matches the configured local TCP port plus the exact packed position and block state, transmits only through the matching Block Update packet's packet-ID VarInt, and shuts down that socket. The live server announced compression disabled. The test first proves a local TCP fixture has one exact-match case and three unchanged nonmatching cases before running the complete Minecraft sequence.
+
+### Local checks
+
+| Gate | Result |
+|---|---|
+| `python3 scripts/test_phase4_smoke.py` | 184 tests passed |
+| `python3 scripts/test/test_m3_tcp_write_fault_preload.py --build-dir /home/nico/dev/rs-fabric-cache/m3-live-tcp-write-failure-test` | 4 cases passed: one targeted partial-write/EPIPE case; coordinate, state, and packet mismatches unchanged |
+| Python bytecode compilation and `git diff --check` | Passed |
+| Full Phase 4 Gradle test/build | 473 tests in 61 JUnit reports; zero failures, errors, or skips; build successful |
+| Rust `jvm-callback` suite | 401 library tests and 52 binary tests passed (one existing ignored library test), plus one integration test and one doctest |
+| Rust default suite | 337 library tests and 29 binary tests passed (one existing ignored library test), plus one integration test and one doctest |
+
+### Headless Minecraft run
+
+The local command was `python3 scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-failure`, with `RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17`, `RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64`, `RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache`, `TMPDIR=/home/nico/dev/rs-fabric-cache/tmp`, `GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home`, and Python bytecode under the same persistent cache. The run used Minecraft 1.20.1, Fabric Loader 0.19.5, a headless (`--nogui`) server, and one offline loopback Protocol 763 client. Its only modes were prepare, durable-action seed, and same-world reload.
+
+The live client first observed Glass at `(-5, 119, -3)` with state ID 519. After the durable Air receipt and packet-durability gate release, the shim transmitted exactly 5 of 5 requested bytes from that outbound write buffer, ending immediately after the target Block Update's packet-ID VarInt (packet ID 10, Air state ID 0), on Rust local port 39037; this count includes any preceding bytes in the same write buffer. It then shut down the socket. The next raw syscall on that socket returned `-1` with kernel `errno=EPIPE`; the shim emits `RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE` only for that syscall result. The runtime logged `RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED` then `RS_FABRIC_M3_RUST_PLAYER_CLOSED`. The client reported `M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT`, with the initial Glass update and action acknowledgements present; it emitted neither the normal block-break success marker nor a final Air state. The harness required exactly one partial, shutdown, and kernel-EPIPE marker in order and checked the precise position, state ID, port, and byte counts.
+
+The same world then restarted and a normal Protocol 763 client received Block Update packet 10 with state ID 0. `M3_PLAYER_ACTION_PERSISTENCE_RELOAD_VERIFIED` confirmed Air in `r.-1.-1.mca`, the unchanged world identity digest `294b474c8b334ef6c33685464503859d47e4e2f883ff5ea5f0f7a74f2b29e5e3`, and the same synthetic player UUID. The complete run ended with `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`.
+
+The full local run log is `/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/phase4-smoke-live-tcp-write-failure.log` (231,599 bytes, SHA-256 `6b539447ad2cc91cbc0543321b6b8be7204a2453e308755dae765688bbb0e9ee`). Reproducible unit, fixture, syntax, and diff-check logs are under `/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/`; their sizes and hashes and all five implementation-file hashes are in [the structured evidence manifest](evidence/m3-live-tcp-write-failure-2026-11-03.json). GitHub reports no Actions runs or checks for PR #323; local verification was used. No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched.
+
+This proves the bounded failure/recovery path for this exact packet and socket. It does not identify the cause of the historical `c946` timeout/Air-update miss, which remains unresolved; PR #315 stays Draft. It does not complete B-M3, M3 Exit, broad Fabric/Mixin/Create compatibility, performance, long-duration soak, release, or any M4–M12 acceptance. Keep the Goal active.
+
 <a id="m0-visual-review-fixtures-2026-11-03"></a>
 ## M0 PR #320 visual-review fixture storage — independently reviewed and merged — 2026-11-03
 
