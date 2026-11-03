@@ -293,7 +293,7 @@
     "project license, third-party notices, installation/distribution, and public v1.0 release",
     "all M4-M12 acceptance conditions"
   ],
-  "goalStatus": "M0 evidence is assembled; exact-head review and merge of the M0 audit PR are required to close M0. The long-term Goal remains active.",
+  "goalStatus": "M0 exit closed through reviewed PR #321; long-term Goal remains active. M1/M2 and M3-M12 acceptance are open.",
   "artifacts": [
     {
       "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-rust-gates-2026-11-03.log",
@@ -428,5 +428,21 @@
     "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
     "bytes": 1706,
     "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1"
+  },
+  "m0Closeout": {
+    "pullRequest": 321,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/321",
+    "base": "d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de",
+    "reviewedHead": "ab79de069353004e598986c73fa8246c34d6c252",
+    "reviewedTree": "692eed8752b1da219749bdd3a4a8dd6510bcca7e",
+    "reviewScore10": 10,
+    "actionableFindings": 0,
+    "mergedAt": "2026-11-02T22:47:29Z",
+    "mergeCommit": "bf8d0e9db66f4b18150a0f55f68413d6578fc264",
+    "mergeTree": "692eed8752b1da219749bdd3a4a8dd6510bcca7e",
+    "mergeParent": "d2dce752bcbe6bdaac1fc7b97a2f51b164b4b7de",
+    "actionsRuns": 0,
+    "checks": 0,
+    "dedicatedBranchAndWorktreeRemoved": true
   }
 }

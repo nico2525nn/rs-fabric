@@ -9,11 +9,11 @@ import json
 import math
 import os
 from pathlib import Path
-import select
 import signal
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -23,6 +23,17 @@ SCRIPT_DIRECTORY = ROOT / "scripts"
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from process_group_registry import spawn_registered_process_group
+from private_xvfb import (
+    assert_private_display,
+    isolated_flatpak_display_options,
+    parse_display_number,
+    private_display_environment,
+    private_x11_environment,
+    prism_background_launch_options,
+    start_private_xvfb,
+    stop_private_xvfb,
+)
+from private_prism import prism_filesystem_options, stage_private_prism_root
 
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
@@ -54,95 +65,6 @@ def assert_persistent(path, label):
         raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved
-
-
-def parse_display_number(output):
-    if not output.endswith(b"\n") or output.count(b"\n") != 1:
-        raise ValueError(f"Xvfb returned an invalid -displayfd value: {output!r}")
-    value = output[:-1]
-    if not value.isdigit():
-        raise ValueError(f"Xvfb returned a nonnumeric -displayfd value: {output!r}")
-    display_number = int(value)
-    if not 0 <= display_number <= 65535:
-        raise ValueError(f"Xvfb returned an out-of-range display number: {display_number}")
-    return display_number
-
-
-def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
-    executable = shutil.which("Xvfb")
-    if executable is None:
-        raise RuntimeError("Xvfb is required for an isolated real-client display")
-    read_fd, write_fd = os.pipe()
-    process = None
-    try:
-        command = [
-            executable,
-            "-displayfd",
-            str(write_fd),
-            "-screen",
-            "0",
-            "1280x720x24",
-            "-nolisten",
-            "tcp",
-        ]
-        with log_path.open("wb") as output:
-            if manifest_path is None:
-                process = subprocess.Popen(
-                    command,
-                    pass_fds=(write_fd,),
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-            else:
-                process = spawn_registered_process_group(
-                    command,
-                    manifest_path,
-                    pass_fds=(write_fd,),
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                )
-        os.close(write_fd)
-        write_fd = -1
-        deadline = time.monotonic() + startup_timeout
-        received = bytearray()
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError(f"Xvfb exited during startup; inspect {log_path}")
-            ready, _, _ = select.select([read_fd], [], [], min(0.1, deadline - time.monotonic()))
-            if ready:
-                block = os.read(read_fd, 32 - len(received))
-                if not block:
-                    raise RuntimeError(f"Xvfb closed its display number pipe; inspect {log_path}")
-                received.extend(block)
-                if b"\n" in received:
-                    display_number = parse_display_number(bytes(received))
-                    return process, f":{display_number}"
-        raise TimeoutError(f"Xvfb did not allocate a private display within {startup_timeout}s")
-    except BaseException:
-        if process is not None:
-            stop_private_xvfb(process)
-        raise
-    finally:
-        os.close(read_fd)
-        if write_fd >= 0:
-            os.close(write_fd)
-
-
-def stop_private_xvfb(process, *, timeout=5):
-    if process.poll() is None:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-    try:
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait(timeout=timeout)
 
 
 def process_group_members(process_group_id):
@@ -198,14 +120,6 @@ def stop_launcher_process_group(process, *, timeout=10):
             f"Prism launcher process group {process_group_id} remains active: {remaining}"
         )
     process.wait(timeout=timeout)
-
-
-def private_display_environment(source, display, temp_directory):
-    environment = dict(source)
-    environment["DISPLAY"] = display
-    environment["TMPDIR"] = str(temp_directory)
-    environment.pop("XAUTHORITY", None)
-    return environment
 
 
 def log_checkpoint(path):
@@ -298,7 +212,7 @@ def wait_for_runtime_exit(runtime_process, expected_exit_code, timeout):
 def break_target_block_with_minecraft_window(display, window, hold_seconds):
     if not math.isfinite(hold_seconds) or not 0.1 <= hold_seconds <= 5.0:
         raise ValueError("Minecraft target-block attack hold must be between 0.1 and 5 seconds")
-    env = {**os.environ, "DISPLAY": display}
+    env = private_x11_environment(os.environ, display)
     geometry = subprocess.run(
         ["xdotool", "getwindowgeometry", "--shell", window],
         env=env,
@@ -470,30 +384,9 @@ def main(runtime_process=None):
     run_id = uuid.uuid4().hex[:12]
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
-    log_path = prism_instance / "minecraft" / "logs" / "latest.log"
-    connection_log_checkpoint = log_checkpoint(log_path)
-    command = [
-        args.flatpak,
-        "run",
-        f"--filesystem={jdk17_home}",
-        f"--filesystem={prism_root}",
-        f"--filesystem={temp_directory}",
-    ]
-    command.extend(
-        [
-            args.prism_app_id,
-            "--dir",
-            str(prism_root),
-            "--launch",
-            args.prism_instance,
-            "--server",
-            f"{args.host}:{args.port}",
-            "--profile",
-            player_name,
-            "--show-window",
-        ]
-    )
-
+    prism_data_temporary_directory = None
+    log_path = None
+    connection_log_checkpoint = None
     launcher = None
     xvfb = None
     display = None
@@ -504,14 +397,47 @@ def main(runtime_process=None):
     runtime_exit_code = None
     connection_marker = None
     failure = None
+    client_log_sha256 = None
     try:
+        prism_data_temporary_directory = tempfile.TemporaryDirectory(
+            prefix="m2-prism-data-", dir=temp_directory
+        )
+        private_prism_root = stage_private_prism_root(
+            prism_root,
+            args.prism_instance,
+            Path(prism_data_temporary_directory.name) / "data",
+            player_name,
+        )
+        private_prism_instance = private_prism_root / "instances" / args.prism_instance
+        log_path = private_prism_instance / "minecraft" / "logs" / "latest.log"
+        connection_log_checkpoint = log_checkpoint(log_path)
         xvfb, display = start_private_xvfb(
             xvfb_log_path,
             manifest_path=process_group_manifest,
         )
+        assert_private_display(display, original_display)
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        command = [
+            args.flatpak,
+            "run",
+            *isolated_flatpak_display_options(display),
+            f"--filesystem={jdk17_home}",
+            *prism_filesystem_options(prism_root, private_prism_root),
+            f"--filesystem={temp_directory}",
+        ]
+        command.extend(
+            [args.prism_app_id]
+            + list(
+                prism_background_launch_options(
+                    private_prism_root,
+                    args.prism_instance,
+                    f"{args.host}:{args.port}",
+                    player_name,
+                )
+            )
+        )
         if process_group_manifest is None:
             launcher = subprocess.Popen(
                 command,
@@ -529,7 +455,7 @@ def main(runtime_process=None):
                 stderr=subprocess.DEVNULL,
             )
         _window, window_title = client_helpers.wait_for_minecraft_window(
-            display, timeout=args.timeout
+            display, timeout=args.timeout, launcher_process=launcher
         )
         connection_marker = wait_for_connection_log(
             log_path, args.host, args.port, args.timeout, connection_log_checkpoint
@@ -589,6 +515,16 @@ def main(runtime_process=None):
                 if failure is None:
                     failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
         try:
+            client_log_sha256 = (
+                sha256_file(log_path) if log_path is not None and log_path.is_file() else None
+            )
+        except Exception as error:
+            if failure is None:
+                failure = f"client log hashing failed: {type(error).__name__}: {error}"
+        finally:
+            if prism_data_temporary_directory is not None:
+                prism_data_temporary_directory.cleanup()
+        try:
             if original_display is None:
                 os.environ.pop("DISPLAY", None)
             else:
@@ -618,8 +554,20 @@ def main(runtime_process=None):
         "realClientLoginAndWorldLoadPassed": False,
         "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
         "screenshotSha256": sha256_file(screenshot_path) if screenshot_path.is_file() else None,
-        "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
-        "clientLogPath": str(log_path),
+        "clientLogSha256": client_log_sha256,
+        "clientLogPath": None,
+        "clientLogRetention": "removed-with-the-private-Prism-root-after-hashing",
+        "prismLaunchIsolation": {
+            "separatePerRunDataRoot": True,
+            "onlyActiveAccountCopied": True,
+            "sharedCacheBackingReadOnly": True,
+            "cacheFilesLinkedIntoPrivateWritableTree": True,
+            "assetIndexesCopiedWritable": True,
+            "metadataAndSmallCachesCopied": True,
+            "preexistingMinecraftUserDataCopied": False,
+            "firstRunWizardSuppressedInPrivateConfig": True,
+            "temporaryRootRemovedAfterRun": True,
+        },
         "privateDisplay": display,
         "privateDisplayLogPath": str(xvfb_log_path),
         "failure": failure,
