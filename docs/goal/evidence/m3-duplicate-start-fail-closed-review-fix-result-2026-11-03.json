@@ -1,0 +1,224 @@
+{
+  "schema": 1,
+  "sourceRevision": {
+    "commit": "8c4bd1ffaa9fc59f51a88e7765255838d7ce899c",
+    "tree": "fe53708258ab0a0d4853aee5c769d600cd9ae098",
+    "workingTreeClean": true
+  },
+  "runtimeCommand": "--m3-player-action-smoke",
+  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/fixtures/7effa034a68643178a585910a4493089",
+  "world": "rs-fabric-m3-7effa034a68643178a585910a4493089",
+  "minecraftVersion": "1.20.1",
+  "fabricLoaderVersion": "0.19.5",
+  "rustBind": "127.0.0.1:55915",
+  "javaServerBind": "127.0.0.1:35725",
+  "runtimeExitCode": 1,
+  "markers": [
+    "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
+    "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED",
+    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED",
+    "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+    "M3 Rust player-action transaction rejected",
+    "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
+    "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED"
+  ],
+  "javaServerOnlineMode": false,
+  "javaServerListener": {
+    "bind": "127.0.0.1:35725",
+    "serverPropertiesSha256": "e22ed8ff63cb18caed16762f8ae6cf8459d17112d473897fdb09cb1597f2066c",
+    "verifiedByJavaRuntime": true,
+    "onlineMode": false,
+    "sessionAuthenticationOwner": "loopback-offline-test-only",
+    "rconListener": "disabled",
+    "queryListener": "disabled"
+  },
+  "rustGrants": null,
+  "javaAcknowledgements": null,
+  "completedSessions": 0,
+  "worldDomainOwnership": {
+    "worldAuthority": "java",
+    "worldTimeAuthority": "java",
+    "ticks": 336,
+    "rustDomainMask": 0,
+    "javaDomainMask": 2047,
+    "verifiedAt": "exact-three-dimension-owner-map-before-runtime-shutdown"
+  },
+  "playerAction": {
+    "worldId": "1574f6c5-23fa-484a-8a86-6c17394e26e3",
+    "worldName": "rs-fabric-m3-7effa034a68643178a585910a4493089",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "sessionGenerations": [
+      1
+    ],
+    "completedSessions": 0,
+    "position": [
+      -57,
+      70,
+      -4
+    ],
+    "initialGlassStateId": 519,
+    "clientAction": {
+      "firstStartSequence": 1,
+      "duplicateStartSequence": 2,
+      "duplicateStartAcknowledged": false,
+      "clientObservedTargetUnchanged": true,
+      "clientObservedServerClose": true,
+      "framesCoalescedInOneWrite": true
+    },
+    "trackerFailure": "M3 Rust player-action transaction rejected generation=1 uuid=39cb45fa-4e1c-3a4a-af8b-f1ae57570e91: M3 player-action START arrived before the prior action completed and was read back",
+    "worldMutationReceiptIssued": false,
+    "acceptedReceiptCount": 0,
+    "clientReport": {
+      "protocol": 763,
+      "loginSuccessPackets": 1,
+      "gameJoinPackets": 1,
+      "acknowledgedSequences": [],
+      "targetUpdates": []
+    }
+  },
+  "liveTickSaveDelay": null,
+  "sameServerReconnect": null,
+  "savedWorldReload": {
+    "runtimeCommand": "--m3-player-action-smoke-reload-glass",
+    "runtimeExitCode": 0,
+    "worldId": "1574f6c5-23fa-484a-8a86-6c17394e26e3",
+    "worldName": "rs-fabric-m3-7effa034a68643178a585910a4493089",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "worldDomainOwnership": {
+      "worldAuthority": "java",
+      "worldTimeAuthority": "java",
+      "ticks": 338,
+      "rustDomainMask": 0,
+      "javaDomainMask": 2047,
+      "verifiedAt": "exact-three-dimension-owner-map-before-runtime-shutdown"
+    },
+    "rustBind": "127.0.0.1:47751",
+    "sameWorld": true,
+    "position": [
+      -57,
+      70,
+      -4
+    ],
+    "serverReadAirFromSavedWorld": false,
+    "serverReadSavedGlassWithoutWrite": true,
+    "sameClientIdentitySawAir": false,
+    "sameClientIdentitySawEmptyInventory": null,
+    "chunkStateFromChunkData": {
+      "position": [
+        -57,
+        70,
+        -4
+      ],
+      "chunk": [
+        -4,
+        -1
+      ],
+      "stateId": 519,
+      "observations": 1,
+      "allObservationsMatched": true
+    },
+    "chunkStatesFromChunkData": null,
+    "serverReadDiamondFromSavedPlayerdata": null,
+    "sameClientIdentitySawDiamond": null,
+    "durableStartupRecovery": null,
+    "noMutationRecovery": {
+      "mode": "duplicate-start-no-mutation-recovery",
+      "startupRecoveryRequired": false,
+      "staleWorldCheckpointPresent": false,
+      "savedGlassReadback": true,
+      "sameWorld": true,
+      "samePlayerIdentity": true
+    },
+    "logs": {
+      "runtime": {
+        "path": "reload-runtime.log",
+        "bytes": 21820,
+        "sha256": "ad7ea274925542e50ef629cf6df5bdf2a70d742851793dcc7471d587abc61c7f"
+      },
+      "client": {
+        "path": "reload-client.log",
+        "bytes": 394,
+        "sha256": "3ab6c3b9acea2a9b3e1b4bbdce990fb2edb72918929409979f23995d06361e61"
+      },
+      "observerReport": {
+        "path": "reload-observer-report.json",
+        "bytes": 1366137,
+        "sha256": "795262bbaa047b0b0c4f7d7a14cac96d6e4dd735ae5f6a22c396767bca04c570"
+      }
+    }
+  },
+  "observer": {
+    "capturedClassCount": 3994,
+    "observedMixinMethodCount": 626,
+    "mixinMethodObservationsComplete": true,
+    "probeMarkerObserved": true
+  },
+  "logs": {
+    "runtime": {
+      "path": "action-runtime.log",
+      "bytes": 23272,
+      "sha256": "1c9933db3f88ca434acd2e62271044434eb714ea13d452250335332ecdab5df9"
+    },
+    "client": {
+      "path": "action-client.log",
+      "bytes": 530,
+      "sha256": "cb928c27c032a0e268662f9f603618be870ded8fa47709b9aefba7e470aa9abc"
+    },
+    "clientProtocolReport": {
+      "path": "action-client-report.json",
+      "bytes": 15499,
+      "sha256": "485de69f59ee2e3e41249e82b16b9796185bed95bc60d299961f42ed3ef464a1"
+    },
+    "observerReport": {
+      "path": "observer-report.json",
+      "bytes": 1390837,
+      "sha256": "9adc6c27b7606ae944e06f429220273df2bd52b9e957974bc12c5017290da6a2"
+    },
+    "reloadClientChunkReport": {
+      "path": "reload-client-report.json",
+      "bytes": 15263,
+      "sha256": "ec019ec1c1d203a9c13dd31e721c847f7b20608a5663cad69bc406a96dd129f2"
+    }
+  },
+  "buildLogs": {
+    "gradle": {
+      "path": "gradle.log",
+      "bytes": 1445,
+      "sha256": "fad7ec7eec0b5710925a3af5b5b85eca64f74b5074799fb16ff4d1537ed66607"
+    },
+    "cargo": {
+      "path": "cargo.log",
+      "bytes": 72,
+      "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
+    }
+  },
+  "runtimeArtifacts": {
+    "rustRuntime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 288030864,
+      "sha256": "8991e21f808c55c8c54a457b4eb61550d8153835f2cb242593ec8080f49e9d22"
+    },
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 463792,
+      "sha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 106363,
+      "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    }
+  },
+  "scope": "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
+}

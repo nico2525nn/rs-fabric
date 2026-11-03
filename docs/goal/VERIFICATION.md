@@ -1,3 +1,36 @@
+<a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
+## M3 duplicate START fail-closed and same-world no-mutation recovery — strict-review corrections — 2026-11-03
+
+Dedicated branch/worktree `goal/m3-duplicate-start-fail-closed` is based on `origin/main` `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. The initial exact-source run used commit `09eac39bba1438e3380a8bb29d50eebf27f80755` / tree `628334d416cf8d802d4f36e1ca819719f6e7b3df`; its raw result and manifest remain in [the initial evidence](evidence/m3-duplicate-start-fail-closed-2026-11-03.json).
+
+### Independent strict-review findings and fixes
+
+Review round 1 examined PR #331 head `a3a95a6c0d7f1152d5ae2081f2dc7789579d0c05` / tree `48eaac5b89b1bd03f2802116406a5f621f45de6f` and scored **5/10**. It found two P2 verifier gaps: `WORLD_COMMIT_DURABLE_ACCEPTED` and `WORLD_DURABLE_RECEIPT_SCOPE` were missing from the no-receipt forbidden markers, and the Java-only owner-map verifier did not require admission before player session/action. Commit `8c4bd1ffaa9fc59f51a88e7765255838d7ce899c` added a common forbidden-marker tuple used by the action verifier and runtime guard, injected-marker negatives, and the enforced order `world ready < all dimension assignments < owner-map admission < player session < action START`.
+
+Review round 2 examined head `ec2fab284dcce80e11ff63b347c25ab7f58f6a61` / tree `5ac21e96ad05f6c54e3c6a6238cc4a8bc1c1fc2a` and scored **6/10**. It found one remaining P2: the same-world reload check omitted the shared durable-acceptance markers, so a receipt marker could pass while the three older checked markers were absent. Commit `00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b` adds `verify_duplicate_start_no_mutation_reload`, applies the full mutation/receipt marker set and restored-checkpoint marker, and adds regression injection for every marker. The action-free reload still requires the same-world/same-player saved-Glass proof and rejects an unexpected action START.
+
+### Final clean-source local verification
+
+The corrected source commit `00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b` / tree `727d112dae7884176308dc0036fec26d3a96b5ca` passed `python3 -B scripts/test_phase1_smoke.py` (**79/79**), `python3 -B scripts/test_m3_installed_player_session_smoke.py` (**115/115**), syntax compilation of four related Python files, and `git diff --check`. The runner's Gradle build passed with **20 actionable tasks up-to-date**; `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed from the up-to-date target. Test/build log hashes and paths are in the [final evidence manifest](evidence/m3-duplicate-start-fail-closed-final-review-fix-2026-11-03.json).
+
+### Headless Minecraft integration
+
+The exact source-bound run is `8f8ec36ad55543d89609afc21cf2db7e`, on Minecraft 1.20.1 / Fabric Loader 0.19.5 with a synthetic offline Protocol 763 player. It reported `M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK`. The corrected raw result is [here](evidence/m3-duplicate-start-fail-closed-final-review-fix-result-2026-11-03.json), SHA-256 `52a44ea9110bb2ef8363b158b2ebe64cdcaa325fb51be69d7f470f8ecb72cc47`; it binds to clean source commit/tree `00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b` / `727d112dae7884176308dc0036fec26d3a96b5ca`.
+
+One headless Protocol 763 player sent two same-position action-ID-0 START frames in one application write without STOP. Rust accepted the first permit, rejected the duplicate with `M3 player-action START arrived before the prior action completed and was read back`, closed the session, and exited 1 after orderly save/stop. The client saw no duplicate ACK or target update; the raw result records zero accepted receipts and no world mutation receipt. Java-only owner assignments appear at action-runtime lines 121–123, map admission at 124, session open at 203, and the action START intent at 211. The 23,397-byte action log has SHA-256 `c693932d8aed42e8744191d0e9975020a0d03febc87825797e45f00c1fafae41`.
+
+Same-world reload exited 0 for world ID `17082f15-c850-4082-baf2-4b87308bb11c`, level `rs-fabric-m3-8f8ec36ad55543d89609afc21cf2db7e`, and offline player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`. At `(-9,119,3)`, the read-only server check (`write=false`) and Protocol 763 Chunk Data returned Glass/state 519. The reload verifier passed, and the captured reload log contains none of `WORLD_COMMIT_DURABLE_ACCEPTED`, `WORLD_DURABLE_RECEIPT_SCOPE`, `WORLD_DURABLE_RECEIPT`, durable player-action intent, or world-authority checkpoint restore. Runtime artifacts were copied to persistent internal storage; all sizes and hashes are in the final manifest.
+
+An earlier run `0e4dab7c9683427086b451668c334332` is excluded because an intermediate verifier incorrectly required an action START from the action-free reload runtime. It is not counted as passing. The source-bound run above is the final successful rerun after both strict-review rounds.
+
+### Limits and review state
+
+Independent strict review of exact code/evidence head `63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac` / tree `ec8551282a561ebc2bfd48df738a7bb46d100872` scored **9/10 with zero unresolved P0–P3 findings** and recommended merge. The reviewer independently verified 19 evidence files, the exact-source live run, source/test unchanged through the reviewed tree, PR privacy/state, and zero hosted Actions/checks/statuses. This ledger refresh resolves the three nested reload-log paths to retained internal-cache files; a local audit now verifies sizes and SHA-256 for all 22 path-bearing manifest entries. The sole score deduction reflects this PR's bounded synthetic duplicate-START scenario. This documentation commit adds the review result and cleanup ledger, so the new final PR head still requires its own independent exact-head review. Private [PR #331](https://github.com/nico2525nn/rs-fabric/pull/331) remains open, Draft, and unmerged. No GitHub Actions, PrismLauncher, Minecraft GUI, Xvfb, external disk, or large `/tmp` output was used. The user reports that Prism steals foreground focus; no Prism/Minecraft GUI launch will be attempted, and focus acceptance remains unmet.
+
+After the exact-head review completed, cleanup removed the PR-specific Cargo targets (3,083,282,149 and 2,747,384,718 apparent bytes), `fabric-frontend/build` (12,310,319 bytes), `fabric-frontend/.gradle` (58,998,158 bytes), and `scripts/__pycache__` (1,304,627 bytes). Available space on `/home/nico/dev` rose by 4,892,463,104 bytes. The task-specific build/cache outputs are gone; shared Gradle cache and retained test/runtime/evidence artifacts remain. The full before/after record is [here](evidence/m3-duplicate-start-pr331-cleanup-2026-11-03.json).
+
+This proves one malformed duplicate-START fail-closed/no-mutation recovery case only. It does not prove licensed authentication, ordinary gameplay completion, arbitrary Fabric/Mixin/Create compatibility, physical Rust world writes, power-loss durability, performance, soak stability, the historical authenticated `c946` root cause, M3 Exit, or M4–M12. The long-term Goal remains active.
+
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03
 
