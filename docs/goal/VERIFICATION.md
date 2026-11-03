@@ -48,6 +48,26 @@ No GitHub Actions, PrismLauncher, Minecraft GUI, Xvfb, external disk, or large `
 
 This proves one malformed duplicate-START fail-closed/no-mutation recovery case only. It does not prove licensed authentication, ordinary gameplay completion, arbitrary Fabric/Mixin/Create compatibility, physical Rust world writes, power-loss durability, performance, soak stability, the historical authenticated `c946` root cause, M3 Exit, or M4–M12. The long-term Goal remains active.
 
+<a id="m3-pr315-online-authenticated-client-attempt-focus-failure-2026-11-03"></a>
+## M3 authenticated-client attempt — focus acceptance failed and action overlap rejected — 2026-11-03
+
+This attempt used PR #315 code/test head `5d3392f42042eb1c749d005ba3403c04c41766d7` / tree `939343eecbe539c6bd0a33a7e36230e9298cfd4e`, based on current `origin/main` `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`. The existing real-client harness launched the marked licensed Prism instance with a private data root and reported private Xvfb display `:2`. A process-environment inspection observed `DISPLAY=:2` and `ALSOFT_DRIVERS=null` in the Minecraft JVM. It did not capture the complete Prism/Flatpak descendant tree or observe the compositor focus state. The user reported that this run stole foreground focus; that report is the acceptance result. Focus safety **failed**, regardless of the intended Xvfb isolation. No further Prism/Minecraft GUI launch is permitted for this Goal.
+
+The capture time was `2026-11-03T06:48:21.315402Z`. The online-client report confirms a connection attempt, client connection, and one held left-click action (1.0 seconds); its automated login/world-load verdict remained unverified. The Rust runtime exited with code 1 before `RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED`. The observed failure was: `M3 player-action START arrived before the prior action completed and was read back`. The action had started, but no durable receipt/gate release was emitted. The server was already 141 ticks (7,050 ms) behind at the action boundary. This is a bounded overlap rejection and not evidence about the distinct historical missing-Air-update P2; that P2 remains unresolved and PR #315 stays Draft.
+
+A proposed warm-up retry did not reach Prism: its Python wrapper failed import with `ModuleNotFoundError: m3_smoke_process`. It is not a second runtime attempt. The captured screenshot was deleted because it could expose licensed-profile data; its former SHA-256 is retained only in the local report. Raw account identifiers and tokens are not included in the repository.
+
+| Artifact | Result | SHA-256 |
+|---|---:|---|
+| `online-real-client.json` | 1,931 bytes | `7cb20bd04133478e4a31da3d7caa007ab76aa9b713dee2334bfa89b1ef3529f7` |
+| `action-runtime.log` | 35,807 bytes | `dc7a6b50ba2661f2330b63dea9df81bcdcf6c887f2fa2c4be77db6693c0a3e60` |
+| `m2-real-client-xvfb-57bc575c2878.log` | 1,280 bytes | `826178c6c563c6e959441735f849767535f292fbdb23e4b159c5d50d717715f9` |
+| `prism-m3-smoke.log` | 1,270 bytes | `2b7b6317649ebce4839456c05c2af1e58ff754f5487b51da812b2a5a527e050b` |
+| `gradle.log` | 1,683 bytes | `e98bfe24d1c8ec44b85358350bb59255e010f2cdb9c93a3d4783aa49df9959d6` |
+| `cargo.log` | 10,858 bytes | `17c94a964701dc926b27bc63dd33a6d4806e7bc43537f7af10aeb906ac037f61` |
+
+Logs remain in the private internal cache at `/home/nico/dev/rs-fabric-cache/goal-m3-pr315-prism-xvfb/evidence/8f21eabbd19240d49c1f9d2ddda67c6b`; the top-level attempt log is alongside that directory. The failed attempt did not change product source. No GitHub Actions run was started. The 2.6-GiB Cargo target was cleaned after confirming no test process remained. This report records a failed real-client attempt; it does not close M3 or any M4–M12 gate. See [the machine-readable manifest](evidence/m3-pr315-online-authenticated-client-attempt-2026-11-03.json).
+
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03
 

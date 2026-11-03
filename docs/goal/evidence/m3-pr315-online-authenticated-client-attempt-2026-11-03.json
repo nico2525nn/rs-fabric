@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-03T06:48:21.315402Z",
+  "pr": 315,
+  "source": {
+    "commit": "5d3392f42042eb1c749d005ba3403c04c41766d7",
+    "tree": "939343eecbe539c6bd0a33a7e36230e9298cfd4e",
+    "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3"
+  },
+  "invocation": {
+    "profile": "online-authenticated durable player action and same-world reload",
+    "clientAction": {
+      "button": "left",
+      "holdSeconds": 1.0
+    },
+    "actionsEnabled": true,
+    "localGithubActionsStarted": false
+  },
+  "display": {
+    "harnessReportedPrivateDisplay": ":2",
+    "minecraftJvmDisplayObserved": ":2",
+    "minecraftJvmAudioDriverObserved": "null",
+    "prismProcessTreeCaptured": false,
+    "desktopFocusObserved": false,
+    "userReportedFocusStolen": true,
+    "acceptance": "FAIL"
+  },
+  "runtime": {
+    "exitCode": 1,
+    "connectedEnoughToSendAction": true,
+    "automatedLoginWorldLoad": "UNVERIFIED",
+    "durabilityReceiptReleased": false,
+    "failure": "M3 player-action START arrived before the prior action completed and was read back",
+    "serverBehindMillisAtActionBoundary": 7050,
+    "serverBehindTicksAtActionBoundary": 141,
+    "historicalC946P2Resolved": false
+  },
+  "retry": {
+    "prismLaunched": false,
+    "failure": "ModuleNotFoundError: m3_smoke_process",
+    "countedAsRuntimeAttempt": false
+  },
+  "screenshot": {
+    "captured": true,
+    "sha256": "f4ec315a98ea762d1e1c5ff399340c768faa5246e5133bc67bee3c6620318d93",
+    "retained": false,
+    "reason": "may contain licensed profile data"
+  },
+  "logs": [
+    {
+      "name": "online-real-client.json",
+      "bytes": 1931,
+      "sha256": "7cb20bd04133478e4a31da3d7caa007ab76aa9b713dee2334bfa89b1ef3529f7"
+    },
+    {
+      "name": "action-runtime.log",
+      "bytes": 35807,
+      "sha256": "dc7a6b50ba2661f2330b63dea9df81bcdcf6c887f2fa2c4be77db6693c0a3e60"
+    },
+    {
+      "name": "m2-real-client-xvfb-57bc575c2878.log",
+      "bytes": 1280,
+      "sha256": "826178c6c563c6e959441735f849767535f292fbdb23e4b159c5d50d717715f9"
+    },
+    {
+      "name": "prism-m3-smoke.log",
+      "bytes": 1270,
+      "sha256": "2b7b6317649ebce4839456c05c2af1e58ff754f5487b51da812b2a5a527e050b"
+    },
+    {
+      "name": "gradle.log",
+      "bytes": 1683,
+      "sha256": "e98bfe24d1c8ec44b85358350bb59255e010f2cdb9c93a3d4783aa49df9959d6"
+    },
+    {
+      "name": "cargo.log",
+      "bytes": 10858,
+      "sha256": "17c94a964701dc926b27bc63dd33a6d4806e7bc43537f7af10aeb906ac037f61"
+    }
+  ],
+  "cleanup": {
+    "cargoReportedFilesRemoved": 3166,
+    "cargoReportedBytes": "2.6 GiB",
+    "externalDiskUsed": false,
+    "rootUserPlanFilesModified": false,
+    "taskCacheAfterCleanupApparentBytes": 52829
+  },
+  "outcome": "FAILED_BEFORE_DURABLE_RECEIPT; FOCUS_ACCEPTANCE_FAILED"
+}
