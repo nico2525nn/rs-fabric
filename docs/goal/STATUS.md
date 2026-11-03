@@ -1,3 +1,21 @@
+<a id="m3-pr325-review-corrections-2026-11-03"></a>
+## M3 PR #325 exact-head review corrections — 2026-11-03
+
+Three source-review rounds fixed receipt/gate/write correlation and reproducible evidence, restored the legacy gate-line format after a P2 parser regression, then required the identity marker's own durability flag after a P3. Tested source commit `b28ac24af284021a0a5e8a786d651d11af1715af` passed Phase 4 Python **185/185**, installed-session Python **113/113**, preload **8/8**, Gradle **473 tests across 61 reports with zero failures/errors/skips**, Rust default and `jvm-callback`, and headless Minecraft prepare/action/client-update/reload.
+
+The independent review of evidence head `fa90d2cc7197db13829ed43d7edf237aff227383` / tree `8255029bff6d28cf4cd414d55a28587b682e47c8`, which contains tested source `b28ac24a`, scored **9/10 with no actionable P0–P3 findings** and recommended Ready/merge. One point was reserved because the raw integration log does not print source commit/tree; the clean-worktree record, source hashes, manifest, and tested source commit bind it. Docs-only head `554c0dd2891a16bd0985ef2be0266cff532e3089` recorded that disposition, then received a P3 for confusing the tested source commit with the reviewed evidence head and retaining stale in-progress wording. This docs-only correction now makes the distinction explicit; PR #325 remains Draft and unmerged pending a final strict check of the corrected head.
+
+See the [verification ledger](VERIFICATION.md#m3-pr325-review-corrections-and-exact-head-rerun-2026-11-03) and [evidence manifest](evidence/m3-tcp-write-observation-2026-11-03.json). The trace does not reproduce historical `c946` or explain its timeout/shutdown stall; PR #315 and B-M3 remain open. Prism/Minecraft GUI was not launched because focus theft remains a user-reported issue; focus-safe desktop startup is unverified. M3 Exit and M4–M12 remain incomplete; the long-term Goal remains active.
+
+<a id="m3-successful-block-update-kernel-write-trace-2026-11-03"></a>
+## M3 successful durable Block Update write trace — private PR #325 — 2026-11-03
+
+Private [PR #325](https://github.com/nico2525nn/rs-fabric/pull/325) adds a test-only observe mode to the existing Linux x86_64 TCP probe. On exact implementation commit `ad0218cfedb06d8ecd033ad893e22cdb581d868f` / tree `8103b320d96797b5d790a9e1d18f82f34df51603`, a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline Protocol 763 run durably committed Air at `(10,64,9)`, then observed the complete 11-byte packet 10/state 0 frame returned by a successful kernel write. The same Protocol 763 client reported that Air update, and same-world restart with the same UUID read Air again. The exact source log is 233,176 bytes with SHA-256 `b220401ca9b445b715efb402042f8bdb08b29f91c8a42c5ff60a607023dca147`.
+
+The local matrix passed: standalone preload fixture 8/8, Phase 4 Python 185/185, Gradle 473 tests in 61 reports, Rust `jvm-callback` (401 library, 52 binary, one integration, one doctest; one existing ignored library test), and Rust default (337 library, 29 binary, one integration, one doctest; one existing ignored library test). The output and source hashes are in [the evidence manifest](evidence/m3-tcp-write-observation-2026-11-03.json) and [verification ledger](VERIFICATION.md#m3-successful-block-update-kernel-write-trace-2026-11-03).
+
+This trace ran at the smoke scenario's dynamically selected position. It does not reproduce the historical `c946` target `(-73,70,138)`, its client timeout, authentication/session state, or roughly 52-second save interval, so the original missing-update and shutdown-stall cause remains open and PR #315 remains Draft. PR #325's current review disposition is recorded in the live PR body. No Prism/Minecraft GUI or audio-producing client was launched after the focus report. M3 Exit and M4–M12 remain incomplete; the long-term Goal remains active.
+
 <a id="m3-live-tcp-write-failure-2026-11-03"></a>
 ## M3 integrated TCP partial Block Update failure/recovery — private PR #323 merged — 2026-11-03
 
@@ -73,7 +91,7 @@ GitHub reports zero Actions runs, check-runs, or commit statuses. The PR changed
 ### Next executable actions
 
 1. Continue M3 Exit work by specifying and testing the next exact Rust-authorized production mutation/commit boundary, with stale/duplicate identity rejection, guarded Java projection, and a durable revision receipt; keep ordinary Hybrid disabled.
-2. Investigate the original `c946` save/shutdown stall with source-bound, headless instrumentation and preserve the limits of the earlier offline replay; do not launch Prism or a Minecraft GUI.
+2. Reproduce the original `c946` target `(-73,70,138)` and client/save conditions with source-bound headless instrumentation, capture per-write and save/shutdown timing, and keep the root-cause blocker open until that exact path is explained; do not launch Prism or a Minecraft GUI.
 3. Complete the remaining single-authority, player/session, durability, compatibility, and failure-recovery matrix before entering M4, then continue M4–M12 in `PLAN2.md` order. The Goal remains active.
 
 <a id="m3-region-force-off-thread-2026-11-02"></a>
