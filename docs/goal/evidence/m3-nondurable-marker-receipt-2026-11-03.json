@@ -40,7 +40,16 @@
         "newActionableP0ToP3Findings": [],
         "sourceReviewScoreCarriedForward": 9
       }
-    ]
+    ],
+    "finalReviewedHead": "c297cb5cb19d67f9ba2e447b84087c73463a5053",
+    "finalReviewedTree": "dc781ac0ded2c0c0d4bd47ebce28c75e081cdaba",
+    "stateAfterReview": "merged",
+    "mergeCommit": "23c592f993765260001409d50a15855db381a82c",
+    "mergedAt": "2026-11-03T11:29:08Z",
+    "mergeTreeMatchesReviewedHead": true,
+    "actionsRunsAtMerge": 0,
+    "checkRunsAtMerge": 0,
+    "commitStatusesAtMerge": 0
   },
   "baseCommit": "820537ac1fbb9427ca5901999e097a3f96621186",
   "architecture": {
@@ -173,5 +182,16 @@
     "The user's report that Prism steals foreground focus remains authoritative. No Prism, Minecraft GUI, or Xvfb process was launched; focus acceptance remains unmet.",
     "No GitHub Actions runs were used. All build, test, integration, and runtime checks ran locally with TMPDIR and generated artifacts under internal /home/nico/dev/rs-fabric-cache."
   ],
+  "cleanup": {
+    "implementationWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-nondurable-receipt",
+    "implementationLocalBranchRemoved": "fix/m3-nondurable-commit-receipt",
+    "implementationRemoteBranchRemoved": "fix/m3-nondurable-commit-receipt",
+    "cargoTargetCleaned": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/cargo-target",
+      "reportedRemovedSize": "1.2 GiB"
+    },
+    "evidenceCacheRemainingSize": "2.9 MB",
+    "remainingRegisteredWorktreesAreOnInternalNvme": true
+  },
   "goalStatus": "M3 remains in progress; M4-M12 and the long-term Goal remain open."
 }
