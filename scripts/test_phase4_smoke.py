@@ -1166,6 +1166,27 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
         self.assertTrue(m3_rust_world_time_mode_sequence_supported(modes))
 
+    def test_rust_player_action_live_tcp_write_failure_selects_only_its_durable_sequence(self):
+        expected = (
+            smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+            smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+            smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+        )
+        self.assertEqual(
+            expected,
+            selected_smoke_modes(m3_rust_player_action_live_tcp_write_failure=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated durable player-action scenario"):
+            selected_smoke_modes(
+                m3_rust_player_action_live_tcp_write_failure=True,
+                m3_rust_player_action_durable_crash_recovery=True,
+            )
+        with self.assertRaisesRegex(ValueError, "M3 tick-gate modes run as isolated scenarios"):
+            selected_smoke_modes(
+                m3_rust_player_action_live_tcp_write_failure=True,
+                include_phase5=True,
+            )
+
     def test_headless_unknown_callback_readback_mismatch_requires_exact_ordered_failure_evidence(self):
         position = (-31, 80, 1)
         coordinates = ",".join(map(str, position))
