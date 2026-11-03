@@ -921,15 +921,18 @@
   "cleanup": {
     "largeOutputsOutsideTmp": true,
     "externalDiskUsed": false,
-    "cargoTargetCleanupPendingExactHeadReview": true,
-    "worktreeBuildAndGradleCachesRetainedUntilReview": true,
+    "cargoTargetCleanupPendingExactHeadReview": false,
+    "worktreeBuildAndGradleCachesRetainedUntilReview": false,
     "generatedZeroByteLatestLogRemoved": true,
     "inventoryProbeArtifactPreserved": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
-    "cleanupAfterReview": [
-      "Remove the exact task Cargo target through cargo clean after final reviewer disposition.",
-      "Remove only generated build/.gradle/TMPDIR/fixture content after preserving final evidence copies.",
-      "Audit registered worktrees and disk usage; preserve root PLAN2.md and plan.md and unrelated dirty worktrees."
-    ]
+    "cleanupAfterReview": [],
+    "cargoTargetRemoved": true,
+    "taskWorktreeRemoved": true,
+    "localFeatureBranchRemoved": true,
+    "remoteFeatureBranchRemoved": true,
+    "cargoCleanReport": "Removed 6324 files, 4.8GiB total; target absent.",
+    "taskTmpCleanup": "Removed three verified generated JARs (3,300 bytes) and empty task fixture/TMPDIR directories.",
+    "cleanupLedger": "docs/goal/evidence/m3-pr329-merge-cleanup-2026-11-03.json"
   },
   "pullRequest": {
     "number": 329,
@@ -944,7 +947,33 @@
     "testedImplementationTree": "3ca1ecd432ec1d612e00e798d2382ea8d90b09ba",
     "actionsRunsAtLastCheck": 0,
     "checkRunsAtLastCheck": 0,
-    "independentExactHeadReview": "Pending final evidence/doc head; keep Draft and do not merge.",
-    "reconciliation": "After this extracted diagnostic lands, reconcile PR #315 against main, remove duplicate helper and refresh stale artifacts; do not claim its authenticated c946 P2 is fixed."
+    "independentExactHeadReview": "9/10; zero actionable P0–P3 findings; Ready/merge recommendation.",
+    "reconciliation": "PR #315 still needs reconciliation against merged main: remove the duplicate helper and refresh stale artifacts, without claiming its authenticated c946 P2 is fixed.",
+    "stateAtRecord": "MERGED",
+    "draftAtMerge": false,
+    "mergedAt": "2026-11-03T05:32:09Z",
+    "mergeCommit": "8fffd8963693d43173c7d819fbab9b84034495a4",
+    "mergeTree": "1efc678f2b8df62cf804cd050869fa41325031a0",
+    "reviewedHead": "6cbafeaf9f1d9e25a107317a9839371a5242b6d8",
+    "reviewedTree": "1efc678f2b8df62cf804cd050869fa41325031a0",
+    "actionsRunsAtReviewedHead": 0,
+    "checkRunsAtReviewedHead": 0,
+    "commitStatusesAtReviewedHead": 0
+  },
+  "merge": {
+    "mergedAt": "2026-11-03T05:32:09Z",
+    "commit": "8fffd8963693d43173c7d819fbab9b84034495a4",
+    "tree": "1efc678f2b8df62cf804cd050869fa41325031a0",
+    "parent": "5ae9ca43615beeb5e74721340a4cf8be569ba30b",
+    "reviewedHead": "6cbafeaf9f1d9e25a107317a9839371a5242b6d8",
+    "reviewedTree": "1efc678f2b8df62cf804cd050869fa41325031a0",
+    "treeMatchesReviewedHead": true,
+    "independentStrictReview": {
+      "scoreOutOf10": 9,
+      "actionableP0ToP3Findings": 0,
+      "recommendation": "Ready/merge"
+    },
+    "postMergeBuildRerun": false,
+    "postMergeVerification": "Merge commit tree exactly equals the tested and independently reviewed PR head; no separate build was rerun after integration."
   }
 }
