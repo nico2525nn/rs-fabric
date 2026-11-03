@@ -220,7 +220,16 @@
         "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pre-region-async-repro",
         "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pinned-pre-async-repro"
       ],
-      "rawEvidenceCopiedTo": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async and historical-pre-region"
+      "rawEvidenceCopies": [
+        {
+          "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence"
+        },
+        {
+          "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence"
+        }
+      ]
     },
     "retainedEvidenceRootBytes": 5540402,
     "storage": "Internal NVMe under /home/nico/dev; no external disk or large /tmp output"
