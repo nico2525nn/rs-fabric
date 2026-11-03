@@ -950,6 +950,128 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
 
+    def test_duplicate_player_action_start_is_rejected_before_target_mutation(self):
+        position = (0, 65, 2)
+
+        class ScriptedSocket:
+            def __init__(self, incoming=b""):
+                self.incoming = bytearray(incoming)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        first_ack = phase1.packet(
+            phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+            + phase1.encode_varint(1)
+        )
+        sock = ScriptedSocket(first_ack)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                reject_duplicate_start=True,
+            )
+
+        self.assertTrue(result["duplicateStartRejected"])
+        self.assertTrue(result["serverClosed"])
+        self.assertTrue(result["targetUnchanged"])
+        self.assertEqual([1], result["acknowledgedSequences"])
+        self.assertEqual(2, result["duplicateStartSequence"])
+        self.assertIn("coalesced_write=true", output.getvalue())
+        self.assertEqual(1, len(sock.sent))
+        first_frame = phase1.encode_play_packet(
+            phase1.PLAYER_ACTION_PACKET_ID,
+            phase1.player_action_payload(0, position, 1, 1),
+            False,
+            None,
+        )
+        duplicate_frame = phase1.encode_play_packet(
+            phase1.PLAYER_ACTION_PACKET_ID,
+            phase1.player_action_payload(0, position, 1, 2),
+            False,
+            None,
+        )
+        self.assertEqual(first_frame + duplicate_frame, sock.sent[0])
+
+    def test_duplicate_player_action_start_rejects_duplicate_ack_and_target_mutation(self):
+        position = (0, 65, 2)
+
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, _data):
+                pass
+
+            def settimeout(self, _timeout):
+                pass
+
+        def run(incoming):
+            return phase1.perform_m3_player_block_break(
+                ScriptedSocket(incoming),
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                reject_duplicate_start=True,
+            )
+
+        duplicate_ack = phase1.packet(
+            phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+            + phase1.encode_varint(2)
+        )
+        air_update = phase1.packet(
+            phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(0)
+        )
+        with self.assertRaisesRegex(ValueError, "acknowledged the duplicate"):
+            run(duplicate_ack)
+        with self.assertRaisesRegex(ValueError, "changed the prepared"):
+            run(air_update)
+
+    def test_duplicate_player_action_start_requires_one_isolated_break(self):
+        with self.assertRaisesRegex(ValueError, "requires one block-break target"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, reject_duplicate_start=True
+            )
+        with self.assertRaisesRegex(ValueError, "cannot be combined"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position=(0, 65, 2),
+                break_block_state_id=95,
+                reject_duplicate_start=True,
+                break_second_block=True,
+            )
+
     def test_player_block_break_can_close_the_client_after_stop_without_waiting_for_server_io(self):
         position = (0, 65, 2)
 

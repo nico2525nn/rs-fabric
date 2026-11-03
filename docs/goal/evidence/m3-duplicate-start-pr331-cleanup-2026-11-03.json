@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "recordedAtLocal": "2026-11-03T17:33:01+0900",
+  "purpose": "Remove PR #331 task-specific build outputs after exact-source tests and strict review; retain evidence and shared caches.",
+  "directories": [
+    {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/target",
+      "beforeApparentBytes": 3083282149,
+      "afterApparentBytes": 0,
+      "removed": true
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/cargo-target",
+      "beforeApparentBytes": 2747384718,
+      "afterApparentBytes": 0,
+      "removed": true
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/build",
+      "beforeApparentBytes": 12310319,
+      "afterApparentBytes": 0,
+      "removed": true
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/fabric-frontend/.gradle",
+      "beforeApparentBytes": 58998158,
+      "afterApparentBytes": 0,
+      "removed": true
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/scripts/__pycache__",
+      "beforeApparentBytes": 1304627,
+      "afterApparentBytes": 0,
+      "removed": true
+    }
+  ],
+  "reclaimedApparentBytes": 5903279971,
+  "freeBytesBefore": 115265896448,
+  "freeBytesAfter": 120158359552,
+  "freeBytesDelta": 4892463104,
+  "preserved": [
+    "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts",
+    "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence",
+    "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs"
+  ],
+  "externalDiskUsed": false,
+  "prismOrMinecraftGuiLaunched": false,
+  "sourceBranch": "goal/m3-duplicate-start-fail-closed",
+  "sourceCommitBeforeLedgerRefresh": "63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac",
+  "sourceTreeBeforeLedgerRefresh": "ec8551282a561ebc2bfd48df738a7bb46d100872",
+  "cargoCleanInvocations": [
+    "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-m3-authoritative-state-boundary/target",
+    "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/cargo-target"
+  ],
+  "note": "The exact-source builds, tests, headless Minecraft integration, and independent review had completed before deletion. Shared Gradle cache and retained result/runtime artifacts remain available."
+}

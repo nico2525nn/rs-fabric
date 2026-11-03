@@ -2293,6 +2293,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_duplicate_start_fail_closed_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -4074,6 +4075,166 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(POSITION, smoke.player_action_position_from_client_output(output))
         with self.assertRaisesRegex(RuntimeError, "exactly one exact M3 block-action position"):
             smoke.player_action_position_from_client_output(output + output)
+
+    def test_duplicate_start_failure_requires_exact_rust_rejection_and_no_world_receipt(self):
+        runtime_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=world "
+                "marker_prepared=false marker_registered=false owner=java",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 "
+                "ids=minecraft:overworld|minecraft:the_nether|minecraft:the_end rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=334 "
+                "rust_owned_domain_mask=0 java_owned_domain_mask=2047",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
+                f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+                f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
+                f"uuid={PLAYER_UUID} phase=start position={POSITION[0]},{POSITION[1]},{POSITION[2]} packet_sequence=1",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
+                f"M3 Rust player-action transaction rejected generation=1 uuid={PLAYER_UUID}: "
+                "M3 player-action START arrived before the prior action completed and was read back",
+            )
+        )
+        client_output = (
+            f"M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            "initial_state_id=519 first_sequence=1 duplicate_sequence=2 duplicate_ack=false "
+            "target_unchanged=true server_closed=true coalesced_write=true packets=1\n"
+        )
+
+        result = smoke.verify_duplicate_start_fail_closed_action(runtime_output, client_output)
+
+        self.assertEqual(WORLD_ID, result["worldId"])
+        self.assertEqual(PLAYER_UUID, result["playerUuid"])
+        self.assertEqual(list(POSITION), result["position"])
+        self.assertEqual(0, result["acceptedReceiptCount"])
+        self.assertFalse(result["worldMutationReceiptIssued"])
+        ownership = smoke.verify_m3_fail_closed_java_world_authority(
+            runtime_output,
+            label="duplicate-start unit fixture",
+        )
+        self.assertEqual(WORLD_ID, ownership["worldId"])
+        self.assertEqual("java", ownership["ownership"]["worldAuthority"])
+        self.assertEqual(0, ownership["ownership"]["rustDomainMask"])
+        self.assertEqual(2047, ownership["ownership"]["javaDomainMask"])
+        self.assertEqual(
+            "exact-three-dimension-owner-map-before-runtime-shutdown",
+            ownership["ownership"]["verifiedAt"],
+        )
+        reload_like_output = "\n".join(
+            row
+            for row in runtime_output.splitlines()
+            if not row.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        )
+        reload_ownership = smoke.verify_m3_fail_closed_java_world_authority(
+            reload_like_output,
+            label="duplicate-start reload fixture",
+            require_action_start=False,
+        )
+        self.assertEqual(WORLD_ID, reload_ownership["worldId"])
+        with self.assertRaisesRegex(RuntimeError, "reload must not contain a player action START"):
+            smoke.verify_m3_fail_closed_java_world_authority(
+                runtime_output,
+                label="duplicate-start reload fixture with unexpected action",
+                require_action_start=False,
+            )
+        admitted_row = next(
+            row
+            for row in runtime_output.splitlines()
+            if row.startswith("RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED ")
+        )
+        late_owner_map_rows = runtime_output.splitlines()
+        late_owner_map_rows.remove(admitted_row)
+        action_intent_index = next(
+            index
+            for index, row in enumerate(late_owner_map_rows)
+            if row.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        )
+        late_owner_map_rows.insert(action_intent_index + 1, admitted_row)
+        with self.assertRaisesRegex(RuntimeError, "must precede player session and action START"):
+            smoke.verify_m3_fail_closed_java_world_authority(
+                "\n".join(late_owner_map_rows),
+                label="duplicate-start unit fixture with late owner-map admission",
+            )
+        with self.assertRaisesRegex(RuntimeError, "non-Java world-domain owner assignment"):
+            smoke.verify_m3_fail_closed_java_world_authority(
+                runtime_output.replace(
+                    "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                    "dimension=minecraft:overworld rust_mask=1 java_mask=2046",
+                    1,
+                ),
+                label="duplicate-start unit fixture with a Rust-owned domain",
+            )
+        report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {
+                "loginSuccessPackets": 1,
+                "gameJoinPackets": 1,
+                "playerAction": {
+                    "position": list(POSITION),
+                    "firstStartSequence": 1,
+                    "duplicateStartSequence": 2,
+                    "duplicateStartRejected": True,
+                    "serverClosed": True,
+                    "acknowledgedSequences": [],
+                    "targetUpdates": [],
+                    "targetUnchanged": True,
+                },
+            },
+        }
+        client_report = smoke.verify_duplicate_start_client_report(report, result)
+        self.assertEqual(763, client_report["protocol"])
+        with self.assertRaisesRegex(RuntimeError, "duplicate ACK"):
+            duplicate_ack_report = {
+                **report,
+                "login": {
+                    **report["login"],
+                    "playerAction": {
+                        **report["login"]["playerAction"],
+                        "acknowledgedSequences": [2],
+                    },
+                },
+            }
+            smoke.verify_duplicate_start_client_report(duplicate_ack_report, result)
+
+        for marker in (
+            smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
+            smoke.WORLD_DURABLE_RECEIPT,
+            smoke.WORLD_DURABLE_RECEIPT_SCOPE,
+        ):
+            with self.subTest(durable_marker=marker.strip()), self.assertRaisesRegex(
+                RuntimeError, "crossed into Java world mutation or a durable receipt"
+            ):
+                smoke.verify_duplicate_start_fail_closed_action(
+                    runtime_output + f"\n{marker}forged=true",
+                    client_output,
+                )
+
+    def test_duplicate_start_reload_rejects_durable_receipts_and_stale_checkpoint(self):
+        valid = smoke.verify_duplicate_start_no_mutation_reload(
+            "",
+            saved_glass_readback=True,
+            same_world=True,
+            same_player_identity=True,
+        )
+        self.assertEqual("duplicate-start-no-mutation-recovery", valid["mode"])
+        self.assertFalse(valid["staleWorldCheckpointPresent"])
+
+        forbidden_markers = tuple(dict.fromkeys((
+            *smoke.PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
+            smoke.WORLD_AUTHORITY_CHECKPOINT_RESTORED,
+        )))
+        for marker in forbidden_markers:
+            with self.subTest(reload_marker=marker.strip()), self.assertRaisesRegex(
+                RuntimeError, "replayed a world mutation, receipt, or stale checkpoint"
+            ):
+                smoke.verify_duplicate_start_no_mutation_reload(
+                    marker + "forged=true",
+                    saved_glass_readback=True,
+                    same_world=True,
+                    same_player_identity=True,
+                )
 
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

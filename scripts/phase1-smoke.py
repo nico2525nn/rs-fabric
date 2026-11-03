@@ -687,6 +687,7 @@ def perform_m3_player_block_break(
     expected_inventory_packet_id=None,
     expected_inventory_item_id=None,
     expected_inventory_item_count=None,
+    reject_duplicate_start=False,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -721,6 +722,14 @@ def perform_m3_player_block_break(
         expected_inventory_item_count is None,
     }) != 1:
         raise ValueError("M3 after-action inventory expectations must include packet ID, item ID, and count")
+    if reject_duplicate_start and (
+        allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_handoff_failure_disconnect
+        or additional_positions
+        or expected_inventory_item_id is not None
+    ):
+        raise ValueError("M3 duplicate START rejection must be an isolated single-target action")
     if expected_inventory_item_id is not None:
         if (
             not 0 <= expected_inventory_packet_id <= 255
@@ -756,6 +765,114 @@ def perform_m3_player_block_break(
             flush=True,
         )
 
+    if reject_duplicate_start:
+        duplicate_sequence = action_sequence_start + 1
+        sock.sendall(
+            encode_play_packet(
+                PLAYER_ACTION_PACKET_ID,
+                player_action_payload(0, position, 1, action_sequence_start),
+                compression_enabled,
+                compression_threshold,
+            )
+            + encode_play_packet(
+                PLAYER_ACTION_PACKET_ID,
+                player_action_payload(0, position, 1, duplicate_sequence),
+                compression_enabled,
+                compression_threshold,
+            )
+        )
+        print(
+            "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_SENT "
+            f"position={position} first_sequence={action_sequence_start} "
+            f"duplicate_sequence={duplicate_sequence} coalesced_write=true",
+            flush=True,
+        )
+        deadline = time.monotonic() + timeout
+        action_ack_sequences = set()
+        target_updates = []
+        packet_count = 0
+        total_body_bytes = 0
+        while time.monotonic() < deadline:
+            sock.settimeout(min(0.1, max(0.01, deadline - time.monotonic())))
+            try:
+                packet_id, body, threshold, _compressed_frame = read_play_packet(
+                    sock, compression_enabled
+                )
+            except socket.timeout:
+                continue
+            except (ConnectionResetError, EOFError):
+                break
+            packet_count += 1
+            total_body_bytes += 0 if body is None else len(body)
+            validate_response_budget(
+                packet_count,
+                0,
+                total_body_bytes,
+                max_response_packet_count,
+            )
+            if packet_id == 3:
+                compression_enabled = True
+                compression_threshold = threshold
+            elif packet_id == 35:
+                _, offset = decode_varint(body)
+                keep_alive_id = body[offset : offset + 8]
+                if len(keep_alive_id) != 8:
+                    raise ValueError("short keep-alive id during the duplicate M3 player-action probe")
+                send_play_packet(
+                    sock,
+                    18,
+                    keep_alive_id,
+                    compression_enabled,
+                    compression_threshold,
+                )
+            elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
+                _, offset = decode_varint(body)
+                sequence, end = decode_varint(body, offset)
+                if end != len(body) or sequence not in (action_sequence_start, duplicate_sequence):
+                    raise ValueError("invalid M3 duplicate-start action acknowledgement")
+                action_ack_sequences.add(sequence)
+            elif packet_id == BLOCK_UPDATE_PACKET_ID:
+                update = decode_block_update(body, position)
+                if update is not None:
+                    target_updates.append(update)
+        else:
+            raise TimeoutError(
+                "M3 duplicate START was not rejected by closing the player session within the bounded wait"
+            )
+
+        changed_target_updates = [
+            update for update in target_updates if update["stateId"] != expected_initial_state_id
+        ]
+        if duplicate_sequence in action_ack_sequences:
+            raise ValueError(
+                "the Java-owned player session acknowledged the duplicate M3 START that Rust must reject"
+            )
+        if changed_target_updates:
+            raise ValueError(
+                "the duplicate M3 START changed the prepared Java-owned target before fail-closed shutdown: "
+                f"updates={changed_target_updates[-8:]}"
+            )
+        result = {
+            "position": list(position),
+            "firstStartSequence": action_sequence_start,
+            "duplicateStartSequence": duplicate_sequence,
+            "duplicateStartRejected": True,
+            "serverClosed": True,
+            "acknowledgedSequences": sorted(action_ack_sequences),
+            "targetUpdates": target_updates,
+            "targetUnchanged": True,
+            "packetsObserved": packet_count,
+        }
+        print(
+            "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED "
+            f"position={position} initial_state_id={expected_initial_state_id} "
+            f"first_sequence={action_sequence_start} duplicate_sequence={duplicate_sequence} "
+            f"duplicate_ack=false target_unchanged=true server_closed=true "
+            f"coalesced_write=true packets={packet_count}",
+            flush=True,
+        )
+        return result
+
     send_play_packet(
         sock,
         PLAYER_ACTION_PACKET_ID,
@@ -763,6 +880,7 @@ def perform_m3_player_block_break(
         compression_enabled,
         compression_threshold,
     )
+
     send_play_packet(
         sock,
         PLAYER_ACTION_PACKET_ID,
@@ -1545,6 +1663,7 @@ def verify_login_and_chunks(
     break_second_block=False,
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
+    reject_duplicate_start=False,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -1576,6 +1695,15 @@ def verify_login_and_chunks(
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
         raise ValueError("M3 handoff-failure disconnect requires the second block break")
+    if reject_duplicate_start and break_block_position is None:
+        raise ValueError("M3 duplicate START rejection requires one block-break target")
+    if reject_duplicate_start and (
+        break_second_block
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_second_action_handoff_failure_disconnect
+    ):
+        raise ValueError("M3 duplicate START rejection cannot be combined with another action fault profile")
     if expect_second_block_in_chunk is not None and expect_block_in_chunk is None:
         raise ValueError("a second chunk-state expectation requires the first chunk-state expectation")
     if (
@@ -2096,6 +2224,7 @@ def verify_login_and_chunks(
                 expected_inventory_item_count=(
                     expect_inventory_item_count if expect_inventory_after_m3_break else None
                 ),
+                reject_duplicate_start=reject_duplicate_start,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         elif placement_action:
@@ -2429,6 +2558,14 @@ def main():
         help="break the immediately adjacent block along the same server-authoritative view ray after the first block",
     )
     parser.add_argument(
+        "--m3-break-reject-duplicate-start",
+        action="store_true",
+        help=(
+            "send a second Protocol 763 START before STOP, require Rust to close the session, "
+            "and verify the prepared target remains unchanged"
+        ),
+    )
+    parser.add_argument(
         "--m3-break-allow-abrupt-disconnect",
         action="store_true",
         help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
@@ -2625,6 +2762,16 @@ def main():
         raise SystemExit("--m3-select-hotbar-slot requires --m3-break-block and a slot between 0 and 8")
     if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
         raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
+    if args.m3_break_reject_duplicate_start and break_block_position is None:
+        raise SystemExit("--m3-break-reject-duplicate-start requires --m3-break-block")
+    if args.m3_break_reject_duplicate_start and (
+        args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_forward
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or place_block_position is not None
+    ):
+        raise SystemExit("duplicate START rejection requires one isolated block-break action")
     if args.m3_break_disconnect_after_stop_ms is not None:
         if not 1 <= args.m3_break_disconnect_after_stop_ms <= 30_000:
             raise SystemExit("--m3-break-disconnect-after-stop-ms must be between 1 and 30000")
@@ -2724,6 +2871,7 @@ def main():
             allow_second_action_handoff_failure_disconnect=(
                 args.m3_break_second_block_allow_handoff_failure_disconnect
             ),
+            reject_duplicate_start=args.m3_break_reject_duplicate_start,
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,
