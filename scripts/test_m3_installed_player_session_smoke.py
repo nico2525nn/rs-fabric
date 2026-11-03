@@ -4118,6 +4118,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual("java", ownership["ownership"]["worldAuthority"])
         self.assertEqual(0, ownership["ownership"]["rustDomainMask"])
         self.assertEqual(2047, ownership["ownership"]["javaDomainMask"])
+        self.assertEqual(
+            "exact-three-dimension-owner-map-before-runtime-shutdown",
+            ownership["ownership"]["verifiedAt"],
+        )
         with self.assertRaisesRegex(RuntimeError, "non-Java world-domain owner assignment"):
             smoke.verify_m3_fail_closed_java_world_authority(
                 runtime_output.replace(

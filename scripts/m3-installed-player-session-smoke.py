@@ -8979,7 +8979,7 @@ def verify_m3_fail_closed_java_world_authority(output, *, label):
             "ticks": int(summary.group(1)),
             "rustDomainMask": 0,
             "javaDomainMask": 2047,
-            "verifiedAt": "exact-three-dimension-owner-map-before-fail-closed-session-shutdown",
+            "verifiedAt": "exact-three-dimension-owner-map-before-runtime-shutdown",
         },
     }
 
