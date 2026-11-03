@@ -4127,6 +4127,37 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 ),
                 label="duplicate-start unit fixture with a Rust-owned domain",
             )
+        report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {
+                "loginSuccessPackets": 1,
+                "gameJoinPackets": 1,
+                "playerAction": {
+                    "position": list(POSITION),
+                    "firstStartSequence": 1,
+                    "duplicateStartSequence": 2,
+                    "duplicateStartRejected": True,
+                    "serverClosed": True,
+                    "acknowledgedSequences": [],
+                    "targetUpdates": [],
+                    "targetUnchanged": True,
+                },
+            },
+        }
+        client_report = smoke.verify_duplicate_start_client_report(report, result)
+        self.assertEqual(763, client_report["protocol"])
+        with self.assertRaisesRegex(RuntimeError, "duplicate ACK"):
+            duplicate_ack_report = {
+                **report,
+                "login": {
+                    **report["login"],
+                    "playerAction": {
+                        **report["login"]["playerAction"],
+                        "acknowledgedSequences": [2],
+                    },
+                },
+            }
+            smoke.verify_duplicate_start_client_report(duplicate_ack_report, result)
 
         with self.assertRaisesRegex(RuntimeError, "crossed into Java world mutation"):
             smoke.verify_duplicate_start_fail_closed_action(

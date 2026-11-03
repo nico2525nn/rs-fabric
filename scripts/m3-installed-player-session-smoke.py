@@ -4586,6 +4586,52 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
     }
 
 
+def verify_duplicate_start_client_report(report_data, action_evidence):
+    """Require the retained Protocol 763 JSON report to match the rejected START transcript."""
+    status = report_data.get("status")
+    login = report_data.get("login")
+    client_action = login.get("playerAction") if isinstance(login, dict) else None
+    if (
+        not isinstance(status, dict)
+        or not isinstance(status.get("version"), dict)
+        or status["version"].get("protocol") != 763
+        or not isinstance(login, dict)
+        or login.get("loginSuccessPackets") != 1
+        or login.get("gameJoinPackets") != 1
+        or not isinstance(client_action, dict)
+        or client_action.get("duplicateStartRejected") is not True
+        or client_action.get("serverClosed") is not True
+        or client_action.get("targetUnchanged") is not True
+        or client_action.get("position") != action_evidence["position"]
+        or client_action.get("firstStartSequence")
+        != action_evidence["clientAction"]["firstStartSequence"]
+        or client_action.get("duplicateStartSequence")
+        != action_evidence["clientAction"]["duplicateStartSequence"]
+    ):
+        raise RuntimeError("duplicate-start JSON report lacks the exact Protocol 763 fail-closed action")
+    acknowledgements = client_action.get("acknowledgedSequences")
+    updates = client_action.get("targetUpdates")
+    expected_initial_state = action_evidence["initialGlassStateId"]
+    if (
+        not isinstance(acknowledgements, list)
+        or any(not isinstance(sequence, int) or isinstance(sequence, bool) for sequence in acknowledgements)
+        or action_evidence["clientAction"]["duplicateStartSequence"] in acknowledgements
+        or not isinstance(updates, list)
+        or any(
+            not isinstance(update, dict) or update.get("stateId") != expected_initial_state
+            for update in updates
+        )
+    ):
+        raise RuntimeError("duplicate-start JSON report contains a duplicate ACK or changed target update")
+    return {
+        "protocol": 763,
+        "loginSuccessPackets": 1,
+        "gameJoinPackets": 1,
+        "acknowledgedSequences": acknowledgements,
+        "targetUpdates": updates,
+    }
+
+
 def verify_sequential_player_action_identity(output, client_output, *, expected_completed_sessions=1):
     """Bind two real sequential client actions to two Java commits and two Rust receipts."""
     accepted_snapshots = [
@@ -11897,29 +11943,11 @@ def main():
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("duplicate-start profile did not retain its Protocol 763 client report")
                 client_report_data = json.loads(action_client_report.read_text(encoding="utf-8"))
-                client_login = client_report_data.get("login")
-                client_action = (
-                    client_login.get("playerAction")
-                    if isinstance(client_login, dict)
-                    else None
-                )
-                if (
-                    client_report_data.get("status", {}).get("version", {}).get("protocol") != 763
-                    or not isinstance(client_login, dict)
-                    or client_login.get("loginCompleted") is not True
-                    or not isinstance(client_action, dict)
-                    or client_action.get("duplicateStartRejected") is not True
-                    or client_action.get("targetUnchanged") is not True
-                    or client_action.get("serverClosed") is not True
-                ):
-                    raise RuntimeError("duplicate-start client report lacks the exact Protocol 763 fail-closed action")
                 action_evidence = verify_duplicate_start_fail_closed_action(output, client_output)
-                if (
-                    client_action.get("position") != action_evidence["position"]
-                    or client_action.get("duplicateStartSequence")
-                    != action_evidence["clientAction"]["duplicateStartSequence"]
-                ):
-                    raise RuntimeError("duplicate-start client JSON report disagrees with its action transcript")
+                action_evidence["clientReport"] = verify_duplicate_start_client_report(
+                    client_report_data,
+                    action_evidence,
+                )
             elif offline_durable_receipt_failure_profile:
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("offline playerdata crash did not retain its Protocol 763 action report")
