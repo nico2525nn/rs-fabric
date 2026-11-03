@@ -67,6 +67,17 @@ STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS = (
 )
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS = (
+    PLAYER_ACTION_DURABLE_INTENT,
+    PLAYER_ACTION_WORLD_SNAPSHOT,
+    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+    PLAYER_ACTION_WORLD_CHANGE,
+    WORLD_COMMIT_DURABLE_ACCEPTED,
+    WORLD_DURABLE_RECEIPT,
+    WORLD_DURABLE_RECEIPT_SCOPE,
+    PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+    PLAYER_ACTION_RECEIPTS_ACCEPTED,
+)
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
 INVENTORY_CALLBACK_SUMMARY = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY "
@@ -4551,16 +4562,7 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
         or int(client.group(4)) <= 0
     ):
         raise RuntimeError("duplicate START, first Rust permit, Java world, and player identities disagree")
-    forbidden = (
-        PLAYER_ACTION_DURABLE_INTENT,
-        PLAYER_ACTION_WORLD_SNAPSHOT,
-        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
-        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
-        WORLD_DURABLE_RECEIPT,
-        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
-        PLAYER_ACTION_RECEIPTS_ACCEPTED,
-    )
-    if any(marker in output for marker in forbidden):
+    if any(marker in output for marker in PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS):
         raise RuntimeError("duplicate START crossed into Java world mutation or a durable receipt")
     if _marker_lines(output, SESSION_COMPLETE):
         raise RuntimeError("rejected duplicate START unexpectedly completed the player session")
@@ -8916,7 +8918,7 @@ def verify_m3_prepare_java_world_domain_ownership(output, *, label):
     }
 
 
-def verify_m3_fail_closed_java_world_authority(output, *, label):
+def verify_m3_fail_closed_java_world_authority(output, *, label, require_action_start=True):
     """Verify the abrupt action-failure run retained the exact Java-only owner map."""
     ready_rows = _marker_lines(output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY ")
     ready = re.fullmatch(
@@ -8969,6 +8971,27 @@ def verify_m3_fail_closed_java_world_authority(output, *, label):
     ):
         raise RuntimeError(
             f"{label} did not retain one admitted Java-only owner map across Overworld, End, and Nether"
+        )
+    opened_rows = _marker_lines(output, RUST_PLAYER_OPENED)
+    action_intent_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+    if len(opened_rows) != 1 or (require_action_start and len(action_intent_rows) != 1):
+        raise RuntimeError(f"{label} must contain one player session and its expected action START evidence")
+    if not require_action_start and action_intent_rows:
+        raise RuntimeError(f"{label} reload must not contain a player action START")
+    ready_offset = output.index(ready_rows[0])
+    assignment_offsets = [output.index(row) for row in assignments]
+    admitted_offset = output.index(admitted_rows[0])
+    opened_offset = output.index(opened_rows[0])
+    owner_precedes_session = (
+        ready_offset < min(assignment_offsets) < max(assignment_offsets) < admitted_offset < opened_offset
+    )
+    action_follows_session = (
+        not require_action_start
+        or opened_offset < output.index(action_intent_rows[0])
+    )
+    if not (owner_precedes_session and action_follows_session):
+        raise RuntimeError(
+            f"{label} Java-only owner assignments and admission must precede player session and action START"
         )
     return {
         "worldId": ready.group(1),
@@ -11694,13 +11717,7 @@ def main():
                     SESSION_COMPLETE,
                     PROFILE_COMPLETE,
                     "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
-                    PLAYER_ACTION_DURABLE_INTENT,
-                    PLAYER_ACTION_WORLD_SNAPSHOT,
-                    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
-                    "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
-                    WORLD_DURABLE_RECEIPT,
-                    PLAYER_ACTION_DURABILITY_GATE_RELEASED,
-                    PLAYER_ACTION_RECEIPTS_ACCEPTED,
+                    *PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
                 )
             ):
                 raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
@@ -12195,6 +12212,7 @@ def main():
                 reload_fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                     reload_output,
                     label="duplicate-start same-world reload",
+                    require_action_start=False,
                 )
                 reload_world_domain_ownership = reload_fail_closed_world_identity["ownership"]
             else:

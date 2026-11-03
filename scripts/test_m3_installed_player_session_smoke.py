@@ -4122,6 +4122,41 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "exact-three-dimension-owner-map-before-runtime-shutdown",
             ownership["ownership"]["verifiedAt"],
         )
+        reload_like_output = "\n".join(
+            row
+            for row in runtime_output.splitlines()
+            if not row.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        )
+        reload_ownership = smoke.verify_m3_fail_closed_java_world_authority(
+            reload_like_output,
+            label="duplicate-start reload fixture",
+            require_action_start=False,
+        )
+        self.assertEqual(WORLD_ID, reload_ownership["worldId"])
+        with self.assertRaisesRegex(RuntimeError, "reload must not contain a player action START"):
+            smoke.verify_m3_fail_closed_java_world_authority(
+                runtime_output,
+                label="duplicate-start reload fixture with unexpected action",
+                require_action_start=False,
+            )
+        admitted_row = next(
+            row
+            for row in runtime_output.splitlines()
+            if row.startswith("RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED ")
+        )
+        late_owner_map_rows = runtime_output.splitlines()
+        late_owner_map_rows.remove(admitted_row)
+        action_intent_index = next(
+            index
+            for index, row in enumerate(late_owner_map_rows)
+            if row.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        )
+        late_owner_map_rows.insert(action_intent_index + 1, admitted_row)
+        with self.assertRaisesRegex(RuntimeError, "must precede player session and action START"):
+            smoke.verify_m3_fail_closed_java_world_authority(
+                "\n".join(late_owner_map_rows),
+                label="duplicate-start unit fixture with late owner-map admission",
+            )
         with self.assertRaisesRegex(RuntimeError, "non-Java world-domain owner assignment"):
             smoke.verify_m3_fail_closed_java_world_authority(
                 runtime_output.replace(
@@ -4163,11 +4198,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             }
             smoke.verify_duplicate_start_client_report(duplicate_ack_report, result)
 
-        with self.assertRaisesRegex(RuntimeError, "crossed into Java world mutation"):
-            smoke.verify_duplicate_start_fail_closed_action(
-                runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT} forged=true",
-                client_output,
-            )
+        for marker in (
+            smoke.WORLD_COMMIT_DURABLE_ACCEPTED,
+            smoke.WORLD_DURABLE_RECEIPT,
+            smoke.WORLD_DURABLE_RECEIPT_SCOPE,
+        ):
+            with self.subTest(durable_marker=marker.strip()), self.assertRaisesRegex(
+                RuntimeError, "crossed into Java world mutation or a durable receipt"
+            ):
+                smoke.verify_duplicate_start_fail_closed_action(
+                    runtime_output + f"\n{marker}forged=true",
+                    client_output,
+                )
 
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)
