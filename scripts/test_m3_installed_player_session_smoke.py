@@ -4082,10 +4082,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"{smoke.WORLD_READY} world_id={WORLD_ID} level=world "
                 "marker_prepared=false marker_registered=false owner=java",
                 "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=0 java_mask=2047",
-                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
                 "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
                 "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 "
-                "ids=minecraft:overworld|minecraft:the_end|minecraft:the_nether rust_mask=0 java_mask=2047",
+                "ids=minecraft:overworld|minecraft:the_nether|minecraft:the_end rust_mask=0 java_mask=2047",
                 "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=334 "
                 "rust_owned_domain_mask=0 java_owned_domain_mask=2047",
                 f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",

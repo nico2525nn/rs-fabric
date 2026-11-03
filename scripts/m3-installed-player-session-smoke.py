@@ -8896,8 +8896,7 @@ def verify_m3_fail_closed_java_world_authority(output, *, label):
         parsed_assignments.append((int(match.group(1)), match.group(2)))
     admitted_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED ")
     admitted = re.fullmatch(
-        r"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=(\d+) dimensions=3 "
-        r"ids=minecraft:overworld\|minecraft:the_end\|minecraft:the_nether "
+        r"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=(\d+) dimensions=3 ids=([^ ]+) "
         r"rust_mask=0 java_mask=2047",
         admitted_rows[0] if len(admitted_rows) == 1 else "",
     )
@@ -8910,10 +8909,13 @@ def verify_m3_fail_closed_java_world_authority(output, *, label):
     if (
         ready is None
         or len(parsed_assignments) != len(expected_dimensions)
-        or tuple(dimension for _, dimension in parsed_assignments) != expected_dimensions
+        or set(dimension for _, dimension in parsed_assignments) != set(expected_dimensions)
         or len({sequence for sequence, _ in parsed_assignments}) != 1
         or admitted is None
         or int(admitted.group(1)) != parsed_assignments[0][0]
+        or tuple(dimension for _, dimension in parsed_assignments) != tuple(admitted.group(2).split("|"))
+        or len(admitted.group(2).split("|")) != len(expected_dimensions)
+        or set(admitted.group(2).split("|")) != set(expected_dimensions)
         or summary is None
         or int(summary.group(1)) <= 0
         or "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in output
