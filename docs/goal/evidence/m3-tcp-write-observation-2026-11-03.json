@@ -2,12 +2,12 @@
   "schema": 1,
   "date": "2026-11-03",
   "goal_phase": "M3",
-  "scope": "successful headless Protocol 763 Block Update kernel-write observation, with receipt/gate/write identity correlation",
+  "scope": "successful headless Protocol 763 Block Update kernel-write observation with receipt, legacy gate-release, separate gate identity, and write correlation; includes exact-head compatibility correction",
   "git": {
     "base_commit": "1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb",
     "base_tree": "34194a6db824153aef1f67bec6c32601422808b7",
-    "implementation_commit": "cb1d5885b84f8f7490ad95c4c1857aa2a09bf1a7",
-    "implementation_tree": "ca324768816ab8d0390aa9328ced55a55ed1b2e8",
+    "implementation_commit": "114b32d322fa4d5aa7c5e68408e98d7f96741cfc",
+    "implementation_tree": "9e07348afc195299e46d42712e0ca807f189d80a",
     "implementation_branch": "goal/m3-c946-socket-delivery-trace",
     "implementation_worktree": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace",
     "worktree_clean_at_verification": true,
@@ -18,45 +18,55 @@
     "runtime_behavior_changed": false
   },
   "source_sha256": {
-    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "83d3ed6745e2677234ac1d5f5f1edd82d6c1b651a2a3b01cb2f7fa3239d317ad",
-    "scripts/phase4-smoke.py": "e8152ac7b42a413b6b92a5b1b786bac7863ae1e2c78c44609bdb26cd98ce7ffb",
-    "scripts/test_phase4_smoke.py": "1bbaa0d77aa58741075a82b08973a9abb286d817735a7bbdb27c7ad50774c5ed",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "8d09bff9e53792f4a3c79796ac883f448d4debad85d10310b13c5b0d5f99467f",
+    "scripts/phase4-smoke.py": "e5a26d4d1966cccb071ad0aa0b806eccdf5236ccd2df58b9efbf9e21511c43dc",
+    "scripts/test_phase4_smoke.py": "0550693c89b5c34a1f5892f51ed003440817652eef1259df58739c665b26e1e8",
+    "scripts/test_m3_installed_player_session_smoke.py": "cdac3be5d197cfd12368fa1f5ad9de6e15a6b63d3eabedb515ff629796019e21",
     "scripts/test/m3-player-block-update-write-fault-preload.c": "67b6bd5a8100c9108e49303656560e11e290a78f4aa9adc2ce4fd330c9c1d48f",
     "scripts/test/test_m3_tcp_write_fault_preload.py": "8493c80c39ca0314235c149ff60f4571790345e6b7188c8e84737dd2e60f1c24"
   },
   "commands": [
     {
       "name": "tcp-preload-unit",
-      "command": "python3 -B scripts/test/test_m3_tcp_write_fault_preload.py --build-dir /home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload",
+      "command": "python3 -B scripts/test/test_m3_tcp_write_fault_preload.py --build-dir /home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-compat",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-unit-identity-final.log",
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-compat-final.log",
       "log_bytes": 66,
       "log_sha256": "4db6f3aba5be486a5e91a9a3daeead2fe0cbaf6d640d0db7cd7e930698bf76b5",
-      "result": "8 cases passed: two exact-match fault/observe cases and six nonmatching position, state, or packet cases"
+      "result": "8 cases passed: two matching fault/observe cases and six nonmatching position, state, or packet cases"
     },
     {
       "name": "phase4-python",
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-identity-final.log",
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-compat-final.log",
       "log_bytes": 777,
-      "log_sha256": "b8920f0cfa3481157e5c497ea7109174f0f869095d2c3371ed23f333a80796fc",
-      "result": "185 tests passed on the exact implementation source commit"
+      "log_sha256": "8b1b726ecbe3290569f7974c3a7289a79d54eceaaf6c94de73e11d1e028f6aa7",
+      "result": "185 tests passed on exact source commit 114b32d322fa4d5aa7c5e68408e98d7f96741cfc"
+    },
+    {
+      "name": "m3-installed-session-python",
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "exit_code": 0,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-compat-final.log",
+      "log_bytes": 213,
+      "log_sha256": "47af17f04c0cac6c45a439fdf2a6c11c1a895c7d9abe4a3570c335a4c67308b5",
+      "result": "113 tests passed; durable and sequential synthetic fixtures carry the adjacent identity marker and preserve the legacy release row format"
     },
     {
       "name": "python-syntax",
-      "command": "python3 -B -c 'import ast,pathlib,sys; [ast.parse(pathlib.Path(path).read_text(encoding=\"utf-8\"), filename=path) for path in sys.argv[1:]]; print(\"AST parsed\", len(sys.argv)-1, \"files\")' scripts/phase4-smoke.py scripts/test_phase4_smoke.py scripts/test/test_m3_tcp_write_fault_preload.py",
+      "command": "python3 -B -c 'import ast,pathlib,sys; [ast.parse(pathlib.Path(path).read_text(encoding=\"utf-8\"), filename=path) for path in sys.argv[1:]]; print(\"AST parsed\", len(sys.argv)-1, \"files\")' scripts/phase4-smoke.py scripts/test_phase4_smoke.py scripts/test_m3_installed_player_session_smoke.py",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-identity-final.log",
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-compat-final.log",
       "log_bytes": 19,
       "log_sha256": "266edebd3f2c35605efd5c07c7318abf114853899ae00d1153759eec0210b995",
-      "result": "AST parsed 3 files"
+      "result": "AST parsed 3 changed Python source/test files"
     },
     {
       "name": "git-diff-check",
       "command": "git diff --check",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-identity-final.log",
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-compat-final.log",
       "log_bytes": 0,
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -76,21 +86,22 @@
         "WAYLAND_DISPLAY": "unset"
       },
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-final.log",
-      "log_bytes": 232013,
-      "log_sha256": "a9f732601d196aecb6939958bc058175e9725e9658e52c6d047dc6fd33cb131d",
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-compat-final.log",
+      "log_bytes": 243434,
+      "log_sha256": "5d4fb710144f441fbb3c6274031341026e51086abe695ce89129cfcbecea900e",
+      "gradle_initial_build_actionable_tasks": 64,
       "gradle_junit": {
         "reports": 61,
         "tests": 473,
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "evidence_archive_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-final.tar.gz",
-        "evidence_archive_bytes": 19737,
-        "evidence_archive_sha256": "acf85e493501a710a08fc0aa72de89aab08327ffde248d447edba156f26f16a4",
-        "normalized_summary_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-final.json",
-        "normalized_summary_bytes": 17437,
-        "normalized_summary_sha256": "3c109a9232a2728071aa0b5a0a0d6db00a01486f17707bfeda2ec7a66915b006"
+        "evidence_archive_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-compat-final.tar.gz",
+        "evidence_archive_bytes": 20102,
+        "evidence_archive_sha256": "e8807dfc7faf5c74cc35e1867d092ff51989763e713483af8d43cf52c79a73c6",
+        "normalized_summary_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-compat-final.json",
+        "normalized_summary_bytes": 19484,
+        "normalized_summary_sha256": "b9875481749a160470c9a07ac539c42e50fbd9f21f9cc4db1e62a31e95e1bd20"
       },
       "rust_jvm_callback": {
         "library_passed": 401,
@@ -119,67 +130,78 @@
       "durable action seed with successful TCP write observation",
       "same-world reload"
     ],
-    "world_id": "7042ef76-0f95-445c-ae6a-8ae30b890f1b",
+    "world_id": "7533bef8-52e3-40c0-87e0-ac3ccb7e8ed3",
     "player_uuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
     "position": [
-      -475,
-      72,
-      -120
+      6,
+      67,
+      3
     ],
     "state_before": "minecraft:glass/519",
     "state_after": "minecraft:air/0",
-    "durable_receipt_sequence": 372,
+    "durable_receipt_sequence": 370,
     "kernel_write_observation": {
       "count": 1,
-      "world_id": "7042ef76-0f95-445c-ae6a-8ae30b890f1b",
-      "receipt_sequence": 372,
-      "gate_tick_sequence": 372,
-      "local_port": 33903,
+      "world_id": "7533bef8-52e3-40c0-87e0-ac3ccb7e8ed3",
+      "receipt_sequence": 370,
+      "gate_tick_sequence": 370,
+      "gate_identity_tick_sequence": 370,
+      "operation_sequence": 1,
+      "generation": 1,
+      "local_port": 40061,
       "position": [
-        -475,
-        72,
-        -120
+        6,
+        67,
+        3
       ],
-      "frame_offset": 7,
+      "frame_offset": 57,
       "frame_bytes": 11,
-      "actual_bytes": 18,
+      "actual_bytes": 68,
       "frame_fully_written": true,
-      "frame_hex": "0a0affff897ffff8804800",
+      "frame_hex": "0a0a000001800000304300",
       "unique_marker_counts": {
         "durable_receipt": 1,
         "packet_durability_gate_release": 1,
+        "packet_durability_gate_identity": 1,
         "tcp_write_observed": 1
       },
       "receipt_position": [
-        -475,
-        72,
-        -120
+        6,
+        67,
+        3
       ],
-      "gate_world_id": "7042ef76-0f95-445c-ae6a-8ae30b890f1b",
+      "legacy_gate_marker_format_preserved": true,
+      "gate_identity_world_id": "7533bef8-52e3-40c0-87e0-ac3ccb7e8ed3",
       "gate_position": [
-        -475,
-        72,
-        -120
+        6,
+        67,
+        3
+      ],
+      "gate_identity_position": [
+        6,
+        67,
+        3
       ],
       "write_position": [
-        -475,
-        72,
-        -120
+        6,
+        67,
+        3
       ],
       "ordered_markers": [
         "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT",
         "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED",
+        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY",
         "RS_FABRIC_M3_TCP_WRITE_OBSERVED"
       ]
     },
-    "seed_client_received": "one Block Update packet 10 at (-475,72,-120), state ID 0",
+    "seed_client_received": "Protocol 763 client received one Block Update packet 10 at (6,67,3), state ID 0 after its Glass baseline update",
     "same_world_reload": "same world ID and player UUID; Air/state 0 observed after restart",
     "completion_marker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK"
   },
   "known_limits": [
-    "This run uses the scenario's dynamically selected position; it does not reproduce the historical c946 target (-73,70,138), authentication/session state, client timeout, or approximately 52-second save interval.",
-    "The historical c946 Air-update miss and shutdown stall remain unresolved; PR #315 remains Draft.",
-    "No Prism, Minecraft GUI, Xvfb, or audio-producing client was launched. The user's focus-theft report remains authoritative and focus-safe desktop launch is unverified.",
+    "This run uses the scenario's dynamically selected position; it does not reproduce historical c946 target (-73,70,138), authentication/session state, client timeout, or roughly 52-second save interval.",
+    "The historical c946 Air-update miss and shutdown stall remain unresolved; PR #315 remains Draft and B-M3 remains open.",
+    "No Prism or Minecraft GUI was launched. The user reports that Prism aggressively steals foreground focus; focus-safe desktop startup remains unverified.",
     "This bounded test-only trace does not close M3 Exit or any M4-M12 acceptance condition."
   ],
   "private_pr": {
@@ -187,7 +209,8 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/325",
     "state_at_manifest_capture": "OPEN",
     "draft_at_manifest_capture": true,
-    "independent_review_at_manifest_capture": "previous exact-head review 7/10; corrective exact-head re-review pending"
+    "independent_review_at_manifest_capture": "follow-up exact-head review scored 7/10 with a P2 compatibility finding; corrected source pushed, refreshed exact-head review pending",
+    "implementation_source_commit": "114b32d322fa4d5aa7c5e68408e98d7f96741cfc"
   },
   "review_corrections": {
     "previous_exact_head": "638b8babd05e5938fe2177faec752df68bad2bd2",
@@ -197,22 +220,29 @@
       "P3: recorded Python syntax command was not replayable",
       "P3: Gradle/JUnit test count had no retained independently reaggregatable report bundle"
     ],
-    "corrections": [
-      "durability gate marker now includes world_id; no runtime logic changed",
-      "verifier requires exactly one durable receipt, gate release, and successful TCP frame; it cross-checks world ID, sequence, position, payload, and order",
-      "negative tests reject mismatched world, sequence, position, duplicate markers, short writes, wrong payload, fault markers, and wrong ordering",
-      "Python syntax command is an exact replayable python -c invocation",
-      "61 JUnit XML reports are retained in a hash-identified archive; their normalized per-report counts and hashes reaggregate to 473 tests with zero failures/errors/skips"
+    "first_correction_commit": "cb1d5885b84f8f7490ad95c4c1857aa2a09bf1a7",
+    "followup_exact_head": "08c58533937f3db428c3207a25d7e9359deb5fbd",
+    "followup_score_out_of_10": 7,
+    "followup_findings": [
+      "P2: appending world_id to the existing durability gate release marker broke six exact fullmatch consumers in scripts/m3-installed-player-session-smoke.py"
     ],
-    "current_exact_head_review": "pending after this evidence update"
+    "compatibility_correction_commit": "114b32d322fa4d5aa7c5e68408e98d7f96741cfc",
+    "corrections": [
+      "restored the existing durability gate release marker format exactly; emitted world_id in a separate adjacent gate identity marker",
+      "verifier requires exactly one durable receipt, legacy gate release, gate identity, and successful TCP frame and correlates world ID, receipt/tick sequence, operation, generation, position, packet payload, and order",
+      "compatibility fixtures in Phase 4 and installed-session suites include the adjacent identity marker; negative tests reject mismatched world, sequence, position, missing/duplicate markers, short writes, wrong payload, fault markers, and wrong ordering",
+      "Python syntax command is exact and replayable",
+      "61 retained JUnit XML reports reaggregate to 473 tests with zero failures/errors/skips"
+    ],
+    "current_exact_head_review": "pending after evidence update"
   },
   "cleanup": {
     "cargo_target_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
     "cargo_clean_stdout": "Removed 4743 files, 4.3GiB total",
     "frontend_build": {
       "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/build",
-      "removed_files": 946,
-      "allocated_bytes": 17371136
+      "removed_files": 930,
+      "allocated_bytes": 17256448
     },
     "frontend_gradle_cache": {
       "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/.gradle",
@@ -225,24 +255,34 @@
       "allocated_bytes": 1949696
     },
     "tcp_preload_fixtures": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-compat",
       "removed_files": 2,
       "allocated_bytes": 45056
     },
     "task_tmp": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/tmp",
-      "removed_files": 2,
-      "allocated_bytes": 8192
+      "removed_files": 1,
+      "allocated_bytes": 4096
     },
     "phase4_run_directory_removed": true,
     "retained_evidence": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-identity-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-unit-identity-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-identity-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-identity-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-final.tar.gz",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-final.json"
-    ]
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-compat-final.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-compat-final.tar.gz",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-compat-final.json"
+    ],
+    "cargo_clean_log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-compat-final.log",
+    "cargo_clean_log_sha256": "fd8cd05a710887094ed23bb4734c02f219adde3a2d638a616dace4a6da84701a",
+    "empty_generated_frontend_log_removed": {
+      "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/logs/latest.log",
+      "removed_files": 1,
+      "bytes": 0
+    },
+    "preserved_prior_task_evidence": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/goal-m3-live-tcp-write-failure"
   }
 }
