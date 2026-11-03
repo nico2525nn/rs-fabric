@@ -2448,8 +2448,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     /**
      * Called after Vanilla's save loop returns and the post-save storage worker barrier and exact-region
-     * force/readback have completed. The participant artifact is forced and decoded by a bounded worker;
-     * its server-thread handoff revalidates the exact receipt before Rust can accept durability.
+     * force/readback have completed. Durable player-action receipts publish their immutable participant
+     * candidate on a bounded worker; ordinary marker receipts revalidate the participant already forced
+     * by their exact chunk-save callback.
      */
     public static boolean acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush) {
         requireServerThread(server, "acknowledge an M3 durable commit");
@@ -2542,8 +2543,38 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             requireLiveWorldMatches(server, position, expected);
         }
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            return acceptPersistedMarkerReceiptAfterExactSave(server, participant, expected, globalFlush);
+        }
         scheduleReceiptParticipantReadback(server, participant, expected, globalFlush);
         return false;
+    }
+
+    private static boolean acceptPersistedMarkerReceiptAfterExactSave(
+            MinecraftServer server,
+            M3WorldCommitPersistentState participant,
+            Snapshot expected,
+            boolean globalFlush) {
+        M3WorldCommitPersistentState persisted = readPersistedState(server);
+        if (!hasExactCommittedReceipt(persisted, expected)
+                || !participant.encodedWorldAuthorityCheckpoint.equals(
+                        persisted.encodedWorldAuthorityCheckpoint)
+                || participant.committedAuthorityOwner != persisted.committedAuthorityOwner
+                || participant.pendingAuthorityOwner != persisted.pendingAuthorityOwner) {
+            throw new IllegalStateException(
+                    "M3 synchronously forced marker participant does not contain the exact receipt/checkpoint/owner");
+        }
+        participant.forcedReceiptParticipantFile = expected.encode();
+        participant.forcedReceiptRegionFile = expected.encode();
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision=%d "
+                        + "participant_file_force=true participant_directory_force=true "
+                        + "region_file_force=true region_directory_force=true "
+                        + "region_force_worker_completed=true exact_region_chunk_readback=true digest=%s%n",
+                expected.revision(),
+                expected.digest());
+        acceptDurableReceiptAfterParticipantReadback(server, participant, expected, globalFlush);
+        return true;
     }
 
     private static void scheduleReceiptParticipantReadback(
