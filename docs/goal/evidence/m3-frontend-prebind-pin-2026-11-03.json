@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "record": "M3 pinned frontend artifact digest correction and live-delay verification",
+  "date": "2026-11-03",
+  "pullRequest": {
+    "number": 327,
+    "visibility": "private",
+    "state": "draft",
+    "base": "861eb53aa5afdb579d4e5b23b0c822499d61470a",
+    "implementationCommit": "4308e7075f191f931818bfe71a1a04045fddb9a6",
+    "independentExactHeadReview": "pending"
+  },
+  "causeAndCorrection": {
+    "preChangeFrontendDigest": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
+    "cleanBuildFrontendDigest": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
+    "cleanBuildFrontendBytes": 462212,
+    "reproducedByTwoCleanBuilds": true,
+    "preChangeRuntimeBehavior": "The Rust pre-bind SHA-256 check rejected the clean-built frontend Mod before the JVM launched.",
+    "triggeringSourceChange": "PR #325 added the gate-identity diagnostic to M3PlayerSessionBridge, which is included in the pinned frontend Mod JAR; the Rust digest was not refreshed.",
+    "correctedRuntimeBehavior": "The Rust pin and its unit assertion now match the stable clean-build artifact digest; the fail-closed SHA-256 check remains enabled."
+  },
+  "planHashes": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "localBuildAndTests": {
+    "freshFrontendBuilds": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
+      "result": "BUILD SUCCESSFUL; all 24 actionable tasks executed",
+      "frontendJarSha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
+      "firstCleanBuildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/40486955f3044a369212699c8ab45dab/gradle.log",
+        "bytes": 1867,
+        "sha256": "bd5b3c6f4228b04e42daf59c322a923e5460091f29974fd152e52e555a89ae8a"
+      },
+      "secondCleanBuildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/clean-rebuild.log",
+        "bytes": 1862,
+        "sha256": "d4be39d4c3203fb0229450694a2b9b55bf3dc283d6aabbd79e446f8c68afbf07"
+      }
+    },
+    "rustDefault": {
+      "result": "337 library passed, 1 existing ignored; 29 binary, 1 CLI-gate integration, and 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-default.log",
+        "bytes": 50909,
+        "sha256": "0333b6cc30c6116de9995a8376c79563f513a8f2d7e58a30d79983ea9777df5b"
+      }
+    },
+    "rustJvmCallback": {
+      "result": "401 library passed, 1 existing ignored; 52 binary, 1 M3 pre-bind integration, and 1 doctest passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-jvm-callback.log",
+        "bytes": 49218,
+        "sha256": "d933790870635990cce362e681d24ea21eb9c4c5e06e9ddc706eb054719c326a"
+      }
+    }
+  },
+  "headlessMinecraftIntegration": {
+    "sourceRevision": {
+      "commit": "4308e7075f191f931818bfe71a1a04045fddb9a6",
+      "tree": "0a31339deb4affde12db0c6494ed29c4fcb4fc9e",
+      "workingTreeClean": true
+    },
+    "command": "python3 -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay --player-durable-inventory-callback-live-tick-save-delay-and-reload",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "client": "headless offline loopback Protocol 763; no PrismLauncher or Minecraft GUI",
+    "runtimeCommand": "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
+    "completionMarker": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
+    "runtimeExitCode": 0,
+    "worldId": "4d3a301e-c76c-4d27-94ce-2118fdc028d5",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [-166, 82, -177],
+    "metrics": {
+      "regionWriteInterface": "pwrite64",
+      "regionWriteDelayMilliseconds": 52000,
+      "serverThreadRunnableDuringWrite": true,
+      "storageIoWorkerBlockedInRegionWrite": true,
+      "keepAliveResponsesDuringRegionWrite": 3,
+      "deferredWorldTickKeepAlivePacketsDuringRegionWrite": 3,
+      "regionForceAndReadbackWorkerDelayMilliseconds": 20000,
+      "keepAliveResponsesDuringRegionForceAndReadback": 2,
+      "participantForceAndReadbackWorkerDelayMilliseconds": 20000,
+      "participantWorkerThread": "rsfabric-m3-participant-durability",
+      "keepAliveResponsesDuringParticipantForceAndReadback": 1,
+      "exactRegionWriteAndFinalBarrierBeforeDurableReceipt": true,
+      "durableReceiptBeforeActionPacketRelease": true,
+      "clientSawAirAfterBreak": true,
+      "inventoryCallbackDiamondCount": 1,
+      "playerdataForcedAndReadBack": true,
+      "rustTickGrants": 369,
+      "javaTickAcknowledgements": 369,
+      "sameWorldAndPlayerRestart": true,
+      "savedAirReadBack": true,
+      "savedDiamondInventoryReadBack": true,
+      "noNewActionWriteMarkersDuringRecovery": true
+    },
+    "rawResult": {
+      "path": "m3-frontend-prebind-pin-live-delay-result-2026-11-03.json",
+      "bytes": 20356,
+      "sha256": "2be4b8721ca1b163424caae6ba05544ee28b01f31ec64e2b85608a5a84a8628a"
+    },
+    "completionLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay-pinned.log",
+      "bytes": 258,
+      "sha256": "989e0b7ae5a8fe8ddc29fd43329a06535cb759f99474c081db7f689978a94756"
+    },
+    "retainedLogs": {
+      "runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-runtime.log",
+        "bytes": 112507,
+        "sha256": "d08af55c4a43be8da0a0df5bebe445622de6033eea2fdbffca9804859c1dc89f"
+      },
+      "client": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client.log",
+        "bytes": 543,
+        "sha256": "239a144c6fca972720816d5f792eb7e0acc51f6ccf6623e37ec858e2c6beae73"
+      },
+      "reloadRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-runtime.log",
+        "bytes": 25492,
+        "sha256": "1e1e89b1ace89f5d873e1ea64151d199f7a6d231f31acc2648fbe1a6edcc0bd9"
+      },
+      "reloadClient": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-client.log",
+        "bytes": 417,
+        "sha256": "4083a35263946fcec82b8566da15ef7ec7b892006a0278caf9f4fe2d40ba185f"
+      },
+      "observerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/observer-report.json",
+        "bytes": 1399666,
+        "sha256": "044ef4008f29e696a613e7b819d9eda1cfebe4145dda77a89a82d0778ddec644"
+      },
+      "clientReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client-report.json",
+        "bytes": 20356,
+        "sha256": "ff0404c2020aa5f0bea7cca63904209c42d20cfee10b708134b10d3f8ce0b154"
+      }
+    },
+    "retainedFrontendJar": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 462212,
+      "sha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80"
+    }
+  },
+  "preCorrectionFailure": {
+    "sourceCommit": "861eb53aa5afdb579d4e5b23b0c822499d61470a",
+    "sourceTree": "0b071138ef3e30f743a4e80ba2ddc0d7145e7567",
+    "workingTreeClean": true,
+    "outcome": "The runtime refused the frontend artifact before JVM launch.",
+    "expectedDigest": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
+    "actualDigest": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
+    "log": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay.log",
+      "bytes": 1523,
+      "sha256": "5a0fed269324c2231681de9b8f99abd30a78e13971c980f5a6dbb7025e651c01"
+    }
+  },
+  "limits": [
+    "This run uses offline loopback authentication and a dynamically selected target; it does not reproduce the original authenticated c946 session, target position, client timeout, or its root cause.",
+    "A 52-second local pwrite64 delay plus bounded 20-second region and participant worker delays is not a production storage soak or power-loss test.",
+    "No PrismLauncher, Minecraft GUI, Xvfb, desktop-focus test, or audio-producing client was used; the user reports Prism steals foreground focus.",
+    "No GitHub Actions workflow was used. B-M3, M3 Exit, all remaining phase acceptance, and M4–M12 remain open."
+  ]
+}
