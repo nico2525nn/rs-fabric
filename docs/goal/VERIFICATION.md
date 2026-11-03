@@ -7151,7 +7151,7 @@ This live rerun used a fresh fixture at `(26, 64, -1)`; it does not by itself de
 
 Independent strict review of PR #315 head `0e8e3a52a2093bbb9d844956aaca4fe347c36aa6` / tree `a7eb70562665d6e3398b6f8503fbf35ace1cd867`, based on main `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`, scored **4/10**. It found **P1** because `M3PlayerSessionMailbox.java` and frontend Mod sources changed, while `runtime-rust/src/execution_profile/fabric_install.rs` still pinned the previous bridge and Mod digests. The same review retained the historical client-update **P2** and made no additional P0/P3 finding. The PR was private, Open/Draft, with zero Actions runs, checks, or statuses.
 
-Two Gradle builds, including a clean rebuild, produced identical artifact bytes and hashes. Commit `bfe9e5ad91f2790919fe2001cc959d2edcc66e71` / tree `4140294d133bf8c27bb64fb16fd36ad46aae2b12` updates the Rust pins and their unit-test assertions:
+Two Gradle builds produced identical artifact bytes and hashes; the second build ran `:clean` before rebuilding. Commit `bfe9e5ad91f2790919fe2001cc959d2edcc66e71` / tree `4140294d133bf8c27bb64fb16fd36ad46aae2b12` updates the Rust pins and their unit-test assertions:
 
 | Artifact | Bytes | Rebuilt SHA-256 | Previous pin | Corrected pin |
 |---|---:|---|---|---|
