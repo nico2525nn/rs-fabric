@@ -26,7 +26,9 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/cargo-target",
       "duBytesBefore": 4336758337,
       "cargoCleanOutput": "Removed 6324 files, 4.8GiB total",
-      "absentAfterCleanup": true
+      "absentAfterCleanup": true,
+      "duBytesBeforeHumanApprox": "~4.04 GiB",
+      "sizeAccounting": "Pre-clean du -sb measured 4,336,758,337 bytes (~4.04 GiB), while cargo clean reported 4.8GiB total. The measurements differ and have not been reconciled; exact reclaimed bytes are not asserted."
     },
     "featureWorktree": {
       "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay",
