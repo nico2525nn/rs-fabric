@@ -658,7 +658,8 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
     async_completed = re.findall(
         r"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=(-?\d+) chunk_z=(-?\d+) "
         r"storage_worker_batch_future_completed=true region_file_force=true "
-        r"region_directory_force=true server_thread_wait=false",
+        r"region_directory_force=true region_readback=true region_durability_worker=true "
+        r"final_storage_worker_batch_future_completed=true server_thread_wait=false",
         text,
     )
     marker_counts = (
@@ -860,14 +861,16 @@ def m3_world_commit_durable_receipt_chain_matches(
                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} "
                     f"chunk_x={chunk_x} chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
                     f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} "
-                    f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+                    f"chunk_z={chunk_z} file_force=true directory_force=true exact_chunk_readback=true "
+                    f"force_and_readback_worker=true server_thread_wait=false digest={digest}",
                     f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x={chunk_x} "
                     f"chunk_z={chunk_z} region_worker_complete=true region_file_force=true "
                     f"region_directory_force=true participant_file_force=true participant_directory_force=true "
                     f"participant_readback=true pending_wal_cleared=true digest={digest}",
                     f"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED revision={revision} "
                     f"participant_file_force=true participant_directory_force=true region_file_force=true "
-                    f"region_directory_force=true digest={digest}",
+                    f"region_directory_force=true region_force_worker_completed=true "
+                    f"exact_region_chunk_readback=true digest={digest}",
                     accepted_prefix,
                     scope_lines[0][1],
                     receipt_lines[0][1],
