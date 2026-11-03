@@ -1,3 +1,32 @@
+<a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
+## M3 exact-target c946-path TCP replay — current-main source verification — 2026-11-03
+
+### Scope and source identity
+
+This diagnostic adds an explicit fixed player-action target and signed 64-bit level-seed option to the existing M3 prepare fixture. The options are constrained to that fixture and default to an opt-in diagnostic seed; ordinary startup and normal smoke profiles are unchanged. The fixed-position path checks coordinate bounds, loads the target and neighboring chunk, finds a safe adjacent player stand, and fails if it cannot prepare a valid view. Python and Java tests cover malformed/out-of-bounds coordinates and seed validation. No plan or architecture change was made.
+
+The source was based on origin/main commit 5ae9ca43615beeb5e74721340a4cf8be569ba30b. Tested implementation commit a2d0cfe0128963f6ef97085bab379d5e6140f73d has tree 46c8099f196d7a41253d55040649b0802725c6ea. Source SHA-256 values: M3TickTransactionApplier.java cf4dfb6e64314f83df92a9edbfd3f7782f3f78fa971280eb4d6b00bd05628e32; M3PlayerActionPersistenceExpectedStateTest.java ef4376ee920f3eb6f1b0e8f56eab7106a8780845f69bbb322749ac59291df65e; phase4-smoke.py 397169bd5f69afbde59d7f883a6027dab1021ef9816b0049457cd68854086134; test_phase4_smoke.py 3c8308d1113fd740581c70ec18cda4ba642c99658cf497d0972c473e960a9874. PLAN.md and docs/goal/MASTER_PLAN.md are unchanged; their hashes remain fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d and 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70 respectively.
+
+### Local build and test matrix
+
+All outputs and caches were stored under internal /home/nico/dev paths. GitHub Actions were not manually dispatched. Phase 4 Python command python3 -B scripts/test_phase4_smoke.py passed 189 tests. Gradle command ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build completed successfully: 56 tasks, 61 JUnit reports, 474 tests, zero failures/errors/skips. Rust default passed 337 library tests (one existing ignored), 29 binary tests, one CLI feature gate integration test, and one doctest. Rust jvm-callback passed 401 library tests (one existing ignored), 52 binary tests, one M3 pre-bind integration test, and one doctest. cargo fmt --all -- --check, Python compilation, and git diff --check passed.
+
+Compact report and log artifacts are retained at /home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03. Their manifest records hashes for the test logs, all 61 JUnit XML reports, the observation report, and built integration JARs. Raw Phase 4 Python, Gradle, Rust default, Rust jvm-callback, and live Minecraft logs have SHA-256 values 07ac6d09b6ba046bfa6070ae288bfdffec8d2ef375633a31b99c733bde9941f6, 8d42d99a06bebdf734f645209db78dbd799f500825ea673881f1999bbd78e4ab, 11846a83e81e5f18d974e6bf042a31928959a1d7405bc93016cd81eab13c4e41, 330e64ab73776351967e6c5ded8084ff1ee17921b528cbd2010d6887198c8261, and 89d7c01bc6df5361173f485f2094f7f8b485bac47ab723a27e1fc9589ece1b3e respectively.
+
+### Headless Minecraft integration
+
+The live command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace --m3-player-action-persistence-prepare-position=-73,70,138`. It ran with display variables removed, offline Protocol 763, Minecraft 1.20.1, Fabric Loader 0.19.5, and Java 17.0.20.1. The deterministic diagnostic seed was -2601013356324841465 and the generated spawn was (-64,70,128). The fixture generated Glass at the exact target, then the offline client sent the normal break flow. World ID was 272d8739-1d31-4c51-ab2e-66154f964eec and player UUID was 8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0.
+
+At durable sequence 369, Rust recorded Glass (state 519) to Air (state 0), participant readback, file force, directory force, and the chunk-save hold before vanilla write. The packet gate released after the receipt. LD_PRELOAD observed position -73,70,138, packet 10/state 0, frame offset 83, an 11-byte frame, and all 94 buffer bytes accepted by the successful syscall. The client received Air. Reloading the same world and UUID read Air/state 0 with no second action write. The run ended with M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK.
+
+Raw runtime log: /home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-live.log (234,670 bytes; SHA-256 89d7c01bc6df5361173f485f2094f7f8b485bac47ab723a27e1fc9589ece1b3e). The generated phase2-observations.json, Gradle artifacts, and JUnit XMLs are retained beside it. No PrismLauncher or Minecraft GUI was launched.
+
+### Limits and cleanup
+
+The integration exercises a generated offline world and test UUID at the historical block coordinate. It does not replay the original authenticated c946 client/session or world, does not include the historical 52-second disk delay, and does not reproduce its timeout or shutdown stall. A successful write at the same position narrows the missing-update hypothesis but does not resolve it. Keep B-M3 Critical/Open and PR #315's P2 unresolved; M3 Exit and M4–M12 are not complete.
+
+The Rust build target is task-specific under /home/nico/dev/rs-fabric-cache and will be removed after exact-head review; frontend build and Gradle caches are confined to this worktree. No large /tmp output or external disk was used. No Prism focus-safety claim is made; the user's report remains authoritative.
+
 # Goal Verification Ledger
 
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>

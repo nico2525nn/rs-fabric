@@ -1,3 +1,12 @@
+<a id="m3-c946-exact-target-tcp-replay-2026-11-03"></a>
+## M3 exact-target c946-path TCP replay — 2026-11-03
+
+A dedicated current-main branch adds an opt-in fixed target and deterministic level seed to the existing M3 persistence preparation fixture. No production behavior changes unless the test harness explicitly selects this fixture. On exact source commit a2d0cfe0128963f6ef97085bab379d5e6140f73d / tree 46c8099f196d7a41253d55040649b0802725c6ea, a headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 run prepared target (-73,70,138), durably committed Glass to Air, observed the complete packet-10/state-0 TCP frame returned by the kernel, received Air on the test client, and read Air again after reloading the same world with the same player UUID. The recorded Rust commit was sequence 369; the write observer saw all 11 frame bytes accepted after the durable receipt.
+
+Phase 4 Python passed 189/189; Gradle clean test build passed all 56 tasks and its 61 JUnit reports contain 474 tests with zero failures, errors, or skips; Rust default and jvm-callback test configurations passed; Rust formatting passed. This run exercises an offline test client and a generated world at the historical target coordinates. It does not reproduce the original authenticated c946 session, original world, client timeout, or approximately 52-second save interval. B-M3 and PR #315's historical P2 remain open; this is not a root-cause fix. Full commands, artifact identities, raw logs, and remaining limits are recorded in the [verification ledger](VERIFICATION.md#m3-exact-target-c946-path-tcp-replay-2026-11-03) and [evidence manifest](evidence/m3-c946-exact-target-tcp-replay-2026-11-03.json).
+
+No PrismLauncher or Minecraft GUI was launched. The user reports that Prism aggressively steals foreground focus; further integration checks remain headless while this is unresolved. The long-term Goal remains active; M3 Exit and M4–M12 remain incomplete.
+
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>
 ## M3 stale frontend pre-bind digest — private PR #327 merged — 2026-11-03
 

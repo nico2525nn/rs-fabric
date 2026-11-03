@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "record": "M3 exact-target c946-path headless TCP replay",
+  "date": "2026-11-03",
+  "source": {
+    "branch": "goal/m3-c946-main-exact-tcp-replay",
+    "base": "5ae9ca43615beeb5e74721340a4cf8be569ba30b",
+    "implementationCommit": "a2d0cfe0128963f6ef97085bab379d5e6140f73d",
+    "implementationTree": "46c8099f196d7a41253d55040649b0802725c6ea",
+    "sourceFilesSha256": {
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3TickTransactionApplier.java": "cf4dfb6e64314f83df92a9edbfd3f7782f3f78fa971280eb4d6b00bd05628e32",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerActionPersistenceExpectedStateTest.java": "ef4376ee920f3eb6f1b0e8f56eab7106a8780845f69bbb322749ac59291df65e",
+      "scripts/phase4-smoke.py": "397169bd5f69afbde59d7f883a6027dab1021ef9816b0049457cd68854086134",
+      "scripts/test_phase4_smoke.py": "3c8308d1113fd740581c70ec18cda4ba642c99658cf497d0972c473e960a9874"
+    },
+    "planHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    }
+  },
+  "scope": {
+    "kind": "opt-in diagnostic harness and fixture only",
+    "ordinaryStartupChanged": false,
+    "architectureChanged": false,
+    "prismOrMinecraftGuiLaunched": false
+  },
+  "localVerification": {
+    "pythonPhase4": {
+      "result": "189 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/phase4-python-tests.log",
+      "sha256": "07ac6d09b6ba046bfa6070ae288bfdffec8d2ef375633a31b99c733bde9941f6"
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "result": "BUILD SUCCESSFUL; 56 tasks; 61 JUnit reports; 474 tests; zero failures, errors, or skips",
+      "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-gradle.log",
+      "sha256": "8d42d99a06bebdf734f645209db78dbd799f500825ea673881f1999bbd78e4ab"
+    },
+    "rustDefault": {
+      "result": "337 library passed, 1 existing ignored; 29 binary; 1 CLI feature gate; 1 doctest",
+      "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-rust-default.log",
+      "sha256": "11846a83e81e5f18d974e6bf042a31928959a1d7405bc93016cd81eab13c4e41"
+    },
+    "rustJvmCallback": {
+      "result": "401 library passed, 1 existing ignored; 52 binary; 1 M3 pre-bind integration; 1 doctest",
+      "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-rust-jvm-callback.log",
+      "sha256": "330e64ab73776351967e6c5ded8084ff1ee17921b528cbd2010d6887198c8261"
+    },
+    "additional": [
+      "cargo fmt --all -- --check passed",
+      "Python compile passed",
+      "git diff --check passed"
+    ],
+    "junit": {
+      "reports": 61,
+      "tests": 474,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "directory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/junit"
+    }
+  },
+  "headlessMinecraftIntegration": {
+    "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace --m3-player-action-persistence-prepare-position=-73,70,138",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "client": "offline Protocol 763; headless; no PrismLauncher or Minecraft GUI",
+    "diagnosticSeed": -2601013356324841465,
+    "spawn": [
+      -64,
+      70,
+      128
+    ],
+    "worldId": "272d8739-1d31-4c51-ab2e-66154f964eec",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+    "target": [
+      -73,
+      70,
+      138
+    ],
+    "durableSequence": 369,
+    "transition": {
+      "before": "minecraft:glass",
+      "beforeStateId": 519,
+      "after": "minecraft:air",
+      "afterStateId": 0,
+      "participantReadback": true,
+      "fileForce": true,
+      "directoryForce": true
+    },
+    "successfulSyscallObservation": {
+      "source": "LD_PRELOAD",
+      "packetId": 10,
+      "stateId": 0,
+      "frameOffset": 83,
+      "frameBytes": 11,
+      "actualBytesWritten": 94,
+      "frameFullyWritten": true,
+      "frameHex": "0a0affffedc00008a04600"
+    },
+    "clientReceivedAir": true,
+    "sameWorldSamePlayerReloadReadAir": true,
+    "completionMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-live.log",
+      "bytes": 234670,
+      "sha256": "89d7c01bc6df5361173f485f2094f7f8b485bac47ab723a27e1fc9589ece1b3e"
+    },
+    "observationReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/phase2-observations.json",
+      "bytes": 1488166,
+      "sha256": "0b40ff0a332e0e67a96d97e364a43491b6234c13fa35e7c69a3a186ecd1d41bc"
+    },
+    "logPathsAndHashes": {
+      "python": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/phase4-python-tests.log",
+        "sha256": "07ac6d09b6ba046bfa6070ae288bfdffec8d2ef375633a31b99c733bde9941f6"
+      },
+      "gradle": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-gradle.log",
+        "sha256": "8d42d99a06bebdf734f645209db78dbd799f500825ea673881f1999bbd78e4ab"
+      },
+      "rustDefault": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-rust-default.log",
+        "sha256": "11846a83e81e5f18d974e6bf042a31928959a1d7405bc93016cd81eab13c4e41"
+      },
+      "rustJvmCallback": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/m3-c946-main-exact-tcp-replay-rust-jvm-callback.log",
+        "sha256": "330e64ab73776351967e6c5ded8084ff1ee17921b528cbd2010d6887198c8261"
+      }
+    },
+    "retainedArtifactDirectory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03",
+    "artifacts": {
+      "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/jars/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 463323,
+        "sha256": "64df564651a17fa1b0781f1a6300bcc3735f9f6b1c84767be648a34725d41c4a"
+      },
+      "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/jars/rs-fabric-bridge.jar",
+        "bytes": 106363,
+        "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+      },
+      "frontendAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/jars/rs-fabric-frontend-agent.jar",
+        "bytes": 314087,
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+      },
+      "frontendDevJar": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-2026-11-03/jars/rs-fabric-frontend-0.1.0-dev.jar",
+        "bytes": 458540,
+        "sha256": "a02718ebd3ef7fcff077b4e4f9357af0caf67868b695a28bd501e3b24d1e86d4"
+      }
+    }
+  },
+  "limits": [
+    "Generated offline test world at the historical coordinate; not original c946 world or authentication/session.",
+    "No reproduction of historical client timeout or approximately 52-second save interval and shutdown stall.",
+    "Successful target write/readback is not identified as the root-cause fix; B-M3 and PR #315 P2 remain open.",
+    "No GUI focus-safety evidence; user reports Prism aggressively steals foreground focus."
+  ],
+  "cleanup": {
+    "largeOutputsOutsideTmp": true,
+    "externalDiskUsed": false,
+    "cargoTargetCleanupPendingExactHeadReview": true,
+    "worktreeBuildAndGradleCachesRetainedUntilReview": true
+  }
+}
