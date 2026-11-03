@@ -2574,13 +2574,14 @@ public final class M3PlayerSessionBridge {
         }
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=%d "
-                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true%n",
+                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true world_id=%s%n",
                 tickSequence,
                 transaction.operationSequence(),
                 transaction.sessionGeneration(),
                 transaction.x(),
                 transaction.y(),
-                transaction.z());
+                transaction.z(),
+                receipt.worldId());
         pendingDurableOutboundTransaction = null;
         pendingDurableOutboundCandidate = null;
         if (closeRequestedDuringDurableCommitIo) {

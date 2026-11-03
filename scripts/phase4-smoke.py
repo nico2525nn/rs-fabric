@@ -4575,7 +4575,7 @@ def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, requi
         release = re.fullmatch(
             r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=(\d+) "
             r"operation_sequence=(\d+) generation=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
-            r"durable_receipt=true",
+            r"durable_receipt=true(?: world_id=[0-9a-f-]{36})?",
             line,
         )
         if release is not None and int(release.group(1)) == tick_sequence:
@@ -5746,6 +5746,26 @@ def m3_durable_commit_property_toggle_rejection_matches(
 
 
 def m3_tcp_write_observation_matches(text, expected_port, position):
+    """Require a unique, identity-matched durable receipt, packet gate, and TCP frame."""
+    def unique_marker(prefix):
+        matching = [
+            (index, line.strip())
+            for index, line in enumerate(text.splitlines())
+            if line.startswith(prefix)
+        ]
+        return matching[0] if len(matching) == 1 else None
+
+    def fields(line, prefix):
+        parsed = {}
+        for item in line[len(prefix):].split():
+            if "=" not in item:
+                return None
+            key, value = item.split("=", 1)
+            if key in parsed:
+                return None
+            parsed[key] = value
+        return parsed
+
     expected_position = tuple(position) if position is not None else None
     expected_packed_position = (
         ((expected_position[0] & 0x3FFFFFF) << 38)
@@ -5766,31 +5786,58 @@ def m3_tcp_write_observation_matches(text, expected_port, position):
         r"frame_offset=(\d+) frame_bytes=(\d+) actual_bytes=(\d+) "
         r"frame_fully_written=(true|false) frame_hex=([0-9a-f]+)"
     )
-    matches = [
-        pattern.fullmatch(line.strip())
-        for line in text.splitlines()
-        if "RS_FABRIC_M3_TCP_WRITE_OBSERVED " in line
-    ]
+    receipt_marker = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+    gate_marker = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+    write_marker = "RS_FABRIC_M3_TCP_WRITE_OBSERVED "
+    receipt = unique_marker(receipt_marker)
+    gate = unique_marker(gate_marker)
+    observed = unique_marker(write_marker)
+    if receipt is None or gate is None or observed is None:
+        return False
+
+    receipt_fields = fields(receipt[1], receipt_marker)
+    gate_fields = fields(gate[1], gate_marker)
+    write_match = pattern.fullmatch(observed[1])
+    uuid_pattern = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+    if receipt_fields is None or gate_fields is None or write_match is None:
+        return False
+    try:
+        receipt_sequence = int(receipt_fields["sequence"])
+        gate_sequence = int(gate_fields["tick_sequence"])
+        receipt_revision = int(receipt_fields["revision"])
+        operation_sequence = int(gate_fields["operation_sequence"])
+        generation = int(gate_fields["generation"])
+        receipt_position = tuple(map(int, receipt_fields["position"].split(",")))
+        gate_position = tuple(map(int, gate_fields["position"].split(",")))
+    except (KeyError, TypeError, ValueError):
+        return False
+
     if (
         position is None
-        or len(matches) != 1
-        or matches[0] is None
-        or int(matches[0].group(1)) != expected_port
-        or tuple(map(int, matches[0].groups()[1:4])) != expected_position
-        or int(matches[0].group(5)) < 0
-        or int(matches[0].group(6)) != 11
-        or int(matches[0].group(7)) < int(matches[0].group(5)) + 11
-        or matches[0].group(8) != "true"
-        or matches[0].group(9) != expected_frame_hex
+        or not uuid_pattern.fullmatch(receipt_fields.get("world_id", ""))
+        or gate_fields.get("world_id") != receipt_fields.get("world_id")
+        or receipt_sequence <= 0
+        or gate_sequence != receipt_sequence
+        or receipt_revision <= 0
+        or operation_sequence <= 0
+        or generation <= 0
+        or receipt_fields.get("dimension") != "minecraft:overworld"
+        or receipt_fields.get("after") != "minecraft:air"
+        or receipt_fields.get("after_state_id") != "0"
+        or receipt_fields.get("durable") != "true"
+        or gate_fields.get("durable_receipt") != "true"
+        or receipt_position != expected_position
+        or gate_position != expected_position
+        or observed[0] <= gate[0]
+        or gate[0] <= receipt[0]
+        or int(write_match.group(1)) != expected_port
+        or tuple(map(int, write_match.groups()[1:4])) != expected_position
+        or int(write_match.group(5)) < 0
+        or int(write_match.group(6)) != 11
+        or int(write_match.group(7)) < int(write_match.group(5)) + 11
+        or write_match.group(8) != "true"
+        or write_match.group(9) != expected_frame_hex
         or "RS_FABRIC_M3_TCP_WRITE_FAULT_" in text
-        or not markers_are_ordered(
-            text,
-            (
-                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
-                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
-                "RS_FABRIC_M3_TCP_WRITE_OBSERVED ",
-            ),
-        )
     ):
         return False
     return True

@@ -1189,10 +1189,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
 
     def test_m3_tcp_write_observation_requires_exact_successful_ordered_frame(self):
-        prefix = (
-            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=test sequence=1 revision=1\n"
-            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=1 durable_receipt=true\n"
+        world_id = "11111111-1111-4111-8111-111111111111"
+        other_world_id = "22222222-2222-4222-8222-222222222222"
+        receipt = (
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+            f"world_id={world_id} sequence=1 revision=1 dimension=minecraft:overworld "
+            "position=-73,70,138 after=minecraft:air after_state_id=0 durable=true"
         )
+        gate = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+            "tick_sequence=1 operation_sequence=1 generation=1 position=-73,70,138 "
+            f"durable_receipt=true world_id={world_id}"
+        )
+        prefix = f"{receipt}\n{gate}\n"
         observed = (
             "RS_FABRIC_M3_TCP_WRITE_OBSERVED source=LD_PRELOAD fd=7 local_port=43210 "
             "position=-73,70,138 state_id=0 packet_id=10 frame_offset=3 frame_bytes=11 "
@@ -1233,6 +1242,57 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_tcp_write_observation_matches(
                 observed + "\n" + prefix,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace("tick_sequence=1", "tick_sequence=2") + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace(
+                    f"durable_receipt=true world_id={world_id}",
+                    f"durable_receipt=true world_id={other_world_id}",
+                ) + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace(
+                    "position=-73,70,138 after=minecraft:air",
+                    "position=-72,70,138 after=minecraft:air",
+                ) + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix.replace(
+                    "position=-73,70,138 durable_receipt=true",
+                    "position=-72,70,138 durable_receipt=true",
+                ) + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + receipt + "\n" + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + gate + "\n" + observed,
                 43210,
                 (-73, 70, 138),
             )
