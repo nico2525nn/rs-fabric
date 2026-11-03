@@ -37,6 +37,27 @@
       "reviewedChecks": "All 19 evidence-file sizes and SHA-256 hashes; source-bound live report; unchanged source/test paths through reviewed tree; PR visibility/state and zero Actions/checks/statuses.",
       "scopeDeduction": "The evidence covers one synthetic offline duplicate-START scenario and does not close historical c946, M3 Exit, or M4–M12.",
       "disposition": "Code/evidence head passed; this subsequent docs-only refresh requires a new exact-head review before merge."
+    },
+    {
+      "head": "f53e351f5f04125807b7da33a520100262eb7775",
+      "tree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+      "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+      "score": "9/10",
+      "findings": [
+        "P3: The PR description omitted the closing backtick for the tested source tree hash."
+      ],
+      "reviewType": "independent strict exact-head review",
+      "disposition": "fixed in PR body without changing the code head; same-head review followed"
+    },
+    {
+      "head": "f53e351f5f04125807b7da33a520100262eb7775",
+      "tree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+      "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+      "score": "9/10",
+      "findings": [],
+      "reviewType": "independent strict exact-head re-review after PR-body correction",
+      "reviewedChecks": "Balanced inline-code delimiters (44 backticks, 22 pairs), exact head/tree/base, clean worktree, private/open/Draft state before merge, zero Actions/checks/statuses.",
+      "disposition": "recommended merge; PR was marked ready and squash-merged with the reviewed tree"
     }
   ],
   "correctionSource": {
@@ -95,7 +116,7 @@
     "runId": "8f8ec36ad55543d89609afc21cf2db7e",
     "resultMarker": "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK",
     "rawResult": {
-      "path": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary/docs/goal/evidence/m3-duplicate-start-fail-closed-final-review-fix-result-2026-11-03.json",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json",
       "bytes": 8266,
       "sha256": "52a44ea9110bb2ef8363b158b2ebe64cdcaa325fb51be69d7f470f8ecb72cc47",
       "runtimeGeneratedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json"
@@ -321,10 +342,22 @@
     "number": 331,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/331",
     "visibility": "private repository",
-    "state": "open",
-    "draft": true,
-    "mergeState": "unmerged",
-    "reviewStatus": "exact code/evidence head 63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac passed independent strict review at 9/10 with zero unresolved P0-P3 findings; current docs-only refresh requires exact-head re-review before merge"
+    "state": "merged",
+    "draft": false,
+    "mergeState": "merged",
+    "reviewStatus": "final head independently reviewed at 9/10 with zero unresolved P0-P3 findings; P3 PR-body formatting was fixed and re-reviewed; squash-merged",
+    "headCommit": "f53e351f5f04125807b7da33a520100262eb7775",
+    "headTree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+    "baseCommit": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "mergeMethod": "squash",
+    "mergedAt": "2026-11-03T08:41:52Z",
+    "mergeCommit": "b0f3272ebe4f021ba27a0f509bbe5e702d7919f3",
+    "mergeTree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+    "mergeParent": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "mergeTreeMatchesReviewedHead": true,
+    "actionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0
   },
   "focusAcceptance": {
     "status": "failed per user report that Prism aggressively steals foreground focus",

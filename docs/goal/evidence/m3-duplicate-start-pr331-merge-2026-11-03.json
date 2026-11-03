@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-03",
+  "pullRequest": {
+    "number": 331,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/331",
+    "visibility": "private",
+    "finalHead": "f53e351f5f04125807b7da33a520100262eb7775",
+    "finalHeadTree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+    "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "mergedAt": "2026-11-03T08:41:52Z",
+    "mergeMethod": "squash",
+    "mergeCommit": "b0f3272ebe4f021ba27a0f509bbe5e702d7919f3",
+    "mergeTree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+    "mergeParents": [
+      "33dc4a4b2c91943dae8f1bbe0374b362939b2db3"
+    ],
+    "mergeTreeMatchesReviewedHead": true
+  },
+  "reviewHistory": [
+    {
+      "head": "a3a95a6c0d7f1152d5ae2081f2dc7789579d0c05",
+      "score": "5/10",
+      "findingCount": 2,
+      "disposition": "two verifier P2 findings fixed in 8c4bd1ffaa9fc59f51a88e7765255838d7ce899c"
+    },
+    {
+      "head": "ec2fab284dcce80e11ff63b347c25ab7f58f6a61",
+      "score": "6/10",
+      "findingCount": 1,
+      "disposition": "reload forbidden-marker P2 fixed in 00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b"
+    },
+    {
+      "head": "63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac",
+      "tree": "ec8551282a561ebc2bfd48df738a7bb46d100872",
+      "score": "9/10",
+      "unresolvedFindings": 0,
+      "disposition": "recommended merge"
+    },
+    {
+      "head": "f53e351f5f04125807b7da33a520100262eb7775",
+      "tree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+      "score": "9/10",
+      "finding": "P3: missing closing backtick in PR body",
+      "disposition": "fixed in PR body, then independently re-reviewed same head"
+    },
+    {
+      "head": "f53e351f5f04125807b7da33a520100262eb7775",
+      "tree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+      "score": "9/10",
+      "unresolvedFindings": 0,
+      "disposition": "recommended merge; final review verified balanced backticks and exact PR state"
+    }
+  ],
+  "verification": {
+    "implementationSource": "00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b",
+    "implementationTree": "727d112dae7884176308dc0036fec26d3a96b5ca",
+    "runId": "8f8ec36ad55543d89609afc21cf2db7e",
+    "phase1Python": "79/79",
+    "m3InstalledSessionPython": "115/115",
+    "gradle": "20 actionable tasks up-to-date",
+    "cargo": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
+    "liveMinecraft": "headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / synthetic offline Protocol 763; duplicate START failed closed; same-world reload exited 0",
+    "evidencePathEntriesVerified": 22,
+    "changedLedgerMarkdownLinksVerified": 478,
+    "gitDiffCheckPassed": true,
+    "postMergeProductRerun": "not needed; product/test sources and tested source identity were unchanged by the final docs-only commits",
+    "actionsRunsFinalHead": 0,
+    "checkRunsFinalHead": 0,
+    "commitStatusesFinalHead": 0,
+    "actionsRunsMergeCommit": 0,
+    "checkRunsMergeCommit": 0,
+    "commitStatusesMergeCommit": 0,
+    "postMergeLedgerMarkdownLinksVerified": 480,
+    "postMergeEvidencePathEntriesVerified": 22,
+    "postMergeGitDiffCheckPassed": true,
+    "rawResultPath": "persistent internal cache after task worktree cleanup",
+    "postMergeBrokenFragmentsFoundBeforeRepair": 12,
+    "explicitFragmentAliasesAdded": 10,
+    "postMergeBrokenFragmentsAfterRepair": 0,
+    "markdownFragmentValidation": "Local GFM-style heading slug plus explicit HTML id validation over STATUS.md and VERIFICATION.md."
+  },
+  "cleanup": {
+    "taskWorktree": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary",
+    "worktreeRemoved": true,
+    "localBranchRemoved": true,
+    "remoteBranchRemoved": true,
+    "apparentBytesRemoved": 5903279971,
+    "availableBytesBefore": 115265896448,
+    "availableBytesAfter": 120158359552,
+    "availableBytesIncrease": 4892463104,
+    "sharedGradleCachePreserved": true,
+    "runtimeAndEvidenceArtifactsPreserved": true,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false
+  },
+  "focusAcceptance": {
+    "status": "unmet per user report that Prism steals foreground focus",
+    "guiLaunched": false,
+    "futurePrismOrMinecraftGuiLaunchAllowed": false
+  },
+  "scopeLimits": [
+    "This proves one synthetic duplicate-START fail-closed/no-mutation same-world recovery sequence.",
+    "It does not resolve historical authenticated c946, M3 Exit, physical Rust world writes, broad Fabric/Mixin/Create compatibility, power-loss durability, performance, soak stability, or M4-M12."
+  ],
+  "goal": {
+    "status": "active",
+    "currentMilestone": "M3",
+    "complete": false
+  }
+}
