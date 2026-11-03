@@ -30,7 +30,7 @@ No Prism, Minecraft GUI, Xvfb, GitHub Actions, external disk, or large `/tmp` ou
 
 ### Limits and review state
 
-This is one malformed action-sequence fail-closed proof with same-world no-mutation recovery, not proof of ordinary gameplay completion, durable-world recovery, arbitrary Mod/Create compatibility, licensed authentication, power-loss behavior, long-duration stability, performance, the historical authenticated `c946` issue, M3 Exit, or M4–M12. The private source PR remains unmerged pending independent exact-head strict review. The long-term Goal remains active.
+This is one malformed action-sequence fail-closed proof with same-world no-mutation recovery, not proof of ordinary gameplay completion, durable-world recovery, arbitrary Mod/Create compatibility, licensed authentication, power-loss behavior, long-duration stability, performance, the historical authenticated `c946` issue, M3 Exit, or M4–M12. Private draft [PR #331](https://github.com/nico2525nn/rs-fabric/pull/331) remains unmerged pending independent exact-head strict review. The long-term Goal remains active.
 
 <a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
 ## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 merged — 2026-11-03

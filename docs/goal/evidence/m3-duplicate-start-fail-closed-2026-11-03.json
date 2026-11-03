@@ -197,7 +197,10 @@
     "It does not reproduce the historical c946 authenticated session or its timeout/save stall."
   ],
   "pullRequest": {
-    "status": "pending creation and independent exact-head review"
+    "number": 331,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/331",
+    "state": "draft",
+    "reviewStatus": "independent exact-head strict review pending"
   },
   "goal": {
     "status": "active",
