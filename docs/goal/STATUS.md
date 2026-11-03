@@ -1,3 +1,12 @@
+<a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
+## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 — 2026-11-03
+
+Private Draft [PR #329](https://github.com/nico2525nn/rs-fabric/pull/329) is isolated from main `5ae9ca43615beeb5e74721340a4cf8be569ba30b`. Final tested implementation source is `e7dcc0c3c4c91db5fb62e144f95e15d172b90972` / tree `3ca1ecd432ec1d612e00e798d2382ea8d90b09ba`. Strict review findings were corrected: every JUnit report is individually hashed; coordinate/build-border checks precede chunk loads; rejected player-stand candidates restore their original blocks; the fixture uses a safe stone floor and reports actual writes truthfully; Python input limits match the generated server's default border; and the Rust frontend pin matches the clean-built artifact SHA-256 `0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3`.
+
+The final local matrix passed: Phase 4 Python 189/189; Gradle clean test/build plus inventory-probe artifact task (59 actionable tasks, 474 tests in 61 JUnit reports, zero failures/errors/skips); Rust default and `jvm-callback` suites/builds; and Rust formatting. On the final source, a headless Minecraft 1.20.1 / Fabric 0.19.5 / Protocol 763 run at `(-73,70,138)` replaced the disposable fixture stand's grass floor with stone, durably committed Glass→Air at sequence 369, observed the full 11-byte Air frame accepted by the kernel, and read Air after same-world/same-player reload. A second exact-source installed-profile run verified the updated JAR pin, durable Diamond inventory callback, and Air/Diamond recovery. Vanilla's fixture ABORT warning, 42-tick delay, and JNI loader warning are retained in the ledger.
+
+PR #329 remains Draft pending independent strict review of the final evidence head. See the [verification ledger](VERIFICATION.md#m3-exact-target-c946-path-tcp-replay-2026-11-03) and [structured evidence](evidence/m3-c946-exact-target-tcp-replay-2026-11-03.json). The original authenticated c946 session/world, timeout, and roughly 52-second save interval remain unreproduced; these runs do not identify or fix that root cause. B-M3 and PR #315's known P2 remain open. No Prism or Minecraft GUI was launched; the user's focus-stealing report remains the acceptance result. M3 Exit and M4–M12 remain incomplete, and the long-term Goal stays active.
+
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>
 ## M3 stale frontend pre-bind digest — private PR #327 merged — 2026-11-03
 

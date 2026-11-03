@@ -1,3 +1,32 @@
+<a id="m3-exact-target-c946-path-tcp-replay-2026-11-03"></a>
+## M3 exact-target c946-path replay and installed artifact-pin verification — private PR #329 — 2026-11-03
+
+### Source and review corrections
+
+Private Draft [PR #329](https://github.com/nico2525nn/rs-fabric/pull/329) uses dedicated branch `goal/m3-c946-main-exact-tcp-replay`, based on main `5ae9ca43615beeb5e74721340a4cf8be569ba30b`. Final tested implementation is `e7dcc0c3c4c91db5fb62e144f95e15d172b90972` / tree `3ca1ecd432ec1d612e00e798d2382ea8d90b09ba`. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
+
+Independent review identified and the final source corrects all reported issues: complete per-file JUnit hashes; bounds checks before chunk loads; the stale Rust frontend pin; rejected stand candidates left over mutations; unsafe support floors and inaccurate write markers; Python coordinates beyond the generated server's default border; and missing retained inventory-probe artifacts. The final clean frontend JAR is 463,792 bytes, SHA-256 `0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3`, and matches the final Rust pin/assertion. The manifest contains the exact per-report hashes, artifact copies, and evidence paths.
+
+### Local build and test matrix
+
+All gates ran locally; no Actions workflow was dispatched. Phase 4 Python passed 189/189. Gradle `clean test build m3InventoryCallbackProbeModJar` succeeded with 59 actionable tasks; its 61 JUnit reports contain 474 tests and zero failures, errors, or skips. Rust default passed 337 library tests (one existing ignored), 29 binary tests, one CLI feature-gate integration, and one doctest. Rust `jvm-callback` passed 401 library tests (one existing ignored), 52 binary tests, one M3 pre-bind integration, and one doctest. Both Rust build configurations and `cargo fmt --all -- --check` passed. The [evidence manifest](evidence/m3-c946-exact-target-tcp-replay-2026-11-03.json) contains the source identities, log hashes, all JUnit report hashes, aggregate hash, and final JAR/Rust artifact hashes.
+
+### Fixed-target live Minecraft replay
+
+A headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline Protocol 763 run used final source `e7dcc0c` and Java fixture commit `03ff824f54da59436ad00a2d570aa8a0c775c24a`. On the generated deterministic world, the exact target was `(-73,70,138)` and the selected standing position was `(-73,69,137)`. The fixture changed the support from grass to stone (`test_world_write=true`); the feet/head were already Air. Rejected candidates now restore their prior states, entity overlap is checked before writes, and the support replacement cannot mistake magma or another collision block for a safe floor.
+
+At durable sequence 369, Rust recorded Glass (state 519)→Air (state 0), participant readback, file force, directory force, and chunk-save hold before vanilla mutation. The packet gate released after durable receipt. LD_PRELOAD observed the complete 11-byte packet-10/state-0 frame returned by a successful kernel write. The client received Air; reloading the same generated world and player read Air without another action write. Terminal marker: `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`.
+
+The run logged a vanilla destroy-position mismatch because the synthetic client sends an unpaired ABORT before the correlated START/STOP sequence; it also logged a 42-tick delay. The JDK 17 native library loader emitted its JNI exception-check warning on each of the three server starts. These outputs are retained; the run is not described as warning-free.
+
+### Final installed-profile verification
+
+The final installed-profile run used exact clean source `e7dcc0c` / tree `3ca1ecd` and exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`. Its frontend JAR SHA matches the refreshed Rust pin. The installed PlayerBlockBreakEvents.AFTER probe durably committed Glass→Air and one Diamond callback after exact playerdata readback, file force, directory force, and Rust receipt acceptance. Same-world/same-player reload read Air and Diamond with gameplay writes disabled. The profile result and all raw logs are preserved under `/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/`; byte-for-byte runtime artifact copies, including the inventory probe JAR, are under the sibling `final-installed-profile-artifacts/` directory. The raw profile result records the original ephemeral build/fixture paths, while the ledger points to retained evidence copies.
+
+### Limits and disposition
+
+Both integrations use offline synthetic sessions and generated worlds. Neither reproduces the original authenticated c946 client/session/world, client timeout, or roughly 52-second save interval. The exact-coordinate success narrows the missing-update hypothesis but does not establish a root cause; the installed callback profile verifies the artifact pin and one bounded durable callback/reload path, not Rust physical world-writer authority. PR #315's known P2 and B-M3 remain open. PR #329 remains Draft pending independent strict exact-head review; the implementation and evidence are not a merge approval. After integration, reconcile #315 against main to remove the duplicate helper and refresh stale artifacts without claiming its P2 is solved. No Prism/Minecraft GUI was launched; the user's focus-stealing report remains authoritative, and focus-safe startup is unverified. M3 Exit and M4–M12 remain incomplete; the long-term Goal stays active.
+
 # Goal Verification Ledger
 
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>

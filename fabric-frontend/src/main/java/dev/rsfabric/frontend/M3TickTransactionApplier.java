@@ -47,6 +47,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
+    private static final String PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION =
+            "rsfabric.m3.playerActionPersistencePreparePosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
     private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
@@ -744,7 +746,7 @@ public final class M3TickTransactionApplier {
         }
     }
 
-    private static BlockPos parsePlayerActionPersistencePosition(String value) {
+    static BlockPos parsePlayerActionPersistencePosition(String value) {
         if (value == null) {
             throw new IllegalStateException("M3 player-action persistence reload position is missing");
         }
@@ -803,6 +805,11 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
         }
         boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe;
+        String configuredPreparePosition = System.getProperty(PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION, "");
+        if (!configuredPreparePosition.isEmpty() && !persistenceMode.equals("prepare")) {
+            throw new IllegalStateException(
+                    "M3 player-action persistence prepare position is valid only in prepare mode");
+        }
         boolean crossTargetReloadProbe =
                 persistenceMode.equals("reload") || persistenceMode.equals("reload-air");
         if (crossTargetProbe
@@ -880,7 +887,7 @@ public final class M3TickTransactionApplier {
         interactionCrossTargetStep = 0;
         boolean prepareSafePlayerActionView = persistenceMode.equals("prepare");
         if (prepareSafePlayerActionView) {
-            prepareAirPlayerActionView(world, player);
+            prepareAirPlayerActionView(world, player, configuredPreparePosition);
         } else if (crossTargetFixtureProbe) {
             // Re-publish the saved authoritative orientation so the protocol client can
             // derive the same exact target after the player's normal persistence reload.
@@ -1501,7 +1508,39 @@ public final class M3TickTransactionApplier {
         }
     }
 
-    private static void prepareAirPlayerActionView(ServerWorld world, ServerPlayerEntity player) {
+    private static void prepareAirPlayerActionView(
+            ServerWorld world, ServerPlayerEntity player, String configuredTargetPosition) {
+        if (!configuredTargetPosition.isEmpty()) {
+            BlockPos target = parsePlayerActionPersistencePosition(configuredTargetPosition);
+            if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
+                throw new IllegalStateException(
+                        "M3 fixed player-action target is outside the world build limits or border: " + target);
+            }
+            world.getChunk(target.getX() >> 4, target.getZ() >> 4);
+            if (!world.isChunkLoaded(target)) {
+                throw new IllegalStateException(
+                        "M3 fixed player-action target is not a loaded in-bounds world cell: " + target);
+            }
+            BlockPos playerPosition = prepareFixedPlayerActionStand(world, player, target);
+            if (playerPosition == null) {
+                throw new IllegalStateException(
+                        "M3 fixed player-action target has no safe adjacent standing position: " + target);
+            }
+            float yaw = recoveryViewYaw(target, playerPosition);
+            player.networkHandler.requestTeleport(
+                    playerPosition.getX() + 0.5,
+                    playerPosition.getY(),
+                    playerPosition.getZ() + 0.5,
+                    yaw,
+                    0.0F);
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED position=%s target=%s yaw=%.1f pitch=0.0 "
+                            + "safe_loaded_cell=true primary_ray_target=true fixed_target=true exact_player=true%n",
+                    playerPosition,
+                    target,
+                    yaw);
+            return;
+        }
         BlockPos originalPosition = player.getBlockPos();
         double eyeHeight = player.getStandingEyeHeight();
         float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
@@ -1570,6 +1609,109 @@ public final class M3TickTransactionApplier {
         throw new IllegalStateException(
                 "M3 player-action fixture found no safe standing position with an unobstructed loaded view corridor "
                         + "within 64 blocks of the Rust-bound player; no world blocks were changed");
+    }
+
+    private static BlockPos prepareFixedPlayerActionStand(
+            ServerWorld world, ServerPlayerEntity player, BlockPos target) {
+        int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+        double feetY = target.getY() - 1.0;
+        for (int[] direction : directions) {
+            int directionX = direction[0];
+            int directionZ = direction[1];
+            double playerX = target.getX() + 0.5 - directionX;
+            double playerZ = target.getZ() + 0.5 - directionZ;
+            BlockPos feet = BlockPos.ofFloored(playerX, feetY, playerZ);
+            BlockPos floor = feet.down();
+            BlockPos head = feet.up();
+            if (!world.isInBuildLimit(floor) || !world.getWorldBorder().contains(feet)) {
+                continue;
+            }
+            world.getChunk(feet.getX() >> 4, feet.getZ() >> 4);
+            if (!world.isChunkLoaded(feet)
+                    || !world.getFluidState(floor).isEmpty()
+                    || !world.getFluidState(feet).isEmpty()
+                    || !world.getFluidState(head).isEmpty()
+                    || world.getBlockEntity(floor) != null
+                    || world.getBlockEntity(feet) != null
+                    || world.getBlockEntity(head) != null) {
+                continue;
+            }
+            BlockState originalFloor = world.getBlockState(floor);
+            BlockState originalFeet = world.getBlockState(feet);
+            BlockState originalHead = world.getBlockState(head);
+            Box destinationBox = player.getBoundingBox().offset(
+                    playerX - player.getX(), feetY - player.getY(), playerZ - player.getZ());
+            if (!world.getOtherEntities(player, destinationBox).isEmpty()) {
+                continue;
+            }
+            Vec3d eye = new Vec3d(playerX, feetY + player.getStandingEyeHeight(), playerZ);
+            if (!BlockPos.ofFloored(eye.add(new Vec3d(directionX, 0.0, directionZ).multiply(0.7)))
+                    .equals(target)) {
+                continue;
+            }
+            boolean changed = !originalFloor.equals(Blocks.STONE.getDefaultState())
+                    || !originalFeet.isAir()
+                    || !originalHead.isAir();
+            boolean accepted = false;
+            try {
+                // This disposable generated fixture uses known-safe support instead of treating arbitrary
+                // collision blocks (such as magma) as safe player stands.
+                setFixedPlayerActionFixtureBlock(
+                        world, floor, originalFloor, Blocks.STONE.getDefaultState(),
+                        "M3 fixed player-action support floor could not be installed");
+                setFixedPlayerActionFixtureBlock(
+                        world, feet, originalFeet, Blocks.AIR.getDefaultState(),
+                        "M3 fixed player-action standing cell could not be cleared");
+                setFixedPlayerActionFixtureBlock(
+                        world, head, originalHead, Blocks.AIR.getDefaultState(),
+                        "M3 fixed player-action head-clearance cell could not be cleared");
+                if (!isSafeLoadedAir(world, feet)
+                        || !isSafeLoadedAir(world, head)
+                        || !world.getBlockState(floor).isOf(Blocks.STONE)
+                        || !world.isSpaceEmpty(player, destinationBox)) {
+                    continue;
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_FIXED_VIEW_STAND_PREPARED target=%s floor=%s floor_before=%s "
+                                + "feet=%s feet_before=%s head=%s head_before=%s test_world_write=%s%n",
+                        target,
+                        floor,
+                        Registries.BLOCK.getId(originalFloor.getBlock()),
+                        feet,
+                        Registries.BLOCK.getId(originalFeet.getBlock()),
+                        head,
+                        Registries.BLOCK.getId(originalHead.getBlock()),
+                        changed);
+                accepted = true;
+                return feet;
+            } finally {
+                if (!accepted) {
+                    restoreFixedPlayerActionFixtureBlock(world, head, originalHead);
+                    restoreFixedPlayerActionFixtureBlock(world, feet, originalFeet);
+                    restoreFixedPlayerActionFixtureBlock(world, floor, originalFloor);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void setFixedPlayerActionFixtureBlock(
+            ServerWorld world,
+            BlockPos position,
+            BlockState original,
+            BlockState replacement,
+            String failureMessage) {
+        if (!original.equals(replacement) && !world.setBlockState(position, replacement, 0)) {
+            throw new IllegalStateException(failureMessage);
+        }
+    }
+
+    private static void restoreFixedPlayerActionFixtureBlock(
+            ServerWorld world, BlockPos position, BlockState original) {
+        if (!world.getBlockState(position).equals(original) && !world.setBlockState(position, original, 0)) {
+            throw new IllegalStateException(
+                    "M3 fixed player-action rejected stand candidate could not be restored: " + position);
+        }
     }
 
     private static InitialCrashRecoveryFixture prepareInitialCrashRecoveryTarget(
