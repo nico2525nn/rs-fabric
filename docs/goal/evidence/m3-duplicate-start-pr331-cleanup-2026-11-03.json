@@ -53,5 +53,21 @@
     "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-m3-authoritative-state-boundary/target",
     "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/cargo-target"
   ],
-  "note": "The exact-source builds, tests, headless Minecraft integration, and independent review had completed before deletion. Shared Gradle cache and retained result/runtime artifacts remain available."
+  "note": "The exact-source builds, tests, headless Minecraft integration, and independent review had completed before deletion. Shared Gradle cache and retained result/runtime artifacts remain available.",
+  "worktreeAndBranchCleanup": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary",
+    "worktreeRemoved": true,
+    "localBranch": "goal/m3-duplicate-start-fail-closed",
+    "localBranchRemoved": true,
+    "remoteBranch": "origin/goal/m3-duplicate-start-fail-closed",
+    "remoteBranchRemoved": true,
+    "performedAfterMergeCommit": "b0f3272ebe4f021ba27a0f509bbe5e702d7919f3"
+  },
+  "pullRequestMerge": {
+    "number": 331,
+    "head": "f53e351f5f04125807b7da33a520100262eb7775",
+    "tree": "cf8bf2ff5faac5551247263ba6ea90f0621e54fd",
+    "mergeCommit": "b0f3272ebe4f021ba27a0f509bbe5e702d7919f3",
+    "mergedAt": "2026-11-03T08:41:52Z"
+  }
 }
