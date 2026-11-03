@@ -26,6 +26,17 @@
       ],
       "correctionCommit": "00d2e4a3e4e42c2d3cde7cc640a6a0e6a547166b",
       "disposition": "fixed; no merge recommended until a new independent exact-head review passes"
+    },
+    {
+      "head": "63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac",
+      "tree": "ec8551282a561ebc2bfd48df738a7bb46d100872",
+      "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+      "score": "9/10",
+      "findings": [],
+      "reviewType": "independent strict exact-head review",
+      "reviewedChecks": "All 19 evidence-file sizes and SHA-256 hashes; source-bound live report; unchanged source/test paths through reviewed tree; PR visibility/state and zero Actions/checks/statuses.",
+      "scopeDeduction": "The evidence covers one synthetic offline duplicate-START scenario and does not close historical c946, M3 Exit, or M4–M12.",
+      "disposition": "Code/evidence head passed; this subsequent docs-only refresh requires a new exact-head review before merge."
     }
   ],
   "correctionSource": {
@@ -191,17 +202,17 @@
       },
       "logs": {
         "runtime": {
-          "path": "reload-runtime.log",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-runtime.log",
           "bytes": 21813,
           "sha256": "7ce3206c27a097ac265d9e1e01c5b3ae6285e21d76d76d8d1268b16c2abe9e6d"
         },
         "client": {
-          "path": "reload-client.log",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client.log",
           "bytes": 391,
           "sha256": "7befb0b7b37a8ccb6eb330438288c928621ed9f4e5518bd93b9a511ba2e96a51"
         },
         "observerReport": {
-          "path": "reload-observer-report.json",
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-observer-report.json",
           "bytes": 1408616,
           "sha256": "ade225ed3c04891734568f3bdca0d3cb4c7d89ac707b8fb0f51bdf3c5b2a3ff0"
         }
@@ -313,7 +324,7 @@
     "state": "open",
     "draft": true,
     "mergeState": "unmerged",
-    "reviewStatus": "two review rounds found three P2 verifier gaps in total; all are fixed; independent review of final head pending"
+    "reviewStatus": "exact code/evidence head 63b5ed86e7f24e7d4f0c4648cba54935f0edd3ac passed independent strict review at 9/10 with zero unresolved P0-P3 findings; current docs-only refresh requires exact-head re-review before merge"
   },
   "focusAcceptance": {
     "status": "failed per user report that Prism aggressively steals foreground focus",
