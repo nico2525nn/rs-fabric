@@ -1,3 +1,12 @@
+<a id="m3-pr325-review-corrections-2026-11-03"></a>
+## M3 PR #325 exact-head review corrections — 2026-11-03
+
+The independent review of PR #325's prior head `638b8babd05e5938fe2177faec752df68bad2bd2` scored **7/10** and blocked merge with three findings: receipt/gate/write identity was not cross-checked, the recorded Python syntax command was not replayable, and Gradle/JUnit counts had no retained reports for independent reaggregation. Corrective source/test commit `cb1d5885b84f8f7490ad95c4c1857aa2a09bf1a7` adds only the durable gate's `world_id` diagnostic field, makes the verifier require unique markers with matching world/sequence/position and packet bytes, and adds mismatched/duplicate negative cases. Runtime decisions and world behavior are unchanged.
+
+The exact corrective source head passed Phase 4 Python **185/185**, the standalone TCP preload fixture **8/8**, Java 25 Gradle build/test, Rust `jvm-callback` and default suites, and a headless Minecraft 1.20.1 / offline Protocol 763 prepare/action/reload run. All **61 JUnit XML reports** are retained in a **19,737-byte** hash-identified archive and independently reaggregate to **473 tests, zero failures/errors/skips**. See the [corrective verification entry](VERIFICATION.md#m3-pr325-review-corrections-and-exact-head-rerun-2026-11-03) and [updated evidence manifest](evidence/m3-tcp-write-observation-2026-11-03.json).
+
+PR #325 remains private, Draft, and unmerged until the refreshed exact PR head receives a clean independent strict review. This dynamic-coordinate trace still does not reproduce the historical `c946` client timeout or explain the shutdown stall; PR #315 and B-M3 remain open. The user's focus-theft report is accepted: no Prism/Minecraft GUI was launched, and focus acceptance remains unverified. M3 Exit and M4–M12 are incomplete; the long-term Goal remains active.
+
 <a id="m3-successful-block-update-kernel-write-trace-2026-11-03"></a>
 ## M3 successful durable Block Update write trace — private PR #325 — 2026-11-03
 

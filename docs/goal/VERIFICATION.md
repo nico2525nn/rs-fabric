@@ -1,5 +1,37 @@
 # Goal Verification Ledger
 
+<a id="m3-pr325-review-corrections-and-exact-head-rerun-2026-11-03"></a>
+## M3 PR #325 review corrections and exact-head rerun — 2026-11-03
+
+### Review findings and corrections
+
+Independent strict review of prior PR #325 head `638b8babd05e5938fe2177faec752df68bad2bd2` scored **7/10** and blocked merge. It found that the checker only ordered marker strings, the Python syntax command in the manifest could not be rerun, and the Gradle/JUnit totals could not be independently reaggregated because the reports were not retained.
+
+Corrective source/test commit `cb1d5885b84f8f7490ad95c4c1857aa2a09bf1a7` / tree `ca324768816ab8d0390aa9328ced55a55ed1b2e8` is on the same dedicated PR branch/worktree and base. It appends `world_id` to the existing durable packet-gate marker for diagnostics only; no runtime decision, world state, or packet behavior changes. The verifier now requires exactly one durable receipt, packet-gate release, and TCP observation; it validates receipt/gate world ID, receipt sequence/gate tick sequence, all three positions, packet ID/state/frame bytes, full successful syscall length, and strict marker order. Negative cases cover mismatched world, sequence, receipt/gate position, duplicate receipt/gate/write, wrong packet bytes, short/incomplete writes, injected-fault markers, and wrong ordering.
+
+### Exact-source verification
+
+The corrected source commit passed:
+
+- `python3 -B scripts/test_phase4_smoke.py`: **185/185**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-identity-final.log`, 777 bytes, SHA-256 `b8920f0cfa3481157e5c497ea7109174f0f869095d2c3371ed23f333a80796fc`.
+- Standalone C preload fixture: **8/8**. Log: `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-unit-identity-final.log`, 66 bytes, SHA-256 `4db6f3aba5be486a5e91a9a3daeead2fe0cbaf6d640d0db7cd7e930698bf76b5`.
+- The exact Python AST command in the evidence manifest parsed all 3 source files. Its 19-byte log is `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-identity-final.log`, SHA-256 `266edebd3f2c35605efd5c07c7318abf114853899ae00d1153759eec0210b995`.
+- Java 25 / Gradle 9.8.1 build/test completed successfully. The retained exact-source JUnit archive has **61 reports, 473 tests, zero failures, zero errors, and zero skips**. Archive: `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-final.tar.gz`, 19,737 bytes, SHA-256 `acf85e493501a710a08fc0aa72de89aab08327ffde248d447edba156f26f16a4`. Normalized per-report summary: `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-final.json`, 17,437 bytes, SHA-256 `3c109a9232a2728071aa0b5a0a0d6db00a01486f17707bfeda2ec7a66915b006`. The archive was independently opened; all report hashes/byte counts matched the summary and counts reaggregated to the totals above.
+- Rust `jvm-callback`: **401 library passed, 1 existing ignored; 52 binary, 1 integration, 1 doctest passed**. Rust default: **337 library passed, 1 existing ignored; 29 binary, 1 integration, 1 doctest passed**.
+- `git diff --check`: passed.
+
+### Headless Minecraft result
+
+The final raw run used `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace`, with `DISPLAY` and `WAYLAND_DISPLAY` unset, Java 17 for Minecraft, Java 25 for Gradle, and all build/cache/tmp paths on internal `/home/nico/dev`. It launched only the headless Minecraft server (`--nogui`) and offline loopback Protocol 763 test client. It passed prepare, durable player action, and same-world/player reload.
+
+For the action, receipt `world_id=7042ef76-0f95-445c-ae6a-8ae30b890f1b`, sequence **372**, and position `(-475,72,-120)` matched the gate's world ID, tick sequence, and position. Exactly one complete outbound packet 10/state 0 was observed after receipt and gate release: port **33903**, frame offset **7**, frame size **11**, syscall bytes **18**, `frame_fully_written=true`, hex `0a0affff897ffff8804800`. The Protocol 763 client received the Air update, and reload with the same world ID/player UUID read Air/state 0. The run ended with `M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK`.
+
+Raw integration log: `/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-final.log`, 232,013 bytes, SHA-256 `a9f732601d196aecb6939958bc058175e9725e9658e52c6d047dc6fd33cb131d`. The machine-readable source, commands, exact markers, JUnit archive identity, review correction record, and limits are in [the evidence manifest](evidence/m3-tcp-write-observation-2026-11-03.json).
+
+After validation, Cargo removed **4,743 files / 4.3 GiB**. The dedicated frontend `build` (946 files / 17,371,136 allocated bytes), `.gradle` (186 files / 60,235,776 bytes), Python bytecode (69 files / 1,949,696 bytes), preload fixtures (2 files / 45,056 bytes), and task tmp (2 files / 8,192 bytes) were removed. The compact logs, JUnit archive/summary, and PR body were retained; the prior task's `goal-m3-live-tcp-write-failure` evidence was preserved. Other dirty worktrees and user-owned root plans were preserved.
+
+The run still uses a dynamically selected target. It does not reproduce the historical `c946` conditions or explain the old client timeout/shutdown stall. No Prism/Minecraft GUI or audio-producing client was launched; the user's focus-theft report remains authoritative. PR #325 remains Draft/unmerged pending strict review of its refreshed exact head. B-M3, M3 Exit, and M4–M12 remain incomplete; the long-term Goal remains active.
+
 <a id="m3-successful-block-update-kernel-write-trace-2026-11-03"></a>
 ## M3 successful durable Block Update kernel-write trace — PR #325 — 2026-11-03
 
