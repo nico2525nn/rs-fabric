@@ -5,10 +5,24 @@
   "pullRequest": {
     "number": 327,
     "visibility": "private",
-    "state": "draft",
+    "state": "merged",
     "base": "861eb53aa5afdb579d4e5b23b0c822499d61470a",
     "implementationCommit": "4308e7075f191f931818bfe71a1a04045fddb9a6",
-    "independentExactHeadReview": "pending"
+    "reviewedHead": "26d837f579a08f4484f23283aa8abf9087ace21a",
+    "reviewedTree": "cc5d7c6cf1046a201c22e05bbe8a596321bef4ca",
+    "independentExactHeadReview": {
+      "score": 9,
+      "actionableFindings": 0,
+      "recommendation": "ready/merge"
+    },
+    "mergedAt": "2026-11-03T03:59:23Z",
+    "mergeCommit": "9ab1369f9c3531c64492f69235160b219d1dd61d",
+    "mergeParent": "861eb53aa5afdb579d4e5b23b0c822499d61470a",
+    "mergeTree": "cc5d7c6cf1046a201c22e05bbe8a596321bef4ca",
+    "reviewedTreeMatchesMergeTree": true,
+    "githubActionsRuns": 0,
+    "checkRuns": 0,
+    "commitStatuses": 0
   },
   "causeAndCorrection": {
     "preChangeFrontendDigest": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
@@ -151,6 +165,65 @@
       "byteIdenticalToReportedBuildArtifact": true,
       "preservedByCopyingBuildArtifactAfterFixtureCleanup": true
     }
+  },
+  "retainedRuntimeArtifacts": {
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 462212,
+      "sha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-bridge.jar",
+      "bytes": 106363,
+      "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "regionWriteDelayPreload": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/m3-live-tick-save-delay/m3-region-write-enospc-preload.so",
+      "bytes": 16280,
+      "sha256": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
+    },
+    "inventoryCallbackProbeMod": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "bytes": 6534,
+      "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
+    }
+  },
+  "postVerificationCleanup": {
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/cargo-target",
+      "filesRemoved": 5122,
+      "cargoReportedSizeRemoved": "4.4 GiB",
+      "removed": true
+    },
+    "mergedFeatureWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-rust-owned-domain",
+      "branch": "goal/m3-rust-owned-domain",
+      "localBranchRemoved": true,
+      "remoteBranchRemoved": true
+    },
+    "retiredDiagnosticWorktrees": {
+      "branchesRemoved": [
+        "goal/m3-c946-pre-region-async-repro",
+        "goal/m3-c946-pinned-pre-async-repro"
+      ],
+      "taskCachesRemoved": [
+        "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pre-region-async-repro",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pinned-pre-async-repro"
+      ],
+      "rawEvidenceCopiedTo": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async and historical-pre-region"
+    },
+    "retainedEvidenceRootBytes": 5540402,
+    "storage": "Internal NVMe under /home/nico/dev; no external disk or large /tmp output"
   },
   "preCorrectionFailure": {
     "sourceCommit": "861eb53aa5afdb579d4e5b23b0c822499d61470a",

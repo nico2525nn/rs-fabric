@@ -1,7 +1,7 @@
 # Goal Verification Ledger
 
 <a id="m3-frontend-prebind-pin-correction-2026-11-03"></a>
-## M3 frontend pre-bind artifact pin correction and headless live-delay verification — private PR #327 Draft — 2026-11-03
+## M3 frontend pre-bind artifact pin correction and headless live-delay verification — private PR #327 merged — 2026-11-03
 
 ### Cause and correction
 
@@ -18,13 +18,15 @@ The corrected implementation was committed on dedicated branch/worktree `goal/m3
 - The targeted pinned-digest unit test passed. Both full Rust logs are retained on internal storage and hashed in the evidence manifest.
 - A clean Gradle build of `bridgeJar`, `observerAgentJar`, `compileWorldAuthorityFdNativeAgent`, `remapJar`, and `m3InventoryCallbackProbeModJar` succeeded; all 24 actionable tasks executed on the clean rebuild. The integrated profile also completed its own Gradle build before launching Minecraft.
 
+Private PR #327's exact head `26d837f579a08f4484f23283aa8abf9087ace21a` / tree `cc5d7c6cf1046a201c22e05bbe8a596321bef4ca`, based on `861eb53aa5afdb579d4e5b23b0c822499d61470a`, received an independent strict exact-head review at **9/10 with no actionable P0–P3 findings**. The reviewer independently repeated the clean Gradle build and both locked Rust test configurations, checked all result/log/artifact hashes, and recommended merge. PR #327 was squash-merged at `2026-11-03T03:59:23Z` as `9ab1369f9c3531c64492f69235160b219d1dd61d`; its sole parent is the recorded base and its tree exactly matches the reviewed PR tree. GitHub reports zero Actions runs, check-runs, or commit statuses for the reviewed head.
+
 The exact-source command was `python3 -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay --player-durable-inventory-callback-live-tick-save-delay-and-reload`. It exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK` on Minecraft 1.20.1 / Fabric Loader 0.19.5 using a headless offline loopback Protocol 763 client. At `(-166,82,-177)`, the runner injected a 52-second `pwrite64` delay into the exact region write, then separate 20-second region force/readback and participant force/readback delays. The Minecraft Server thread remained runnable while `StorageIoWorker` waited in the real write; the Rust client returned three KeepAlive responses during that write, two during region force/readback, and one during participant force/readback. The correlated Glass-to-Air action and one-Diamond inventory callback were durably read back. The exact storage barrier and durable receipt preceded action packet release; Rust grants and Java acknowledgements matched 369/369. Restarting the same world and player UUID read back Air and Diamond without a new action write.
 
 The source-bound raw report is [the live-delay result](evidence/m3-frontend-prebind-pin-live-delay-result-2026-11-03.json); its source, build/runtime artifact hashes, failure reproduction, all retained logs, and limits are recorded in [the evidence manifest](evidence/m3-frontend-prebind-pin-2026-11-03.json). `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
 ### Limits and PR status
 
-This resolves the stale source-build artifact pin only. The test is offline, uses a dynamically chosen target, and does not reproduce the original authenticated `c946` session, timeout, exact target, or root cause. It is not a power-loss or long-duration storage test. Private PR #327 remains Draft pending independent strict exact-head review. No GitHub Actions, PrismLauncher, Minecraft GUI, Xvfb, or audio-producing client was used; desktop focus acceptance remains unverified because the user reports Prism steals focus. B-M3 remains Critical/Open; M3 Exit and M4–M12 remain incomplete, and the long-term Goal remains active.
+This resolves the stale source-build artifact pin only. The test is offline, uses a dynamically chosen target, and does not reproduce the original authenticated `c946` session, timeout, exact target, or root cause. It is not a power-loss or long-duration storage test. No GitHub Actions, PrismLauncher, Minecraft GUI, Xvfb, or audio-producing client was used; desktop focus acceptance remains unverified because the user reports Prism steals focus. After verification and merge, the 4.4 GiB task Cargo target, disposable source worktree, and feature branches were removed. The compact raw logs/results and hash-matched JARs remain on internal storage; no external disk or large `/tmp` output was used. B-M3 remains Critical/Open; M3 Exit and M4–M12 remain incomplete, and the long-term Goal remains active.
 
 <a id="m3-pr325-review-corrections-and-exact-head-rerun-2026-11-03"></a>
 ## M3 PR #325 review corrections and exact-head durability-marker rerun — 2026-11-03
