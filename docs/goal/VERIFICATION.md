@@ -7144,6 +7144,32 @@ The earlier P2 remains unchanged: the `74cbd2c0` run recorded durable Air and pa
 
 This live rerun used a fresh fixture at `(26, 64, -1)`; it does not by itself demonstrate the new predicate on that same runtime stack. The new predicate was directly exercised against the retained exact-position Server dump, where both older alternatives are false and the full verifier now accepts all exact-delay evidence. The fresh runtime separately proves a complete delay/shutdown/reload pass. The earlier missing Air Block Update remains unexplained: the later exact-position diagnostic delay run at `(-73, 70, 138)` reported the update, so the missing-update observation was not reproduced and is not claimed fixed. Details and cleanup are in [the machine-readable follow-up evidence](evidence/m3-pr315-shutdown-tick-verifier-2026-11-03.json).
 
+<a id="m3-pr315-installed-pin-refresh-2026-11-03"></a>
+## PR #315 installed-profile artifact pin refresh — 2026-11-03
+
+### Review finding and correction
+
+Independent strict review of PR #315 head `0e8e3a52a2093bbb9d844956aaca4fe347c36aa6` / tree `a7eb70562665d6e3398b6f8503fbf35ace1cd867`, based on main `33dc4a4b2c91943dae8f1bbe0374b362939b2db3`, scored **4/10**. It found **P1** because `M3PlayerSessionMailbox.java` and frontend Mod sources changed, while `runtime-rust/src/execution_profile/fabric_install.rs` still pinned the previous bridge and Mod digests. The same review retained the historical client-update **P2** and made no additional P0/P3 finding. The PR was private, Open/Draft, with zero Actions runs, checks, or statuses.
+
+Two Gradle builds, including a clean rebuild, produced identical artifact bytes and hashes. Commit `bfe9e5ad91f2790919fe2001cc959d2edcc66e71` / tree `4140294d133bf8c27bb64fb16fd36ad46aae2b12` updates the Rust pins and their unit-test assertions:
+
+| Artifact | Bytes | Rebuilt SHA-256 | Previous pin | Corrected pin |
+|---|---:|---|---|---|
+| `rs-fabric-bridge.jar` | 108,383 | `57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f` | `926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6` | `57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f` |
+| `rs-fabric-frontend-0.1.0.jar` | 466,533 | `ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d` | `0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3` | `ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d` |
+
+### Installed-profile verification
+
+The actual installed headless `jvm-callback` profile ran at source commit `bfe9e5ad` / tree `4140294d`, with a clean source worktree. The Rust launcher accepted the exact rebuilt bridge and frontend digests and started the installed Fabric 1.20.1 / Loader 0.19.5 server. An offline Protocol 763 client completed two sequential durable Glass-to-Air actions on one connection; both action cells produced Air updates. Rust grants and Java acknowledgements matched **531/531**. The same world and player UUID restarted; both positions reloaded as Air/state 0 in saved chunk data, and the restored Rust checkpoint contained two cells at revision 2. The run exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK`.
+
+The run ID is `da4b49a4305b447f8c62e88a957d272c`. Its structured result is `/home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c/result.json`, 12,180 bytes, SHA-256 `5ffc2be40b8da8000fa1731e7c5418ec684e315a93d16cc5c6e68c4267538ebc`. It records both installed artifact hashes, runtime hash, clean source revision, action receipts, same-world/player identity, and reload observations. Detailed log and test hashes are in [the evidence manifest](evidence/m3-pr315-installed-pin-refresh-2026-11-03.json).
+
+### Local tests and remaining blocker
+
+At the corrected source commit, Rust default passed **337 library tests (1 ignored), 29 binary tests, 1 integration test, and 1 doc test**; `jvm-callback` passed **402 library tests (1 ignored), 52 binary tests, 1 integration test, and 1 doc test**. Both profiles passed the frontend and bridge pin assertions. `cargo fmt --all -- --check` and `git diff --check` passed. The installed-profile command rebuilt the pinned Gradle/Rust runtime artifacts before launch.
+
+This resolves the reviewed artifact-pin P1. It does not resolve the historical client-update P2: the original authenticated c946 session/timeout and earlier missing Air update remain unexplained, while the successful current runs are non-reproduction. Keep PR #315 Draft/unmerged pending a fresh exact-head review and a root-cause resolution for that P2. Java remains the physical Minecraft world/playerdata writer. The full M3 exit matrix, focus acceptance, broad compatibility, performance/soak/release, and M4–M12 remain incomplete. No Prism or Minecraft GUI was launched.
+
 <a id="m3-pr315-main-rebase-rerun-2026-11-03"></a>
 ## PR #315 current-main rebase: exact historical target reruns — 2026-11-03
 

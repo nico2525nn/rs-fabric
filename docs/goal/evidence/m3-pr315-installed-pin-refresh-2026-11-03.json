@@ -1,0 +1,162 @@
+{
+  "schema": "rsfabric.m3.pr315_installed_pin_refresh.v1",
+  "capturedAt": "2026-11-03",
+  "pullRequest": {
+    "number": 315,
+    "remoteHeadBeforeCorrection": "0e8e3a52a2093bbb9d844956aaca4fe347c36aa6",
+    "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "state": "open-draft",
+    "reviewOfPriorHead": {
+      "scoreOutOf10": 4,
+      "findings": [
+        "P1 stale installed-profile frontend and bridge artifact pins",
+        "P2 historical c946 Protocol 763 client Air-update miss remains unexplained"
+      ]
+    }
+  },
+  "correctedSource": {
+    "commit": "bfe9e5ad91f2790919fe2001cc959d2edcc66e71",
+    "tree": "4140294d133bf8c27bb64fb16fd36ad46aae2b12",
+    "base": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "workingTreeCleanAtRuntime": true,
+    "planChanged": false,
+    "correction": "Refresh the Rust SHA-256 admission pins and their regression assertions after this PR's bridge and frontend Mod sources change."
+  },
+  "rebuiltArtifacts": {
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 108383,
+      "sha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+      "oldPinnedSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6",
+      "newPinnedSha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f"
+    },
+    "frontendModJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 466533,
+      "sha256": "ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d",
+      "oldPinnedSha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3",
+      "newPinnedSha256": "ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d"
+    },
+    "cleanRebuildReproducedBothHashes": true,
+    "gradleBuildLogs": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-rebuild.log",
+        "bytes": 1615,
+        "sha256": "1cb0aa3d1c6ca695339a612f369185459bae78cf308d09d27f5d58cf0f8dda31"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-clean-rebuild.log",
+        "bytes": 1629,
+        "sha256": "6a678bbf4d1f84f624eccf1f2645bd9f3de3af796cd3c898b4c0e7f66f9699c6"
+      }
+    ]
+  },
+  "installedProfile": {
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-break-and-reload",
+    "runId": "da4b49a4305b447f8c62e88a957d272c",
+    "exitCode": 0,
+    "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c/result.json",
+      "bytes": 12180,
+      "sha256": "5ffc2be40b8da8000fa1731e7c5418ec684e315a93d16cc5c6e68c4267538ebc"
+    },
+    "sourceRevision": {
+      "commit": "bfe9e5ad91f2790919fe2001cc959d2edcc66e71",
+      "tree": "4140294d133bf8c27bb64fb16fd36ad46aae2b12",
+      "workingTreeClean": true
+    },
+    "runtimeArtifactIdentity": {
+      "bridgeJarSha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+      "frontendModSha256": "ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d",
+      "rustRuntimeBytes": 287976528,
+      "rustRuntimeSha256": "fd3f967602e4a221a5831c0a648c5da7cb1e8dc9182ff9fabaed5082e627b170"
+    },
+    "game": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "client": "offline headless Protocol 763 loopback test client",
+      "worldId": "cef91e32-c8f3-4eb0-a931-9c8df5e501ae",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91"
+    },
+    "playerAction": {
+      "actions": 2,
+      "sameConnection": true,
+      "positions": [[42, 70, -172], [42, 70, -171]],
+      "durableReceipts": 2,
+      "durableRevisions": [1, 2],
+      "clientSawAirAfterEachBreak": true,
+      "rustGrants": 531,
+      "javaAcknowledgements": 531
+    },
+    "sameWorldPlayerReload": {
+      "runtimeExitCode": 0,
+      "sameWorld": true,
+      "samePlayerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "bothBlocksReloadedAsAir": true,
+      "protocol763ChunkDataMatched": true,
+      "recoveryCheckpointCells": 2,
+      "recoveryCheckpointRevision": 2,
+      "rustGrants": 333,
+      "javaAcknowledgements": 333
+    }
+  },
+  "localVerification": {
+    "rustDefault": {
+      "libraryPassed": 337,
+      "libraryIgnored": 1,
+      "binaryPassed": 29,
+      "integrationPassed": 1,
+      "docPassed": 1,
+      "artifactPinAssertionsPassed": 2,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-default.log",
+        "bytes": 50859,
+        "sha256": "82af881e503d647ebba641ebbc8f03c252c8e0ad5b12c89ecef9fdb9314eab72"
+      }
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 402,
+      "libraryIgnored": 1,
+      "binaryPassed": 52,
+      "integrationPassed": 1,
+      "docPassed": 1,
+      "artifactPinAssertionsPassed": 2,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-jvm-callback.log",
+        "bytes": 49404,
+        "sha256": "9e1adf5db3bd61820220fe80d11e4aaa65063952af68a8bd43e913f0bfc6276b"
+      }
+    },
+    "cargoFormat": "passed",
+    "diffCheck": "passed"
+  },
+  "preservedRunArtifacts": {
+    "resultLogs": [
+      "action-client.log",
+      "action-runtime.log",
+      "observer-report.json",
+      "reload-client.log",
+      "reload-client-report.json",
+      "reload-runtime.log",
+      "reload-observer-report.json"
+    ],
+    "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c"
+  },
+  "cleanup": {
+    "taskCargoTargetCleaned": true,
+    "generatedFrontendBuildRemoved": true,
+    "temporaryAndFixtureDirectoriesEmpty": true,
+    "allLargeOutputOnInternalFilesystem": true,
+    "largeTmpOutput": false,
+    "externalDiskUsed": false
+  },
+  "remainingLimitations": [
+    "The historical authenticated c946 session and timeout were not recreated.",
+    "The original missing Air Block Update remains unexplained; successful exact-target runs remain non-reproduction, not a root-cause diagnosis.",
+    "Java remains the physical Minecraft world/playerdata writer.",
+    "M3 Exit, full compatibility/failure acceptance, performance/soak/release, and M4-M12 remain incomplete."
+  ],
+  "mergeDecision": "The stale pin P1 is corrected and verified; keep PR #315 Draft and unmerged because the historical client-update P2 remains open."
+}
