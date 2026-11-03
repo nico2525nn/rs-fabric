@@ -47,6 +47,7 @@ m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
 phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
+m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
 m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
@@ -1186,6 +1187,56 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 m3_rust_player_action_live_tcp_write_failure=True,
                 include_phase5=True,
             )
+
+    def test_m3_tcp_write_observation_requires_exact_successful_ordered_frame(self):
+        prefix = (
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=test sequence=1 revision=1\n"
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=1 durable_receipt=true\n"
+        )
+        observed = (
+            "RS_FABRIC_M3_TCP_WRITE_OBSERVED source=LD_PRELOAD fd=7 local_port=43210 "
+            "position=-73,70,138 state_id=0 packet_id=10 frame_offset=3 frame_bytes=11 "
+            "actual_bytes=20 frame_fully_written=true frame_hex=0a0affffedc00008a04600"
+        )
+        self.assertTrue(m3_tcp_write_observation_matches(prefix + observed, 43210, (-73, 70, 138)))
+        self.assertFalse(m3_tcp_write_observation_matches(prefix + observed, 43211, (-73, 70, 138)))
+        self.assertFalse(m3_tcp_write_observation_matches(prefix + observed, 43210, (-72, 70, 138)))
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + observed.replace("frame_hex=0a0affffedc00008a04600", "frame_hex=0a0affffedc00008a04601"),
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + observed.replace("frame_fully_written=true", "frame_fully_written=false"),
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + observed.replace("actual_bytes=20", "actual_bytes=13"),
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(m3_tcp_write_observation_matches(prefix + observed + "\n" + observed, 43210, (-73, 70, 138)))
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                prefix + "RS_FABRIC_M3_TCP_WRITE_FAULT_KERNEL_EPIPE\n" + observed,
+                43210,
+                (-73, 70, 138),
+            )
+        )
+        self.assertFalse(
+            m3_tcp_write_observation_matches(
+                observed + "\n" + prefix,
+                43210,
+                (-73, 70, 138),
+            )
+        )
 
     def test_headless_unknown_callback_readback_mismatch_requires_exact_ordered_failure_evidence(self):
         position = (-31, 80, 1)

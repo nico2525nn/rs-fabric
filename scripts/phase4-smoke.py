@@ -5745,6 +5745,57 @@ def m3_durable_commit_property_toggle_rejection_matches(
     )
 
 
+def m3_tcp_write_observation_matches(text, expected_port, position):
+    expected_position = tuple(position) if position is not None else None
+    expected_packed_position = (
+        ((expected_position[0] & 0x3FFFFFF) << 38)
+        | ((expected_position[2] & 0x3FFFFFF) << 12)
+        | (expected_position[1] & 0xFFF)
+        if expected_position is not None and len(expected_position) == 3
+        else None
+    )
+    expected_frame_hex = (
+        (10).to_bytes(1, "big")
+        + b"\x0a"
+        + expected_packed_position.to_bytes(8, "big")
+        + b"\x00"
+    ).hex() if expected_packed_position is not None else None
+    pattern = re.compile(
+        r"RS_FABRIC_M3_TCP_WRITE_OBSERVED source=LD_PRELOAD fd=\d+ "
+        r"local_port=(\d+) position=(-?\d+),(-?\d+),(-?\d+) state_id=0 packet_id=10 "
+        r"frame_offset=(\d+) frame_bytes=(\d+) actual_bytes=(\d+) "
+        r"frame_fully_written=(true|false) frame_hex=([0-9a-f]+)"
+    )
+    matches = [
+        pattern.fullmatch(line.strip())
+        for line in text.splitlines()
+        if "RS_FABRIC_M3_TCP_WRITE_OBSERVED " in line
+    ]
+    if (
+        position is None
+        or len(matches) != 1
+        or matches[0] is None
+        or int(matches[0].group(1)) != expected_port
+        or tuple(map(int, matches[0].groups()[1:4])) != expected_position
+        or int(matches[0].group(5)) < 0
+        or int(matches[0].group(6)) != 11
+        or int(matches[0].group(7)) < int(matches[0].group(5)) + 11
+        or matches[0].group(8) != "true"
+        or matches[0].group(9) != expected_frame_hex
+        or "RS_FABRIC_M3_TCP_WRITE_FAULT_" in text
+        or not markers_are_ordered(
+            text,
+            (
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+                "RS_FABRIC_M3_TCP_WRITE_OBSERVED ",
+            ),
+        )
+    ):
+        return False
+    return True
+
+
 def m3_rust_fabric_callback_write_authorizations_match(lines, *, operation_sequence, position, after_state_id):
     """Require the Rust/Java callback grants to match the exact rejected projection tick and world."""
     uuid = r"[0-9a-f-]{36}"
@@ -9494,9 +9545,15 @@ def launch_scenario(
         environment.pop("RS_FABRIC_PHASE10_CREATE_RESTART_PROBE", None)
     environment["RS_FABRIC_PHASE4_PROTOCOL_GATE"] = str(protocol_gate)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_port}"
-    if m3_rust_player_action_live_tcp_write_failure and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
+    m3_tcp_write_observation = (
+        os.environ.get("RS_FABRIC_M3_TEST_TCP_WRITE_OBSERVE") == "once"
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    )
+    if (
+        m3_rust_player_action_live_tcp_write_failure or m3_tcp_write_observation
+    ) and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
         if not m3_rust_player_action_durable_commit or action_persistence_position is None:
-            raise RuntimeError("M3 live TCP write failure requires the durable-action seed target")
+            raise RuntimeError("M3 live TCP write probe requires the durable-action seed target")
         preload = build_m3_player_block_update_write_fault_preload(repository, cache_root)
         environment["LD_PRELOAD"] = str(preload)
         environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_PORT"] = str(rust_port)
@@ -9504,6 +9561,10 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_Y"] = str(action_persistence_position[1])
         environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_Z"] = str(action_persistence_position[2])
         environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_STATE_ID"] = "0"
+        if m3_rust_player_action_live_tcp_write_failure:
+            environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT"] = "once"
+        if m3_tcp_write_observation:
+            environment["RS_FABRIC_M3_TEST_TCP_WRITE_OBSERVE"] = "once"
     environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
     environment["RS_FABRIC_JNI_CHECK"] = "1"
     environment.pop("RS_FABRIC_JVM_CALLBACK_JAR", None)
@@ -9838,6 +9899,7 @@ def launch_scenario(
             or m3_region_worker_delay
             or (m3_rust_player_action_live_tcp_write_failure
                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE)
+            or m3_tcp_write_observation
         ):
             continue
         environment.pop(variable, None)
@@ -11510,6 +11572,17 @@ def launch_scenario(
                     f"partial={partial_matches} shutdown={shutdown_matches} "
                     f"fail_closed={fail_closed_matches} port={rust_port} "
                     f"target={expected_fault_position}"
+                )
+        if (
+            os.environ.get("RS_FABRIC_M3_TEST_TCP_WRITE_OBSERVE") == "once"
+            and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        ):
+            expected_position = action_persistence_position
+            if not m3_tcp_write_observation_matches(combined, rust_port, expected_position):
+                raise AssertionError(
+                    "M3 exact Air Block Update did not complete its matched kernel TCP write after the durable gate: "
+                    f"observations={[line for line in seen if 'RS_FABRIC_M3_TCP_WRITE_OBSERVED ' in line]} "
+                    f"port={rust_port} target={expected_position}"
                 )
         if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE) and not m3_reconnect_session_evidence(
             combined,
@@ -19267,6 +19340,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-live-tcp-write-trace",
+        action="store_true",
+        help=(
+            "observe the exact durable Air Block Update in a successful kernel TCP write and verify the same "
+            "Protocol 763 client receives it before same-world restart"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-durable-fabric-mod-commit",
         action="store_true",
         help=(
@@ -19454,6 +19535,13 @@ if __name__ == "__main__":
         help="fail Rust transport before the asynchronous Fabric start callback and prove recovery waits for save/stop",
     )
     arguments = parser.parse_args()
+    if (
+        arguments.m3_rust_player_action_live_tcp_write_trace
+        and arguments.m3_rust_player_action_live_tcp_write_failure
+    ):
+        parser.error("M3 live TCP write trace and failure probes are separate scenarios")
+    if arguments.m3_rust_player_action_live_tcp_write_trace:
+        os.environ["RS_FABRIC_M3_TEST_TCP_WRITE_OBSERVE"] = "once"
     run_smoke(
         include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
         include_phase6=arguments.include_phase6,
@@ -19529,6 +19617,7 @@ if __name__ == "__main__":
         m3_rust_player_action_durable_commit=(
             arguments.m3_rust_player_action_durable_commit
             or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+            or arguments.m3_rust_player_action_live_tcp_write_trace
         ),
         m3_rust_player_action_live_tcp_write_failure=(
             arguments.m3_rust_player_action_live_tcp_write_failure
