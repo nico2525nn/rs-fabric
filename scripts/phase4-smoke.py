@@ -8272,6 +8272,45 @@ def build_m3_region_write_fault_preload(repository, cache_root):
     return output
 
 
+def build_m3_player_block_update_write_fault_preload(repository, cache_root):
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("M3 TCP write-fault verification requires Linux")
+    if sys.maxsize <= 2**32 or os.uname().machine.lower() not in ("x86_64", "amd64"):
+        raise RuntimeError("M3 TCP write-fault verification requires the verified 64-bit x86_64 Linux syscall ABI")
+    compiler = shutil.which(os.environ.get("CC", "cc"))
+    if compiler is None:
+        raise RuntimeError("M3 TCP write-fault verification requires a C compiler")
+    source = repository / "scripts" / "test" / "m3-player-block-update-write-fault-preload.c"
+    if not source.is_file() or source.is_symlink():
+        raise RuntimeError(f"M3 TCP write-fault LD_PRELOAD shim is missing or unsafe: {source}")
+
+    output_directory = cache_root / "goal-m3-live-tcp-write-failure"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    reject_symlink_path(cache_root, output_directory)
+    output = output_directory / "m3-player-block-update-write-fault-preload.so"
+    temporary_output = output.with_suffix(".so.tmp")
+    reject_symlink_path(cache_root, temporary_output)
+    completed = subprocess.run(
+        [compiler, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
+         str(source), "-o", str(temporary_output)],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if completed.returncode != 0:
+        temporary_output.unlink(missing_ok=True)
+        raise RuntimeError(
+            "M3 TCP write-fault LD_PRELOAD shim did not compile: "
+            f"exit={completed.returncode} output={completed.stdout.strip()}"
+        )
+    temporary_output.replace(output)
+    reject_symlink_path(cache_root, output)
+    return output
+
+
 def run_cleanup_actions(*actions):
     cleanup_errors = []
     for action in actions:
@@ -8332,6 +8371,7 @@ def launch_scenario(
     rust_world_time_failure_reload_seed=False,
     m3_rust_world_time_persistence_phase=None,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_live_tcp_write_failure=False,
     m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
@@ -9454,6 +9494,16 @@ def launch_scenario(
         environment.pop("RS_FABRIC_PHASE10_CREATE_RESTART_PROBE", None)
     environment["RS_FABRIC_PHASE4_PROTOCOL_GATE"] = str(protocol_gate)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_port}"
+    if m3_rust_player_action_live_tcp_write_failure and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
+        if not m3_rust_player_action_durable_commit or action_persistence_position is None:
+            raise RuntimeError("M3 live TCP write failure requires the durable-action seed target")
+        preload = build_m3_player_block_update_write_fault_preload(repository, cache_root)
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_PORT"] = str(rust_port)
+        environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_X"] = str(action_persistence_position[0])
+        environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_Y"] = str(action_persistence_position[1])
+        environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_Z"] = str(action_persistence_position[2])
+        environment["RS_FABRIC_M3_TEST_TCP_WRITE_FAULT_STATE_ID"] = "0"
     environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
     environment["RS_FABRIC_JNI_CHECK"] = "1"
     environment.pop("RS_FABRIC_JVM_CALLBACK_JAR", None)
@@ -9783,7 +9833,12 @@ def launch_scenario(
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
     for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
-        if variable == "LD_PRELOAD" and (m3_region_worker_failure or m3_region_worker_delay):
+        if variable == "LD_PRELOAD" and (
+            m3_region_worker_failure
+            or m3_region_worker_delay
+            or (m3_rust_player_action_live_tcp_write_failure
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE)
+        ):
             continue
         environment.pop(variable, None)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
@@ -10656,6 +10711,9 @@ def launch_scenario(
                             if m3_player_action_durable_crash_phase in (
                                 "world-write-failure", "callback-world-write-failure",
                                 "callback-after-write-crash", "callback-region-write-crash",
+                            ) or (
+                                m3_rust_player_action_live_tcp_write_failure
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                             ):
                                 command.append("--m3-break-allow-abrupt-disconnect")
                             if m3_rust_player_action_durable_commit:
@@ -11001,8 +11059,11 @@ def launch_scenario(
                                 m3_failure_client_output = client_result.stdout
                             if (
                                 mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                                and m3_player_action_durable_crash_phase in (
-                                    "world-write-failure", "callback-world-write-failure"
+                                and (
+                                    m3_player_action_durable_crash_phase in (
+                                        "world-write-failure", "callback-world-write-failure"
+                                    )
+                                    or m3_rust_player_action_live_tcp_write_failure
                                 )
                             ):
                                 required_failure_client_markers = (
@@ -11021,6 +11082,9 @@ def launch_scenario(
                                 M3_PLAYER_ACTION_MODE,
                                 M3_PLAYER_FABRIC_MOD_MODE,
                                 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                            ) and not (
+                                m3_rust_player_action_live_tcp_write_failure
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                             ) and (
                                 "M3_PLAYER_BLOCK_BREAK_OK" not in client_result.stdout
                                 or "unpaired_abort_sent=True" not in client_result.stdout
@@ -11376,6 +11440,77 @@ def launch_scenario(
                 ),
             )
         combined = "".join(seen)
+        if (
+            m3_rust_player_action_live_tcp_write_failure
+            and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        ):
+            expected_fault_position = action_persistence_position
+            partial_pattern = re.compile(
+                r"RS_FABRIC_M3_TCP_WRITE_FAULT_PARTIAL source=LD_PRELOAD fd=\d+ "
+                r"local_port=(\d+) position=(-?\d+),(-?\d+),(-?\d+) state_id=0 "
+                r"partial_bytes=(\d+) actual_bytes=(\d+) packet_id=10"
+            )
+            shutdown_pattern = re.compile(
+                r"RS_FABRIC_M3_TCP_WRITE_FAULT_SHUTDOWN source=LD_PRELOAD fd=\d+ "
+                r"local_port=(\d+) position=(-?\d+),(-?\d+),(-?\d+) state_id=0 "
+                r"partial_bytes=(\d+) actual_bytes=0 packet_id=10"
+            )
+            fail_closed_pattern = re.compile(
+                r"RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED source=LD_PRELOAD fd=\d+ "
+                r"local_port=(\d+) position=(-?\d+),(-?\d+),(-?\d+) state_id=0 "
+                r"partial_bytes=0 actual_bytes=-1 packet_id=10"
+            )
+            partial_matches = [
+                partial_pattern.fullmatch(line.strip())
+                for line in seen
+                if "RS_FABRIC_M3_TCP_WRITE_FAULT_PARTIAL " in line
+            ]
+            shutdown_matches = [
+                shutdown_pattern.fullmatch(line.strip())
+                for line in seen
+                if "RS_FABRIC_M3_TCP_WRITE_FAULT_SHUTDOWN " in line
+            ]
+            fail_closed_matches = [
+                fail_closed_pattern.fullmatch(line.strip())
+                for line in seen
+                if "RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED " in line
+            ]
+            if (
+                expected_fault_position is None
+                or len(partial_matches) != 1
+                or partial_matches[0] is None
+                or len(shutdown_matches) != 1
+                or shutdown_matches[0] is None
+                or len(fail_closed_matches) != 1
+                or fail_closed_matches[0] is None
+                or int(partial_matches[0].group(1)) != rust_port
+                or tuple(map(int, partial_matches[0].groups()[1:4])) != tuple(expected_fault_position)
+                or int(partial_matches[0].group(5)) < 2
+                or int(partial_matches[0].group(5)) != int(partial_matches[0].group(6))
+                or int(shutdown_matches[0].group(1)) != rust_port
+                or tuple(map(int, shutdown_matches[0].groups()[1:4])) != tuple(expected_fault_position)
+                or int(shutdown_matches[0].group(5)) != int(partial_matches[0].group(5))
+                or int(fail_closed_matches[0].group(1)) != rust_port
+                or tuple(map(int, fail_closed_matches[0].groups()[1:4])) != tuple(expected_fault_position)
+                or "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED " not in combined
+                or "RS_FABRIC_M3_RUST_PLAYER_CLOSED " not in combined
+                or not markers_are_ordered(
+                    combined,
+                    (
+                        "RS_FABRIC_M3_TCP_WRITE_FAULT_PARTIAL ",
+                        "RS_FABRIC_M3_TCP_WRITE_FAULT_SHUTDOWN ",
+                        "RS_FABRIC_M3_TCP_WRITE_FAULT_FAIL_CLOSED ",
+                        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
+                        "RS_FABRIC_M3_RUST_PLAYER_CLOSED ",
+                    ),
+                )
+            ):
+                raise AssertionError(
+                    "M3 live TCP failure did not partially emit the exact durable Block Update and fail closed: "
+                    f"partial={partial_matches} shutdown={shutdown_matches} "
+                    f"fail_closed={fail_closed_matches} port={rust_port} "
+                    f"target={expected_fault_position}"
+                )
         if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE) and not m3_reconnect_session_evidence(
             combined,
             required_sessions=2,
@@ -14220,6 +14355,33 @@ def launch_scenario(
                         expected_block=expected_final_block,
                         expected_state_id=expected_final_state_id,
                     )
+                    live_tcp_failure_seed = (
+                        m3_rust_player_action_live_tcp_write_failure
+                        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    )
+                    client_action_result_matches = (
+                        m3_player_action_client_output is not None
+                        and (
+                            (
+                                "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT" in m3_player_action_client_output
+                                and "unpaired_abort_sent=True" in m3_player_action_client_output
+                                and "glass_update=True" in m3_player_action_client_output
+                                and f"initial_state_id={expected_initial_state_id}" in m3_player_action_client_output
+                                and f"position={target}" in m3_player_action_client_output
+                                and "M3_PLAYER_BLOCK_BREAK_OK" not in m3_player_action_client_output
+                                and f"final_state_id={expected_final_state_id}" not in m3_player_action_client_output
+                            )
+                            if live_tcp_failure_seed
+                            else (
+                                "M3_PLAYER_BLOCK_BREAK_OK" in m3_player_action_client_output
+                                and "unpaired_abort_sent=True" in m3_player_action_client_output
+                                and f"glass_update=True initial_state_id={expected_initial_state_id}"
+                                in m3_player_action_client_output
+                                and f"position={target}" in m3_player_action_client_output
+                                and f"final_state_id={expected_final_state_id}" in m3_player_action_client_output
+                            )
+                        )
+                    )
                     if not cross_target_session and not world_write_failure and (
                         not start_action
                         or not stop_action
@@ -14243,11 +14405,7 @@ def launch_scenario(
                         "same_world=true players=1" not in world_change
                         or "start_packets=1 stop_packets=1 world_change=true" not in action_summary
                         or "action_transaction_committed=true" not in action_summary
-                        or "M3_PLAYER_BLOCK_BREAK_OK" not in m3_player_action_client_output
-                        or "unpaired_abort_sent=True" not in m3_player_action_client_output
-                        or f"glass_update=True initial_state_id={expected_initial_state_id}" not in m3_player_action_client_output
-                        or f"position={target}" not in m3_player_action_client_output
-                        or f"final_state_id={expected_final_state_id}" not in m3_player_action_client_output
+                        or not client_action_result_matches
                     ):
                         raise AssertionError(
                             "a real Protocol 763 block-break action did not change the Java-owned world "
@@ -17544,6 +17702,7 @@ def selected_smoke_modes(
     m3_rust_world_time_unknown_scheduled_event_write=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
+    m3_rust_player_action_live_tcp_write_failure=False,
 ):
     if m3_rust_player_action_commit_only_java_owner_restart and not (
         m3_rust_player_action_durable_initial_crash_recovery
@@ -17551,6 +17710,16 @@ def selected_smoke_modes(
         raise ValueError(
             "Java-owner commit-only restart requires initial durable player-action crash recovery"
         )
+    if m3_rust_player_action_live_tcp_write_failure:
+        if (
+            m3_rust_player_action_durable_cross_target_commit
+            or m3_rust_player_action_durable_crash_recovery
+            or m3_rust_player_action_durable_fabric_mod_commit
+            or m3_rust_player_action_durable_initial_crash_recovery
+            or m3_rust_player_action_commit_only_java_owner_restart
+        ):
+            raise ValueError("M3 live TCP write failure is an isolated durable player-action scenario")
+        m3_rust_player_action_durable_commit = True
     if m3_rust_player_action_durable_cross_target_commit:
         if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
             raise ValueError("cross-target durable player-action commit is isolated from crash and Fabric callback probes")
@@ -17967,8 +18136,23 @@ def run_smoke(
     m3_rust_world_time_unknown_scheduled_event_write=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
+    m3_rust_player_action_live_tcp_write_failure=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_live_tcp_write_failure:
+        if (
+            m3_rust_player_action_unknown_callback_handoff_failure
+            or m3_rust_player_action_durable_cross_target_commit
+            or m3_rust_player_action_durable_crash_recovery
+            or m3_rust_player_action_durable_initial_crash_recovery
+            or m3_rust_player_action_durable_fabric_mod_commit
+            or m3_rust_player_action_startup_disable_handoff
+            or m3_rust_player_action_startup_disable_java_world_time_handoff
+            or m3_rust_player_action_startup_disabled_authority_handoff
+            or m3_rust_player_action_runtime_disable_handoff_failure is not None
+        ):
+            raise ValueError("M3 live TCP write failure is an isolated durable player-action scenario")
+        m3_rust_player_action_durable_commit = True
     if m3_rust_player_action_unknown_callback_handoff_failure:
         if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
             raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
@@ -18085,7 +18269,14 @@ def run_smoke(
         m3_rust_world_time_unknown_scheduled_event_write,
         m3_rust_player_action_durable_initial_crash_recovery,
         m3_rust_player_action_commit_only_java_owner_restart,
+        m3_rust_player_action_live_tcp_write_failure,
     )
+    if m3_rust_player_action_live_tcp_write_failure and tuple(modes) != (
+        M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ):
+        raise ValueError("M3 live TCP write failure runs as an isolated durable-action prepare/seed/reload sequence")
     if m3_rust_player_action_startup_disabled_authority_handoff and tuple(modes) != (
         M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -18646,6 +18837,10 @@ def run_smoke(
                 else None
             ),
             m3_rust_player_action_durable_commit=durable_player_action_enabled,
+            m3_rust_player_action_live_tcp_write_failure=(
+                m3_rust_player_action_live_tcp_write_failure
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+            ),
             m3_rust_player_action_unknown_callback_handoff_failure=(
                 m3_rust_player_action_unknown_callback_handoff_failure
                 and mode in (
@@ -19064,6 +19259,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-live-tcp-write-failure",
+        action="store_true",
+        help=(
+            "inject EPIPE after a partial exact Protocol 763 Air Block Update on the live Rust TCP socket, "
+            "require fail-closed disconnect, and verify the durable Air receipt after same-world restart"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-durable-fabric-mod-commit",
         action="store_true",
         help=(
@@ -19326,6 +19529,9 @@ if __name__ == "__main__":
         m3_rust_player_action_durable_commit=(
             arguments.m3_rust_player_action_durable_commit
             or arguments.m3_rust_player_action_unknown_callback_readback_mismatch
+        ),
+        m3_rust_player_action_live_tcp_write_failure=(
+            arguments.m3_rust_player_action_live_tcp_write_failure
         ),
         m3_rust_player_action_unknown_callback_handoff_failure=(
             arguments.m3_rust_player_action_unknown_callback_readback_mismatch
