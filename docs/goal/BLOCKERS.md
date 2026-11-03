@@ -1,3 +1,9 @@
+## B-M3 update — rebased exact-head offline durability verification — 2026-11-03
+
+PR #315's isolated branch now has merge base `820537ac1fbb9427ca5901999e097a3f96621186`, matching the current `origin/main`. Exact code/test head `8252c4b90a72e661fce117c7d4b7f0fb98b8ddd2` passed the Python, Rust, Gradle, release-build, format, and headless Protocol 763 matrix. At `(-73,70,138)`, a durable Glass-to-Air commit released the queued Air update only after sequence 369 became durable; the client received the update and same-world/player restart read back Air. Evidence and hashes are in [the verification entry](VERIFICATION.md#m3-pr315-post-rebase-exact-head-2026-11-03) and [manifest](evidence/m3-pr315-post-rebase-exact-head-2026-11-03.json).
+
+This does not reproduce the historical authenticated c946 session or diagnose its missing-update P2. Java remains the physical world writer, M3 Exit and M4–M12 remain open, and PR #315 stays Draft/unmerged. The user reports focus theft from Prism; no Prism or Minecraft GUI was launched and focus acceptance remains failed.
+
 ## Focus acceptance update — 2026-11-03
 
 A licensed-client attempt through the M1/M2 private-Xvfb harness was run on PR #315 source head `5d3392f42042eb1c749d005ba3403c04c41766d7`. Its report recorded display `:2`; the Minecraft JVM's `DISPLAY` and OpenAL null settings were observed. This does not prove the Prism launcher process tree or desktop focus was isolated. The user reports that foreground focus was stolen, so focus acceptance is **failed**. No further Prism/Minecraft GUI launch is allowed for this Goal. The runtime attempt also failed before durable receipt when a second action START arrived before the previous action was read back; this is separately recorded and does not resolve the historical c946 P2. See [verification](VERIFICATION.md#m3-pr315-online-authenticated-client-attempt-focus-failure-2026-11-03).

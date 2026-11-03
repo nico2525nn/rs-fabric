@@ -10,6 +10,29 @@ Local verification passed: Gradle clean test/build (**474 tests / 61 reports**, 
 Full test and runtime log paths, sizes, artifact hashes, run scopes, and the raw installed-session report are in the [structured evidence](evidence/m3-nondurable-marker-receipt-2026-11-03.json). The two earlier runs that stopped before Minecraft due a stale artifact pin and a dirty generated empty log were not counted; the source-bound final player-session run passed after updating the pin and cleaning that exact empty file. The initial Phase 4 delayed probe also exposed an unbound Vanilla client timeout; its corrected delayed seed and separate M3-bound KeepAlive profile both passed.
 
 No Actions, Prism, Minecraft GUI, or Xvfb was used. Independent review of private [PR #333](https://github.com/nico2525nn/rs-fabric/pull/333) at source head `524e218d663d17405efb1b51e8c1361337962b8d` / tree `5eb5aae47ce4ff69cee960d21cc59dea08e65b9f` scored **9/10 with no actionable P0–P3 findings**. Follow-up exact-head reviews at documentation-only heads `8453a164c743209fafbae4573cc8c85bad5e712a`, `89a051bf20c72109a3a70b08c65b195a2da21827`, and final PR head `c297cb5cb19d67f9ba2e447b84087c73463a5053` found no new issues. PR #333 was squash-merged as `23c592f993765260001409d50a15855db381a82c` at `2026-11-03T11:29:08Z`; merged tree `dc781ac0ded2c0c0d4bd47ebce28c75e081cdaba` matches the final reviewed tree. GitHub reported zero Actions runs, check runs, or commit statuses. The user reports Prism steals foreground focus; focus acceptance remains unmet. Java remains the physical world writer, arbitrary Fabric/Mixin/Create compatibility and power-loss behavior are unproven, M3 Exit and M4–M12 remain open, and the long-term Goal stays active.
+<a id="m3-pr315-post-rebase-exact-head-2026-11-03"></a>
+## PR #315 post-rebase exact-head headless durability verification — 2026-11-03
+
+Private PR #315 remains Open/Draft. Its dedicated branch now merges from current `origin/main` `820537ac1fbb9427ca5901999e097a3f96621186`. The exact code/test head exercised here is `8252c4b90a72e661fce117c7d4b7f0fb98b8ddd2` / tree `b7582f12d6c94cfdb4365dfd61f5e996b0cdb3d6`, parent `e222da0d050c53b02438b50ac2f7b3db71b60985`. The merge base exactly equals `origin/main`. Tracked product/test files did not change during verification. `PLAN.md` remained unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+The source-bound local matrix passed:
+
+| Gate | Result |
+|---|---|
+| Phase 1 Python | 79/79 passed |
+| Phase 4 Python | 191/191 passed |
+| Gradle build and tests | Two successful builds: first 64/64 actionable tasks executed; second 20 tasks with 2 executed and 18 up to date. JUnit: 476 tests in 61 XML reports, zero failures/errors/skips. Per-report hashes are in the manifest. |
+| Rust `jvm-callback` | 402 library passed (1 existing ignored), 52 binary, 1 M3 pre-bind integration, and 1 doctest passed |
+| Rust default | 337 library passed (1 existing ignored), 29 binary, 1 CLI feature-gate integration, and 1 doctest passed |
+| Rust format/release builds | `cargo fmt --all -- --check` and both locked default / `jvm-callback` release builds passed |
+| Diff hygiene | `git diff --check origin/main...HEAD` passed |
+| Headless Minecraft runtime | Protocol 763 scenario below exited 0; no GUI was launched |
+
+The exact runtime command was `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465`. It ran Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17.0.20.1 and an offline local Protocol 763 client. The client received Glass/state 519 at `(-73,70,138)`. Durable commit sequence **369**, revision **1**, digest `bb898250b1315300364a38de17654adbd766f40d95b238d179ac83359cc9eed3`, changed it to Air/state 0 with participant readback, file force, directory force, and chunk-save hold-before-ack enabled. The outbound Air update was enqueued while tick sequence 369 was pending; it was dequeued only after `released_tick_sequence=369`, then Rust polled it and the Valence writer queue accepted it. The offline client independently received Protocol 763 packet 10/state 0. Rust grants matched Java acknowledgements at **335/335**. Restarting the same world identity and player UUID read the position back as Air; the region file hash changed from `a5574fd57e084817fa30428a99ecb23e8f50af422959096d18e183edcadad6dc` to `11a19a6981326f9ed117d6f94615a0c7cf2a5bffe2162739b609771f28298d12`.
+
+The confirmation transcript is **267,989 bytes**, SHA-256 `88c1258c209a7caa3b395d225b934f5124506ecd4939fcc0fe5a966f00d7235e`, with the explicit exit code `0` recorded beside it. Python, Rust build/format logs and all 61 JUnit XML reports are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537`; [the structured evidence manifest](evidence/m3-pr315-post-rebase-exact-head-2026-11-03.json) contains their sizes and hashes plus all tested source hashes. After confirming zero open file descriptors, the task Cargo target (4,917,478,472 apparent bytes), frontend build (15,348,546 bytes), and frontend `.gradle` cache (59,762,921 bytes) were removed. Available space on `/home/nico/dev` increased by **5,019,009,024 bytes**; logs and all 61 JUnit XML reports remain in the internal cache. No GitHub Actions were dispatched, no large `/tmp` output was used, and no Prism/Minecraft GUI was launched.
+
+This verifies one offline durable action and same-world/player reload on the rebased head. It does not recreate the historical authenticated c946 session or diagnose its missing-update P2. Java remains the physical world writer; M3 Exit and M4–M12 remain incomplete. Keep PR #315 Draft/unmerged and the Goal active.
 
 <a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
 ## M3 duplicate START fail-closed and same-world no-mutation recovery — strict-review corrections — 2026-11-03
