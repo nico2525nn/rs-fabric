@@ -210,7 +210,7 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/325",
     "state_at_manifest_capture": "OPEN",
     "draft_at_manifest_capture": true,
-    "independent_review_at_manifest_capture": "evidence head fa90d2cc was independently reviewed at 9/10 with no actionable findings; one nonblocking provenance point withheld; docs now record review and need final exact-head read",
+    "independent_review_at_manifest_capture": "source evidence head fa90d2cc scored 9/10 with no actionable findings; exact docs head 554c0dd received a P3 timeline finding; correction and final exact review pending",
     "implementation_source_commit": "b28ac24af284021a0a5e8a786d651d11af1715af",
     "implementation_source_tree": "dea79cd2de42ea38712fe6026a56ef9e024f75c7"
   },
@@ -237,7 +237,7 @@
       "Python syntax command is exact and replayable",
       "61 retained JUnit XML reports reaggregate to 473 tests with zero failures/errors/skips"
     ],
-    "current_exact_head_review": "pending for docs-updated review-disposition head",
+    "current_exact_head_review": "pending after docs timeline correction",
     "durability_flag_review_head": "0670e7cd957b30b6ba4fdd05a2bd2570c393c343",
     "durability_flag_review_score_out_of_10": 8,
     "durability_flag_review_finding": "P3: identity marker durable_receipt was not required to equal true and had no false/missing-field negative cases",
@@ -247,7 +247,12 @@
     "latest_review_score_out_of_10": 9,
     "latest_review_actionable_findings": [],
     "latest_review_nonblocking_score_note": "one point reserved because raw integration log does not print source commit/tree; manifest, clean-worktree record, exact source hashes, and source commit bind the run",
-    "latest_review_recommendation": "ready/merge after final exact review of the docs-updated head"
+    "latest_review_recommendation": "ready/merge after final exact review of the docs-updated head",
+    "docs_timeline_review_head": "554c0dd2891a16bd0985ef2be0266cff532e3089",
+    "docs_timeline_review_tree": "1db7ebc8695f602feb50b88faae3f02791a4e71b",
+    "docs_timeline_review_score_out_of_10": 8,
+    "docs_timeline_review_finding": "P3: STATUS attributed the 9/10 evidence-head review to source commit b28ac24 and called completed evidence update in progress; PR body inaccurately said there was one later docs commit",
+    "docs_timeline_correction": "distinguish tested source commit b28ac24 from reviewed evidence head fa90d2cc; describe later commits without an incorrect count; replace stale in-progress wording"
   },
   "cleanup": {
     "cargo_target_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",

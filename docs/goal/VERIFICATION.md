@@ -13,7 +13,11 @@ The next independent exact-head review, of `0670e7cd957b30b6ba4fdd05a2bd2570c393
 
 ### Follow-up exact-head review
 
-Independent review of exact PR head `fa90d2cc7197db13829ed43d7edf237aff227383` / tree `8255029bff6d28cf4cd414d55a28587b682e47c8`, based on `1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb`, scored **9/10 with no actionable P0–P3 findings** and recommended Ready/merge. The review independently verified the separate identity marker, preserved six legacy parser consumers, false/missing durability-flag negatives, all source/log/plan hashes, and JUnit report reaggregation. One point was reserved because the raw integration log itself does not print its source commit/tree; the manifest, clean-worktree record, source hashes, and exact source commit bind the result. The PR remains Draft pending the final exact review after this review disposition is recorded in the evidence head.
+Independent review of exact PR head `fa90d2cc7197db13829ed43d7edf237aff227383` / tree `8255029bff6d28cf4cd414d55a28587b682e47c8`, based on `1e9f6c4c544d7107fded2c4d2a7632c90c2ca0bb`, scored **9/10 with no actionable P0–P3 findings** and recommended Ready/merge. The review independently verified the separate identity marker, preserved six legacy parser consumers, false/missing durability-flag negatives, all source/log/plan hashes, and JUnit report reaggregation. One point was reserved because the raw integration log itself does not print its source commit/tree; the manifest, clean-worktree record, source hashes, and exact source commit bind the result. Docs-only head `554c0dd2891a16bd0985ef2be0266cff532e3089` recorded the disposition; its exact-head check found the timeline P3 below.
+
+### Docs-only exact-head correction
+
+An exact-head check of docs/evidence head `554c0dd2891a16bd0985ef2be0266cff532e3089` / tree `1db7ebc8695f602feb50b88faae3f02791a4e71b` scored **8/10** with a P3 timeline inconsistency. The ledger attributed the prior **9/10** disposition to tested source commit `b28ac24a` instead of reviewed evidence head `fa90d2cc` / tree `8255029b`; it also described a completed evidence update as still in progress. The PR body called the two docs commits after the tested source a single “only later commit.” The following docs-only correction distinguishes implementation source from the later reviewed heads, records all documentation updates without assuming a count, and removes the stale in-progress wording. No source, tests, or run evidence changed; a final exact-head review is pending.
 
 ### Exact-source verification
 
