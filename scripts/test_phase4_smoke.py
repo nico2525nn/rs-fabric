@@ -49,6 +49,7 @@ phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+m3_tick_gate_protocol_probe_should_run = smoke_module.m3_tick_gate_protocol_probe_should_run
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
 m3_world_commit_durable_receipt_chain_matches = smoke_module.m3_world_commit_durable_receipt_chain_matches
 m3_world_commit_seed_receipt_chain_matches = smoke_module.m3_world_commit_seed_receipt_chain_matches
@@ -6055,6 +6056,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 smoke_module.M3_WORLD_COMMIT_RESTART_RELOAD_MODE,
             ),
             selected_smoke_modes(m3_region_worker_delay_restart=True),
+        )
+        self.assertFalse(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate", region_worker_delay=True)
+        )
+        self.assertTrue(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate", region_worker_delay=False)
+        )
+        self.assertTrue(
+            m3_tick_gate_protocol_probe_should_run("m3-tick-gate-deny", region_worker_delay=True)
         )
         with self.assertRaisesRegex(ValueError, "isolated"):
             selected_smoke_modes(m3_region_worker_delay_restart=True, m3_world_commit_restart=True)
