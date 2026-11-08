@@ -10,8 +10,8 @@ Private [PR #339](https://github.com/nico2525nn/rs-fabric/pull/339) is Draft and
 | Phase 1 Python | **79/79 passed** |
 | Phase 4 Python | **195/195 passed** |
 | Frontend `compileJava` | **BUILD SUCCESSFUL**; 1 task executed |
-| Rust default profile, run by the Phase 4 harness | 402 library passed (1 ignored), 52 binary, 1 feature-gate integration, 1 compile-fail doctest; zero failures |
-| Rust `jvm-callback` profile, run by the Phase 4 harness | 337 library passed (1 ignored), 29 binary, 1 integration, 1 compile-fail doctest; zero failures |
+| Rust `jvm-callback` profile, run first by the Phase 4 harness | 402 library passed (1 ignored), 52 binary, 1 `m3_prebind_artifact` integration, 1 compile-fail doctest; zero failures |
+| Rust default profile, run second by the Phase 4 harness | 337 library passed (1 ignored), 29 binary, 1 `phase8_cli_feature_gate` integration, 1 compile-fail doctest; zero failures |
 | Full headless Minecraft/Fabric integration | **exit 0**; Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763; exact command and SHA-256 are in the manifest |
 | Diff and syntax | `git diff --check` and Python AST parsing passed |
 | GitHub Actions | No workflow run or check was used for implementation verification; all required gates ran locally |

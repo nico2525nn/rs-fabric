@@ -75,18 +75,20 @@
       }
     },
     "rustProfilesRunByIntegrationHarness": {
-      "default": {
+      "jvm-callback": {
         "libraryPassed": 402,
         "libraryIgnored": 1,
         "binaryPassed": 52,
-        "featureGateIntegrationPassed": 1,
+        "integrationTest": "m3_prebind_artifact",
+        "integrationPassed": 1,
         "compileFailDoctestPassed": 1,
         "failures": 0
       },
-      "jvm-callback": {
+      "default": {
         "libraryPassed": 337,
         "libraryIgnored": 1,
         "binaryPassed": 29,
+        "integrationTest": "phase8_cli_feature_gate",
         "integrationPassed": 1,
         "compileFailDoctestPassed": 1,
         "failures": 0
