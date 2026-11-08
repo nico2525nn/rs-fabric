@@ -1,3 +1,13 @@
+## PR #315 post-merge integration and cleanup — 2026-11-08
+
+GitHub reports private PR #315 merged at `2026-11-08T09:45:15Z` as squash commit `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`, whose sole parent is base `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`. The merge tree `405c49c4d4a59541b54623349331ff7e5e456980` exactly matches the final reviewed docs-only PR head `ee6da6e515723a12b2875f97d60b9781b20d1091` tree. The code/evidence review of `685644b24b001e30cb10fa0da0975e3a74c6e88f` and the final docs-only recheck of `ee6da6e515723a12b2875f97d60b9781b20d1091` each scored **8/10 with zero actionable findings**. The final docs-only recheck confirmed local, remote, and PR head identity, private/Open/Draft/mergeable state before merge, body and manifest consistency, and no Actions workflow run.
+
+The code/test source head and all local Python, Gradle/JUnit, Rust, formatting, and headless Minecraft evidence are recorded in [the detailed PR #315 verification](#m3-pr315-current-main-delayed-storage-verification-2026-11-08). The exact 52-second region `pwrite64` delay completed through shutdown, and same-world/player reload read the committed Air state. The final PR head adds only documentation/evidence after the tested code head. The manifest has 106 hash records: 105 were recomputed without mismatch. The remaining captured SHA-256 is for the intentionally deleted 287,976,968-byte generated runtime binary and is explicitly a retention limit.
+
+After merge, the dedicated worktree `/home/nico/dev/rs-fabric-m3-c946-current`, its local topic branch, and its remote topic branch were removed. The root `/home/nico/dev/rs-fabric` worktree was left untouched; at cleanup it had pre-existing untracked `PLAN2.md` and `plan.md` and a local `main` divergent from `origin/main`. No external disk, large `/tmp` output, Prism, or Minecraft GUI was used. The user reports that Prism steals foreground focus; focus acceptance remains failed. The M0–M12 Goal is active; M3 Exit and M4–M12 are still incomplete.
+
+---
+
 <a id="m3-pr315-current-main-delayed-storage-verification-2026-11-08"></a>
 ## PR #315 current-main delayed-storage and runtime verification — 2026-11-08
 
