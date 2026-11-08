@@ -2,6 +2,15 @@
 
 This file records decisions made for the ultra-long Goal. `PLAN.md` remains the architectural source of truth. Decisions here may refine execution or document a justified deviation, but do not silently replace that architecture.
 
+## ADR-0016 — Run M2 official-client checks without host desktop activation
+
+- **Status:** accepted for M2 validation; does not change product architecture.
+- **Decision:** Launch the official Mojang client directly inside a verified private Xvfb display for the M2 Rust candidate check. Use a fresh disposable game directory, an offline synthetic identity connected only to `127.0.0.1`, muted master audio and OpenAL `No Output`, and remove host display/session/audio activation routes from the client environment. Do not use Prism for this check.
+- **Reason:** The user reports that Prism aggressively steals desktop focus. A launch on a private display can validate the real client login and rendered-world path without exposing a client window to the host compositor; it cannot establish that a normal desktop Prism launch is focus-safe.
+- **Evidence:** The earlier private-display report proved display/audio isolation but is excluded from the offline-only M2 result because its client reached Mojang's authentication API and received HTTP 401. A later run blocked external TCP connects, then hostname-resolution blocking was added. Final guarded run and screenshot review are pending in `VERIFICATION.md`.
+- **Impact:** This proves only the named M2 client login/world-render fixture. It does not claim host focus behavior, online authentication, broad gameplay compatibility, or any change to `PLAN.md`'s single-authority architecture.
+- **Reversal:** Use another client path only after it can be shown to avoid host-window activation, preserve the offline/loopback identity boundary, and provide equivalent exact-source runtime evidence.
+
 ## ADR-0001 — Keep `PLAN.md` canonical
 
 - **Status:** accepted
