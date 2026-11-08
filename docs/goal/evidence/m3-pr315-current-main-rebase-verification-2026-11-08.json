@@ -1,16 +1,19 @@
 {
   "schema": "rs-fabric-goal-m3-verification-v1",
-  "capturedAtUtc": "2026-11-08T07:54:37+00:00",
+  "capturedAtUtc": "2026-11-08T08:46:59+00:00",
   "pullRequest": {
     "number": 315,
-    "remoteStateAtCapture": "OPEN_DRAFT_CONFLICTING",
-    "remoteHeadAtCapture": "e30228a2023bfa6c988e6f2c605299bbc1bd46ae",
-    "remoteBaseAtCapture": "820537ac1fbb9427ca5901999e097a3f96621186",
+    "remoteStateAtCapture": "OPEN_DRAFT_CLEAN",
+    "remoteHeadAtCapture": "9b2b841085885d802aa99f01be20eed5c879b3df",
+    "remoteBaseAtCapture": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
     "localRebasedBase": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
     "localCodeTestHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
     "localCodeTestTree": "b06efe149b166240948619884731bd88174e84b9",
     "branch": "goal/m3-c946-current-main-instrumentation",
-    "worktree": "/home/nico/dev/rs-fabric-m3-c946-current"
+    "worktree": "/home/nico/dev/rs-fabric-m3-c946-current",
+    "remoteMergeStateAtCapture": "CLEAN",
+    "remoteMergeableAtCapture": "MERGEABLE",
+    "remoteCheckCountAtCapture": 0
   },
   "architectureInputs": {
     "PLAN.md": {
@@ -725,6 +728,30 @@
         "visuallyInspected": true,
         "observedText": "Connection Lost / Timed out",
         "note": "Existing XWD was opened from disk; no GUI application was launched. A temporary PNG preview was deleted after inspection."
+      },
+      "prePr278TickGate": {
+        "commit": "b82e55d81bb61a94bc23a0cc37316384c7da2909",
+        "commitDate": "2026-10-29T19:53:53+09:00",
+        "code": "boolean requiresDurablePlayerActionFlush = M3PlayerSessionBridge.durablePlayerActionOutboundPending(server) || probe; server.saveAll(true, requiresDurablePlayerActionFlush, false)",
+        "c946Applicability": "The commit predates c946 by about four hours; its source blob is identical at the PR #278 parent and file history shows no intervening change until the PR #278 fix.",
+        "pr278ParentCommit": "05ca680b2daf64d3757c59582581c99939d4e344",
+        "c946CaptureAtLocalTime": "2026-10-29 23:40 JST",
+        "gitPath": "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java",
+        "blobSha256": "40d2843f9bc4aff2bd1df3a677e86df68e17865a9129d1046e9b8576e99435d4"
+      },
+      "pr278FixSource": {
+        "mergeCommit": "341d147e3547bb30a31c110125a6703208e0ff3e",
+        "code": "server.saveAll(true, false, false)",
+        "behavior": "Normal tick-gate saves no longer request the global cross-dimension flush; M3 receipt still waits for exact participant/marker force+readback and the shared Overworld storage I/O barrier.",
+        "gitPath": "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java",
+        "blobSha256": "77afd7ac6fd0e06be1ac2af60dcf523c8f501b4bb6207026a196886814fbae7e"
+      },
+      "currentMainTickGate": {
+        "basedOn": "origin/main 9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
+        "path": "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java",
+        "sha256": "e1d513ced564e72ee9760ad64f9afd63bd74319e33eb026c4f597e72b32b2f53",
+        "code": "server.saveAll(true, false, false)",
+        "note": "Confirmed in the exact PR #315 base and current PR branch; the normal save path retains the PR #278 global-flush fix."
       }
     },
     "timeline": {
@@ -749,8 +776,36 @@
       "crossLogEventOrderingEstablished": false,
       "eventOrderingNote": "Rust transport marker precedes receipt in action-runtime.log, while Java lost-connection/player-removal lines follow receipt in latest.log at the same second. No monotonic timestamps correlate these processes."
     },
-    "assessment": "The retained XWD visually shows Connection Lost / Timed out, and its SHA-256 matches the report. The client was therefore on a timeout screen at capture, but the screen alone does not timestamp the timeout relative to receipt. Historical runtime logs show action staging at 23:37:27, save completion and durable receipt at 23:38:19, and a Rust transport-disconnected marker before receipt/gate release in action-runtime.log. The server latest.log records player removal after receipt at the same second. These second-resolution clocks do not establish actual socket-close ordering. No periodic world-tick or packet-batch lines occur in the 52-second interval, which is consistent with a save-related server-loop stall; the tested code also gates packets on durable receipt. However, there is no thread dump or outbound frame trace for this exact run, so neither a synchronous main-thread full-world save as the 52-second cause nor the client timeout’s ordering is proven. Treat storage-related starvation as a plausible hypothesis; do not claim the old Air frame was written or lost on that socket.",
-    "currentRemediationEvidence": "The exact current code/test head keeps Minecraft Server thread RUNNABLE while StorageIoWorker blocks in the exact pwrite64; 6 matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates were observed after the receipt and recovered on same-world reload. This proves the current headless fault-injection path, not the original run’s cause or socket-ordering."
+    "assessment": "The c946 system-level cause is identified as the durable-action tick gate requesting a global cross-dimension saveAll flush. The pre-PR #278 source sets requiresDurablePlayerActionFlush when a durable action is pending and passes it to saveAll; c946 records flush=true, then all dimensions saved and the durable receipt 52 seconds after staging. Its XWD shows Connection Lost / Timed out. PR #278 removed the global flush from normal tick-gate saves while retaining exact durable participant and marker-region force/readback and the shared Overworld I/O barrier; exact source-bound integration records global_flush=false, receipt before gate release, and same-world recovery. The current PR #315 delayed-storage integration further validates KeepAlive and post-receipt updates across 52/20/20-second storage delays. This closes the system-level global-flush stall P2. The exact historical socket-close/receipt order remains unknown: Rust disconnect is logged before receipt, Java player removal after receipt in the same second, and no outbound frame/monotonic cross-log trace exists. Do not claim the original Air frame was delivered or lost on its socket.",
+    "currentRemediationEvidence": "On current PR #315 head, Server thread remained RUNNABLE while StorageIoWorker blocked for 52 seconds in the exact pwrite64; six matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates followed receipt and same-world reload recovered both. This validates the fixed current path, not the old socket ordering.",
+    "diagnosisStatus": "SYSTEM_LEVEL_GLOBAL_FLUSH_STALL_IDENTIFIED_AND_FIXED_BY_PRIVATE_PR_278; exact c946 socket/receipt order remains unknown",
+    "pr278FixEvidence": {
+      "testedCommit": "b0926e86f56b788a8523007e7c1a551449064bac",
+      "testedTree": "27b05371cd157eada3e311a895c490e5ae205427",
+      "evidenceManifest": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/pr278-evidence-review.json",
+        "bytes": 10144,
+        "sha256": "5799afcb266bf2b55bdeef27ec797a818ef8bf946f4c8cfca175495a68849707"
+      },
+      "headlessIntegrationLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/phase4-durable-fabric-mod-commit-final-review.log",
+        "bytes": 619971,
+        "sha256": "58ede7176f5b8559338f2bff24dc45cd8e976c171afd57ab7136cb2e1e543e59"
+      },
+      "result": {
+        "exitCode": 0,
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "protocol": 763,
+        "sequence": 372,
+        "globalFlush": false,
+        "overworldStorageIoBarrierCompleted": true,
+        "exactParticipantAndMarkerForcedAndReadBack": true,
+        "receiptBeforePacketGateRelease": true,
+        "sameWorldReload": "Gold recovered"
+      },
+      "sourceBoundManifest": true
+    }
   },
   "scopeLimits": [
     "No Prism or Minecraft GUI was launched; DISPLAY and WAYLAND_DISPLAY were unset.",
@@ -800,5 +855,13 @@
       "removedPath": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build"
     },
     "scope": "Only this PR task’s disposable Cargo targets, generated Minecraft fixture, frontend build outputs, and worktree-local Gradle state were cleaned; user data and shared Gradle cache were preserved."
+  },
+  "independentReview": {
+    "reviewedCodeAndEvidenceHead": "9b2b841085885d802aa99f01be20eed5c879b3df",
+    "initialScoreOutOf10": 6,
+    "initialFinding": "P2 historical c946 system-level stall",
+    "followupScoreOutOf10": 8,
+    "followupConclusion": "System-level P2 closed by pre/post PR #278 source history, exact PR #278 integration, and current PR #315 delayed-storage integration; exact historical socket ordering remains a limitation.",
+    "condition": "Final independent strict review of the corrected pushed documentation/evidence head remains pending."
   }
 }
