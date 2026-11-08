@@ -708,10 +708,18 @@
       "allDimensionsSavedAndDurableReceiptLocalTime": "23:38:19",
       "stagedToReceiptSeconds": 52,
       "transportClosedAfterReceipt": true,
-      "clientReportRecordsTimeoutScreen": true
+      "clientReportOutcome": {
+        "realClientLoginAndWorldLoadPassed": false,
+        "visualWorldLoadReview": "REQUIRED",
+        "runtimeExitCodeAfterAction": null,
+        "harnessFailure": "TimeoutError: the M3 runtime did not exit with 1 within 180.0s",
+        "clientNetworkTimeoutScreenAssertedByReport": false,
+        "screenshotFileRetained": false,
+        "screenshotFileSha256PreviouslyRecorded": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f"
+      }
     },
-    "assessment": "The durable packet gate withheld the Air update until the receipt. During the historical run, the authenticated client timed out while a synchronous Minecraft main-thread full-world save consumed 52 seconds; when the save returned, the transport was closed and the gate released. This explains the missing client-visible update as timeout before the durability receipt, not as lost bytes on a healthy session. The causal diagnosis is supported by the recorded timeline and the current live-delay control, but the historical run predates outbound TCP tracing and has no server thread dump; no claim is made that an Air frame was observed on its original socket.",
-    "currentRemediationEvidence": "The exact current code/test head keeps Minecraft Server thread RUNNABLE while StorageIoWorker blocks in the exact pwrite64; 6 matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates were observed after the receipt and recovered on same-world reload."
+    "assessment": "Historical server/runtime logs show the player action was staged at 23:37:27; save completion, durable receipt, and Rust transport closure are logged at 23:38:19. No periodic world-tick or packet-batch lines appear during that interval. This is consistent with a server-loop stall around persistence and may explain the failed client attempt. The retained online-real-client.json says realClientLoginAndWorldLoadPassed=false, visualWorldLoadReview=REQUIRED, runtimeExitCodeAfterAction=null, and reports a 180-second timeout waiting for the expected runtime exit; it does not claim a client network-timeout screen. The screenshot referenced by that report is absent. Without a thread dump, outbound TCP trace, or retained screenshot, a synchronous main-thread save, client-disconnect ordering, and the original socket outcome are not proven. Treat the storage-stall explanation as a plausible hypothesis; no original frame emission or loss is asserted.",
+    "currentRemediationEvidence": "The exact current code/test head keeps Minecraft Server thread RUNNABLE while StorageIoWorker blocks in the exact pwrite64; 6 matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates were observed after the receipt and recovered on same-world reload. This proves the current headless fault-injection path, not the cause or client-side outcome of the historical session."
   },
   "scopeLimits": [
     "No Prism or Minecraft GUI was launched; DISPLAY and WAYLAND_DISPLAY were unset.",
