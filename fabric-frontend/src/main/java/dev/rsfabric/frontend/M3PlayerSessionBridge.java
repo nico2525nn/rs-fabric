@@ -59,6 +59,8 @@ public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
+    private static final String PLAYER_ACTION_DISTINCT_SESSION_PROPERTY =
+            "rsfabric.m3.playerActionDistinctSessionProbe";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String PLAYER_BLOCK_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String INJECT_CLEAR_DURABLE_COMMIT_AFTER_RUST_COMMIT_PROPERTY =
@@ -1827,7 +1829,16 @@ public final class M3PlayerSessionBridge {
             return true;
         }
         if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
-            throw new IllegalStateException("M3 player actions crossed Rust session generations");
+            if (!Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
+                    || generation != observedPlayerActionGeneration + 1) {
+                throw new IllegalStateException("M3 player actions crossed Rust session generations");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_SESSION_GENERATION_ADVANCED previous_generation=%d "
+                            + "generation=%d serialized=true exact_player_uuid=%s%n",
+                    observedPlayerActionGeneration,
+                    generation,
+                    player.getUuid());
         }
         observedPlayerActionGeneration = generation;
         if (action.equals("START_DESTROY_BLOCK")) {

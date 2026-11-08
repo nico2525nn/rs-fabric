@@ -1,3 +1,37 @@
+<a id="m3-distinct-session-durable-world-actions-pr339-2026-11-08"></a>
+## M3 distinct-session durable world actions and same-world restart readback — PR #339 — 2026-11-08
+
+Private [PR #339](https://github.com/nico2525nn/rs-fabric/pull/339) targets `main`. Its dedicated branch `goal/m3-two-session-world-actions` is based on `origin/main` `0aadfca25acbf84835ddaf5c9d01131f1a250b13`. The implementation/test head is `08ad6517eabef206baf10dab6b1474eeabda7b3c`, tree `63886bdb484fcb0db1e3333f0f7337fadcf7d466`. Independent strict review of code/evidence head `6b9556dababfc6961dd8d3b3db932f01d0103202` scored **9/10 with zero merge-blocking findings**. An earlier review caught a P2 in the Rust profile labels; the attribution was corrected and rechecked before approval. This latest update only records the review outcome. The root `main` worktree was not used. No architecture change was made. `PLAN.md`, `PLAN2.md`, and `docs/goal/MASTER_PLAN.md` hashes are recorded in the [evidence manifest](evidence/m3-distinct-session-durable-world-actions-2026-11-08.json).
+
+### Local gates
+
+| Gate | Result |
+|---|---|
+| Phase 1 Python | **79/79 passed** |
+| Phase 4 Python | **195/195 passed** |
+| Frontend `compileJava` | **BUILD SUCCESSFUL**; 1 task executed |
+| Rust `jvm-callback` profile, run first by the Phase 4 harness | 402 library passed (1 ignored), 52 binary, 1 `m3_prebind_artifact` integration, 1 compile-fail doctest; zero failures |
+| Rust default profile, run second by the Phase 4 harness | 337 library passed (1 ignored), 29 binary, 1 `phase8_cli_feature_gate` integration, 1 compile-fail doctest; zero failures |
+| Full headless Minecraft/Fabric integration | **exit 0**; Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763; exact command and SHA-256 are in the manifest |
+| Diff and syntax | `git diff --check` and Python AST parsing passed |
+| GitHub Actions | No workflow run or check was used for implementation verification; all required gates ran locally |
+
+### Real-server result
+
+The harness prepared two adjacent Glass cells in one world and used offline Protocol 763 identities `SessionAlpha` (`a7d9eb3e-58ab-34ce-be26-3cbc4d85440f`) and `SessionBeta` (`2add7869-a97d-30a4-923b-5aae664491be`) in serialized Rust/Java session generations 1 and 2. At most one Java player was bound at a time; Beta queued until Alpha retired. Both sessions targeted the same server-side ray after capturing and restoring the exact player view, including head/body yaw. Each session sent one real start/stop block-break action through the Rust transport and the Vanilla server handler.
+
+Within world `4b637c5a-b4e5-484b-8b16-a025a145deaf`, Alpha changed primary cell `(13,64,-21)` from Glass to Air and received durable receipt sequence **372 / revision 1**. Beta changed adjacent forward cell `(13,64,-20)` from Glass to Air and received durable receipt sequence **1001 / revision 2**. Both receipts reported exact participant and region force/readback, and the Rust/Java tick grants and acknowledgements matched at **1002/1002**. After an orderly server stop, the saved region contained Air at both cells. The same world was restarted; Java loaded Air at both exact cells and the Protocol 763 client observed state ID 0. The world identity hash remained `ee7bc6e5935734a0513e6b6e06f55be5e25240b9e3abb97edbd1315534f00229`.
+
+The final log ends with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`, contains no `PHASE4_SMOKE_FAILED`, and has no runtime-disable handoff marker. The retained integration log is `/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-distinct-session-final-19.log` (251,910 bytes, SHA-256 `c6e8549ca1cc0a48c96826f0de1e9cf1255aeeb48f2f1d97f847e803f76c1d22`). Per-test logs and source/plan hashes are listed in the manifest.
+
+### Harness correction and scope
+
+The first trial exposed a false positive in the combined test: the separate runtime-disable ownership-handoff probe intentionally changed the secondary cell to Stone after the second receipt, so it could not prove that the second player's Air mutation survived restart. The dedicated distinct-session run now omits that separate handoff probe, rejects any of its mutation markers, waits for the exact secondary-cell restart marker, and requires Air in the stopped region, the restarted Java world, and the Protocol 763 client. The restart restores the existing Rust-owned checkpoint; Vanilla Java remains the physical world writer. The existing runtime-disable handoff remains covered by its separate scenarios.
+
+This slice uses synthetic offline users, not online authentication. It proves serialized distinct identities only, not simultaneous players, every crash point during this exact two-action sequence, endurance, unknown-Mod compatibility, M3 Exit, or M4–M12. No Prism or Minecraft GUI was launched; the user's focus-theft report remains authoritative and GUI acceptance remains failed.
+
+---
+
 <a id="m3-distinct-player-session-isolation-pr336-2026-11-08"></a>
 ## M3 distinct-player session isolation — private PR #336 merged — 2026-11-08
 
