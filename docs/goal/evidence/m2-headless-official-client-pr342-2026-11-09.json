@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T08:20:00+09:00",
+  "recordedAt": "2026-11-09T08:50:09+09:00",
   "pullRequest": {
     "number": 342,
     "repository": "nico2525nn/rs-fabric",
@@ -10,12 +10,13 @@
     "base": "main",
     "baseCommit": "34a288b7ca7797876981b22b11dc1d2d4d421b02",
     "headBranch": "goal/m2-headless-minecraft-client",
-    "headCommit": "721836f734ff38411b5227915591fa3031fe22ee"
+    "headCommit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
+    "headCommitSnapshotMeaning": "PR head observed when source-bound verification and this evidence update began; the later docs-only commit and final independent review are tracked in PR history."
   },
   "testedSource": {
     "worktree": "/home/nico/dev/rs-fabric-m2-headless-minecraft-client",
-    "commit": "721836f734ff38411b5227915591fa3031fe22ee",
-    "tree": "e2fcac3974f2cf47b07e68fe4b9a5f9572610281",
+    "commit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
+    "tree": "9785481e7231f16d559f37b8615e130ed3c271e2",
     "cleanAtRun": true,
     "untrackedFilesAtRun": [],
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -24,31 +25,32 @@
       "7396bfb63b3a75787564b83fa18f9d9e2bdb0c41",
       "41205011d467937643572ed00828919a4b21d4db",
       "7d7c00a444a0ceaf36a0e1f0ae8054a25a2635d8",
-      "721836f734ff38411b5227915591fa3031fe22ee"
+      "721836f734ff38411b5227915591fa3031fe22ee",
+      "191608d1dd32d9729a81058a84ad3f7be768e4d6"
     ]
   },
   "localVerification": {
     "python": {
       "command": "python3 -B -m unittest discover -s scripts -p 'test_m2_*.py'; PYTHONPATH=scripts python3 -B -m unittest scripts.test_private_xvfb scripts.test_minecraft_1_20_1_client",
       "result": "61 M2 tests and 21 supporting Xvfb/client helper tests passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-final-python-tests.log",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-python-tests.log",
       "logBytes": 656,
-      "logSha256": "34ee306ad43e0f36ab8c580a13443f65af8f749e462c3983f91b73956b043989",
-      "expectedDiagnostic": "The process-group cleanup regression emits its injected unkillable nested-group diagnostic; both suites complete with OK."
+      "logSha256": "df9de542786c66b3af4bba833b76a20fc655e34e326c57e18e74eace2d164d13",
+      "expectedDiagnostic": "The process-group cleanup regression prints its injected unkillable process-group diagnostic; both suites finish OK."
     },
     "rust": {
       "command": "cargo build --locked --release --manifest-path runtime-rust/Cargo.toml",
       "result": "passed",
       "runtimeSha256": "beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/rust-release-build.log",
-      "logSha256": "04b238742c1add0a90ca3663b1e54f8de6aa6f7e3dec45088c669f8260e2c6f8"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-rust-release.log",
+      "logSha256": "7c8c62e1fc3ee743915c0ba450f17da72714846ca530a4510f547b2700f566ca"
     },
     "gradle": {
-      "command": "./gradlew --offline build",
-      "result": "passed; 55 actionable tasks executed",
+      "command": "./gradlew --offline clean build",
+      "result": "passed; 56 actionable tasks executed",
       "javaHost": "OpenJDK 25",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/frontend-gradle-build.log",
-      "logSha256": "8b2392f9610b9313aea32c72e8ab348de79bc653c3bdd5e343b469cace21b381",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-gradle-build.log",
+      "logSha256": "ab7d21dc149d7361d3d3f2216306e3127afd9c617a314924ad8504e3086bf86a",
       "productSourceBoundary": "Java product source is unchanged by this PR"
     },
     "format": {
@@ -57,10 +59,10 @@
     }
   },
   "m2Matrix": {
-    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-headless-client-matrix-pr342-final-egress-guard.json",
-    "reportBytes": 470560,
-    "reportSha256": "10e8a38ec67011e4903508a8cd7446aa3da8bf102f6652eed45ad808a0f1b10a",
-    "sourceCommit": "721836f734ff38411b5227915591fa3031fe22ee",
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-headless-client-matrix-pr342-pid-correlated.json",
+    "reportBytes": 471117,
+    "reportSha256": "b3abbdb1312ef2a4b8258154533ce45c4a42c489a28ba02ed820569c3c312c67",
+    "sourceCommit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
     "matrixRunCompleted": true,
     "protocolProbePassed": true,
     "invalidPacketProbePassed": true,
@@ -75,14 +77,17 @@
     "postProbeServiceHealth": "verified",
     "javaChunkDataPacketsPerCycle": 77,
     "rustChunkDataPacketsPerCycle": 49,
-    "terrainParity": "unproven"
+    "terrainParity": "unproven",
+    "matrixLog": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-m2-matrix.log",
+    "matrixLogBytes": 280,
+    "matrixLogSha256": "5ee0ddcc1dffe3177015e5524f29af104cf49547593adf9e83265f8235bc06eb"
   },
   "realMinecraftClient": {
     "client": "official Mojang Minecraft 1.20.1, direct Java launch",
     "java": "pinned Java 17",
     "authentication": "offline synthetic identity; no licensed account token",
-    "server": "127.0.0.1:40453",
-    "loginAndWorldLoad": "passed",
+    "server": "127.0.0.1:41453",
+    "loginAndWorldLoad": "passed; exact screenshot manually reviewed",
     "prismUsed": false,
     "privateDisplay": ":2",
     "privateDisplayIsolationVerified": true,
@@ -92,17 +97,32 @@
     "loopbackEgressGuard": {
       "enforcement": "LD_PRELOAD libc resolver/socket interposition in the pinned Minecraft JVM",
       "activeInMinecraftJvm": true,
-      "blockedExternalHostnameResolutions": 4,
+      "blockedExternalAttemptCount": 4,
+      "blockedAttemptCountsByPid": {
+        "3824313": 4
+      },
+      "blockedExternalAttemptProcessIds": [
+        3824313
+      ],
+      "unattributedBlockedAttemptCount": 0,
       "externalHttp401Observed": false,
-      "guardSourceSha256": "72e1e6f97adef1a22458f331c3335c420d3039396c54253b81610c0b1827bafe",
-      "guardLibrarySha256": "5851f1fab9dfe4f8f06b3e9b7d92e36fd5ee0160ca438088911dd026a8b2dbfc",
-      "eventLogBytes": 13141,
-      "eventLogSha256": "84194ee233099db9693f6977ae4db30886b3d3fd4915ef7a5e7fdcc421e5c106",
+      "guardSourceSha256": "5e8adeb53a0cfb45782aedf06e1cefe837f051cd3d5b5c445bea4c230e39082e",
+      "guardLibrarySha256": "a0d8d9722bc0cceb9430cbb1b71387034d9d75ac99fd6c8c53cff4c0ef2f6737",
+      "eventLogBytes": 13190,
+      "eventLogSha256": "dcf16309f6f0c03060ccd93f653b6043a4bc524ad2e6eea896e94f9e3673530a",
+      "blockedExternalHostnameResolutions": 4,
       "securityBoundary": "application-scoped interposition, not a kernel network namespace"
     },
     "clientLog": {
-      "bytes": 8912,
-      "sha256": "e2d0cc2f5a1336aee2778bc41464c194acee97022cb807ec5ea39215b2c26824"
+      "bytes": 8913,
+      "sha256": "29b1062a270ec7b50ec1d34ff55602e7285a188b6089baabb2fbfce4258c82dc"
+    },
+    "clientPid": 3824313,
+    "screenshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-6d6a8b70984e/m2-headless-official-client.xwd",
+      "bytes": 3689579,
+      "sha256": "2fcc366e100e788fd16fd1af7273e6c63aa10d84c57cf0e2dfc29bbbe03374af",
+      "pngPreviewSha256": "6d5ea8479f74db450ef1573a5cd9986293575fffedf31a6b3124caee8eb67e99"
     }
   },
   "visualReview": {
@@ -118,14 +138,14 @@
   },
   "focusBoundary": {
     "prismLaunchedByThisMatrix": false,
-    "hostDesktopFocusSafety": "not tested or established",
-    "userReportsPrismFocusTheft": true
+    "userReportsPrismAggressivelyStealsDesktopFocus": true,
+    "hostDesktopFocusSafety": "not tested or established; private Xvfb direct-client evidence is isolated from the host compositor"
   },
   "limitations": [
     "The client evidence is limited to offline synthetic login and initial world rendering on the pinned fixture.",
-    "LD_PRELOAD interposition is not a kernel-enforced network sandbox and does not cover arbitrary native code or direct syscalls.",
+    "LD_PRELOAD interposition is application-scoped, not a kernel-enforced network sandbox, and does not cover arbitrary native code or direct syscalls.",
     "Online authentication, gameplay compatibility, persistence, and Java/Rust terrain parity are not established.",
-    "Prism focus behavior on the host Wayland compositor is not tested by this private-Xvfb direct-client run.",
+    "Prism aggressively steals desktop focus per the user; this private-Xvfb direct-client run does not test or establish focus safety.",
     "Remaining M2 unsupported/unproven rows and M3-M12 acceptance conditions remain open."
   ],
   "executionBoundary": {
@@ -133,5 +153,13 @@
     "largeArtifactsStoredUnderTmp": false,
     "externalDiskUsed": false,
     "artifactsRoot": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client"
+  },
+  "priorIndependentReview": {
+    "headCommit": "65e42fd85f85e879bdde831ac32256d63a9df0d3",
+    "scoreOutOf10": 7,
+    "finding": "P2: blocked resolver/socket events lacked PID attribution, allowing another process in the guarded group to satisfy the harness assertion.",
+    "resolutionCommit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
+    "resolution": "Every blocked event now contains getpid(); tests and acceptance require blocked events from the exact Minecraft JVM PID; the full matrix was recaptured with four attributed events and zero unattributed events.",
+    "finalExactHeadRereview": "pending"
   }
 }
