@@ -24,6 +24,9 @@ expected_m3_unknown_callback_readback_mismatch_shutdown = (
     smoke_module.expected_m3_unknown_callback_readback_mismatch_shutdown
 )
 read_until = smoke_module.read_until
+wait_for_m3_shutdown_region_write_probe_completion = (
+    smoke_module.wait_for_m3_shutdown_region_write_probe_completion
+)
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
 write_m3_participant_fixture = smoke_module.write_m3_participant_fixture
@@ -6354,6 +6357,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 text.replace("ThreadedAnvilChunkStorage: All dimensions are saved\n", ""), region, (154, 65, 9)
             )
         )
+
+    def test_m3_shutdown_region_probe_waits_after_player_session_completion(self):
+        process = mock.Mock()
+        process.poll.return_value = None
+        reader = mock.Mock()
+        reader.is_alive.return_value = True
+        lines = queue.Queue()
+        session_complete = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE\n"
+        probe_complete = "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE\n"
+        lines.put(session_complete)
+        lines.put(probe_complete)
+        seen = []
+
+        result = wait_for_m3_shutdown_region_write_probe_completion(
+            process,
+            reader,
+            lines,
+            seen,
+            smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+            enabled=True,
+        )
+
+        self.assertEqual(probe_complete.rstrip(), result)
+        self.assertEqual([session_complete, probe_complete], seen)
+        self.assertTrue(lines.empty())
+
+    def test_m3_shutdown_region_probe_does_not_wait_if_completion_was_already_seen(self):
+        probe_complete = "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE\n"
+        lines = queue.Queue()
+        seen = [probe_complete]
+
+        result = wait_for_m3_shutdown_region_write_probe_completion(
+            None,
+            None,
+            lines,
+            seen,
+            smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+            enabled=True,
+        )
+
+        self.assertEqual(probe_complete.rstrip(), result)
+        self.assertTrue(lines.empty())
 
     def test_m3_durable_receipt_scope_matches_the_actual_save_flush_argument(self):
         def evidence(global_flush, whole_world_flush_required="false"):

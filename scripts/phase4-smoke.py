@@ -8169,6 +8169,27 @@ def read_until(
     raise TimeoutError(f"timed out waiting for {description} after {timeout} seconds")
 
 
+def wait_for_m3_shutdown_region_write_probe_completion(process, reader, lines, seen, mode, enabled):
+    """Wait for the shutdown probe's completion before validating its final save evidence."""
+    if not enabled or mode != M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
+        return None
+
+    marker = "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE"
+    already_seen = next((line.rstrip() for line in seen if marker in line), None)
+    if already_seen is not None:
+        return already_seen
+
+    return read_until(
+        process,
+        reader,
+        lines,
+        seen,
+        lambda line: marker in line,
+        120,
+        f"{mode} exact shutdown region-write probe completion",
+    )
+
+
 def read_until_or_previously_seen(
     process,
     reader,
@@ -11874,6 +11895,14 @@ def launch_scenario(
                     or expected_unknown_callback_shutdown_mode
                 ),
             )
+        wait_for_m3_shutdown_region_write_probe_completion(
+            process,
+            reader,
+            lines,
+            seen,
+            mode,
+            m3_shutdown_region_write_delay,
+        )
         combined = "".join(seen)
         if (
             m3_rust_player_action_live_tcp_write_failure
