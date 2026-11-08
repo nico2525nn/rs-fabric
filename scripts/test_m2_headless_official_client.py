@@ -1,6 +1,9 @@
 import importlib.util
+import errno
 import os
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -22,12 +25,13 @@ def persistent_temporary_directory():
     return tempfile.TemporaryDirectory(dir=root)
 
 
-def safe_environment(display=":42", temp_directory="/persistent/task-tmp"):
+def safe_environment(display=":42", temp_directory="/persistent/task-tmp", guard_path="/persistent/guard.so"):
     return {
         "DISPLAY": display,
         "TMPDIR": temp_directory,
         "ALSOFT_DRIVERS": "null",
         "SDL_AUDIODRIVER": "dummy",
+        "LD_PRELOAD": guard_path,
         "PATH": "/usr/bin",
     }
 
@@ -65,74 +69,166 @@ class ClientDisplayIsolationTests(unittest.TestCase):
     def test_pinned_java_client_environment_is_proven_isolated(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=None, poll=lambda: None)
         java_path = Path(f"/proc/{os.getpid()}/exe").resolve(strict=True)
-        environment = safe_environment()
-        with (
-            mock.patch.object(runner, "child_environment", return_value=environment),
-            mock.patch.object(runner, "process_command_line", return_value=safe_command()),
-        ):
-            result = runner.assert_isolated_client_process(
-                process,
-                java_path,
-                ":42",
-                Path("/persistent/task-tmp"),
-                Path("/persistent/native"),
-            )
+        with persistent_temporary_directory() as temporary_directory:
+            guard = Path(temporary_directory) / "guard.so"
+            guard.write_bytes(b"verified test guard")
+            environment = safe_environment(guard_path=str(guard))
+            with (
+                mock.patch.object(runner, "child_environment", return_value=environment),
+                mock.patch.object(
+                    runner, "process_mapped_libraries", return_value=f"{guard}\n"
+                ),
+                mock.patch.object(runner, "process_command_line", return_value=safe_command()),
+            ):
+                result = runner.assert_isolated_client_process(
+                    process,
+                    java_path,
+                    ":42",
+                    Path("/persistent/task-tmp"),
+                    Path("/persistent/native"),
+                    guard,
+                )
         self.assertTrue(result["javaExecutableVerified"])
         self.assertTrue(result["hostDisplayRoutesAbsent"])
         self.assertTrue(result["audioDisabled"])
         self.assertTrue(result["javaTempPathsVerified"])
+        self.assertTrue(result["loopbackEgressGuardVerified"])
 
     def test_client_launch_fails_closed_for_host_display_audio_or_tmp_routes(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=None, poll=lambda: None)
         java_path = Path(f"/proc/{os.getpid()}/exe").resolve(strict=True)
-        invalid_environments = (
-            {**safe_environment(), "WAYLAND_DISPLAY": "wayland-0"},
-            {**safe_environment(), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
-            {**safe_environment(), "XDG_RUNTIME_DIR": "/run/user/1000"},
-            {**safe_environment(), "XDG_ACTIVATION_TOKEN": "token"},
-            {**safe_environment(), "SESSION_MANAGER": "local/host:@/tmp/.ICE-unix/12345"},
-            {**safe_environment(), "DISPLAY": ":0"},
-            {**safe_environment(), "ALSOFT_DRIVERS": "pulse"},
-            {**safe_environment(), "SDL_AUDIODRIVER": "pipewire"},
-            {**safe_environment(), "TMPDIR": "/tmp"},
-        )
-        for environment in invalid_environments:
-            with self.subTest(environment=environment):
-                with (
-                    mock.patch.object(runner, "child_environment", return_value=environment),
-                    mock.patch.object(runner, "process_command_line", return_value=safe_command()),
-                ):
-                    with self.assertRaises(RuntimeError):
-                        runner.assert_isolated_client_process(
-                            process,
-                            java_path,
-                            ":42",
-                            Path("/persistent/task-tmp"),
-                            Path("/persistent/native"),
-                        )
+        with persistent_temporary_directory() as temporary_directory:
+            guard = Path(temporary_directory) / "guard.so"
+            guard.write_bytes(b"verified test guard")
+            invalid_environments = [
+                {**safe_environment(guard_path=str(guard)), "WAYLAND_DISPLAY": "wayland-0"},
+                {**safe_environment(guard_path=str(guard)), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
+                {**safe_environment(guard_path=str(guard)), "XDG_RUNTIME_DIR": "/run/user/1000"},
+                {**safe_environment(guard_path=str(guard)), "XDG_ACTIVATION_TOKEN": "token"},
+                {**safe_environment(guard_path=str(guard)), "SESSION_MANAGER": "local/host:@/tmp/.ICE-unix/12345"},
+                {**safe_environment(guard_path=str(guard)), "DISPLAY": ":0"},
+                {**safe_environment(guard_path=str(guard)), "ALSOFT_DRIVERS": "pulse"},
+                {**safe_environment(guard_path=str(guard)), "SDL_AUDIODRIVER": "pipewire"},
+                {**safe_environment(guard_path=str(guard)), "TMPDIR": "/tmp"},
+                {**safe_environment(guard_path=str(guard)), "HTTPS_PROXY": "http://127.0.0.1:8080"},
+                {**safe_environment(guard_path=str(guard)), "LD_AUDIT": "/tmp/injected.so"},
+                {**safe_environment(guard_path=str(guard)), "LD_LIBRARY_PATH": "/tmp/injected"},
+            ]
+            missing_guard = safe_environment(guard_path=str(guard))
+            missing_guard.pop("LD_PRELOAD")
+            invalid_environments.append(missing_guard)
+            invalid_environments.append(
+                {**safe_environment(guard_path=str(guard)), "LD_PRELOAD": "/another/guard.so"}
+            )
+            for environment in invalid_environments:
+                with self.subTest(environment=environment):
+                    with (
+                        mock.patch.object(runner, "child_environment", return_value=environment),
+                        mock.patch.object(runner, "process_mapped_libraries", return_value=f"{guard}\n"),
+                        mock.patch.object(runner, "process_command_line", return_value=safe_command()),
+                    ):
+                        with self.assertRaises(RuntimeError):
+                            runner.assert_isolated_client_process(
+                                process,
+                                java_path,
+                                ":42",
+                                Path("/persistent/task-tmp"),
+                                Path("/persistent/native"),
+                                guard,
+                            )
 
     def test_client_environment_drops_injected_jvm_options(self):
-        source = {
-            **safe_environment(),
-            "WAYLAND_DISPLAY": "wayland-0",
-            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
-            "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/tmp",
-            "_JAVA_OPTIONS": "-Djava.awt.headless=false",
-            "JDK_JAVA_OPTIONS": "-Djavax.net.debug=all",
-            "CLASSPATH": "/tmp/untrusted.jar",
-        }
-        environment = runner.isolated_client_environment(source, ":42", Path("/persistent/task-tmp"))
-        self.assertEqual(environment["DISPLAY"], ":42")
-        self.assertEqual(environment["TMPDIR"], "/persistent/task-tmp")
-        for name in (
-            "WAYLAND_DISPLAY",
-            "DBUS_SESSION_BUS_ADDRESS",
-            "JAVA_TOOL_OPTIONS",
-            "_JAVA_OPTIONS",
-            "JDK_JAVA_OPTIONS",
-            "CLASSPATH",
-        ):
-            self.assertNotIn(name, environment)
+        with persistent_temporary_directory() as temporary_directory:
+            guard = Path(temporary_directory) / "guard.so"
+            guard.write_bytes(b"verified test guard")
+            source = {
+                **safe_environment(),
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+                "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/tmp",
+                "_JAVA_OPTIONS": "-Djava.awt.headless=false",
+                "JDK_JAVA_OPTIONS": "-Djavax.net.debug=all",
+                "CLASSPATH": "/tmp/untrusted.jar",
+                "LD_AUDIT": "/tmp/audit.so",
+                "LD_LIBRARY_PATH": "/tmp/untrusted",
+                "HTTPS_PROXY": "http://127.0.0.1:8080",
+                "http_proxy": "http://127.0.0.1:8080",
+            }
+            environment = runner.isolated_client_environment(
+                source, ":42", Path("/persistent/task-tmp"), guard
+            )
+            self.assertEqual(environment["DISPLAY"], ":42")
+            self.assertEqual(environment["TMPDIR"], "/persistent/task-tmp")
+            self.assertEqual(environment["LD_PRELOAD"], str(guard))
+            for name in (
+                "WAYLAND_DISPLAY",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "JAVA_TOOL_OPTIONS",
+                "_JAVA_OPTIONS",
+                "JDK_JAVA_OPTIONS",
+                "CLASSPATH",
+                "LD_AUDIT",
+                "LD_LIBRARY_PATH",
+                "HTTPS_PROXY",
+                "http_proxy",
+            ):
+                self.assertNotIn(name, environment)
+
+    @unittest.skipUnless(shutil.which("cc"), "a C compiler is required")
+    def test_compiled_egress_guard_allows_loopback_and_blocks_remote_sockets(self):
+        with persistent_temporary_directory() as temporary_directory:
+            output_path = Path(temporary_directory) / "loopback-egress-guard.so"
+            build = runner.compile_loopback_egress_guard(output_path)
+            self.assertEqual(build["librarySha256"], runner.sha256_file(output_path))
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen(1)
+                listener.settimeout(5)
+                port = listener.getsockname()[1]
+                script = (
+                    "import errno, socket, sys\n"
+                    "with socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=3): pass\n"
+                    "remote = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n"
+                    "try:\n"
+                    "    remote.connect(('1.1.1.1', 443))\n"
+                    "    raise AssertionError('remote TCP connect was allowed')\n"
+                    "except OSError as error:\n"
+                    "    assert error.errno == errno.EACCES, error\n"
+                    "dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                    "try:\n"
+                    "    dns.sendto(b'x', ('8.8.8.8', 53))\n"
+                    "    raise AssertionError('external DNS send was allowed')\n"
+                    "except OSError as error:\n"
+                    "    assert error.errno == errno.EACCES, error\n"
+                    "try:\n"
+                    "    socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)\n"
+                    "    raise AssertionError('raw socket was allowed')\n"
+                    "except OSError as error:\n"
+                    "    assert error.errno == errno.EACCES, error\n"
+                )
+                environment = {
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LD_PRELOAD": str(output_path),
+                    "ALSOFT_DRIVERS": "null",
+                    "SDL_AUDIODRIVER": "dummy",
+                }
+                child = subprocess.Popen(
+                    [sys.executable, "-c", script, str(port)],
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                connection, _address = listener.accept()
+                connection.close()
+                stdout, stderr = child.communicate(timeout=10)
+                self.assertEqual(child.returncode, 0, f"stdout={stdout}\nstderr={stderr}")
+                self.assertIn("M2_LOOPBACK_EGRESS_GUARD_ACTIVE version=1", stderr)
+                self.assertIn("operation=connect", stderr)
+                self.assertIn("destination=1.1.1.1 port=443", stderr)
+                self.assertIn("operation=sendto", stderr)
+                self.assertIn("destination=8.8.8.8 port=53", stderr)
+                self.assertIn("operation=socket", stderr)
 
     def test_private_xvfb_must_be_alive_before_client_launch(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=0, poll=lambda: 0)

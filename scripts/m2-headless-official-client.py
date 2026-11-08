@@ -37,6 +37,8 @@ CLIENT_RUNNER = SCRIPT_DIRECTORY / "m1-official-client-smoke.py"
 CONNECTION_MARKER_TEMPLATE = "Connecting to {host}, {port}"
 MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024
 MAX_LOG_HASH_BYTES = 64 * 1024 * 1024
+MAX_PROCESS_LOG_BYTES = 8 * 1024 * 1024
+MAX_EGRESS_GUARD_BYTES = 1024 * 1024
 MAX_TIMEOUT_SECONDS = 600
 MIN_TIMEOUT_SECONDS = 30
 CLIENT_OPTIONS = {
@@ -45,6 +47,9 @@ CLIENT_OPTIONS = {
     "enableVsync": "true",
     "maxFps": "30",
 }
+EGRESS_GUARD_SOURCE = SCRIPT_DIRECTORY / "m2_loopback_egress_guard.c"
+EGRESS_GUARD_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_ACTIVE version=1"
+EGRESS_BLOCK_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_BLOCKED "
 
 
 def load_client_helpers():
@@ -67,6 +72,67 @@ def sha256_file(path, max_bytes=None):
                 raise RuntimeError(f"file exceeds its configured evidence bound: {path}")
             digest.update(block)
     return digest.hexdigest()
+
+
+def compile_loopback_egress_guard(output_path):
+    source = Path(EGRESS_GUARD_SOURCE)
+    output_path = Path(output_path)
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_EGRESS_GUARD_BYTES:
+        raise RuntimeError(f"loopback egress guard source is not a bounded regular file: {source}")
+    if output_path.exists() or output_path.is_symlink():
+        raise RuntimeError(f"refusing to overwrite a compiled loopback egress guard: {output_path}")
+    compiler = shutil.which("cc")
+    if compiler is None:
+        raise RuntimeError("a C compiler is required to enforce Minecraft client loopback egress")
+    result = subprocess.run(
+        [
+            compiler,
+            "-std=gnu11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            "-Wl,-z,relro,-z,now",
+            str(source),
+            "-o",
+            str(output_path),
+            "-ldl",
+            "-pthread",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if result.returncode != 0:
+        output_path.unlink(missing_ok=True)
+        diagnostic = (result.stdout + result.stderr)[-4096:]
+        raise RuntimeError(f"loopback egress guard compilation failed: {diagnostic}")
+    if output_path.is_symlink() or not output_path.is_file():
+        raise RuntimeError("compiled loopback egress guard is not a regular file")
+    if output_path.stat().st_size > MAX_EGRESS_GUARD_BYTES:
+        raise RuntimeError("compiled loopback egress guard exceeds its configured size bound")
+    return {
+        "sourcePath": str(source),
+        "sourceSha256": sha256_file(source, max_bytes=MAX_EGRESS_GUARD_BYTES),
+        "libraryPath": str(output_path),
+        "librarySha256": sha256_file(output_path, max_bytes=MAX_EGRESS_GUARD_BYTES),
+        "compiler": str(Path(compiler).resolve(strict=True)),
+        "compileFlags": [
+            "-std=gnu11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            "-Wl,-z,relro,-z,now",
+            "-ldl",
+            "-pthread",
+        ],
+    }
 
 
 def assert_persistent(path, label):
@@ -102,10 +168,35 @@ def process_command_line(pid):
     return [argument.decode("utf-8", errors="strict") for argument in contents.split(b"\0") if argument]
 
 
-def isolated_client_environment(source, display, temp_directory):
+def process_mapped_libraries(pid):
+    try:
+        contents = Path(f"/proc/{pid}/maps").read_bytes()
+    except OSError as error:
+        raise RuntimeError("cannot inspect the official Minecraft JVM loaded libraries") from error
+    return contents.decode("utf-8", errors="replace")
+
+
+def isolated_client_environment(source, display, temp_directory, egress_guard_path):
     environment = private_display_environment(source, display, temp_directory)
-    for name in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH"):
+    for name in (
+        "JAVA_TOOL_OPTIONS",
+        "_JAVA_OPTIONS",
+        "JDK_JAVA_OPTIONS",
+        "CLASSPATH",
+        "LD_PRELOAD",
+        "LD_AUDIT",
+        "LD_LIBRARY_PATH",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+    ):
         environment.pop(name, None)
+    environment["LD_PRELOAD"] = str(Path(egress_guard_path).resolve(strict=True))
     return environment
 
 
@@ -154,7 +245,9 @@ def initialize_client_game_directory(game_directory):
     }
 
 
-def assert_isolated_client_process(process, java_path, display, temp_directory, native_directory):
+def assert_isolated_client_process(
+    process, java_path, display, temp_directory, native_directory, egress_guard_path
+):
     if process.poll() is not None:
         raise RuntimeError(f"Minecraft exited before its display isolation could be verified: {process.returncode}")
     try:
@@ -172,6 +265,11 @@ def assert_isolated_client_process(process, java_path, display, temp_directory, 
         raise RuntimeError("Minecraft did not inherit the persistent task TMPDIR")
     if environment.get("ALSOFT_DRIVERS") != "null" or environment.get("SDL_AUDIODRIVER") != "dummy":
         raise RuntimeError("Minecraft audio output is not disabled")
+    expected_guard = str(Path(egress_guard_path).resolve(strict=True))
+    if environment.get("LD_PRELOAD") != expected_guard:
+        raise RuntimeError("Minecraft did not inherit the pinned loopback egress guard")
+    if expected_guard not in process_mapped_libraries(process.pid):
+        raise RuntimeError("Minecraft did not load the pinned loopback egress guard library")
     forbidden = (
         "WAYLAND_DISPLAY",
         "XAUTHORITY",
@@ -185,10 +283,20 @@ def assert_isolated_client_process(process, java_path, display, temp_directory, 
         "XDG_ACTIVATION_TOKEN",
         "DESKTOP_STARTUP_ID",
         "SESSION_MANAGER",
+        "LD_AUDIT",
+        "LD_LIBRARY_PATH",
         "JAVA_TOOL_OPTIONS",
         "_JAVA_OPTIONS",
         "JDK_JAVA_OPTIONS",
         "CLASSPATH",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
     )
     present = [name for name in forbidden if name in environment]
     if present:
@@ -209,6 +317,35 @@ def assert_isolated_client_process(process, java_path, display, temp_directory, 
         "hostDisplayRoutesAbsent": True,
         "javaExecutableVerified": True,
         "javaTempPathsVerified": True,
+        "loopbackEgressGuardVerified": True,
+    }
+
+
+def loopback_egress_guard_events(path):
+    path = Path(path)
+    if not path.is_file() or path.is_symlink():
+        return {
+            "activeMarkerCount": 0,
+            "blockedAttemptCount": 0,
+            "blockedAttempts": [],
+            "logSha256": None,
+            "logBytes": None,
+        }
+    size = path.stat().st_size
+    if size > MAX_PROCESS_LOG_BYTES:
+        raise RuntimeError(f"Minecraft process log exceeds its configured evidence bound: {path}")
+    data = path.read_bytes()
+    blocked_lines = [
+        line.decode("ascii", errors="replace")
+        for line in data.splitlines()
+        if EGRESS_BLOCK_MARKER in line
+    ]
+    return {
+        "activeMarkerCount": data.count(EGRESS_GUARD_MARKER),
+        "blockedAttemptCount": len(blocked_lines),
+        "blockedAttempts": blocked_lines[:64],
+        "logSha256": hashlib.sha256(data).hexdigest(),
+        "logBytes": len(data),
     }
 
 
@@ -396,15 +533,21 @@ def run_probe(args):
     screenshot_hash = None
     client_isolation = None
     client_options = None
+    egress_guard = None
+    egress_events = None
     cleanup_errors = []
     failure = None
     client_log_hash = None
     client_log_bytes = None
+    client_http_401_observed = False
     openal_no_output_observed = False
     prepared = None
     xvfb_isolation_verified = False
     try:
         prepared = prepare_official_client(cache_root, native_directory, progress=lambda item: print(item, flush=True))
+        egress_guard = compile_loopback_egress_guard(
+            report_directory / "m2-loopback-egress-guard.so"
+        )
         command = launch_command(
             jdk17_home=args.jdk17_home,
             cache_root=cache_root,
@@ -426,7 +569,9 @@ def run_probe(args):
         assert_private_display(display, host_display)
         assert_private_xvfb_process(display, xvfb)
         xvfb_isolation_verified = True
-        client_environment = isolated_client_environment(os.environ, display, temp_directory)
+        client_environment = isolated_client_environment(
+            os.environ, display, temp_directory, egress_guard["libraryPath"]
+        )
         if client_environment.get("WAYLAND_DISPLAY") or client_environment.get("XDG_RUNTIME_DIR"):
             raise RuntimeError("private client environment still has a host Wayland/session route")
 
@@ -446,6 +591,7 @@ def run_probe(args):
             display,
             temp_directory,
             native_directory,
+            egress_guard["libraryPath"],
         )
 
         window_title = wait_for_window(display, client, timeout)
@@ -462,6 +608,12 @@ def run_probe(args):
                 stop_client_process(client)
             except Exception as error:
                 cleanup_errors.append(f"Minecraft process cleanup: {type(error).__name__}: {error}")
+        try:
+            egress_events = loopback_egress_guard_events(
+                report_directory / "m2-headless-official-client-process.log"
+            )
+        except Exception as error:
+            cleanup_errors.append(f"loopback egress guard evidence: {type(error).__name__}: {error}")
         if xvfb is not None:
             try:
                 stop_private_xvfb(xvfb)
@@ -471,10 +623,12 @@ def run_probe(args):
             if client_log_path.is_file() and not client_log_path.is_symlink():
                 client_log_bytes = client_log_path.stat().st_size
                 if client_log_bytes <= MAX_LOG_HASH_BYTES:
+                    client_log_contents = client_log_path.read_bytes()
                     client_log_hash = sha256_file(client_log_path, max_bytes=MAX_LOG_HASH_BYTES)
                     openal_no_output_observed = (
-                        b"OpenAL initialized on device No Output" in client_log_path.read_bytes()
+                        b"OpenAL initialized on device No Output" in client_log_contents
                     )
+                    client_http_401_observed = b"Status: 401" in client_log_contents
         except Exception as error:
             cleanup_errors.append(f"Minecraft log hash: {type(error).__name__}: {error}")
 
@@ -484,6 +638,14 @@ def run_probe(args):
         failure = f"{failure}; cleanup: {'; '.join(cleanup_errors)}"
     if failure is None and client_isolation is not None and not openal_no_output_observed:
         failure = "Minecraft did not log OpenAL initialization on the No Output device"
+    if failure is None and (egress_guard is None or egress_events is None):
+        failure = "Minecraft loopback egress guard build or runtime evidence is missing"
+    if failure is None and egress_events["activeMarkerCount"] != 1:
+        failure = "Minecraft did not initialize exactly one pinned loopback egress guard"
+    if failure is None and egress_events["blockedAttemptCount"] < 1:
+        failure = "Minecraft did not prove that an external socket attempt was blocked"
+    if failure is None and client_http_401_observed:
+        failure = "Minecraft received an HTTP 401, so the offline client attempted an external authentication request"
     report = {
         "schemaVersion": 1,
         "capturedAtUtc": datetime.now(timezone.utc).isoformat(),
@@ -521,6 +683,23 @@ def run_probe(args):
             and client_options["settings"].get("soundCategory_master") == "0.0"
             and openal_no_output_observed
         ),
+        "loopbackEgressGuard": {
+            "enforcement": "LD_PRELOAD libc socket interposer in the pinned official Minecraft JVM",
+            "sourceSha256": egress_guard["sourceSha256"] if egress_guard else None,
+            "libraryPath": egress_guard["libraryPath"] if egress_guard else None,
+            "librarySha256": egress_guard["librarySha256"] if egress_guard else None,
+            "compiler": egress_guard["compiler"] if egress_guard else None,
+            "compileFlags": egress_guard["compileFlags"] if egress_guard else None,
+            "loadedInClientProcess": bool(
+                client_isolation and client_isolation["loopbackEgressGuardVerified"]
+            ),
+            "activeMarkerCount": egress_events["activeMarkerCount"] if egress_events else 0,
+            "blockedExternalAttemptCount": egress_events["blockedAttemptCount"] if egress_events else 0,
+            "blockedExternalAttempts": egress_events["blockedAttempts"] if egress_events else [],
+            "eventLogSha256": egress_events["logSha256"] if egress_events else None,
+            "eventLogBytes": egress_events["logBytes"] if egress_events else None,
+            "externalHttp401Observed": client_http_401_observed,
+        },
         "prismUsed": False,
         "desktopActivationRoutesPassedToClient": False,
         "officialVersionMetadataSha1": prepared["versionMetadataSha1"] if prepared else None,
@@ -538,6 +717,9 @@ def run_probe(args):
         or not report["privateDisplayIsolationVerified"]
         or not report["clientConnectionObserved"]
         or not report["audioDisabled"]
+        or not report["loopbackEgressGuard"]["loadedInClientProcess"]
+        or report["loopbackEgressGuard"]["blockedExternalAttemptCount"] < 1
+        or report["loopbackEgressGuard"]["externalHttp401Observed"]
         or not report["screenshot"]
     ):
         raise RuntimeError(f"headless official Minecraft client probe failed; report={report_path}; {failure}")
