@@ -1,11 +1,11 @@
 {
-  "capturedAtUtc": "2026-11-08T17:11:35Z",
+  "capturedAtUtc": "2026-11-08T17:24:39Z",
   "repository": {
     "nameWithOwner": "nico2525nn/rs-fabric",
     "visibility": "PRIVATE",
     "pullRequest": 340,
     "pullRequestStateAtCapture": "OPEN_DRAFT",
-    "independentExactHeadReview": "INITIAL_REVIEW_8_OF_10_P2_SOURCE_PROVENANCE_RESOLVED; FINAL_DOCS_ONLY_RECHECK_PENDING"
+    "independentExactHeadReview": "SOURCE_PROVENANCE_P2_CLOSED; BETA_TICK_SEQUENCE_P3_CORRECTED; FINAL_EXACT_HEAD_RECHECK_PENDING"
   },
   "architectureInputs": {
     "PLAN.md": {
@@ -168,7 +168,7 @@
       "before": "minecraft:glass",
       "after": "minecraft:air",
       "revision": 2,
-      "tickSequence": 369,
+      "tickSequence": 370,
       "operationSequence": 1,
       "actionIdempotencyKey": "f7860dca-fbc5-4c43-a249-2a419318d448",
       "regionReceiptDigest": "177c04fb6f3a5d78ded41f4cc7465cb25dba2ab028a49da8db6fba3c63901b5c",
@@ -232,8 +232,21 @@
       },
       "resolution": "Reran the full integration from clean exact head f1508bac; the raw transcript now starts and ends with matching HEAD/tree/base and eight source SHA-256 values; full Gradle suite and real Minecraft scenario passed."
     },
-    "finalExactHeadReview": "pending documentation-only recheck after recording resolution",
-    "mergeAllowed": false
+    "finalExactHeadReview": "pending independent re-review after the manifest correction",
+    "mergeAllowed": false,
+    "followupReviewAtHead": {
+      "head": "6a4affcb8b65f5c5844e94e438d5578d8f7b1e38",
+      "tree": "4dff74cc7bd7b83db6c0cdc67b0f7aa6a94c7610",
+      "scoreOutOf10": 8,
+      "codeFindings": 0,
+      "actionableFindings": 1,
+      "finding": {
+        "severity": "P3",
+        "description": "Manifest Beta tickSequence was 369; the source-bound transcript records 370 at the action reservation and crash-action evidence.",
+        "correctedTo": 370
+      },
+      "resolution": "Corrected this evidence-only tickSequence field to 370; no code or runtime source changed."
+    }
   },
   "workspaceAndDisk": {
     "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery",
