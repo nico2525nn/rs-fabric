@@ -26,10 +26,14 @@
       "targetAbsentAfterClean": true
     },
     "measuredAvailableSpaceIncreaseBytes": 4021055488,
-    "note": "Retained logs, JUnit XML, and observer report under the internal task cache. Remove the exact worktree and local/remote topic branch after final independent review and merge evidence retention.",
-    "worktreeAndTopicBranchesPending": true
+    "note": "Retained logs, JUnit XML, and observer report under the internal task cache. The exact worktree and local/remote topic branches were removed after strict review and merge.",
+    "worktreeAndTopicBranchesPending": false,
+    "worktreeRemoved": true,
+    "localTopicBranchRemoved": true,
+    "remoteTopicBranchRemoved": true,
+    "cleanupRecordedAtUtc": "2026-11-08T11:02:19Z"
   },
-  "lastUpdatedAtUtc": "2026-11-08T10:45:39+00:00",
+  "lastUpdatedAtUtc": "2026-11-08T11:06:58+00:00",
   "limits": [
     "The profiles admit one Java-bound player at a time and queue a second identity; they do not test two simultaneously bound players.",
     "The clients are offline synthetic Protocol 763 users. This does not prove online authentication or a licensed desktop client.",
@@ -507,6 +511,19 @@
     "repository": "nico2525nn/rs-fabric",
     "repositoryPrivate": true,
     "stateAtCapture": "OPEN_DRAFT_CLEAN",
+    "stateAtMerge": "MERGED",
+    "finalHeadAtLastCheck": "40f4d6739629e8a91a8c1b1eb95cfaa8ff6f0808",
+    "actionsRunsAtFinalHead": 0,
+    "checkRunsAtFinalHead": 0,
+    "finalHeadAtMerge": "40f4d6739629e8a91a8c1b1eb95cfaa8ff6f0808",
+    "mergeCommit": "555b3c4d23a9461fab3cf51276322536ca05a92d",
+    "mergedAtUtc": "2026-11-08T10:57:13Z",
+    "mergedTreeMatchesReviewedHead": true,
+    "independentStrictReview": {
+      "scoreOutOfTen": 9,
+      "actionableFindings": 0,
+      "reviewedHead": "40f4d6739629e8a91a8c1b1eb95cfaa8ff6f0808"
+    },
     "worktree": "/home/nico/dev/rs-fabric-m3-two-client-session-isolation"
   },
   "resourcePolicy": {
