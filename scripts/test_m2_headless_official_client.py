@@ -230,6 +230,12 @@ class ClientDisplayIsolationTests(unittest.TestCase):
                 self.assertEqual(child.returncode, 0, f"stdout={stdout}\nstderr={stderr}")
                 self.assertIn("M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=", stderr)
                 self.assertIn("version=1", stderr)
+                blocked_events = [
+                    line for line in stderr.splitlines()
+                    if "M2_LOOPBACK_EGRESS_GUARD_BLOCKED " in line
+                ]
+                self.assertEqual(len(blocked_events), 4)
+                self.assertTrue(all(f"pid={child.pid} " in line for line in blocked_events))
                 self.assertIn("operation=connect", stderr)
                 self.assertIn("destination=1.1.1.1 port=443", stderr)
                 self.assertIn("operation=resolve", stderr)
@@ -244,19 +250,32 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             log_path.write_text(
                 "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=321 version=1\n"
                 "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=654 version=1\n"
-                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=resolve family=0 "
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED pid=654 operation=resolve family=0 "
                 "destination=hostname port=0 reason=dns-disabled\n"
-                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=connect family=2 "
-                "destination=1.1.1.1 port=443 reason=non-loopback\n",
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED pid=321 operation=connect family=2 "
+                "destination=1.1.1.1 port=443 reason=non-loopback\n"
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=sendto family=2 "
+                "destination=8.8.8.8 port=53 reason=dns-disabled\n",
                 encoding="ascii",
             )
             events = runner.loopback_egress_guard_events(log_path)
         self.assertEqual(events["activeMarkerCount"], 2)
         self.assertEqual(events["activeProcessIds"], [321, 654])
         self.assertEqual(events["blockedAttemptCount"], 2)
+        self.assertEqual(events["blockedAttemptProcessIds"], [321, 654])
+        self.assertEqual(events["blockedAttemptCountsByPid"], {"321": 1, "654": 1})
+        self.assertEqual(events["unattributedBlockedAttemptCount"], 1)
         self.assertTrue(
             any("destination=1.1.1.1 port=443" in event for event in events["blockedAttempts"])
         )
+        self.assertEqual(
+            runner.blocked_guard_events_for_process(events, 321),
+            [
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED pid=321 operation=connect family=2 "
+                "destination=1.1.1.1 port=443 reason=non-loopback"
+            ],
+        )
+        self.assertEqual(runner.blocked_guard_events_for_process(events, 987), [])
 
     def test_private_xvfb_must_be_alive_before_client_launch(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=0, poll=lambda: 0)

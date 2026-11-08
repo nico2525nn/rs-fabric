@@ -329,7 +329,11 @@ def loopback_egress_guard_events(path):
             "activeMarkerCount": 0,
             "activeProcessIds": [],
             "blockedAttemptCount": 0,
+            "blockedAttemptProcessIds": [],
+            "blockedAttemptCountsByPid": {},
             "blockedAttempts": [],
+            "blockedAttemptsByPid": {},
+            "unattributedBlockedAttemptCount": 0,
             "logSha256": None,
             "logBytes": None,
         }
@@ -343,19 +347,46 @@ def loopback_egress_guard_events(path):
         match = re.search(rb"\bpid=([1-9][0-9]*)\b", line)
         if match is not None:
             active_process_ids.append(int(match.group(1)))
-    blocked_lines = [
-        line.decode("ascii", errors="replace")
-        for line in data.splitlines()
-        if EGRESS_BLOCK_MARKER in line
-    ]
+    blocked_lines = []
+    blocked_process_ids = []
+    blocked_counts_by_pid = {}
+    blocked_lines_by_pid = {}
+    unattributed_blocked_count = 0
+    for line in data.splitlines():
+        if EGRESS_BLOCK_MARKER not in line:
+            continue
+        decoded = line.decode("ascii", errors="replace")
+        match = re.search(rb"\bpid=([1-9][0-9]*)\b", line)
+        if match is None:
+            unattributed_blocked_count += 1
+            continue
+        process_id = int(match.group(1))
+        process_id_key = str(process_id)
+        blocked_process_ids.append(process_id)
+        blocked_counts_by_pid[process_id_key] = blocked_counts_by_pid.get(process_id_key, 0) + 1
+        blocked_lines_by_pid.setdefault(process_id_key, []).append(decoded)
+        blocked_lines.append(decoded)
     return {
         "activeMarkerCount": len(active_lines),
         "activeProcessIds": sorted(set(active_process_ids)),
         "blockedAttemptCount": len(blocked_lines),
+        "blockedAttemptProcessIds": sorted(set(blocked_process_ids)),
+        "blockedAttemptCountsByPid": blocked_counts_by_pid,
         "blockedAttempts": blocked_lines[:64],
+        "blockedAttemptsByPid": {
+            process_id: events[:64] for process_id, events in blocked_lines_by_pid.items()
+        },
+        "unattributedBlockedAttemptCount": unattributed_blocked_count,
         "logSha256": hashlib.sha256(data).hexdigest(),
         "logBytes": len(data),
     }
+
+
+def blocked_guard_events_for_process(events, process_id):
+    """Return only block events emitted by the specified guarded process."""
+    if events is None or type(process_id) is not int or process_id <= 0:
+        return []
+    return events.get("blockedAttemptsByPid", {}).get(str(process_id), [])
 
 
 def process_group_members(process_group_id):
@@ -645,14 +676,24 @@ def run_probe(args):
         failure = "; ".join(cleanup_errors)
     elif cleanup_errors:
         failure = f"{failure}; cleanup: {'; '.join(cleanup_errors)}"
+    minecraft_blocked_events = (
+        blocked_guard_events_for_process(egress_events, client.pid)
+        if client is not None and egress_events is not None
+        else []
+    )
+    minecraft_blocked_count = (
+        egress_events["blockedAttemptCountsByPid"].get(str(client.pid), 0)
+        if client is not None and egress_events is not None
+        else 0
+    )
     if failure is None and client_isolation is not None and not openal_no_output_observed:
         failure = "Minecraft did not log OpenAL initialization on the No Output device"
     if failure is None and (egress_guard is None or egress_events is None):
         failure = "Minecraft loopback egress guard build or runtime evidence is missing"
     if failure is None and client is not None and client.pid not in egress_events["activeProcessIds"]:
         failure = "Minecraft's JVM PID did not emit the pinned loopback egress guard active marker"
-    if failure is None and egress_events["blockedAttemptCount"] < 1:
-        failure = "Minecraft did not prove that an external socket attempt was blocked"
+    if failure is None and minecraft_blocked_count < 1:
+        failure = "Minecraft's JVM PID did not emit a pinned loopback egress guard blocked event"
     if failure is None and client_http_401_observed:
         failure = "Minecraft received an HTTP 401, so the offline client attempted an external authentication request"
     report = {
@@ -707,8 +748,17 @@ def run_probe(args):
             "activeInMinecraftJvm": bool(
                 client and egress_events and client.pid in egress_events["activeProcessIds"]
             ),
-            "blockedExternalAttemptCount": egress_events["blockedAttemptCount"] if egress_events else 0,
-            "blockedExternalAttempts": egress_events["blockedAttempts"] if egress_events else [],
+            "blockedExternalAttemptCount": minecraft_blocked_count,
+            "blockedExternalAttemptProcessIds": (
+                [client.pid] if client is not None and minecraft_blocked_count else []
+            ),
+            "blockedExternalAttempts": minecraft_blocked_events,
+            "blockedAttemptCountsByPid": (
+                egress_events["blockedAttemptCountsByPid"] if egress_events else {}
+            ),
+            "unattributedBlockedAttemptCount": (
+                egress_events["unattributedBlockedAttemptCount"] if egress_events else 0
+            ),
             "eventLogSha256": egress_events["logSha256"] if egress_events else None,
             "eventLogBytes": egress_events["logBytes"] if egress_events else None,
             "externalHttp401Observed": client_http_401_observed,
@@ -733,6 +783,8 @@ def run_probe(args):
         or not report["loopbackEgressGuard"]["loadedInClientProcess"]
         or not report["loopbackEgressGuard"]["activeInMinecraftJvm"]
         or report["loopbackEgressGuard"]["blockedExternalAttemptCount"] < 1
+        or client is None
+        or client.pid not in report["loopbackEgressGuard"]["blockedExternalAttemptProcessIds"]
         or report["loopbackEgressGuard"]["externalHttp401Observed"]
         or not report["screenshot"]
     ):

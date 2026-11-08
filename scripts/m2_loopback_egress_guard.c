@@ -73,7 +73,9 @@ static void record_block(const char *operation, int family, const struct sockadd
     int bytes = snprintf(
         line,
         sizeof(line),
-        "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=%s family=%d destination=%s port=%u reason=%s\n",
+        "M2_LOOPBACK_EGRESS_GUARD_BLOCKED pid=%ld operation=%s family=%d "
+        "destination=%s port=%u reason=%s\n",
+        (long)getpid(),
         operation,
         family,
         ip,
@@ -90,10 +92,19 @@ static void record_block(const char *operation, int family, const struct sockadd
 }
 
 static void record_resolution_block(void) {
-    static const char line[] =
-        "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=resolve family=0 "
-        "destination=hostname port=0 reason=dns-disabled\n";
-    ssize_t written = write(STDERR_FILENO, line, sizeof(line) - 1);
+    char event[192];
+    int bytes = snprintf(
+        event,
+        sizeof(event),
+        "M2_LOOPBACK_EGRESS_GUARD_BLOCKED pid=%ld operation=resolve family=0 "
+        "destination=hostname port=0 "
+        "reason=dns-disabled\n",
+        (long)getpid()
+    );
+    if (bytes <= 0 || (size_t)bytes >= sizeof(event)) {
+        return;
+    }
+    ssize_t written = write(STDERR_FILENO, event, (size_t)bytes);
     if (written < 0) {
         return;
     }
