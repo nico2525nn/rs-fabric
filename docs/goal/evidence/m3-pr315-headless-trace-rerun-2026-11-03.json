@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "record": "PR #315 same-head headless trace and shutdown-delay rerun",
+  "capturedAt": "2026-11-03T02:43:24.664964995+09:00",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "base": "b04064638672156a1f845f980fe1427aae2338a7",
+    "head": "9fbbdee0d141d9537958052213c63b69d1afe1eb",
+    "tree": "9ebd07d0b0e0f95b8a41e010edf76533772dd6b5",
+    "review": {
+      "scoreOutOfTen": 6,
+      "actionableFindings": [
+        {
+          "severity": "P2",
+          "summary": "The historical Protocol 763 client run at (-73, 70, 138) did not receive the final Air Block Update after the durable receipt and gate release; the cause remains undiagnosed."
+        }
+      ],
+      "decision": "Do not merge while the P2 is unresolved."
+    }
+  },
+  "source": {
+    "implementationAndTestCommit": "27c408bcf37c55177b86cae50ed1aca361deb84a",
+    "implementationAndTestTree": "829a81bc681aa9854226253dadc2385ae4dbdcb0",
+    "currentHeadChangesAfterSourceCommit": "evidence and verification-ledger corrections only"
+  },
+  "runtime": {
+    "command": "python3 -B scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+    "workingDirectory": "/home/nico/dev/rs-fabric-m3-c946-current",
+    "headless": true,
+    "displayEnvironment": {
+      "DISPLAY": "unset",
+      "WAYLAND_DISPLAY": "unset"
+    },
+    "prismOrMinecraftGuiLaunched": false,
+    "client": "offline loopback Protocol 763 client",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "runtimeJavaVersion": "17.0.20.1",
+    "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+    "worldId": "49446ae4-b3a4-4db9-afcc-41326cf6849d",
+    "worldEpoch": "77efca19-4c1d-4dc2-8e38-76400085f0e5",
+    "worldIdentitySha256": "e5d369facf64e540b4ae29e0329a426b04311fe6c386806298f6bc8ed44e70d2",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+    "action": {
+      "sequence": 372,
+      "revision": 1,
+      "operationSequence": 1,
+      "idempotencyKey": "f30cfe04-46a0-4025-8c2e-78ebad18db04",
+      "position": [
+        -121,
+        70,
+        -40
+      ],
+      "before": {
+        "block": "minecraft:glass",
+        "stateId": 519
+      },
+      "after": {
+        "block": "minecraft:air",
+        "stateId": 0
+      },
+      "durable": true,
+      "digest": "46b1af13d8c3373c378ecc0223aa0275682cd0bfe79dfccd4d681bb92867f957"
+    },
+    "outboundBlockUpdate": {
+      "position": [
+        -121,
+        70,
+        -40
+      ],
+      "stateId": 0,
+      "observedStagesInOrder": [
+        "mailbox-enqueued while durable tick 372 was pending",
+        "mailbox-dequeued after gate release at tick 372",
+        "rust-polled",
+        "valence-writer-queue-accepted"
+      ],
+      "protocol763Client": "M3_PLAYER_BLOCK_BREAK_OK; air_update=true; final_state_id=0; packets=419",
+      "boundary": "Valence async-writer queue acceptance does not prove socket write completion; the separate Protocol 763 client did receive Air in this run."
+    },
+    "shutdownRegionWriteDelay": {
+      "regionFile": "r.-1.-1.mca",
+      "interface": "pwrite64",
+      "configuredMilliseconds": 52000,
+      "startedMonotonicNs": 472026977493588,
+      "completedMonotonicNs": 472078977575115,
+      "elapsedNs": 52000081527,
+      "completedBeforeAllDimensionsSaved": true
+    },
+    "sameWorldReload": {
+      "position": [
+        -121,
+        70,
+        -40
+      ],
+      "block": "minecraft:air",
+      "stateId": 0,
+      "sameWorldIdentity": true,
+      "samePlayerUuid": true,
+      "playerdataSha256BeforeReload": "abda23cd27b555473fe913e011febacf83d791e35f483e2189af308800186462",
+      "playerdataSha256AfterReload": "ad0c6c49ca2dc46b80dfb431c04f6cc657b9a8602f39816982e51695c165224c"
+    },
+    "tickCounts": {
+      "actionRustGrants": 373,
+      "actionJavaAcknowledgements": 373,
+      "reloadRustGrants": 335,
+      "reloadJavaAcknowledgements": 335
+    },
+    "rawLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-same-head-headless-trace-rerun-20261103.log",
+      "bytes": 301956,
+      "sha256": "cfae8b88035e91b845efe7ecee0ec0d0a22a3bcd68d743bcf1e8a7513ffdf397"
+    }
+  },
+  "inheritedExactSourceVerification": {
+    "sourceCommit": "27c408bcf37c55177b86cae50ed1aca361deb84a",
+    "phase4Python": "184 passed",
+    "rustDefault": "337 library passed, 1 ignored; 29 binary; 1 integration; 1 doc test passed",
+    "rustJvmCallback": "402 library passed, 1 ignored; 52 binary; 1 integration; 1 doc test passed",
+    "gradle": "475 tests in 61 XML reports; 0 failures, errors, or skips; M3PlayerSessionMailboxTest 21/21",
+    "cargoFormat": "cargo fmt --all -- --check passed",
+    "actionsForCurrentHead": 0
+  },
+  "historicalFailure": {
+    "position": [
+      -73,
+      70,
+      138
+    ],
+    "rawLog": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
+    "evidence": "The prior baseline client received Glass state 519; the later seed run durably committed Air at sequence 368/revision 1 and released its packet gate, but the Protocol 763 client timed out with updates=[]. The 52-second shutdown pwrite delay began after that timeout.",
+    "currentRunInterpretation": "This exact-head rerun used a different target and is another non-reproduction. It does not diagnose or close the P2."
+  },
+  "cleanup": {
+    "cargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/pr315-trace-rerun-cargo-target",
+      "cargoCleanRemovedFiles": 4743,
+      "cargoReportedFreed": "4.3 GiB",
+      "absentAfterCleanup": true
+    },
+    "frontendBuild": "Verified task-generated 12 MiB build output removed after the run.",
+    "zeroByteFrontendLog": "Verified zero-byte latest.log removed.",
+    "taskTmpArtifact": "Removed the exact 1,100-byte task-generated jar and empty task TMPDIR.",
+    "generatedCurrentFixture": "Absent after the harness completed.",
+    "filesystem": "Local internal filesystem only; no external disk or /tmp used for large artifacts. 110 GiB was available after cleanup."
+  },
+  "limitations": [
+    "The historical missing-update cause remains unknown; PR #315 stays Draft and unmerged.",
+    "This headless offline Protocol 763 client is not the official Mojang client.",
+    "The trace stage ends at async writer-queue acceptance, not TCP completion.",
+    "Java remains the physical region and playerdata writer.",
+    "No claim is made for M3 Exit, broad Fabric/Mixin/Create compatibility, physical power-loss behavior, soak, release, or M4-M12."
+  ]
+}

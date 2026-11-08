@@ -630,6 +630,83 @@ def m3_delay_server_thread_dump_captured(text):
     return "java.lang.Thread.State:" in text[headers[0].end():end]
 
 
+def m3_shutdown_server_thread_saving_chunk(text):
+    """Require shutdown to tick the chunk manager and serialize a chunk on the server thread."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    stack = text[headers[0].end():end]
+    frames = (
+        "net.minecraft.world.ChunkSerializer.serialize",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.save",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks",
+        "net.minecraft.server.world.ServerChunkManager.tick",
+        "net.minecraft.server.MinecraftServer.shutdown",
+    )
+    positions = tuple(stack.find(frame) for frame in frames)
+    return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
+
+
+def m3_shutdown_server_thread_joining_region_write(text):
+    """Require shutdown save to join the exact chunk storage worker on the server thread."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    stack = text[headers[0].end():end]
+    frames = (
+        "java.util.concurrent.CompletableFuture.join",
+        "net.minecraft.world.storage.VersionedChunkStorage.completeAll",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.save",
+        "net.minecraft.server.world.ServerChunkManager.save",
+        "net.minecraft.server.world.ServerWorld.save",
+        "net.minecraft.server.MinecraftServer.save",
+        "net.minecraft.server.MinecraftServer.shutdown",
+    )
+    positions = tuple(stack.find(frame) for frame in frames)
+    return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
+
+
+def m3_shutdown_server_thread_ticking_chunk_storage(text):
+    """Recognize shutdown ticking chunk storage while its IO worker completes the write."""
+    headers = list(re.finditer(r'(?m)^"Server thread" #[^\n]*\n', text))
+    if len(headers) != 1:
+        return False
+    next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[headers[0].end():])
+    end = headers[0].end() + next_header.start() if next_header is not None else len(text)
+    stack = text[headers[0].end():end]
+    frames = (
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.unloadChunks",
+        "net.minecraft.server.world.ThreadedAnvilChunkStorage.tick",
+        "net.minecraft.server.world.ServerChunkManager.tick",
+        "net.minecraft.server.MinecraftServer.shutdown",
+    )
+    positions = tuple(stack.find(frame) for frame in frames)
+    return all(position >= 0 for position in positions) and positions == tuple(sorted(positions))
+
+
+def m3_shutdown_io_worker_writing_region(text):
+    """Require an IO worker to be inside the exact region-write syscall path."""
+    headers = list(re.finditer(r'(?m)^"IO-Worker-\d+" #[^\n]*\n', text))
+    for header in headers:
+        next_header = re.search(r'(?m)^"[^"\n]+" #\d+[^\n]*\n', text[header.end():])
+        end = header.end() + next_header.start() if next_header is not None else len(text)
+        stack = text[header.end():end]
+        if all(
+            frame in stack
+            for frame in (
+                "sun.nio.ch.FileDispatcherImpl.pwrite0",
+                "net.minecraft.world.storage.RegionFile.writeChunk",
+                "net.minecraft.world.storage.StorageIoWorker.write",
+            )
+        ):
+            return True
+    return False
+
+
 def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, expected_delay_ms=52000):
     """Bind one injected delay and its completion to the exact pending M3 region file."""
     armed = re.findall(
@@ -711,6 +788,130 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
 def m3_tick_gate_protocol_probe_should_run(mode, *, region_worker_delay):
     """Avoid a vanilla client that cannot answer keepalive while an M3 tick is deferred."""
     return not (mode == "m3-tick-gate" and region_worker_delay)
+
+
+def m3_shutdown_region_write_delay_probe_matches(
+    text, expected_region, expected_position, expected_delay_ms=52000
+):
+    """Prove a durable player action's normal shutdown waits on its exact delayed region write."""
+    armed = re.findall(
+        r"RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_FAULT_ARMED sequence=(\d+) revision=(\d+) "
+        r"position=(-?\d+),(-?\d+),(-?\d+) chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)",
+        text,
+    )
+    save_requests = re.findall(
+        r"RS_FABRIC_M3_SHUTDOWN_REGION_CHUNK_SAVE_REQUESTED sequence=(\d+) revision=(\d+) "
+        r"position=(-?\d+),(-?\d+),(-?\d+) chunk_x=(-?\d+) chunk_z=(-?\d+) "
+        r"block=minecraft:air previously_dirty=(true|false) forced_shutdown_serialization=true",
+        text,
+    )
+    active = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=(-?\d+) "
+        r"chunk_z=(-?\d+) region=(\S+)",
+        text,
+    )
+    started = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD "
+        r"interface=(write|pwrite|pwrite64|writev) delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    durable_receipts = re.findall(
+        r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=\S+ sequence=(\d+) revision=(\d+) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"after=minecraft:air after_state_id=0 [^\n]*? durable=true",
+        text,
+    )
+    if not (
+        len(armed) == len(save_requests) == len(active) == len(started) == len(completed) == 1
+        and len(durable_receipts) == 1
+        and text.count("RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_BEGIN") == 1
+        and text.count("RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE") == 1
+        and "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_REJECTED" not in text
+        and text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ") == 1
+        and text.count("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ") == 1
+    ):
+        return False
+
+    sequence, revision, x, y, z, chunk_x, chunk_z, region = armed[0]
+    (
+        save_sequence,
+        save_revision,
+        save_x,
+        save_y,
+        save_z,
+        save_chunk_x,
+        save_chunk_z,
+        previously_dirty,
+    ) = save_requests[0]
+    receipt_sequence, receipt_revision, receipt_x, receipt_y, receipt_z = durable_receipts[0]
+    expected_chunk = (expected_position[0] >> 4, expected_position[2] >> 4)
+    expected_chunk_coordinates = tuple(str(value) for value in expected_chunk)
+    expected_delay_target = (str(expected_delay_ms), str(expected_region))
+    begin_position = text.find("RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_BEGIN")
+    durable_receipt_position = text.find("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+    delay_started_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ")
+    shutdown_complete_position = text.find("RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE", delay_started_position)
+    delay_completed_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ", delay_started_position)
+    dimensions_saved_positions = [
+        match.start()
+        for match in re.finditer("ThreadedAnvilChunkStorage: All dimensions are saved", text)
+        if begin_position < match.start() < shutdown_complete_position
+    ]
+    shutdown_dimensions_saved_position = dimensions_saved_positions[-1] if dimensions_saved_positions else -1
+    dimensions_saved_after_delay = delay_completed_position < shutdown_dimensions_saved_position
+    stop_references_released_position = text.find(
+        "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
+        delay_completed_position,
+    )
+    lifecycle_positions = (
+        durable_receipt_position,
+        begin_position,
+        text.find("RS_FABRIC_M3_SHUTDOWN_REGION_CHUNK_SAVE_REQUESTED ", begin_position),
+        text.find("RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_FAULT_ARMED ", begin_position),
+        text.find("RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE ", begin_position),
+        delay_started_position,
+        delay_completed_position,
+    )
+    return (
+        int(sequence) > 0
+        and int(revision) > 0
+        and (save_sequence, save_revision, save_x, save_y, save_z, save_chunk_x, save_chunk_z)
+        == (sequence, revision, x, y, z, chunk_x, chunk_z)
+        and previously_dirty == "false"
+        and (sequence, revision, x, y, z)
+        == (receipt_sequence, receipt_revision, receipt_x, receipt_y, receipt_z)
+        and (int(x), int(y), int(z)) == expected_position
+        and (chunk_x, chunk_z) == expected_chunk_coordinates
+        and region == str(expected_region)
+        and active[0] == (chunk_x, chunk_z, region)
+        and started[0][1:3] == completed[0][1:3] == expected_delay_target
+        and started[0][0] == completed[0][0]
+        and int(completed[0][3]) - int(started[0][3]) >= expected_delay_ms * 1_000_000
+        and durable_receipt_position >= 0
+        and durable_receipt_position < begin_position
+        and m3_delay_server_thread_dump_captured(text)
+        and (
+            m3_shutdown_server_thread_saving_chunk(text)
+            or m3_shutdown_server_thread_joining_region_write(text)
+            or m3_shutdown_server_thread_ticking_chunk_storage(text)
+        )
+        and m3_shutdown_io_worker_writing_region(text)
+        and dimensions_saved_after_delay
+        and "FileDispatcherImpl.pwrite0" in text
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED" not in text
+        and all(position >= 0 for position in lifecycle_positions)
+        and lifecycle_positions == tuple(sorted(lifecycle_positions))
+        and delay_completed_position < shutdown_complete_position
+        and delay_completed_position < stop_references_released_position
+    )
 
 
 def m3_world_commit_durable_receipt_scope_matches(text, expected_sequence, expected_revision):
@@ -2219,6 +2420,23 @@ def validate_m3_level_seed(value):
     if not isinstance(value, int) or isinstance(value, bool) or not -(1 << 63) <= value < (1 << 63):
         raise ValueError("M3 diagnostic level seed must fit a signed 64-bit integer")
     return value
+
+
+def m3_fixed_target_outbound_trace_enabled(
+    fixed_target_position,
+    mode,
+    disable_trace,
+    shutdown_region_write_delay=False,
+):
+    if disable_trace and fixed_target_position is None:
+        raise ValueError("M3 outbound trace can be disabled only for a fixed-target player-action diagnostic")
+    if disable_trace and shutdown_region_write_delay:
+        raise ValueError("M3 outbound trace cannot be disabled for the shutdown region-write-delay profile")
+    return (
+        fixed_target_position is not None
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and not disable_trace
+    )
 
 
 def m3_registered_marker_position(lines):
@@ -7951,6 +8169,27 @@ def read_until(
     raise TimeoutError(f"timed out waiting for {description} after {timeout} seconds")
 
 
+def wait_for_m3_shutdown_region_write_probe_completion(process, reader, lines, seen, mode, enabled):
+    """Wait for the shutdown probe's completion before validating its final save evidence."""
+    if not enabled or mode != M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
+        return None
+
+    marker = "RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE"
+    already_seen = next((line.rstrip() for line in seen if marker in line), None)
+    if already_seen is not None:
+        return already_seen
+
+    return read_until(
+        process,
+        reader,
+        lines,
+        seen,
+        lambda line: marker in line,
+        120,
+        f"{mode} exact shutdown region-write probe completion",
+    )
+
+
 def read_until_or_previously_seen(
     process,
     reader,
@@ -8511,6 +8750,7 @@ def launch_scenario(
     m3_region_force_failure=False,
     m3_region_worker_failure=False,
     m3_region_worker_delay=False,
+    m3_shutdown_region_write_delay=False,
     m3_world_commit_restart_phase=None,
     m3_rust_world_time_disconnect_reload=False,
     rust_world_time_failure_reload=False,
@@ -8540,6 +8780,7 @@ def launch_scenario(
     rust_world_time_unknown_scheduled_event_write=False,
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
+    m3_trace_outbound_block_updates=False,
 ):
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
         (m3_rust_player_action_startup_disable_handoff
@@ -9539,6 +9780,8 @@ def launch_scenario(
         "rsfabric.m3.playerActionHandoffFailureReloadProbe",
         "rsfabric.m3.testStartupLiveCheckpointMismatch",
         "rsfabric.m3.playerActionPersistencePreparePosition",
+        "rsfabric.m3.shutdownRegionWriteDelayProbe",
+        "rsfabric.m3.traceOutboundBlockUpdates",
     )
     if disabled_authority_startup:
         cross_target_property_names += (
@@ -9570,8 +9813,15 @@ def launch_scenario(
             "-Drsfabric.m3.playerActionPersistencePreparePosition="
             + ",".join(map(str, m3_player_action_persistence_prepare_position))
         )
-    if m3_region_worker_failure or m3_region_worker_delay:
+    if m3_region_worker_failure or m3_region_worker_delay or m3_shutdown_region_write_delay:
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
+    if m3_shutdown_region_write_delay:
+        java_tool_options.append("-Drsfabric.m3.shutdownRegionWriteDelayProbe=true")
+    if m3_shutdown_region_write_delay or m3_trace_outbound_block_updates:
+        java_tool_options.append("-Drsfabric.m3.traceOutboundBlockUpdates=true")
+        environment["RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES"] = "1"
+    else:
+        environment.pop("RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES", None)
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
             "cross-target-queued-crash",
@@ -9889,6 +10139,23 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
+    if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE and m3_shutdown_region_write_delay:
+        preload = build_m3_region_write_fault_preload(repository, cache_root)
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 shutdown region-write delay arm file: {region_fault_arm_file}")
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(
+                f"refusing to reuse an M3 shutdown region-write delay active file: {region_fault_active_file}"
+            )
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
     if m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
         startup_rejection_kind = "foreign-world-identity"
@@ -10013,6 +10280,7 @@ def launch_scenario(
         if variable == "LD_PRELOAD" and (
             m3_region_worker_failure
             or m3_region_worker_delay
+            or m3_shutdown_region_write_delay
             or (m3_rust_player_action_live_tcp_write_failure
                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE)
             or m3_tcp_write_observation
@@ -11627,6 +11895,14 @@ def launch_scenario(
                     or expected_unknown_callback_shutdown_mode
                 ),
             )
+        wait_for_m3_shutdown_region_write_probe_completion(
+            process,
+            reader,
+            lines,
+            seen,
+            mode,
+            m3_shutdown_region_write_delay,
+        )
         combined = "".join(seen)
         if (
             m3_rust_player_action_live_tcp_write_failure
@@ -15707,6 +15983,25 @@ def launch_scenario(
                 f"state_id={observed_action_persistence_state_id} expected_state_id={expected_state_id} "
                 f"player_uuid={m3_player_action_persistence_player_uuid}"
             )
+        if (
+            m3_shutdown_region_write_delay
+            and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        ):
+            delayed_region = m3_persistence_region_file(run_directory, observed_action_persistence_position)
+            if not m3_shutdown_region_write_delay_probe_matches(
+                combined,
+                delayed_region,
+                observed_action_persistence_position,
+            ):
+                raise AssertionError(
+                    "M3 delayed shutdown region write did not block normal save/stop on the exact durable action chunk"
+                )
+            print(
+                "M3_SHUTDOWN_REGION_WRITE_DELAY_AND_SAME_WORLD_RELOAD_READY "
+                f"position={observed_action_persistence_position} region={delayed_region} "
+                "shutdown_waited_for_exact_delayed_write=true thread_dump_captured=true",
+                flush=True,
+            )
         for marker in (
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
@@ -18316,6 +18611,7 @@ def run_smoke(
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
     m3_region_worker_delay_restart=False,
+    m3_shutdown_region_write_delay_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_domain=False,
     m3_rust_world_time_callback_write=False,
@@ -18346,6 +18642,7 @@ def run_smoke(
     m3_rust_player_action_live_tcp_write_failure=False,
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
+    m3_player_action_persistence_disable_outbound_trace=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
     if m3_rust_player_action_live_tcp_write_failure:
@@ -18374,6 +18671,14 @@ def run_smoke(
         )
     elif m3_player_action_persistence_prepare_seed is not None:
         raise ValueError("M3 diagnostic level seed requires a fixed player-action prepare position")
+    if m3_shutdown_region_write_delay_restart:
+        m3_rust_player_action_durable_commit = True
+    m3_fixed_target_outbound_trace_enabled(
+        m3_player_action_persistence_prepare_position,
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        m3_player_action_persistence_disable_outbound_trace,
+        m3_shutdown_region_write_delay_restart,
+    )
     if m3_rust_player_action_unknown_callback_handoff_failure:
         if m3_rust_player_action_durable_fabric_mod_commit or m3_rust_player_action_durable_crash_recovery:
             raise ValueError("unknown callback readback-mismatch proof is isolated from other callback/crash probes")
@@ -18863,6 +19168,11 @@ def run_smoke(
                 if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
                 else None
             ),
+            m3_trace_outbound_block_updates=m3_fixed_target_outbound_trace_enabled(
+                m3_player_action_persistence_prepare_position,
+                mode,
+                m3_player_action_persistence_disable_outbound_trace,
+            ),
             preserve_scenario=(
                 mode in (
                     "phase10",
@@ -19047,6 +19357,10 @@ def run_smoke(
             m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
             m3_region_worker_delay=(
                 m3_region_worker_delay_restart and mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
+            ),
+            m3_shutdown_region_write_delay=(
+                m3_shutdown_region_write_delay_restart
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
             ),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
             m3_rust_world_time_disconnect_reload=(mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
@@ -19290,7 +19604,10 @@ def run_smoke(
     elif m3_rust_player_action_durable_cross_target_commit:
         print("M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_commit:
-        print("M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK")
+        if m3_shutdown_region_write_delay_restart:
+            print("M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK")
+        else:
+            print("M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK")
     elif m3_rust_world_time_state_divergence:
         print("M3_RUST_WORLD_TIME_STATE_DIVERGENCE_QUARANTINE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_failure_reload:
@@ -19411,6 +19728,22 @@ if __name__ == "__main__":
         "--m3-player-action-persistence-prepare-seed",
         type=int,
         help="override the fixed target diagnostic's server level-seed with another signed 64-bit value",
+    )
+    parser.add_argument(
+        "--m3-shutdown-region-write-delay-restart",
+        action="store_true",
+        help=(
+            "commit one exact Rust-authorized player action, reserialize its exact chunk during normal shutdown, "
+            "delay that region write by 52 seconds, capture JVM shutdown/worker stacks, and verify the same-world reload"
+        ),
+    )
+    parser.add_argument(
+        "--m3-player-action-persistence-disable-outbound-trace",
+        action="store_true",
+        help=(
+            "run the fixed-target player-action diagnostic without packet tracing to isolate any timing impact; "
+            "requires --m3-player-action-persistence-prepare-position and excludes the shutdown-delay profile"
+        ),
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -19876,5 +20209,9 @@ if __name__ == "__main__":
         ),
         m3_player_action_persistence_prepare_seed=(
             arguments.m3_player_action_persistence_prepare_seed
+        ),
+        m3_shutdown_region_write_delay_restart=arguments.m3_shutdown_region_write_delay_restart,
+        m3_player_action_persistence_disable_outbound_trace=(
+            arguments.m3_player_action_persistence_disable_outbound_trace
         ),
     )

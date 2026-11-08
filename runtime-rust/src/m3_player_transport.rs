@@ -5,6 +5,7 @@ use std::{
     env,
     net::IpAddr,
     path::PathBuf,
+    sync::OnceLock,
     thread,
     time::{Duration, Instant},
 };
@@ -37,6 +38,8 @@ const MAX_SESSION_QUEUE_FRAMES: usize = 4096;
 const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_OUTBOUND_BYTES_PER_LOOP: usize = 256 * 1024;
+const TRACE_OUTBOUND_BLOCK_UPDATES_ENV: &str = "RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES";
+static TRACE_OUTBOUND_BLOCK_UPDATES: OnceLock<bool> = OnceLock::new();
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
@@ -458,6 +461,15 @@ struct InboundPacket {
 struct PendingJavaPacket {
     frame: Vec<u8>,
     offset: usize,
+    block_update_trace: Option<BlockUpdateTrace>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct BlockUpdateTrace {
+    x: i32,
+    y: i32,
+    z: i32,
+    state_id: usize,
 }
 
 impl M3PlayerTransportState {
@@ -1957,6 +1969,9 @@ fn transfer_java_packets_to_rust(
     let (frames, staged_bytes, poll_elapsed) = if queue_is_empty {
         let mut staged_bytes = 0usize;
         let mut frames = Vec::with_capacity(MAX_OUTBOUND_PACKETS_PER_LOOP);
+        let trace_block_updates = *TRACE_OUTBOUND_BLOCK_UPDATES.get_or_init(|| {
+            env::var_os(TRACE_OUTBOUND_BLOCK_UPDATES_ENV).is_some_and(|value| value == "1")
+        });
         let poll_started = Instant::now();
         // Keep the local FIFO bounded to the queue target plus at most one
         // validated frame; send it later in byte-budgeted TCP stream chunks.
@@ -1975,7 +1990,24 @@ fn transfer_java_packets_to_rust(
                 ));
             }
             staged_bytes = staged_bytes.saturating_add(frame.len());
-            frames.push(frame);
+            let block_update_trace = trace_block_updates
+                .then(|| protocol_763_block_update_trace(&frame))
+                .flatten();
+            if let Some(trace) = block_update_trace {
+                println!(
+                    "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=rust-polled generation={generation} position={},{},{} state_id={} frame_bytes={}",
+                    trace.x,
+                    trace.y,
+                    trace.z,
+                    trace.state_id,
+                    frame.len(),
+                );
+            }
+            frames.push(PendingJavaPacket {
+                frame,
+                offset: 0,
+                block_update_trace,
+            });
         }
         (frames, staged_bytes, poll_started.elapsed())
     } else {
@@ -1983,7 +2015,7 @@ fn transfer_java_packets_to_rust(
     };
     let polled_frames = frames.len();
     let polled_bytes = staged_bytes;
-    let (chunk, completed_packets, pending_frames, pending_bytes) = {
+    let (chunk, completed_packets, completed_block_updates, pending_frames, pending_bytes) = {
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
         if !frames.is_empty() {
             if !state.outbound_to_rust.is_empty() {
@@ -1992,13 +2024,9 @@ fn transfer_java_packets_to_rust(
                 );
             }
             state.outbound_pending_bytes = staged_bytes;
-            state.outbound_to_rust.extend(
-                frames
-                    .into_iter()
-                    .map(|frame| PendingJavaPacket { frame, offset: 0 }),
-            );
+            state.outbound_to_rust.extend(frames);
         }
-        let (chunk, completed_packets) =
+        let (chunk, completed_packets, completed_block_updates) =
             take_outbound_stream_chunk(&mut state.outbound_to_rust, MAX_OUTBOUND_BYTES_PER_LOOP);
         state.outbound_pending_bytes = state
             .outbound_pending_bytes
@@ -2007,6 +2035,7 @@ fn transfer_java_packets_to_rust(
         (
             chunk,
             completed_packets,
+            completed_block_updates,
             state.outbound_to_rust.len(),
             state.outbound_pending_bytes,
         )
@@ -2029,6 +2058,17 @@ fn transfer_java_packets_to_rust(
         .flush_packets()
         .map_err(|error| format!("cannot flush Java player packet through Valence: {error:#}"))?;
     let flush_elapsed = flush_started.elapsed();
+    // Valence's flush accepts bytes into its asynchronous writer queue; it
+    // does not wait for the socket write to complete.
+    for trace in completed_block_updates {
+        println!(
+            "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=valence-writer-queue-accepted generation={generation} position={},{},{} state_id={}",
+            trace.x,
+            trace.y,
+            trace.z,
+            trace.state_id,
+        );
+    }
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
     state.outbound_packet_count = state
         .outbound_packet_count
@@ -2052,19 +2092,25 @@ fn transfer_java_packets_to_rust(
 fn take_outbound_stream_chunk(
     packets: &mut VecDeque<PendingJavaPacket>,
     max_bytes: usize,
-) -> (Vec<u8>, usize) {
+) -> (Vec<u8>, usize, Vec<BlockUpdateTrace>) {
     if packets.is_empty() || max_bytes == 0 {
-        return (Vec::new(), 0);
+        return (Vec::new(), 0, Vec::new());
     }
     let mut chunk = Vec::with_capacity(max_bytes);
     let mut completed_packets = 0;
+    let mut completed_block_updates = Vec::new();
     while chunk.len() < max_bytes {
         let Some(packet) = packets.front_mut() else {
             break;
         };
         let remaining = packet.frame.len().saturating_sub(packet.offset);
         if remaining == 0 {
-            packets.pop_front();
+            if let Some(trace) = packets
+                .pop_front()
+                .and_then(|packet| packet.block_update_trace)
+            {
+                completed_block_updates.push(trace);
+            }
             completed_packets += 1;
             continue;
         }
@@ -2073,11 +2119,16 @@ fn take_outbound_stream_chunk(
         chunk.extend_from_slice(&packet.frame[packet.offset..end]);
         packet.offset = end;
         if packet.offset == packet.frame.len() {
-            packets.pop_front();
+            if let Some(trace) = packets
+                .pop_front()
+                .and_then(|packet| packet.block_update_trace)
+            {
+                completed_block_updates.push(trace);
+            }
             completed_packets += 1;
         }
     }
-    (chunk, completed_packets)
+    (chunk, completed_packets, completed_block_updates)
 }
 
 fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
@@ -2219,6 +2270,29 @@ fn valid_frame(frame: &[u8]) -> bool {
     matches!(decode_nonnegative_varint(frame, offset), Some((_, end)) if end <= frame.len())
 }
 
+fn protocol_763_block_update_trace(frame: &[u8]) -> Option<BlockUpdateTrace> {
+    if !valid_frame(frame) {
+        return None;
+    }
+    let (_, payload_offset) = decode_nonnegative_varint(frame, 0)?;
+    let (packet_id, mut offset) = decode_nonnegative_varint(frame, payload_offset)?;
+    if packet_id != 10 || offset.checked_add(i64::BITS as usize / 8)? > frame.len() {
+        return None;
+    }
+    let packed_position = i64::from_be_bytes(frame.get(offset..offset + 8)?.try_into().ok()?);
+    offset += 8;
+    let (state_id, end) = decode_nonnegative_varint(frame, offset)?;
+    if end != frame.len() {
+        return None;
+    }
+    Some(BlockUpdateTrace {
+        x: (packed_position >> 38) as i32,
+        y: (packed_position << 52 >> 52) as i32,
+        z: (packed_position << 26 >> 38) as i32,
+        state_id,
+    })
+}
+
 fn encode_varint(mut value: u32) -> Vec<u8> {
     let mut encoded = Vec::with_capacity(5);
     loop {
@@ -2258,11 +2332,12 @@ mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
-        poll_world_snapshot_before_action_deadline, require_player_action_world_receipt,
-        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation,
-        M3PlayerActionObservation, M3PlayerTransportState, M3WorldSnapshotExpectation,
-        PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES,
-        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        poll_world_snapshot_before_action_deadline, protocol_763_block_update_trace,
+        require_player_action_world_receipt, take_outbound_stream_chunk, valid_frame,
+        world_snapshot_expectation, BlockUpdateTrace, M3PlayerActionObservation,
+        M3PlayerTransportState, M3WorldSnapshotExpectation, PendingJavaPacket,
+        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -2293,34 +2368,87 @@ mod tests {
     }
 
     #[test]
-    fn outbound_stream_chunks_preserve_frame_order_and_byte_budget() {
-        let first = encode_frame(0, &vec![0x5a; MAX_OUTBOUND_BYTES_PER_LOOP + 71]).unwrap();
-        let second = encode_frame(1, &[0x33, 0x44]).unwrap();
-        let mut expected = first.clone();
-        expected.extend_from_slice(&second);
+    fn outbound_stream_chunk_reports_trace_only_after_split_block_update_completes() {
+        let filler = encode_frame(0, &vec![0x5a; MAX_OUTBOUND_BYTES_PER_LOOP - 5]).unwrap();
+        assert_eq!(filler.len(), MAX_OUTBOUND_BYTES_PER_LOOP - 1);
+
+        let packed_position =
+            ((-73i64 & 0x3ffffff) << 38) | ((138i64 & 0x3ffffff) << 12) | (70i64 & 0xfff);
+        let mut body = packed_position.to_be_bytes().to_vec();
+        body.extend_from_slice(&encode_varint(0));
+        let block_update = encode_frame(10, &body).unwrap();
+        let mut expected = filler.clone();
+        expected.extend_from_slice(&block_update);
         let mut packets = VecDeque::from([
             PendingJavaPacket {
-                frame: first,
+                frame: filler,
                 offset: 0,
+                block_update_trace: None,
             },
             PendingJavaPacket {
-                frame: second,
+                frame: block_update.clone(),
                 offset: 0,
+                block_update_trace: Some(BlockUpdateTrace {
+                    x: -73,
+                    y: 70,
+                    z: 138,
+                    state_id: 0,
+                }),
             },
         ]);
-        let (first_chunk, first_completed) =
+        let (first_chunk, first_completed, first_traces) =
             take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
         assert_eq!(first_chunk.len(), MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert_eq!(first_completed, 0);
-        let (second_chunk, second_completed) =
+        assert_eq!(first_completed, 1);
+        assert!(first_traces.is_empty());
+        assert_eq!(packets.front().map(|packet| packet.offset), Some(1));
+
+        let (second_chunk, second_completed, second_traces) =
             take_outbound_stream_chunk(&mut packets, MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert!(second_chunk.len() <= MAX_OUTBOUND_BYTES_PER_LOOP);
-        assert_eq!(second_completed, 2);
+        assert_eq!(second_chunk, block_update[1..]);
+        assert_eq!(second_completed, 1);
+        assert_eq!(
+            second_traces,
+            vec![BlockUpdateTrace {
+                x: -73,
+                y: 70,
+                z: 138,
+                state_id: 0,
+            }]
+        );
         assert!(packets.is_empty());
 
         let mut actual = first_chunk;
         actual.extend_from_slice(&second_chunk);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn outbound_block_update_trace_decodes_protocol_763_signed_position_and_state() {
+        let packed_position =
+            ((-73i64 & 0x3ffffff) << 38) | ((138i64 & 0x3ffffff) << 12) | (70i64 & 0xfff);
+        let mut body = packed_position.to_be_bytes().to_vec();
+        body.extend_from_slice(&encode_varint(2091));
+        let frame = encode_frame(10, &body).unwrap();
+
+        assert_eq!(
+            protocol_763_block_update_trace(&frame),
+            Some(BlockUpdateTrace {
+                x: -73,
+                y: 70,
+                z: 138,
+                state_id: 2091,
+            })
+        );
+        assert_eq!(
+            protocol_763_block_update_trace(&encode_frame(9, &body).unwrap()),
+            None
+        );
+
+        let mut trailing_body = body;
+        trailing_body.push(0);
+        let trailing_frame = encode_frame(10, &trailing_body).unwrap();
+        assert_eq!(protocol_763_block_update_trace(&trailing_frame), None);
     }
 
     #[test]

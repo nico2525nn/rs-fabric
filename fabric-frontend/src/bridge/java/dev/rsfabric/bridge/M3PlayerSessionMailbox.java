@@ -16,6 +16,8 @@ final class M3PlayerSessionMailbox {
     static final int MAX_OUTBOUND_QUEUED_BYTES = 16 * 1024 * 1024;
     static final int MAX_PROFILE_PROPERTIES_JSON_CHARS = 1024 * 1024;
     static final int MAX_ACTION_PERMIT_BYTES = 2048;
+    private static final boolean TRACE_OUTBOUND_BLOCK_UPDATES =
+            Boolean.getBoolean("rsfabric.m3.traceOutboundBlockUpdates");
 
     private final ArrayDeque<InboundPacket> inbound = new ArrayDeque<>();
     private final ArrayDeque<OutboundPacket> outbound = new ArrayDeque<>();
@@ -193,8 +195,10 @@ final class M3PlayerSessionMailbox {
         }
         byte[] copy = frame.clone();
         boolean keepAliveControl = pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
-        outbound.addLast(new OutboundPacket(copy, pendingDurableOutboundSequence, keepAliveControl));
+        OutboundPacket packet = new OutboundPacket(copy, pendingDurableOutboundSequence, keepAliveControl);
+        outbound.addLast(packet);
         outboundBytes += copy.length;
+        traceBlockUpdate("mailbox-enqueued", generation, packet);
         return true;
     }
 
@@ -266,7 +270,62 @@ final class M3PlayerSessionMailbox {
         }
         outbound.removeFirst();
         outboundBytes -= packet.frame.length;
+        traceBlockUpdate("mailbox-dequeued", generation, packet);
         return packet.frame;
+    }
+
+    static BlockUpdate decodeBlockUpdate(byte[] frame) {
+        if (frame == null || frame.length < 11) {
+            return null;
+        }
+        int[] frameLength = readVarInt(frame, 0);
+        if (frameLength == null || frameLength[0] != frame.length - frameLength[1]) {
+            return null;
+        }
+        int[] packetId = readVarInt(frame, frameLength[1]);
+        if (packetId == null || packetId[0] != 10 || frame.length - packetId[1] < Long.BYTES + 1) {
+            return null;
+        }
+        long packedPosition = 0;
+        for (int index = 0; index < Long.BYTES; index++) {
+            packedPosition = (packedPosition << 8) | (frame[packetId[1] + index] & 0xffL);
+        }
+        int[] stateId = readVarInt(frame, packetId[1] + Long.BYTES);
+        if (stateId == null || stateId[1] != frame.length) {
+            return null;
+        }
+        return new BlockUpdate(
+                (int) (packedPosition >> 38),
+                (int) (packedPosition << 52 >> 52),
+                (int) (packedPosition << 26 >> 38),
+                stateId[0]);
+    }
+
+    private void traceBlockUpdate(String stage, long generation, OutboundPacket packet) {
+        if (!TRACE_OUTBOUND_BLOCK_UPDATES) {
+            return;
+        }
+        BlockUpdate update = decodeBlockUpdate(packet.frame);
+        if (update == null) {
+            return;
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=%s generation=%d durable_tick_sequence=%d "
+                        + "released_tick_sequence=%d pending_tick_sequence=%d position=%d,%d,%d state_id=%d "
+                        + "frame_bytes=%d queue_frames=%d queue_bytes=%d monotonic_ns=%d%n",
+                stage,
+                generation,
+                packet.durableTickSequence,
+                releasedDurableOutboundSequence,
+                pendingDurableOutboundSequence,
+                update.x(),
+                update.y(),
+                update.z(),
+                update.stateId(),
+                packet.frame.length,
+                outbound.size(),
+                outboundBytes,
+                System.nanoTime());
     }
 
     synchronized boolean requestClose(long generation) {
@@ -484,4 +543,6 @@ final class M3PlayerSessionMailbox {
     private record InboundPacket(byte[] frame, String actionPermit) {}
 
     private record OutboundPacket(byte[] frame, long durableTickSequence, boolean keepAliveControl) {}
+
+    record BlockUpdate(int x, int y, int z, int stateId) {}
 }

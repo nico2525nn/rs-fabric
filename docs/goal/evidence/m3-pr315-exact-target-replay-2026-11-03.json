@@ -1,0 +1,525 @@
+{
+  "schemaVersion": 2,
+  "record": "PR #315 exact historical M3 target replay with traced/untraced control",
+  "capturedAt": "2026-11-03T04:47:39+09:00",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "base": "b04064638672156a1f845f980fe1427aae2338a7",
+    "sourceTestHead": "45b5669e178ea9c15c3180bee62248c01dba690c",
+    "sourceTestTree": "aa0cef770e01d62626f96025dad05284252f3cb4"
+  },
+  "purpose": "Compare the historical Protocol 763 Block Update miss with outbound tracing enabled and disabled under the exact saved level seed, saved spawn, and target; repeat the traced case with the full 52-second shutdown region-write delay.",
+  "diagnosticChanges": {
+    "productNetworkingBehaviorChanged": false,
+    "fixtureOnly": true,
+    "fixedTargetSystemProperty": "rsfabric.m3.playerActionPersistencePreparePosition",
+    "seedSystemProperty": "server.properties level-seed",
+    "historicalLevelSeed": -2601013356324841465,
+    "savedWorldReadbackRequired": true,
+    "expectedSavedSpawn": [
+      -64,
+      70,
+      128
+    ],
+    "target": [
+      -73,
+      70,
+      138
+    ],
+    "temporaryStandingFixtureMayWriteOnlyInTheDisposableWorld": true,
+    "planFilesChanged": false
+  },
+  "environment": {
+    "headless": true,
+    "DISPLAY": "unset",
+    "WAYLAND_DISPLAY": "unset",
+    "prismOrMinecraftGuiLaunched": false,
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "javaRuntime": "17.0.20.1",
+    "client": "offline loopback Protocol 763 test client",
+    "temporaryAndBuildStorage": "/home/nico/dev/rs-fabric-cache on internal storage",
+    "initialLauncherPreflight": "One invocation stopped before Minecraft startup because RS_FABRIC_JDK17_HOME was unset; it was rerun with the pinned JDK path."
+  },
+  "packetTraceStages": [
+    "Java mailbox-enqueued while durable tick was pending",
+    "Java mailbox-dequeued after durable gate release",
+    "Rust mailbox poll",
+    "Valence asynchronous writer queue accepted"
+  ],
+  "localVerification": {
+    "phase4Python": {
+      "testsPassed": 189,
+      "failures": 0,
+      "sourceCommit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+      "sourceTree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+      "logPath": "/home/nico/dev/rs-fabric-cache/logs/pr315-fixed-target-tests-source-bound-20261103.log",
+      "logBytes": 1116,
+      "logSha256": "a9ae0b2d02385d06a9ccb54017094a7fd6ed98230747cb22717df5d7aae7b635"
+    },
+    "gradle": {
+      "buildsSuccessful": [
+        "64 tasks (22 executed, 42 up-to-date)",
+        "20 tasks (2 executed, 18 up-to-date)"
+      ],
+      "junitTests": 476,
+      "junitReports": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rust": {
+      "jvmCallback": {
+        "libraryPassed": 402,
+        "libraryIgnored": 1,
+        "binaryPassed": 52,
+        "integrationPassed": 1,
+        "docPassed": 1
+      },
+      "default": {
+        "libraryPassed": 337,
+        "libraryIgnored": 1,
+        "binaryPassed": 29,
+        "integrationPassed": 1,
+        "docPassed": 1
+      }
+    },
+    "cargoFormat": "cargo fmt --all -- --check passed",
+    "gitDiffCheck": "passed before final evidence-only commit",
+    "actions": "No workflow was manually dispatched. Source commits use [skip ci]."
+  },
+  "interpretation": {
+    "sameHistoricalSeedAndSpawnVerifiedFromNewLevelDat": true,
+    "exactHistoricalTargetVerified": true,
+    "sourceBoundUntracedRuns": 3,
+    "sourceBoundTracedFullShutdownDelayRuns": 1,
+    "clientMissReproduced": false,
+    "clientUpdateReceivedInRuns": 4,
+    "tracePerturbationExplainsPriorMiss": false,
+    "historicalFailureCause": "The previous failing transcript predates outbound tracing and has no per-packet boundary record. Three clean-source untraced runs and one clean-source traced run with the exact 52-second shutdown delay all delivered Air and reloaded Air. The old miss is not reproduced; these controls do not reconstruct the lost boundary or identify its cause.",
+    "pr315Decision": "Keep Draft and unmerged pending independent exact-head strict review and further resolution of the historical unexplained P2."
+  },
+  "limitations": [
+    "The Valence outbound trace ends at asynchronous writer-queue acceptance, not TCP completion; the separate Protocol 763 client receipt is the delivery evidence.",
+    "The historical one-off missing-update cause is unknown, despite four source-bound exact-condition passes.",
+    "Java remains the physical region and playerdata writer.",
+    "This does not complete M3 Exit, the complete failure matrix, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, performance acceptance, soak/release, or M4-M12."
+  ],
+  "sourceBinding": {
+    "method": "Each source-bound raw log starts with the exact git commit/tree and clean worktree status, followed by SHA-256 values for harness, unit test, Rust transport, and Java player mailbox sources.",
+    "commit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+    "tree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+    "worktreeClean": true,
+    "productJavaRustChangesInControlCommit": false,
+    "preliminaryRunsNotCounted": [
+      {
+        "name": "fixed historical coordinate and seed",
+        "exitCode": 0,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-verified-20261103.log",
+          "bytes": 268512,
+          "sha256": "974e282a248e2be6b8074e6ef06dbc1593a84d0b73bf01d9bc95507b02a42afa"
+        },
+        "savedSeed": -2601013356324841465,
+        "savedSpawn": [
+          -64,
+          70,
+          128
+        ],
+        "worldId": "254f2c2d-120d-4cb4-afcd-157070b59324",
+        "durableReceipt": {
+          "sequence": 371,
+          "revision": 1,
+          "position": [
+            -73,
+            70,
+            138
+          ],
+          "before": "minecraft:glass",
+          "after": "minecraft:air",
+          "digest": "e59764c7c13682ee75adfc6f9f618d64576e78a45c1e8342dd2578c1052aff48"
+        },
+        "clientResult": {
+          "glassUpdate": true,
+          "airUpdate": true,
+          "finalStateId": 0,
+          "packetsObserved": 334
+        },
+        "sameWorldPlayerReload": {
+          "block": "minecraft:air",
+          "stateId": 0,
+          "worldIdentitySha256": "4c85cf5bd5b12437c8b8ca3e9de7c03f728eb582334af386fa45ba608bcc8bd0",
+          "samePlayerUuid": true
+        },
+        "sourceBound": false,
+        "limitation": "Retained as preliminary history only: raw log predates the source commit timestamp and has no source identity marker. Superseded by clean source-bound runs below."
+      },
+      {
+        "name": "same-seed same-coordinate repeat",
+        "exitCode": 0,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-repeat2-20261103.log",
+          "bytes": 262144,
+          "sha256": "9294081c4d7f2eb5698b298beec879c64d4d47885438f7ff8a2d775016473a94"
+        },
+        "savedSeed": -2601013356324841465,
+        "savedSpawn": [
+          -64,
+          70,
+          128
+        ],
+        "worldId": "e21b0c8e-0900-4992-9a7f-4e5a57212f20",
+        "durableReceipt": {
+          "sequence": 370,
+          "revision": 1,
+          "position": [
+            -73,
+            70,
+            138
+          ],
+          "before": "minecraft:glass",
+          "after": "minecraft:air",
+          "digest": "307c3f2f3ad0fe467e6be7e313183b55fcde3a553d86a0c1e26c0cbf6f857fcd"
+        },
+        "clientResult": {
+          "glassUpdate": true,
+          "airUpdate": true,
+          "finalStateId": 0,
+          "packetsObserved": 429
+        },
+        "sameWorldPlayerReload": {
+          "block": "minecraft:air",
+          "stateId": 0,
+          "worldIdentitySha256": "afa22362af6feb878b7a0fb0a19735d4eb5fd63584d3622346a57f9c2dff0c27",
+          "samePlayerUuid": true
+        },
+        "sourceBound": false,
+        "limitation": "Retained as preliminary history only: raw log predates the source commit timestamp and has no source identity marker. Superseded by clean source-bound runs below."
+      },
+      {
+        "name": "same-seed same-coordinate full shutdown-delay profile",
+        "exitCode": 0,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-shutdown-delay-20261103.log",
+          "bytes": 308846,
+          "sha256": "15a463dd118c0c9e8a0e94f8746d75469caecda55a328415168a8720c52fa2d8"
+        },
+        "savedSeed": -2601013356324841465,
+        "savedSpawn": [
+          -64,
+          70,
+          128
+        ],
+        "worldId": "98b5e913-5d98-4edf-9ef6-69007706980c",
+        "durableReceipt": {
+          "sequence": 370,
+          "revision": 1,
+          "position": [
+            -73,
+            70,
+            138
+          ],
+          "before": "minecraft:glass",
+          "after": "minecraft:air",
+          "digest": "76d6ee2d4d4adac9d51832608846d2ff744a84488922456bab1c1062ecb5fdb5"
+        },
+        "clientResult": {
+          "glassUpdate": true,
+          "airUpdate": true,
+          "finalStateId": 0,
+          "packetsObserved": 326
+        },
+        "shutdownRegionWriteDelay": {
+          "regionFile": "r.-1.0.mca",
+          "interface": "pwrite64",
+          "configuredMilliseconds": 52000,
+          "startedMonotonicNs": 477426051226152,
+          "completedMonotonicNs": 477478051298632,
+          "elapsedNanoseconds": 52000072480,
+          "completedBeforeAllDimensionsSaved": true,
+          "shutdownWaitedForExactWrite": true,
+          "threadDumpCaptured": true
+        },
+        "sameWorldPlayerReload": {
+          "block": "minecraft:air",
+          "stateId": 0,
+          "worldIdentitySha256": "7a81b7cae3df0aec91d2210c8801c8f6339be32fae23e76a7b82b27a2babc4ae",
+          "samePlayerUuid": true
+        },
+        "sourceBound": false,
+        "limitation": "Retained as preliminary history only: raw log predates the source commit timestamp and has no source identity marker. Superseded by clean source-bound runs below."
+      }
+    ],
+    "preliminaryRunsDecision": "Retained for transparency but not counted as exact-source proof; their raw logs predate the source commit timestamp and lack source identity markers."
+  },
+  "runs": [
+    {
+      "name": "untraced control 1",
+      "exitCode": 0,
+      "source": {
+        "commit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+        "tree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+        "worktreeCleanAtLaunch": true,
+        "phase4SmokeSha256": "377ca3763563e8e95927c79e6ac6905764d54e3a5c95316604068e2a1fa2190a",
+        "phase4UnitTestsSha256": "c6c794dce4d6849705f5a4a8f8a83cdf095880d75d89ef8d88cc25c09f9cf087",
+        "rustTransportSha256": "4accd3b7efb807fe69374b41e768a5365aa5506fb6080e06562540a1e2c2ad2f",
+        "javaMailboxSha256": "c26fcf8c03650b172d5b2ef7e4ff4f06b66c3c4d26f85eb427057fac6678547a"
+      },
+      "worldSeed": -2601013356324841465,
+      "savedSpawn": [
+        -64,
+        70,
+        128
+      ],
+      "target": [
+        -73,
+        70,
+        138
+      ],
+      "durableReceipt": {
+        "worldId": "87713e54-f649-455c-a25b-fda227b1e716",
+        "sequence": 370,
+        "revision": 1,
+        "position": [
+          -73,
+          70,
+          138
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "939560ce289b78c6270dfd5bf069db1716ef4a8e4f525d43dbb88b529cb13d06"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 310
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "f9d87e5643144b12b9a53c6021928beeb495a7d5fe224be737e6c043bb3928d5",
+        "samePlayerUuid": true,
+        "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+      },
+      "outboundTrace": {
+        "enabled": false,
+        "traceMarkerCount": 0,
+        "queueStages": [],
+        "queueAcceptanceIsNotTcpCompletion": true
+      },
+      "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-source-bound-20261103.log",
+        "bytes": 245588,
+        "sha256": "1f0e5e75020e8e8efc43ab29766da0ad88cfa0a80eda91da2331ad149f9542b5"
+      }
+    },
+    {
+      "name": "untraced exact-condition repeat 2",
+      "exitCode": 0,
+      "source": {
+        "commit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+        "tree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+        "worktreeCleanAtLaunch": true,
+        "phase4SmokeSha256": "377ca3763563e8e95927c79e6ac6905764d54e3a5c95316604068e2a1fa2190a",
+        "phase4UnitTestsSha256": "c6c794dce4d6849705f5a4a8f8a83cdf095880d75d89ef8d88cc25c09f9cf087",
+        "rustTransportSha256": "4accd3b7efb807fe69374b41e768a5365aa5506fb6080e06562540a1e2c2ad2f",
+        "javaMailboxSha256": "c26fcf8c03650b172d5b2ef7e4ff4f06b66c3c4d26f85eb427057fac6678547a"
+      },
+      "worldSeed": -2601013356324841465,
+      "savedSpawn": [
+        -64,
+        70,
+        128
+      ],
+      "target": [
+        -73,
+        70,
+        138
+      ],
+      "durableReceipt": {
+        "worldId": "3d6373b4-07c6-49be-b8ac-d86f2a1f4a50",
+        "sequence": 371,
+        "revision": 1,
+        "position": [
+          -73,
+          70,
+          138
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "2460385fe3e135b6c9bf8654b1c4d042958ab6385f9f2e12be4655c8b285c2bc"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 320
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "a3a131aa47d5182f6d2962612c6f30dc8cf76ff3a28d529e54a2b0aea3e55ca7",
+        "samePlayerUuid": true,
+        "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+      },
+      "outboundTrace": {
+        "enabled": false,
+        "traceMarkerCount": 0,
+        "queueStages": [],
+        "queueAcceptanceIsNotTcpCompletion": true
+      },
+      "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat2-source-bound-20261103.log",
+        "bytes": 233997,
+        "sha256": "50642ff96d05e1017fb7909450d2b8edc1b34f20f5b968e425d714ac13f02c8f"
+      }
+    },
+    {
+      "name": "untraced exact-condition repeat 3",
+      "exitCode": 0,
+      "source": {
+        "commit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+        "tree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+        "worktreeCleanAtLaunch": true,
+        "phase4SmokeSha256": "377ca3763563e8e95927c79e6ac6905764d54e3a5c95316604068e2a1fa2190a",
+        "phase4UnitTestsSha256": "c6c794dce4d6849705f5a4a8f8a83cdf095880d75d89ef8d88cc25c09f9cf087",
+        "rustTransportSha256": "4accd3b7efb807fe69374b41e768a5365aa5506fb6080e06562540a1e2c2ad2f",
+        "javaMailboxSha256": "c26fcf8c03650b172d5b2ef7e4ff4f06b66c3c4d26f85eb427057fac6678547a"
+      },
+      "worldSeed": -2601013356324841465,
+      "savedSpawn": [
+        -64,
+        70,
+        128
+      ],
+      "target": [
+        -73,
+        70,
+        138
+      ],
+      "durableReceipt": {
+        "worldId": "44b0c505-8bd5-4da2-ad22-18fff06c2369",
+        "sequence": 370,
+        "revision": 1,
+        "position": [
+          -73,
+          70,
+          138
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "f7346c38d00ecc1f20d1df6c4be8d0acc7f217d6aa83b47a41c636fbc80d5a78"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 340
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "760d97b6c22620bdaa8412706efa8cccf39bb157c6dd30b21a0cd06c8601b415",
+        "samePlayerUuid": true,
+        "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+      },
+      "outboundTrace": {
+        "enabled": false,
+        "traceMarkerCount": 0,
+        "queueStages": [],
+        "queueAcceptanceIsNotTcpCompletion": true
+      },
+      "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat3-source-bound-20261103.log",
+        "bytes": 234148,
+        "sha256": "42df2fc2fe9e311b5fb7614aa29d0f866bb238f61ef3fed686572c2b11e4131e"
+      }
+    },
+    {
+      "name": "traced exact-condition 52-second shutdown-delay profile",
+      "exitCode": 0,
+      "source": {
+        "commit": "45b5669e178ea9c15c3180bee62248c01dba690c",
+        "tree": "aa0cef770e01d62626f96025dad05284252f3cb4",
+        "worktreeCleanAtLaunch": true,
+        "phase4SmokeSha256": "377ca3763563e8e95927c79e6ac6905764d54e3a5c95316604068e2a1fa2190a",
+        "phase4UnitTestsSha256": "c6c794dce4d6849705f5a4a8f8a83cdf095880d75d89ef8d88cc25c09f9cf087",
+        "rustTransportSha256": "4accd3b7efb807fe69374b41e768a5365aa5506fb6080e06562540a1e2c2ad2f",
+        "javaMailboxSha256": "c26fcf8c03650b172d5b2ef7e4ff4f06b66c3c4d26f85eb427057fac6678547a"
+      },
+      "worldSeed": -2601013356324841465,
+      "savedSpawn": [
+        -64,
+        70,
+        128
+      ],
+      "target": [
+        -73,
+        70,
+        138
+      ],
+      "durableReceipt": {
+        "worldId": "bbaa576e-aa94-40e9-8388-33cf62e51174",
+        "sequence": 370,
+        "revision": 1,
+        "position": [
+          -73,
+          70,
+          138
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "digest": "6fab684136085193021f0a287ab8aab0b956fd15df894041feea4d10e05b2d2e"
+      },
+      "clientResult": {
+        "glassUpdate": true,
+        "airUpdate": true,
+        "finalStateId": 0,
+        "packetsObserved": 385
+      },
+      "sameWorldPlayerReload": {
+        "block": "minecraft:air",
+        "stateId": 0,
+        "worldIdentitySha256": "ee4fcc1fc3cf40b89a84ff5f2f2705f4ba3f9bfebbcdb9b2a51b8d854a637e94",
+        "samePlayerUuid": true,
+        "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+      },
+      "outboundTrace": {
+        "enabled": true,
+        "traceMarkerCount": 168,
+        "queueStages": [
+          "mailbox-enqueued",
+          "mailbox-dequeued",
+          "rust-polled",
+          "valence-writer-queue-accepted"
+        ],
+        "queueAcceptanceIsNotTcpCompletion": true
+      },
+      "successMarker": "M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-traced-delay-source-bound-20261103.log",
+        "bytes": 309013,
+        "sha256": "12fbce3530f9d7b2a19b4a8eebb0ffdfff430d45369a6e63e4a1bca92b50eb8f"
+      },
+      "shutdownRegionWriteDelay": {
+        "regionFile": "r.-1.0.mca",
+        "interface": "pwrite64",
+        "configuredMilliseconds": 52000,
+        "startedMonotonicNs": 479353186474798,
+        "completedMonotonicNs": 479405186548627,
+        "elapsedNanoseconds": 52000073829,
+        "completedBeforeAllDimensionsSaved": true,
+        "shutdownWaitedForExactWrite": true,
+        "threadDumpCaptured": true
+      }
+    }
+  ]
+}
