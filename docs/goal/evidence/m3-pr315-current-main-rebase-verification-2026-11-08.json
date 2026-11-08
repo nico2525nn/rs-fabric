@@ -701,25 +701,40 @@
         "bytes": 1379,
         "sha256": "2f2bc815dc5736882e1db5513459669103f5e6557ce1c21d5e0299f697baf667"
       },
-      "clientScreenshotSha256": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f"
+      "clientScreenshotSha256": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f",
+      "clientScreenshot": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/c946ce912e4e4885a2969e1e94bad22a/m2-real-client-e48dfde8eb59.xwd",
+        "bytes": 3689579,
+        "sha256": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f",
+        "visuallyInspected": true,
+        "observedText": "Connection Lost / Timed out",
+        "note": "Existing XWD was opened from disk; no GUI application was launched. A temporary PNG preview was deleted after inspection."
+      }
     },
     "timeline": {
       "actionStagedLocalTime": "23:37:27",
       "allDimensionsSavedAndDurableReceiptLocalTime": "23:38:19",
       "stagedToReceiptSeconds": 52,
-      "transportClosedAfterReceipt": true,
       "clientReportOutcome": {
         "realClientLoginAndWorldLoadPassed": false,
         "visualWorldLoadReview": "REQUIRED",
         "runtimeExitCodeAfterAction": null,
         "harnessFailure": "TimeoutError: the M3 runtime did not exit with 1 within 180.0s",
-        "clientNetworkTimeoutScreenAssertedByReport": false,
-        "screenshotFileRetained": false,
-        "screenshotFileSha256PreviouslyRecorded": "c2e63ef091e7a04a136a3fdd6ae7a8ac399bce9862d54a1c7057f86e4055ec5f"
-      }
+        "reportItselfAssertsClientNetworkTimeoutScreen": false,
+        "screenshotRetainedAndMatchedReportHash": true
+      },
+      "rustTransportDisconnectedMarkerAtLocalTime": "23:38:19",
+      "rustTransportDisconnectedMarkerBeforeDurableReceiptInActionLog": true,
+      "actionRuntimeLogLine": 304,
+      "durableReceiptActionRuntimeLogLine": 311,
+      "packetGateReleaseActionRuntimeLogLine": 312,
+      "javaPlayerRemovalLoggedAfterReceiptAtLocalTime": "23:38:19",
+      "clientTimeoutScreenVisuallyObserved": true,
+      "crossLogEventOrderingEstablished": false,
+      "eventOrderingNote": "Rust transport marker precedes receipt in action-runtime.log, while Java lost-connection/player-removal lines follow receipt in latest.log at the same second. No monotonic timestamps correlate these processes."
     },
-    "assessment": "Historical server/runtime logs show the player action was staged at 23:37:27; save completion, durable receipt, and Rust transport closure are logged at 23:38:19. No periodic world-tick or packet-batch lines appear during that interval. This is consistent with a server-loop stall around persistence and may explain the failed client attempt. The retained online-real-client.json says realClientLoginAndWorldLoadPassed=false, visualWorldLoadReview=REQUIRED, runtimeExitCodeAfterAction=null, and reports a 180-second timeout waiting for the expected runtime exit; it does not claim a client network-timeout screen. The screenshot referenced by that report is absent. Without a thread dump, outbound TCP trace, or retained screenshot, a synchronous main-thread save, client-disconnect ordering, and the original socket outcome are not proven. Treat the storage-stall explanation as a plausible hypothesis; no original frame emission or loss is asserted.",
-    "currentRemediationEvidence": "The exact current code/test head keeps Minecraft Server thread RUNNABLE while StorageIoWorker blocks in the exact pwrite64; 6 matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates were observed after the receipt and recovered on same-world reload. This proves the current headless fault-injection path, not the cause or client-side outcome of the historical session."
+    "assessment": "The retained XWD visually shows Connection Lost / Timed out, and its SHA-256 matches the report. The client was therefore on a timeout screen at capture, but the screen alone does not timestamp the timeout relative to receipt. Historical runtime logs show action staging at 23:37:27, save completion and durable receipt at 23:38:19, and a Rust transport-disconnected marker before receipt/gate release in action-runtime.log. The server latest.log records player removal after receipt at the same second. These second-resolution clocks do not establish actual socket-close ordering. No periodic world-tick or packet-batch lines occur in the 52-second interval, which is consistent with a save-related server-loop stall; the tested code also gates packets on durable receipt. However, there is no thread dump or outbound frame trace for this exact run, so neither a synchronous main-thread full-world save as the 52-second cause nor the client timeout’s ordering is proven. Treat storage-related starvation as a plausible hypothesis; do not claim the old Air frame was written or lost on that socket.",
+    "currentRemediationEvidence": "The exact current code/test head keeps Minecraft Server thread RUNNABLE while StorageIoWorker blocks in the exact pwrite64; 6 matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates were observed after the receipt and recovered on same-world reload. This proves the current headless fault-injection path, not the original run’s cause or socket-ordering."
   },
   "scopeLimits": [
     "No Prism or Minecraft GUI was launched; DISPLAY and WAYLAND_DISPLAY were unset.",
