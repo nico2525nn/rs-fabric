@@ -68,6 +68,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     private long rsfabric$m3ChunkBatchSaveStartedNanos;
 
     @Unique
+    private boolean rsfabric$m3ChunkBatchSaveTimingActive;
+
+    @Unique
     private boolean rsfabric$m3ChunkBatchSaveFlush;
 
     @Unique
@@ -115,42 +118,13 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 || !world.isChunkLoaded(chunk.getPos().x, chunk.getPos().z)) {
             throw new IllegalStateException("M3 exact chunk save must run on the server thread for a loaded chunk");
         }
-        M3SaveTimingProbeContext.Correlation correlation = M3SaveTimingProbeContext.isEnabledSafely()
-                ? M3SaveTimingProbeContext.currentOrNone(world.getServer())
-                : M3SaveTimingProbeContext.Correlation.NONE;
-        long startedNanos = correlation.isActive() ? System.nanoTime() : 0;
-        boolean saved = false;
-        String outcome = "exception";
-        try {
-            saved = rsfabric$saveChunk(chunk);
-            if (saved) {
-                // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
-                // its future. This API promises a completed write, so join that worker here.
-                ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
-                outcome = "completed";
-            } else {
-                outcome = "not-saved";
-            }
-            return saved;
-        } finally {
-            if (startedNanos > 0) {
-                boolean savedResult = saved;
-                String saveOutcome = outcome;
-                long elapsedNanos = System.nanoTime() - startedNanos;
-                M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
-                        "RS_FABRIC_M3_EXACT_CHUNK_SAVE_TIMING dimension=%s chunk_x=%d chunk_z=%d "
-                                + "saved=%s outcome=%s action_tick_sequence=%d action_operation_sequence=%d "
-                                + "elapsed_nanos=%d%n",
-                        world.getRegistryKey().getValue(),
-                        chunk.getPos().x,
-                        chunk.getPos().z,
-                        savedResult,
-                        saveOutcome,
-                        correlation.actionTickSequence(),
-                        correlation.actionOperationSequence(),
-                        elapsedNanos));
-            }
+        boolean saved = rsfabric$saveChunk(chunk);
+        if (saved) {
+            // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
+            // its future. This API promises a completed write, so join that worker here.
+            ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
         }
+        return saved;
     }
 
     @Inject(
@@ -162,7 +136,8 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         M3SaveTimingProbeContext.Correlation correlation = M3SaveTimingProbeContext.isEnabledSafely()
                 ? M3SaveTimingProbeContext.currentOrNone(world.getServer())
                 : M3SaveTimingProbeContext.Correlation.NONE;
-        rsfabric$m3ChunkBatchSaveStartedNanos = correlation.isActive() ? System.nanoTime() : 0;
+        rsfabric$m3ChunkBatchSaveTimingActive = correlation.isActive();
+        rsfabric$m3ChunkBatchSaveStartedNanos = rsfabric$m3ChunkBatchSaveTimingActive ? System.nanoTime() : 0;
         rsfabric$m3ChunkBatchSaveFlush = flush;
         rsfabric$m3ChunkBatchSaveCorrelation = correlation;
     }
@@ -174,10 +149,11 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$recordM3ChunkBatchSaveDuration(boolean flush, CallbackInfo callbackInfo) {
         long startedNanos = rsfabric$m3ChunkBatchSaveStartedNanos;
+        boolean timingActive = rsfabric$m3ChunkBatchSaveTimingActive;
         boolean batchFlush = rsfabric$m3ChunkBatchSaveFlush;
         M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ChunkBatchSaveCorrelation;
         rsfabric$clearM3ChunkBatchSaveTiming();
-        if (startedNanos <= 0 || !correlation.isActive()) {
+        if (!timingActive || !correlation.isActive()) {
             return;
         }
         M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
@@ -193,6 +169,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     @Unique
     private void rsfabric$clearM3ChunkBatchSaveTiming() {
         rsfabric$m3ChunkBatchSaveStartedNanos = 0;
+        rsfabric$m3ChunkBatchSaveTimingActive = false;
         rsfabric$m3ChunkBatchSaveFlush = false;
         rsfabric$m3ChunkBatchSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
     }
@@ -206,7 +183,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$measureM3ChunkWorkerCompletionOnBatchSave(ThreadedAnvilChunkStorage storage) {
         M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ChunkBatchSaveCorrelation;
-        if (rsfabric$m3ChunkBatchSaveStartedNanos <= 0 || !correlation.isActive()) {
+        if (!rsfabric$m3ChunkBatchSaveTimingActive || !correlation.isActive()) {
             storage.completeAll();
             return;
         }
