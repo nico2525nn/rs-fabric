@@ -1,3 +1,11 @@
+## B-M3 update — PR #315 integrated — 2026-11-08
+
+Private PR #315 is squash-merged as `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`; its merged tree is identical to independently reviewed head `ee6da6e515723a12b2875f97d60b9781b20d1091`. The exact-head review and docs-only recheck both scored 8/10 with zero actionable P0–P3 findings. This integrates the current-source shutdown verifier synchronization fix, the headless region-write delay evidence, and the c946 global-flush cause/fix record. Local verification and the one deleted-binary hash retention limit are detailed in [VERIFICATION.md](VERIFICATION.md#m3-pr315-current-main-delayed-storage-verification-2026-11-08).
+
+This closes the global-flush root-cause investigation and one exact shutdown-verifier race only. It does not close B-M3 or M3 Exit: Java remains the physical world writer, authenticated online play remains unproven, focus acceptance remains failed by user report, and the full ownership, failure-recovery, compatibility, and M4–M12 gates remain open. Prism steals foreground focus per the user; no further Prism/Minecraft GUI launch is allowed.
+
+---
+
 ## B-M3 update — global-flush root cause and shutdown verifier race fixed — 2026-11-08
 
 On PR #315's branch based on `origin/main` `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`, implementation/test head `8c7f21f1b9d0cf230004aa5d1de2d5938e50be69` passed the local Python, Gradle, Rust, and headless Minecraft Protocol 763 matrix. The current path passed a 52-second exact-region `pwrite64` stall and separate 20-second region/participant force/readback delays; the server thread stayed runnable, six KeepAlive replies arrived, receipt preceded packet release, and same-world/player reload read Air and Diamond.

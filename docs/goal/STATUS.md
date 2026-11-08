@@ -1,4 +1,16 @@
-## Latest status — M3 PR #315 current-main verification — 2026-11-08
+## Latest status — private PR #315 merged — 2026-11-08
+
+The long-term M0–M12 Goal remains **active**. Private PR #315 was squash-merged at `2026-11-08T09:45:15Z` as `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`, with parent `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`. Merge tree `405c49c4d4a59541b54623349331ff7e5e456980` exactly matches the reviewed PR head tree from `ee6da6e515723a12b2875f97d60b9781b20d1091`.
+
+The strict review of code/evidence head `685644b24b001e30cb10fa0da0975e3a74c6e88f` scored **8/10 with zero actionable P0–P3 findings**. The docs-only exact-head recheck of `ee6da6e515723a12b2875f97d60b9781b20d1091` also scored **8/10 with zero actionable findings**. Local source verification, including Phase 4 **193/193**, the 52-second exact-region shutdown write delay, and same-world/player reload, is recorded in [the verification entry](VERIFICATION.md#m3-pr315-current-main-delayed-storage-verification-2026-11-08). The only manifest digest not recomputable is for the 287,976,968-byte runtime binary deleted after its SHA-256 was captured; this retention limit is disclosed and is not a code finding.
+
+The final PR head ran no GitHub Actions workflow; implementation and integration gates were run locally. The task worktree and its local and remote topic branches were removed after merge. No Prism or Minecraft GUI was launched in this follow-up; the user reports Prism steals foreground focus, so focus acceptance remains **failed** and GUI acceptance is not claimed. A process check found no Prism/Minecraft runtime process at that time.
+
+The root `/home/nico/dev/rs-fabric` main worktree was not changed. It still contains the pre-existing untracked `PLAN2.md` and `plan.md` and its local `main` is divergent from the fetched `origin/main`; those files and branch state were preserved. Java remains the physical world writer. M3 Exit and M4–M12 acceptance remain open; continue the Goal from the next plan dependency.
+
+---
+
+## Pre-merge checkpoint — M3 PR #315 current-main verification — 2026-11-08
 
 The long-term M0–M12 Goal remains **active**. Work stayed in dedicated worktree `/home/nico/dev/rs-fabric-m3-c946-current` on `goal/m3-c946-current-main-instrumentation`; local `main` and the user-owned root checkout were not changed. PR #315 is private, Open, and Draft. The local branch is based on current `origin/main` `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`; product runtime source/test head is `8c7f21f1b9d0cf230004aa5d1de2d5938e50be69` / tree `b06efe149b166240948619884731bd88174e84b9`. The follow-up harness-race fix and exact shutdown rerun use code/test head `63f099ae6406a341d3db8eca0b8c1457db8f4fad` / tree `64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f`; no Java/Rust product source changed in that follow-up. The frontend artifact pin was refreshed after the rebase. One clean Gradle build generated the pinned JARs; the later integration build found frontend/bridge tasks up-to-date and confirmed the on-disk hashes were unchanged. `PLAN.md` and the M0–M12 master-plan bytes remain unchanged.
 
