@@ -37,6 +37,13 @@ final class M3PlayerActionPersistenceExpectedStateTest {
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-air-readback"));
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-stone"));
         assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass"));
+        assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-next-rust"));
+        assertFalse(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-next-rust", false));
+        assertTrue(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-next-rust", true));
+        assertFalse(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-glass", true));
+        assertFalse(M3TickTransactionApplier.playerActionPersistenceInitialCrashViewResetAllowed("reload-glass"));
+        assertTrue(M3TickTransactionApplier.playerActionPersistenceInitialCrashViewResetAllowed("reload-next-rust"));
+        assertTrue(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-air-readback", false));
     }
 
     @Test

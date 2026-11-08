@@ -1,3 +1,50 @@
+<a id="m3-distinct-session-initial-crash-recovery-pr340-2026-11-09"></a>
+## M3 distinct-session initial crash recovery across forced region writes — private PR #340 Draft — 2026-11-09
+
+### Source and scope
+
+Private [PR #340](https://github.com/nico2525nn/rs-fabric/pull/340) targets main from base `215519ed0b6d0140b19cd0f1f45b1ae02d1f85ab`. The implementation/test commit is `6fb3c63cc568259563926382301efda37e9aa87e` / tree `650149944d4316642399120838ff235473ce5fb6`. The source-bound full integration below ran on exact PR source head `f1508baccfbdc67f37dd652fb9b8bebfac4a6047` / tree `c49d0cdd97d4e4c37a0da4a66fa6bd178904c56d`, before this review-resolution documentation update. The dedicated worktree is `/home/nico/dev/rs-fabric-m3-two-session-crash-recovery`, branch `goal/m3-two-session-crash-recovery`. The code changes the Phase 4 crash harness and regression tests plus a Java test-only property that relaxes player-view matching only during the exact `reload-next-rust` recovery fixture. Ordinary modes keep their existing view checks. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; no production world-writer or architecture change is included.
+
+### Local gates
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Phase 4 Python unit suite | 197/197 passed | `/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/phase4-python-final.log`, 789 bytes, SHA-256 `d64adf1f7c49b144059bda273d1ade29d5129921a1b60762c37c17909ac6343a` |
+| Targeted Java expected-state test | BUILD SUCCESSFUL; 8 tests, zero failures/errors/skips | `/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test-final.log`, SHA-256 `fdee1aa4d6e0e5efed100647f719790c6c176375d03416b058cf7be75faaf291`; JUnit XML SHA-256 `b5aaba6a0e1a9baa5670898e96c3cb433d4a9fd8f109d73ec8fcbc3e37d67844` |
+| Fresh full Gradle suite in source-bound integration | 476 tests / 61 reports; zero failures, errors, or skips | XML copies: `/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound`; summary SHA-256 `9cb9a5c69dbeecb44f54eea948a56fbfcc79adb00250a7897a3213d09d065dba`; aggregate report-hash SHA-256 `7685371b00293b90e6002127659d5af55a5913260bbbda83fc80d7f9c2b70037` |
+| Rust default profile | 337 library passed (1 existing ignored), 29 binary, 1 integration, 1 doctest; build passed | Source-bound full transcript below |
+| Rust `jvm-callback` profile | 402 library passed (1 existing ignored), 52 binary, 1 integration, 1 doctest; build passed | Source-bound full transcript below |
+| Full headless Minecraft/Fabric integration | Exit 0; final marker `M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK` | `/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-source-bound-final.log`, 351,797 bytes, SHA-256 `acfc5457e753676a1d1a48b256182464bb18528dc40d5010175723931a32482d` |
+| `git diff --check` and Python compilation | Passed | Source and architecture hashes are in the [evidence manifest](evidence/m3-distinct-session-initial-crash-recovery-2026-11-09.json). |
+
+The headless run used Minecraft 1.20.1, Fabric Loader 0.19.5, Protocol 763, and unset `DISPLAY` / `WAYLAND_DISPLAY`. Its command from the repository root was:
+
+    env -u DISPLAY -u WAYLAND_DISPLAY RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/python-cache PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery
+
+The retained transcript begins with `RS_FABRIC_SOURCE_IDENTITY_CAPTURED` and ends with `RS_FABRIC_SOURCE_IDENTITY_POST_RUN`. Both include HEAD `f1508baccfbdc67f37dd652fb9b8bebfac4a6047`, tree `c49d0cdd97d4e4c37a0da4a66fa6bd178904c56d`, base `215519ed0b6d0140b19cd0f1f45b1ae02d1f85ab`, and identical SHA-256 values for Cargo manifests, `PLAN.md`, Gradle configuration, Java source/test, and the Python harness/tests. The pre-run worktree was clean, and the final marker records `RS_FABRIC_SOURCE_IDENTITY_UNCHANGED true`. This run replaces the earlier successful but unbound transcript as source-bound integration evidence.
+
+### Real Minecraft evidence
+
+The saved world ID was `ad3f3118-6f42-466a-ba6b-aaa60a668e1c`; its world-identity file SHA-256 was `e170e8a83ae49e43a91024683fc182cd667ffb3450ec27a20ac9b0eb2404f69b`.
+
+1. `SessionAlpha`, UUID `a7d9eb3e-58ab-34ce-be26-3cbc4d85440f`, was the single bound player in generation 1. Its exact Rust reservation changed Glass to Air at `(8,45,-7)`, revision 1, operation sequence 1. The region was `r.0.-1.mca`; forced receipt digest `ce26b9899c89eac4d274dc9ebfc3cb4ddc74938e2f0b5db17246dfff1df5d6fa`. The runtime logged file/directory force, exact chunk readback, the region durability worker, `server_thread_wait=false`, and exit 76 with `participant_commit_recorded=false`.
+2. After restart, `SessionBeta`, UUID `2add7869-a97d-30a4-923b-5aae664491be`, was bound to its exact Rust reservation in the same world. The restored checkpoint identified Alpha's revision-one receipt at `(8,45,-7)` and selected new Glass at `(16,49,-15)`, a different chunk in the same `r.0.-1.mca`. Beta's revision-two Glass-to-Air receipt digest was `177c04fb6f3a5d78ded41f4cc7465cb25dba2ab028a49da8db6fba3c63901b5c`. The exact region force/readback completed with `server_thread_wait=false`, followed by exit 76 before participant checkpoint.
+3. Same-world recovery read Beta's target as Air and reported `nplus1-region-forced-rust-checkpoint-quarantined-next`. Java fallback wrote Stone/state 1 at `(16,49,-15)` and restart read Stone. The final Java-owned revision-three restart read Air at `(15,49,-16)` and reported `java-owned-revision-three-restarted`.
+
+The runner requires one exact full `RS_FABRIC_M3_REGION_WRITE_COMPLETED` record per crash. It checks storage batch futures, file/directory force, exact region readback, the durability worker, final batch future, no server-thread wait, marker order before forced halt, and each action reservation UUID against its single bound Rust player UUID. Exact action IDs, runtime lines, all eight source hashes, and full report hashes are in the structured manifest.
+
+### Independent review and resolution
+
+The independent strict review of exact head `f1508baccfbdc67f37dd652fb9b8bebfac4a6047` / tree `c49d0cdd97d4e4c37a0da4a66fa6bd178904c56d` scored **8/10**. It found no code defect or architecture conflict. Its sole actionable P2 was that the original integration log had no HEAD/tree/source hashes captured at runtime. The fix reran the full integration from a clean checkout at that exact head and added a source-identity envelope before and after; all identities and source hashes matched, and the fresh run passed the real Minecraft scenario, both Rust profiles/builds, and all 476 Gradle tests. The earlier transcript is superseded and is not counted as source-bound evidence. The follow-up review of docs head `6a4affcb8b65f5c5844e94e438d5578d8f7b1e38` / tree `4dff74cc7bd7b83db6c0cdc67b0f7aa6a94c7610` scored **8/10** and found one P3 typo in the Beta tick sequence: the manifest said 369, while the source-bound action reservation and crash marker show 370 (transcript lines 2893 and 2931). The manifest value was corrected to 370 in a docs-only commit; no source code or runtime test changed. Independent review of exact head `7ae59332347d10c77795f4cf98cfb75495209f9d` / tree `b033f690b07ac66513d830dc541261a634c13a2d` then scored **9/10 with zero actionable findings**. It verified the retained transcript hash and source-identity envelope, the manifest sequence, the exact PR body links, and both earlier finding resolutions. The reviewer made no changes, did not alter the PR state, and did not rerun tests or builds; those code/runtime gates remain the source-bound results above.
+
+### Limits and cleanup
+
+This proves two serialized synthetic offline identities across this same-world crash/restart fixture. It does not prove online authentication, simultaneous Java-bound players, physical power-loss behavior, the complete M3 exit/failure matrix, arbitrary Fabric/Mixin/Create compatibility, performance or endurance acceptance, release readiness, or M4–M12 acceptance. Java remains the physical Minecraft world writer. No Prism or Minecraft GUI was launched because the user reports Prism steals foreground focus; GUI acceptance remains failed. No GitHub Actions workflow was used; commits carry `[skip ci]`.
+
+After the run, with no Cargo/Rust process active, Cargo removed 4,743 files and reported 4.3 GiB from `/home/nico/dev/rs-fabric-cache/phase4-cargo-target`; the target is absent. The generated frontend build output was removed after copying all 61 JUnit XML reports to internal cache. Unrelated Phase 8/POC worktrees with uncommitted changes and the root worktree's pre-existing untracked plan files were inspected and preserved.
+
+---
+
 <a id="m3-distinct-session-durable-world-actions-pr339-2026-11-08"></a>
 ## M3 distinct-session durable world actions and same-world restart readback — PR #339 — 2026-11-08
 
