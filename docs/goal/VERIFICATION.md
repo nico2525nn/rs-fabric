@@ -1,3 +1,26 @@
+<a id="m3-distinct-player-session-isolation-pr336-2026-11-08"></a>
+## M3 distinct-player session isolation — private PR #336 — 2026-11-08
+
+Private [PR #336](https://github.com/nico2525nn/rs-fabric/pull/336) is Open/Draft on `goal/m3-two-client-session-isolation`, based on `origin/main` `07754551e4095d075d0435c3a208ac709f8badd7`. The implementation/test commit is `f87eca9cd01c74111c87f3960b7939f80467e001` / tree `cc94f0a4cec74ce18897765bd906643c02a0e589`. It changes only `scripts/phase4-smoke.py` and `scripts/test_phase4_smoke.py`: the reconnect and queue-recovery harnesses use different offline usernames for successive bound generations, and the evidence parser rejects duplicate UUIDs or usernames. No Java or Rust runtime code changed. `PLAN.md`, the user-owned `PLAN2.md`, and `docs/goal/MASTER_PLAN.md` were not changed; their SHA-256 identities are in the [evidence manifest](evidence/m3-distinct-player-session-isolation-2026-11-08.json).
+
+### Local verification
+
+| Gate | Result |
+|---|---|
+| Phase 4 Python | **193/193 passed** |
+| Gradle | **BUILD SUCCESSFUL**; 476 tests across 61 JUnit reports; zero failures, errors, or skips |
+| Rust default | 402 library passed (1 ignored), 52 binary, 1 M3 pre-bind integration, 1 doctest; zero failures |
+| Rust `jvm-callback` | 337 library passed (1 ignored), 29 binary, 1 CLI feature-gate integration, 1 doctest; zero failures |
+| Exact reconnect integration | Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 / Protocol 763; `SessionAlpha` UUID `a7d9eb3e-58ab-34ce-be26-3cbc4d85440f` was bound as generation 1. `SessionBeta` UUID `2add7869-a97d-30a4-923b-5aae664491be` queued behind it, then bound only after generation 1 retired. Both binds reported one player and the same server identity `536803974` and world ID `3fa558e0-545a-4554-a332-e267e8f81650`. Rust grants and Java ACKs matched at **790/790**. |
+| Exact queue-recovery integration | Queued `QueueDrop` UUID `4b2793f8-2bf5-3cc3-be58-dafb99799d3e` was removed with `reason=client_disconnected` before `QueueRecovery` UUID `c0a14688-e6cd-3c32-9b20-077c927535a7` was admitted as generation 2. The same server identity `1479243238` and world ID `accc6b73-f673-4bb9-931c-8bcf7fae4dde` were retained; Rust grants and Java ACKs matched at **946/946**. |
+| GitHub Actions | No run or check run exists for implementation head `f87eca9...`; verification ran locally. |
+
+Both integration profiles completed the existing tick-gate world marker's orderly shutdown receipt. That marker is not a player action and this slice does not prove that both users changed the same cell, that two Java players were simultaneously active, or that the same world was restarted and read back after this sequence. The identities are offline test users; this is not online authentication or licensed GUI evidence. The harness integration transcripts, Python test log, 61 JUnit XML reports, and observer report are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation`; their sizes and hashes are recorded in the manifest. All build outputs and TMPDIR stayed on internal `/home/nico/dev` storage; no external disk or large `/tmp` output was used.
+
+No Prism or Minecraft GUI was launched. The user reports Prism steals foreground focus, so focus acceptance remains failed and GUI testing remains disabled. Java remains the physical world writer. This closes no M3 Exit condition by itself; B-M3 remains Critical/Open, and M4–M12 remain incomplete. Keep PR #336 Draft until the final pushed head and body receive independent strict review with zero actionable findings. The long-term Goal remains active.
+
+---
+
 ## PR #315 post-merge integration and cleanup — 2026-11-08
 
 GitHub reports private PR #315 merged at `2026-11-08T09:45:15Z` as squash commit `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`, whose sole parent is base `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`. The merge tree `405c49c4d4a59541b54623349331ff7e5e456980` exactly matches the final reviewed docs-only PR head `ee6da6e515723a12b2875f97d60b9781b20d1091` tree. The code/evidence review of `685644b24b001e30cb10fa0da0975e3a74c6e88f` and the final docs-only recheck of `ee6da6e515723a12b2875f97d60b9781b20d1091` each scored **8/10 with zero actionable findings**. The final docs-only recheck confirmed local, remote, and PR head identity, private/Open/Draft/mergeable state before merge, body and manifest consistency, and no Actions workflow run.

@@ -1,3 +1,11 @@
+## B-M3 update — distinct player session identities — private PR #336 Draft — 2026-11-08
+
+Private [PR #336](https://github.com/nico2525nn/rs-fabric/pull/336) makes the headless reconnect and queue-recovery checks use distinct offline usernames and requires distinct UUIDs/usernames across bound session generations. Exact Protocol 763 Minecraft runs show `SessionBeta` waits until `SessionAlpha` retires, and `QueueRecovery` replaces a disconnected queued `QueueDrop` after the same retirement boundary. The tick grants/Java ACKs matched at 790/790 and 946/946. Phase 4 Python, Gradle/JUnit, and Rust default/`jvm-callback` local checks passed. Evidence and limits are in [VERIFICATION.md](VERIFICATION.md#m3-distinct-player-session-isolation-pr336-2026-11-08) and [the manifest](evidence/m3-distinct-player-session-isolation-2026-11-08.json).
+
+This is sequential identity isolation; it does not demonstrate simultaneous Java-bound players, two distinct player actions against shared world state, online auth, or a restart/readback for this sequence. It does not close B-M3 or M3 Exit: Java remains the physical writer, focus acceptance remains failed by user report, and broad ownership/recovery/compatibility plus M4–M12 gates remain open. No Prism or Minecraft GUI is allowed for verification. Keep PR #336 Draft until independent exact-head strict review finds zero actionable issues.
+
+---
+
 ## B-M3 update — PR #315 integrated — 2026-11-08
 
 Private PR #315 is squash-merged as `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`; its merged tree is identical to independently reviewed head `ee6da6e515723a12b2875f97d60b9781b20d1091`. The exact-head review and docs-only recheck both scored 8/10 with zero actionable P0–P3 findings. This integrates the current-source shutdown verifier synchronization fix, the headless region-write delay evidence, and the c946 global-flush cause/fix record. Local verification and the one deleted-binary hash retention limit are detailed in [VERIFICATION.md](VERIFICATION.md#m3-pr315-current-main-delayed-storage-verification-2026-11-08).

@@ -1,3 +1,13 @@
+## Latest status — M3 distinct-player session isolation — private PR #336 Draft — 2026-11-08
+
+The long-term M0–M12 Goal remains **active**. Private [PR #336](https://github.com/nico2525nn/rs-fabric/pull/336) is Open/Draft, based on current `origin/main` `07754551e4095d075d0435c3a208ac709f8badd7`. Its implementation/test commit `f87eca9cd01c74111c87f3960b7939f80467e001` verifies two distinct Protocol 763 offline identities across queued sequential M3 player generations; runtime code is unchanged. Phase 4 Python passed **193/193**, Gradle passed **476 tests / 61 reports**, Rust default and `jvm-callback` suites/builds passed, and both reconnect plus queued-client recovery ran against the headless Minecraft 1.20.1/Fabric 0.19.5 server. Exact identities and hashes are in [the verification entry](VERIFICATION.md#m3-distinct-player-session-isolation-pr336-2026-11-08) and [evidence manifest](evidence/m3-distinct-player-session-isolation-2026-11-08.json).
+
+This proves distinct identity isolation and serialized session turnover only. The second user waits until the first Java player is retired; simultaneous Java-bound players, two-user world actions, online authentication, and restart readback after this sequence remain unproven. Java remains the physical world writer. The M3 Exit and M4–M12 acceptance conditions remain open. Independent exact-head review is required before merge. No Actions run/check was used.
+
+No Prism or Minecraft GUI was launched. The user reports aggressive focus theft, so focus acceptance remains **failed** and GUI testing stays disabled. Verification output and the Rust target are under internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` output was used.
+
+---
+
 ## Latest status — private PR #315 merged — 2026-11-08
 
 The long-term M0–M12 Goal remains **active**. Private PR #315 was squash-merged at `2026-11-08T09:45:15Z` as `b5cdfdee045aca2c6511daafae9c9f7e84ee73c6`, with parent `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`. Merge tree `405c49c4d4a59541b54623349331ff7e5e456980` exactly matches the reviewed PR head tree from `ee6da6e515723a12b2875f97d60b9781b20d1091`.
