@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <netdb.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +17,7 @@ static int (*next_bind)(int, const struct sockaddr *, socklen_t);
 static int (*next_listen)(int, int);
 static int (*next_getsockname)(int, struct sockaddr *, socklen_t *);
 static int (*next_socket)(int, int, int);
+static int (*next_getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
 static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
 static int (*next_sendmmsg)(int, struct mmsghdr *, unsigned int, int);
@@ -26,6 +28,7 @@ static void load_symbols(void) {
     next_listen = dlsym(RTLD_NEXT, "listen");
     next_getsockname = dlsym(RTLD_NEXT, "getsockname");
     next_socket = dlsym(RTLD_NEXT, "socket");
+    next_getaddrinfo = dlsym(RTLD_NEXT, "getaddrinfo");
     next_sendto = dlsym(RTLD_NEXT, "sendto");
     next_sendmsg = dlsym(RTLD_NEXT, "sendmsg");
     next_sendmmsg = dlsym(RTLD_NEXT, "sendmmsg");
@@ -84,6 +87,48 @@ static void record_block(const char *operation, int family, const struct sockadd
             return;
         }
     }
+}
+
+static void record_resolution_block(void) {
+    static const char line[] =
+        "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=resolve family=0 "
+        "destination=hostname port=0 reason=dns-disabled\n";
+    ssize_t written = write(STDERR_FILENO, line, sizeof(line) - 1);
+    if (written < 0) {
+        return;
+    }
+}
+
+static int is_numeric_host(const char *node) {
+    if (node == NULL || node[0] == '\0') {
+        return 1;
+    }
+    struct in_addr ipv4;
+    if (inet_pton(AF_INET, node, &ipv4) == 1) {
+        return 1;
+    }
+    struct in6_addr ipv6;
+    return inet_pton(AF_INET6, node, &ipv6) == 1;
+}
+
+int getaddrinfo(const char *node, const char *service,
+                const struct addrinfo *hints, struct addrinfo **result) {
+    pthread_once(&symbol_load_once, load_symbols);
+    if (!is_numeric_host(node)) {
+        record_resolution_block();
+        return EAI_NONAME;
+    }
+    if (next_getaddrinfo == NULL) {
+        return EAI_FAIL;
+    }
+    struct addrinfo numeric_hints;
+    if (hints == NULL) {
+        memset(&numeric_hints, 0, sizeof(numeric_hints));
+    } else {
+        numeric_hints = *hints;
+    }
+    numeric_hints.ai_flags |= AI_NUMERICHOST;
+    return next_getaddrinfo(node, service, &numeric_hints, result);
 }
 
 static int address_is_allowed(const struct sockaddr *address, socklen_t length, const char *operation) {

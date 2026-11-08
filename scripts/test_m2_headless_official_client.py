@@ -194,6 +194,11 @@ class ClientDisplayIsolationTests(unittest.TestCase):
                     "    raise AssertionError('remote TCP connect was allowed')\n"
                     "except OSError as error:\n"
                     "    assert error.errno == errno.EACCES, error\n"
+                    "try:\n"
+                    "    socket.create_connection(('authserver.mojang.com', 443), timeout=3)\n"
+                    "    raise AssertionError('external hostname resolution was allowed')\n"
+                    "except socket.gaierror:\n"
+                    "    pass\n"
                     "dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
                     "try:\n"
                     "    dns.sendto(b'x', ('8.8.8.8', 53))\n"
@@ -227,6 +232,8 @@ class ClientDisplayIsolationTests(unittest.TestCase):
                 self.assertIn("version=1", stderr)
                 self.assertIn("operation=connect", stderr)
                 self.assertIn("destination=1.1.1.1 port=443", stderr)
+                self.assertIn("operation=resolve", stderr)
+                self.assertIn("reason=dns-disabled", stderr)
                 self.assertIn("operation=sendto", stderr)
                 self.assertIn("destination=8.8.8.8 port=53", stderr)
                 self.assertIn("operation=socket", stderr)
@@ -237,6 +244,8 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             log_path.write_text(
                 "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=321 version=1\n"
                 "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=654 version=1\n"
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=resolve family=0 "
+                "destination=hostname port=0 reason=dns-disabled\n"
                 "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=connect family=2 "
                 "destination=1.1.1.1 port=443 reason=non-loopback\n",
                 encoding="ascii",
@@ -244,8 +253,10 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             events = runner.loopback_egress_guard_events(log_path)
         self.assertEqual(events["activeMarkerCount"], 2)
         self.assertEqual(events["activeProcessIds"], [321, 654])
-        self.assertEqual(events["blockedAttemptCount"], 1)
-        self.assertIn("destination=1.1.1.1 port=443", events["blockedAttempts"][0])
+        self.assertEqual(events["blockedAttemptCount"], 2)
+        self.assertTrue(
+            any("destination=1.1.1.1 port=443" in event for event in events["blockedAttempts"])
+        )
 
     def test_private_xvfb_must_be_alive_before_client_launch(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=0, poll=lambda: 0)
