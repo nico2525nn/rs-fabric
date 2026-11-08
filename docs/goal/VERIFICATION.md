@@ -1,3 +1,43 @@
+<a id="m3-distinct-session-initial-crash-recovery-pr340-2026-11-09"></a>
+## M3 distinct-session initial crash recovery across forced region writes — private PR #340 Draft — 2026-11-09
+
+### Source and scope
+
+Private [PR #340](https://github.com/nico2525nn/rs-fabric/pull/340) targets main from base 215519ed0b6d0140b19cd0f1f45b1ae02d1f85ab. Its implementation/test commit is 6fb3c63cc568259563926382301efda37e9aa87e / tree 650149944d4316642399120838ff235473ce5fb6. The dedicated worktree is /home/nico/dev/rs-fabric-m3-two-session-crash-recovery, branch goal/m3-two-session-crash-recovery. The diff changes the Phase 4 crash harness and regression tests plus a test-only Java property that relaxes player-view matching only during the exact reload-next-rust recovery fixture. Ordinary modes keep their existing view checks. PLAN.md and docs/goal/MASTER_PLAN.md are unchanged; this is not an architecture or production-world-writer change.
+
+### Local gates
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Phase 4 Python unit suite | 197/197 passed | /home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/phase4-python-final.log, 789 bytes, SHA-256 d64adf1f7c49b144059bda273d1ade29d5129921a1b60762c37c17909ac6343a |
+| Gradle expected-state test | BUILD SUCCESSFUL; 8 tests, zero failures/errors/skips | /home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test-final.log, SHA-256 fdee1aa4d6e0e5efed100647f719790c6c176375d03416b058cf7be75faaf291; JUnit XML SHA-256 b5aaba6a0e1a9baa5670898e96c3cb433d4a9fd8f109d73ec8fcbc3e37d67844 |
+| Rust default profile | 337 library passed (1 ignored), 29 binary, 1 integration, 1 doctest; build passed | Full integration transcript below |
+| Rust jvm-callback profile | 402 library passed (1 ignored), 52 binary, 1 integration, 1 doctest; build passed | Full integration transcript below |
+| Headless Minecraft/Fabric integration | Exit 0; final marker M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK | /home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-rerun10.log, 336,994 bytes, SHA-256 a77bf801c08e7d498c43727320367359de74b37f57b059ee50c1380a96c54ca7 |
+| git diff --check and Python compilation | Passed | Full source hashes are in the [evidence manifest](evidence/m3-distinct-session-initial-crash-recovery-2026-11-09.json). |
+
+The integration command ran from the repository root with DISPLAY and WAYLAND_DISPLAY unset:
+
+    env -u DISPLAY -u WAYLAND_DISPLAY RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/python-cache PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery
+
+### Real Minecraft evidence
+
+The run used Minecraft 1.20.1, Fabric Loader 0.19.5, and a headless loopback Protocol 763 client. The saved world ID was 57df64bc-816e-4f81-9fe9-0b55acd5d47b; its world-identity file SHA-256 was e826e5dfbb452635c8b1e0d0c94940720a3a2895b8340f1efd0a003014d0733e.
+
+1. SessionAlpha, UUID a7d9eb3e-58ab-34ce-be26-3cbc4d85440f, was the single bound player in generation 1. Its exact Rust reservation changed Glass to Air at (-1,68,5), revision 1, operation sequence 1. The forced region receipt digest was 42aba2d5af21c5658250eb54a968b840691dba7c06a9faf2b2b7ac2536b42b64. The runtime logged file force, directory force, exact chunk readback, the region durability worker, and server_thread_wait=false, then injected exit 76 with participant_commit_recorded=false.
+2. After restart, SessionBeta, UUID 2add7869-a97d-30a4-923b-5aae664491be, was bound to its exact Rust reservation. The restored checkpoint identified Alpha's revision-one receipt at (-1,68,5) and chose a new Glass target at (-12,71,16). Both cells map to r.-1.0.mca; the target is a different chunk and uses a different UUID. Beta's revision-two Glass-to-Air receipt digest was 0734c1b4d87ee79bdb1fe2492f395ce6f556305e678ec13a570c9d54c2858b6c. Its region force/readback completed with server_thread_wait=false, then the second injected exit 76 occurred before the participant checkpoint.
+3. Same-world recovery read the second target as Air and reported nplus1-region-forced-rust-checkpoint-quarantined-next. Java fallback wrote Stone/state 1 at (-12,71,16), and a subsequent restart read Stone. The final Java-owned revision-three restart read Air at (-13,71,15) and reported java-owned-revision-three-restarted.
+
+The runner requires one exact full RS_FABRIC_M3_REGION_WRITE_COMPLETED record per crash. It checks the storage batch future, region file/directory force, region readback, durability worker, final batch future, and absence of a server-thread wait, then requires marker order before the forced halt. It also checks each action reservation UUID against the single bound Rust player UUID. Details and raw marker locations are in the structured manifest.
+
+### Limits and review state
+
+This proves two serialized synthetic offline identities across this same-world crash/restart fixture. It does not prove online authentication, simultaneous Java-bound players, physical power-loss behavior, the complete M3 exit/failure matrix, arbitrary Fabric/Mixin/Create compatibility, performance or endurance acceptance, release readiness, or M4–M12 acceptance. Java remains the physical Minecraft world writer. No Prism or Minecraft GUI was launched because the user reports Prism steals foreground focus; GUI acceptance remains failed. No GitHub Actions workflow was used; commits carry [skip ci].
+
+PR #340 remains Draft pending an independent strict review of the exact PR head. No merge is claimed. With no Cargo/Rust process active, Cargo removed 6,847 files and reported 5.0 GiB from the internal /home/nico/dev/rs-fabric-cache/phase4-cargo-target; the target is absent. Unrelated Phase 8/POC worktrees with uncommitted changes and the root worktree's pre-existing untracked plan files were inspected and preserved.
+
+---
+
 <a id="m3-distinct-session-durable-world-actions-pr339-2026-11-08"></a>
 ## M3 distinct-session durable world actions and same-world restart readback — PR #339 — 2026-11-08
 
