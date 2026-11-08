@@ -903,6 +903,8 @@ def perform_m3_player_block_break(
     inventory_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
     packet_count = 0
+    response_packet_ids = collections.Counter()
+    post_stop_block_update_samples = collections.deque(maxlen=MAX_RETAINED_PACKET_DIAGNOSTICS)
     total_body_bytes = 0
     def handoff_failure_disconnect_result():
         result = {
@@ -1043,6 +1045,7 @@ def perform_m3_player_block_break(
         except socket.timeout:
             continue
         packet_count += 1
+        response_packet_ids[packet_id] += 1
         total_body_bytes += 0 if body is None else len(body)
         validate_response_budget(
             packet_count,
@@ -1080,6 +1083,9 @@ def perform_m3_player_block_break(
                 raise ValueError(f"invalid M3 player-action acknowledgement sequence={sequence}")
             action_ack_sequences.add(sequence)
         elif packet_id == BLOCK_UPDATE_PACKET_ID:
+            any_block_update = decode_block_update(body)
+            if stop_sent and any_block_update is not None:
+                post_stop_block_update_samples.append(any_block_update)
             update = decode_block_update(body, position)
             if stop_sent and update is not None:
                 post_stop_block_updates.append(update)
@@ -1118,7 +1124,9 @@ def perform_m3_player_block_break(
     ):
         raise TimeoutError(
             f"the Java-owned world did not send the expected final Block Update after STOP for M3 break target "
-            f"{position}: expected_state_id={expected_final_state_id} updates={post_stop_block_updates[-8:]}"
+            f"{position}: expected_state_id={expected_final_state_id} updates={post_stop_block_updates[-8:]} "
+            f"packets_observed={packet_count} packet_ids={dict(response_packet_ids)} "
+            f"other_post_stop_block_updates={list(post_stop_block_update_samples)}"
         )
     if expected_inventory_item_id is not None and len(inventory_updates) != 1:
         raise TimeoutError(

@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "record": "PR #315 exact historical target durable action live TCP trace",
+  "capturedAt": "2026-11-03T09:19:07Z",
+  "pullRequest": {
+    "number": 315,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/315",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true
+  },
+  "sourceBinding": {
+    "testedCommit": "d2f8c041227bac87c355c1af251f508221773286",
+    "testedTree": "a62ac570749470f5f61da8f6c38cc838a2c2cd44",
+    "testedCommitParent": "b7db948981d7a99fef3693031e9730538b837a7e",
+    "branchMergeBase": "33dc4a4b2c91943dae8f1bbe0374b362939b2db3",
+    "originMainAtCapture": "820537ac1fbb9427ca5901999e097a3f96621186",
+    "branchBehindOriginMain": true,
+    "trackedProductOrTestFilesChangedDuringRun": false,
+    "sha256": {
+      "scripts/phase4-smoke.py": "be12de3d236e44d31860632aeab766a9d04f7a17844efdfad505610ce5b2dfa4",
+      "scripts/test_phase4_smoke.py": "4ee0a09beab14ac00e8ec95558dea71be57fc962d9584e7037b9d7784deb36b1",
+      "runtime-rust/src/m3_player_action.rs": "5c5cd5a52a06870152947ea9b69ee551ca301ede1a25092e930e90c89e7d1fd3",
+      "runtime-rust/src/m3_player_transport.rs": "4accd3b7efb807fe69374b41e768a5365aa5506fb6080e06562540a1e2c2ad2f",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java": "b2b347dcbeccb126bdb6870a63a1e698e87835740ad1b6cf1da422c198c3ea67",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java": "c26fcf8c03650b172d5b2ef7e4ff4f06b66c3c4d26f85eb427057fac6678547a",
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    }
+  },
+  "command": [
+    "python3 -B scripts/phase4-smoke.py",
+    "--m3-rust-player-action-live-tcp-write-trace",
+    "--m3-player-action-persistence-prepare-position=-73,70,138",
+    "--m3-player-action-persistence-prepare-seed=-2601013356324841465"
+  ],
+  "environment": {
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace",
+    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp",
+    "cargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target",
+    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "java17": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+    "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "client": "headless offline loopback Protocol 763 test client",
+    "prismOrMinecraftGuiLaunched": false,
+    "githubActionsDispatched": false,
+    "externalDiskUsed": false
+  },
+  "localVerification": {
+    "runnerExitCode": 0,
+    "finalMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+    "gradle": {
+      "successfulBuilds": [
+        "64 actionable tasks (22 executed, 42 up-to-date)",
+        "20 actionable tasks (2 executed, 18 up-to-date)"
+      ],
+      "testTask": "UP-TO-DATE in this rerun; no new JUnit count is claimed"
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 402,
+      "libraryIgnored": 1,
+      "binaryPassed": 52,
+      "m3PrebindIntegrationPassed": 1,
+      "phase8FeatureGatePassed": 0,
+      "docTestsPassed": 1
+    },
+    "rustDefault": {
+      "libraryPassed": 337,
+      "libraryIgnored": 1,
+      "binaryPassed": 29,
+      "m3PrebindIntegrationPassed": 0,
+      "phase8FeatureGatePassed": 1,
+      "docTestsPassed": 1
+    },
+    "rawLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log",
+      "bytes": 266335,
+      "sha256": "581b01ac03870221fa1ddf8bfb211c234df2073a02fec61a3aa978f79f25a537"
+    }
+  },
+  "fixture": {
+    "historicalSeed": -2601013356324841465,
+    "verifiedSpawn": [
+      -64,
+      70,
+      128
+    ],
+    "target": [
+      -73,
+      70,
+      138
+    ],
+    "worldIdentitySha256": "6d4a8774653e51ca43a7b2dfec639c1ab714c3041d6b0b57e3d9b14c2da8a1dc",
+    "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+  },
+  "runtime": {
+    "baseline": {
+      "state": "minecraft:glass",
+      "stateId": 519,
+      "clientBlockUpdateReceived": true
+    },
+    "durableAction": {
+      "sequence": 367,
+      "revision": 1,
+      "before": "minecraft:glass",
+      "after": "minecraft:air",
+      "digest": "798b9a16a85ad467b8a941bb34b61fc25a73be0a312c15bc657916a261ab6beb",
+      "participantReadback": true,
+      "fileAndDirectoryForce": true,
+      "matchedRustTicksAndJavaAcks": "368/368"
+    },
+    "outboundTargetTrace": [
+      "mailbox-enqueued: state_id=0, durable_tick_sequence=367, released_tick_sequence=0, pending_tick_sequence=367",
+      "mailbox-dequeued: state_id=0, durable_tick_sequence=367, released_tick_sequence=367, pending_tick_sequence=0",
+      "rust-polled: state_id=0",
+      "valence-writer-queue-accepted: state_id=0"
+    ],
+    "clientReceived": {
+      "packetId": 10,
+      "stateId": 0,
+      "position": [
+        -73,
+        70,
+        138
+      ]
+    },
+    "persistedWorldReadback": {
+      "block": "minecraft:air",
+      "stateId": 0,
+      "regionSha256BeforeReload": "955d71e7054d4fec4ec7995645a3dbce3daaf971395cc2be0f20d73343280a7b",
+      "regionSha256AfterReload": "9389e0884cec11876749bcc1e4c0d1bc5b09e22e99a82d90ad40fbb93c521a37",
+      "sameWorld": true,
+      "samePlayerUuid": true
+    }
+  },
+  "interpretation": {
+    "exactHistoricalTargetAndSeedUsed": true,
+    "clientMissReproduced": false,
+    "historicalAuthenticatedSessionReproduced": false,
+    "rootCauseIdentified": false,
+    "meaning": "This source-bound offline loopback run verifies the successful durable Air packet path at the exact historical seed/target. It does not recreate the historical authenticated c946 client/session or explain its earlier one-off missing Block Update.",
+    "pr315Decision": "Keep Draft and unmerged; the unresolved historical client-update P2 remains a blocker. Rebase onto the current main and rerun the source-bound gate before any final merge review."
+  },
+  "focus": {
+    "userReport": "Prism aggressively steals foreground focus",
+    "acceptance": "failed from the earlier GUI attempt",
+    "thisRun": "No Prism or Minecraft GUI was launched; the offline Protocol 763 test client was headless."
+  },
+  "limitations": [
+    "Valence writer-queue acceptance alone is not kernel TCP completion; the separate Protocol 763 client receipt proves delivery for this passing run.",
+    "The original miss remains unexplained despite successful exact-seed/target controls.",
+    "Java remains the physical Minecraft region and playerdata writer.",
+    "This run does not complete M3 Exit, the complete failure matrix, physical power-loss behavior, broad Fabric/Mixin/Create compatibility, performance acceptance, soak/release, or M4-M12."
+  ],
+  "cleanup": {
+    "openFileDescriptorAudit": "no open descriptors were found under any removed task output path",
+    "removedApparentBytes": {
+      "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build": 16313530,
+      "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/.gradle": 59762919,
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target": 4007077087,
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp": 2200,
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/goal-m3-live-tcp-write-failure": 20888,
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/phase4-runs": 0
+    },
+    "retained": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log"
+    ],
+    "sharedGradleCachePreserved": "/home/nico/dev/rs-fabric-cache/gradle-home"
+  }
+}

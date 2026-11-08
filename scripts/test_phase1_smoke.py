@@ -1548,7 +1548,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             phase1.time,
             "monotonic",
             side_effect=[0.0, 0.1, 0.1, 0.2, 0.8, 0.9, 0.9, 1.0, 1.1, 1.2, 6.0, 6.0],
-        ), self.assertRaisesRegex(TimeoutError, "expected final Block Update after STOP"):
+        ), self.assertRaisesRegex(TimeoutError, "expected final Block Update after STOP") as error:
             phase1.perform_m3_player_block_break(
                 sock,
                 position,
@@ -1560,6 +1560,9 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 max_response_packet_count=10,
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
             )
+        self.assertIn("packets_observed=4", str(error.exception))
+        self.assertIn("packet_ids={10: 1, 6: 3}", str(error.exception))
+        self.assertIn("other_post_stop_block_updates=[]", str(error.exception))
         self.assertEqual(3, len(sock.sent))
 
     def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):

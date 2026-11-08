@@ -13,6 +13,7 @@
     "PlayerManagerSaveGuardMixin",
     "StorageIoWorkerCrashProbeMixin",
     "M3RegionFileWriteFailureMixin",
+    "M3ShutdownRegionWriteDelayProbeMixin",
     "ServerWorldTickGateMixin",
     "ThreadedAnvilChunkStorageSaveGuardMixin",
     "EntityChunkDataAccessSaveFenceMixin",
