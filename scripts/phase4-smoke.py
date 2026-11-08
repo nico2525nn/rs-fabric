@@ -20562,7 +20562,7 @@ if __name__ == "__main__":
         "--m3-rust-player-action-durable-distinct-sessions",
         action="store_true",
         help=(
-            "queue two distinct Rust-authenticated users through serialized Java generations; each performs "
+            "queue two distinct offline player identities through serialized Rust/Java generations; each performs "
             "one Rust-authorized durable Glass-to-Air action on adjacent cells in the same world, then restart "
             "and verify both blocks from the saved world"
         ),
