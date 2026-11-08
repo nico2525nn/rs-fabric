@@ -680,9 +680,9 @@ fn m3_player_action_persistence_jvm_options(
 
 fn m3_save_timing_probe_jvm_options(
     enabled: Option<&str>,
-    m3_player_session_runtime: bool,
+    allowed_runtime: bool,
 ) -> Result<Vec<String>, String> {
-    match (enabled, m3_player_session_runtime) {
+    match (enabled, allowed_runtime) {
         (None, _) => Ok(Vec::new()),
         (Some("1"), true) => Ok(vec!["-Drsfabric.m3.saveTimingProbe=true".into()]),
         (Some("1"), false) => Err(format!(
@@ -690,6 +690,26 @@ fn m3_save_timing_probe_jvm_options(
         )),
         (Some(_), _) => Err(format!("{M3_SAVE_TIMING_PROBE_ENV} must be 1 when enabled")),
     }
+}
+
+fn m3_save_timing_probe_runtime_allowed(
+    installed_m3_player_session_runtime: bool,
+    phase4_runtime_mode: Option<&str>,
+    m3_tick_gate: bool,
+    m3_java_world_authority: bool,
+    m3_rust_world_time: bool,
+    player_action_probe: bool,
+    player_action_transaction_probe: bool,
+    durable_player_action: bool,
+) -> bool {
+    installed_m3_player_session_runtime
+        || (phase4_runtime_mode == Some("m3-rust-player-session")
+            && m3_tick_gate
+            && m3_java_world_authority
+            && m3_rust_world_time
+            && player_action_probe
+            && player_action_transaction_probe
+            && durable_player_action)
 }
 
 fn m3_player_action_cross_target_jvm_options(
@@ -3284,9 +3304,19 @@ impl JavaCallbackRuntime {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let save_timing_probe_requested = std::env::var(M3_SAVE_TIMING_PROBE_ENV).ok();
+        let save_timing_probe_runtime_allowed = m3_save_timing_probe_runtime_allowed(
+            m3_player_session_runtime_probe,
+            std::env::var("RS_FABRIC_PHASE4_MODE").ok().as_deref(),
+            m3_tick_gate_probe,
+            m3_java_world_authority_probe,
+            m3_rust_world_time_probe,
+            std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
+            std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref() == Ok("1"),
+            m3_player_action_durable_commit_probe,
+        );
         jvm_options.extend(m3_save_timing_probe_jvm_options(
             save_timing_probe_requested.as_deref(),
-            m3_player_session_runtime_probe,
+            save_timing_probe_runtime_allowed,
         )?);
         #[cfg(target_os = "linux")]
         if let Some(worker) = promotion_worker.as_ref() {
@@ -8804,7 +8834,7 @@ mod m3_player_persistence_probe_tests {
 mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_player_action_cross_target_jvm_options, m3_player_action_persistence_jvm_options,
-        m3_save_timing_probe_jvm_options,
+        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
     };
 
     #[test]
@@ -8823,6 +8853,63 @@ mod m3_player_action_persistence_probe_tests {
         for value in ["", "0", "true", "01"] {
             assert!(m3_save_timing_probe_jvm_options(Some(value), true).is_err());
         }
+    }
+
+    #[test]
+    fn save_timing_probe_requires_an_isolated_durable_m3_action_runtime() {
+        assert!(m3_save_timing_probe_runtime_allowed(
+            true, None, false, false, false, false, false, false,
+        ));
+        assert!(m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-tick-gate"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+        ));
     }
 
     #[test]
