@@ -56,6 +56,8 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+#[cfg(feature = "jvm-callback")]
+const M3_SAVE_TIMING_PROBE_ENV: &str = "RS_FABRIC_M3_SAVE_TIMING_PROBE";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
@@ -674,6 +676,15 @@ fn m3_player_action_persistence_jvm_options(
         (Some(_), _) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn m3_save_timing_probe_jvm_options(enabled: Option<&str>) -> Result<Vec<String>, String> {
+    match enabled {
+        None => Ok(Vec::new()),
+        Some("1") => Ok(vec!["-Drsfabric.m3.saveTimingProbe=true".into()]),
+        Some(_) => Err(format!("{M3_SAVE_TIMING_PROBE_ENV} must be 1 when enabled")),
     }
 }
 
@@ -2766,6 +2777,9 @@ impl JavaCallbackRuntime {
             server_directory,
             java_online_mode,
         )?;
+        launch.jvm_args.extend(m3_save_timing_probe_jvm_options(
+            std::env::var(M3_SAVE_TIMING_PROBE_ENV).ok().as_deref(),
+        )?);
         if player_fabric_callback_after_write_crash {
             launch
                 .jvm_args
@@ -8785,6 +8799,25 @@ mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_player_action_cross_target_jvm_options, m3_player_action_persistence_jvm_options,
     };
+
+    #[cfg(feature = "jvm-callback")]
+    use super::m3_save_timing_probe_jvm_options;
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn save_timing_probe_is_off_by_default_and_uses_only_the_verified_property() {
+        assert_eq!(
+            m3_save_timing_probe_jvm_options(None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_save_timing_probe_jvm_options(Some("1")).unwrap(),
+            ["-Drsfabric.m3.saveTimingProbe=true"]
+        );
+        for value in ["", "0", "true", "01"] {
+            assert!(m3_save_timing_probe_jvm_options(Some(value)).is_err());
+        }
+    }
 
     #[test]
     fn cross_target_probe_requires_a_canonical_optional_reload_position() {

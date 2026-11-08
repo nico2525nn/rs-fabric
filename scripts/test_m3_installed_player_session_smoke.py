@@ -1671,6 +1671,26 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_save_timing_probe_is_forwarded_only_as_an_explicit_safe_profile_option(self):
+        parent_environment = {
+            "RS_FABRIC_M3_TEST_UNRELATED": "1",
+            "TMPDIR": "/persistent/task/tmp",
+        }
+
+        disabled = smoke.installed_m3_phase_environment(parent_environment)
+        self.assertEqual({"TMPDIR": "/persistent/task/tmp"}, disabled)
+
+        enabled = smoke.installed_m3_phase_environment(
+            parent_environment, save_timing_probe=True
+        )
+        self.assertEqual(
+            {
+                "TMPDIR": "/persistent/task/tmp",
+                "RS_FABRIC_M3_SAVE_TIMING_PROBE": "1",
+            },
+            enabled,
+        )
+
     def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
         self.assertEqual(
             (
