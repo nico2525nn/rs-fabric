@@ -1,5 +1,5 @@
 <a id="m3-action-correlated-save-timing-2026-11-09"></a>
-## M3 action-correlated save timing diagnostics — 2026-11-09
+## M3 action-correlated save timing diagnostics — private Draft PR #341 — 2026-11-09
 
 ### Source identity and scope
 
@@ -36,7 +36,7 @@ Raw transcript: `/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/
 
 After all checks and integrations exited, `cargo clean` removed 4,743 files / 4.3 GiB from the exact internal Cargo target. The generated frontend build (15,744,302 bytes), worktree Gradle cache (60,085,473 bytes), temporary directories, Python cache, and the 441,489,303-byte isolated Gradle home created during the initial JDK autodetection failure were removed after copying the JUnit XML and final Mod JAR. There is no task Cargo target or large `/tmp` output. The root worktree and unrelated dirty worktrees were preserved. No Prism or Minecraft GUI was launched; the user reports Prism steals foreground focus.
 
-This verifies the selected M3 persistence/recovery scenario and the exercised action-correlated server/batch-save timing paths. It does not complete M3 Exit, establish broad Mod or Create compatibility, or satisfy M4–M12 acceptance. It contains no performance benchmark or endurance claim. The private PR and independent exact-head review are pending; no GitHub Actions workflow was manually dispatched.
+This verifies the selected M3 persistence/recovery scenario and the exercised action-correlated server/batch-save timing paths. It does not complete M3 Exit, establish broad Mod or Create compatibility, or satisfy M4–M12 acceptance. It contains no performance benchmark or endurance claim. Private [Draft PR #341](https://github.com/nico2525nn/rs-fabric/pull/341) is open; its independent exact-head review is pending. No GitHub Actions workflow was manually dispatched.
 
 ---
 
