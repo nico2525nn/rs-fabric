@@ -986,5 +986,32 @@
         "sha256": "11ecd4930ef45fb4834c95dbbaa1b36f526e4fe9b9702a64291a7e9af674110e"
       }
     }
+  },
+  "mergeOutcome": {
+    "state": "MERGED",
+    "mergedAtUtc": "2026-11-08T09:45:15Z",
+    "method": "squash",
+    "privateRepository": true,
+    "mergeCommit": "b5cdfdee045aca2c6511daafae9c9f7e84ee73c6",
+    "baseParent": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
+    "mergeTree": "405c49c4d4a59541b54623349331ff7e5e456980",
+    "finalReviewedPrHead": "ee6da6e515723a12b2875f97d60b9781b20d1091",
+    "finalReviewedPrTree": "405c49c4d4a59541b54623349331ff7e5e456980",
+    "mergeTreeMatchesFinalReviewedTree": true,
+    "codeAndEvidenceReview": {
+      "head": "685644b24b001e30cb10fa0da0975e3a74c6e88f",
+      "scoreOutOf10": 8,
+      "actionableP0P3Findings": 0
+    },
+    "docsOnlyExactHeadRecheck": {
+      "head": "ee6da6e515723a12b2875f97d60b9781b20d1091",
+      "scoreOutOf10": 8,
+      "actionableFindings": 0
+    },
+    "actionsRunsForFinalHead": 0,
+    "taskWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-c946-current",
+    "taskLocalAndRemoteTopicBranchesRemoved": true,
+    "prismOrMinecraftGuiLaunchedDuringFollowup": false,
+    "goalStatus": "ACTIVE; M3 Exit and M4-M12 remain incomplete"
   }
 }
