@@ -1,7 +1,7 @@
 <a id="m3-distinct-session-durable-world-actions-pr339-2026-11-08"></a>
 ## M3 distinct-session durable world actions and same-world restart readback — PR #339 — 2026-11-08
 
-Private [PR #339](https://github.com/nico2525nn/rs-fabric/pull/339) is Draft and targets `main`. Its dedicated branch `goal/m3-two-session-world-actions` is based on `origin/main` `0aadfca25acbf84835ddaf5c9d01131f1a250b13`. The implementation/test head is `08ad6517eabef206baf10dab6b1474eeabda7b3c`, tree `63886bdb484fcb0db1e3333f0f7337fadcf7d466`; the PR may receive later evidence/review-only commits. The root `main` worktree was not used. No architecture change was made. `PLAN.md`, `PLAN2.md`, and `docs/goal/MASTER_PLAN.md` hashes are recorded in the [evidence manifest](evidence/m3-distinct-session-durable-world-actions-2026-11-08.json).
+Private [PR #339](https://github.com/nico2525nn/rs-fabric/pull/339) targets `main`. Its dedicated branch `goal/m3-two-session-world-actions` is based on `origin/main` `0aadfca25acbf84835ddaf5c9d01131f1a250b13`. The implementation/test head is `08ad6517eabef206baf10dab6b1474eeabda7b3c`, tree `63886bdb484fcb0db1e3333f0f7337fadcf7d466`. Independent strict review of code/evidence head `6b9556dababfc6961dd8d3b3db932f01d0103202` scored **9/10 with zero merge-blocking findings**. An earlier review caught a P2 in the Rust profile labels; the attribution was corrected and rechecked before approval. This latest update only records the review outcome. The root `main` worktree was not used. No architecture change was made. `PLAN.md`, `PLAN2.md`, and `docs/goal/MASTER_PLAN.md` hashes are recorded in the [evidence manifest](evidence/m3-distinct-session-durable-world-actions-2026-11-08.json).
 
 ### Local gates
 
@@ -28,7 +28,7 @@ The final log ends with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORL
 
 The first trial exposed a false positive in the combined test: the separate runtime-disable ownership-handoff probe intentionally changed the secondary cell to Stone after the second receipt, so it could not prove that the second player's Air mutation survived restart. The dedicated distinct-session run now omits that separate handoff probe, rejects any of its mutation markers, waits for the exact secondary-cell restart marker, and requires Air in the stopped region, the restarted Java world, and the Protocol 763 client. The restart restores the existing Rust-owned checkpoint; Vanilla Java remains the physical world writer. The existing runtime-disable handoff remains covered by its separate scenarios.
 
-This slice uses synthetic offline users, not online authentication. It proves serialized distinct identities only, not simultaneous players, every crash point during this exact two-action sequence, endurance, unknown-Mod compatibility, M3 Exit, or M4–M12. No Prism or Minecraft GUI was launched; the user's focus-theft report remains authoritative and GUI acceptance remains failed. PR #339 is still Draft pending independent exact-head strict review.
+This slice uses synthetic offline users, not online authentication. It proves serialized distinct identities only, not simultaneous players, every crash point during this exact two-action sequence, endurance, unknown-Mod compatibility, M3 Exit, or M4–M12. No Prism or Minecraft GUI was launched; the user's focus-theft report remains authoritative and GUI acceptance remains failed.
 
 ---
 

@@ -4,8 +4,8 @@
     "nameWithOwner": "nico2525nn/rs-fabric",
     "visibility": "PRIVATE",
     "pullRequest": 339,
-    "pullRequestState": "OPEN_DRAFT",
-    "independentExactHeadReview": "PENDING"
+    "pullRequestStateAtCapture": "OPEN_DRAFT",
+    "independentExactHeadReview": "COMPLETE_AT_REVIEWED_CODE_AND_EVIDENCE_HEAD"
   },
   "architectureInputs": {
     "PLAN.md": {
@@ -168,8 +168,19 @@
     }
   },
   "review": {
-    "state": "pending independent strict exact-head review",
-    "mergeAllowed": false
+    "codeAndEvidenceReview": {
+      "reviewedHead": "6b9556dababfc6961dd8d3b3db932f01d0103202",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeBlockingFindings": 0,
+      "initialFinding": {
+        "head": "c5f42c38c39081524214d3c51e3e72889b18cb77",
+        "severity": "P2",
+        "description": "Rust test result counts and integration-test names were assigned to the wrong profile in the verification ledger and manifest.",
+        "correctedInHead": "6b9556dababfc6961dd8d3b3db932f01d0103202",
+        "rechecked": true
+      }
+    }
   },
   "limits": [
     "Distinct offline identities were admitted sequentially, one Java player at a time; simultaneous Java-bound players are not proven.",
