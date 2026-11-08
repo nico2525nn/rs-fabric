@@ -98,7 +98,6 @@
     "gradle": {
       "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean build",
       "result": "BUILD SUCCESSFUL; 56 actionable tasks executed",
-      "frontendModSha256MatchedAcrossCleanBuilds": "fffcc0084e10b01764b9e92e4ae5b1bf532aed9e283b68f3f1850f57312f5ef1",
       "junit": {
         "reports": 61,
         "tests": 476,
@@ -484,6 +483,23 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/logs/gradle-clean-build-2026-11-08.log",
         "bytes": 6999,
         "sha256": "8d721a293f98a1599a14c39b74f6f8e147264f36d0907c356cb2a3014372fac6"
+      },
+      "frontendModSha256AfterCleanBuild": "fffcc0084e10b01764b9e92e4ae5b1bf532aed9e283b68f3f1850f57312f5ef1",
+      "followUpBuild": {
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/player-session-delay/evidence/655f485aa2b1473a8b2ac8d080e69db1/gradle.log",
+          "bytes": 1612,
+          "sha256": "224e2434a7996c13a7c1b2394630e3fce1e913388778faa148604ebcb120b3b3"
+        },
+        "result": "BUILD SUCCESSFUL",
+        "actionableTasks": 23,
+        "executed": 3,
+        "upToDate": 20,
+        "frontendJarRegenerated": false,
+        "bridgeJarRegenerated": false,
+        "frontendModSha256AfterFollowUpBuild": "fffcc0084e10b01764b9e92e4ae5b1bf532aed9e283b68f3f1850f57312f5ef1",
+        "bridgeJarSha256AfterFollowUpBuild": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+        "note": "The follow-up integration invocation confirmed the retained on-disk JAR hashes; its frontend and bridge tasks were UP-TO-DATE, so it is not counted as a second artifact build."
       }
     },
     "python": {
