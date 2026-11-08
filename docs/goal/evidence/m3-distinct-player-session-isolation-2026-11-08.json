@@ -33,7 +33,7 @@
     "remoteTopicBranchRemoved": true,
     "cleanupRecordedAtUtc": "2026-11-08T11:02:19Z"
   },
-  "lastUpdatedAtUtc": "2026-11-08T10:45:39+00:00",
+  "lastUpdatedAtUtc": "2026-11-08T11:06:58+00:00",
   "limits": [
     "The profiles admit one Java-bound player at a time and queue a second identity; they do not test two simultaneously bound players.",
     "The clients are offline synthetic Protocol 763 users. This does not prove online authentication or a licensed desktop client.",
