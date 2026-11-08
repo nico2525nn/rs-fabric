@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric-goal-m3-verification-v1",
-  "capturedAtUtc": "2026-11-08T09:31:28+00:00",
+  "capturedAtUtc": "2026-11-08T09:35:51+00:00",
   "pullRequest": {
     "number": 315,
     "remoteStateAtCapture": "OPEN_DRAFT_CLEAN",
@@ -925,7 +925,7 @@
     "condition": "Keep PR #315 Draft and unmerged until the independent exact-head review confirms no actionable findings.",
     "newP2Finding": "The exact current-source shutdown run exposed a test-harness race: launch_scenario checked seen before the shutdown-probe completion marker arrived.",
     "newP2FixedBy": "63f099ae6406a341d3db8eca0b8c1457db8f4fad / 64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
-    "finalExactHeadReview": "Pending after explicit runtime-binary digest-retention note is pushed."
+    "finalExactHeadReview": "Pending independent review of the latest pushed PR head; update after the exact-head review completes."
   },
   "shutdownProbeVerifierRace": {
     "firstCurrentSourceRerun": {
