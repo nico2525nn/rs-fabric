@@ -56,6 +56,7 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+const M3_SAVE_TIMING_PROBE_ENV: &str = "RS_FABRIC_M3_SAVE_TIMING_PROBE";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
 const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
@@ -675,6 +676,40 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
+}
+
+fn m3_save_timing_probe_jvm_options(
+    enabled: Option<&str>,
+    allowed_runtime: bool,
+) -> Result<Vec<String>, String> {
+    match (enabled, allowed_runtime) {
+        (None, _) => Ok(Vec::new()),
+        (Some("1"), true) => Ok(vec!["-Drsfabric.m3.saveTimingProbe=true".into()]),
+        (Some("1"), false) => Err(format!(
+            "{M3_SAVE_TIMING_PROBE_ENV} is restricted to an isolated M3 player-session runtime"
+        )),
+        (Some(_), _) => Err(format!("{M3_SAVE_TIMING_PROBE_ENV} must be 1 when enabled")),
+    }
+}
+
+fn m3_save_timing_probe_runtime_allowed(
+    installed_m3_player_session_runtime: bool,
+    phase4_runtime_mode: Option<&str>,
+    m3_tick_gate: bool,
+    m3_java_world_authority: bool,
+    m3_rust_world_time: bool,
+    player_action_probe: bool,
+    player_action_transaction_probe: bool,
+    durable_player_action: bool,
+) -> bool {
+    installed_m3_player_session_runtime
+        || (phase4_runtime_mode == Some("m3-rust-player-session")
+            && m3_tick_gate
+            && m3_java_world_authority
+            && m3_rust_world_time
+            && player_action_probe
+            && player_action_transaction_probe
+            && durable_player_action)
 }
 
 fn m3_player_action_cross_target_jvm_options(
@@ -3268,6 +3303,21 @@ impl JavaCallbackRuntime {
                     .ok_or_else(|| "Fabric JVM argument is not a string".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let save_timing_probe_requested = std::env::var(M3_SAVE_TIMING_PROBE_ENV).ok();
+        let save_timing_probe_runtime_allowed = m3_save_timing_probe_runtime_allowed(
+            m3_player_session_runtime_probe,
+            std::env::var("RS_FABRIC_PHASE4_MODE").ok().as_deref(),
+            m3_tick_gate_probe,
+            m3_java_world_authority_probe,
+            m3_rust_world_time_probe,
+            std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
+            std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref() == Ok("1"),
+            m3_player_action_durable_commit_probe,
+        );
+        jvm_options.extend(m3_save_timing_probe_jvm_options(
+            save_timing_probe_requested.as_deref(),
+            save_timing_probe_runtime_allowed,
+        )?);
         #[cfg(target_os = "linux")]
         if let Some(worker) = promotion_worker.as_ref() {
             let dli_config_path = format!("/proc/self/fd/{}", worker.dli_config_fd);
@@ -8784,7 +8834,83 @@ mod m3_player_persistence_probe_tests {
 mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_player_action_cross_target_jvm_options, m3_player_action_persistence_jvm_options,
+        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
     };
+
+    #[test]
+    fn save_timing_probe_is_off_by_default_and_uses_only_the_verified_property() {
+        assert_eq!(
+            m3_save_timing_probe_jvm_options(None, false).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_save_timing_probe_jvm_options(Some("1"), true).unwrap(),
+            ["-Drsfabric.m3.saveTimingProbe=true"]
+        );
+        assert!(m3_save_timing_probe_jvm_options(Some("1"), false)
+            .unwrap_err()
+            .contains("isolated M3 player-session runtime"));
+        for value in ["", "0", "true", "01"] {
+            assert!(m3_save_timing_probe_jvm_options(Some(value), true).is_err());
+        }
+    }
+
+    #[test]
+    fn save_timing_probe_requires_an_isolated_durable_m3_action_runtime() {
+        assert!(m3_save_timing_probe_runtime_allowed(
+            true, None, false, false, false, false, false, false,
+        ));
+        assert!(m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-tick-gate"),
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+        ));
+        assert!(!m3_save_timing_probe_runtime_allowed(
+            false,
+            Some("m3-rust-player-session"),
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+        ));
+    }
 
     #[test]
     fn cross_target_probe_requires_a_canonical_optional_reload_position() {

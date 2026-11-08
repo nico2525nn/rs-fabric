@@ -3594,6 +3594,16 @@ def verified_source_revision(repository):
     return {"commit": commit, "tree": tree, "workingTreeClean": True}
 
 
+def installed_m3_phase_environment(environment, *, save_timing_probe=False):
+    phase_environment = environment.copy()
+    for variable in tuple(phase_environment):
+        if variable.startswith("RS_FABRIC_M3_"):
+            phase_environment.pop(variable)
+    if save_timing_probe:
+        phase_environment["RS_FABRIC_M3_SAVE_TIMING_PROBE"] = "1"
+    return phase_environment
+
+
 def source_revision_for_profile(repository, args):
     source_bound_profiles = (
         "online_auth_player_inventory_callback_and_reload",
@@ -9503,6 +9513,7 @@ def run_offline_stone_placement_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, run_id,
     java_port, keep_fixture, runtime_artifacts, gradle_log, cargo_log, source_revision,
     crash_after_playerdata_force_before_region=False,
+    save_timing_probe=False,
 ):
     """Exercise bounded Vanilla Stone placement and same-world recovery headlessly."""
     child_processes = []
@@ -9515,10 +9526,9 @@ def run_offline_stone_placement_profile(
     ):
         runtime_log = evidence / f"{name}-runtime.log"
         client_log = evidence / f"{name}-client.log"
-        phase_environment = environment.copy()
-        for variable in tuple(phase_environment):
-            if variable.startswith("RS_FABRIC_M3_"):
-                phase_environment.pop(variable)
+        phase_environment = installed_m3_phase_environment(
+            environment, save_timing_probe=save_timing_probe
+        )
         phase_environment.update({
             "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
             "RS_FABRIC_OFFLINE_AUTH": "1",
@@ -10461,6 +10471,11 @@ def main():
         ),
     )
     parser.add_argument(
+        "--save-timing-probe",
+        action="store_true",
+        help="enable M3 action-correlated save timings through the verified Rust JVM launch options",
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-after-playerdata-force-crash-and-reload",
         action="store_true",
         help=(
@@ -10589,6 +10604,11 @@ def main():
     )
     if selected_profiles > 1:
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
+    if args.save_timing_probe and not (
+        args.player_durable_stone_placement_and_reload
+        or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
+    ):
+        raise SystemExit("--save-timing-probe requires a durable Stone placement profile")
     offline_region_force_failure_profile = (
         args.player_durable_inventory_callback_region_force_failure_and_reload
     )
@@ -10873,6 +10893,7 @@ def main():
             crash_after_playerdata_force_before_region=(
                 offline_durable_stone_placement_after_playerdata_force_crash
             ),
+            save_timing_probe=args.save_timing_probe,
         )
         return
 

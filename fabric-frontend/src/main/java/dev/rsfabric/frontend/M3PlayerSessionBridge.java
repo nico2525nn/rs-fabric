@@ -585,6 +585,7 @@ public final class M3PlayerSessionBridge {
         if (pendingInventoryCallbackPlayerDataIo != null) {
             throw new IllegalStateException("M3 player-action probe reset cannot discard pending playerdata I/O");
         }
+        M3SaveTimingProbeContext.clearQuietly(boundServer);
         if (pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
             rejectPlayerActionWriteIntent(
                     boundServer, "player-action-probe-reset-with-unresolved-packet-durability-gate");
@@ -1510,6 +1511,7 @@ public final class M3PlayerSessionBridge {
             }
             pendingDurableOutboundTransaction = transaction;
             pendingDurableOutboundCandidate = durableCandidate;
+            beginSaveTimingProbeContext(server, tickSequence, transaction.operationSequence());
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=%d "
                             + "operation_sequence=%d generation=%d position=%d,%d,%d%n",
@@ -1777,6 +1779,7 @@ public final class M3PlayerSessionBridge {
                         }
                         pendingDurableOutboundTransaction = transaction;
                         pendingDurableOutboundCandidate = durableCandidate;
+                        beginSaveTimingProbeContext(server, tickSequence, transaction.operationSequence());
                         System.out.printf(
                                 "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=%d "
                                         + "operation_sequence=%d generation=%d position=%d,%d,%d%n",
@@ -2511,7 +2514,47 @@ public final class M3PlayerSessionBridge {
         return detail.toString();
     }
 
+    private static void beginSaveTimingProbeContext(
+            MinecraftServer server, long tickSequence, long operationSequence) {
+        try {
+            if (M3SaveTimingProbeContext.begin(server, tickSequence, operationSequence)) {
+                M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
+                        "RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_STARTED action_tick_sequence=%d "
+                                + "action_operation_sequence=%d%n",
+                        tickSequence,
+                        operationSequence));
+            }
+        } catch (RuntimeException error) {
+            M3SaveTimingProbeContext.clearQuietly(server);
+            logSaveTimingProbeUnavailable("begin", error);
+        }
+    }
+
+    private static void completeSaveTimingProbeContext(
+            MinecraftServer server, long tickSequence, long operationSequence) {
+        try {
+            if (M3SaveTimingProbeContext.complete(server, tickSequence, operationSequence)) {
+                M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
+                        "RS_FABRIC_M3_SAVE_TIMING_ACTION_CONTEXT_COMPLETED action_tick_sequence=%d "
+                                + "action_operation_sequence=%d durable_receipt=true%n",
+                        tickSequence,
+                        operationSequence));
+            }
+        } catch (RuntimeException error) {
+            M3SaveTimingProbeContext.clearQuietly(server);
+            logSaveTimingProbeUnavailable("complete", error);
+        }
+    }
+
+    private static void logSaveTimingProbeUnavailable(String phase, RuntimeException error) {
+        M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
+                    "RS_FABRIC_M3_SAVE_TIMING_CONTEXT_UNAVAILABLE phase=%s reason=%s%n",
+                    phase,
+                    error.getClass().getSimpleName()));
+    }
+
     private static void failPendingDurableOutboundGate(String reason) {
+        M3SaveTimingProbeContext.clearQuietly(boundServer);
         M3PlayerActionTransaction transaction = pendingDurableOutboundTransaction;
         M3WorldCommitPersistentState.Snapshot candidate = pendingDurableOutboundCandidate;
         long tickSequence = candidate == null ? 0 : candidate.sequence();
@@ -2583,6 +2626,7 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             throw new IllegalStateException("M3 durable player-action packets could not be released", error);
         }
+        completeSaveTimingProbeContext(server, tickSequence, transaction.operationSequence());
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=%d "
                         + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true%n",
@@ -3608,6 +3652,7 @@ public final class M3PlayerSessionBridge {
         if (boundGeneration != generation) {
             return;
         }
+        M3SaveTimingProbeContext.clearQuietly(boundServer);
         PendingInventoryCallbackPlayerDataIo pendingPlayerDataIo = pendingInventoryCallbackPlayerDataIo;
         if (pendingPlayerDataIo == null
                 || !M3WorldCommitPersistentState.isPlayerDataReadbackIoCompletionHandling(
