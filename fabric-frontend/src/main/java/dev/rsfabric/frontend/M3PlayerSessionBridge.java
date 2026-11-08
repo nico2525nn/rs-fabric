@@ -1511,6 +1511,7 @@ public final class M3PlayerSessionBridge {
             }
             pendingDurableOutboundTransaction = transaction;
             pendingDurableOutboundCandidate = durableCandidate;
+            beginSaveTimingProbeContext(server, tickSequence, transaction.operationSequence());
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=%d "
                             + "operation_sequence=%d generation=%d position=%d,%d,%d%n",

@@ -51,7 +51,13 @@ public abstract class MinecraftServerTickGateMixin {
     private long rsfabric$m3ServerSaveStartedNanos;
 
     @Unique
+    private boolean rsfabric$m3ServerSaveTimingActive;
+
+    @Unique
     private long rsfabric$m3ServerSaveAllStartedNanos;
+
+    @Unique
+    private boolean rsfabric$m3ServerSaveAllTimingActive;
 
     @Unique
     private M3SaveTimingProbeContext.Correlation rsfabric$m3ServerSaveCorrelation =
@@ -338,7 +344,8 @@ public abstract class MinecraftServerTickGateMixin {
         M3SaveTimingProbeContext.Correlation correlation = M3SaveTimingProbeContext.isEnabledSafely()
                 ? M3SaveTimingProbeContext.currentOrNone(server)
                 : M3SaveTimingProbeContext.Correlation.NONE;
-        rsfabric$m3ServerSaveStartedNanos = correlation.isActive() ? System.nanoTime() : 0;
+        rsfabric$m3ServerSaveTimingActive = correlation.isActive();
+        rsfabric$m3ServerSaveStartedNanos = rsfabric$m3ServerSaveTimingActive ? System.nanoTime() : 0;
         rsfabric$m3ServerSaveCorrelation = correlation;
     }
 
@@ -353,10 +360,12 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         long startedNanos = rsfabric$m3ServerSaveStartedNanos;
+        boolean timingActive = rsfabric$m3ServerSaveTimingActive;
         M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ServerSaveCorrelation;
         rsfabric$m3ServerSaveStartedNanos = 0;
+        rsfabric$m3ServerSaveTimingActive = false;
         rsfabric$m3ServerSaveCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
-        if (startedNanos <= 0 || !correlation.isActive()) {
+        if (!timingActive || !correlation.isActive()) {
             return;
         }
         M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
@@ -384,7 +393,8 @@ public abstract class MinecraftServerTickGateMixin {
         M3SaveTimingProbeContext.Correlation correlation = M3SaveTimingProbeContext.isEnabledSafely()
                 ? M3SaveTimingProbeContext.currentOrNone(server)
                 : M3SaveTimingProbeContext.Correlation.NONE;
-        rsfabric$m3ServerSaveAllStartedNanos = correlation.isActive() ? System.nanoTime() : 0;
+        rsfabric$m3ServerSaveAllTimingActive = correlation.isActive();
+        rsfabric$m3ServerSaveAllStartedNanos = rsfabric$m3ServerSaveAllTimingActive ? System.nanoTime() : 0;
         rsfabric$m3ServerSaveAllCorrelation = correlation;
     }
 
@@ -399,10 +409,12 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         long startedNanos = rsfabric$m3ServerSaveAllStartedNanos;
+        boolean timingActive = rsfabric$m3ServerSaveAllTimingActive;
         M3SaveTimingProbeContext.Correlation correlation = rsfabric$m3ServerSaveAllCorrelation;
         rsfabric$m3ServerSaveAllStartedNanos = 0;
+        rsfabric$m3ServerSaveAllTimingActive = false;
         rsfabric$m3ServerSaveAllCorrelation = M3SaveTimingProbeContext.Correlation.NONE;
-        if (startedNanos <= 0 || !correlation.isActive()) {
+        if (!timingActive || !correlation.isActive()) {
             return;
         }
         M3SaveTimingProbeContext.runTelemetrySafely(() -> System.err.printf(
