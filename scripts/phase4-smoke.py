@@ -4306,14 +4306,34 @@ def m3_player_action_expected_cross_target_block(
     durable_cross_target_commit,
     startup_disable_handoff,
     runtime_disable_handoff_failure,
+    distinct_session_actions=False,
 ):
     if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE or not durable_cross_target_commit:
         return saved_block
+    if distinct_session_actions:
+        return "minecraft:air"
     if runtime_disable_handoff_failure is not None or (
         startup_disable_handoff and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
     ):
         return "minecraft:air"
     return "minecraft:stone"
+
+
+def m3_player_action_reject_unrequested_runtime_handoff(lines):
+    unexpected = (
+        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK ",
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE ",
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED ",
+    )
+    markers = [
+        line for line in m3_normalize_marker_lines(lines)
+        if line.startswith(unexpected)
+    ]
+    if markers:
+        raise AssertionError(
+            "M3 distinct-session persistence unexpectedly ran the separate runtime-disable handoff "
+            f"before verifying both player mutations after restart: {markers}"
+        )
 
 
 def m3_player_action_reload_handoff_marker_seen(lines, runtime_disable_handoff_failure):
@@ -10203,7 +10223,9 @@ def launch_scenario(
             and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
         ):
             java_tool_options.append("-Drsfabric.m3.playerActionDistinctSessionProbe=true")
-        if m3_rust_player_action_runtime_disable_handoff_failure is None and (
+        if m3_rust_player_action_runtime_disable_handoff_failure is None and not (
+            m3_rust_player_action_durable_distinct_sessions
+        ) and (
             not (m3_rust_player_action_startup_disable_handoff
                  or m3_rust_player_action_startup_disable_java_world_time_handoff)
             or mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
@@ -12150,28 +12172,41 @@ def launch_scenario(
                                 m3_player_action_persistence_client_output = client_result.stdout
                             elif mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
                                 if cross_target_transport_probe_enabled:
-                                    # The player fixture is prepared only after the Rust
-                                    # protocol client connects. Its stdout markers therefore
-                                    # arrive while the client subprocess is running, and must
-                                    # be drained before checking the captured reload evidence.
-                                    handoff_failure = (
-                                        m3_rust_player_action_runtime_disable_handoff_failure
-                                    )
-                                    read_until(
-                                        process,
-                                        reader,
-                                        lines,
-                                        seen,
-                                        lambda line: m3_player_action_reload_handoff_marker_seen(
-                                            (line,), handoff_failure
-                                        ),
-                                        60,
-                                        (
-                                            "the reloaded Java-owned Air and blocked Rust authority proof"
-                                            if handoff_failure is not None
-                                            else "the reloaded Java-owned Stone and invalidated Rust authority proof"
-                                        ),
-                                    )
+                                    if m3_rust_player_action_durable_distinct_sessions:
+                                        read_until(
+                                            process,
+                                            reader,
+                                            lines,
+                                            seen,
+                                            lambda line: line.startswith(
+                                                "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+                                            ),
+                                            60,
+                                            "the exact cross-target state restored after distinct-session restart",
+                                        )
+                                    else:
+                                        # The player fixture is prepared only after the Rust
+                                        # protocol client connects. Its stdout markers therefore
+                                        # arrive while the client subprocess is running, and must
+                                        # be drained before checking the captured reload evidence.
+                                        handoff_failure = (
+                                            m3_rust_player_action_runtime_disable_handoff_failure
+                                        )
+                                        read_until(
+                                            process,
+                                            reader,
+                                            lines,
+                                            seen,
+                                            lambda line: m3_player_action_reload_handoff_marker_seen(
+                                                (line,), handoff_failure
+                                            ),
+                                            60,
+                                            (
+                                                "the reloaded Java-owned Air and blocked Rust authority proof"
+                                                if handoff_failure is not None
+                                                else "the reloaded Java-owned Stone and invalidated Rust authority proof"
+                                            ),
+                                        )
                                 if m3_player_action_durable_crash_phase == "java-fallback-reload":
                                     read_until(
                                         process,
@@ -12346,6 +12381,7 @@ def launch_scenario(
                                             True,
                                             m3_rust_player_action_startup_disable_handoff,
                                             m3_rust_player_action_runtime_disable_handoff_failure,
+                            distinct_session_actions=m3_rust_player_action_durable_distinct_sessions,
                                         ),
                                     )[1]
                                     if cross_state_id != expected_cross_state_id:
@@ -15864,6 +15900,7 @@ def launch_scenario(
                                 "java"
                                 if (
                                     m3_rust_player_action_durable_cross_target_commit
+                                    and not m3_rust_player_action_durable_distinct_sessions
                                     or m3_rust_player_action_unknown_callback_handoff_failure
                                 )
                                 else "rust"
@@ -16662,7 +16699,10 @@ def launch_scenario(
                 "seed" if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE else "reload",
                 expected_reload_block=(
                     "minecraft:air"
-                    if m3_rust_player_action_runtime_disable_handoff_failure is not None
+                    if (
+                        m3_rust_player_action_runtime_disable_handoff_failure is not None
+                        or m3_rust_player_action_durable_distinct_sessions
+                    )
                     else "minecraft:stone"
                 ),
             )
@@ -16674,6 +16714,8 @@ def launch_scenario(
                         m3_rust_player_action_runtime_disable_handoff_failure,
                         expected_position=action_persistence_manifest_data["cross_target_position"],
                     )
+                elif m3_rust_player_action_durable_distinct_sessions:
+                    m3_player_action_reject_unrequested_runtime_handoff(seen)
                 else:
                     m3_player_action_runtime_disable_handoff_evidence(
                         seen,
@@ -16700,6 +16742,8 @@ def launch_scenario(
                         expected_position=cross_target_position,
                         client_output=m3_player_action_client_output,
                     )
+                elif m3_rust_player_action_durable_distinct_sessions:
+                    m3_player_action_reject_unrequested_runtime_handoff(seen)
                 elif not (m3_rust_player_action_startup_disable_handoff
                           or m3_rust_player_action_startup_disable_java_world_time_handoff):
                     m3_player_action_runtime_disable_handoff_evidence(
@@ -16746,6 +16790,7 @@ def launch_scenario(
                     or m3_rust_player_action_startup_disable_java_world_time_handoff
                 ),
                 runtime_disable_handoff_failure=m3_rust_player_action_runtime_disable_handoff_failure,
+                distinct_session_actions=m3_rust_player_action_durable_distinct_sessions,
             )
             persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
             if persisted_cross_block != expected_cross_block:
@@ -16963,6 +17008,9 @@ def launch_scenario(
                         m3_rust_player_action_runtime_disable_handoff_failure
                         if not is_baseline
                         else None
+                    ),
+                    distinct_session_actions=(
+                        m3_rust_player_action_durable_distinct_sessions and not is_baseline
                     ),
                 )
                 if persisted_cross_block != expected_cross_block:

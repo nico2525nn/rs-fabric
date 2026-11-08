@@ -184,6 +184,9 @@ m3_player_action_client_sequence_summary_matches = (
     smoke_module.m3_player_action_client_sequence_summary_matches
 )
 m3_player_action_expected_cross_target_block = smoke_module.m3_player_action_expected_cross_target_block
+m3_player_action_reject_unrequested_runtime_handoff = (
+    smoke_module.m3_player_action_reject_unrequested_runtime_handoff
+)
 m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
 m3_player_action_intermediate_air_crash_evidence = smoke_module.m3_player_action_intermediate_air_crash_evidence
 m3_player_action_fabric_callback_after_write_crash_evidence = (
@@ -1027,6 +1030,28 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "m3-player-action-persistence-seed", "minecraft:glass", True, False, None
             ),
         )
+
+    def test_distinct_session_restart_keeps_both_durable_air_mutations(self):
+        for mode in ("m3-player-action-persistence-seed", "m3-player-action-persistence-reload"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    "minecraft:air",
+                    m3_player_action_expected_cross_target_block(
+                        mode,
+                        "minecraft:air",
+                        True,
+                        False,
+                        None,
+                        distinct_session_actions=True,
+                    ),
+                )
+        m3_player_action_reject_unrequested_runtime_handoff([
+            "M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=(1, 73, -8) block=minecraft:air"
+        ])
+        with self.assertRaisesRegex(AssertionError, "before verifying both player mutations"):
+            m3_player_action_reject_unrequested_runtime_handoff([
+                "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2"
+            ])
 
     def test_rust_player_close_evidence_selects_the_expected_transport_boundary(self):
         output = "\n".join(
