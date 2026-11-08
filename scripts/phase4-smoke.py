@@ -9241,6 +9241,7 @@ def launch_scenario(
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
     m3_trace_outbound_block_updates=False,
+    m3_save_timing_probe=False,
 ):
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
         (m3_rust_player_action_startup_disable_handoff
@@ -10151,6 +10152,7 @@ def launch_scenario(
     protocol_gate.unlink(missing_ok=True)
 
     environment = os.environ.copy()
+    environment.pop("RS_FABRIC_M3_SAVE_TIMING_PROBE", None)
     environment.setdefault("TMPDIR", str(cache_root / "tmp"))
     environment["RS_FABRIC_JDK17_HOME"] = str(jdk17)
     environment["RS_FABRIC_EMBEDDED_RUNTIME_CONFIG"] = str(launch_config)
@@ -10529,6 +10531,16 @@ def launch_scenario(
     ):
         environment["RS_FABRIC_M3_PLAYER_ACTION_PROBE"] = "1"
         environment["RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE"] = "1"
+    if m3_save_timing_probe:
+        if (
+            mode != M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+            or m3_player_action_durable_crash_phase != "region-write-crash"
+            or environment.get("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE") != "1"
+        ):
+            raise ValueError(
+                "M3 save timing diagnostics require the isolated durable region-write action launch"
+            )
+        environment["RS_FABRIC_M3_SAVE_TIMING_PROBE"] = "1"
     if m3_player_fabric_mod:
         environment["RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION"] = "1"
     if mode == M3_PLAYER_PERSISTENCE_SEED_MODE:
@@ -19509,6 +19521,17 @@ def selected_smoke_modes(
     return tuple(modes)
 
 
+def validate_m3_save_timing_probe_scope(enabled, distinct_session_crash_recovery):
+    if enabled and not distinct_session_crash_recovery:
+        raise ValueError(
+            "M3 save timing diagnostics require the distinct-session durable crash-recovery scenario"
+        )
+
+
+def m3_save_timing_probe_enabled_for_mode(enabled, mode):
+    return enabled and mode == M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE
+
+
 def run_smoke(
     include_phase5=False,
     include_phase6=False,
@@ -19577,8 +19600,13 @@ def run_smoke(
     m3_player_action_persistence_prepare_position=None,
     m3_player_action_persistence_prepare_seed=None,
     m3_player_action_persistence_disable_outbound_trace=False,
+    m3_save_timing_probe=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    validate_m3_save_timing_probe_scope(
+        m3_save_timing_probe,
+        m3_rust_player_action_durable_distinct_sessions_crash_recovery,
+    )
     if m3_rust_player_action_durable_distinct_sessions_crash_recovery:
         if m3_rust_player_action_durable_distinct_sessions:
             raise ValueError(
@@ -20405,6 +20433,10 @@ def run_smoke(
                 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE,
                 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE,
             ),
+            m3_save_timing_probe=m3_save_timing_probe_enabled_for_mode(
+                m3_save_timing_probe,
+                mode,
+            ),
         )
         if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE and m3_player_action_persistence_prepare_seed is not None:
             level_data_path = scenario_directory / "phase8-custom-world" / "level.dat"
@@ -20974,6 +21006,11 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-save-timing-probe",
+        action="store_true",
+        help="pass the opt-in save timing property through the verified Rust JVM launch for that crash-recovery scenario",
+    )
+    parser.add_argument(
         "--m3-rust-player-action-commit-only-java-owner-restart",
         action="store_true",
         help=(
@@ -21146,6 +21183,7 @@ if __name__ == "__main__":
         m3_rust_player_action_durable_distinct_sessions_crash_recovery=(
             arguments.m3_rust_player_action_durable_distinct_sessions_crash_recovery
         ),
+        m3_save_timing_probe=arguments.m3_save_timing_probe,
         m3_rust_player_action_startup_disable_handoff=(
             arguments.m3_rust_player_action_startup_disable_handoff
         ),

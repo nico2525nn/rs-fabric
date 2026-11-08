@@ -908,6 +908,26 @@ class M3UnknownCallbackProbeModStagingTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_save_timing_probe_is_scoped_to_distinct_session_crash_recovery(self):
+        smoke_module.validate_m3_save_timing_probe_scope(False, False)
+        smoke_module.validate_m3_save_timing_probe_scope(True, True)
+        with self.assertRaisesRegex(ValueError, "distinct-session durable crash-recovery"):
+            smoke_module.validate_m3_save_timing_probe_scope(True, False)
+
+    def test_m3_save_timing_probe_is_enabled_only_during_live_region_write_action(self):
+        mode = smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE
+        self.assertTrue(smoke_module.m3_save_timing_probe_enabled_for_mode(True, mode))
+        self.assertFalse(smoke_module.m3_save_timing_probe_enabled_for_mode(False, mode))
+        self.assertFalse(
+            smoke_module.m3_save_timing_probe_enabled_for_mode(
+                True,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
+            )
+        )
+        self.assertFalse(
+            smoke_module.m3_save_timing_probe_enabled_for_mode(True, "phase4-smoke")
+        )
+
     def test_fixed_player_action_position_accepts_bounded_exact_coordinates(self):
         self.assertEqual((-73, 70, 138), parse_m3_block_position("-73,70,138"))
         self.assertEqual((-29_999_984, -64, 29_999_983), parse_m3_block_position("-29999984,-64,29999983"))
