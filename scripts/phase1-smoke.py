@@ -1658,6 +1658,7 @@ def verify_login_and_chunks(
     break_block_state_id=None,
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
+    break_block_forward=False,
     allow_abrupt_disconnect=False,
     disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
@@ -1693,7 +1694,7 @@ def verify_login_and_chunks(
             raise ValueError("M3 placement requires the exact ScreenHandlerSlotUpdate packet ID")
         if expect_inventory_packet_id is None or expect_inventory_item_id is None or expect_inventory_item_count != 1:
             raise ValueError("M3 placement requires one exact initial Stone inventory contents packet")
-        if break_second_block or allow_abrupt_disconnect or disconnect_after_stop_ms is not None:
+        if break_second_block or break_block_forward or allow_abrupt_disconnect or disconnect_after_stop_ms is not None:
             raise ValueError("M3 placement cannot be combined with a block-break disconnect or sequential-action probe")
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
@@ -2030,7 +2031,11 @@ def verify_login_and_chunks(
                         ]
                     if auto_player_action_target:
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
-                        action_target_position = player_action_target_from_view(spawn_position, spawn_rotation)
+                        action_target_position = player_action_target_from_view(
+                            spawn_position,
+                            spawn_rotation,
+                            distance=1.7 if break_block_forward else 0.7,
+                        )
                         if break_block_position is not None:
                             break_block_position = action_target_position
                         else:
@@ -2522,6 +2527,11 @@ def main():
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
     )
     parser.add_argument(
+        "--m3-break-block-forward",
+        action="store_true",
+        help="target the immediately forward block along the server-authoritative view ray instead of the primary cell",
+    )
+    parser.add_argument(
         "--m3-place-block",
         help="place one exact main-hand block against a support using Protocol 763; use auto for the server view target",
     )
@@ -2789,6 +2799,10 @@ def main():
             raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
+    if args.m3_break_block_forward and break_block_position != "auto":
+        raise SystemExit("--m3-break-block-forward requires --m3-break-block auto")
+    if args.m3_break_block_forward and args.m3_break_second_block_forward:
+        raise SystemExit("--m3-break-block-forward cannot be combined with --m3-break-second-block-forward")
     if args.m3_break_second_block_forward and args.m3_break_allow_abrupt_disconnect:
         raise SystemExit("--m3-break-second-block-forward cannot be combined with an abrupt-disconnect probe")
     if args.m3_break_second_block_allow_handoff_failure_disconnect and not args.m3_break_second_block_forward:
@@ -2874,6 +2888,7 @@ def main():
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
+            break_block_forward=args.m3_break_block_forward,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(

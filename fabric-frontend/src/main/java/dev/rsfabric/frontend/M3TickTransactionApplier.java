@@ -50,6 +50,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION =
             "rsfabric.m3.playerActionPersistencePreparePosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
+    private static final String PLAYER_ACTION_DISTINCT_SESSION_PROBE =
+            "rsfabric.m3.playerActionDistinctSessionProbe";
     private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
             "rsfabric.m3.playerActionCrossTargetFixtureProbe";
@@ -102,6 +104,15 @@ public final class M3TickTransactionApplier {
     private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
     private record InitialPlayerActionBaselineFixture(ServerPlayerEntity player, BlockPos target) {}
+    private record DistinctSessionPlayerView(
+            UUID playerUuid,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch,
+            float headYaw,
+            float bodyYaw) {}
     private record InitialCrashRecoveryFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
     private record InitialCrashJavaFallbackFixture(ServerPlayerEntity player, BlockPos target) {}
     private record JavaOwnedNextActionFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
@@ -111,6 +122,8 @@ public final class M3TickTransactionApplier {
     private static final Map<MinecraftServer, InitialCrashJavaFallbackFixture> INITIAL_CRASH_JAVA_FALLBACK_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, InitialPlayerActionBaselineFixture> INITIAL_PLAYER_ACTION_BASELINES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, DistinctSessionPlayerView> DISTINCT_SESSION_PLAYER_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, JavaOwnedNextActionFixture> JAVA_OWNED_NEXT_ACTION_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -777,6 +790,7 @@ public final class M3TickTransactionApplier {
         String persistenceMode = System.getProperty(PLAYER_ACTION_PERSISTENCE_PROBE, "");
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE);
         boolean crossTargetFixtureProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE);
+        boolean distinctSessionProbe = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROBE);
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         if (!interactionProbe && persistenceMode.isEmpty()) {
             return;
@@ -860,6 +874,98 @@ public final class M3TickTransactionApplier {
                     "M3 player-interaction target requires the exact live Rust-bound overworld player");
         }
         ServerWorld world = server.getOverworld();
+        if (distinctSessionProbe) {
+            if (!persistenceMode.equals("seed")
+                    || !crossTargetProbe
+                    || !interactionProbe
+                    || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
+                    || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+                throw new IllegalStateException(
+                        "M3 distinct-session fixture requires the isolated durable cross-target seed profile");
+            }
+            if (interactionCrossTargetStep == 1
+                    && interactionPrimaryPosition != null
+                    && interactionCrossTargetPosition != null) {
+                BlockPos primary = interactionPrimaryPosition.toImmutable();
+                BlockPos secondary = interactionCrossTargetPosition.toImmutable();
+                DistinctSessionPlayerView firstSessionView = DISTINCT_SESSION_PLAYER_VIEWS.get(server);
+                if (firstSessionView == null || firstSessionView.playerUuid().equals(player.getUuid())) {
+                    throw new IllegalStateException(
+                            "M3 second player has no distinct first-session view to restore");
+                }
+                player.networkHandler.requestTeleport(
+                        firstSessionView.x(),
+                        firstSessionView.y(),
+                        firstSessionView.z(),
+                        firstSessionView.yaw(),
+                        firstSessionView.pitch());
+                // requestTeleport updates the base yaw/pitch and sends the client pose,
+                // but a player's ray vector uses the separate LivingEntity.headYaw field.
+                // Preserve head/body rotation and their interpolation history as well.
+                player.setHeadYaw(firstSessionView.headYaw());
+                player.setBodyYaw(firstSessionView.bodyYaw());
+                player.prevHeadYaw = firstSessionView.headYaw();
+                player.prevBodyYaw = firstSessionView.bodyYaw();
+                Vec3d restoredEye = player.getEyePos();
+                Vec3d restoredLook = player.getRotationVec(1.0F);
+                Vec3d restoredSample = restoredEye.add(restoredLook.multiply(0.7));
+                BlockPos restoredPrimaryView = BlockPos.ofFloored(restoredSample);
+                if (!restoredPrimaryView.equals(primary)) {
+                    throw new IllegalStateException(
+                            "M3 second player's restored view does not target the committed primary Air cell: "
+                                    + "expected=" + primary + " actual=" + restoredPrimaryView
+                                    + " player_x=" + player.getX() + " player_y=" + player.getY()
+                                    + " player_z=" + player.getZ() + " yaw=" + player.getYaw()
+                                    + " pitch=" + player.getPitch() + " head_yaw=" + player.getHeadYaw()
+                                    + " body_yaw=" + player.getBodyYaw()
+                                    + " eye=" + restoredEye + " look=" + restoredLook + " sample=" + restoredSample);
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_RESTORED primary_position=%s "
+                                + "source_uuid=%s player_uuid=%s x=%.3f y=%.3f z=%.3f "
+                                + "yaw=%.3f pitch=%.3f head_yaw=%.3f body_yaw=%.3f "
+                                + "primary_ray_match=true exact_player=true%n",
+                        primary,
+                        firstSessionView.playerUuid(),
+                        player.getUuid(),
+                        player.getX(),
+                        player.getY(),
+                        player.getZ(),
+                        player.getYaw(),
+                        player.getPitch(),
+                        player.getHeadYaw(),
+                        player.getBodyYaw());
+                if (!world.isChunkLoaded(primary)
+                        || !world.isChunkLoaded(secondary)
+                        || !world.getBlockState(primary).isAir()
+                        || !world.getBlockState(secondary).isOf(Blocks.GLASS)
+                        || !playerActionForwardTarget(player, primary).equals(secondary)) {
+                    throw new IllegalStateException(
+                            "M3 second-session target does not match the committed primary and adjacent Glass cells: "
+                                    + "primary=" + primary + " primary_state=" + world.getBlockState(primary)
+                                    + " secondary=" + secondary + " secondary_state=" + world.getBlockState(secondary));
+                }
+                interactionPosition = secondary;
+                BlockState secondaryState = world.getBlockState(secondary);
+                player.networkHandler.sendPacket(new BlockUpdateS2CPacket(secondary, secondaryState));
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY "
+                                + "primary_position=%s primary_block=minecraft:air secondary_position=%s "
+                                + "secondary_block=minecraft:glass secondary_state_id=%d step=%d "
+                                + "loaded=true view_match=true exact_player=true player_uuid=%s%n",
+                        primary,
+                        secondary,
+                        Block.STATE_IDS.getRawId(secondaryState),
+                        interactionCrossTargetStep,
+                        player.getUuid());
+                return;
+            }
+            if (interactionCrossTargetStep != 0) {
+                throw new IllegalStateException(
+                        "M3 distinct-session fixture was admitted outside its exact second-action step: "
+                                + interactionCrossTargetStep);
+            }
+        }
         if (shouldRetainPlayerInteractionTarget(interactionProbe, persistenceMode, interactionPosition)) {
             BlockPos retainedTarget = interactionPosition.toImmutable();
             world.getChunk(retainedTarget.getX() >> 4, retainedTarget.getZ() >> 4);
@@ -1159,6 +1265,37 @@ public final class M3TickTransactionApplier {
                 }
                 int crossStateId = Block.STATE_IDS.getRawId(crossGlass);
                 interactionCrossTargetPosition = crossTarget;
+                if (distinctSessionProbe) {
+                    DistinctSessionPlayerView firstSessionView = new DistinctSessionPlayerView(
+                            player.getUuid(),
+                            player.getX(),
+                            player.getY(),
+                            player.getZ(),
+                            player.getYaw(),
+                            player.getPitch(),
+                            player.getHeadYaw(),
+                            player.getBodyYaw());
+                    DistinctSessionPlayerView previousView = DISTINCT_SESSION_PLAYER_VIEWS.putIfAbsent(
+                            server, firstSessionView);
+                    if (previousView != null) {
+                        throw new IllegalStateException(
+                                "M3 distinct-session first-player view was captured more than once");
+                    }
+                    System.out.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_CAPTURED primary_position=%s "
+                                    + "player_uuid=%s x=%.3f y=%.3f z=%.3f "
+                                    + "yaw=%.3f pitch=%.3f head_yaw=%.3f body_yaw=%.3f "
+                                    + "primary_ray_match=true exact_player=true%n",
+                            target,
+                            player.getUuid(),
+                            player.getX(),
+                            player.getY(),
+                            player.getZ(),
+                            player.getYaw(),
+                            player.getPitch(),
+                            player.getHeadYaw(),
+                            player.getBodyYaw());
+                }
                 player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossGlass));
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED position=%s block=minecraft:glass "

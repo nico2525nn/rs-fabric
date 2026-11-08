@@ -1,0 +1,200 @@
+{
+  "capturedAtUtc": "2026-11-08T14:25:43Z",
+  "repository": {
+    "nameWithOwner": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "pullRequest": 339,
+    "pullRequestStateAtCapture": "OPEN_DRAFT",
+    "independentExactHeadReview": "COMPLETE_AT_REVIEWED_CODE_AND_EVIDENCE_HEAD"
+  },
+  "architectureInputs": {
+    "PLAN.md": {
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "changed": false
+    },
+    "PLAN2.md": {
+      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "rootUserFileChanged": false
+    },
+    "docs/goal/MASTER_PLAN.md": {
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "changed": false
+    }
+  },
+  "branch": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-two-session-world-actions",
+    "name": "goal/m3-two-session-world-actions",
+    "baseBranch": "origin/main",
+    "baseCommit": "0aadfca25acbf84835ddaf5c9d01131f1a250b13",
+    "implementationTestHead": "08ad6517eabef206baf10dab6b1474eeabda7b3c",
+    "implementationTestTree": "63886bdb484fcb0db1e3333f0f7337fadcf7d466",
+    "rootMainWorktreeChanged": false
+  },
+  "localGates": {
+    "phase1Python": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_phase1_smoke.py",
+      "result": "79/79 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase1-unit-final.log",
+        "bytes": 2674,
+        "sha256": "65bc7fec6c5c4ff07096f740ca8842d09ab542b6c4b4d237c31d2c734dab3a66"
+      }
+    },
+    "phase4Python": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_phase4_smoke.py",
+      "result": "195/195 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-unit-final.log",
+        "bytes": 787,
+        "sha256": "261651fd10609679e7f6b9fbb3b668a8d9694101256bda161abfd652d5b41235"
+      }
+    },
+    "frontendCompileJava": {
+      "command": "cd fabric-frontend && ./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 compileJava",
+      "result": "BUILD SUCCESSFUL; 1 task executed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/compileJava-final.log",
+        "bytes": 1203,
+        "sha256": "0dfdd9bc8e8705513825087bb2af497ee40ae80ee09a55a14429e28d8eaf93c6"
+      }
+    },
+    "fullHeadlessPhase4Integration": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "javaRuntime": "17.0.20.1",
+      "protocol": 763,
+      "displayVariables": "unset",
+      "githubActionsWorkflowsUsed": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-distinct-session-final-19.log",
+        "bytes": 251910,
+        "sha256": "c6e8549ca1cc0a48c96826f0de1e9cf1255aeeb48f2f1d97f847e803f76c1d22"
+      }
+    },
+    "rustProfilesRunByIntegrationHarness": {
+      "jvm-callback": {
+        "libraryPassed": 402,
+        "libraryIgnored": 1,
+        "binaryPassed": 52,
+        "integrationTest": "m3_prebind_artifact",
+        "integrationPassed": 1,
+        "compileFailDoctestPassed": 1,
+        "failures": 0
+      },
+      "default": {
+        "libraryPassed": 337,
+        "libraryIgnored": 1,
+        "binaryPassed": 29,
+        "integrationTest": "phase8_cli_feature_gate",
+        "integrationPassed": 1,
+        "compileFailDoctestPassed": 1,
+        "failures": 0
+      }
+    },
+    "sourceChecks": {
+      "gitDiffCheck": "passed",
+      "pythonAst": "passed for scripts/phase1-smoke.py, scripts/phase4-smoke.py, and scripts/test_phase4_smoke.py"
+    }
+  },
+  "minecraftEvidence": {
+    "serverIdentity": "4b637c5a-b4e5-484b-8b16-a025a145deaf",
+    "worldEpoch": "6c6b3609-3663-4800-8310-cf54b785acd3",
+    "worldIdentitySha256": "ee7bc6e5935734a0513e6b6e06f55be5e25240b9e3abb97edbd1315534f00229",
+    "sessionAdmission": {
+      "generations": [1, 2],
+      "simultaneousJavaPlayers": 1,
+      "serialized": true,
+      "rustGrants": 1002,
+      "javaAcknowledgements": 1002,
+      "failure": null,
+      "users": [
+        {
+          "generation": 1,
+          "username": "SessionAlpha",
+          "uuid": "a7d9eb3e-58ab-34ce-be26-3cbc4d85440f"
+        },
+        {
+          "generation": 2,
+          "username": "SessionBeta",
+          "uuid": "2add7869-a97d-30a4-923b-5aae664491be"
+        }
+      ],
+      "authentication": "offline synthetic test identities; online authentication not tested"
+    },
+    "durableActions": [
+      {
+        "generation": 1,
+        "operationSequence": 1,
+        "actionIdempotencyKey": "e31a557a-bc41-49b0-96ee-343a25060ffd",
+        "position": [13, 64, -21],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "worldSequence": 372,
+        "revision": 1,
+        "receiptDigest": "3f2b8fb21d438026e11239e15b873dacab1005af342bc16c212e2381f7a0f910",
+        "durable": true,
+        "exactParticipantAndRegionForceReadback": true,
+        "globalFlush": false
+      },
+      {
+        "generation": 2,
+        "operationSequence": 2,
+        "actionIdempotencyKey": "25fa7249-e046-4764-8516-eeb512da9161",
+        "position": [13, 64, -20],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "worldSequence": 1001,
+        "revision": 2,
+        "receiptDigest": "775e652a5752a2489d87420e2f094280d98f64064fabae8abefc64ba2619d450",
+        "durable": true,
+        "exactParticipantAndRegionForceReadback": true,
+        "globalFlush": false
+      }
+    ],
+    "restartReadback": {
+      "sameWorldIdentity": true,
+      "primaryPosition": [13, 64, -21],
+      "primaryBlock": "minecraft:air",
+      "secondaryPosition": [13, 64, -20],
+      "secondaryBlock": "minecraft:air",
+      "javaWorldReadback": true,
+      "protocol763ObservedAirStateId": 0,
+      "authorityRestoredFromRustCheckpoint": true,
+      "runtimeDisableHandoffProbeUsed": false,
+      "finalMarker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
+    }
+  },
+  "review": {
+    "codeAndEvidenceReview": {
+      "reviewedHead": "6b9556dababfc6961dd8d3b3db932f01d0103202",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "mergeBlockingFindings": 0,
+      "initialFinding": {
+        "head": "c5f42c38c39081524214d3c51e3e72889b18cb77",
+        "severity": "P2",
+        "description": "Rust test result counts and integration-test names were assigned to the wrong profile in the verification ledger and manifest.",
+        "correctedInHead": "6b9556dababfc6961dd8d3b3db932f01d0103202",
+        "rechecked": true
+      }
+    }
+  },
+  "limits": [
+    "Distinct offline identities were admitted sequentially, one Java player at a time; simultaneous Java-bound players are not proven.",
+    "Online authentication and a licensed desktop client are not proven.",
+    "Crash injection between these two actions and long-duration endurance are not proven by this slice.",
+    "The runtime-disable Java ownership handoff is a separate scenario and is not mixed into this restart readback proof.",
+    "Java remains the physical world writer through the guarded Vanilla handler; this slice does not complete M3 Exit or M4-M12.",
+    "No Prism or Minecraft GUI was launched. The user's focus-theft report stands; GUI acceptance remains failed."
+  ],
+  "workspaceAndDisk": {
+    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions",
+    "externalDiskUsed": false,
+    "largeTmpArtifactsUsed": false,
+    "taskWorktreeCleanup": "pending PR review and closeout",
+    "rootMainWorktreeAndUntrackedPlanFilesChanged": false
+  }
+}
