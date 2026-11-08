@@ -6891,31 +6891,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
             smoke_module.m3_player_queue_probe_book_update_packet_id([])
 
     def test_m3_player_reconnect_evidence_requires_fresh_fully_cleaned_generations(self):
+        first_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        second_uuid = "223e4567-e89b-12d3-a456-426614174000"
         lines = [
             "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",
             "RS_FABRIC_PHASE4_SERVER_CAPTURE runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17",
         ]
         lines.extend(
             (
-                "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
-                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={first_uuid} username=SessionAlpha",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={first_uuid} username=SessionAlpha",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={first_uuid} username=SessionAlpha players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 uuid={second_uuid} username=SessionBeta",
                 "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
-                "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1",
-                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={first_uuid} username=SessionAlpha rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={second_uuid} username=SessionBeta players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
                 "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Rust_transport_closed",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={second_uuid} username=SessionBeta rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
             )
         )
-        for generation in (1, 2):
+        for generation, player_uuid, username in (
+            (1, first_uuid, "SessionAlpha"),
+            (2, second_uuid, "SessionBeta"),
+        ):
             lines.append(
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true"
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} uuid={player_uuid} username={username} rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true"
             )
         lines.extend(
             (
@@ -6929,6 +6934,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
         evidence = "\n".join(lines)
 
         self.assertTrue(m3_reconnect_session_evidence(evidence, 2))
+        self.assertFalse(
+            m3_reconnect_session_evidence(
+                evidence.replace(second_uuid, first_uuid).replace("username=SessionBeta", "username=SessionAlpha"),
+                2,
+            )
+        )
+        self.assertFalse(m3_reconnect_session_evidence(evidence.replace(second_uuid, first_uuid), 2))
+        self.assertFalse(
+            m3_reconnect_session_evidence(
+                evidence.replace("username=SessionBeta", "username=SessionAlpha"),
+                2,
+            )
+        )
         self.assertFalse(m3_reconnect_session_evidence(evidence.replace("generations=1,2", "generations=1,1"), 2))
         self.assertFalse(m3_reconnect_session_evidence(evidence.replace("players=0", "players=1", 1), 2))
         self.assertFalse(m3_reconnect_session_evidence(evidence.replace("java_packets_to_rust=2", "java_packets_to_rust=0", 1), 2))
@@ -6942,7 +6960,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         dequeue = (
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 "
-            "uuid=123e4567-e89b-12d3-a456-426614174000 username=Player_1"
+            "uuid=223e4567-e89b-12d3-a456-426614174000 username=SessionBeta"
         )
         retired = "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1"
         moved_dequeue = evidence.replace(dequeue + "\n", "").replace(
@@ -6956,7 +6974,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_m3_queue_recovery_requires_exact_stale_identity_cleanup_before_replacement(self):
         active_uuid = "123e4567-e89b-12d3-a456-426614174000"
-        stale_uuid = "223e4567-e89b-12d3-a456-426614174000"
+        replacement_uuid = "223e4567-e89b-12d3-a456-426614174000"
+        stale_uuid = "323e4567-e89b-12d3-a456-426614174000"
         stale_queue = (
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
             f"uuid={stale_uuid} username=QueueDrop"
@@ -6967,13 +6986,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         replacement_queue = (
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
-            f"uuid={active_uuid} username=Player_1"
+            f"uuid={replacement_uuid} username=QueueRecovery"
         )
         recovery_evidence = (
             self._m3_reconnect_evidence()
+            .replace("username=SessionBeta", "username=QueueRecovery")
             .replace(
                 "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
-                f"uuid={active_uuid} username=Player_1\n",
+                f"uuid={replacement_uuid} username=QueueRecovery\n",
                 stale_queue + "\n" + cleaned + "\n" + replacement_queue + "\n",
                 1,
             )
@@ -7004,32 +7024,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     @staticmethod
     def _m3_reconnect_evidence():
-        active_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        first_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        second_uuid = "223e4567-e89b-12d3-a456-426614174000"
         lines = [
             "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",
             "RS_FABRIC_PHASE4_SERVER_CAPTURE runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17",
         ]
         lines.extend(
             (
-                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={active_uuid} username=Player_1",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={active_uuid} username=Player_1",
-                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={active_uuid} username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={first_uuid} username=SessionAlpha",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={first_uuid} username=SessionAlpha",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={first_uuid} username=SessionAlpha players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 uuid={second_uuid} username=SessionBeta",
                 "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 uuid={active_uuid} username=Player_1",
-                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={active_uuid} username=Player_1",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={active_uuid} username=Player_1",
-                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={active_uuid} username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={first_uuid} username=SessionAlpha rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={second_uuid} username=SessionBeta",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={second_uuid} username=SessionBeta players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
                 "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Rust_transport_closed",
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={second_uuid} username=SessionBeta rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
             )
         )
-        for generation in (1, 2):
+        for generation, player_uuid, username in (
+            (1, first_uuid, "SessionAlpha"),
+            (2, second_uuid, "SessionBeta"),
+        ):
             lines.append(
-                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true"
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} uuid={player_uuid} username={username} rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true"
             )
         lines.extend(
             (
