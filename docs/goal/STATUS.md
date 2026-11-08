@@ -75,7 +75,9 @@ Generated task data was cleaned from internal storage after checking that no tes
 
 Independent strict review of docs/evidence head `b7db948981d7a99fef3693031e9730538b837a7e` / tree `6db6cdcaff100f256c6df82bc713d84043ed66ab` scored **6/10**. It confirmed the screenshot-hash statement now matches the local report and committed manifest, found no remaining P0/P1/P3 issue, and retained only the historical client-update P2. The review verified the PR is private/Open/Draft with zero Actions/checks/statuses. This result does not permit merge; PR #315 remains Draft and unmerged while the P2 is unresolved. The screenshot remains deleted, and no GUI was launched during review.
 
-### Next executable actions
+### Historical next actions — 2026-11-03 checkpoint (superseded)
+
+This checkpoint predates the PR #331 duplicate-START fail-closed fix and PR #315 merge on 2026-11-08. Its instructions below are retained as historical context; use the latest status at the top of this file for current work.
 
 1. Continue M3 with the headless Protocol 763 client: reproduce the premature second-START sequence and verify the fail-closed path, without weakening the transaction gate or conflating it with the historical P2.
 2. Implement the next bounded Rust-authorized world mutation/receipt slice on a separate worktree from current `origin/main`; keep unsupported domains Java-owned and ordinary Hybrid disabled.
@@ -242,7 +244,9 @@ Private docs/evidence-only [PR #313](https://github.com/nico2525nn/rs-fabric/pul
 
 GitHub reports zero Actions runs, check-runs, or commit statuses. The PR changed only the goal ledgers and evidence files; no product source, test source, `PLAN.md`, or `MASTER_PLAN.md` changed. Merge tree `7cce2a9c07d9c3fb99174d784a65d4966529aa9e` differs from tested source tree `c1b573bb38f7a273fd0abfdaf4d909e1886eb108` only by those docs/evidence paths. Post-merge static/evidence verification passed; the source-bound smoke and build reruns are recorded in [the exact-tree verification entry](VERIFICATION.md#m3-pr312-live-tick-save-delay-rerun-2026-11-02) and [the structured merge record](evidence/m3-pr313-merge-2026-11-02.json). B-M3/M3 Exit and M4–M12 remain open; the long-term Goal remains active.
 
-### Next executable actions
+### Historical next actions — 2026-11-02 checkpoint (superseded)
+
+This checkpoint predates the later PR #315 exact-source diagnosis and merge on 2026-11-08. Its instructions below are historical; use the latest status at the top of this file for current work.
 
 1. Diagnose the source-bound client Air Block Update failure after durable commit; keep PR #315 Draft and rerun the same correlated scenario with packet evidence until the P2 has a root cause.
 2. Compare the captured exact region-write shutdown wait with the original `c946` incident evidence; do not claim a causal fix without source-bound incident timing and thread evidence.
@@ -1257,7 +1261,9 @@ PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 - Cargo/Gradle caches, reports, screenshots, logs, and `TMPDIR` use local persistent paths under `/home/nico/dev/rs-fabric-cache` and `/home/nico/.cache`; the former external-volume path is historical and is not used. No large RS-Fabric artifact or cache is placed in `/tmp`.
 - The installed-server fixture is isolated and marked at `/home/nico/.cache/rs-fabric-goal-m1/fabric-installation-fixture`; the dedicated Prism instance is separately marked under the Prism data root. No repository user world is used.
 
-## Next executable actions
+## Historical M3 next actions — initial planning checkpoint (superseded 2026-11-08)
+
+The checklist below is retained from the initial M3 implementation period. Later PRs changed its referenced state and work. The latest status at the top of this file and `PLAN2.md` define the current direction.
 
 1. After this ledger follow-up merges, continue from PR #111's exact-world owner-map, PR #114/#116's opt-in player-action permit/observation foundations, PR #118/#123's exact-chunk guards, and PR #125/#127/#129's Java journal, physical-flush and bounded recovery fixtures. Define and prove a bounded production Rust mutation/commit path plus a callback-reachable authoritative state boundary; admit a Rust-owned domain only when the exact transaction is ready and the pinned Java body can be safely suppressed. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown or unsupported ownership.
 2. Generalize the bounded Java persistence-participant fixture from PR #129 into the production authority path. Prove a Rust-owned mutation, revision/flush boundary and single-writer behavior, then complete the M3 save/reload and failure-injection matrix, including physical storage failure and unload/replay. The fixture remains Java-written and opt-in; neither worker-join nor force-failure injection proves production Rust ownership or machine power-loss recovery. Do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
