@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+"""Launch the official Minecraft 1.20.1 client directly inside an isolated Xvfb."""
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import importlib.util
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import shutil
+import subprocess
+import sys
+import time
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+
+from minecraft_1_20_1_client import launch_command, offline_player_uuid, prepare_official_client
+from private_xvfb import (
+    assert_private_display,
+    assert_private_xvfb_process,
+    private_display_environment,
+    private_x11_environment,
+    start_private_xvfb,
+    stop_private_xvfb,
+)
+from process_group_registry import spawn_registered_process_group
+
+
+CLIENT_RUNNER = SCRIPT_DIRECTORY / "m1-official-client-smoke.py"
+CONNECTION_MARKER_TEMPLATE = "Connecting to {host}, {port}"
+MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024
+MAX_LOG_HASH_BYTES = 64 * 1024 * 1024
+MAX_TIMEOUT_SECONDS = 600
+MIN_TIMEOUT_SECONDS = 30
+CLIENT_OPTIONS = {
+    "onboardAccessibility": "true",
+    "soundCategory_master": "0.0",
+    "enableVsync": "true",
+    "maxFps": "30",
+}
+
+
+def load_client_helpers():
+    spec = importlib.util.spec_from_file_location("m1_official_client_smoke", CLIENT_RUNNER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load the official Minecraft window helpers from {CLIENT_RUNNER}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def sha256_file(path, max_bytes=None):
+    digest = hashlib.sha256()
+    total = 0
+    with Path(path).open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            total += len(block)
+            if max_bytes is not None and total > max_bytes:
+                raise RuntimeError(f"file exceeds its configured evidence bound: {path}")
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def assert_persistent(path, label):
+    path = Path(path).expanduser()
+    if path.is_symlink():
+        raise RuntimeError(f"{label} must not be a symlink: {path}")
+    resolved = path.resolve()
+    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
+        raise RuntimeError(f"{label} must remain on persistent storage, not /tmp: {resolved}")
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def child_environment(pid):
+    try:
+        contents = Path(f"/proc/{pid}/environ").read_bytes()
+    except OSError as error:
+        raise RuntimeError(f"cannot inspect the isolated Minecraft process environment: {pid}") from error
+    environment = {}
+    for entry in contents.split(b"\0"):
+        if b"=" not in entry:
+            continue
+        key, value = entry.split(b"=", 1)
+        environment[key.decode("utf-8", errors="strict")] = value.decode("utf-8", errors="strict")
+    return environment
+
+
+def process_command_line(pid):
+    try:
+        contents = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError as error:
+        raise RuntimeError("cannot inspect the official Minecraft JVM command line") from error
+    return [argument.decode("utf-8", errors="strict") for argument in contents.split(b"\0") if argument]
+
+
+def isolated_client_environment(source, display, temp_directory):
+    environment = private_display_environment(source, display, temp_directory)
+    for name in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH"):
+        environment.pop(name, None)
+    return environment
+
+
+def contains_system_tmp_path(argument):
+    candidates = [argument]
+    if "=" in argument:
+        candidates.append(argument.split("=", 1)[1])
+    for candidate in candidates:
+        for value in candidate.split(os.pathsep):
+            if not value.startswith("/"):
+                continue
+            path = Path(value)
+            if path == Path("/tmp") or Path("/tmp") in path.parents:
+                return True
+    return False
+
+
+def initialize_client_game_directory(game_directory):
+    game_directory = Path(game_directory)
+    if any(game_directory.iterdir()):
+        raise RuntimeError(f"disposable game directory is not empty: {game_directory}")
+    options_path = game_directory / "options.txt"
+    payload = "".join(f"{name}:{value}\n" for name, value in CLIENT_OPTIONS.items()).encode("ascii")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(options_path, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as options:
+            descriptor = -1
+            options.write(payload)
+            options.flush()
+            os.fsync(options.fileno())
+        directory_fd = os.open(game_directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    return {
+        "path": str(options_path),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "bytes": len(payload),
+        "settings": dict(CLIENT_OPTIONS),
+    }
+
+
+def assert_isolated_client_process(process, java_path, display, temp_directory, native_directory):
+    if process.poll() is not None:
+        raise RuntimeError(f"Minecraft exited before its display isolation could be verified: {process.returncode}")
+    try:
+        executable = Path(f"/proc/{process.pid}/exe").resolve(strict=True)
+    except OSError as error:
+        raise RuntimeError("cannot inspect the official Minecraft JVM executable") from error
+    if executable != Path(java_path).resolve(strict=True):
+        raise RuntimeError(f"Minecraft is not running under the pinned Java executable: {executable}")
+    command = process_command_line(process.pid)
+
+    environment = child_environment(process.pid)
+    if environment.get("DISPLAY") != display:
+        raise RuntimeError("Minecraft did not inherit the allocated private Xvfb display")
+    if environment.get("TMPDIR") != str(temp_directory):
+        raise RuntimeError("Minecraft did not inherit the persistent task TMPDIR")
+    if environment.get("ALSOFT_DRIVERS") != "null" or environment.get("SDL_AUDIODRIVER") != "dummy":
+        raise RuntimeError("Minecraft audio output is not disabled")
+    forbidden = (
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "PULSE_SERVER",
+        "PIPEWIRE_REMOTE",
+        "PIPEWIRE_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "DBUS_STARTER_ADDRESS",
+        "DBUS_STARTER_BUS_TYPE",
+        "XDG_RUNTIME_DIR",
+        "XDG_ACTIVATION_TOKEN",
+        "DESKTOP_STARTUP_ID",
+        "SESSION_MANAGER",
+        "JAVA_TOOL_OPTIONS",
+        "_JAVA_OPTIONS",
+        "JDK_JAVA_OPTIONS",
+        "CLASSPATH",
+    )
+    present = [name for name in forbidden if name in environment]
+    if present:
+        raise RuntimeError(f"Minecraft inherited host desktop or audio routes: {present}")
+    required_java_options = (
+        f"-Djava.io.tmpdir={temp_directory}",
+        f"-Djna.tmpdir={temp_directory}",
+        f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native_directory}",
+    )
+    if any(option not in command for option in required_java_options):
+        raise RuntimeError("Minecraft JVM temporary and native extraction paths are not pinned to persistent storage")
+    if any(contains_system_tmp_path(argument) for argument in command):
+        raise RuntimeError("Minecraft JVM command line contains a temporary path under /tmp")
+    return {
+        "display": display,
+        "persistentTmpdir": environment["TMPDIR"],
+        "audioDisabled": True,
+        "hostDisplayRoutesAbsent": True,
+        "javaExecutableVerified": True,
+        "javaTempPathsVerified": True,
+    }
+
+
+def process_group_members(process_group_id):
+    members = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        command_end = stat.rfind(")")
+        if command_end < 0:
+            continue
+        fields = stat[command_end + 2 :].split()
+        if len(fields) < 3:
+            continue
+        try:
+            group_id = int(fields[2])
+        except ValueError:
+            continue
+        if group_id == process_group_id and fields[0] not in ("Z", "X"):
+            members.append(int(entry.name))
+    return members
+
+
+def stop_client_process(process, *, timeout=10):
+    group_id = process.pid
+    if process_group_members(group_id):
+        try:
+            os.killpg(group_id, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process_group_members(group_id):
+        time.sleep(0.05)
+    if process_group_members(group_id):
+        try:
+            os.killpg(group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process_group_members(group_id):
+            time.sleep(0.05)
+    remaining = process_group_members(group_id)
+    if remaining:
+        raise TimeoutError(f"isolated Minecraft process group remains active: {remaining}")
+    process.wait(timeout=timeout)
+
+
+def wait_for_window(display, process, timeout):
+    helpers = load_client_helpers()
+    deadline = time.monotonic() + timeout
+    environment = private_x11_environment(os.environ, display)
+    while time.monotonic() < deadline:
+        window = helpers.find_minecraft_window(display)
+        if window:
+            title = subprocess.run(
+                ["xdotool", "getwindowname", window],
+                env=environment,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            if "Minecraft" not in title:
+                raise RuntimeError(f"detected GUI window is not Minecraft: {title!r}")
+            return title
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"official Minecraft exited with status {process.returncode} before creating a window"
+            )
+        time.sleep(0.25)
+    raise TimeoutError(f"official Minecraft window did not appear within {timeout}s")
+
+
+def wait_for_connection(log_path, host, port, process, timeout):
+    marker = CONNECTION_MARKER_TEMPLATE.format(host=host, port=port)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if log_path.is_file():
+            try:
+                data = log_path.read_bytes()[-2 * 1024 * 1024 :]
+            except OSError:
+                data = b""
+            if marker in data.decode("utf-8", errors="replace"):
+                return marker
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"official Minecraft exited with status {process.returncode} before logging its target connection"
+            )
+        time.sleep(0.25)
+    raise TimeoutError(f"official Minecraft did not log its loopback connection within {timeout}s")
+
+
+def capture_screenshot(display, screenshot_tool, path):
+    executable = shutil.which(screenshot_tool)
+    if executable is None:
+        raise RuntimeError(f"Minecraft screenshot tool is unavailable: {screenshot_tool}")
+    path = Path(path)
+    if path.exists() or path.is_symlink():
+        raise RuntimeError(f"refusing to overwrite a Minecraft screenshot: {path}")
+    environment = private_x11_environment(os.environ, display)
+    subprocess.run(
+        [executable, "-root", "-silent", "-out", str(path)],
+        env=environment,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        timeout=20,
+    )
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_SCREENSHOT_BYTES:
+        raise RuntimeError(f"Minecraft screenshot is not a bounded regular file: {path}")
+    return sha256_file(path, max_bytes=MAX_SCREENSHOT_BYTES)
+
+
+def atomic_report(path, report):
+    path = Path(path)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(temporary, flags, 0o600)
+    try:
+        payload = (json.dumps(report, indent=2) + "\n").encode("utf-8")
+        with os.fdopen(descriptor, "wb") as output:
+            descriptor = -1
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+
+
+def run_probe(args):
+    timeout = float(args.timeout)
+    post_wait = float(args.post_connection_wait_seconds)
+    if not math.isfinite(timeout) or not MIN_TIMEOUT_SECONDS <= timeout <= MAX_TIMEOUT_SECONDS:
+        raise ValueError(f"client timeout must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS} seconds")
+    if not math.isfinite(post_wait) or not 0 <= post_wait <= 60:
+        raise ValueError("post-connection render wait must be between 0 and 60 seconds")
+    if args.host != "127.0.0.1" or type(args.port) is not int or not 1 <= args.port <= 65535:
+        raise ValueError("official-client probe is restricted to a valid 127.0.0.1 endpoint")
+
+    report_path = Path(args.report).expanduser()
+    if report_path.exists() or report_path.is_symlink():
+        raise ValueError(f"refusing to overwrite a Minecraft report: {report_path}")
+    report_path = report_path.resolve()
+    report_directory = assert_persistent(report_path.parent, "report directory")
+    temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
+    cache_root = assert_persistent(args.cache_root, "official Minecraft cache")
+    game_directory = assert_persistent(args.game_directory, "disposable Minecraft game directory")
+    native_directory = assert_persistent(args.native_directory, "Minecraft native library directory")
+
+    manifest_path = Path(args.process_group_manifest).resolve() if args.process_group_manifest else (
+        report_directory / "m2-official-client-process-groups.txt"
+    )
+    if manifest_path.parent != report_directory:
+        raise RuntimeError("Minecraft process-group manifest must be inside the report directory")
+    if manifest_path.exists() or manifest_path.is_symlink():
+        raise RuntimeError(f"refusing to overwrite the process-group manifest: {manifest_path}")
+    manifest_path.open("x", encoding="ascii").close()
+
+    screenshot_path = report_directory / "m2-headless-official-client.xwd"
+    client_log_path = game_directory / "logs" / "latest.log"
+    xvfb_log_path = report_directory / "m2-headless-official-client-xvfb.log"
+    host_display = os.environ.get("DISPLAY")
+    host_wayland_was_set = bool(os.environ.get("WAYLAND_DISPLAY"))
+    xvfb = None
+    display = None
+    client = None
+    window_title = None
+    connection_marker = None
+    screenshot_hash = None
+    client_isolation = None
+    client_options = None
+    cleanup_errors = []
+    failure = None
+    client_log_hash = None
+    client_log_bytes = None
+    openal_no_output_observed = False
+    prepared = None
+    xvfb_isolation_verified = False
+    try:
+        prepared = prepare_official_client(cache_root, native_directory, progress=lambda item: print(item, flush=True))
+        command = launch_command(
+            jdk17_home=args.jdk17_home,
+            cache_root=cache_root,
+            game_directory=game_directory,
+            temp_directory=temp_directory,
+            native_directory=native_directory,
+            version=prepared["version"],
+            artifact_paths=prepared["artifactPaths"],
+            client_jar=prepared["clientJarPath"],
+            username=args.username,
+            host=args.host,
+            port=args.port,
+            width=args.width,
+            height=args.height,
+        )
+        client_options = initialize_client_game_directory(game_directory)
+
+        xvfb, display = start_private_xvfb(xvfb_log_path, manifest_path=manifest_path)
+        assert_private_display(display, host_display)
+        assert_private_xvfb_process(display, xvfb)
+        xvfb_isolation_verified = True
+        client_environment = isolated_client_environment(os.environ, display, temp_directory)
+        if client_environment.get("WAYLAND_DISPLAY") or client_environment.get("XDG_RUNTIME_DIR"):
+            raise RuntimeError("private client environment still has a host Wayland/session route")
+
+        game_log_output = report_directory / "m2-headless-official-client-process.log"
+        with game_log_output.open("xb") as output:
+            client = spawn_registered_process_group(
+                command,
+                manifest_path,
+                cwd=game_directory,
+                env=client_environment,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
+        client_isolation = assert_isolated_client_process(
+            client,
+            Path(args.jdk17_home).resolve(strict=True) / "bin" / "java",
+            display,
+            temp_directory,
+            native_directory,
+        )
+
+        window_title = wait_for_window(display, client, timeout)
+        connection_marker = wait_for_connection(client_log_path, args.host, args.port, client, timeout)
+        if post_wait:
+            time.sleep(post_wait)
+        screenshot_hash = capture_screenshot(display, args.screenshot_tool, screenshot_path)
+    except BaseException as error:
+        failure = f"{type(error).__name__}: {error}"
+        print(f"M2_OFFICIAL_CLIENT_FAILURE {failure}", flush=True)
+    finally:
+        if client is not None:
+            try:
+                stop_client_process(client)
+            except Exception as error:
+                cleanup_errors.append(f"Minecraft process cleanup: {type(error).__name__}: {error}")
+        if xvfb is not None:
+            try:
+                stop_private_xvfb(xvfb)
+            except Exception as error:
+                cleanup_errors.append(f"Xvfb cleanup: {type(error).__name__}: {error}")
+        try:
+            if client_log_path.is_file() and not client_log_path.is_symlink():
+                client_log_bytes = client_log_path.stat().st_size
+                if client_log_bytes <= MAX_LOG_HASH_BYTES:
+                    client_log_hash = sha256_file(client_log_path, max_bytes=MAX_LOG_HASH_BYTES)
+                    openal_no_output_observed = (
+                        b"OpenAL initialized on device No Output" in client_log_path.read_bytes()
+                    )
+        except Exception as error:
+            cleanup_errors.append(f"Minecraft log hash: {type(error).__name__}: {error}")
+
+    if cleanup_errors and failure is None:
+        failure = "; ".join(cleanup_errors)
+    elif cleanup_errors:
+        failure = f"{failure}; cleanup: {'; '.join(cleanup_errors)}"
+    if failure is None and client_isolation is not None and not openal_no_output_observed:
+        failure = "Minecraft did not log OpenAL initialization on the No Output device"
+    report = {
+        "schemaVersion": 1,
+        "capturedAtUtc": datetime.now(timezone.utc).isoformat(),
+        "minecraft": "1.20.1",
+        "protocol": 763,
+        "clientType": "official Mojang client, direct Java launch",
+        "authentication": "offline synthetic identity",
+        "playerName": args.username,
+        "playerUuid": offline_player_uuid(args.username),
+        "serverAddress": f"{args.host}:{args.port}",
+        "clientWindowTitle": window_title,
+        "connectionLogMarker": connection_marker,
+        "connectionAttemptObserved": window_title is not None,
+        "clientConnectionObserved": connection_marker is not None,
+        "realClientLoginAndWorldLoadPassed": False,
+        "visualWorldLoadReview": "REQUIRED",
+        "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
+        "screenshotSha256": screenshot_hash,
+        "clientLogSha256": client_log_hash,
+        "clientLogBytes": client_log_bytes,
+        "clientLogPath": str(client_log_path) if client_log_path.is_file() else None,
+        "clientOptions": client_options,
+        "openalNoOutputObserved": openal_no_output_observed,
+        "privateDisplay": display,
+        "privateXvfbProcessVerified": xvfb_isolation_verified,
+        "privateDisplayIsolationVerified": xvfb_isolation_verified and client_isolation is not None,
+        "privateXvfbPid": xvfb.pid if xvfb is not None else None,
+        "hostDisplayWasSet": host_display is not None,
+        "hostWaylandWasSet": host_wayland_was_set,
+        "clientDisplayIsolation": client_isolation,
+        "audioDisabled": bool(
+            client_isolation
+            and client_isolation["audioDisabled"]
+            and client_options
+            and client_options["settings"].get("soundCategory_master") == "0.0"
+            and openal_no_output_observed
+        ),
+        "prismUsed": False,
+        "desktopActivationRoutesPassedToClient": False,
+        "officialVersionMetadataSha1": prepared["versionMetadataSha1"] if prepared else None,
+        "officialClientJarSha256": prepared["clientJarSha256"] if prepared else None,
+        "officialAssetIndex": prepared["assetIndex"] if prepared else None,
+        "officialAssetCount": prepared["assetCount"] if prepared else None,
+        "officialLibraryCount": prepared["libraryCount"] if prepared else None,
+        "failure": failure,
+        "cleanupErrors": cleanup_errors,
+    }
+    atomic_report(report_path, report)
+    if (
+        failure is not None
+        or not report["privateXvfbProcessVerified"]
+        or not report["privateDisplayIsolationVerified"]
+        or not report["clientConnectionObserved"]
+        or not report["audioDisabled"]
+        or not report["screenshot"]
+    ):
+        raise RuntimeError(f"headless official Minecraft client probe failed; report={report_path}; {failure}")
+    print(f"M2_HEADLESS_OFFICIAL_CLIENT_CAPTURED report={report_path}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--jdk17-home", type=Path, required=True)
+    parser.add_argument("--cache-root", type=Path, required=True)
+    parser.add_argument("--game-directory", type=Path, required=True)
+    parser.add_argument("--native-directory", type=Path, required=True)
+    parser.add_argument("--temp-directory", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--process-group-manifest", type=Path)
+    parser.add_argument("--username", default="RSFabricM2")
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=720)
+    parser.add_argument("--timeout", type=float, default=240)
+    parser.add_argument("--post-connection-wait-seconds", type=float, default=12)
+    parser.add_argument("--screenshot-tool", default="xwd")
+    args = parser.parse_args()
+    try:
+        run_probe(args)
+    except Exception as error:
+        print(f"M2_HEADLESS_OFFICIAL_CLIENT_ERROR {type(error).__name__}: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+
+
+if __name__ == "__main__":
+    main()

@@ -1146,6 +1146,66 @@ print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals"
 
         kill_group.assert_not_called()
 
+    def test_headless_client_path_executes_the_official_runner_without_prism(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            report_directory = root / "report"
+            report_directory.mkdir()
+            temp_directory = root / "tmp"
+            temp_directory.mkdir()
+            cache_root = root / "cache"
+            cache_root.mkdir()
+            report_path = report_directory / "rust-real-client-report.json"
+            report_path.write_text(
+                json.dumps(
+                    {
+                        "clientConnectionObserved": True,
+                        "prismUsed": False,
+                        "privateDisplayIsolationVerified": True,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            process = mock.Mock()
+            process.pid = 91234
+
+            def spawn_official_runner(command, **_kwargs):
+                manifest = Path(command[command.index("--process-group-manifest") + 1])
+                # The runner creates the manifest exclusively before registering children.
+                with manifest.open("x", encoding="ascii"):
+                    pass
+                return process
+
+            with (
+                mock.patch.object(
+                    m2.subprocess, "Popen", side_effect=spawn_official_runner
+                ) as popen,
+                mock.patch.object(m2, "wait_for_grouped_process", return_value=0),
+            ):
+                report = m2.run_headless_real_client_probe(
+                    25565,
+                    report_directory,
+                    Path("/pinned/jdk17"),
+                    temp_directory,
+                    cache_root,
+                    "xwd",
+                )
+
+            command = popen.call_args.args[0]
+            self.assertEqual(command[2], str(m2.HEADLESS_REAL_CLIENT_RUNNER))
+            self.assertNotIn("--run-real-client", command)
+            self.assertNotIn("--prism-root", command)
+            self.assertNotIn("--prism-instance", command)
+            self.assertNotIn("PrismLauncher", " ".join(command))
+            self.assertIn("--jdk17-home", command)
+            self.assertIn("/pinned/jdk17", command)
+            environment = popen.call_args.kwargs["env"]
+            self.assertEqual(environment["TMPDIR"], str(temp_directory))
+            self.assertFalse(any(key.startswith("RS_FABRIC_") for key in environment))
+            self.assertEqual(report["wrapperExitCode"], 0)
+            self.assertTrue(report["clientConnectionObserved"])
+            self.assertFalse(report["prismUsed"])
+
 
 if __name__ == "__main__":
     unittest.main()
