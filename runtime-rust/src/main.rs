@@ -414,6 +414,7 @@ fn validate_m3_test_probe_environment(
     const CROSS_TARGET_PROBE_ENVIRONMENT: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
     const CROSS_TARGET_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
+    const SAVE_TIMING_PROBE_ENVIRONMENT: &str = "RS_FABRIC_M3_SAVE_TIMING_PROBE";
 
     let allows_offline_inventory_durability_probes =
         mode == M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
@@ -535,6 +536,9 @@ fn validate_m3_test_probe_environment(
                 ));
             }
             cross_target_position_configured = true;
+            continue;
+        }
+        if name == SAVE_TIMING_PROBE_ENVIRONMENT && value == "1" {
             continue;
         }
         return Err(
@@ -3787,6 +3791,27 @@ mod tests {
             [(CROSS_TARGET.to_string(), "1".to_string())]
         )
         .is_err());
+    }
+
+    #[test]
+    fn installed_m3_save_timing_probe_requires_an_explicit_opt_in_value() {
+        const SAVE_TIMING: &str = "RS_FABRIC_M3_SAVE_TIMING_PROBE";
+        let placement = M3InstalledPlayerSessionMode::OfflineDurableStonePlacement {
+            support_position: (4, 70, -8),
+        };
+        assert!(validate_m3_test_probe_environment(placement, []).is_ok());
+        assert!(validate_m3_test_probe_environment(
+            placement,
+            [(SAVE_TIMING.to_string(), "1".to_string())]
+        )
+        .is_ok());
+        for value in ["", "0", "true", "01"] {
+            assert!(validate_m3_test_probe_environment(
+                placement,
+                [(SAVE_TIMING.to_string(), value.to_string())]
+            )
+            .is_err());
+        }
     }
 
     #[test]
