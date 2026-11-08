@@ -1,10 +1,10 @@
 {
   "schema": "rs-fabric-goal-m3-verification-v1",
-  "capturedAtUtc": "2026-11-08T09:35:51+00:00",
+  "capturedAtUtc": "2026-11-08T09:39:27+00:00",
   "pullRequest": {
     "number": 315,
     "remoteStateAtCapture": "OPEN_DRAFT_CLEAN",
-    "remoteHeadAtCapture": "8a7bad074ccb3bcf84abdd820bb4c05ff4e265d0",
+    "remoteHeadAtCapture": "685644b24b001e30cb10fa0da0975e3a74c6e88f",
     "remoteBaseAtCapture": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
     "localRebasedBase": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
     "localCodeTestHead": "63f099ae6406a341d3db8eca0b8c1457db8f4fad",
@@ -917,15 +917,24 @@
     }
   },
   "independentReview": {
-    "reviewedCodeAndEvidenceHead": "9b2b841085885d802aa99f01be20eed5c879b3df",
     "initialScoreOutOf10": 6,
     "initialFinding": "P2 historical c946 system-level stall",
     "followupScoreOutOf10": 8,
     "followupConclusion": "System-level P2 closed by pre/post PR #278 source history, exact PR #278 integration, and current PR #315 delayed-storage integration; exact historical socket ordering remains a limitation.",
-    "condition": "Keep PR #315 Draft and unmerged until the independent exact-head review confirms no actionable findings.",
+    "condition": "Record this result in the ledger and PR body; keep the PR Draft until the resulting docs-only head and synchronized body are rechecked.",
     "newP2Finding": "The exact current-source shutdown run exposed a test-harness race: launch_scenario checked seen before the shutdown-probe completion marker arrived.",
     "newP2FixedBy": "63f099ae6406a341d3db8eca0b8c1457db8f4fad / 64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
-    "finalExactHeadReview": "Pending independent review of the latest pushed PR head; update after the exact-head review completes."
+    "finalExactHeadReview": "Completed on head 685644b24b001e30cb10fa0da0975e3a74c6e88f at 8/10 with zero actionable P0–P3 findings.",
+    "preliminaryReviewHead": "9b2b841085885d802aa99f01be20eed5c879b3df",
+    "finalReviewedHead": "685644b24b001e30cb10fa0da0975e3a74c6e88f",
+    "finalReviewedTree": "1176e5d14cd130f2e51516d121d6cbe861f9efd4",
+    "finalScoreOutOf10": 8,
+    "finalActionableP0P3Findings": 0,
+    "finalConclusion": "Independent ultra-strict exact-head review completed; no actionable P0–P3 findings remain.",
+    "verifiedHashRecords": 106,
+    "recomputedHashRecords": 105,
+    "hashMismatches": 0,
+    "remainingEvidenceLimit": "One recorded SHA-256 belongs to the intentionally deleted 287,976,968-byte runtime binary; the digest was captured before cleanup and cannot be recomputed from retained files."
   },
   "shutdownProbeVerifierRace": {
     "firstCurrentSourceRerun": {
