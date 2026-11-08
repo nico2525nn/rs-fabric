@@ -109,6 +109,7 @@ m3_player_action_durable_rust_mutation_enabled = (
 )
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
 m3_player_action_persistence_probe_phase = smoke_module.m3_player_action_persistence_probe_phase
+m3_initial_crash_recovery_view_reset_enabled = smoke_module.m3_initial_crash_recovery_view_reset_enabled
 m3_require_player_uuid_continuity = smoke_module.m3_require_player_uuid_continuity
 m3_require_empty_hotbar_slot = smoke_module.m3_require_empty_hotbar_slot
 m3_player_action_expected_result_state_id = smoke_module.m3_player_action_expected_result_state_id
@@ -1685,6 +1686,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "reload-next-rust",
             smoke_module.m3_player_action_persistence_probe_phase("region-write-reload", False),
         )
+        self.assertTrue(
+            m3_initial_crash_recovery_view_reset_enabled(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                "region-write-reload",
+            )
+        )
+        for distinct_sessions, mode, crash_phase in (
+            (False, smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "region-write-reload"),
+            (True, smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "region-write-reload"),
+            (True, smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "region-write-crash"),
+        ):
+            self.assertFalse(m3_initial_crash_recovery_view_reset_enabled(distinct_sessions, mode, crash_phase))
         self.assertEqual(
             "reload-java-fallback-write",
             smoke_module.m3_player_action_persistence_probe_phase("java-fallback-write", False),
@@ -2021,6 +2035,61 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "did not bind exactly one"):
             smoke_module.m3_rust_player_bound_identity([marker, marker])
 
+    def test_initial_crash_recovery_uses_distinct_identities_across_the_hard_restart(self):
+        alpha_uuid = "00000000-0000-0000-0000-000000000001"
+        beta_uuid = "00000000-0000-0000-0000-000000000002"
+        self.assertEqual(
+            "SessionAlpha",
+            smoke_module.m3_player_action_crash_recovery_username(True, "region-write-crash"),
+        )
+        self.assertEqual(
+            "SessionBeta",
+            smoke_module.m3_player_action_crash_recovery_username(True, "region-write-reload"),
+        )
+        self.assertEqual(
+            "SessionBeta",
+            smoke_module.m3_player_action_crash_recovery_username(True, "java-fallback-write"),
+        )
+        self.assertIsNone(
+            smoke_module.m3_player_action_crash_recovery_username(False, "region-write-crash")
+        )
+
+        def session_action_lines(player_uuid, username):
+            return [
+                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 "
+                f"uuid={player_uuid} username={username} players=1 remote=/127.0.0.1:0 "
+                "handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=7 revision=2 "
+                "operation_sequence=41 idempotency_key=00000000-0000-0000-0000-000000000003 "
+                f"generation=1 player_uuid={player_uuid} position=-3,77,2 "
+                "start_packet_sequence=10 completion_packet_sequence=11",
+            ]
+
+        alpha_bound_uuid = smoke_module.m3_player_action_bound_commit_identity(
+            session_action_lines(alpha_uuid, "SessionAlpha"),
+            "SessionAlpha",
+        )
+        beta_bound_uuid = smoke_module.m3_player_action_bound_commit_identity(
+            session_action_lines(beta_uuid, "SessionBeta"),
+            "SessionBeta",
+        )
+        self.assertNotEqual(alpha_bound_uuid, beta_bound_uuid)
+        with self.assertRaisesRegex(AssertionError, "unexpected Rust-authenticated player"):
+            smoke_module.m3_player_action_bound_commit_identity(
+                session_action_lines(alpha_uuid, "SessionAlpha"),
+                "SessionBeta",
+            )
+        with self.assertRaisesRegex(AssertionError, "not bound to its exact authenticated player"):
+            mismatched_reservation = session_action_lines(alpha_uuid, "SessionAlpha")
+            mismatched_reservation[1] = mismatched_reservation[1].replace(
+                f"player_uuid={alpha_uuid}",
+                f"player_uuid={beta_uuid}",
+            )
+            smoke_module.m3_player_action_bound_commit_identity(
+                mismatched_reservation,
+                "SessionAlpha",
+            )
+
     def test_cumulative_minecraft_markers_are_scoped_to_one_exact_recovery_boundary(self):
         before = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN revision=1"
         boundary = "RS_FABRIC_M3_INITIAL_CRASH_RECOVERY_TARGET_READY receipt_revision=1"
@@ -2216,6 +2285,60 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertFalse(
             m3_player_action_crash_client_evidence_matches(abrupt, 0, "intermediate-air-crash", target)
+        )
+
+    def test_region_write_crash_can_disconnect_before_the_stop_ack_after_stop_was_sent(self):
+        target = (-7, 72, 272)
+        halted_before_stop_ack = (
+            "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=(-7, 72, 272) glass_update=True "
+            "initial_state_id=519 unpaired_abort_sent=True start_sent=True stop_sent=True "
+            "start_ack=True stop_ack=False packets=379"
+        )
+
+        self.assertFalse(
+            m3_player_action_crash_client_evidence_matches(
+                halted_before_stop_ack,
+                0,
+                "region-write-crash",
+                target,
+            )
+        )
+        for phase in ("region-write-crash", "region-write-reload"):
+            with self.subTest(phase=phase):
+                self.assertTrue(
+                    m3_player_action_crash_client_evidence_matches(
+                        halted_before_stop_ack,
+                        0,
+                        phase,
+                        target,
+                        allow_unacknowledged_stop=True,
+                    )
+                )
+        for invalid in (
+            halted_before_stop_ack.replace("stop_sent=True", "stop_sent=False"),
+            halted_before_stop_ack.replace("start_ack=True", "start_ack=False"),
+            halted_before_stop_ack.replace("position=(-7, 72, 272)", "position=(-8, 72, 272)"),
+            halted_before_stop_ack.replace("glass_update=True", "glass_update=False"),
+            halted_before_stop_ack.replace("packets=379", "packets=0"),
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(
+                    m3_player_action_crash_client_evidence_matches(
+                        invalid,
+                        0,
+                        "region-write-crash",
+                        target,
+                        allow_unacknowledged_stop=True,
+                    )
+                )
+        self.assertFalse(
+            m3_player_action_crash_client_evidence_matches(
+                halted_before_stop_ack,
+                0,
+                "queued-crash",
+                target,
+                allow_unacknowledged_stop=True,
+            )
         )
 
     def test_startup_rollback_crashes_prove_wal_retention_at_both_save_boundaries(self):
@@ -2880,7 +3003,9 @@ class SmokeModeSelectionTest(unittest.TestCase):
             f"file_force=true directory_force=true digest={digest}",
             f"[23:54:22] [IO-Worker-18/INFO] (Minecraft) [STDOUT]: "
             f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={chunk_x} chunk_z={chunk_z} "
-            "region_file_force=true region_directory_force=true",
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true server_thread_wait=false",
             "[23:54:22] [rsfabric-m3-region-write-crash-watchdog/INFO] (Minecraft) [STDOUT]: "
             "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
             "region_file_force=true region_directory_force=true participant_commit_recorded=false "
@@ -2890,12 +3015,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
             (41, 1, digest, (x, y, z), 0),
             m3_player_action_durable_crash_evidence(region_write, "region-write-crash", 76),
         )
+        self.assertEqual(
+            (41, 1, digest, (x, y, z), 0),
+            m3_player_action_durable_crash_evidence(region_write, "region-write-reload", 76),
+        )
         reordered = list(region_write)
         forced_index = next(i for i, line in enumerate(reordered) if "REGION_WRITE_FORCED " in line)
         completed_index = next(i for i, line in enumerate(reordered) if "REGION_WRITE_COMPLETED " in line)
         reordered[forced_index], reordered[completed_index] = reordered[completed_index], reordered[forced_index]
         with self.assertRaisesRegex(AssertionError, "exact region-write-crash boundary"):
             m3_player_action_durable_crash_evidence(reordered, "region-write-crash", 76)
+
+        for invalid_completion in (
+            region_write[-2].replace("region_readback=true", "region_readback=false"),
+            region_write[-2].replace(
+                "final_storage_worker_batch_future_completed=true",
+                "final_storage_worker_batch_future_completed=false",
+            ),
+            region_write[-2] + "\n" + region_write[-2],
+        ):
+            with self.subTest(invalid_completion=invalid_completion):
+                invalid = list(region_write)
+                invalid[-2] = invalid_completion
+                with self.assertRaisesRegex(AssertionError, "exact region-write-crash boundary"):
+                    m3_player_action_durable_crash_evidence(invalid, "region-write-crash", 76)
 
     def test_durable_player_action_runs_the_rust_player_transport_with_rust_world_time(self):
         for mode in smoke_module.M3_PLAYER_ACTION_PERSISTENCE_MODES:
@@ -4469,7 +4612,9 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=-13 chunk_z=24 "
             "file_force=true directory_force=true digest=" + "a" * 64,
             "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=-13 chunk_z=24 "
-            "region_file_force=true region_directory_force=true",
+            "storage_worker_batch_future_completed=true region_file_force=true "
+            "region_directory_force=true region_readback=true region_durability_worker=true "
+            "final_storage_worker_batch_future_completed=true server_thread_wait=false",
             "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
             "region_file_force=true region_directory_force=true participant_commit_recorded=false "
             "chunk_x=-13 chunk_z=24",
@@ -6056,6 +6201,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_should_validate_generic_region_write_crash(True, "callback-region-write-crash")
         )
+        self.assertFalse(m3_should_validate_generic_region_write_crash(True, "region-write-reload"))
 
     def test_m3_success_and_denial_are_isolated_scenarios(self):
         self.assertTrue(
