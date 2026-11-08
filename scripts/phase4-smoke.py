@@ -7464,7 +7464,7 @@ def m3_world_snapshot_matches(
 def m3_reconnect_session_evidence(
     text, required_sessions, expected_disconnected_queued_clients=0
 ):
-    """Require each reconnect to traverse a fresh, fully cleaned Java player generation."""
+    """Require distinct users to traverse fresh, fully cleaned Java player generations."""
     if (
         not isinstance(text, str)
         or not isinstance(required_sessions, int)
@@ -7555,6 +7555,11 @@ def m3_reconnect_session_evidence(
     if [record[0] for record in retired] != expected_generations:
         return False
     if [record[0] for record in completed] != expected_generations:
+        return False
+    if (
+        len({record[1] for record in authenticated}) != required_sessions
+        or len({record[2] for record in authenticated}) != required_sessions
+    ):
         return False
     for index, cleaned in enumerate(queue_cleaned):
         if cleaned != queued[index]:
@@ -11280,10 +11285,11 @@ def launch_scenario(
                     if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE):
                         recovering_queued_client = mode == M3_PLAYER_QUEUE_RECOVERY_MODE
                         first_command = make_player_client_command(
-                            hold_open_seconds=8
+                            hold_open_seconds=8,
+                            username="SessionAlpha",
                         )
                         second_command = make_player_client_command(
-                            username="QueueDrop" if recovering_queued_client else None
+                            username="QueueDrop" if recovering_queued_client else "SessionBeta"
                         )
                         first_client = subprocess.Popen(
                             first_command,
