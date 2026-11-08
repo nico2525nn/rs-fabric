@@ -33,9 +33,18 @@ static void load_symbols(void) {
 
 __attribute__((constructor)) static void initialize_guard(void) {
     pthread_once(&symbol_load_once, load_symbols);
-    static const char active[] = "M2_LOOPBACK_EGRESS_GUARD_ACTIVE version=1\n";
-    ssize_t written = write(STDERR_FILENO, active, sizeof(active) - 1);
-    if (written != (ssize_t)(sizeof(active) - 1)) {
+    char active[128];
+    int bytes = snprintf(
+        active,
+        sizeof(active),
+        "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=%ld version=1\n",
+        (long)getpid()
+    );
+    if (bytes <= 0 || (size_t)bytes >= sizeof(active)) {
+        return;
+    }
+    ssize_t written = write(STDERR_FILENO, active, (size_t)bytes);
+    if (written != (ssize_t)bytes) {
         return;
     }
 }

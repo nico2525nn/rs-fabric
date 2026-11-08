@@ -223,12 +223,29 @@ class ClientDisplayIsolationTests(unittest.TestCase):
                 connection.close()
                 stdout, stderr = child.communicate(timeout=10)
                 self.assertEqual(child.returncode, 0, f"stdout={stdout}\nstderr={stderr}")
-                self.assertIn("M2_LOOPBACK_EGRESS_GUARD_ACTIVE version=1", stderr)
+                self.assertIn("M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=", stderr)
+                self.assertIn("version=1", stderr)
                 self.assertIn("operation=connect", stderr)
                 self.assertIn("destination=1.1.1.1 port=443", stderr)
                 self.assertIn("operation=sendto", stderr)
                 self.assertIn("destination=8.8.8.8 port=53", stderr)
                 self.assertIn("operation=socket", stderr)
+
+    def test_egress_guard_event_parser_correlates_active_marker_to_process_id(self):
+        with persistent_temporary_directory() as temporary_directory:
+            log_path = Path(temporary_directory) / "process.log"
+            log_path.write_text(
+                "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=321 version=1\n"
+                "M2_LOOPBACK_EGRESS_GUARD_ACTIVE pid=654 version=1\n"
+                "M2_LOOPBACK_EGRESS_GUARD_BLOCKED operation=connect family=2 "
+                "destination=1.1.1.1 port=443 reason=non-loopback\n",
+                encoding="ascii",
+            )
+            events = runner.loopback_egress_guard_events(log_path)
+        self.assertEqual(events["activeMarkerCount"], 2)
+        self.assertEqual(events["activeProcessIds"], [321, 654])
+        self.assertEqual(events["blockedAttemptCount"], 1)
+        self.assertIn("destination=1.1.1.1 port=443", events["blockedAttempts"][0])
 
     def test_private_xvfb_must_be_alive_before_client_launch(self):
         process = SimpleNamespace(pid=os.getpid(), returncode=0, poll=lambda: 0)

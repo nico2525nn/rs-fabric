@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import signal
 import shutil
 import subprocess
@@ -48,7 +49,7 @@ CLIENT_OPTIONS = {
     "maxFps": "30",
 }
 EGRESS_GUARD_SOURCE = SCRIPT_DIRECTORY / "m2_loopback_egress_guard.c"
-EGRESS_GUARD_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_ACTIVE version=1"
+EGRESS_GUARD_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_ACTIVE "
 EGRESS_BLOCK_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_BLOCKED "
 
 
@@ -326,6 +327,7 @@ def loopback_egress_guard_events(path):
     if not path.is_file() or path.is_symlink():
         return {
             "activeMarkerCount": 0,
+            "activeProcessIds": [],
             "blockedAttemptCount": 0,
             "blockedAttempts": [],
             "logSha256": None,
@@ -335,13 +337,20 @@ def loopback_egress_guard_events(path):
     if size > MAX_PROCESS_LOG_BYTES:
         raise RuntimeError(f"Minecraft process log exceeds its configured evidence bound: {path}")
     data = path.read_bytes()
+    active_lines = [line for line in data.splitlines() if EGRESS_GUARD_MARKER in line]
+    active_process_ids = []
+    for line in active_lines:
+        match = re.search(rb"\bpid=([1-9][0-9]*)\b", line)
+        if match is not None:
+            active_process_ids.append(int(match.group(1)))
     blocked_lines = [
         line.decode("ascii", errors="replace")
         for line in data.splitlines()
         if EGRESS_BLOCK_MARKER in line
     ]
     return {
-        "activeMarkerCount": data.count(EGRESS_GUARD_MARKER),
+        "activeMarkerCount": len(active_lines),
+        "activeProcessIds": sorted(set(active_process_ids)),
         "blockedAttemptCount": len(blocked_lines),
         "blockedAttempts": blocked_lines[:64],
         "logSha256": hashlib.sha256(data).hexdigest(),
@@ -640,8 +649,8 @@ def run_probe(args):
         failure = "Minecraft did not log OpenAL initialization on the No Output device"
     if failure is None and (egress_guard is None or egress_events is None):
         failure = "Minecraft loopback egress guard build or runtime evidence is missing"
-    if failure is None and egress_events["activeMarkerCount"] != 1:
-        failure = "Minecraft did not initialize exactly one pinned loopback egress guard"
+    if failure is None and client is not None and client.pid not in egress_events["activeProcessIds"]:
+        failure = "Minecraft's JVM PID did not emit the pinned loopback egress guard active marker"
     if failure is None and egress_events["blockedAttemptCount"] < 1:
         failure = "Minecraft did not prove that an external socket attempt was blocked"
     if failure is None and client_http_401_observed:
@@ -694,6 +703,10 @@ def run_probe(args):
                 client_isolation and client_isolation["loopbackEgressGuardVerified"]
             ),
             "activeMarkerCount": egress_events["activeMarkerCount"] if egress_events else 0,
+            "activeProcessIds": egress_events["activeProcessIds"] if egress_events else [],
+            "activeInMinecraftJvm": bool(
+                client and egress_events and client.pid in egress_events["activeProcessIds"]
+            ),
             "blockedExternalAttemptCount": egress_events["blockedAttemptCount"] if egress_events else 0,
             "blockedExternalAttempts": egress_events["blockedAttempts"] if egress_events else [],
             "eventLogSha256": egress_events["logSha256"] if egress_events else None,
@@ -718,6 +731,7 @@ def run_probe(args):
         or not report["clientConnectionObserved"]
         or not report["audioDisabled"]
         or not report["loopbackEgressGuard"]["loadedInClientProcess"]
+        or not report["loopbackEgressGuard"]["activeInMinecraftJvm"]
         or report["loopbackEgressGuard"]["blockedExternalAttemptCount"] < 1
         or report["loopbackEgressGuard"]["externalHttp401Observed"]
         or not report["screenshot"]
