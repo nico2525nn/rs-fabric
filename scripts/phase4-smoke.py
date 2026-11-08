@@ -1265,6 +1265,7 @@ def m3_should_validate_generic_region_write_crash(chunk_region_write_crash, play
     """Route player-action region crashes to their stricter action-specific evidence validator."""
     return chunk_region_write_crash and player_action_crash_phase not in (
         "region-write-crash",
+        "region-write-reload",
         "callback-region-write-crash",
     )
 
@@ -5717,7 +5718,12 @@ def m3_player_action_world_authority_checkpoint_evidence(
 
 def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutation_required=True):
     """Require an action-specific crash on one exact side of the region-write boundary."""
-    if phase not in ("queued-crash", "region-write-crash", "callback-region-write-crash"):
+    if phase not in (
+        "queued-crash",
+        "region-write-crash",
+        "region-write-reload",
+        "callback-region-write-crash",
+    ):
         raise ValueError(f"unsupported M3 player-action crash phase: {phase}")
     expected_result_block = (
         "minecraft:gold_block" if phase == "callback-region-write-crash" else "minecraft:air"
@@ -5827,10 +5833,17 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
             f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} "
             "file_force=true directory_force=true "
         )
-        completed_prefix = (
-            f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={chunk_x} chunk_z={chunk_z} "
-            "region_file_force=true region_directory_force=true"
-        )
+        completed_markers = [
+            line.rstrip("\r\n")
+            for line in lines
+            if re.fullmatch(
+                rf"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={chunk_x} chunk_z={chunk_z} "
+                r"storage_worker_batch_future_completed=true region_file_force=true "
+                r"region_directory_force=true region_readback=true region_durability_worker=true "
+                r"final_storage_worker_batch_future_completed=true server_thread_wait=false",
+                line.rstrip("\r\n"),
+            )
+        ]
         combined = "".join(lines)
         valid_boundary = (
             exit_code == 76
@@ -5841,7 +5854,7 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
             and ready[0] is not None
             and int(ready[0].group(1)) >= 2
             and any(line.startswith(forced) and line.endswith(f"digest={digest}") for line in lines)
-            and completed_prefix in lines
+            and len(completed_markers) == 1
             and markers_are_ordered(
                 combined,
                 (
@@ -5849,13 +5862,13 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
                     "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=",
                     intent,
                     forced,
-                    completed_prefix,
+                    completed_markers[0] if len(completed_markers) == 1 else "<missing-or-duplicate-completion>",
                     halt,
                 ),
             )
             and combined.find(intent) < combined.find(forced)
-            and combined.find(forced) < combined.find(completed_prefix)
-            and combined.find(completed_prefix) < combined.find(halt)
+            and combined.find(forced) < combined.find(completed_markers[0])
+            and combined.find(completed_markers[0]) < combined.find(halt)
         )
     if (
         not valid_boundary
@@ -6626,7 +6639,14 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
     return world_id, sequence, revision, (x, y, z), gold_state_id, digest
 
 
-def m3_player_action_crash_client_evidence_matches(output, returncode, phase, target):
+def m3_player_action_crash_client_evidence_matches(
+    output,
+    returncode,
+    phase,
+    target,
+    *,
+    allow_unacknowledged_stop=False,
+):
     if phase not in (
         "queued-crash", "region-write-crash", "region-write-reload", "intermediate-air-crash",
         "callback-world-write-failure", "callback-after-write-crash", "callback-region-write-crash",
@@ -6670,6 +6690,24 @@ def m3_player_action_crash_client_evidence_matches(output, returncode, phase, ta
             and "stop_ack=False" in output
         )
         return completed_after_air_force or halted_before_air_update
+    if allow_unacknowledged_stop and phase in ("region-write-crash", "region-write-reload"):
+        disconnects = [
+            re.fullmatch(
+                r"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
+                r"glass_update=True initial_state_id=[1-9]\d* unpaired_abort_sent=True "
+                r"start_sent=True stop_sent=True start_ack=True stop_ack=(True|False) "
+                r"packets=([1-9]\d*)",
+                line,
+            )
+            for line in output.splitlines()
+            if line.startswith("M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT ")
+        ]
+        return (
+            returncode == 0
+            and len(disconnects) == 1
+            and disconnects[0] is not None
+            and tuple(map(int, disconnects[0].groups()[:3])) == tuple(target)
+        )
     return (
         common_evidence
         and "stop_ack=True" in output
@@ -7549,6 +7587,14 @@ def m3_player_action_persistence_probe_phase(durable_crash_phase, durable_fabric
     return "reload-gold" if durable_fabric_mod_commit else "reload"
 
 
+def m3_initial_crash_recovery_view_reset_enabled(distinct_session_recovery, mode, durable_crash_phase):
+    return (
+        distinct_session_recovery
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        and durable_crash_phase == "region-write-reload"
+    )
+
+
 def m3_player_action_initial_crash_recovery_target(lines):
     """Bind the next Rust mutation fixture to its distinct, exact player-view Glass cell."""
     normalized = m3_normalize_marker_lines(lines)
@@ -7694,6 +7740,59 @@ def m3_rust_player_bound_identity(lines):
     if len(matches) != 1 or matches[0] is None:
         raise AssertionError("M3 scenario did not bind exactly one Rust-authenticated Java player")
     return matches[0].groups()
+
+
+def m3_player_action_bound_commit_identity(lines, expected_username):
+    """Bind one crash-injected durable action to the authenticated player session."""
+    normalized = m3_normalize_marker_lines(lines)
+    generation, player_uuid, username, players, _remote, _handler = m3_rust_player_bound_identity(normalized)
+    if generation != "1" or username != expected_username or players != "1":
+        raise AssertionError(
+            "M3 crash-recovery action used an unexpected Rust-authenticated player: "
+            f"expected_generation=1 expected_username={expected_username!r} "
+            f"binding={generation}/{username} players={players}"
+        )
+    reservations = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(\d+) revision=(\d+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) generation=(\d+) "
+            r"player_uuid=([0-9a-f-]{36}) position=(-?\d+),(-?\d+),(-?\d+) "
+            r"start_packet_sequence=(\d+) completion_packet_sequence=(\d+)",
+            line,
+        )
+        for line in normalized
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
+    ]
+    if (
+        len(reservations) != 1
+        or reservations[0] is None
+        or reservations[0].group(5) != generation
+        or reservations[0].group(6) != player_uuid
+    ):
+        raise AssertionError(
+            "M3 crash-recovery action reservation is not bound to its exact authenticated player: "
+            f"binding={generation}/{player_uuid} reservations={reservations}"
+        )
+    return player_uuid
+
+
+def m3_player_action_crash_recovery_username(enabled, crash_phase):
+    """Choose the identity on each side of the initial durable crash boundary."""
+    if not enabled:
+        return None
+    if crash_phase in (
+        None,
+        "region-write-crash",
+    ):
+        return "SessionAlpha"
+    if crash_phase in (
+        "region-write-reload",
+        "java-fallback-write",
+        "java-fallback-reload",
+        "java-fallback-final-reload",
+    ):
+        return "SessionBeta"
+    raise ValueError(f"unsupported distinct-session crash-recovery phase: {crash_phase!r}")
 
 
 def m3_lines_after_marker(lines, marker_prefix):
@@ -9124,6 +9223,7 @@ def launch_scenario(
     m3_player_action_durable_property_toggle_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_durable_distinct_sessions=False,
+    m3_rust_player_action_durable_distinct_sessions_crash_recovery=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     disabled_authority_startup=False,
@@ -10140,6 +10240,7 @@ def launch_scenario(
         "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure",
         "rsfabric.m3.playerActionHandoffFailureReloadProbe",
         "rsfabric.m3.testStartupLiveCheckpointMismatch",
+        "rsfabric.m3.testPlayerActionPersistenceInitialCrashViewReset",
         "rsfabric.m3.playerActionPersistencePreparePosition",
         "rsfabric.m3.shutdownRegionWriteDelayProbe",
         "rsfabric.m3.traceOutboundBlockUpdates",
@@ -10157,6 +10258,19 @@ def launch_scenario(
         for option in java_tool_options
         if not any(option.startswith(f"-D{name}=") for name in cross_target_property_names)
     ]
+    if m3_initial_crash_recovery_view_reset_enabled(
+        m3_rust_player_action_durable_distinct_sessions_crash_recovery,
+        mode,
+        m3_player_action_durable_crash_phase,
+    ):
+        java_tool_options.append(
+            "-Drsfabric.m3.testPlayerActionPersistenceInitialCrashViewReset=true"
+        )
+        print(
+            "M3_DISTINCT_SESSION_INITIAL_CRASH_VIEW_RESET_ARMED mode=reload-next-rust "
+            "phase=region-write-reload next_target_fixture_controls_teleport=true",
+            flush=True,
+        )
     if disabled_authority_startup:
         java_tool_options.extend(
             (
@@ -11163,6 +11277,12 @@ def launch_scenario(
                 str(final_state_id),
                 "--m3-break-allow-abrupt-disconnect",
             ]
+            crash_recovery_username = m3_player_action_crash_recovery_username(
+                m3_rust_player_action_durable_distinct_sessions_crash_recovery,
+                m3_player_action_durable_crash_phase,
+            )
+            if crash_recovery_username is not None:
+                client_command.extend(["--username", crash_recovery_username])
             client_result = subprocess.run(
                 client_command,
                 cwd=repository,
@@ -11204,6 +11324,42 @@ def launch_scenario(
                     "exact persisted Glass target binding for the live Rust player-action crash",
                 )
                 observed_position = m3_player_interaction_target_position(seen)
+            if m3_rust_player_action_durable_distinct_sessions_crash_recovery:
+                read_until(
+                    process,
+                    reader,
+                    lines,
+                    seen,
+                    lambda line: "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN " in line,
+                    60,
+                    "the exact Rust action reservation before validating the crash-session identity",
+                )
+                expected_username = m3_player_action_crash_recovery_username(
+                    True,
+                    m3_player_action_durable_crash_phase,
+                )
+                bound_uuid = m3_player_action_bound_commit_identity(seen, expected_username)
+                previous_uuid = action_persistence_manifest_data["player_uuid"]
+                if nplus1_recovery_crash:
+                    if bound_uuid == previous_uuid or bound_uuid != m3_player_action_persistence_player_uuid:
+                        raise AssertionError(
+                            "M3 initial-crash recovery did not replace SessionAlpha with a distinct, "
+                            "exactly bound SessionBeta identity: "
+                            f"previous={previous_uuid} bound={bound_uuid} "
+                            f"target={m3_player_action_persistence_player_uuid}"
+                        )
+                elif bound_uuid != previous_uuid:
+                    raise AssertionError(
+                        "M3 initial durable crash did not use the Glass baseline's SessionAlpha identity: "
+                        f"baseline={previous_uuid} bound={bound_uuid}"
+                    )
+                print(
+                    "M3_DISTINCT_SESSION_CRASH_RECOVERY_IDENTITY_VERIFIED "
+                    f"phase={m3_player_action_durable_crash_phase} username={expected_username} "
+                    f"player_uuid={bound_uuid} previous_player_uuid={previous_uuid} "
+                    f"different_session={str(bound_uuid != previous_uuid).lower()}",
+                    flush=True,
+                )
             if observed_position != target:
                 raise AssertionError(
                     "M3 player-action crash bound a different Glass target than its durable baseline: "
@@ -11219,6 +11375,9 @@ def launch_scenario(
                 client_result.returncode,
                 m3_player_action_durable_crash_phase,
                 target,
+                allow_unacknowledged_stop=(
+                    m3_rust_player_action_durable_distinct_sessions_crash_recovery
+                ),
             ):
                 raise AssertionError(
                     "Rust Protocol 763 client did not send the real player action before its injected crash: "
@@ -11448,6 +11607,14 @@ def launch_scenario(
                         break_block_forward=False,
                     ):
                         if (
+                            username is None
+                            and m3_rust_player_action_durable_distinct_sessions_crash_recovery
+                        ):
+                            username = m3_player_action_crash_recovery_username(
+                                True,
+                                m3_player_action_durable_crash_phase,
+                            )
+                        elif (
                             username is None
                             and m3_rust_player_action_durable_distinct_sessions
                             and mode in (
@@ -13618,7 +13785,10 @@ def launch_scenario(
                 flush=True,
             )
         elif m3_player_action_durable_crash_phase in (
-            "queued-crash", "region-write-crash", "callback-region-write-crash"
+            "queued-crash",
+            "region-write-crash",
+            "region-write-reload",
+            "callback-region-write-crash",
         ):
             crash_evidence = m3_player_action_durable_crash_evidence(
                 seen,
@@ -13639,10 +13809,23 @@ def launch_scenario(
                 expected_result_block=expected_result_block,
                 rust_mutation_required=True,
             )
-            action_position, action_initial_state_id, action_player_uuid = (
-                m3_player_action_persistence_java_evidence(seen, "seed")
+            initial_distinct_session_recovery = (
+                m3_rust_player_action_durable_distinct_sessions_crash_recovery
+                and m3_player_action_durable_crash_phase == "region-write-reload"
             )
-            action_target, interaction_initial_state_id = m3_player_interaction_target(seen)
+            if initial_distinct_session_recovery:
+                recovery_receipt_position, action_position, action_initial_state_id, action_player_uuid = (
+                    m3_player_action_initial_crash_recovery_target(seen)
+                )
+            else:
+                action_position, action_initial_state_id, action_player_uuid = (
+                    m3_player_action_persistence_java_evidence(seen, "seed")
+                )
+            if initial_distinct_session_recovery:
+                action_target = action_position
+                interaction_initial_state_id = action_initial_state_id
+            else:
+                action_target, interaction_initial_state_id = m3_player_interaction_target(seen)
             action_lines = [line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line]
             start_action = next(
                 (line for line in action_lines if "action=START_DESTROY_BLOCK" in line), None
@@ -13697,13 +13880,38 @@ def launch_scenario(
                 if action_persistence_manifest_data is not None
                 else None
             )
+            expected_prior_block = "minecraft:air" if initial_distinct_session_recovery else "minecraft:glass"
+            prior_manifest_matches = (
+                action_persistence_manifest_data is not None
+                and action_persistence_manifest_data["block"] == expected_prior_block
+                and (
+                    not initial_distinct_session_recovery
+                    or (
+                        action_persistence_manifest_data["state_id"] == 0
+                        and action_persistence_manifest_data.get("commit_revision") == 1
+                        and type(action_persistence_manifest_data.get("commit_sequence")) is int
+                        and action_persistence_manifest_data["commit_sequence"] > 0
+                        and re.fullmatch(
+                            r"[0-9a-f]{64}",
+                            action_persistence_manifest_data.get("commit_digest", ""),
+                        ) is not None
+                    )
+                )
+            )
+            baseline_position_matches = (
+                recovery_receipt_position == baseline_position and baseline_position != target
+                if initial_distinct_session_recovery
+                else baseline_position == target
+            )
             if (
-                action_persistence_manifest_data is None
-                or action_persistence_manifest_data["block"] != "minecraft:glass"
+                not prior_manifest_matches
                 or action_position != target
                 or action_target != target
-                or baseline_position != target
-                or action_initial_state_id != action_persistence_manifest_data["state_id"]
+                or not baseline_position_matches
+                or (
+                    not initial_distinct_session_recovery
+                    and action_initial_state_id != action_persistence_manifest_data["state_id"]
+                )
                 or interaction_initial_state_id != expected_initial_state_id
                 or action_initial_state_id != expected_initial_state_id
                 or staged_state_id != expected_final_state_id
@@ -13726,7 +13934,13 @@ def launch_scenario(
                 or f"block=minecraft:glass state_id={expected_initial_state_id}" not in start_action
                 or f"block=minecraft:glass state_id={expected_initial_state_id}" not in stop_action
                 or not m3_player_action_crash_client_evidence_matches(
-                    expected_client_output, 0, m3_player_action_durable_crash_phase, target
+                    expected_client_output,
+                    0,
+                    m3_player_action_durable_crash_phase,
+                    target,
+                    allow_unacknowledged_stop=(
+                        m3_rust_player_action_durable_distinct_sessions_crash_recovery
+                    ),
                 )
                 or f"position={target}" not in expected_client_output
                 or "start_sent=True stop_sent=True" not in expected_client_output
@@ -17474,6 +17688,41 @@ def launch_scenario(
             for field, (expected, actual) in reload_manifest_mismatches.items()
             if expected != actual
         }
+        if (
+            m3_rust_player_action_durable_distinct_sessions_crash_recovery
+            and m3_player_action_durable_crash_phase == "region-write-reload"
+        ):
+            expected_uuid = action_persistence_manifest_data["player_uuid"]
+            actual_uuid = m3_player_action_persistence_player_uuid
+            if expected_uuid == actual_uuid:
+                raise AssertionError(
+                    "M3 distinct-session crash recovery did not replace the crashed player's identity"
+                )
+            receipt_position, next_position, next_state_id, target_uuid = (
+                m3_player_action_initial_crash_recovery_target(seen)
+            )
+            receipt_region = m3_persistence_region_file(run_directory, receipt_position)
+            next_region = m3_persistence_region_file(run_directory, next_position)
+            if (
+                tuple(action_persistence_manifest_data["position"]) != receipt_position
+                or next_position != tuple(observed_action_persistence_position)
+                or target_uuid != actual_uuid
+                or next_state_id != expected_initial_state_id
+                or receipt_region != next_region
+                or not m3_region_file_contains_chunk(receipt_region, receipt_position)
+                or m3_region_chunk_block_name(receipt_region, receipt_position) != "minecraft:air"
+                or not m3_region_file_contains_chunk(next_region, next_position)
+                or m3_region_chunk_block_name(next_region, next_position) != "minecraft:air"
+                or observed_action_persistence_state_id != 0
+            ):
+                raise AssertionError(
+                    "M3 distinct-session initial-crash recovery did not retain the exact Alpha Air receipt "
+                    "and Beta's independently forced Air target: "
+                    f"receipt={receipt_position} next={next_position} observed={observed_action_persistence_position} "
+                    f"target_uuid={target_uuid} actual_uuid={actual_uuid}"
+                )
+            reload_manifest_mismatches.pop("player_uuid", None)
+            reload_manifest_mismatches.pop("position", None)
         if reload_manifest_mismatches:
             raise AssertionError(
                 "M3 durable player-action reload's on-disk chunk, live state, or identity differs from its candidate: "
@@ -19308,6 +19557,7 @@ def run_smoke(
     m3_rust_player_action_unknown_callback_handoff_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_durable_distinct_sessions=False,
+    m3_rust_player_action_durable_distinct_sessions_crash_recovery=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     m3_rust_player_action_startup_disabled_authority_handoff=False,
@@ -19329,6 +19579,12 @@ def run_smoke(
     m3_player_action_persistence_disable_outbound_trace=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_durable_distinct_sessions_crash_recovery:
+        if m3_rust_player_action_durable_distinct_sessions:
+            raise ValueError(
+                "M3 distinct-session crash recovery is isolated from the two-session world-action probe"
+            )
+        m3_rust_player_action_durable_initial_crash_recovery = True
     if m3_rust_player_action_durable_distinct_sessions:
         if (
             m3_rust_player_action_durable_crash_recovery
@@ -20104,6 +20360,9 @@ def run_smoke(
             m3_rust_player_action_durable_distinct_sessions=(
                 m3_rust_player_action_durable_distinct_sessions
             ),
+            m3_rust_player_action_durable_distinct_sessions_crash_recovery=(
+                m3_rust_player_action_durable_distinct_sessions_crash_recovery
+            ),
             m3_rust_player_action_startup_disable_handoff=(
                 m3_rust_player_action_startup_disable_handoff
                 or m3_rust_player_action_startup_disable_java_world_time_handoff
@@ -20289,6 +20548,8 @@ def run_smoke(
         print("M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK")
     elif m3_rust_player_action_durable_crash_recovery:
         print("M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
+    elif m3_rust_player_action_durable_distinct_sessions_crash_recovery:
+        print("M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_initial_crash_recovery:
         print("M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
@@ -20705,6 +20966,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-durable-distinct-sessions-crash-recovery",
+        action="store_true",
+        help=(
+            "run the initial durable crash recovery with SessionAlpha before the crash and a distinct "
+            "SessionBeta after restart, proving both identities against their exact Rust action reservations"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-commit-only-java-owner-restart",
         action="store_true",
         help=(
@@ -20873,6 +21142,9 @@ if __name__ == "__main__":
         ),
         m3_rust_player_action_durable_distinct_sessions=(
             arguments.m3_rust_player_action_durable_distinct_sessions
+        ),
+        m3_rust_player_action_durable_distinct_sessions_crash_recovery=(
+            arguments.m3_rust_player_action_durable_distinct_sessions_crash_recovery
         ),
         m3_rust_player_action_startup_disable_handoff=(
             arguments.m3_rust_player_action_startup_disable_handoff

@@ -47,6 +47,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
+    private static final String PLAYER_ACTION_PERSISTENCE_INITIAL_CRASH_VIEW_RESET =
+            "rsfabric.m3.testPlayerActionPersistenceInitialCrashViewReset";
     private static final String PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION =
             "rsfabric.m3.playerActionPersistencePreparePosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
@@ -1014,7 +1016,15 @@ public final class M3TickTransactionApplier {
         boolean javaFallbackFixture = persistenceMode.equals("reload-java-fallback-write")
                 || persistenceMode.equals("reload-java-fallback")
                 || persistenceMode.equals("reload-java-fallback-final");
-        boolean worldReadbackWithoutPlayerView = !playerActionPersistenceRequiresViewMatch(persistenceMode);
+        boolean allowInitialCrashRecoveryViewReset =
+                Boolean.getBoolean(PLAYER_ACTION_PERSISTENCE_INITIAL_CRASH_VIEW_RESET);
+        if (allowInitialCrashRecoveryViewReset
+                && !playerActionPersistenceInitialCrashViewResetAllowed(persistenceMode)) {
+            throw new IllegalStateException(
+                    "M3 initial-crash recovery view reset is valid only for reload-next-rust");
+        }
+        boolean worldReadbackWithoutPlayerView = playerActionPersistenceViewMatchIsOptional(
+                persistenceMode, allowInitialCrashRecoveryViewReset);
         if (restartingSavedWorld
                 && !target.equals(viewTarget)
                 && !javaFallbackFixture
@@ -1420,6 +1430,17 @@ public final class M3TickTransactionApplier {
         return !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-stone");
+    }
+
+    static boolean playerActionPersistenceInitialCrashViewResetAllowed(String persistenceMode) {
+        return persistenceMode.equals("reload-next-rust");
+    }
+
+    static boolean playerActionPersistenceViewMatchIsOptional(
+            String persistenceMode, boolean allowInitialCrashRecoveryViewReset) {
+        return !playerActionPersistenceRequiresViewMatch(persistenceMode)
+                || (allowInitialCrashRecoveryViewReset
+                        && playerActionPersistenceInitialCrashViewResetAllowed(persistenceMode));
     }
 
     static boolean shouldRetainPlayerInteractionTarget(
