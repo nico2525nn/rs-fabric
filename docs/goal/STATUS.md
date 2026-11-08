@@ -1,3 +1,15 @@
+## Latest status — M3 PR #315 current-main verification — 2026-11-08
+
+The long-term M0–M12 Goal remains **active**. Work stayed in dedicated worktree `/home/nico/dev/rs-fabric-m3-c946-current` on `goal/m3-c946-current-main-instrumentation`; local `main` and the user-owned root checkout were not changed. PR #315 is private, Open, and Draft. The local branch is based on current `origin/main` `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`; exact implementation/test head is `8c7f21f1b9d0cf230004aa5d1de2d5938e50be69` / tree `b06efe149b166240948619884731bd88174e84b9`. The frontend artifact pin was refreshed after the rebase and verified against two identical clean Gradle builds. `PLAN.md` and the M0–M12 master-plan bytes remain unchanged.
+
+On that exact source head, Phase 1 passed **79/79**, Phase 4 passed **191/191**, Gradle clean build passed with **476 tests / 61 JUnit reports / zero failures, errors, or skips**, and Rust default passed **337 library (1 ignored), 29 binary, 1 feature-gate integration, 1 doctest**. Rust `jvm-callback` passed **402 library (1 ignored), 52 binary, 1 M3 prebind integration, 1 doctest**; Rust formatting passed. The local headless Protocol 763 exact-target run and a second offline run with a 52-second `pwrite64` stall plus 20-second region and participant force/readback delays both passed. KeepAlive remained live during the blocked storage work; the same world/player reloaded Air and Diamond after receipt. All GUI work was omitted: the user reports Prism steals focus, and focus acceptance is **failed**.
+
+The previous authenticated c946 evidence supports a likely root cause: a 52-second synchronous full-world save withheld the durable Air packet until after the client timed out. The historical run has no outbound packet trace or server thread dump, so the original socket-level cause remains an inference rather than proven fact. Current headless delayed-storage evidence confirms the current worker path keeps the server loop responsive and emits only after durable readback. Full identities and retained hashes are in [the current verification record](VERIFICATION.md#m3-pr315-current-main-delayed-storage-verification-2026-11-08) and [its evidence manifest](evidence/m3-pr315-current-main-rebase-verification-2026-11-08.json).
+
+Next: update and push this rebased PR branch, refresh PR #315's stale description, then obtain independent strict review of the exact pushed head. Keep it Draft/unmerged until that review finds no actionable defects and every merge gate is satisfied. M3 Exit and M4–M12 remain incomplete; Java remains the physical world writer. After evidence retention, both task Cargo targets were cleaned (Cargo reported 4.3 GiB and 2.6 GiB removed), the generated fixture (138,217,137 bytes) and worktree-local Gradle state (60,253,114 bytes) were deleted, and `./gradlew clean` removed frontend build outputs. The exact region file and compact runtime evidence remain on internal `/home/nico/dev` storage; no `/tmp` or external disk was used.
+
+---
+
 <a id="m3-duplicate-start-fail-closed-2026-11-03"></a>
 ## M3 duplicate START fail-closed recovery — private PR #331 merged — 2026-11-03
 

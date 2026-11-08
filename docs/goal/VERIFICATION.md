@@ -1,3 +1,35 @@
+<a id="m3-pr315-current-main-delayed-storage-verification-2026-11-08"></a>
+## PR #315 current-main delayed-storage and runtime verification — 2026-11-08
+
+The dedicated branch `goal/m3-c946-current-main-instrumentation` is based on current `origin/main` `9c4381c85bdbe9e1de71990f3d8dbcf07023354c`. Exact implementation/test head: `8c7f21f1b9d0cf230004aa5d1de2d5938e50be69`, tree `b06efe149b166240948619884731bd88174e84b9`. The next documentation/evidence commit preserves this source identity. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `PLAN2.md` and `docs/goal/MASTER_PLAN.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture-source change was made.
+
+### Local gates on the exact implementation/test head
+
+| Gate | Result |
+|---|---|
+| Phase 1 Python | 79/79 passed |
+| Phase 4 Python | 191/191 passed |
+| Gradle clean build | 56 actionable tasks; successful; 476 tests across 61 reports; 0 failures, errors, skips |
+| Rust default | 337 library passed (1 ignored), 29 binary, 1 feature-gate integration, 1 doctest |
+| Rust `jvm-callback` | 402 library passed (1 ignored), 52 binary, 1 M3 prebind integration, 1 doctest |
+| Rust format | `cargo fmt --all -- --check` passed |
+| Headless exact-target Minecraft | Protocol 763 offline loopback run exited 0; Glass became durable Air and same-world/player reload read Air |
+| Delayed storage integration | 52-second exact `pwrite64` delay, 20-second region force/readback delay, and 20-second participant force/readback delay; run and same-world/player reload exited 0 |
+
+The exact-target run used Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17, seed `-2601013356324841465`, and target `(-73,70,138)`. Durable sequence 372 / revision 1 released Protocol 763 packet 10 with Air state 0; the same world and player reloaded Air. Rust grants and Java acknowledgements matched at 335/335.
+
+The delayed-storage run used an offline loopback client and injected the 52-second stall at `pwrite64` for the target region. The server thread remained runnable while `IO-Worker-20` blocked in the filesystem write; the client returned three KeepAlive responses during that region write. A further KeepAlive was observed during the 20-second region force/readback. The participant durability worker handled the additional 20-second force/readback without blocking the server thread; two more KeepAlive responses arrived. Receipt was issued only after exact readback and force completed, and the packet gate released afterward. The client observed Air and Diamond, Rust grants matched Java acknowledgements at 375/375, and restarting the same world ID/player UUID recovered both values without new mutation markers. Runtime and reload exited 0. This validates current headless storage-stall handling, not GUI focus behavior or authenticated online play.
+
+### Historical c946 assessment and scope limits
+
+Retained historical logs show action staging at local `23:37:27`, durable receipt at `23:38:19`, and the authenticated client report records a timeout screen. The 52-second synchronous save interval and durable packet gate support the diagnosis that the client timed out before the Air update could be sent. However, that historical run predates outbound TCP tracing and has no server thread dump. Thus the causal explanation is strongly supported but remains inferential at the original socket boundary; no frame emission on that session is claimed.
+
+Prism and Minecraft GUI were not launched; `DISPLAY` and `WAYLAND_DISPLAY` were unset and audio backends were silenced. The user reports focus theft, so focus acceptance is failed. Offline loopback clients do not prove licensed authentication or UI focus. Java remains the physical world/playerdata writer; M3 Exit and M4–M12 remain incomplete. PR #315 remains Open/Draft and will not be merged before independent strict review of its exact pushed head and closure of all actionable findings.
+
+All commands, source/test hashes, JUnit report hashes, runtime evidence, and retained artifact locations are in [the machine-readable manifest](evidence/m3-pr315-current-main-rebase-verification-2026-11-08.json). Build logs, 61 JUnit reports, runtime reports, and the exact region file remain under internal `/home/nico/dev/rs-fabric-cache`. After capture, Cargo reported removing 4.3 GiB and 2.6 GiB from the two task targets; the generated fixture (138,217,137 bytes) and worktree-local Gradle state (60,253,114 bytes) were deleted, and `./gradlew clean` removed frontend build outputs. The ephemeral 287,976,968-byte Rust runtime binary was not retained. No GitHub Actions were manually dispatched and no large `/tmp` cache was used.
+
+---
+
 <a id="m3-nondurable-marker-receipt-acceptance-2026-11-03"></a>
 ## M3 non-durable marker receipt acceptance and exact frontend pin — local verification — 2026-11-03
 
