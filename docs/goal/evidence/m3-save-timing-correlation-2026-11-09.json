@@ -1,5 +1,5 @@
 {
-  "capturedAtUtc": "2026-11-08T18:23:33.549545+00:00",
+  "capturedAtUtc": "2026-11-09",
   "repository": {
     "nameWithOwner": "nico2525nn/rs-fabric",
     "visibility": "PRIVATE",
@@ -8,152 +8,239 @@
       "url": "https://github.com/nico2525nn/rs-fabric/pull/341",
       "state": "OPEN",
       "isDraft": true,
-      "review": "independent exact-head review pending"
+      "review": "independent exact-head re-review pending"
     }
   },
   "architecture": {
-    "PLAN.md": {
-      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-      "changed": false
-    },
-    "docs/goal/MASTER_PLAN.md": {
-      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
-      "changed": false
-    }
+    "authority": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "changed": false
   },
   "branch": {
     "worktree": "/home/nico/dev/rs-fabric-m3-postmerge-check",
     "name": "goal/m3-save-timing-correlation",
-    "baseBranch": "origin/main",
     "baseCommit": "adfca65aa50a1c518a1b8c97d0aae593852f5d35",
-    "implementationTestHead": "089bc44319719c9979db3672e120acf3506bfb1c",
-    "implementationTestTree": "e6cd5022246ce3189fc57713ca264e143ff4bef8",
+    "testedSourceHead": "ebdd65e91a7ac762aa04050f10cc48d842384490",
+    "testedSourceTree": "d72e646e6f31ad454c01a97def305704cb6a305e",
+    "workingTreeWasClean": true,
     "rootMainWorktreeChanged": false
   },
-  "sourceBoundIntegration": {
-    "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery",
-    "runHead": "adfca65aa50a1c518a1b8c97d0aae593852f5d35",
-    "runTree": "7dc4a3694d2ffb9b1b1735d84a680d7ac633aa91",
-    "base": "adfca65aa50a1c518a1b8c97d0aae593852f5d35",
-    "workingDiffSha256": "b16db53ee62d67e3caacb8fb49a2ac1b5fbaccce283e29aee90d241d9a24ecfb",
-    "committedPatchSha256": "b16db53ee62d67e3caacb8fb49a2ac1b5fbaccce283e29aee90d241d9a24ecfb",
-    "committedPatchMatchesRun": true,
-    "sourceIdentityUnchanged": true,
-    "exitCode": 0,
-    "finalMarker": "M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK",
-    "runtime": {
-      "minecraft": "1.20.1",
-      "fabricLoader": "0.19.5",
-      "protocol": 763,
-      "javaRuntime": "17.0.20.1"
-    },
-    "displayAndAudioEnvironmentUnset": true,
-    "worldId": "75a0f633-7a7b-4918-af83-8050d1f8168e",
-    "saveTimingMarkers": {
-      "actionContextsStarted": 3,
-      "actionContextStartSequences": [371, 369, 370],
-      "intentionalRegionWriteCrashSequences": [371, 369],
-      "actionContextsCompletedAfterDurableReceipt": 1,
-      "completedSequence": 370,
-      "unavailableContextMarkers": 0,
-      "serverSaveTimings": 3,
-      "serverSaveAllTimings": 3,
-      "chunkBatchSaveTimings": 9,
-      "chunkWorkerCompletionTimings": 6,
-      "synchronousExactChunkSaveTimings": 0
-    },
-    "sourceSha256": {
-      "Cargo.lock": "20c92366f361a6528788daa92317d33631c09bc12e439416a7007c039f9a2d7a",
-      "Cargo.toml": "0c46000c7b7b85616d614b6c536171523021c8b2f4e3579ff7d12d4651fe40fc",
-      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-      "fabric-frontend/build.gradle": "4e110cdf80b91c2f01d8cde3600a14114abae6843b91e845fadc3c40151169d6",
-      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "761d508a632897f0af77e53e1b4fe30a6129821981cde84c4bf32576dc2703c3",
-      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3SaveTimingProbeContext.java": "16f8131092f3e137ea306d737a195b8fa3838efb1908e1e7fa41071ae0c7aeab",
-      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java": "c856768cc7b42a0aaddf7f55a280cd6a62a440b77feebb28ec3288f14ed18f04",
-      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java": "9dcd4dc7bc886816ec0696ecd77524810e0d005f03c3443c62aedf5d731a245a",
-      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3SaveTimingProbeContextTest.java": "5fa65f50837883b227ad26deac397e7746092209af40d6dc206f1635f61ad678",
-      "runtime-rust/src/execution_profile/fabric_install.rs": "babf606c3f7f0385768cf73e2890cb27317cc7e7201980ac1d9002dad5dde311",
-      "scripts/phase4-smoke.py": "d46f0e8f242be98c3afc5c6d5340489985ac703378b2a42278821759e67c5c83",
-      "scripts/test_phase4_smoke.py": "dfb281291e48d6017cf617be32c7dce3cfe315461b7d1bd8a1285ce29a209e89"
-    },
-    "rawLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/headless-source-bound-m3-save-timing.log",
-      "bytes": 348346,
-      "sha256": "55756401ae48e484a304f27f7a7f6de94ec7ab633092adad11327fb6fb06dada"
-    }
+  "sourceSha256": {
+    "Cargo.lock": "20c92366f361a6528788daa92317d33631c09bc12e439416a7007c039f9a2d7a",
+    "Cargo.toml": "0c46000c7b7b85616d614b6c536171523021c8b2f4e3579ff7d12d4651fe40fc",
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "fabric-frontend/build.gradle": "4e110cdf80b91c2f01d8cde3600a14114abae6843b91e845fadc3c40151169d6",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "930e67f25bcf4287d941dbc75db606b961951b65fa5706f0d93b7ab225fddd5d",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3SaveTimingProbeContext.java": "16f8131092f3e137ea306d737a195b8fa3838efb1908e1e7fa41071ae0c7aeab",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java": "16fa088779a1e66cf531ed9b41cc273783c5fcdd0b1b965fce52f23ddfe5971f",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/ThreadedAnvilChunkStorageSaveGuardMixin.java": "9ea361781427c35068ea6dcfba1b11bfb6be6ba1edb947905a937015026ed3d7",
+    "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3SaveTimingProbeContextTest.java": "5fa65f50837883b227ad26deac397e7746092209af40d6dc206f1635f61ad678",
+    "runtime-rust/src/execution_profile/fabric_install.rs": "cf28347dd5ec4218cc0ff86491084592044bcf0ed190eb7af937a937fd777fe8",
+    "runtime-rust/src/java_bridge.rs": "771edc4b40181982c7f57aa8551afd8fe8d0eb8a0b1de796d10b82f3af311571",
+    "scripts/phase4-smoke.py": "866e1d4eea8d9bbeac0c1467e82059d32ed0a6d3535c0b247d2e8cbba36f868c",
+    "scripts/test_phase4_smoke.py": "01f538083ece01e65ee90fd495a6b2978d5e038d59983560b3196ee4a3d115a4"
   },
   "localVerification": {
-    "frontend": {
-      "command": "./gradlew test build",
-      "result": "BUILD SUCCESSFUL",
+    "gradle": {
+      "build": "BUILD SUCCESSFUL",
       "junitSuites": 62,
       "tests": 479,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "junitManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/junit-manifest.json",
-      "junitManifestSha256": "ead821bbcf5f87e8c4039478877fa8e85c2b01395763b4a6fc243bc690b3b108"
+      "junitManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/junit-manifest.json",
+      "junitManifestSha256": "59edc75742d9f51f86083d92422287f84df7274c6b7e3eb2edc408c54bca63b3"
     },
-    "saveTimingContextTest": {
-      "tests": 3,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0
+    "rustJvmCallback": {
+      "libraryPassed": 404,
+      "libraryIgnored": 1,
+      "binaryPassed": 53,
+      "prebindIntegrationPassed": 1,
+      "docTestsPassed": 1
     },
     "rustDefault": {
       "libraryPassed": 337,
       "libraryIgnored": 1,
-      "binaryPassed": 29,
-      "integrationPassed": 1,
-      "docPassed": 1
+      "binaryPassed": 30,
+      "phase8CliIntegrationPassed": 1,
+      "docTestsPassed": 1
     },
-    "rustJvmCallback": {
-      "libraryPassed": 402,
-      "libraryIgnored": 1,
-      "binaryPassed": 52,
-      "integrationPassed": 1,
-      "docPassed": 1
+    "phase4Python": {
+      "testsPassed": 199,
+      "failures": 0
     },
-    "phase4PythonTests": 197,
+    "installedM3Python": {
+      "testsPassed": 116,
+      "failures": 0
+    },
     "cargoFmtCheck": "passed",
-    "gradleFrontendModSha256": "9579336b3d31221d47d9fa45b89eddcef538d8986992b5417faa6f3f027b1efb"
+    "pythonCompile": "passed",
+    "phase4BuildAndRustTestsRun": "within the source-bound integration transcript"
   },
-  "retainedEvidence": {
-    "gradleLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/gradle-test-build.log",
-      "bytes": 7546,
-      "sha256": "9d93632d2820e1c43fd8f00abbb73189644ec59299e8df73816f4c681d018dc4"
+  "sourceBoundRuns": {
+    "installedDurableStonePlacementAndRecovery": {
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-durable-stone-placement-and-reload --save-timing-probe",
+      "sourceHead": "ebdd65e91a7ac762aa04050f10cc48d842384490",
+      "sourceTree": "d72e646e6f31ad454c01a97def305704cb6a305e",
+      "exitCode": 0,
+      "finalMarker": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "protocol": 763,
+        "java": "17.0.20.1"
+      },
+      "action": {
+        "tickSequence": 336,
+        "operationSequence": 1,
+        "durableReceipt": true,
+        "sameWorldAndPlayerRecovery": true,
+        "playerSawStone": true,
+        "playerInventoryEmptyAfterRecovery": true
+      },
+      "saveTimingMarkers": {
+        "actionContextsStarted": 1,
+        "actionContextsCompletedAfterDurableReceipt": 1,
+        "unavailableContextMarkers": 0,
+        "serverSaveTimings": 1,
+        "serverSaveAllTimings": 1,
+        "chunkBatchSaveTimings": 3,
+        "workerCompletionTimings": 0,
+        "synchronousExactChunkSaveTimings": 0
+      },
+      "result": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/result.json",
+        "bytes": 8263,
+        "sha256": "20ad85cabd9d095caefadb0028441cca0a1d55dec06b60913ff28eaef1099482"
+      },
+      "actionRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-runtime.log",
+        "bytes": 39377,
+        "sha256": "41a04afdab80388dd804fe5dbd0ea03168fe01db76fb46cb3d9570ae06944168"
+      },
+      "recoveryRuntimeLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-recovery-runtime.log",
+        "bytes": 24947,
+        "sha256": "e995d45cf7121b8d5f331a1ca19887360b97f92f887529fc70989c0383374607"
+      },
+      "runnerLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/installed-placement-rerun.log",
+        "bytes": 273,
+        "sha256": "09b606259c2dc78f7b1f1c2850bbcbea14fa2f00b6c87e92b708b14577ed454d"
+      },
+      "runtimeArtifacts": {
+        "rustRuntimeSha256": "040a2afa94f8aa78dcd608891b079993c2277f5b160431106f39ca38cde155c3",
+        "frontendJarSha256": "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387",
+        "bridgeJarSha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+        "observerAgentJarSha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+        "worldAuthorityNativeAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
     },
-    "pythonLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/python-phase4-tests.log",
-      "sha256": "607d09f46202572e514e633174ee4d33381a335ff58cc55f15dedddb5bf90bbb"
-    },
-    "rustDefaultLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/rust-default-tests.log",
-      "sha256": "60ecee62d7170f83eb65b24932d9d11cc8d71dd534d35b98c14942070e1b69e2"
-    },
-    "rustJvmCallbackLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/rust-jvm-callback-tests.log",
-      "sha256": "5dbd2cc410171afd58b545c318114569e03c83d22b51ec51af9c06154ac7e032"
-    },
-    "cargoCleanLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/logs/cargo-clean.log",
-      "bytes": 38,
-      "sha256": "fd8cd05a710887094ed23bb4734c02f219adde3a2d638a616dace4a6da84701a"
-    },
-    "frontendModArtifact": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation/artifacts/rs-fabric-frontend-0.1.0.jar",
-      "bytes": 476644,
-      "sha256": "9579336b3d31221d47d9fa45b89eddcef538d8986992b5417faa6f3f027b1efb"
+    "phase4DistinctSessionInitialCrashRecovery": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery --m3-save-timing-probe",
+      "sourceHead": "ebdd65e91a7ac762aa04050f10cc48d842384490",
+      "sourceTree": "d72e646e6f31ad454c01a97def305704cb6a305e",
+      "base": "adfca65aa50a1c518a1b8c97d0aae593852f5d35",
+      "exitCode": 0,
+      "finalMarker": "M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK",
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "protocol": 763,
+        "java": "17.0.20.1"
+      },
+      "actionContext": {
+        "started": 1,
+        "tickSequence": 370,
+        "operationSequence": 1,
+        "completedAfterReceipt": 0,
+        "unavailable": 0,
+        "completionNotExpectedBecause": "this profile deliberately halts after the region write and before the durable participant receipt"
+      },
+      "saveTimingMarkers": {
+        "serverSave": 1,
+        "serverSaveAll": 1,
+        "chunkBatchSave": 3,
+        "workerCompleteAll": 3,
+        "synchronousExactChunkSave": 0,
+        "allMarkersUseSameActionIdentity": true
+      },
+      "runtimeTimingsNanos": {
+        "overworldChunkWorkerCompleteAll": 559020799,
+        "overworldChunkBatchSave": 1259989000,
+        "endChunkWorkerCompleteAll": 61105,
+        "endChunkBatchSave": 194956,
+        "netherChunkWorkerCompleteAll": 35106,
+        "netherChunkBatchSave": 166964,
+        "serverSave": 1355471050,
+        "serverSaveAll": 1362003780
+      },
+      "verifiedRecoveryPhases": [
+        "region-write-reload",
+        "java-fallback-reload",
+        "java-fallback-final-reload"
+      ],
+      "rawLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing-rerun.log",
+        "bytes": 339043,
+        "sha256": "3654951013e688ce040b6e7fd536e58e04fd037962894cd837d094b9d69da544"
+      }
     }
   },
-  "cleanup": {
-    "cargoTargetFilesRemoved": 4743,
-    "cargoTargetBytesReported": "4.3 GiB",
-    "taskLocalGradleCacheBytesRemoved": 60085473,
-    "taskLocalGradleBuildBytesRemoved": 15744302,
-    "failedIsolatedGradleHomeBytesRemoved": 441489303,
+  "attemptsAndCorrections": [
+    {
+      "result": "rejected-before-build-or-server-start",
+      "cause": "phase4-smoke.py requires CARGO_TARGET_DIR to remain under RS_FABRIC_CACHE_ROOT; the initial pair of roots violated this invariant"
+    },
+    {
+      "sourceHead": "c550e9d123f14aa0c9bbb4bfeab426d148c0cac2",
+      "result": "failed-before-save-timing-injection",
+      "cause": "the Rust verifier treated the Phase 4 M3 player session as a non-player-session profile and rejected the opt-in property",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing.log",
+        "bytes": 161575,
+        "sha256": "d0a1e70a7415894f3c668575644c79c300ec9bc09547ed706adbc68372a244b6"
+      },
+      "correction": "ebdd65e91a7ac762aa04050f10cc48d842384490 validates the Phase 4 player transaction, both authorities, tick gate, and durable receipt before permitting the property"
+    }
+  ],
+  "cleanupEvidence": {
+    "phase4SharedCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/cargo-clean-phase4-target.log",
+      "filesRemoved": 5726,
+      "bytesReported": "4.6 GiB",
+      "sha256": "7391ec523dcf164f805ed145dcce75b653c4029329d1ea3e31c936bc75503cec"
+    },
+    "placementCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/logs/cargo-clean-placement-target.log",
+      "filesRemoved": 3166,
+      "bytesReported": "2.6 GiB",
+      "sha256": "1f26a78f4c216e2f740539d4ea864c5435b4b67504ef7618a64a3e9c01d3fe43"
+    },
+    "phase4JunitReportsCopied": 62,
+    "frontendArtifactsCopiedTo": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/artifacts",
+    "generatedFrontendBuildRemoved": true,
+    "failedFixtureAndTmpDirectoriesRemoved": true,
+    "failedPhase4RunDirectoryRemoved": true,
+    "freeSpaceGiBBeforeAndAfter": [92, 98]
+  },
+  "displayAndCleanup": {
+    "prismOrMinecraftGuiLaunched": false,
+    "displayWaylandAndAudioEnvironmentUnset": true,
     "largeOutputUnderTmp": false,
-    "externalDiskUsed": false
+    "externalDiskUsed": false,
+    "rawLogsRetainedOnInternalStorage": true,
+    "taskBuildAndCargoTargetsCleaned": true
+  },
+  "scope": {
+    "claim": "opt-in action-correlated timing of exercised Minecraft server saves, per-dimension chunk batches, and storage-worker completion, with a separate durable Stone placement/recovery acceptance run",
+    "notProven": [
+      "synchronous exact-chunk save timing",
+      "a performance improvement or benchmark result",
+      "physical power-loss behavior",
+      "arbitrary Fabric Mod or Create compatibility",
+      "M3 Exit or M4-M12 acceptance"
+    ],
+    "minecraftWorldWriter": "Java/Fabric remains the physical world writer"
   }
 }
