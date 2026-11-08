@@ -1,19 +1,21 @@
 {
   "schema": "rs-fabric-goal-m3-verification-v1",
-  "capturedAtUtc": "2026-11-08T08:46:59+00:00",
+  "capturedAtUtc": "2026-11-08T09:25:18+00:00",
   "pullRequest": {
     "number": 315,
     "remoteStateAtCapture": "OPEN_DRAFT_CLEAN",
-    "remoteHeadAtCapture": "9b2b841085885d802aa99f01be20eed5c879b3df",
+    "remoteHeadAtCapture": "8a7bad074ccb3bcf84abdd820bb4c05ff4e265d0",
     "remoteBaseAtCapture": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
     "localRebasedBase": "9c4381c85bdbe9e1de71990f3d8dbcf07023354c",
-    "localCodeTestHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
-    "localCodeTestTree": "b06efe149b166240948619884731bd88174e84b9",
+    "localCodeTestHead": "63f099ae6406a341d3db8eca0b8c1457db8f4fad",
+    "localCodeTestTree": "64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
     "branch": "goal/m3-c946-current-main-instrumentation",
     "worktree": "/home/nico/dev/rs-fabric-m3-c946-current",
     "remoteMergeStateAtCapture": "CLEAN",
     "remoteMergeableAtCapture": "MERGEABLE",
-    "remoteCheckCountAtCapture": 0
+    "remoteCheckCountAtCapture": 0,
+    "productRuntimeEvidenceHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
+    "productRuntimeEvidenceTree": "b06efe149b166240948619884731bd88174e84b9"
   },
   "architectureInputs": {
     "PLAN.md": {
@@ -68,7 +70,7 @@
     },
     {
       "path": "scripts/phase4-smoke.py",
-      "sha256": "f23164329a13eb4072bc36b5616d19d1c466a65f0ccb64e48ddc9cfedf0a9bc0"
+      "sha256": "d4959df26ed5409b46690189e9a6aca0c6780c6ba052e6a9c8c81ac6eabd478e"
     },
     {
       "path": "scripts/test_phase1_smoke.py",
@@ -76,7 +78,7 @@
     },
     {
       "path": "scripts/test_phase4_smoke.py",
-      "sha256": "97fedc25e1711e86d579724e2067ed5ff90bb70f6fb94c456126bd057d8b7c4a"
+      "sha256": "5ade7e21ef5e7142d4fbe723ae323862d4d2233d6d00e92257d178fada841ac7"
     }
   ],
   "artifacts": {
@@ -556,6 +558,24 @@
     "diffCheck": {
       "command": "git diff --check origin/main...HEAD",
       "result": "passed"
+    },
+    "shutdownProbeHarnessFix": {
+      "sourceTestHead": "63f099ae6406a341d3db8eca0b8c1457db8f4fad",
+      "sourceTestTree": "64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
+      "phase4Python": {
+        "command": "python3 -B scripts/test_phase4_smoke.py",
+        "tests": 193,
+        "passed": 193,
+        "failures": 0,
+        "errors": 0,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/shutdown-probe-current-head/phase4-python-tests-193.log",
+          "bytes": 785,
+          "sha256": "c663f4e18733082e7ef0bdf3b642a0c5a033a1440cf462005a959da23f6ea601"
+        }
+      },
+      "pythonSyntax": "AST parse passed for scripts/phase4-smoke.py and scripts/test_phase4_smoke.py",
+      "diffCheck": "git diff --check passed"
     }
   },
   "headlessProtocol763ExactTarget": {
@@ -598,7 +618,9 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/logs/m3-exact-target-headless-2026-11-08.log",
       "bytes": 263739,
       "sha256": "b8e689e7efd6de47ea7fb577d7ba15dce63e1012e6a6617e114cda7ebf2d2a12"
-    }
+    },
+    "sourceTestHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
+    "sourceTestTree": "b06efe149b166240948619884731bd88174e84b9"
   },
   "headlessProtocol763LiveDelayAndReload": {
     "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/player-session-delay --keep-fixture --player-durable-inventory-callback-live-tick-save-delay-and-reload",
@@ -701,7 +723,9 @@
       "originalFixtureRegionPath": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/player-session-delay/fixtures/655f485aa2b1473a8b2ac8d080e69db1/rs-fabric-m3-655f485aa2b1473a8b2ac8d080e69db1/region/r.-1.0.mca",
       "originalFixtureRegionRemovedAfterCapture": true
     },
-    "fixtureRetainedForEvidence": true
+    "fixtureRetainedForEvidence": true,
+    "sourceTestHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
+    "sourceTestTree": "b06efe149b166240948619884731bd88174e84b9"
   },
   "historicalC946RootCauseAssessment": {
     "sourceEvidence": {
@@ -777,7 +801,7 @@
       "eventOrderingNote": "Rust transport marker precedes receipt in action-runtime.log, while Java lost-connection/player-removal lines follow receipt in latest.log at the same second. No monotonic timestamps correlate these processes."
     },
     "assessment": "The c946 system-level cause is identified as the durable-action tick gate requesting a global cross-dimension saveAll flush. The pre-PR #278 source sets requiresDurablePlayerActionFlush when a durable action is pending and passes it to saveAll; c946 records flush=true, then all dimensions saved and the durable receipt 52 seconds after staging. Its XWD shows Connection Lost / Timed out. PR #278 removed the global flush from normal tick-gate saves while retaining exact durable participant and marker-region force/readback and the shared Overworld I/O barrier; exact source-bound integration records global_flush=false, receipt before gate release, and same-world recovery. The current PR #315 delayed-storage integration further validates KeepAlive and post-receipt updates across 52/20/20-second storage delays. This closes the system-level global-flush stall P2. The exact historical socket-close/receipt order remains unknown: Rust disconnect is logged before receipt, Java player removal after receipt in the same second, and no outbound frame/monotonic cross-log trace exists. Do not claim the original Air frame was delivered or lost on its socket.",
-    "currentRemediationEvidence": "On current PR #315 head, Server thread remained RUNNABLE while StorageIoWorker blocked for 52 seconds in the exact pwrite64; six matched KeepAlive responses were observed across the 52-second write and 20-second region and participant force/readback delays; Air and inventory updates followed receipt and same-world reload recovered both. This validates the fixed current path, not the old socket ordering.",
+    "currentRemediationEvidence": "The product/runtime evidence head 8c7f21f1f9d0cf230004aa5d1de2d5938e50be69 kept Server RUNNABLE through 52/20/20-second storage delays and recovered Air/Diamond. The follow-up current-source shutdown probe at harness-fix head 63f099ae6406a341d3db8eca0b8c1457db8f4fad passed its 52-second exact-region pwrite64 delay and same-world/player Air reload. These validate the fixed save paths but do not order the old c946 socket close and receipt.",
     "diagnosisStatus": "SYSTEM_LEVEL_GLOBAL_FLUSH_STALL_IDENTIFIED_AND_FIXED_BY_PRIVATE_PR_278; exact c946 socket/receipt order remains unknown",
     "pr278FixEvidence": {
       "testedCommit": "b0926e86f56b788a8523007e7c1a551449064bac",
@@ -826,6 +850,12 @@
       "sha256": "f61bfc9a57d500eda7345257baf8b53e5cc661777021fe3468f96287cdacd6f5",
       "retained": false,
       "removedAfterSuccessfulRuntimeVerification": true
+    },
+    "shutdownProbeHarnessRerunCargoTarget": {
+      "originalPath": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "cargoCleanReported": "4743 files, 4.3GiB removed",
+      "retained": false,
+      "removedAfterSuccessfulRuntimeVerification": true
     }
   },
   "cleanup": {
@@ -854,7 +884,34 @@
       "removedBy": "./gradlew clean",
       "removedPath": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build"
     },
-    "scope": "Only this PR task’s disposable Cargo targets, generated Minecraft fixture, frontend build outputs, and worktree-local Gradle state were cleaned; user data and shared Gradle cache were preserved."
+    "scope": "Only this PR task’s disposable Cargo targets, generated Minecraft fixture, frontend build outputs, and worktree-local Gradle state were cleaned; user data and shared Gradle cache were preserved.",
+    "shutdownProbeHarnessFix": {
+      "capturedAtUtc": "2026-11-08T09:25:18+00:00",
+      "cargoTarget": {
+        "removedPath": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+        "cargoCleanReported": "4743 files, 4.3GiB removed",
+        "absentAfterClean": true
+      },
+      "frontendBuild": {
+        "removedBy": "./fabric-frontend/gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -p fabric-frontend clean",
+        "removedPath": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build",
+        "absentAfterClean": true
+      },
+      "worktreeGradleState": {
+        "removedPath": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/.gradle",
+        "bytesRemoved": 59762917,
+        "removed": true
+      },
+      "zeroByteGeneratedLog": {
+        "removedPath": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/logs/latest.log",
+        "removed": true
+      },
+      "generatedFixture": {
+        "removedPath": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-player-action-persistence-prepare-03ddef84c08e4377ad06f46484d044e0",
+        "removed": true
+      },
+      "scope": "Only generated output from the exact shutdown-probe rerun was cleaned. Internal evidence logs remain; shared Gradle/Cargo registries and unrelated cache/tmp contents were preserved."
+    }
   },
   "independentReview": {
     "reviewedCodeAndEvidenceHead": "9b2b841085885d802aa99f01be20eed5c879b3df",
@@ -862,6 +919,60 @@
     "initialFinding": "P2 historical c946 system-level stall",
     "followupScoreOutOf10": 8,
     "followupConclusion": "System-level P2 closed by pre/post PR #278 source history, exact PR #278 integration, and current PR #315 delayed-storage integration; exact historical socket ordering remains a limitation.",
-    "condition": "Final independent strict review of the corrected pushed documentation/evidence head remains pending."
+    "condition": "Keep PR #315 Draft and unmerged until the independent exact-head review confirms no actionable findings.",
+    "newP2Finding": "The exact current-source shutdown run exposed a test-harness race: launch_scenario checked seen before the shutdown-probe completion marker arrived.",
+    "newP2FixedBy": "63f099ae6406a341d3db8eca0b8c1457db8f4fad / 64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
+    "finalExactHeadReview": "Pending after evidence documentation is pushed."
+  },
+  "shutdownProbeVerifierRace": {
+    "firstCurrentSourceRerun": {
+      "sourceProductHead": "8c7f21f1b9d0cf230004aa5d1de2d5938e50be69",
+      "exitCode": 1,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/shutdown-probe-current-head/phase4-shutdown-probe.log",
+        "bytes": 316489,
+        "sha256": "73d91c5d06820d7d561456e81f5c0eb36f07c5f44e4145953a34d65fec4cad28"
+      },
+      "rootCause": "The action-seed read_until returned on RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE and launch_scenario evaluated the captured lines before RS_FABRIC_M3_SHUTDOWN_REGION_WRITE_PROBE_COMPLETE arrived. The full retained transcript passes m3_shutdown_region_write_delay_probe_matches; the runtime delay and shutdown completed."
+    },
+    "fixCommit": "63f099ae6406a341d3db8eca0b8c1457db8f4fad",
+    "fixTree": "64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
+    "behavior": "Wait up to 120 seconds for the exact shutdown-probe completion marker before snapshotting the transcript; reuse the marker if it was already consumed.",
+    "regressions": 2,
+    "exactSourceRerun": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+      "sourceTestHead": "63f099ae6406a341d3db8eca0b8c1457db8f4fad",
+      "sourceTestTree": "64cad0f0ae4b4c544a1a3eb8d49ad5881f246c4f",
+      "exitCode": 0,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "javaRuntime": "17.0.20.1",
+      "protocol": 763,
+      "auth": "offline loopback test only",
+      "worldId": "b154e2e3-dddb-4f86-b248-eb18a30b5dab",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "commitSequence": 370,
+      "revision": 1,
+      "target": [
+        -7,
+        69,
+        11
+      ],
+      "resultBlock": "minecraft:air",
+      "region": "r.-1.0.mca",
+      "writeInterface": "pwrite64",
+      "delayMilliseconds": 52000,
+      "serverThreadDump": "ChunkSerializer.serialize -> ThreadedAnvilChunkStorage.save/unloadChunks -> ServerChunkManager.tick -> MinecraftServer.shutdown",
+      "ioWorkerDump": "FileDispatcherImpl.pwrite0 -> RegionFile.writeChunk -> StorageIoWorker.write",
+      "allDimensionsSavedAfterDelay": true,
+      "shutdownReferencesReleasedAfterDelay": true,
+      "sameWorldPlayerReloadReadAir": true,
+      "runtimeExitCode": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebase/shutdown-probe-current-head/phase4-shutdown-probe-fixed.log",
+        "bytes": 296736,
+        "sha256": "11ecd4930ef45fb4834c95dbbaa1b36f526e4fe9b9702a64291a7e9af674110e"
+      }
+    }
   }
 }
