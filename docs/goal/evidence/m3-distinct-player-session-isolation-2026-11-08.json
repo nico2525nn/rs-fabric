@@ -16,9 +16,20 @@
   },
   "capturedAtUtc": "2026-11-08T10:39:54+00:00",
   "cleanup": {
-    "note": "Task Cargo target and exact worktree/branches will be removed after independent review and merge evidence retention.",
-    "pendingBeforeMerge": true
+    "availableBytesAfter": 107790954496,
+    "availableBytesBefore": 103769899008,
+    "cargoTarget": {
+      "bytesBeforeDuSb": 4008870370,
+      "cargoRemovedFiles": 4742,
+      "cargoReportedTotal": "4.3 GiB",
+      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/cargo-target",
+      "targetAbsentAfterClean": true
+    },
+    "measuredAvailableSpaceIncreaseBytes": 4021055488,
+    "note": "Retained logs, JUnit XML, and observer report under the internal task cache. Remove the exact worktree and local/remote topic branch after final independent review and merge evidence retention.",
+    "worktreeAndTopicBranchesPending": true
   },
+  "lastUpdatedAtUtc": "2026-11-08T10:45:39+00:00",
   "limits": [
     "The profiles admit one Java-bound player at a time and queue a second identity; they do not test two simultaneously bound players.",
     "The clients are offline synthetic Protocol 763 users. This does not prove online authentication or a licensed desktop client.",
@@ -485,11 +496,14 @@
   ],
   "pullRequest": {
     "actionsRunsAtImplementationHead": 0,
+    "actionsRunsAtLastCheckedHead": 0,
     "baseAtCapture": "07754551e4095d075d0435c3a208ac709f8badd7",
     "branch": "goal/m3-two-client-session-isolation",
     "checkRunsAtImplementationHead": 0,
+    "checkRunsAtLastCheckedHead": 0,
     "number": 336,
     "remoteHeadAtCapture": "f87eca9cd01c74111c87f3960b7939f80467e001",
+    "remoteHeadAtLastCheck": "fbf0df8069e80d70d548938367b3b4ac441ebd35",
     "repository": "nico2525nn/rs-fabric",
     "repositoryPrivate": true,
     "stateAtCapture": "OPEN_DRAFT_CLEAN",

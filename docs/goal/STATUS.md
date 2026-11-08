@@ -4,7 +4,7 @@ The long-term M0–M12 Goal remains **active**. Private [PR #336](https://github
 
 This proves distinct identity isolation and serialized session turnover only. The second user waits until the first Java player is retired; simultaneous Java-bound players, two-user world actions, online authentication, and restart readback after this sequence remain unproven. Java remains the physical world writer. The M3 Exit and M4–M12 acceptance conditions remain open. Independent exact-head review is required before merge. No Actions run/check was used.
 
-No Prism or Minecraft GUI was launched. The user reports aggressive focus theft, so focus acceptance remains **failed** and GUI testing stays disabled. Verification output and the Rust target are under internal `/home/nico/dev/rs-fabric-cache`; no external disk or large `/tmp` output was used.
+No Prism or Minecraft GUI was launched. The user reports aggressive focus theft, so focus acceptance remains **failed** and GUI testing stays disabled. Logs, 61 JUnit reports, and the observer report are retained under internal `/home/nico/dev/rs-fabric-cache`. After verification, `cargo clean` removed 4,742 files (Cargo reported 4.3 GiB); the measured target was 4,008,870,370 bytes and available space increased by 4,021,055,488 bytes. The exact task worktree remains until strict review and merge evidence are complete. No external disk or large `/tmp` output was used.
 
 ---
 
