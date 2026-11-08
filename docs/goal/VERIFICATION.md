@@ -1,9 +1,51 @@
+<a id="m3-action-correlated-save-timing-2026-11-09"></a>
+## M3 action-correlated save timing diagnostics — private Draft PR #341 — 2026-11-09
+
+### Source identity and scope
+
+The dedicated branch `goal/m3-save-timing-correlation` is based on `adfca65aa50a1c518a1b8c97d0aae593852f5d35`, which merged PR #340. Exact-source verification ran on `ebdd65e91a7ac762aa04050f10cc48d842384490` / tree `d72e646e6f31ad454c01a97def305704cb6a305e`, with a clean worktree. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). The prior independent review of head `545f64dc` scored 5/10 and found placement correlation, unverified exact-chunk instrumentation, and `nanoTime` sentinel issues. Independent strict review of pushed PR head `280235c117a2b98425175ab7ea8ba3785fe5d326` / tree `70fe29b57aadca19f48673a256b023b870f9b9fb` against `main` at `adfca65aa50a1c518a1b8c97d0aae593852f5d35` scored **9/10 with zero actionable P0–P3 findings** and confirmed all three findings were resolved. The implementation/runtime source remains the tested `ebdd65e91a7ac762aa04050f10cc48d842384490` / tree `d72e646e6f31ad454c01a97def305704cb6a305e`.
+
+The diagnostic property is off by default and only reaches the JVM through the verified Rust launch after the harness selects the live durable region-write action. In Phase 4, Rust requires the M3 player-session mode, tick gate, Java and Rust authority, a player-action transaction, and durable commit capability. Timings carry the action tick and operation identity. Instrumentation does not gate or fail the player action. The unverified synchronous exact-chunk hook was removed; this entry makes no claim that path was exercised.
+
+### Local verification
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Gradle test/build | **479 tests / 62 JUnit reports**, zero failures/errors/skips; two builds successful | Source-bound Phase 4 log below; XML and per-report hashes are retained in `/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/junit-manifest.json` |
+| Rust `jvm-callback` | **404 library passed** (one existing ignored), 53 binary, one M3 pre-bind integration, one doc test | Source-bound Phase 4 log below |
+| Rust default | **337 library passed** (one existing ignored), 30 binary, one CLI gate, one doc test | Source-bound Phase 4 log below |
+| Phase 4 Python | **199/199 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/python-phase4-tests.log`, SHA-256 `584b0834c7d006623f7802b7aa415edcc131eccd801e417a05b766e7a53281d8` |
+| Installed M3 Python | **116/116 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/python-installed-m3-tests.log`, SHA-256 `ffb1c4932ef85486ca45bb59ab5cfc5b275b74ddda456fe49a82b27c364f60d9` |
+| Format and syntax | `cargo fmt --all -- --check`, Python compile, and `git diff --check` passed | Source-bound before/after tree was unchanged |
+
+The Gradle host used OpenJDK 25 and Java 17 for Minecraft. Cargo targets, Gradle user home, `TMPDIR`, fixtures, and retained logs stayed on internal `/home/nico/dev/rs-fabric-cache`.
+
+### Headless Minecraft and correlation evidence
+
+The installed M3 placement and same-world recovery command exited 0 and ended with `M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK`. On the exact source head, action sequence **336**, operation **1**, placed Stone, accepted the durable world receipt, completed one correlated context, and recovered the same world, player UUID, Stone block, and empty inventory. Runtime and receipt details are in the [structured manifest](evidence/m3-save-timing-correlation-2026-11-09.json); the raw result is 8,263 bytes with SHA-256 `20ad85cabd9d095caefadb0028441cca0a1d55dec06b60913ff28eaef1099482`.
+
+The source-bound Phase 4 command also exited 0 with `M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK`:
+
+    python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery --m3-save-timing-probe
+
+Its one measured action context is `tick_sequence=370, operation_sequence=1`. The intentional region-write crash occurs before receipt completion, so the expected context-completed count is zero for this run. No unavailable-context marker appeared. The context has one server-save timing, one save-all timing, three dimension batch-save timings, and three worker `completeAll` timings, all with the same action identity. The exact-chunk timing count is zero. The final recovery phases verified `region-write-reload`, `java-fallback-reload`, and `java-fallback-final-reload`.
+
+Raw transcript: `/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing-rerun.log`, 339,043 bytes, SHA-256 `3654951013e688ce040b6e7fd536e58e04fd037962894cd837d094b9d69da544`. The placement runtime log is retained separately and contains the matching durable receipt and context-completed marker.
+
+### Cleanup, review, and scope
+
+No Prism or Minecraft GUI was launched. `DISPLAY`, `WAYLAND_DISPLAY`, `PULSE_SERVER`, and `PIPEWIRE_REMOTE` were unset for both integrations; the Rust probe property was delivered through the verified launch path rather than ambient `JAVA_TOOL_OPTIONS`. No external disk or large `/tmp` output was used. After copying the 62 JUnit XML files, frontend JAR, bridge JAR, observer agent, and native authority agent into the internal evidence folder, `cargo clean` removed **5,726 files / 4.6 GiB** from the shared Phase 4 target and **3,166 files / 2.6 GiB** from the dedicated placement target. The generated frontend build, both task Cargo targets, task TMPDIRs, duplicate placement fixture, and exact failed Phase 4 fixture directory were removed. Available disk space increased from **92 GiB to 98 GiB**. The raw logs, XML reports, artifact copies, manifests, and exact-source worktree remain; unrelated source worktrees were preserved.
+
+This verifies the selected durable placement/recovery and distinct-session crash-recovery scenarios, plus the exercised save-timing paths. It is not a performance benchmark, power-loss test, broad Mod/Create compatibility proof, or endurance test. M3 Exit and M4–M12 remain open. Private [PR #341](https://github.com/nico2525nn/rs-fabric/pull/341) remains Open/Draft and unmerged; its independent reviewer recommends merge after the Draft is marked ready. GitHub reports no status checks, and no GitHub Actions workflow was manually dispatched; required builds, tests, and integrations ran locally.
+
+---
+
 <a id="m3-distinct-session-initial-crash-recovery-pr340-2026-11-09"></a>
-## M3 distinct-session initial crash recovery across forced region writes — private PR #340 Draft — 2026-11-09
+## M3 distinct-session initial crash recovery across forced region writes — private PR #340 merged — 2026-11-09
 
 ### Source and scope
 
-Private [PR #340](https://github.com/nico2525nn/rs-fabric/pull/340) targets main from base `215519ed0b6d0140b19cd0f1f45b1ae02d1f85ab`. The implementation/test commit is `6fb3c63cc568259563926382301efda37e9aa87e` / tree `650149944d4316642399120838ff235473ce5fb6`. The source-bound full integration below ran on exact PR source head `f1508baccfbdc67f37dd652fb9b8bebfac4a6047` / tree `c49d0cdd97d4e4c37a0da4a66fa6bd178904c56d`, before this review-resolution documentation update. The dedicated worktree is `/home/nico/dev/rs-fabric-m3-two-session-crash-recovery`, branch `goal/m3-two-session-crash-recovery`. The code changes the Phase 4 crash harness and regression tests plus a Java test-only property that relaxes player-view matching only during the exact `reload-next-rust` recovery fixture. Ordinary modes keep their existing view checks. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; no production world-writer or architecture change is included.
+Private [PR #340](https://github.com/nico2525nn/rs-fabric/pull/340) merged as `adfca65aa50a1c518a1b8c97d0aae593852f5d35` after independent exact-head review. Its implementation/test commit is `6fb3c63cc568259563926382301efda37e9aa87e` / tree `650149944d4316642399120838ff235473ce5fb6`; the full source-bound integration ran on exact PR source head `f1508baccfbdc67f37dd652fb9b8bebfac4a6047` / tree `c49d0cdd97d4e4c37a0da4a66fa6bd178904c56d` before the final evidence update. The dedicated worktree was `/home/nico/dev/rs-fabric-m3-two-session-crash-recovery`, branch `goal/m3-two-session-crash-recovery`. The code changed the Phase 4 crash harness and regression tests plus a Java test-only property that relaxes player-view matching only during the exact `reload-next-rust` recovery fixture. Ordinary modes keep their existing view checks. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; no production world-writer or architecture change is included.
 
 ### Local gates
 
