@@ -1,7 +1,30 @@
 <a id="m2-official-client-vanilla-matrix-pr342-2026-11-09"></a>
-## M2 official-client Vanilla matrix — prior attempt excluded; revalidation pending — 2026-11-09
+## M2 official-client Vanilla matrix — final guarded revalidation — private PR #342 — 2026-11-09
 
-**Correction:** The historical full matrix and its screenshot are diagnostic only. The client process log shows that the offline synthetic client connected to a Mojang authentication endpoint and received HTTP 401, so this evidence does not meet the offline/loopback-only requirement. A later attempt blocked three non-loopback TCP connects and recorded no HTTP 401, but still allowed host-name resolution; it is also excluded. PR #342 now blocks nonnumeric host resolution as well as non-loopback socket operations. The current full matrix and manual screenshot review are pending. Do not use the historical PASS text below as final M2 acceptance.
+### Tested source and local verification
+
+The exact source was PR #342 commit `721836f734ff38411b5227915591fa3031fe22ee`, tree `e2fcac3974f2cf47b07e68fe4b9a5f9572610281`, with a clean worktree, based on merged PR #341 commit `34a288b7ca7797876981b22b11dc1d2d4d421b02`. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Product Rust/Java code is unchanged; this PR updates only the M2 validation path and tests.
+
+The full M2 Python discovery passed **61/61** tests; supporting private-Xvfb and Minecraft-client helper suites passed **21/21**. The combined log is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-final-python-tests.log` (656 bytes, SHA-256 `34ee306ad43e0f36ab8c580a13443f65af8f749e462c3983f91b73956b043989`). The process-group cleanup regression intentionally emits its injected unkillable nested-group diagnostic; both suites finish `OK`. `cargo fmt --all -- --check` and `git diff --check` passed. The locked release build succeeded with runtime SHA-256 `beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167`; the Java source and product artifacts are unchanged from the earlier offline Gradle build.
+
+The full report is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-headless-client-matrix-pr342-final-egress-guard.json` (470,560 bytes, SHA-256 `10e8a38ec67011e4903508a8cd7446aa3da8bf102f6652eed45ad808a0f1b10a`). It records `m2MatrixRunCompleted=true`, `m2ProtocolProbePassed=true`, `m2InvalidPacketProbePassed=true`, and after screenshot review `m2RealMinecraftClientPassed=true`. Three Java and three Rust Protocol 763 cycles, one-byte/uneven application-write profiles, four invalid-packet cases with fresh health checks passed. Java delivered 77 Chunk Data packets per cycle and Rust 49; equal terrain or packet payload parity is not claimed.
+
+### Official-client and egress evidence
+
+The official Mojang Minecraft 1.20.1 client ran with pinned Java 17, offline synthetic `RSFabricM2` identity, and the Rust server at `127.0.0.1:40453`. The report captured the client connection, private Xvfb isolation, master volume 0, OpenAL `No Output`, and `prismUsed=false`. Four external hostname resolutions were rejected inside the pinned Minecraft JVM before DNS lookup; its report observed no HTTP 401. The exact process log is 13,141 bytes, SHA-256 `84194ee233099db9693f6977ae4db30886b3d3fd4915ef7a5e7fdcc421e5c106`; the Minecraft client log is 8,912 bytes, SHA-256 `e2d0cc2f5a1336aee2778bc41464c194acee97022cb807ec5ea39215b2c26824`.
+
+The egress guard source SHA-256 is `72e1e6f97adef1a22458f331c3335c420d3039396c54253b81610c0b1827bafe`; the compiled guard SHA-256 is `5851f1fab9dfe4f8f06b3e9b7d92e36fd5ee0160ca438088911dd026a8b2dbfc`. The harness verifies the library mapping and active marker in the Minecraft JVM. This uses `LD_PRELOAD` libc resolver/socket interposition in the pinned dynamic client; it is application-scoped, not a kernel network namespace, and does not establish safety against arbitrary native code or direct syscalls.
+
+The manually reviewed XWD screenshot is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-d6c9a6222af5/m2-headless-official-client.xwd`, 3,689,579 bytes, SHA-256 `645b513584eaf6234cc04ceb342e0926507d86455cede7edc1835b920dee33d4`. Visual inspection confirms the loaded Superflat world, crosshair, survival HUD, and hotbar. The PNG preview has SHA-256 `724914053e4dd65d676e30c5a8582a96c8d5a593dfa53df24634f2f9c05b4e21`. This run does not establish online authentication, gameplay compatibility, terrain parity, or host-compositor focus behavior; Prism was not launched.
+
+All build/test/report artifacts stayed on internal `/home/nico/dev/rs-fabric-cache`; no GitHub Actions run was dispatched. M2's named initial login/render cases pass, while the remaining `UNPROVEN`/`UNSUPPORTED` rows and M3–M12 acceptance remain open. PR #342 stays Draft pending independent exact-head review.
+
+---
+
+<a id="m2-official-client-pr342-prior-attempts"></a>
+## Earlier PR #342 client attempts — excluded from M2 acceptance
+
+The first official-client report on `8637c25c` is invalid as offline-only evidence: the client reached a Mojang authentication API and received HTTP 401. The intermediate run on `41205011` blocked three non-loopback TCP connection attempts and observed no HTTP 401, but still allowed hostname resolution. Both reports remain diagnostic only; the final guarded result above supersedes them.
 
 ### Source and design boundary
 
