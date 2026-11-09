@@ -49,6 +49,11 @@ ENTITY_POSITION_PATTERN = re.compile(
 )
 
 
+def desktop_focus_safety_status():
+    """Private Xvfb does not observe focus changes on the host desktop compositor."""
+    return "UNVERIFIED"
+
+
 def load_module(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -1139,7 +1144,7 @@ def run_probe(args):
         "clientWindowIsolation": (
             "direct Mojang client in private Xvfb; the client process has no host display, Wayland, D-Bus, or audio route"
         ),
-        "desktopFocusSafety": "PASS_PRIVATE_XVFB_NO_HOST_DESKTOP_ROUTE",
+        "desktopFocusSafety": desktop_focus_safety_status(),
         "gameplay": server_environment,
         "failure": failure,
         "acceptance": {
