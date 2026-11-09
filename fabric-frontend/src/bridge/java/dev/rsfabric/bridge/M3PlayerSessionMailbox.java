@@ -34,6 +34,10 @@ final class M3PlayerSessionMailbox {
     private int totalInboundFrames;
     private int totalOutboundFrames;
     private long lastGeneration;
+    private long pendingDurableOutboundSequence;
+    private long pendingDurableOutboundGeneration;
+    private long releasedDurableOutboundSequence;
+    private long releasedDurableOutboundGeneration;
 
     synchronized boolean open(
             long generation,
@@ -218,8 +222,8 @@ final class M3PlayerSessionMailbox {
             return false;
         }
         byte[] copy = frame.clone();
-        boolean keepAliveControl = session.pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
-        OutboundPacket packet = new OutboundPacket(copy, session.pendingDurableOutboundSequence, keepAliveControl);
+        boolean keepAliveControl = pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
+        OutboundPacket packet = new OutboundPacket(copy, pendingDurableOutboundSequence, keepAliveControl);
         session.outbound.addLast(packet);
         session.outboundBytes += copy.length;
         totalOutboundBytes += copy.length;
@@ -228,46 +232,61 @@ final class M3PlayerSessionMailbox {
         return true;
     }
 
-    /** Holds packets produced by one durable world transaction behind its exact receipt. */
+    /** Holds world output from every player session behind one exact durable world receipt. */
     synchronized boolean beginDurableOutboundGate(long generation, long tickSequence) {
         Session session = active.get(generation);
         if (session == null || session.closeRequested || session.failure != null) {
             return false;
         }
         if (tickSequence <= 0) {
-            fail(session, "invalid durable player-action outbound gate sequence");
+            fail(session, "invalid durable world outbound gate sequence");
             return false;
         }
-        if (session.pendingDurableOutboundSequence == tickSequence) {
-            return true;
-        }
-        if (session.pendingDurableOutboundSequence != 0 || tickSequence <= session.releasedDurableOutboundSequence) {
-            fail(session, "overlapping or stale durable player-action outbound gate sequence");
+        if (pendingDurableOutboundSequence == tickSequence) {
+            if (pendingDurableOutboundGeneration == generation) {
+                return true;
+            }
+            fail(session, "durable world outbound gate sequence was reused by a different player session");
             return false;
         }
-        session.pendingDurableOutboundSequence = tickSequence;
+        if (pendingDurableOutboundSequence != 0 || tickSequence <= releasedDurableOutboundSequence) {
+            fail(session, "overlapping or stale durable world outbound gate sequence");
+            return false;
+        }
+        pendingDurableOutboundSequence = tickSequence;
+        pendingDurableOutboundGeneration = generation;
         return true;
     }
 
     /** Releases only frames tagged by the exact durable tick receipt. */
     synchronized boolean releaseDurableOutboundGate(long generation, long tickSequence) {
         Session session = active.get(generation);
-        if (session == null || session.failure != null) {
-            return false;
-        }
         if (tickSequence <= 0) {
-            fail(session, "invalid durable player-action outbound gate release sequence");
+            if (session != null) {
+                fail(session, "invalid durable world outbound gate release sequence");
+            }
             return false;
         }
-        if (session.pendingDurableOutboundSequence == 0 && session.releasedDurableOutboundSequence == tickSequence) {
+        if (pendingDurableOutboundSequence == 0
+                && releasedDurableOutboundSequence == tickSequence
+                && releasedDurableOutboundGeneration == generation) {
             return true;
         }
-        if (session.pendingDurableOutboundSequence != tickSequence) {
-            fail(session, "durable player-action outbound gate release does not match its pending tick");
+        if (pendingDurableOutboundSequence != tickSequence || pendingDurableOutboundGeneration != generation) {
+            if (session != null) {
+                fail(session, "durable world outbound gate release does not match its pending owner and tick");
+            }
             return false;
         }
-        session.releasedDurableOutboundSequence = tickSequence;
-        session.pendingDurableOutboundSequence = 0;
+        // A durable world receipt belongs to the world transaction, not to the health of the
+        // originating network mailbox. A failed/closing owner may have had its own queue dropped,
+        // while the same world update is still queued for healthy sessions. The exact owner+tick
+        // receipt must release those sessions so one player's transport failure cannot freeze the
+        // shared world indefinitely.
+        releasedDurableOutboundSequence = tickSequence;
+        releasedDurableOutboundGeneration = generation;
+        pendingDurableOutboundSequence = 0;
+        pendingDurableOutboundGeneration = 0;
         return true;
     }
 
@@ -280,16 +299,16 @@ final class M3PlayerSessionMailbox {
         if (packet == null) {
             return null;
         }
-        if (packet.durableTickSequence > session.releasedDurableOutboundSequence) {
+        if (packet.durableTickSequence > releasedDurableOutboundSequence) {
             // KeepAlive is the only packet allowed to overtake a durable world update. Without
             // this bounded control-plane exception, the Rust transport cannot answer the server's
             // ping while the action's exact world receipt is still being forced to disk.
-            if (session.pendingDurableOutboundSequence == 0) {
+            if (pendingDurableOutboundSequence == 0) {
                 return null;
             }
             for (var iterator = session.outbound.iterator(); iterator.hasNext(); ) {
                 OutboundPacket queued = iterator.next();
-                if (queued.durableTickSequence > session.releasedDurableOutboundSequence && queued.keepAliveControl) {
+                if (queued.durableTickSequence > releasedDurableOutboundSequence && queued.keepAliveControl) {
                     iterator.remove();
                     session.outboundBytes -= queued.frame.length;
                     totalOutboundBytes -= queued.frame.length;
@@ -344,13 +363,15 @@ final class M3PlayerSessionMailbox {
         }
         System.out.printf(
                 "RS_FABRIC_M3_OUTBOUND_BLOCK_UPDATE_TRACE stage=%s generation=%d durable_tick_sequence=%d "
-                        + "released_tick_sequence=%d pending_tick_sequence=%d position=%d,%d,%d state_id=%d "
+                        + "released_tick_sequence=%d pending_tick_sequence=%d gate_owner_generation=%d "
+                        + "position=%d,%d,%d state_id=%d "
                         + "frame_bytes=%d queue_frames=%d queue_bytes=%d monotonic_ns=%d%n",
                 stage,
                 generation,
                 packet.durableTickSequence,
-                session.releasedDurableOutboundSequence,
-                session.pendingDurableOutboundSequence,
+                releasedDurableOutboundSequence,
+                pendingDurableOutboundSequence,
+                pendingDurableOutboundGeneration,
                 update.x(),
                 update.y(),
                 update.z(),
@@ -367,9 +388,9 @@ final class M3PlayerSessionMailbox {
             return closed.containsKey(generation);
         }
         session.closeRequested = true;
-        // Drop queued network traffic for the disconnected client, but keep an active durable receipt
-        // gate until the server-thread commit either releases that exact tick or fails closed.
-        clearQueuedTraffic(session, true);
+        // Drop this client's frames. The world-wide durable gate remains active across every session
+        // until its owner publishes the matching world receipt or the server fails closed.
+        clearQueuedTraffic(session);
         return true;
     }
 
@@ -378,12 +399,18 @@ final class M3PlayerSessionMailbox {
         return session != null && session.closeRequested;
     }
 
-    synchronized void finishClose(long generation, int playerCount) {
-        Session session = active.remove(generation);
-        if (session != null) {
-            clearQueues(session);
-            closed.put(generation, new ClosedSession(playerCount, session.failure));
+    synchronized boolean finishClose(long generation, int playerCount) {
+        Session session = active.get(generation);
+        if (session == null) {
+            return closed.containsKey(generation);
         }
+        if (pendingDurableOutboundGeneration == generation && pendingDurableOutboundSequence != 0) {
+            return false;
+        }
+        active.remove(generation);
+        clearQueues(session);
+        closed.put(generation, new ClosedSession(playerCount, session.failure));
+        return true;
     }
 
     synchronized void fail(long generation, String message) {
@@ -544,10 +571,6 @@ final class M3PlayerSessionMailbox {
     }
 
     private void clearQueuedTraffic(Session session) {
-        clearQueuedTraffic(session, false);
-    }
-
-    private void clearQueuedTraffic(Session session, boolean preservePendingDurableOutboundSequence) {
         totalInboundBytes -= session.inboundBytes;
         totalOutboundBytes -= session.outboundBytes;
         totalInboundFrames -= session.inbound.size();
@@ -556,9 +579,6 @@ final class M3PlayerSessionMailbox {
         session.outbound.clear();
         session.inboundBytes = 0;
         session.outboundBytes = 0;
-        if (!preservePendingDurableOutboundSequence) {
-            session.pendingDurableOutboundSequence = 0;
-        }
     }
 
     private void clearDispatchingInbound(Session session) {
@@ -595,8 +615,6 @@ final class M3PlayerSessionMailbox {
         private boolean dispatchingActionPermitPending;
         private long inboundBytes;
         private long outboundBytes;
-        private long pendingDurableOutboundSequence;
-        private long releasedDurableOutboundSequence;
         private boolean closeRequested;
         private String failure;
 

@@ -17,7 +17,7 @@ final class M3PlayerSessionMailboxTest {
     private static final String PLAYER_UUID = "123e4567-e89b-12d3-a456-426614174000";
 
     @Test
-    void multipleIncreasingGenerationsKeepIndependentSessionQueuesAndGates() {
+    void multipleIncreasingGenerationsShareTheWorldDurabilityGate() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
         byte[] firstInbound = {2, 0, 1};
@@ -40,11 +40,12 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.offerOutbound(1, firstOutbound));
         assertTrue(mailbox.offerOutbound(2, secondOutbound));
         assertNull(mailbox.pollOutbound(1));
-        assertArrayEquals(secondOutbound, mailbox.pollOutbound(2));
+        assertNull(mailbox.pollOutbound(2), "a broadcast to another player must remain behind the world receipt");
         assertTrue(mailbox.releaseDurableOutboundGate(1, 1));
         assertArrayEquals(firstOutbound, mailbox.pollOutbound(1));
+        assertArrayEquals(secondOutbound, mailbox.pollOutbound(2));
 
-        mailbox.finishClose(1, 0);
+        assertTrue(mailbox.finishClose(1, 0));
         assertArrayEquals(new long[] {2}, mailbox.activeGenerations());
         assertEquals(2, mailbox.activeGeneration());
         assertFalse(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
@@ -352,20 +353,32 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
-    void durableOutboundGateRejectsWrongReceiptAndClearsQueuedPackets() {
+    void exactWorldReceiptReleasesHealthySessionsAfterOwnerMailboxFailure() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
-        byte[] frame = {2, 0, 1};
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        byte[] ownerFrame = {2, 0, 1};
+        byte[] siblingFrame = {2, 0, 2};
 
         assertTrue(mailbox.open(8, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(9, secondUuid, "Player_2", "[]", "127.0.0.1"));
         assertTrue(mailbox.beginDurableOutboundGate(8, 42));
-        assertTrue(mailbox.offerOutbound(8, frame));
+        assertTrue(mailbox.offerOutbound(8, ownerFrame));
+        assertTrue(mailbox.offerOutbound(9, siblingFrame));
+        assertNull(mailbox.pollOutbound(9), "the sibling remains gated while the owner receipt is unresolved");
 
         assertFalse(mailbox.releaseDurableOutboundGate(8, 43));
-        assertTrue(mailbox.failure(8).startsWith("durable player-action outbound gate release"));
+        assertTrue(mailbox.failure(8).startsWith("durable world outbound gate release"));
         assertNull(mailbox.pollOutbound(8));
+        assertNull(mailbox.pollOutbound(9), "a mismatched receipt must not release any session");
+        assertEquals(1, mailbox.outboundFrames(), "only the failed owner's queue was discarded");
+        assertEquals(siblingFrame.length, mailbox.outboundBytes());
+
+        assertTrue(mailbox.releaseDurableOutboundGate(8, 42),
+                "the exact world receipt remains authoritative after the owner's transport failed");
+        assertNull(mailbox.pollOutbound(8), "the failed owner's queue remains discarded");
+        assertArrayEquals(siblingFrame, mailbox.pollOutbound(9));
         assertEquals(0, mailbox.outboundFrames());
         assertEquals(0, mailbox.outboundBytes());
-        assertFalse(mailbox.releaseDurableOutboundGate(8, 42));
     }
 
     @Test
@@ -379,6 +392,7 @@ final class M3PlayerSessionMailboxTest {
         assertNull(mailbox.pollOutbound(12), "the durable frame must remain held before receipt");
 
         assertTrue(mailbox.requestClose(12));
+        assertFalse(mailbox.finishClose(12, 0), "the gate owner cannot retire before its world receipt");
         assertEquals(0, mailbox.outboundFrames(), "disconnect must discard queued packets");
         assertEquals(0, mailbox.outboundBytes());
         assertFalse(mailbox.offerOutbound(12, frame), "a disconnected session cannot accept new packets");
@@ -389,10 +403,11 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "receipt delivery remains idempotent");
         assertNull(mailbox.pollOutbound(12), "a released receipt must not send packets to a closed client");
         assertNull(mailbox.failure(12));
+        assertTrue(mailbox.finishClose(12, 0));
     }
 
     @Test
-    void durableOutboundGateIsSessionScopedAcrossCloseAndReopen() {
+    void durableOutboundGateSequenceAndReceiptAreWorldScopedAcrossSessions() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         byte[] frame = {2, 0, 1};
 
@@ -401,16 +416,23 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.offerOutbound(9, frame));
         assertNull(mailbox.pollOutbound(9));
         assertTrue(mailbox.requestClose(9));
-        mailbox.finishClose(9, 0);
+        assertFalse(mailbox.finishClose(9, 0), "the world gate owner remains until receipt release");
+        assertTrue(mailbox.releaseDurableOutboundGate(9, 900));
+        assertTrue(mailbox.finishClose(9, 0));
 
         assertTrue(mailbox.open(10, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
-        assertTrue(mailbox.beginDurableOutboundGate(10, 1), "a new generation has an independent tick sequence");
-        assertTrue(mailbox.offerOutbound(10, frame));
+        assertFalse(mailbox.beginDurableOutboundGate(10, 900), "a new player cannot reuse a world receipt sequence");
+        assertTrue(mailbox.failure(10).startsWith("overlapping or stale durable world outbound gate"));
+        assertTrue(mailbox.finishClose(10, 0));
+
+        assertTrue(mailbox.open(11, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(11, 901));
+        assertTrue(mailbox.offerOutbound(11, frame));
         assertEquals(1, mailbox.outboundFrames());
-        assertNull(mailbox.pollOutbound(10));
-        assertTrue(mailbox.releaseDurableOutboundGate(10, 1));
-        assertArrayEquals(frame, mailbox.pollOutbound(10));
-        assertNull(mailbox.failure(10));
+        assertNull(mailbox.pollOutbound(11));
+        assertTrue(mailbox.releaseDurableOutboundGate(11, 901));
+        assertArrayEquals(frame, mailbox.pollOutbound(11));
+        assertNull(mailbox.failure(11));
     }
 
     @Test

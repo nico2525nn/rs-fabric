@@ -523,7 +523,10 @@ public final class M3PlayerSessionBridge {
                 }
                 if (boundGeneration != generation) {
                     try {
-                        invoke(FINISH_CLOSE, generation, -1);
+                        if (!Boolean.TRUE.equals(invoke(FINISH_CLOSE, generation, -1))) {
+                            throw new IllegalStateException(
+                                    "Rust player-session close is deferred by an unresolved durable world gate");
+                        }
                         System.out.printf(
                                 "RS_FABRIC_M3_RUST_PLAYER_SESSION_REJECTED_CLOSED generation=%d%n",
                                 generation);
@@ -3620,7 +3623,10 @@ public final class M3PlayerSessionBridge {
                 playerCountAtClose[0] = server == sessionServer && server != null
                         ? server.getPlayerManager().getCurrentPlayerCount()
                         : -1;
-                invoke(FINISH_CLOSE, generation, playerCountAtClose[0]);
+                if (!Boolean.TRUE.equals(invoke(FINISH_CLOSE, generation, playerCountAtClose[0]))) {
+                    throw new IllegalStateException(
+                            "Rust player-session close is deferred by an unresolved durable world gate");
+                }
             }
         }, !terminal);
 
