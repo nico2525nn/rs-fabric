@@ -1,3 +1,69 @@
+<a id="m2-official-client-vanilla-matrix-pr342-2026-11-09"></a>
+## M2 official-client Vanilla matrix — PID-correlated revalidation — private PR #342 — 2026-11-09
+
+### Reviewed finding and tested source
+
+Private [PR #342](https://github.com/nico2525nn/rs-fabric/pull/342) targets `main` from `goal/m2-headless-minecraft-client`; the source base is merged PR #341 `34a288b7ca7797876981b22b11dc1d2d4d421b02`. Independent strict review of prior head `65e42fd85f85e879bdde831ac32256d63a9df0d3` scored **7/10** and found a P2: blocked resolver/socket events had no PID, and the harness accepted an event from any process in the guarded group. Commit `191608d1dd32d9729a81058a84ad3f7be768e4d6` adds `getpid()` to every blocked event, tracks per-PID events, and accepts the probe only when the exact launched Minecraft JVM PID emitted a block. Tests cover child PID attribution and reject uncorrelated events. The full matrix and real-client evidence were recaptured on this exact clean source head, tree `9785481e7231f16d559f37b8615e130ed3c271e2`. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Rust and Java product sources are unchanged. Independent strict review of exact PR head `2b2532d360b749e1625fba7851490ed038b87d30` / tree `e140412c68da77c6f2f24a920fcc219fc4d442b5` scored **9/10 with zero actionable P0–P3 findings**. It confirmed the PID attribution, rerun evidence, all recomputed report/log/guard/screenshot hashes, correct PR body/head/base, private/open/draft state, and absence of Actions runs. The review result is recorded here; this follow-up documentation commit is awaiting exact-head re-review.
+
+### Local build, tests, and matrix
+
+The source-bound Python discovery passed **61/61 M2 tests** and **21/21 supporting Xvfb/client-helper tests**. Logs: `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-python-tests.log` (656 bytes, SHA-256 `df9de542786c66b3af4bba833b76a20fc655e34e326c57e18e74eace2d164d13`). The process-group cleanup regression intentionally prints an injected unkillable-group diagnostic; both suites finish `OK`. `cargo fmt --all -- --check` and `git diff --check` passed. The locked Rust release build passed with runtime SHA-256 `beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167`; its log is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-rust-release.log` (20,405 bytes, SHA-256 `7c8c62e1fc3ee743915c0ba450f17da72714846ca530a4510f547b2700f566ca`). Offline Gradle `clean build` passed with 56 actionable tasks using OpenJDK 25; Java product source is unchanged. Log: `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-gradle-build.log` (7,484 bytes, SHA-256 `ab7d21dc149d7361d3d3f2216306e3127afd9c617a314924ad8504e3086bf86a`).
+
+The full report is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-headless-client-matrix-pr342-pid-correlated.json` (471,117 bytes, SHA-256 `b3abbdb1312ef2a4b8258154533ce45c4a42c489a28ba02ed820569c3c312c67`). It records `m2MatrixRunCompleted=true`, `m2ProtocolProbePassed=true`, `m2InvalidPacketProbePassed=true`, and `m2RealMinecraftClientPassed=true` after exact-screenshot review. Three Java and three Rust Protocol 763 cycles, both fragmentation profiles, and all four invalid-packet cases with fresh health checks passed. Java delivered 77 Chunk Data packets per cycle and Rust 49; equal terrain or packet payload parity is not claimed. The matrix transcript is 280 bytes, SHA-256 `5ee0ddcc1dffe3177015e5524f29af104cf49547593adf9e83265f8235bc06eb`.
+
+### Official client, egress attribution, and focus boundary
+
+The official Mojang Minecraft 1.20.1 client ran directly with pinned Java 17, offline synthetic identity `RSFabricM2`, and the Rust server at `127.0.0.1:41453`. It used private Xvfb `:2`, master sound 0, and OpenAL `No Output`; `prismUsed=false`. Four hostname-resolution denials were emitted by the exact Minecraft JVM PID `3824313`; the report records `blockedAttemptCountsByPid={"3824313":4}` and `unattributedBlockedAttemptCount=0`. No HTTP 401 was observed. The event log is 13,190 bytes, SHA-256 `dcf16309f6f0c03060ccd93f653b6043a4bc524ad2e6eea896e94f9e3673530a`; the client log is 8,913 bytes, SHA-256 `29b1062a270ec7b50ec1d34ff55602e7285a188b6089baabb2fbfce4258c82dc`.
+
+The egress guard source SHA-256 is `5e8adeb53a0cfb45782aedf06e1cefe837f051cd3d5b5c445bea4c230e39082e`; the compiled library SHA-256 is `a0d8d9722bc0cceb9430cbb1b71387034d9d75ac99fd6c8c53cff4c0ef2f6737`. The guard uses `LD_PRELOAD` libc resolver/socket interposition in the pinned dynamic client. This is application-scoped protection, not a kernel network namespace; it does not establish safety against arbitrary native code or direct syscalls.
+
+Manual visual review passed for screenshot `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-6d6a8b70984e/m2-headless-official-client.xwd` (3,689,579 bytes, SHA-256 `2fcc366e100e788fd16fd1af7273e6c63aa10d84c57cf0e2dfc29bbbe03374af`); it shows the loaded Superflat world, crosshair, Survival HUD, and hotbar. PNG preview SHA-256 is `6d5ea8479f74db450ef1573a5cd9986293575fffedf31a6b3124caee8eb67e99`. Prism was not launched. The user confirms that Prism aggressively steals desktop focus; private Xvfb isolates this direct client from the host compositor and does not test or establish focus safety for Prism or a normal desktop window.
+
+All build/test/report artifacts stayed on internal `/home/nico/dev/rs-fabric-cache`; no GitHub Actions workflow was dispatched. The remaining `UNPROVEN`/`UNSUPPORTED` M2 rows and M3–M12 acceptance remain open. Keep PR #342 Draft and unmerged until an independent strict review of the final pushed PR head finds no actionable issues.
+
+---
+
+<a id="m2-official-client-pr342-prior-attempts"></a>
+## Earlier PR #342 client attempts — excluded from M2 acceptance
+
+The first official-client report on `8637c25c` is invalid as offline-only evidence: the client reached a Mojang authentication API and received HTTP 401. The intermediate run on `41205011` blocked three non-loopback TCP connection attempts and observed no HTTP 401, but still allowed hostname resolution. Both reports remain diagnostic only; the final guarded result above supersedes them.
+
+### Source and design boundary
+
+Private [PR #342](https://github.com/nico2525nn/rs-fabric/pull/342) is Open/Draft on `goal/m2-headless-minecraft-client`, based on merged PR #341 commit `34a288b7ca7797876981b22b11dc1d2d4d421b02`. The implementation/test source is exact clean commit `8637c25c72f3baa70195e2f33bf526e0fc2382c7`, tree `5d65881f8966939fc5cf8f1c46fc2ac721442e2c`. The run records `workingTreeDirty=false`, no untracked files, and an empty tracked delta. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; it is unchanged. The PR changes test scripts and tests only; the RUST_ONLY candidate, Java product path, and single World Authority design are not modified.
+
+### Local build and test gates
+
+| Gate | Result |
+|---|---|
+| `TMPDIR=.../tmp CARGO_TARGET_DIR=.../cargo-target CARGO_HOME=/home/nico/.cargo cargo build --locked --release --manifest-path runtime-rust/Cargo.toml` | Succeeded. Runtime SHA-256 `beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167`. The unchanged Rust source emits existing `unused`/`dead_code` warnings (31 library and 7 binary); no build error. |
+| `TMPDIR=.../tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:$PATH ./gradlew --offline build` from `fabric-frontend/` | `BUILD SUCCESSFUL`; 55 actionable tasks, 19 executed, 36 up-to-date. The resulting frontend and bridge hashes match the runtime's pinned artifact set. |
+| `TMPDIR=.../tmp PYTHONPYCACHEPREFIX=.../pycache python3 -B -m unittest scripts.test_m2_vanilla_matrix scripts.test_private_xvfb scripts.test_m2_headless_official_client scripts.test_minecraft_1_20_1_client` | **58/58 passed**. Log `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-python-tests.log`, 533 bytes, SHA-256 `aaec9e5c245955eb689777891f2a618da64af435acaad87c51f18334b4d0a05a`. One injected unkillable fake-group diagnostic is expected by its cleanup regression; the suite completed `OK`. |
+| `cargo fmt --all -- --check`; `git diff --check` | Passed on implementation/test head; rerun after this documentation update before final review. |
+| GitHub Actions | Not run or manually dispatched. The implementation commit includes `[skip ci]`. |
+
+### Source-bound Java/Rust matrix
+
+The final run used `scripts/m2-vanilla-matrix.py --run-headless-real-client` with the pinned runtime above, the marked disposable Fabric fixture, Java 17, Gradle host Java 25, and all task cache/TMPDIR paths on internal `/home/nico/dev/rs-fabric-cache`. The report is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-headless-client-matrix-pr342-release-build.json`, 466,476 bytes, SHA-256 `9c0f6fb6da47a33b9d5a2c1fd61210da1aab66667843905c1a0baf5a162d023f`. It binds exact source commit `8637c25c`, the clean tree, runtime SHA, pinned Fabric API, and built frontend/bridge artifact hashes. The disposable Java baseline world is `m2-vanilla-seed0-4aaf570f381e`, and its saved `Data.WorldGenSettings.seed` is 0.
+
+Three Java `FULL_JAVA` and three Rust `RUST_ONLY_candidate` server cycles passed status/login, compression, Game Join, spawn acknowledgement, keepalive, chunk receive, client application-write profiles (`one-byte` and `uneven`), four invalid-packet outcomes, and fresh status/login/chunk health after each adversarial series. Java sent 77 Chunk Data packets per cycle; Rust sent 49. The report marks terrain parity `UNPROVEN`; packet counts and raw hashes are diagnostic only. Online authentication, gameplay, world/player persistence on the Rust candidate, and the remaining Vanilla matrix features were not promoted by this run.
+
+### Official Minecraft client, display/audio isolation, and visual result
+
+The harness fetched/verified Mojang's official 1.20.1 version metadata (SHA-1 `72ae93b0934df5541860e3e6b72cf883c74da491`) and client JAR (SHA-256 `56b71336d2b4fdffd197f56595b0da93e32a946f78f382a299b8f4b92758bb0f`), plus asset index `5` with 3,598 assets and 45 classpath libraries. It directly launched the official client with pinned Java 17, offline synthetic username `RSFabricM2` / UUID `6062fcb5-9f93-3bed-9390-35c764dfc579`, access token `0`, and the Rust server at the random loopback endpoint `127.0.0.1:35855`. This is not online authentication and sends no licensed account token.
+
+The client logged its connection, wrapper exit was 0, and the screenshot visibly shows the Rust candidate's Superflat world, crosshair, Survival HUD, and hotbar. The screenshot is `/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-b2ff31903c88/m2-headless-official-client.xwd`, SHA-256 `dc9df9b9101f9836c13744c2ee616c6d3491a1c387cc80d6404dd0a65e7a71b0`; its exact hash is recorded in the final matrix report's manual `visualReview` as `PASS`. The client log is 3,620 bytes, SHA-256 `2fd37af4508c536bcc336f404e08515d2372b6fd26d26290c0b1cdcfc4031fa0`.
+
+The report proves private Xvfb process/display isolation, with host `DISPLAY` and `WAYLAND_DISPLAY` absent, no session or desktop activation routes passed to the client, master sound 0, and OpenAL `No Output`. It records `prismUsed=false`. Prism was not launched. This test does not measure host compositor focus behavior and is not evidence that a desktop Prism window is safe.
+
+### Superseded run and cleanup
+
+An initial complete matrix was run before the explicit release rebuild. Its source was clean at the same commit, but it recorded the pre-existing runtime SHA `95b6866d28bc21231af2904e98b128dc6da604d08cb8188cf7e798080d2a43c9`, while the subsequent clean `cargo build --release` produced `beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167`. To avoid attributing the integration to an artifact that did not match the release build, that first report is not counted as final evidence. The complete Java/Rust matrix and direct client run above were repeated against the rebuilt binary and exact same clean source head.
+
+The full report and screenshot stay under internal `/home/nico/dev/rs-fabric-cache`; no large data or cache was written under `/tmp` or external storage. The client, Xvfb, Rust candidate, Java baseline, and matrix processes exited. The repository main worktree `/home/nico/dev/rs-fabric` was not edited. This evidence closes only the listed M2 real-client login/initial-render gap; M3 and M4–M12 remain incomplete, and PR #342 remains Draft pending independent exact-head review.
+
+---
+
 <a id="m3-action-correlated-save-timing-2026-11-09"></a>
 ## M3 action-correlated save timing diagnostics — private Draft PR #341 — 2026-11-09
 

@@ -38,6 +38,7 @@ from protocol763_invalid_packet_probes import run_invalid_packet_probes
 PROBE_PATH = ROOT / "scripts" / "phase1-smoke.py"
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"
+HEADLESS_REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-headless-official-client.py"
 PROBE_TIMEOUT_SECONDS = 25.0
 JAVA_SERVER_TIMEOUT_SECONDS = 1800
 JAVA_RUNNER_TIMEOUT_SECONDS = JAVA_SERVER_TIMEOUT_SECONDS + 120
@@ -661,9 +662,78 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
     return report
 
 
+def run_headless_real_client_probe(port, report_directory, jdk17_home, temp_directory,
+                                   cache_root, screenshot_tool):
+    if jdk17_home is None:
+        raise ValueError("direct official Minecraft client mode requires the pinned Java 17 home")
+    report_path = report_directory / "rust-real-client-report.json"
+    wrapper_log = report_directory / "rust-real-client-wrapper.log"
+    process_group_manifest = report_directory / "rust-real-client-process-groups.txt"
+    official_cache = cache_root / "minecraft-1.20.1-official-client"
+    command = [
+        sys.executable,
+        "-B",
+        str(HEADLESS_REAL_CLIENT_RUNNER),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--jdk17-home",
+        str(jdk17_home),
+        "--cache-root",
+        str(official_cache),
+        "--game-directory",
+        str(report_directory / "official-minecraft-game"),
+        "--native-directory",
+        str(official_cache / "natives"),
+        "--temp-directory",
+        str(temp_directory),
+        "--report",
+        str(report_path),
+        "--process-group-manifest",
+        str(process_group_manifest),
+        "--screenshot-tool",
+        screenshot_tool,
+    ]
+    environment = os.environ.copy()
+    for key in tuple(environment):
+        if key.startswith("RS_FABRIC_"):
+            environment.pop(key, None)
+    environment["TMPDIR"] = str(temp_directory)
+    environment["PYTHONPYCACHEPREFIX"] = str(temp_directory.parent / "pycache")
+    with wrapper_log.open("w", encoding="utf-8") as output:
+        process = subprocess.Popen(
+            command,
+            cwd=ROOT,
+            env=environment,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        return_code = wait_for_grouped_process(
+            process,
+            900,
+            30,
+            "direct official Minecraft client harness",
+            wrapper_log,
+            process_group_manifest,
+        )
+    if not report_path.is_file():
+        raise RuntimeError(
+            f"direct official Minecraft client harness exited with {return_code} without a report; "
+            f"inspect {wrapper_log}"
+        )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["wrapperExitCode"] = return_code
+    report["wrapperLog"] = str(wrapper_log)
+    return report
+
+
 def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                    prism_root, prism_jdk17_home, prism_instance, prism_app_id,
-                   screenshot_tool, run_real_client=False):
+                   screenshot_tool, run_real_client=False,
+                   run_headless_real_client=False,
+                   headless_client_jdk17_home=None):
     port = free_loopback_port()
     log_path = report_directory / f"rust-cycle-{cycle}.log"
     probe_log_path = report_directory / f"rust-cycle-{cycle}-probe.log"
@@ -736,6 +806,15 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                     prism_instance,
                     prism_app_id,
                     temp_directory,
+                    screenshot_tool,
+                )
+            elif cycle == 1 and run_headless_real_client:
+                real_client = run_headless_real_client_probe(
+                    port,
+                    report_directory,
+                    headless_client_jdk17_home,
+                    temp_directory,
+                    cache_root,
                     screenshot_tool,
                 )
             elif cycle == 1:
@@ -1062,10 +1141,16 @@ def main():
     parser.add_argument("--report", type=Path, required=True, help="persistent M2 matrix JSON report")
     parser.add_argument("--prism-root", type=Path, help="existing Prism application data root")
     parser.add_argument("--prism-instance", help="marked Minecraft 1.20.1 Prism instance")
-    parser.add_argument(
+    client_options = parser.add_mutually_exclusive_group()
+    client_options.add_argument(
         "--run-real-client",
         action="store_true",
-        help="explicitly launch Prism for the real-client check; omitted runs protocol probes only",
+        help="explicitly launch the configured Prism instance for the real-client check",
+    )
+    client_options.add_argument(
+        "--run-headless-real-client",
+        action="store_true",
+        help="directly launch official Minecraft 1.20.1 in private Xvfb without Prism or host display access",
     )
     parser.add_argument(
         "--prism-jdk17-home",
@@ -1145,6 +1230,8 @@ def run_m2_matrix(
             args.prism_app_id,
             args.screenshot_tool,
             args.run_real_client,
+            args.run_headless_real_client,
+            jdk17_home,
         )
         for cycle in range(1, RUN_COUNT + 1)
     ]
@@ -1212,7 +1299,9 @@ def run_m2_matrix(
         "m2ProtocolProbePassed": protocol_probe_passed,
         "m2InvalidPacketProbePassed": invalid_packet_probe_passed,
         "m2RealMinecraftClientPassed": real_client_passed,
-        "realMinecraftClientSkippedByRequest": not args.run_real_client,
+        "realMinecraftClientSkippedByRequest": not (
+            args.run_real_client or args.run_headless_real_client
+        ),
         "m2MatrixRunCompleted": True,
         "runDirectoryRetentionLimit": MAX_M2_RUN_DIRECTORIES,
         "limitations": [
@@ -1223,7 +1312,7 @@ def run_m2_matrix(
             "Matching raw packet hashes is diagnostic only; this runner does not claim world-generation parity.",
             "Online authentication, gameplay packets, registry/state parity, and all non-probed features remain outside this run.",
             "The real Minecraft client runner retains a screenshot; world rendering is not promoted until that exact screenshot is visually reviewed.",
-            "Prism is not launched unless --run-real-client is explicitly supplied; a skipped client run is not a real-client acceptance pass.",
+            "Neither client path runs by default. --run-real-client uses Prism; --run-headless-real-client directly launches the official offline client on a verified private Xvfb display and does not establish host-compositor focus behavior.",
         ],
         "runDirectory": str(report_directory),
     }
