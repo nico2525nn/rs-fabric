@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-11-09T03:47:00Z",
+  "goalStatus": "active; M0-M12 completion remains unproven",
+  "worktree": {
+    "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
+    "branch": "goal/m2-client-gameplay-matrix",
+    "baseCommit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
+    "rootMainWorktreeTouchedByThisTask": false,
+    "otherTaskWorktreesWithUncommittedChanges": 11,
+    "otherTaskWorktreesRemoved": 0,
+    "worktreeDirty": true
+  },
+  "plan": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "/home/nico/dev/rs-fabric/PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "failedRuntimeAttempt": {
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt6/report.json",
+    "reportSha256": "3e3ffc150a06454a76001890c8a8e55ae91a4ba5293d91905205c6d6797eb718",
+    "sourceCommit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
+    "trackedDeltaSha256": "6b1fa5aafd2dc80ee3d21412fde2a1b1570fe58f3281343945fbeb802fa6d575",
+    "untrackedSourceSha256": {
+      "scripts/m2-java-real-client-gameplay.py": "b380649354072ed90034c2716902c40afa4f8bca78a18118258cb11a597d66e9",
+      "scripts/test_m2_java_real_client_gameplay.py": "af5007ebc38734f8cc3a7403b7c2b1701ddd71dce0a0b88b5bc3d2b60afbffc1"
+    },
+    "acceptance": {
+      "officialClientReachedPlayableWorld": true,
+      "physicalPlaceAndServerDirtReadback": true,
+      "placingDirtConsumedInventoryItem": true,
+      "physicalBreakAndServerAirReadback": true,
+      "droppedItemCollectedIntoInventory": true,
+      "sameWorldBlockAirAfterRestart": true,
+      "samePlayerInventoryAfterRestart": false
+    },
+    "failure": "After restart, the server read dirt Count 2; expected 1.",
+    "cause": "unproven; a three-second held break may have continued into the grass support, and collection movement was unconditional"
+  },
+  "implementedCorrection": {
+    "description": "Hold the physical break only until Java reports target Air; require the support grass to remain; wait for a server inventory decision before bounded collection movement or an explicit skip.",
+    "desktopFocusSafety": "UNVERIFIED_USER_REPORTED_FOCUS_THEFT",
+    "guiIntegrationRerun": false,
+    "prismLaunched": false
+  },
+  "testedSource": {
+    "commit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
+    "trackedDeltaSha256": "562a8d2116fc0be87c62bf3f067a6957b41c66573bbaa04d0a0e3bf9c23c59fe",
+    "files": {
+      "scripts/m2-headless-official-client.py": "f931e6b857cbea386322cbda097b43e5cdc17465b651f7292838be78762044df",
+      "scripts/m2-java-real-client-gameplay.py": "8898b5389aae7248510f199d85e7c0e41050ad58351b0f4a810dcf70f10dbd89",
+      "scripts/m2-vanilla-matrix.py": "656be7d30dcbdc7a9408f5c84b5383e123896380087dfc4681abe992f0540ee2",
+      "scripts/test_m2_headless_official_client.py": "9cf21a34441afa5f83dc92d2540eebd6767533678ed1f3e7e534f6b536e9f6d4",
+      "scripts/test_m2_java_real_client_gameplay.py": "183fbfbcfacc0ec3b0640efbb331ef8ae0bc3ec24f7ff1287bfbf8704e328cec"
+    },
+    "rustOrJavaProductSourceChanged": false
+  },
+  "localVerification": {
+    "headlessClientTests": {
+      "result": "23/23 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-headless-tests-20261109.log",
+      "sha256": "8777898f3af18b66b74834afb92c4bdddf77b911f5d385cad56c4a75c064ee6a"
+    },
+    "gameplayHarnessTests": {
+      "result": "13/13 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-gameplay-tests-20261109.log",
+      "sha256": "1b54e7bd3e4f0557cdf06d1076b6ef63ce21d6c17ecec62d2881ac93eafe1fed"
+    },
+    "m2MatrixTests": {
+      "result": "30/30 passed; cleanup diagnostic is intentionally injected by the regression test",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-matrix-tests-20261109.log",
+      "sha256": "a8a73f2ebfde38a6ea968f64cb3464ae3a49c14dccc94a8e7c3f630b422c5506"
+    },
+    "pythonAstParse": {
+      "result": "passed for two implementation and two test files",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-ast-check-20261109.log",
+      "sha256": "67641bcd0a296cb9b1492d5052d973383df904d105137ab998767b1321266634"
+    },
+    "gitDiffCheck": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-diff-check-20261109.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "buildAndRuntimeIntegration": "not rerun; only Python test harness changed, and GUI focus safety remains unproven",
+    "actionsUsed": false
+  },
+  "storageCleanup": {
+    "target": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target",
+    "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
+    "result": "Removed 5927 files, 3.7GiB total",
+    "preservedRuntime": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/builds/rs-fabric-runtime-attempt6-25d8754b",
+    "preservedRuntimeBytes": 25461384,
+    "preservedRuntimeSha256": "25d8754b50b945b3fa15e1b49c0ebb204eb80a9a265ccff93b85c7faa351e7f3",
+    "taskCacheAfterCleanup": "971 MiB",
+    "internalFreeSpaceAfterCleanup": "98 GiB",
+    "externalStorageUsed": false,
+    "largeTmpArtifactsCreated": false
+  },
+  "integrationAndReview": {
+    "newRealMinecraftAttempt": false,
+    "commit": false,
+    "push": false,
+    "pullRequest": false,
+    "independentStrictReview": "pending"
+  },
+  "remaining": [
+    "Rerun same-world Java physical gameplay and require same-player inventory Count 1 after restart.",
+    "Resolve and verify the user's reported desktop-focus theft before launching another Minecraft or Prism GUI.",
+    "Complete M2 acceptance before advancing the dependency graph; M0-M1 and M3-M12 remain subject to the full Goal audit."
+  ]
+}
