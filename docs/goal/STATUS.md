@@ -1,3 +1,20 @@
+<a id="m3-shared-world-durability-gate-2026-11-09"></a>
+## Latest status — M3 shared-world durable outbound gate — 2026-11-09T23:17 JST
+
+The M0–M12 Goal remains **active**. Private Draft [PR #349](https://github.com/nico2525nn/rs-fabric/pull/349) is on dedicated branch/worktree `goal/m3-simultaneous-java-bound-players`, based on current `origin/main` `6de5f0e57feaa038f81e695ba55e90c8bed84cf8`. Product/test head `5609b79e5bcc24cea5cc2cffbf0f002c5124a058` / tree `4668eece9caff4d960d5df6f74bd841794b2385e` has been pushed. The root `main` worktree was not changed. `PLAN.md`, `docs/goal/MASTER_PLAN.md`, and the user-owned `PLAN2.md` hashes are unchanged.
+
+The independent strict review of predecessor head `9f2b29cc793de349bcc16519fe084a4636086819` scored **5/10** and found one P1: a session-scoped receipt gate could let a shared-world broadcast reach another generation before durability. Head `5609b79e` moves the pending durable sequence and owner to mailbox-global state; all generations now hold gated output until the exact owner/tick receipt. Regressions cover sibling-frame blocking/release, wrong receipts, owner queue failure, and close deferral. PR #349's final exact-head review is pending; no merge is authorized yet.
+
+Clean local build hashes are frontend `cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441` and bridge `7de9767fa643ddead8f6f5b2fda91774767e5cd40fd5bcf8aa5bc0bf9f6220cb`. Full Gradle verification passed **481 tests / 62 reports / zero failures, errors, or skips**. Rust `jvm-callback` verification passed **404 library tests (one ignored), 53 binary tests, one pre-bind integration test, and one doctest**; `cargo fmt --all -- --check` passed.
+
+The installed headless Minecraft 1.20.1 / Fabric 0.19.5 / Protocol 763 run passed two sequential Glass breaks, two exact durable receipts, and same-world reload with both cells read as Air. It used one offline loopback player session. This is compatibility regression evidence only: the Java bridge and Rust transport still bind one live session, Java is still the physical world writer, and M3 Exit/M4–M12 remain incomplete. No GitHub Actions, Prism, or desktop Minecraft GUI was used; the user's focus-stealing report remains authoritative.
+
+After preserving the exact report, Gradle transcript/JUnit archive, and Cargo transcript under the internal task cache, the task Cargo target was cleaned (**4,489 files / 3.5 GiB removed**) and the frontend Gradle build outputs were cleaned. No generated target was placed in `/tmp` or on external storage.
+
+Next: commit and push the persistent ledgers, add their link to the PR description, request an independent exact-head review of PR #349, resolve every actionable finding, and keep the PR Draft until the final head has fresh tests and integration evidence. Then continue M3 toward the actual shared player/world authority rather than treating the mailbox slice as simultaneous-player completion.
+
+---
+
 <a id="m2-gp11-multiplayer-attempt18-2026-11-09"></a>
 ## Latest status — M2 GP-11 exact-position multiplayer and restart proof — 2026-11-09T12:50Z
 

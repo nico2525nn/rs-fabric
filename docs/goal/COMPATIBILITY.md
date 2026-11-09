@@ -39,3 +39,9 @@ The M2 matrix is a gap map, not a general Vanilla compatibility claim. The Rust 
 - Use a normal launch path and real Minecraft clients for RUST_ONLY, HYBRID, and FULL_JAVA. Show the same world/player state across supported transitions.
 - Unknown versions, hashes, Mod behavior, or incomplete evidence must choose Java before opening a world; no guessed Rust ownership.
 - Mark a claim as proved only at its evidence level in `MASTER_PLAN.md`; never promote a fixture result to production compatibility.
+
+## M3 shared-world outbound durability gate — PR #349 Draft — 2026-11-09
+
+The mailbox tests prove that a durable world update queued for another generation remains unpollable until its exact owner/tick receipt, and becomes pollable after receipt. A clean installed Fabric 0.19.5 / Minecraft 1.20.1 / Protocol 763 run on this code head passed two sequential Vanilla Glass breaks and same-world recovery with one offline player session. See [the exact verification](VERIFICATION.md#m3-shared-world-durability-gate-2026-11-09) and [manifest](evidence/m3-shared-world-durability-gate-2026-11-09.json).
+
+This is mailbox and single-session regression evidence only. It does not prove a second Java-bound player, concurrent gameplay, broad Fabric/Mixin/Create behavior, a universal shared world authority, or Rust physical world writes. The Java bridge and Rust transport still bind one generation; Java remains the physical writer. PR #349 is Draft and awaiting independent exact-head review.

@@ -1,3 +1,11 @@
+## B-M3 update — world-scoped durable outbound gate — private PR #349 Draft — 2026-11-09
+
+The strict review of PR #349's predecessor head `9f2b29cc793de349bcc16519fe084a4636086819` scored **5/10** and found a P1: per-generation packet gates did not protect shared-world Block Update broadcasts queued to other generations. Code head `5609b79e5bcc24cea5cc2cffbf0f002c5124a058` adds one mailbox-global sequence/owner barrier and regression tests proving sibling output stays blocked before the exact receipt. A failed owner queue is discarded, but the matching durable world receipt can still release healthy siblings. Full local Gradle/Rust tests and one installed single-session sequential durability/restart run passed; the installed run is not multi-player proof. Exact details and hashes are in [VERIFICATION.md](VERIFICATION.md#m3-shared-world-durability-gate-2026-11-09) and [the evidence manifest](evidence/m3-shared-world-durability-gate-2026-11-09.json).
+
+Private [PR #349](https://github.com/nico2525nn/rs-fabric/pull/349) remains OPEN/Draft. The P1 is addressed in code but the final exact-head independent review is pending, so do not merge. The Java session bridge and Rust transport still support one bound live generation; simultaneous Java-bound players, Rust physical world writes, M3 Exit, and M4–M12 remain open. Java is still the physical world writer. No Prism or desktop Minecraft GUI was launched because the user reports foreground-focus theft.
+
+---
+
 ## B-M3 update — distinct player session identities — PR #336 merged — 2026-11-08
 
 Private [PR #336](https://github.com/nico2525nn/rs-fabric/pull/336) was squash-merged at `2026-11-08T10:57:13Z` as `555b3c4d23a9461fab3cf51276322536ca05a92d`. Independent exact-head review of `40f4d6739629e8a91a8c1b1eb95cfaa8ff6f0808` scored **9/10** with zero actionable findings. The headless reconnect and queue-recovery checks now use distinct offline usernames and enforce distinct UUIDs/usernames across bound generations; local Python, Gradle/JUnit, Rust, and Protocol 763 headless scenario checks passed. The merged tree exactly matches the reviewed head tree. Logs, hashes, and limits are in [VERIFICATION.md](VERIFICATION.md#m3-distinct-player-session-isolation-pr336-2026-11-08) and [the manifest](evidence/m3-distinct-player-session-isolation-2026-11-08.json).
