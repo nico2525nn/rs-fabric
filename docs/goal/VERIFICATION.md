@@ -3,9 +3,9 @@
 
 ### Source and architecture
 
-Implementation/test commit `22ba5e33e1a02b8ffe1cafd00424a3675957a621` / tree `2556d7134ae30abbc4cda09dd1397ae43ed4345b` is isolated on branch `goal/m3-rust-visible-world-commit` in `/home/nico/dev/rs-fabric-m3-rust-world-commit`, based on `origin/main` `fcd4aa54b4b2c2fa5162259344161e126a110813`. The root local `main` at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` was not modified; user-owned `PLAN2.md` and `plan.md` were preserved. `PLAN.md` remains the architecture source at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture or world-owner-map change was made.
+Implementation/test commit `22ba5e33e1a02b8ffe1cafd00424a3675957a621` / tree `2556d7134ae30abbc4cda09dd1397ae43ed4345b` plus review-fix commit `5efcf006a202d4921762844a6090c0f09584614f` / tree `0a9907d9b4168540a60433b424ec6dedb5ab0538` are isolated on branch `goal/m3-rust-visible-world-commit` in `/home/nico/dev/rs-fabric-m3-rust-world-commit`, based on `origin/main` `fcd4aa54b4b2c2fa5162259344161e126a110813`. The reviewed PR head `0ec9460c347103e936f341db44f6dd8b9f0c0ca9` / tree `0e93136126933c44f090f70e751651c47e7f01e5` scored 7/10 with one P3; the fix is committed and passed the full local verification below. The root local `main` at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` was not modified; user-owned `PLAN2.md` and `plan.md` were preserved. `PLAN.md` remains the architecture source at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture or world-owner-map change was made.
 
-The product changes are limited to `M3PlayerSessionBridge`, `M3TickTransactionApplier`, the Phase 4 integration harness, and its regression tests. Each `PlayerBlockBreakEvents.AFTER` callback is bound to the active Rust action's exact phase, result state, player UUID, session generation, and block position; a repeated mutation for the same operation is suppressed. The harness now tests a distinct second session aimed at a safe secondary target, verifies exact callback evidence, and reads both saved cells after restart. The Java world-write marker now reports the actual authorized intermediate state instead of the final Rust action result.
+The product changes are limited to `M3PlayerSessionBridge`, `M3TickTransactionApplier`, the Phase 4 integration harness, and regression tests. Each `PlayerBlockBreakEvents.AFTER` callback is bound to the active Rust action's exact phase, result state, player UUID, session generation, and block position; a repeated mutation for the same operation is suppressed. The harness tests a distinct second session aimed at a safe secondary target, verifies exact callback evidence, and reads both saved cells after restart. Review found that the candidate support floor only needed a nonempty collision shape, which admitted damaging Magma Blocks. The fix applies one shared, fail-closed rule to all player-action stand selection: require a loaded, full solid block from an explicit safe vanilla support allowlist. It excludes Magma Block, campfires, non-solid hazards, and unknown/modded support IDs without modifying terrain. A focused regression checks safe stone/dirt and rejects dangerous and unlisted IDs. The Java world-write marker reports the actual authorized intermediate state rather than the final Rust action result.
 
 ### Local build and tests
 
@@ -17,48 +17,50 @@ All verification ran locally. No GitHub Actions workflow was dispatched.
 | Rust `jvm-callback` | 408 library tests passed (1 existing ignored), 53 binary tests, 1 integration test, 1 doctest |
 | Rust `jvm-callback` build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime --quiet` passed |
 | Rust default | 337 library tests passed (1 existing ignored), 30 binary tests, 1 integration test, 1 doctest |
-| Gradle | `clean test build` passed; 483 tests / 62 XML reports / zero failures, errors, or skips |
+| Gradle | full `test`/build passed; 484 tests / 62 XML reports / zero failures, errors, or skips |
 | Gradle compile | `compileJava` passed |
 | Phase 4 Python | `scripts/test_phase4_smoke.py` passed **201/201** |
 | Source diff | `git diff --check` passed |
 
-The full run used `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit`; it exited 0 with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. Runtime was headless, using embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 and offline loopback Protocol 763 clients, with `DISPLAY`, `WAYLAND_DISPLAY`, and D-Bus unset. `TMPDIR`, Cargo target, Gradle home, and scenario data were on internal persistent storage.
+On review-fix source commit `5efcf006a202d4921762844a6090c0f09584614f`, the full run used `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit`; it exited 0 with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. Runtime was headless, using embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 and offline loopback Protocol 763 clients, with `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, and audio endpoints unset. `TMPDIR`, Cargo target, Gradle home, and scenario data were on internal persistent storage. The full Gradle run executed **484 tests in 62 XML reports with zero failures, errors, or skips**. The initial focused Java regression had two test-only bootstrap failures while the test was changed from global registry/Block initialization to pure Identifier policy checks; those attempt logs are retained separately. The focused test and final complete run pass.
 
-The exact retained artifacts and transcripts are under `/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-20261110`:
+The exact retained artifacts and transcripts are under `/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110`:
 
 | Artifact | Size | SHA-256 |
 |---|---:|---|
-| Phase 4 final transcript | 258,318 bytes | `4ac42d0a6bbfacb24ace8326abb07b029912ee3f1096dc97ccf42a18cd5f2841` |
-| Python Phase 4 test transcript | 793 bytes | `56ee33edc431ea7b8c32a2d05ad75e38fe7dd4bb97635c4e787b97b4caec1e82` |
-| Gradle compile transcript | 548 bytes | `10589287afc318903711b08686434b5dd46c6e4e0f8b9e6e1008a142ae04ced2` |
-| JUnit report archive | 47,072 bytes | `1d2590ff0434505f16a47a67bdbfa36b90168e013948e35333074d75bedbd098` |
-| Fabric observer report | 1,453,227 bytes | `bcd6bb6c3cb27b84990cdb2cddb7af85a5c84ac2522edb04daddac178b761ef9` |
-| Fabric frontend JAR | 482,889 bytes | `0b6454b3e8d80b6449ef83e9bbd6fa42d7afe4fd4e2e6245baedc5fcf8dfae52` |
+| Phase 4 final transcript | 270,118 bytes | `89670b74e522839e1999ab5169f9381b8db5ceaa05991642b51086c90df57c40` |
+| Python Phase 4 test transcript | 793 bytes | `3f48d2971f3d7bc2ae756861ac957e74f3c8acc2090098f279bebc2cb3490e53` |
+| Focused Gradle regression transcript | 6,068 bytes | `3fafed8aee46cc2a37e3fc53a6e2176132b9e664e478ce0512b9c8a3511ce8e8` |
+| JUnit report archive | 47,090 bytes | `effeed27da1b91fda756406212c5c1a4d2aa8f8ae90b2b97a34785f8ca93564c` |
+| Fabric observer report | 1,473,357 bytes | `2bbc63f8dbbf5d04db1e8fbb0bde1aa4b50cb09cd39e31b0467ddf45d4075ea7` |
+| Fabric frontend JAR | 483,643 bytes | `6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5` |
 | Rust/Java bridge JAR | 111,738 bytes | `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a` |
-| Built Rust runtime before cleanup | 289,023,640 bytes | `3df05eeb5ba5bf621ab7f5e1d9fd6829fdcc3ac4c3ad900b0497c250731e3cbd` |
+| Built Rust runtime before cleanup | 288,939,416 bytes | `fc7f1e5e599e96702abcbe1a4707f9fb1b445ad231bdb842df02f7f0d1b43c36` |
 
 The empty `cargo-fmt.log` has SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. The JSON manifest records command/environment details and the same hashes.
 
 ### Exact-source Fabric callback integration
 
-The embedded Fabric server registered the real `PlayerBlockBreakEvents.AFTER` callback. Two distinct loopback Rust transports played in one real Java `PlayerManager`: SessionAlpha UUID `a7d9eb3e-58ab-34ce-be26-3cbc4d85440f` (generation 1), then SessionBeta UUID `2add7869-a97d-30a4-923b-5aae664491be` (generation 2). The world identity was `8300db5f-f8a9-4b1d-8d69-3e49134bb885`. Beta was safely repositioned so its server-side ray hit the secondary Glass block `(132,73,-105)` without hitting the primary `(132,73,-106)`.
+The embedded Fabric server registered the real `PlayerBlockBreakEvents.AFTER` callback. Two distinct loopback Rust transports played in one real Java `PlayerManager`: SessionAlpha UUID `a7d9eb3e-58ab-34ce-be26-3cbc4d85440f` (generation 1), then SessionBeta UUID `2add7869-a97d-30a4-923b-5aae664491be` (generation 2). The world identity was `04492e41-3491-47e8-9089-43a9d8218121`. Beta was safely repositioned to `(2.5,65,-2.5)` so its server-side ray hit the secondary Glass block `(4,66,-3)` without hitting the primary `(4,66,-4)`; its support passed the explicit safe vanilla allowlist.
 
 For each action, vanilla's real break path changed Glass to Air and the callback then performed the exact authorized Air-to-Gold mutation. The Fabric observer recorded two callback mutations, each tied to its precise player, generation, dimension, position, and server thread. Rust accepted both world snapshots. Durable receipts were issued only after the exact participant and region artifacts were forced and read back:
 
 | Session | Position | Sequence / revision | World change | Receipt |
 |---|---:|---:|---|---|
-| Alpha, generation 1 | `(132,73,-106)` | `372 / 1` | Glass → Gold | durable |
-| Beta, generation 2 | `(132,73,-105)` | `707 / 2` | Glass → Gold | durable |
+| Alpha, generation 1 | `(4,66,-4)` | `369 / 1` | Glass → Gold | durable |
+| Beta, generation 2 | `(4,66,-3)` | `704 / 2` | Glass → Gold | durable |
 
-The seed tick gate completed **961 Rust grants / 961 Java acknowledgements**. A same-world restart loaded both cells as Gold (state ID 2091); the Protocol 763 client observed the Gold state at both positions. The world owner masks remained Overworld Rust 4 / Java 2043, Nether/End Rust 0 / Java 2047.
+The seed tick gate completed **956 Rust grants / 956 Java acknowledgements**. A same-world restart loaded both cells as Gold (state ID 2091); the Protocol 763 client observed the Gold state at both positions. The world owner masks remained Overworld Rust 4 / Java 2043, Nether/End Rust 0 / Java 2047.
 
 This is bounded evidence for real callback-to-Rust-visible snapshots, durable ordered commits, and same-world reload. The two commits were ordered, not simultaneous. Java remains the physical Minecraft world writer. This does not establish complete single-World-Authority behavior, Rust physical block writes, online authentication, general Fabric/Mixin/Create compatibility, M3 Exit, the full failure matrix, soak/performance/release acceptance, or M4–M12. The M0–M12 Goal remains active.
 
 ### Review, focus, and cleanup state
 
-Private [PR #353](https://github.com/nico2525nn/rs-fabric/pull/353) is OPEN/Draft. The initially pushed head `10529678375d8f8de45b0da476bb49e1a551e57d` / tree `75cee98e42333623e534f24404866ddffb188a3b` has no status checks or Actions runs. A documentation-only ledger update is being pushed; the independent strict review must inspect the resulting exact head, and the PR must remain unmerged until that review reports zero actionable findings. GitHub Actions were not used. A follow-up process check in this command environment found no Prism, Minecraft, Java, Gradle, Cargo, or Phase 4 process; `DISPLAY` and `WAYLAND_DISPLAY` are unset. No GUI was launched. The user's report that Prism steals focus remains authoritative; focus-safe GUI launch is not achieved.
+Private [PR #353](https://github.com/nico2525nn/rs-fabric/pull/353) is OPEN/Draft. Independent review of exact pushed head `0ec9460c347103e936f341db44f6dd8b9f0c0ca9` / tree `0e93136126933c44f090f70e751651c47e7f01e5` scored **7/10** and found one P3: stand-selection floors checked only for nonempty collision, allowing a Magma Block to injure the teleported test player. The fix commit `5efcf006a202d4921762844a6090c0f09584614f` replaces this with full-solid validation and an explicit safe vanilla-ID allowlist; the focused regression verifies safe IDs and rejects Magma, campfire hazards, other unsafe blocks, and unknown namespaces. Both initial test-only bootstrap failures were resolved by making the policy helper accept `Identifier` values, avoiding any registry bootstrap requirement. Re-review of the new pushed final head is pending; keep the PR Draft and unmerged until it finds zero actionable issues. No GitHub Actions runs or status checks were reported.
 
-After preserving evidence, the task Cargo target (3.8 GiB), worktree-local Gradle cache (59 MiB), frontend build output (19 MiB), and four exact task prepare-world directories (about 54 MiB total) were removed. `/home/nico/dev/rs-fabric-cache` reported 93 GiB free before cleanup and 97 GiB afterward. The retained task evidence cache is about 2.3 MiB. Other worktrees and runs were preserved; no large artifact or cache was placed in `/tmp` or on external storage.
+A follow-up process check found no Prism, Minecraft, Java, Gradle, Cargo, or Phase 4 process after test completion. `DISPLAY` and `WAYLAND_DISPLAY` are unset; no GUI was launched. The user's report that Prism steals focus remains authoritative; focus-safe GUI launch is not achieved.
+
+After preserving evidence, the task Cargo target (3.8 GiB), task Gradle home (517 MiB), worktree-local Gradle cache (59 MiB), frontend build output (18 MiB), and generated empty `fabric-frontend/logs/latest.log` were removed. `/home/nico/dev/rs-fabric-cache` reported 93 GiB free before cleanup and 97 GiB afterward. The retained task evidence, logs, and attempt history total about 2.4 MiB. Older scenario directories and unrelated worktrees were preserved. No large artifact or cache was placed in `/tmp` or on external storage.
 
 ---
 
