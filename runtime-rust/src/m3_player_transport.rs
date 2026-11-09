@@ -1,4 +1,4 @@
-//! Bounded sequential M3 handoff from Valence sockets to Fabric's Java player.
+//! Bounded per-generation M3 handoff from Valence sockets to Fabric Java player sessions.
 
 use std::{
     collections::{BTreeMap, VecDeque},
