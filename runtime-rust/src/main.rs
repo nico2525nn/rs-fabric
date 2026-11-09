@@ -29,6 +29,7 @@ struct M3PlayerSessionConfig {
     network: NetworkSettings,
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     action_observation: rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation,
 }
@@ -206,6 +207,7 @@ fn main() {
                 runtime,
                 config.network,
                 config.required_sessions,
+                config.max_active_sessions,
                 config.action_observation,
             ),
         };
@@ -584,6 +586,15 @@ fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -
         M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
     ) {
+        2
+    } else {
+        1
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn max_active_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> usize {
+    if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly) {
         2
     } else {
         1
@@ -3377,6 +3388,7 @@ fn preflight_m3_player_session(
             network,
             failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
             required_sessions: required_sessions_for_m3_player_session(*mode),
+            max_active_sessions: max_active_sessions_for_m3_player_session(*mode),
             pause_packet_drain_after_player_action: false,
             action_observation,
         }));
@@ -3431,6 +3443,7 @@ fn preflight_m3_player_session(
         network,
         failure_injection,
         required_sessions,
+        max_active_sessions: 1,
         pause_packet_drain_after_player_action,
         action_observation,
     }))
@@ -4550,13 +4563,31 @@ mod tests {
             2
         );
         assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+            ),
+            1
+        );
+        assert_eq!(
             super::required_sessions_for_m3_player_session(
                 super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             ),
             2
         );
         assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+            ),
+            2
+        );
+        assert_eq!(
             super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::TransportOnly
+            ),
+            1
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
                 super::M3InstalledPlayerSessionMode::TransportOnly
             ),
             1

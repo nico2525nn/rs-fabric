@@ -193,19 +193,31 @@ struct M3SessionRoute {
     generation: u64,
 }
 
+#[derive(Component)]
+struct M3QueuedClient {
+    waiting_for_generation: u64,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ClientAdmission {
     Admit,
+    QueueBehind(u64),
     RejectRequiredLimit,
 }
 
 fn client_admission(
+    active_generation: Option<u64>,
     active_sessions: usize,
     next_generation: u64,
     required_sessions: u64,
+    max_active_sessions: usize,
 ) -> ClientAdmission {
-    if next_generation < required_sessions && active_sessions < required_sessions as usize {
+    if next_generation >= required_sessions {
+        ClientAdmission::RejectRequiredLimit
+    } else if active_sessions < max_active_sessions {
         ClientAdmission::Admit
+    } else if let Some(generation) = active_generation {
+        ClientAdmission::QueueBehind(generation)
     } else {
         ClientAdmission::RejectRequiredLimit
     }
@@ -261,6 +273,7 @@ struct M3PlayerTransportRunConfig {
     network: NetworkSettings,
     failure_injection: FailureInjection,
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     stop_after_required_sessions: bool,
     expected_playerdata_file_force_failure: bool,
@@ -448,6 +461,7 @@ impl M3WorldSnapshotExpectation {
 #[derive(Resource)]
 struct M3PlayerTransportState {
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     require_player_action_world_receipt: bool,
     packet_drain_paused: bool,
@@ -487,12 +501,14 @@ struct BlockUpdateTrace {
 impl M3PlayerTransportState {
     fn new(
         required_sessions: u64,
+        max_active_sessions: usize,
         pause_packet_drain_after_player_action: bool,
         player_action_tracker: Option<M3PlayerActionTracker>,
         require_player_action_world_receipt: bool,
     ) -> Self {
         Self {
             required_sessions,
+            max_active_sessions,
             pause_packet_drain_after_player_action,
             require_player_action_world_receipt,
             packet_drain_paused: false,
@@ -531,6 +547,7 @@ pub fn run_on_app(
             network,
             failure_injection,
             required_sessions,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action,
             stop_after_required_sessions: false,
             expected_playerdata_file_force_failure: false,
@@ -547,6 +564,7 @@ pub fn run_on_app_until_required_sessions_finish(
     runtime: &JavaCallbackRuntime,
     network: NetworkSettings,
     required_sessions: u64,
+    max_active_sessions: usize,
     action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
     run_on_app_profile(
@@ -556,6 +574,7 @@ pub fn run_on_app_until_required_sessions_finish(
             network,
             failure_injection: FailureInjection::None,
             required_sessions,
+            max_active_sessions,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -580,6 +599,7 @@ pub fn run_on_app_until_playerdata_file_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: true,
@@ -604,6 +624,7 @@ pub fn run_on_app_until_playerdata_receipt_rejection(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -628,6 +649,7 @@ pub fn run_on_app_until_region_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -652,6 +674,7 @@ pub fn run_on_app_until_participant_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -673,6 +696,7 @@ fn run_on_app_profile(
         mut network,
         failure_injection,
         required_sessions,
+        max_active_sessions,
         pause_packet_drain_after_player_action,
         stop_after_required_sessions,
         expected_playerdata_file_force_failure,
@@ -728,6 +752,13 @@ fn run_on_app_profile(
         })
         .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
+    if max_active_sessions == 0
+        || u64::try_from(max_active_sessions).map_or(true, |maximum| maximum > required_sessions)
+    {
+        return Err(format!(
+            "M3 max active player-session count must be between 1 and required_sessions={required_sessions}"
+        ));
+    }
     if failure_injection == FailureInjection::BeforeServerStart {
         println!("RS_FABRIC_M3_PRESTART_FAILURE_INJECTED");
         return Err(
@@ -744,18 +775,24 @@ fn run_on_app_profile(
     .insert_resource(network)
     .insert_resource(M3PlayerTransportState::new(
         required_sessions,
+        max_active_sessions,
         pause_packet_drain_after_player_action,
         player_action_tracker,
         require_player_action_world_receipt,
     ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
-    .add_systems(PreUpdate, capture_new_clients.after(SpawnClientsSet))
+    .add_systems(
+        PreUpdate,
+        (capture_new_clients, cleanup_disconnected_queued_clients)
+            .chain()
+            .after(SpawnClientsSet),
+    )
     .add_systems(EventLoopPostUpdate, collect_player_packets);
 
     app.finish();
     app.cleanup();
     println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_player_limit={required_sessions} authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_player_limit={max_active_sessions} authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
         required_sessions,
         BookUpdateC2s::ID,
     );
@@ -1429,14 +1466,35 @@ mod failure_injection_tests {
 
     #[test]
     fn distinct_clients_can_be_admitted_concurrently_within_the_required_limit() {
-        assert_eq!(client_admission(0, 0, 2), ClientAdmission::Admit);
-        assert_eq!(client_admission(1, 1, 2), ClientAdmission::Admit);
+        assert_eq!(client_admission(None, 0, 0, 2, 2), ClientAdmission::Admit);
         assert_eq!(
-            client_admission(2, 2, 2),
+            client_admission(Some(1), 1, 1, 2, 2),
+            ClientAdmission::Admit
+        );
+        assert_eq!(
+            client_admission(Some(1), 2, 2, 2, 2),
             ClientAdmission::RejectRequiredLimit
         );
         assert_eq!(
-            client_admission(0, 2, 2),
+            client_admission(None, 0, 2, 2, 2),
+            ClientAdmission::RejectRequiredLimit
+        );
+    }
+
+    #[test]
+    fn sequential_reconnect_profile_queues_until_the_previous_generation_retires() {
+        assert_eq!(client_admission(None, 0, 0, 2, 1), ClientAdmission::Admit);
+        assert_eq!(
+            client_admission(Some(1), 1, 1, 2, 1),
+            ClientAdmission::QueueBehind(1)
+        );
+        assert_eq!(
+            client_admission(None, 0, 1, 2, 1),
+            ClientAdmission::Admit,
+            "the reconnect is admitted after the previous generation retires"
+        );
+        assert_eq!(
+            client_admission(Some(2), 1, 2, 2, 1),
             ClientAdmission::RejectRequiredLimit
         );
     }
@@ -1496,15 +1554,29 @@ fn capture_new_clients(world: &mut World) {
     };
 
     for (entity, profile) in clients {
-        let (active_sessions, next_generation, required_sessions) = {
+        let (
+            active_generation,
+            active_sessions,
+            next_generation,
+            required_sessions,
+            max_active_sessions,
+        ) = {
             let state = world.resource::<M3PlayerTransportState>();
             (
+                state.active.keys().next().copied(),
                 state.active.len(),
                 state.next_generation,
                 state.required_sessions,
+                state.max_active_sessions,
             )
         };
-        match client_admission(active_sessions, next_generation, required_sessions) {
+        match client_admission(
+            active_generation,
+            active_sessions,
+            next_generation,
+            required_sessions,
+            max_active_sessions,
+        ) {
             ClientAdmission::RejectRequiredLimit => {
                 eprintln!(
                     "RS_FABRIC_M3_RUST_TRANSPORT_REJECTED reason=required-session-limit required_sessions={} uuid={}",
@@ -1514,9 +1586,29 @@ fn capture_new_clients(world: &mut World) {
                 let _ = world.despawn(entity);
                 continue;
             }
+            ClientAdmission::QueueBehind(generation) => {
+                let already_queued = world
+                    .entity(entity)
+                    .get::<M3QueuedClient>()
+                    .is_some_and(|queued| queued.waiting_for_generation == generation);
+                if !already_queued {
+                    world.entity_mut(entity).insert(M3QueuedClient {
+                        waiting_for_generation: generation,
+                    });
+                    println!(
+                        "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation={generation} uuid={} username={}",
+                        profile.uuid, profile.username
+                    );
+                }
+                continue;
+            }
             ClientAdmission::Admit => {}
         }
 
+        let queued_behind = world
+            .entity_mut(entity)
+            .take::<M3QueuedClient>()
+            .map(|queued| queued.waiting_for_generation);
         let Some(client) = world.entity_mut(entity).take::<Client>() else {
             world.resource_mut::<M3PlayerTransportState>().failure = Some(
                 "Valence spawned an authenticated client without its transport component".into(),
@@ -1543,6 +1635,12 @@ fn capture_new_clients(world: &mut World) {
             drop(client);
             continue;
         };
+        if let Some(queued_behind) = queued_behind {
+            println!(
+                "RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation={queued_behind} generation={generation} uuid={} username={}",
+                profile.uuid, profile.username
+            );
+        }
         let client_entity = world.spawn((client, M3SessionRoute { generation })).id();
         let mut state = world.resource_mut::<M3PlayerTransportState>();
         state.active.insert(
@@ -1566,6 +1664,33 @@ fn capture_new_clients(world: &mut World) {
             "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation={generation} uuid={} username={} remote={}",
             profile.uuid, profile.username, profile.remote_address
         );
+    }
+}
+
+fn cleanup_disconnected_queued_clients(world: &mut World) {
+    let disconnected = {
+        let mut query = world.query_filtered::<
+            (Entity, &M3QueuedClient, &UniqueId, &Username),
+            (With<ClientMarker>, Without<Client>),
+        >();
+        query
+            .iter(world)
+            .map(|(entity, queued, uuid, username)| {
+                (
+                    entity,
+                    queued.waiting_for_generation,
+                    uuid.0,
+                    username.0.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    for (entity, waiting_for_generation, uuid, username) in disconnected {
+        println!(
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUE_CLEANED waiting_for_generation={waiting_for_generation} uuid={uuid} username={username} reason=client_disconnected"
+        );
+        let _ = world.despawn(entity);
     }
 }
 
@@ -2439,7 +2564,7 @@ mod tests {
     };
 
     fn transport_state_with_sessions(count: u64) -> M3PlayerTransportState {
-        let mut state = M3PlayerTransportState::new(count, false, None, false);
+        let mut state = M3PlayerTransportState::new(count, count as usize, false, None, false);
         for generation in 1..=count {
             state.active.insert(
                 generation,
