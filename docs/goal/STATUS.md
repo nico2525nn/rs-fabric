@@ -1,3 +1,16 @@
+<a id="m2-gp11-multiplayer-attempt18-2026-11-09"></a>
+## Latest status — M2 GP-11 exact-position multiplayer and restart proof — 2026-11-09T12:30Z
+
+The M0–M12 Goal remains **active**. Work is on the dedicated branch/worktree `goal/m2-java-multiplayer-gameplay`, based on `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`; `main` was not changed. Attempt18 passed all eight GP-11 acceptance fields on the pinned Java `FULL_JAVA` path. Two direct official Minecraft 1.20.1 clients joined concurrently with offline synthetic identities. A physically placed Dirt at `(3,-60,0)` and consumed its item; B physically broke it, preserved Bedrock at `(3,-61,0)`, and collected the drop. Server reads showed A Dirt `0` / B Dirt `1`. Both clients then physically attacked the same tagged stationary cow while connected; health changed `10→9→8`.
+
+An independent strict review of prior PR head `f6830c7135622f536b3a2a9bd1a38ae17812d607` found a P3: a cow drifting within the same chunk could satisfy the restart predicate. The harness now asserts the exact cow position after B's attack and after restart, and the acceptance predicate checks both readbacks. A regression test moves the cow one block within the same chunk after each checkpoint and requires both predicates to fail. Attempt18 was rerun on that fix; the cow remained at `(3.5,-60,1.5)` at every checkpoint, and all eight acceptance values are true. The raw report SHA-256 is `d86dc87fb577d005e71a1253357a54e84bda95059f0b506f9dc31afe7c7a74c6`; the compact [attempt18 evidence](evidence/m2-gp11-multiplayer-attempt18-2026-11-09.json) binds report, changed-source, runtime, world, playerdata, log, and screenshot hashes. The earlier attempt17 result remains historical.
+
+The M2 Python suite passed **130/130**, Python syntax compilation and `git diff --check` passed, and the full two-client integration ended `M2_JAVA_MULTIPLAYER_GAMEPLAY_OK` with a clean same-world restart. No Rust or Java product source changed, so no product rebuild was needed. GitHub Actions were not used. Both official clients ran in independent private Xvfb displays with host display and audio routes absent; Prism was not launched. The user's report that Prism steals focus remains authoritative, and `desktopFocusSafety` remains **UNVERIFIED**. No Prism or test-client process remained after cleanup.
+
+Private PR #347 remains OPEN/Draft on `goal/m2-java-multiplayer-gameplay`, based on `main` at `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`. Independent strict review of source/evidence head `ee8ab20b4e435f990996a55ab4c9f75b60cd217d` scored **9/10 with zero actionable P0–P3 findings** and confirmed the same-chunk-drift correction. This review result is being recorded in a docs-only commit; the reviewer must confirm the resulting exact PR head before any merge. M2 as a whole and all later M0–M12 acceptance remain open.
+
+---
+
 <a id="pr344-postmerge-focus-correction-2026-11-09"></a>
 ## Latest status — PR #344 merged; Prism desktop focus remains unresolved — 2026-11-09T06:46Z
 

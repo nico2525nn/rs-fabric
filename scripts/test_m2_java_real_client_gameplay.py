@@ -23,6 +23,13 @@ class M2JavaRealClientGameplayTests(unittest.TestCase):
         self.assertEqual(properties["spawn-monsters"], "false")
         self.assertEqual(properties["spawn-animals"], "false")
 
+    def test_gameplay_fixture_can_enable_summonable_animals_for_controlled_entity_test(self):
+        properties = gameplay.gameplay_server_properties(
+            25565, "m2-test-world", spawn_animals=True
+        )
+
+        self.assertEqual(properties["spawn-animals"], "true")
+
     def test_support_preparation_replaces_grass_with_unbreakable_bedrock(self):
         server = object()
         events = []
@@ -152,19 +159,79 @@ class M2JavaRealClientGameplayTests(unittest.TestCase):
                 hold_after_place=7,
                 collect_drop_forward_seconds=0.4,
                 server_synchronized_actions=True,
+                collection_completion_signal=True,
             )
         self.assertIn(str(gameplay.HEADLESS_CLIENT), command)
         self.assertIn("--chat-command", command)
         self.assertIn("/say M2_INPUT_PREPARED", command)
         self.assertIn("--attempt-crosshair-block-place", command)
         self.assertIn("--attempt-crosshair-block-break", command)
+        self.assertEqual(
+            command[command.index("--break-hold-seconds") + 1], "5.0"
+        )
         self.assertIn("--pre-action-wait-seconds", command)
         self.assertIn("--post-action-wait-seconds", command)
         self.assertIn("--post-place-wait-seconds", command)
         self.assertIn("--collect-drop-forward-seconds", command)
         self.assertIn("--break-release-signal", command)
         self.assertIn("--collection-decision-signal", command)
+        self.assertIn("--collection-completion-signal", command)
+        self.assertIn(
+            "/client/collection-complete",
+            command[command.index("--collection-completion-signal") + 1],
+        )
+        self.assertIn("/client/tmp", command[command.index("--temp-directory") + 1])
+        self.assertIn("/natives/client", command[command.index("--native-directory") + 1])
         self.assertNotIn("--prism-root", command)
+
+    def test_client_probe_can_wait_for_server_login_without_operator_chat_commands(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            command = gameplay.client_command(
+                Path(temporary),
+                port=25565,
+                jdk17_home=Path("/jdk17"),
+                cache_root=Path("/persistent/cache"),
+                temp_directory=Path("/persistent/tmp"),
+                commands=[],
+                break_block=False,
+                client_name="unprivileged-client",
+            )
+
+        self.assertIn("--username", command)
+        self.assertNotIn("--chat-command", command)
+        self.assertNotIn("/say", command)
+
+    def test_client_command_supports_named_entity_attack_clients_and_start_barrier(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            command = gameplay.client_command(
+                Path(temporary),
+                port=25565,
+                jdk17_home=Path("/jdk17"),
+                cache_root=Path("/persistent/cache"),
+                temp_directory=Path("/persistent/tmp"),
+                commands=["/say M2_ENTITY_READY_A"],
+                break_block=False,
+                client_name="entity-client-a",
+                entity_attack=True,
+                action_start_signal=True,
+                entity_attack_go_signal=True,
+                username="M2EntityA",
+            )
+
+        self.assertIn("--attempt-crosshair-entity-attack", command)
+        self.assertIn("--action-start-signal", command)
+        self.assertIn("--entity-attack-go-signal", command)
+        self.assertIn(
+            "/entity-client-a/action-start",
+            command[command.index("--action-start-signal") + 1],
+        )
+        self.assertIn(
+            "/entity-client-a/entity-attack-go",
+            command[command.index("--entity-attack-go-signal") + 1],
+        )
+        self.assertEqual(command[command.index("--username") + 1], "M2EntityA")
+        self.assertIn("/entity-client-a/tmp", command[command.index("--temp-directory") + 1])
+        self.assertIn("/natives/entity-client-a", command[command.index("--native-directory") + 1])
 
     def test_physical_gameplay_control_signals_are_exclusive_and_bounded(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -175,6 +242,23 @@ class M2JavaRealClientGameplayTests(unittest.TestCase):
                 gameplay.publish_control_signal(path, "skip")
             with self.assertRaisesRegex(ValueError, "invalid.*signal"):
                 gameplay.publish_control_signal(Path(temporary) / "unexpected", "again")
+
+            action_start = Path(temporary) / "action-start"
+            self.assertEqual(gameplay.publish_control_signal(action_start, "start"), action_start)
+            self.assertEqual(action_start.read_text(encoding="ascii"), "start\n")
+
+            collection_complete = Path(temporary) / "collection-complete"
+            self.assertEqual(
+                gameplay.publish_control_signal(collection_complete, "complete"),
+                collection_complete,
+            )
+            self.assertEqual(collection_complete.read_text(encoding="ascii"), "complete\n")
+
+            entity_attack_go = Path(temporary) / "entity-attack-go"
+            self.assertEqual(
+                gameplay.publish_control_signal(entity_attack_go, "go"), entity_attack_go
+            )
+            self.assertEqual(entity_attack_go.read_text(encoding="ascii"), "go\n")
 
     def test_control_signal_is_atomically_visible_only_after_its_complete_payload(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -390,6 +474,64 @@ class M2JavaRealClientGameplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(RuntimeError, "unmarked"):
                 gameplay.validate_fixture(Path(temporary))
+
+    def test_fixture_copy_includes_launch_inputs_but_not_old_worlds_or_logs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            destination = root / "destination"
+            source.mkdir()
+            (source / gameplay.m1.FIXTURE_MARKER).write_text(
+                gameplay.m1.FIXTURE_MARKER_CONTENT, encoding="utf-8"
+            )
+            for name, contents in {
+                "fabric-server-launch.jar": b"launch",
+                "fabric-server-launcher.properties": b"serverJar=server.jar\n",
+                "server.jar": b"server",
+                "eula.txt": b"eula=true\n",
+                "server.properties": b"level-name=world\n",
+            }.items():
+                (source / name).write_bytes(contents)
+            for name in ("libraries", "mods"):
+                (source / name).mkdir()
+                (source / name / "input.jar").write_bytes(b"required")
+            for name in ("versions", ".fabric", "logs", "old-world"):
+                (source / name).mkdir()
+                (source / name / "historical.dat").write_bytes(b"must not be copied")
+
+            gameplay.validate_fixture(source)
+            gameplay.copy_server_launch_inputs(source, destination)
+
+            self.assertTrue((destination / "fabric-server-launch.jar").is_file())
+            self.assertTrue((destination / "fabric-server-launcher.properties").is_file())
+            self.assertTrue((destination / "server.jar").is_file())
+            self.assertTrue((destination / "libraries" / "input.jar").is_file())
+            self.assertTrue((destination / "mods" / "input.jar").is_file())
+            for name in ("versions", ".fabric", "logs", "old-world"):
+                self.assertFalse((destination / name).exists())
+
+    def test_fixture_copy_rejects_symlink_inside_launch_inputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            destination = root / "destination"
+            source.mkdir()
+            (source / gameplay.m1.FIXTURE_MARKER).write_text(
+                gameplay.m1.FIXTURE_MARKER_CONTENT, encoding="utf-8"
+            )
+            for name in ("fabric-server-launch.jar", "server.jar", "server.properties"):
+                (source / name).write_bytes(b"fixture")
+            (source / "eula.txt").write_text("eula=true\n", encoding="utf-8")
+            for name in ("libraries", "mods"):
+                (source / name).mkdir()
+            external = root / "outside.jar"
+            external.write_bytes(b"outside fixture")
+            (source / "libraries" / "external.jar").symlink_to(external)
+
+            gameplay.validate_fixture(source)
+            with self.assertRaisesRegex(RuntimeError, "contains a symlink"):
+                gameplay.copy_server_launch_inputs(source, destination)
+            self.assertFalse(destination.exists())
 
 
 if __name__ == "__main__":
