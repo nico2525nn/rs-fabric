@@ -1,3 +1,16 @@
+<a id="m2-gp11-multiplayer-attempt17-2026-11-09"></a>
+## Latest status — M2 GP-11 multiplayer gameplay and restart proof — 2026-11-09T11:58Z
+
+The M0–M12 Goal remains **active**. Work is on dedicated branch `goal/m2-java-multiplayer-gameplay`, based on `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`; the root `main` worktree was not changed. Attempt17 passed all eight GP-11 acceptance fields on the pinned Java `FULL_JAVA` path. Two direct official Minecraft 1.20.1 clients joined together with offline synthetic identities. A placed Dirt at `(3,-60,0)` and consumed its starting item; B physically broke it, preserved the Bedrock support at `(3,-61,0)`, and collected the drop. Live readback showed A Dirt `0`, B Dirt `1`. Both clients then physically attacked the same stationary tagged cow at `(3.5,-60,1.5)` while both remained connected; health changed `10→9→8`. The block, players, and cow were confirmed in chunk `(0,0)`.
+
+After a clean server shutdown and restart of the same world, the target remained Air, the support remained Bedrock, one tagged `NoAI` cow remained at health `8`, and saved playerdata retained A Dirt `0` / B Dirt `1`. The generated report has `failure=null` and all eight acceptance values true. Its raw JSON remains in the persistent task cache; its SHA-256 and manually reviewed screenshot hashes are in [attempt17 evidence](evidence/m2-gp11-multiplayer-attempt17-2026-11-09.json) and [the local verification record](VERIFICATION.md#m2-gp11-multiplayer-attempt17-2026-11-09). Attempt14 remains historical failed evidence and is superseded by this successful run.
+
+The direct clients used independent private Xvfb displays `:2` and `:3`; their process environments had no host `DISPLAY`, Wayland, Xauthority, or audio route, and audio was disabled. Prism was not launched. The user's Prism focus-theft report remains authoritative: `desktopFocusSafety` stays **UNVERIFIED**, and this run makes no claim about focus behavior for Prism or a host-desktop window. The M2 Python suite passed **130/130**; syntax compilation and `git diff --check` passed. No Rust or Java product source changed, and no product rebuild or GitHub Actions run was needed for this harness/evidence slice; the pinned runtime SHA-256 is recorded in the evidence manifest.
+
+Next: finish the dedicated branch's independent strict review, commit and push the scoped changes, and open a private PR. Do not merge until the exact PR head has zero actionable review findings and local verification is complete. M2 as a whole and all later M0–M12 acceptance remain open.
+
+---
+
 <a id="pr344-postmerge-focus-correction-2026-11-09"></a>
 ## Latest status — PR #344 merged; Prism desktop focus remains unresolved — 2026-11-09T06:46Z
 

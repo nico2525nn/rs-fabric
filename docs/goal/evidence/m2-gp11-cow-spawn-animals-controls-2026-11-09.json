@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "milestone": "M2",
+  "testId": "GP-11",
+  "control": "direct-fabric-cow-spawn-animals-setting",
+  "capturedAtUtc": "2026-11-09T11:02:19Z",
+  "source": {
+    "branch": "goal/m2-java-multiplayer-gameplay",
+    "commit": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
+    "workingTreeDirty": true,
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "goalPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "productRuntimeSourceChanged": false
+  },
+  "postControlHarness": {
+    "scripts/m2-java-multiplayer-gameplay.py": "6d984247e2f46e23baeb288bb49b0037ff146a25530d5914b8468fe31e45851b",
+    "scripts/m2-java-real-client-gameplay.py": "7ef5c5a7c5642480ac33f091f888cda16a36e7b8b2fb34e1216bcb5507ff910a",
+    "scripts/test_m2_java_multiplayer_gameplay.py": "755701cd323d1aa57f4a68860bb951f7201411548bc3200687c340cca49ee9cf",
+    "scripts/test_m2_java_real_client_gameplay.py": "c20ffe58d46ec2ed16115f599a7e50dfa4b5b986a3505f70615a0810ec716d05"
+  },
+  "environment": {
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "launch": "java -jar fabric-server-launch.jar nogui",
+    "rsFabricRuntimeSelectorUsed": false,
+    "fabricServerLaunchJarSha256": "99ab159ba5dd25098eb02a0e1cc28480b6bd712e3d8af40f40829c43a913ea5d",
+    "frontendProbeModSha256": "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387",
+    "prismLaunched": false,
+    "minecraftClientLaunched": false,
+    "guiLaunched": false,
+    "hostDisplayWaylandDbusAudioRoutesPassed": false,
+    "naturalMobSpawning": false,
+    "difficulty": "peaceful",
+    "worldType": "minecraft:flat"
+  },
+  "controls": [
+    {
+      "id": "spawn-animals-disabled",
+      "serverProperties": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/fixture-properties/server.properties",
+        "spawn-animals": false,
+        "sha256": "177d11f37fa6e9ba3d9b0abdd49791a8dcb201a6b49e76886af863c743c0d4fe"
+      },
+      "gameRules": {
+        "doMobSpawning": false,
+        "spawnRadius": 0
+      },
+      "serverLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/matched-doMobSpawning-false-retry.log",
+        "bytes": 6076,
+        "sha256": "476eddfd9da0369a7a3a182f4170074ed93ee54887b51e87407500ed0ea822c3"
+      },
+      "observed": {
+        "summonSucceeded": true,
+        "immediateTaggedCowHealthQuery": "No entity was found"
+      },
+      "result": "SUMMONED_COW_NOT_PRESENT_ON_IMMEDIATE_READBACK"
+    },
+    {
+      "id": "spawn-animals-enabled",
+      "serverProperties": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/fixture-properties/server.properties",
+        "spawn-animals": true,
+        "sha256": "3ba0f39cdeecd1eb754aadada300cc7869201fbb31bd9de9a8067b2836c13326"
+      },
+      "gameRules": {
+        "doMobSpawning": false,
+        "spawnRadius": 0
+      },
+      "serverLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/server.log",
+        "bytes": 6474,
+        "sha256": "586739fb3459bc1b57aea8886a65f2c058ef315741a385b7bddf7f5eafb780ff"
+      },
+      "observedHealthSamples": [
+        {"secondsAfterSummon": 0, "health": 10.0},
+        {"secondsAfterSummon": 5, "health": 10.0},
+        {"secondsAfterSummon": 10, "health": 10.0},
+        {"secondsAfterSummon": 15, "health": 10.0}
+      ],
+      "postShutdownEntityRegion": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/world-state/entities/r.0.0.mca",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "persistenceProven": false
+      },
+      "result": "SERVER_ENTITY_HEALTH_STABLE_FOR_15_SECONDS_PERSISTENCE_UNPROVEN"
+    }
+  ],
+  "runtimeSelectorFollowup": {
+    "runtimePath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/cargo-target/release/rs-fabric-runtime",
+    "runtimeSha256": "e6fc8a74aa666312b09041b5cfdc8ae125f71f33b43977efa786acd5f586330c",
+    "runtimeArtifactDirectory": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/fabric-frontend/build/libs",
+    "runtimeArtifacts": {
+      "librs-fabric-definition-admission-agent.so": "d4a869f08a05cef3b2f441111c44afc08f9b1c1f6b4d22de836f76ebc84becc6",
+      "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "rs-fabric-bridge.jar": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+      "rs-fabric-definition-admission-fabric-smoke-agent.jar": "0e281c4404d2a79576069b78cbc07ed7e826211fce81cc4822582d87552be19c",
+      "rs-fabric-frontend-0.1.0-sources.jar": "cbff2e44f7af1f157b7b67b1a3050d84ba5058d6b946aedc759749a57795e265",
+      "rs-fabric-frontend-0.1.0.jar": "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387",
+      "rs-fabric-frontend-agent.jar": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "serverProperties": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/fixture-properties/server.properties",
+      "spawn-animals": true,
+      "sha256": "a7b0442d40ae60de7b5794818b635637c0191753b5b59ae86fe2cf25f663fa6d"
+    },
+    "executionMode": "FULL_JAVA",
+    "gameRules": {
+      "doMobSpawning": false,
+      "spawnRadius": 0
+    },
+    "serverLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/runtime-selector-server.log",
+      "bytes": 9030,
+      "sha256": "e36ea7ca4375c32b203cd27ac9355a8e95bb21490566011dc1ccbacae849fda4"
+    },
+    "observedHealthSamples": [
+      {"secondsAfterSummon": 0, "health": 10.0},
+      {"secondsAfterSummon": 5, "health": 10.0},
+      {"secondsAfterSummon": 10, "health": 10.0},
+      {"secondsAfterSummon": 15, "health": 10.0}
+    ],
+    "cleanShutdown": true,
+    "postShutdownEntityRegion": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/world-state/entities/r.0.0.mca",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "persistenceProven": false
+    },
+    "prismLaunched": false,
+    "minecraftClientLaunched": false,
+    "guiLaunched": false,
+    "multiplayerRunnerSha256AtSelectorRun": "e408d64fc28b560d6de8327236606c973985fadb8d53f20a72c9a7216d6de805",
+    "result": "FULL_JAVA_SELECTOR_ENTITY_HEALTH_STABLE_FOR_15_SECONDS_PERSISTENCE_UNPROVEN"
+  },
+  "strictAcceptanceAudit": {
+    "sameChunkRequiresLivePositionReadbacks": true,
+    "requiredReadbacks": [
+      "block-stage M2MultiA Pos",
+      "block-stage M2MultiB Pos",
+      "entity-stage M2MultiA Pos",
+      "entity-stage M2MultiB Pos",
+      "tagged cow Pos"
+    ],
+    "attempt14CowPositionReadBack": false,
+    "attempt14SameChunkAcceptance": false,
+    "attempt14ConfiguredPositionsShareChunk": true
+  },
+  "cleanup": {
+    "manifestPath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/fixture-cleanup-gp11-2026-11-09.json",
+    "copiedMarkedFixturesRemoved": 3,
+    "bytesRemoved": 589630900,
+    "logsPropertiesAndExactTargetWorldCopiesPreserved": true
+  },
+  "localVerification": {
+    "command": "python3 -m unittest discover -s scripts -p 'test_m2*.py'",
+    "pythonTests": 125,
+    "result": "OK",
+    "transcript": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-python-tests-live-position-readback-2026-11-09.log",
+      "sha256": "7da9b58bf27cae11db19a2a3023a75bc0e98240649d9c981caa99e933818c76d"
+    },
+    "pythonSyntaxCompilation": "PASS",
+    "gitDiffCheck": "PASS",
+    "productBuild": "NOT_RUN_PYTHON_HARNESS_ONLY"
+  },
+  "conclusion": "spawn-animals=false is a reproducible cause of the immediate server-side cow disappearance in the direct Fabric control. With spawn-animals=true and doMobSpawning=false, the cow remains at 10 health for 15 seconds both on direct Fabric and through the ordinary FULL_JAVA selector. The GP-11 harness uses that configuration. Physical entity mutation and persistence through restart remain unproven.",
+  "limits": [
+    "Neither control launched a Minecraft client, Prism, or GUI, so they do not establish client entity tracking or physical entity attacks.",
+    "The direct controls did not use rs-fabric-runtime; a separate selector follow-up confirms the corrected setting only for server-side 15-second health readback.",
+    "Both enabled runs had no connected client and their saved entities region files were empty after shutdown; entity persistence and restart readback remain unproven.",
+    "Attempt14 remains a partial failure: the full Java GP-11 scenario is unproven, and Rust GP-11 remains unsupported.",
+    "Desktop focus safety remains failed/unverified per the user's report; no host-visible client window was launched."
+  ]
+}

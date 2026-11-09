@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "milestone": "M2",
+  "testId": "GP-11",
+  "attempt": 14,
+  "result": "PARTIAL_FAILURE",
+  "capturedAtUtc": "2026-11-09T09:46:13Z",
+  "source": {
+    "commit": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
+    "workingTreeDirty": true,
+    "capturedTrackedDeltaSha256": "71a7395ae03ebb8f399726c9396f21eb7e3d1c1458270527319a17a7f4e52e17",
+    "capturedChangeSetSha256": "54fc0b5b8afaa7c5ba3cf9a176076a40c6125b386d9125b16f17d6c922de2739",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "goalPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "postAttemptAcceptanceHarness": {
+      "path": "scripts/m2-java-multiplayer-gameplay.py",
+      "sha256": "f3c2ec6dc4c41ddeab2caf502ce0266205a3ececd05ca2ef5911187cbbe4a82a"
+    },
+    "postAttemptAcceptanceTests": {
+      "path": "scripts/test_m2_java_multiplayer_gameplay.py",
+      "sha256": "1872ac23438949a8fa963883ae9e25719e93423d860050e02be6f017bccab748"
+    }
+  },
+  "report": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/report.json",
+    "bytes": 32439,
+    "sha256": "d067e5c0d1e00dda028f92ad8dd12a0b3fe582e468422e9068a3b3195c721ab3",
+    "failure": "TimeoutError: Minecraft server did not log expected evidence 'has the following entity data:'",
+    "prismUsed": false,
+    "audioEnabled": false,
+    "desktopFocusSafety": "UNVERIFIED"
+  },
+  "runtime": {
+    "worldAuthority": "FULL_JAVA",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "serverRuntimeSha256": "e6fc8a74aa666312b09041b5cfdc8ae125f71f33b43977efa786acd5f586330c",
+    "clientIsolation": "Two direct official Mojang clients in independent private Xvfb displays; no Prism launcher was used. Host focus safety is not claimed."
+  },
+  "observed": {
+    "blockPosition": [3, -60, 0],
+    "cowPosition": [3, -60, 1.5],
+    "sharedChunk": [0, 0],
+    "configuredPositionsShareChunk": true,
+    "cowPositionWasReadBack": false,
+    "twoPlayersLoggedInTogether": true,
+    "clientAPhysicallyPlacedDirt": true,
+    "clientBPhysicallyBrokeDirt": true,
+    "bedrockSupportPreserved": true,
+    "inventoryAfterBreak": {
+      "M2MultiA": 0,
+      "M2MultiB": 1
+    },
+    "cowInitialHealth": 10.0,
+    "bossbarInitialHealth": 10,
+    "serverCowReadbackAfterClientAReady": "No entity was found",
+    "clientASawCowInPreActionScreenshot": false,
+    "clientLeftAttackReleased": false,
+    "sameWorldRestartCompleted": false
+  },
+  "evidence": {
+    "serverLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/java-server-cycle-1.log",
+      "sha256": "3580de520d19efb9139e767526e5180876c2db7ce74ac6dad0e2874dc1aeca27"
+    },
+    "clientABeforeActionScreenshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/m2-official-client-before-action.xwd",
+      "sha256": "53aaa331a366c9902bc70d618aedc1fe6ef26e25e578a47d9e63f6a1e014705f"
+    },
+    "clientAWrapperLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/wrapper.log",
+      "sha256": "4b202b1d7b4efc713b1f9d5938cae8e4938342c8ec3664e82c0cbec97ced251f"
+    }
+  },
+  "acceptance": {
+    "twoOfficialClientsConnectedConcurrently": true,
+    "clientAPhysicallyPlacedSharedBlock": true,
+    "clientBPhysicallyBrokeSharedBlock": true,
+    "blockAndPerPlayerInventoriesWereReadBack": true,
+    "bothPlayersPhysicallyChangedSameEntityHealth": false,
+    "playersEntityAndBlockUsedSameChunk": false,
+    "sharedChunkAndEntitySurvivedRestart": false
+  },
+  "strictAcceptanceCorrection": {
+    "acceptanceHarness": "scripts/m2-java-multiplayer-gameplay.py",
+    "acceptanceHarnessSha256": "6d984247e2f46e23baeb288bb49b0037ff146a25530d5914b8468fe31e45851b",
+    "tests": "scripts/test_m2_java_multiplayer_gameplay.py",
+    "testsSha256": "755701cd323d1aa57f4a68860bb951f7201411548bc3200687c340cca49ee9cf",
+    "reason": "Attempt14 did not read back the tagged cow Pos. Its intended coordinate was in chunk (0,0), but full same-chunk acceptance now requires actual server Pos readbacks for both players in both stages and the live cow."
+  },
+  "limits": [
+    "The cow was confirmed at 10 health before the physical interaction stage, but was not visible in client A's pre-action screenshot and could not be read back before the left-click go signal was released.",
+    "The block and both players were server-read back in the shared chunk; the cow's configured summon coordinate was in that chunk, but its live Pos was not read back. Strict same-chunk acceptance therefore remains false.",
+    "The captured evidence narrows the failure to entity visibility or lifetime before the physical attack; it does not identify whether the cause is the Java server, runtime integration, fixture configuration, or client tracking.",
+    "GP-11 remains unproven for the Java baseline as a complete scenario and unsupported for Rust. This attempt does not satisfy entity mutation, chunk/entity restart, M2 Exit, or any M3-M12 gate."
+  ]
+}
