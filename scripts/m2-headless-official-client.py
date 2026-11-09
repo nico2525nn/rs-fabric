@@ -590,7 +590,9 @@ def send_private_chat_commands(display, window, commands):
     return sent
 
 
-def capture_private_minecraft_mouse(display, window):
+def capture_private_minecraft_mouse(display, window, *, button=1):
+    if button not in (1, 2, 3):
+        raise ValueError("Minecraft mouse-capture button must be left, middle, or right")
     environment = client_input_environment(display)
     geometry_output = subprocess.run(
         ["xdotool", "getwindowgeometry", "--shell", window],
@@ -617,14 +619,15 @@ def capture_private_minecraft_mouse(display, window):
         check=True,
     )
     subprocess.run(
-        ["xdotool", "click", "--clearmodifiers", "1"],
+        ["xdotool", "click", "--clearmodifiers", str(button)],
         env=environment,
         check=True,
     )
     time.sleep(0.25)
     return {
         "status": "MOUSE_CAPTURE_CLICK_SENT",
-        "input": "single click to acquire the in-game mouse before aiming",
+        "input": "single mouse click to acquire the in-game mouse before aiming",
+        "button": button,
         "windowId": window,
         "windowDimensions": {"width": width, "height": height},
         "inputPosition": {"x": x, "y": y},
@@ -774,6 +777,23 @@ def attempt_crosshair_block_place(display, window):
     }
 
 
+def attempt_crosshair_entity_attack(display, window):
+    environment = client_input_environment(display)
+    focus_private_minecraft_window(environment, window)
+    subprocess.run(
+        ["xdotool", "click", "--clearmodifiers", "1"],
+        env=environment,
+        check=True,
+    )
+    return {
+        "status": "INPUT_SENT_OUTCOME_UNVERIFIED",
+        "input": "single left click at the Minecraft crosshair",
+        "windowId": window,
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
 def walk_forward_private_window(display, window, hold_seconds):
     if not math.isfinite(hold_seconds) or not 0.05 <= hold_seconds <= 2.0:
         raise ValueError("private Minecraft forward-walk input must be between 0.05 and 2 seconds")
@@ -858,6 +878,8 @@ def run_probe(args):
     post_place_wait = float(getattr(args, "post_place_wait_seconds", 0.0))
     attempt_block_place = bool(getattr(args, "attempt_crosshair_block_place", False))
     attempt_block_break = bool(args.attempt_crosshair_block_break)
+    attempt_entity_attack = bool(getattr(args, "attempt_crosshair_entity_attack", False))
+    has_physical_action = attempt_block_place or attempt_block_break or attempt_entity_attack
     collect_drop_forward_seconds = float(getattr(args, "collect_drop_forward_seconds", 0.0))
     chat_commands = validate_client_chat_commands(getattr(args, "chat_command", []))
     if not math.isfinite(timeout) or not MIN_TIMEOUT_SECONDS <= timeout <= MAX_TIMEOUT_SECONDS:
@@ -873,8 +895,8 @@ def run_probe(args):
             "client post-place wait must be between 0 and "
             f"{MAX_TIMEOUT_SECONDS:g} seconds"
         )
-    if pre_action_wait and not (attempt_block_place or attempt_block_break):
-        raise ValueError("pre-action wait requires a block-place or block-break attempt")
+    if pre_action_wait and not has_physical_action:
+        raise ValueError("pre-action wait requires a physical gameplay action")
     if post_chat_wait and not chat_commands:
         raise ValueError("post-chat wait requires at least one --chat-command")
     if post_place_wait and not attempt_block_place:
@@ -892,6 +914,7 @@ def run_probe(args):
     if attempt_block_break:
         if not math.isfinite(args.break_hold_seconds) or not 0.1 <= args.break_hold_seconds <= 5.0:
             raise ValueError("crosshair block-break hold must be between 0.1 and 5 seconds")
+    if attempt_block_break or attempt_entity_attack:
         if (
             not math.isfinite(args.post_action_wait_seconds)
             or not 0 <= args.post_action_wait_seconds <= MAX_TIMEOUT_SECONDS
@@ -900,6 +923,8 @@ def run_probe(args):
                 "client post-action wait must be between 0 and "
                 f"{MAX_TIMEOUT_SECONDS:g} seconds"
             )
+    if attempt_entity_attack and (attempt_block_place or attempt_block_break):
+        raise ValueError("entity attack must be run separately from a block action")
     if args.host != "127.0.0.1" or type(args.port) is not int or not 1 <= args.port <= 65535:
         raise ValueError("official-client probe is restricted to a valid 127.0.0.1 endpoint")
 
@@ -908,8 +933,26 @@ def run_probe(args):
         raise ValueError(f"refusing to overwrite a Minecraft report: {report_path}")
     report_path = report_path.resolve()
     report_directory = assert_persistent(report_path.parent, "report directory")
+    action_start_signal = None
+    if args.action_start_signal:
+        if not has_physical_action:
+            raise ValueError("an action-start signal requires a physical gameplay action")
+        if pre_action_wait:
+            raise ValueError("an action-start signal cannot be combined with a timed pre-action wait")
+        action_start_signal = validate_control_signal_path(
+            args.action_start_signal, report_directory, "action-start"
+        )
+    entity_attack_go_signal = None
+    if args.entity_attack_go_signal:
+        if not attempt_entity_attack:
+            raise ValueError("an entity-attack go signal requires --attempt-crosshair-entity-attack")
+        entity_attack_go_signal = validate_control_signal_path(
+            args.entity_attack_go_signal, report_directory, "entity-attack-go"
+        )
     break_release_signal = None
     collection_decision_signal = None
+    collection_completion_signal = None
+    collection_completion_signal_received = False
     if bool(args.break_release_signal) != bool(args.collection_decision_signal):
         raise ValueError("physical gameplay control requires both release and collection signals")
     if args.break_release_signal:
@@ -920,6 +963,12 @@ def run_probe(args):
         )
         collection_decision_signal = validate_control_signal_path(
             args.collection_decision_signal, report_directory, "collection-decision"
+        )
+    if args.collection_completion_signal:
+        if collection_decision_signal is None or not args.attempt_crosshair_block_break:
+            raise ValueError("collection completion requires a server-synchronized block break")
+        collection_completion_signal = validate_control_signal_path(
+            args.collection_completion_signal, report_directory, "collection-complete"
         )
     temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
     cache_root = assert_persistent(args.cache_root, "official Minecraft cache")
@@ -956,6 +1005,9 @@ def run_probe(args):
     client_chat_command_results = []
     client_placement = None
     client_action = None
+    client_entity_action = None
+    action_start_signal_received = False
+    entity_attack_go_signal_received = False
     client_collection_movement = None
     client_isolation = None
     client_options = None
@@ -1024,7 +1076,7 @@ def run_probe(args):
         connection_marker = wait_for_connection(client_log_path, args.host, args.port, client, timeout)
         if post_wait:
             time.sleep(post_wait)
-        if attempt_block_place or attempt_block_break or chat_commands:
+        if has_physical_action or chat_commands:
             helpers = load_client_helpers()
             window = helpers.find_minecraft_window(display)
             if window is None:
@@ -1034,14 +1086,29 @@ def run_probe(args):
             )
             if chat_commands:
                 print("M2_HEADLESS_CHAT_COMMANDS_SENT", flush=True)
-            if (attempt_block_place or attempt_block_break) and pre_action_wait:
+            if has_physical_action and action_start_signal is not None:
+                print("M2_HEADLESS_CLIENT_PRE_ACTION_READY", flush=True)
+                wait_for_control_signal(action_start_signal, "start", timeout)
+                action_start_signal_received = True
+            elif has_physical_action and pre_action_wait:
                 print("M2_HEADLESS_CLIENT_PRE_ACTION_READY", flush=True)
                 time.sleep(pre_action_wait)
-            if attempt_block_place or attempt_block_break:
-                client_mouse_capture = capture_private_minecraft_mouse(display, window)
-                client_aim = aim_crosshair_at_nearby_ground(
-                    display, window, args.break_aim_mouse_delta_y
+            if has_physical_action:
+                if attempt_entity_attack:
+                    before_action_screenshot_path = report_directory / "m2-official-client-before-action.xwd"
+                    before_action_screenshot_hash = capture_screenshot(
+                        display, args.screenshot_tool, before_action_screenshot_path
+                    )
+                client_mouse_capture = capture_private_minecraft_mouse(
+                    display,
+                    window,
+                    button=3 if attempt_entity_attack or (attempt_block_break and not attempt_block_place) else 1,
                 )
+                client_aim = None
+                if attempt_block_place or attempt_block_break:
+                    client_aim = aim_crosshair_at_nearby_ground(
+                        display, window, args.break_aim_mouse_delta_y
+                    )
                 if attempt_block_place:
                     before_place_screenshot_path = report_directory / "m2-official-client-before-place.xwd"
                     before_place_screenshot_hash = capture_screenshot(
@@ -1102,11 +1169,28 @@ def run_probe(args):
                             print(
                                 "M2_HEADLESS_CLIENT_COLLECTION_SKIPPED", flush=True
                             )
+                        if collection_completion_signal is not None:
+                            wait_for_control_signal(collection_completion_signal, "complete", 30)
+                            collection_completion_signal_received = True
+                            print(
+                                "M2_HEADLESS_CLIENT_COLLECTION_COMPLETE_SIGNAL_RECEIVED",
+                                flush=True,
+                            )
                     elif collect_drop_forward_seconds:
                         client_collection_movement = walk_forward_private_window(
                             display, window, collect_drop_forward_seconds
                         )
                         print("M2_HEADLESS_CLIENT_COLLECTION_INPUT_SENT", flush=True)
+                if attempt_entity_attack:
+                    if entity_attack_go_signal is not None:
+                        print("M2_HEADLESS_CLIENT_ENTITY_ATTACK_READY", flush=True)
+                        wait_for_control_signal(entity_attack_go_signal, "go", timeout)
+                        entity_attack_go_signal_received = True
+                    client_entity_action = attempt_crosshair_entity_attack(display, window)
+                    client_entity_action["mouseCapture"] = client_mouse_capture
+                    print("M2_HEADLESS_CLIENT_ENTITY_ATTACK_INPUT_SENT", flush=True)
+                    if args.post_action_wait_seconds:
+                        time.sleep(args.post_action_wait_seconds)
             elif post_chat_wait:
                 time.sleep(post_chat_wait)
         screenshot_hash = capture_screenshot(display, args.screenshot_tool, screenshot_path)
@@ -1206,7 +1290,20 @@ def run_probe(args):
         "clientChatCommands": client_chat_command_results,
         "clientPlacement": client_placement,
         "clientAction": client_action,
+        "clientEntityAction": client_entity_action,
+        "actionStartSignal": {
+            "path": str(action_start_signal),
+            "received": action_start_signal_received,
+        } if action_start_signal is not None else None,
+        "entityAttackGoSignal": {
+            "path": str(entity_attack_go_signal),
+            "received": entity_attack_go_signal_received,
+        } if entity_attack_go_signal is not None else None,
         "clientCollectionMovement": client_collection_movement,
+        "collectionCompletionSignal": {
+            "path": str(collection_completion_signal),
+            "received": collection_completion_signal_received,
+        } if collection_completion_signal is not None else None,
         "clientLogSha256": client_log_hash,
         "clientLogBytes": client_log_bytes,
         "clientLogPath": str(client_log_path) if client_log_path.is_file() else None,
@@ -1317,6 +1414,11 @@ def main():
         help="wait for the server-side inventory readback to choose bounded movement or no movement",
     )
     parser.add_argument(
+        "--collection-completion-signal",
+        type=Path,
+        help="remain connected until the server confirms the post-collection inventory readback",
+    )
+    parser.add_argument(
         "--attempt-crosshair-block-place",
         action="store_true",
         help="send one right click inside private Xvfb and retain pre/post placement screenshots",
@@ -1327,10 +1429,25 @@ def main():
         help="send a bounded left-mouse hold inside private Xvfb and retain before/after screenshots; target and server-side success still require confirmation",
     )
     parser.add_argument(
+        "--attempt-crosshair-entity-attack",
+        action="store_true",
+        help="send one left click at the crosshair inside private Xvfb; the server must confirm the target entity changed",
+    )
+    parser.add_argument(
+        "--action-start-signal",
+        type=Path,
+        help="wait for an atomic 'start' signal in this client's report directory before its physical action",
+    )
+    parser.add_argument(
+        "--entity-attack-go-signal",
+        type=Path,
+        help="after the pre-attack screenshot, wait for an atomic 'go' signal before sending the attack click",
+    )
+    parser.add_argument(
         "--chat-command",
         action="append",
         default=[],
-        help="send one bounded slash command through the focused Minecraft window before the optional block-break attempt; repeat up to four times",
+        help="send one bounded slash command through the focused window on the private Minecraft display before the physical action; repeat up to four times",
     )
     parser.add_argument("--break-aim-mouse-delta-y", type=int, default=35)
     parser.add_argument("--break-hold-seconds", type=float, default=1.5)
