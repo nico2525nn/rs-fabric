@@ -108,7 +108,7 @@
     ],
     "followUpFixCommit": "b5b880e9484e73e2578310f14eec5435efba534e",
     "followUpFixTree": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
-    "followUpReview": "PR head e8f75158392d2e1ab93475539382532f45a80257 scored 7/10; its P3 ledger mismatch was addressed in a0dadf01e21a7e43bcf78eb8e711c08505605dc4. A pre-review audit found the updated remaining item still included completed edit/push steps; the current follow-up removes those steps and leaves only exact-head re-review pending.",
+    "followUpReview": "Final exact-head review of 47c50b8e6a405cfeb10b1a58bd7b65c77746b7b6 scored 7/10. The prior P3 ledger mismatch is corrected. Two P1 blockers remain: attempt6 persistence failed, and desktop focus safety is unresolved.",
     "mergeRecommendation": "do not merge; attempt6 failed and focus/runtime integration remain unresolved"
   },
   "reviewFixSource": {
@@ -169,7 +169,7 @@
       "headCommitAtObservation": "b5b880e9484e73e2578310f14eec5435efba534e",
       "actionsDispatched": false
     },
-    "independentStrictReview": "Initial implementation review scored 6/10 and found three P2 findings, all fixed in b5b880e. Exact-head review of e8f7515 scored 7/10 and found one P3 stale remaining item; a0dadf01e21a7e43bcf78eb8e711c08505605dc4 partially corrected its wording. The current follow-up leaves only exact-head re-review as remaining, which is pending."
+    "independentStrictReview": "Initial implementation review scored 6/10 and found three P2 findings, all fixed in b5b880e. Review of e8f7515 scored 7/10 and found a P3 stale remaining item, corrected in docs-only follow-ups. Final exact-head review of 47c50b8 scored 7/10; the P3 is closed, but two P1 runtime/focus blockers remain."
   },
   "evidenceLedgerReview": {
     "reviewedAt": "2026-11-09T04:33:18Z",
@@ -181,10 +181,23 @@
     "resolution": "The stale item now tracks only exact-head review of the pushed evidence correction.",
     "reviewerRecommendation": "Keep Draft and do not merge: attempt6 failed, and runtime/focus blockers remain."
   },
+  "finalExactHeadReview": {
+    "reviewedAt": "2026-11-09T04:45:00Z",
+    "head": "47c50b8e6a405cfeb10b1a58bd7b65c77746b7b6",
+    "tree": "630dedee2909c5ab101b0f5caad4c64c0d872163",
+    "base": "7ef0608d55cdf591c4f00f713d311d0664254d3f",
+    "scoreOutOf10": 7,
+    "actionableFindings": [
+      "P1: GP-01 persistence remains failed; attempt6 read 2 dirt after restart where 1 was required, and the follow-up has no real-Minecraft rerun.",
+      "P1: user-reported Prism desktop focus theft remains unresolved; no follow-up GUI integration has tested focus safety."
+    ],
+    "priorP3Resolved": true,
+    "reviewerRecommendation": "Do not merge; keep PR #344 OPEN/Draft.",
+    "checksOrActionsRun": false
+  },
   "remaining": [
-    "Obtain independent exact-head re-review of the pushed evidence-only correction.",
+    "Establish a client/display path that cannot activate or steal focus from the user's desktop, before any new GUI integration.",
     "Rerun same-world Java physical gameplay and require same-player inventory Count 1 after restart.",
-    "Resolve and verify the user's reported desktop-focus theft before launching another Minecraft or Prism GUI.",
     "Complete M2 acceptance before advancing the dependency graph; M0-M1 and M3-M12 remain subject to the full Goal audit."
   ]
 }
