@@ -42,11 +42,17 @@ MAX_PROCESS_LOG_BYTES = 8 * 1024 * 1024
 MAX_EGRESS_GUARD_BYTES = 1024 * 1024
 MAX_TIMEOUT_SECONDS = 600
 MIN_TIMEOUT_SECONDS = 30
+MAX_CHAT_COMMANDS = 4
+MAX_CHAT_COMMAND_BYTES = 256
 CLIENT_OPTIONS = {
     "onboardAccessibility": "true",
     "soundCategory_master": "0.0",
     "enableVsync": "true",
     "maxFps": "30",
+    "mouseSensitivity": "0.5",
+    "invertYMouse": "false",
+    "rawMouseInput": "false",
+    "tutorialStep": "none",
 }
 EGRESS_GUARD_SOURCE = SCRIPT_DIRECTORY / "m2_loopback_egress_guard.c"
 EGRESS_GUARD_MARKER = b"M2_LOOPBACK_EGRESS_GUARD_ACTIVE "
@@ -486,6 +492,319 @@ def wait_for_connection(log_path, host, port, process, timeout):
     raise TimeoutError(f"official Minecraft did not log its loopback connection within {timeout}s")
 
 
+def client_input_environment(display):
+    environment = private_x11_environment(os.environ, display)
+    if environment.get("DISPLAY") != display:
+        raise RuntimeError("Minecraft input was not restricted to its private Xvfb display")
+    forbidden_routes = (
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "PULSE_SERVER",
+        "PIPEWIRE_REMOTE",
+        "PIPEWIRE_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "DBUS_STARTER_ADDRESS",
+        "DBUS_STARTER_BUS_TYPE",
+        "XDG_RUNTIME_DIR",
+        "XDG_ACTIVATION_TOKEN",
+        "DESKTOP_STARTUP_ID",
+        "SESSION_MANAGER",
+    )
+    present = [name for name in forbidden_routes if name in environment]
+    if present:
+        raise RuntimeError(f"Minecraft input environment exposes host desktop routes: {present}")
+    return environment
+
+
+def focus_private_minecraft_window(environment, window):
+    subprocess.run(["xdotool", "windowfocus", "--sync", window], env=environment, check=True)
+    focused = subprocess.run(
+        ["xdotool", "getwindowfocus"],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if focused != window:
+        raise RuntimeError(
+            f"private Xvfb keyboard focus is {focused!r}, expected Minecraft window {window!r}"
+        )
+
+
+def validate_client_chat_commands(commands):
+    if not isinstance(commands, (list, tuple)):
+        raise ValueError("Minecraft chat commands must be provided as a list")
+    if len(commands) > MAX_CHAT_COMMANDS:
+        raise ValueError(f"no more than {MAX_CHAT_COMMANDS} Minecraft chat commands are allowed")
+    validated = []
+    for command in commands:
+        if (
+            not isinstance(command, str)
+            or not command.startswith("/")
+            or not command.isascii()
+            or len(command.encode("ascii")) > MAX_CHAT_COMMAND_BYTES
+            or any(ord(character) < 0x20 or ord(character) == 0x7f for character in command)
+        ):
+            raise ValueError(
+                "each Minecraft chat command must be slash-prefixed printable ASCII "
+                f"of at most {MAX_CHAT_COMMAND_BYTES} bytes"
+            )
+        validated.append(command)
+    return tuple(validated)
+
+
+def send_private_chat_commands(display, window, commands):
+    commands = validate_client_chat_commands(commands)
+    if not commands:
+        return []
+    environment = client_input_environment(display)
+    sent = []
+    for command in commands:
+        focus_private_minecraft_window(environment, window)
+        subprocess.run(
+            ["xdotool", "key", "--clearmodifiers", "t"],
+            env=environment,
+            check=True,
+        )
+        time.sleep(0.25)
+        subprocess.run(
+            ["xdotool", "type", "--clearmodifiers", "--delay", "2", "--", command],
+            env=environment,
+            check=True,
+        )
+        subprocess.run(
+            ["xdotool", "key", "--clearmodifiers", "Return"],
+            env=environment,
+            check=True,
+        )
+        sent.append(
+            {
+                "command": command,
+                "status": "CHAT_COMMAND_INPUT_SENT_OUTCOME_UNVERIFIED",
+                "windowId": window,
+                "privateDisplay": display,
+                "hostDesktopRoutesPresent": False,
+            }
+        )
+        time.sleep(0.5)
+    return sent
+
+
+def capture_private_minecraft_mouse(display, window):
+    environment = client_input_environment(display)
+    geometry_output = subprocess.run(
+        ["xdotool", "getwindowgeometry", "--shell", window],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    dimensions = {}
+    for line in geometry_output.splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name in {"WIDTH", "HEIGHT"}:
+            dimensions[name] = int(value)
+    width = dimensions.get("WIDTH", 0)
+    height = dimensions.get("HEIGHT", 0)
+    if not 64 <= width <= 16384 or not 64 <= height <= 16384:
+        raise RuntimeError(f"Minecraft window has invalid dimensions: {width}x{height}")
+    focus_private_minecraft_window(environment, window)
+    x = width // 2
+    y = height // 2
+    subprocess.run(
+        ["xdotool", "mousemove", "--sync", "--window", window, str(x), str(y)],
+        env=environment,
+        check=True,
+    )
+    subprocess.run(
+        ["xdotool", "click", "--clearmodifiers", "1"],
+        env=environment,
+        check=True,
+    )
+    time.sleep(0.25)
+    return {
+        "status": "MOUSE_CAPTURE_CLICK_SENT",
+        "input": "single click to acquire the in-game mouse before aiming",
+        "windowId": window,
+        "windowDimensions": {"width": width, "height": height},
+        "inputPosition": {"x": x, "y": y},
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
+def aim_crosshair_at_nearby_ground(display, window, aim_mouse_delta_y):
+    if (
+        type(aim_mouse_delta_y) is not int
+        or not 1 <= aim_mouse_delta_y <= 128
+    ):
+        raise ValueError("crosshair downward mouse Y delta must be between 1 and 128 pixels")
+    environment = client_input_environment(display)
+
+    geometry_output = subprocess.run(
+        ["xdotool", "getwindowgeometry", "--shell", window],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    dimensions = {}
+    for line in geometry_output.splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name in {"WIDTH", "HEIGHT"}:
+            dimensions[name] = int(value)
+    width = dimensions.get("WIDTH", 0)
+    height = dimensions.get("HEIGHT", 0)
+    if not 64 <= width <= 16384 or not 64 <= height <= 16384:
+        raise RuntimeError(f"Minecraft window has invalid dimensions: {width}x{height}")
+
+    x = width // 2
+    y = height // 2
+    target_y = y + aim_mouse_delta_y
+    if target_y >= height:
+        raise ValueError(
+            f"crosshair aim target {target_y} exceeds Minecraft window height {height}"
+        )
+    focus_private_minecraft_window(environment, window)
+    subprocess.run(
+        ["xdotool", "mousemove", "--sync", "--window", window, str(x), str(target_y)],
+        env=environment,
+        check=True,
+    )
+    time.sleep(0.25)
+    return {
+        "status": "AIM_INPUT_SENT_TARGET_REQUIRES_VISUAL_CONFIRMATION",
+        "input": "window-relative mouse movement down before targeted block interaction",
+        "windowId": window,
+        "windowDimensions": {"width": width, "height": height},
+        "aimMouseDeltaY": aim_mouse_delta_y,
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
+def validate_control_signal_path(path, report_directory, expected_name):
+    path = Path(path).expanduser()
+    report_directory = Path(report_directory).resolve(strict=True)
+    if path.name != expected_name or path.parent.resolve(strict=True) != report_directory:
+        raise ValueError(
+            f"Minecraft control signal must be {expected_name!r} in the report directory"
+        )
+    if path.is_symlink() or path.exists():
+        raise ValueError(f"refusing to reuse an existing Minecraft control signal: {path}")
+    return path
+
+
+def wait_for_control_signal(path, expected_value, timeout):
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Minecraft control signal timeout must be finite and positive")
+    path = Path(path)
+    deadline = time.monotonic() + timeout
+    expected_values = (
+        (expected_value,) if isinstance(expected_value, str) else tuple(expected_value)
+    )
+    while time.monotonic() < deadline:
+        if path.is_symlink():
+            raise RuntimeError(f"Minecraft control signal must not be a symlink: {path}")
+        if path.exists():
+            if not path.is_file():
+                raise RuntimeError(f"Minecraft control signal is not a regular file: {path}")
+            signal_value = path.read_text(encoding="ascii")
+            value = signal_value.removesuffix("\n")
+            if signal_value != value + "\n" or value not in expected_values:
+                raise RuntimeError(
+                    f"Minecraft control signal {path.name!r} must contain one of "
+                    f"{expected_values!r}"
+                )
+            return value
+        time.sleep(0.02)
+    raise TimeoutError(
+        f"Minecraft did not receive control signal {expected_value!r} within {timeout:g}s"
+    )
+
+
+def attempt_crosshair_block_break(
+    display,
+    window,
+    hold_seconds,
+    *,
+    release_signal_path=None,
+    on_held=None,
+):
+    if not math.isfinite(hold_seconds) or not 0.1 <= hold_seconds <= 5.0:
+        raise ValueError("crosshair block-break hold must be between 0.1 and 5 seconds")
+    environment = client_input_environment(display)
+    focus_private_minecraft_window(environment, window)
+    subprocess.run(["xdotool", "mousedown", "--clearmodifiers", "1"], env=environment, check=True)
+    started = time.monotonic()
+    try:
+        if on_held is not None:
+            on_held()
+        if release_signal_path is None:
+            time.sleep(hold_seconds)
+        else:
+            wait_for_control_signal(release_signal_path, "release", hold_seconds)
+    finally:
+        subprocess.run(["xdotool", "mouseup", "1"], env=environment, check=True)
+    return {
+        "status": "INPUT_SENT_OUTCOME_UNVERIFIED",
+        "input": "left mouse held at the Minecraft crosshair",
+        "windowId": window,
+        "holdSeconds": round(time.monotonic() - started, 3),
+        "releaseControlledByServerReadback": release_signal_path is not None,
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
+def attempt_crosshair_block_place(display, window):
+    environment = client_input_environment(display)
+    focus_private_minecraft_window(environment, window)
+    subprocess.run(
+        ["xdotool", "click", "--clearmodifiers", "3"],
+        env=environment,
+        check=True,
+    )
+    return {
+        "status": "INPUT_SENT_OUTCOME_UNVERIFIED",
+        "input": "single right click at the Minecraft crosshair",
+        "windowId": window,
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
+def walk_forward_private_window(display, window, hold_seconds):
+    if not math.isfinite(hold_seconds) or not 0.05 <= hold_seconds <= 2.0:
+        raise ValueError("private Minecraft forward-walk input must be between 0.05 and 2 seconds")
+    environment = client_input_environment(display)
+    focus_private_minecraft_window(environment, window)
+    subprocess.run(
+        ["xdotool", "keydown", "--clearmodifiers", "w"],
+        env=environment,
+        check=True,
+    )
+    try:
+        time.sleep(hold_seconds)
+    finally:
+        subprocess.run(["xdotool", "keyup", "w"], env=environment, check=True)
+    return {
+        "status": "INPUT_SENT_OUTCOME_UNVERIFIED",
+        "input": "forward movement key held inside private Minecraft window",
+        "windowId": window,
+        "holdSeconds": hold_seconds,
+        "privateDisplay": display,
+        "hostDesktopRoutesPresent": False,
+    }
+
+
+def await_collection_decision(decision_signal_path, walk_seconds):
+    decision = wait_for_control_signal(decision_signal_path, ("walk", "skip"), 30)
+    if decision == "walk" and walk_seconds <= 0:
+        raise RuntimeError("Minecraft collection decision requested walking without a bounded duration")
+    return decision
+
+
 def capture_screenshot(display, screenshot_tool, path):
     executable = shutil.which(screenshot_tool)
     if executable is None:
@@ -534,10 +853,53 @@ def atomic_report(path, report):
 def run_probe(args):
     timeout = float(args.timeout)
     post_wait = float(args.post_connection_wait_seconds)
+    pre_action_wait = float(getattr(args, "pre_action_wait_seconds", 0.0))
+    post_chat_wait = float(getattr(args, "post_chat_wait_seconds", 0.0))
+    post_place_wait = float(getattr(args, "post_place_wait_seconds", 0.0))
+    attempt_block_place = bool(getattr(args, "attempt_crosshair_block_place", False))
+    attempt_block_break = bool(args.attempt_crosshair_block_break)
+    collect_drop_forward_seconds = float(getattr(args, "collect_drop_forward_seconds", 0.0))
+    chat_commands = validate_client_chat_commands(getattr(args, "chat_command", []))
     if not math.isfinite(timeout) or not MIN_TIMEOUT_SECONDS <= timeout <= MAX_TIMEOUT_SECONDS:
         raise ValueError(f"client timeout must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS} seconds")
     if not math.isfinite(post_wait) or not 0 <= post_wait <= 60:
         raise ValueError("post-connection render wait must be between 0 and 60 seconds")
+    if not math.isfinite(pre_action_wait) or not 0 <= pre_action_wait <= 60:
+        raise ValueError("pre-action wait must be between 0 and 60 seconds")
+    if not math.isfinite(post_chat_wait) or not 0 <= post_chat_wait <= 60:
+        raise ValueError("post-chat wait must be between 0 and 60 seconds")
+    if not math.isfinite(post_place_wait) or not 0 <= post_place_wait <= MAX_TIMEOUT_SECONDS:
+        raise ValueError(
+            "client post-place wait must be between 0 and "
+            f"{MAX_TIMEOUT_SECONDS:g} seconds"
+        )
+    if pre_action_wait and not (attempt_block_place or attempt_block_break):
+        raise ValueError("pre-action wait requires a block-place or block-break attempt")
+    if post_chat_wait and not chat_commands:
+        raise ValueError("post-chat wait requires at least one --chat-command")
+    if post_place_wait and not attempt_block_place:
+        raise ValueError("post-place wait requires --attempt-crosshair-block-place")
+    if not math.isfinite(collect_drop_forward_seconds) or not 0 <= collect_drop_forward_seconds <= 2.0:
+        raise ValueError("drop-collection forward movement must be between 0 and 2 seconds")
+    if collect_drop_forward_seconds and not attempt_block_break:
+        raise ValueError("drop-collection movement requires --attempt-crosshair-block-break")
+    if attempt_block_place or attempt_block_break:
+        if (
+            type(args.break_aim_mouse_delta_y) is not int
+            or not 1 <= args.break_aim_mouse_delta_y <= 128
+        ):
+            raise ValueError("crosshair downward mouse Y delta must be between 1 and 128 pixels")
+    if attempt_block_break:
+        if not math.isfinite(args.break_hold_seconds) or not 0.1 <= args.break_hold_seconds <= 5.0:
+            raise ValueError("crosshair block-break hold must be between 0.1 and 5 seconds")
+        if (
+            not math.isfinite(args.post_action_wait_seconds)
+            or not 0 <= args.post_action_wait_seconds <= MAX_TIMEOUT_SECONDS
+        ):
+            raise ValueError(
+                "client post-action wait must be between 0 and "
+                f"{MAX_TIMEOUT_SECONDS:g} seconds"
+            )
     if args.host != "127.0.0.1" or type(args.port) is not int or not 1 <= args.port <= 65535:
         raise ValueError("official-client probe is restricted to a valid 127.0.0.1 endpoint")
 
@@ -546,6 +908,19 @@ def run_probe(args):
         raise ValueError(f"refusing to overwrite a Minecraft report: {report_path}")
     report_path = report_path.resolve()
     report_directory = assert_persistent(report_path.parent, "report directory")
+    break_release_signal = None
+    collection_decision_signal = None
+    if bool(args.break_release_signal) != bool(args.collection_decision_signal):
+        raise ValueError("physical gameplay control requires both release and collection signals")
+    if args.break_release_signal:
+        if not args.attempt_crosshair_block_break:
+            raise ValueError("physical gameplay control signals require a block-break attempt")
+        break_release_signal = validate_control_signal_path(
+            args.break_release_signal, report_directory, "break-release"
+        )
+        collection_decision_signal = validate_control_signal_path(
+            args.collection_decision_signal, report_directory, "collection-decision"
+        )
     temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
     cache_root = assert_persistent(args.cache_root, "official Minecraft cache")
     game_directory = assert_persistent(args.game_directory, "disposable Minecraft game directory")
@@ -571,6 +946,17 @@ def run_probe(args):
     window_title = None
     connection_marker = None
     screenshot_hash = None
+    before_action_screenshot_path = None
+    before_action_screenshot_hash = None
+    before_place_screenshot_path = None
+    before_place_screenshot_hash = None
+    after_place_screenshot_path = None
+    after_place_screenshot_hash = None
+    client_mouse_capture = None
+    client_chat_command_results = []
+    client_placement = None
+    client_action = None
+    client_collection_movement = None
     client_isolation = None
     client_options = None
     egress_guard = None
@@ -638,6 +1024,91 @@ def run_probe(args):
         connection_marker = wait_for_connection(client_log_path, args.host, args.port, client, timeout)
         if post_wait:
             time.sleep(post_wait)
+        if attempt_block_place or attempt_block_break or chat_commands:
+            helpers = load_client_helpers()
+            window = helpers.find_minecraft_window(display)
+            if window is None:
+                raise RuntimeError("Minecraft window disappeared before the requested client input")
+            client_chat_command_results = send_private_chat_commands(
+                display, window, chat_commands
+            )
+            if chat_commands:
+                print("M2_HEADLESS_CHAT_COMMANDS_SENT", flush=True)
+            if (attempt_block_place or attempt_block_break) and pre_action_wait:
+                print("M2_HEADLESS_CLIENT_PRE_ACTION_READY", flush=True)
+                time.sleep(pre_action_wait)
+            if attempt_block_place or attempt_block_break:
+                client_mouse_capture = capture_private_minecraft_mouse(display, window)
+                client_aim = aim_crosshair_at_nearby_ground(
+                    display, window, args.break_aim_mouse_delta_y
+                )
+                if attempt_block_place:
+                    before_place_screenshot_path = report_directory / "m2-official-client-before-place.xwd"
+                    before_place_screenshot_hash = capture_screenshot(
+                        display, args.screenshot_tool, before_place_screenshot_path
+                    )
+                    client_placement = attempt_crosshair_block_place(display, window)
+                    client_placement["mouseCapture"] = client_mouse_capture
+                    client_placement["aim"] = client_aim
+                    print("M2_HEADLESS_CLIENT_PLACE_INPUT_SENT", flush=True)
+                    if post_place_wait:
+                        time.sleep(post_place_wait)
+                    after_place_screenshot_path = report_directory / "m2-official-client-after-place.xwd"
+                    after_place_screenshot_hash = capture_screenshot(
+                        display, args.screenshot_tool, after_place_screenshot_path
+                    )
+                if attempt_block_break:
+                    before_action_screenshot_path = report_directory / "m2-official-client-before-action.xwd"
+                    before_action_screenshot_hash = capture_screenshot(
+                        display, args.screenshot_tool, before_action_screenshot_path
+                    )
+                    client_action = attempt_crosshair_block_break(
+                        display,
+                        window,
+                        args.break_hold_seconds,
+                        release_signal_path=break_release_signal,
+                        on_held=(
+                            lambda: print(
+                                "M2_HEADLESS_CLIENT_ACTION_INPUT_HELD", flush=True
+                            )
+                        )
+                        if break_release_signal is not None
+                        else None,
+                    )
+                    client_action["mouseCapture"] = client_mouse_capture
+                    client_action["aim"] = client_aim
+                    print("M2_HEADLESS_CLIENT_ACTION_INPUT_SENT", flush=True)
+                    if args.post_action_wait_seconds:
+                        time.sleep(args.post_action_wait_seconds)
+                    if collection_decision_signal is not None:
+                        collection_decision = await_collection_decision(
+                            collection_decision_signal,
+                            collect_drop_forward_seconds,
+                        )
+                        if collection_decision == "walk":
+                            client_collection_movement = walk_forward_private_window(
+                                display, window, collect_drop_forward_seconds
+                            )
+                            print(
+                                "M2_HEADLESS_CLIENT_COLLECTION_INPUT_SENT", flush=True
+                            )
+                        else:
+                            client_collection_movement = {
+                                "status": "SKIPPED_SERVER_CONFIRMED_INVENTORY",
+                                "inputSent": False,
+                                "privateDisplay": display,
+                                "hostDesktopRoutesPresent": False,
+                            }
+                            print(
+                                "M2_HEADLESS_CLIENT_COLLECTION_SKIPPED", flush=True
+                            )
+                    elif collect_drop_forward_seconds:
+                        client_collection_movement = walk_forward_private_window(
+                            display, window, collect_drop_forward_seconds
+                        )
+                        print("M2_HEADLESS_CLIENT_COLLECTION_INPUT_SENT", flush=True)
+            elif post_chat_wait:
+                time.sleep(post_chat_wait)
         screenshot_hash = capture_screenshot(display, args.screenshot_tool, screenshot_path)
     except BaseException as error:
         failure = f"{type(error).__name__}: {error}"
@@ -714,12 +1185,35 @@ def run_probe(args):
         "visualWorldLoadReview": "REQUIRED",
         "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
         "screenshotSha256": screenshot_hash,
+        "beforeActionScreenshot": (
+            str(before_action_screenshot_path)
+            if before_action_screenshot_path is not None
+            else None
+        ),
+        "beforeActionScreenshotSha256": before_action_screenshot_hash,
+        "beforePlaceScreenshot": (
+            str(before_place_screenshot_path)
+            if before_place_screenshot_path is not None
+            else None
+        ),
+        "beforePlaceScreenshotSha256": before_place_screenshot_hash,
+        "afterPlaceScreenshot": (
+            str(after_place_screenshot_path)
+            if after_place_screenshot_path is not None
+            else None
+        ),
+        "afterPlaceScreenshotSha256": after_place_screenshot_hash,
+        "clientChatCommands": client_chat_command_results,
+        "clientPlacement": client_placement,
+        "clientAction": client_action,
+        "clientCollectionMovement": client_collection_movement,
         "clientLogSha256": client_log_hash,
         "clientLogBytes": client_log_bytes,
         "clientLogPath": str(client_log_path) if client_log_path.is_file() else None,
         "clientOptions": client_options,
         "openalNoOutputObserved": openal_no_output_observed,
         "privateDisplay": display,
+        "desktopFocusSafety": "UNVERIFIED",
         "privateXvfbProcessVerified": xvfb_isolation_verified,
         "privateDisplayIsolationVerified": xvfb_isolation_verified and client_isolation is not None,
         "privateXvfbPid": xvfb.pid if xvfb is not None else None,
@@ -808,6 +1302,39 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--timeout", type=float, default=240)
     parser.add_argument("--post-connection-wait-seconds", type=float, default=12)
+    parser.add_argument("--pre-action-wait-seconds", type=float, default=0)
+    parser.add_argument("--post-chat-wait-seconds", type=float, default=0)
+    parser.add_argument("--post-place-wait-seconds", type=float, default=0)
+    parser.add_argument("--collect-drop-forward-seconds", type=float, default=0)
+    parser.add_argument(
+        "--break-release-signal",
+        type=Path,
+        help="wait for a server-side target-block readback before releasing the held left mouse",
+    )
+    parser.add_argument(
+        "--collection-decision-signal",
+        type=Path,
+        help="wait for the server-side inventory readback to choose bounded movement or no movement",
+    )
+    parser.add_argument(
+        "--attempt-crosshair-block-place",
+        action="store_true",
+        help="send one right click inside private Xvfb and retain pre/post placement screenshots",
+    )
+    parser.add_argument(
+        "--attempt-crosshair-block-break",
+        action="store_true",
+        help="send a bounded left-mouse hold inside private Xvfb and retain before/after screenshots; target and server-side success still require confirmation",
+    )
+    parser.add_argument(
+        "--chat-command",
+        action="append",
+        default=[],
+        help="send one bounded slash command through the focused Minecraft window before the optional block-break attempt; repeat up to four times",
+    )
+    parser.add_argument("--break-aim-mouse-delta-y", type=int, default=35)
+    parser.add_argument("--break-hold-seconds", type=float, default=1.5)
+    parser.add_argument("--post-action-wait-seconds", type=float, default=3.0)
     parser.add_argument("--screenshot-tool", default="xwd")
     args = parser.parse_args()
     try:
