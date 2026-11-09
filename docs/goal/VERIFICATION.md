@@ -25,7 +25,7 @@ Prism was not launched. Each direct client ran on a separate private Xvfb displa
 
 After the ordering correction that reads online inventory before clients disconnect, all **130 M2 Python tests** passed. The transcript is `/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-complete-unit-suite-attempt17-2026-11-09.log`, SHA-256 `a91f668f067406c47b71d4ab8560877a856b46deb4cf6ab0d0a6227b7a7355bc`. Python syntax compilation and `git diff --check` passed. The end-to-end run ended `M2_JAVA_MULTIPLAYER_GAMEPLAY_OK`; server cycles 1 and 2 ended cleanly. All attempt17 server, client, and Xvfb PIDs exited after cleanup. Raw reports, worlds, logs, screenshots, and temporary files stayed under `/home/nico/dev/rs-fabric-cache`; the repository contains compact structured summaries and manifests only, with no raw run report, world, or screenshot files. No large output was written to `/tmp`.
 
-The earlier [attempt14 failure](VERIFICATION.md#m2-gp11-multiplayer-attempt14-2026-11-09) is retained below as historical evidence and is superseded for GP-11 by attempt17. This worktree is still uncommitted and no PR exists yet; an independent strict exact-head review, push, and private PR are required before any merge.
+The earlier [attempt14 failure](VERIFICATION.md#m2-gp11-multiplayer-attempt14-2026-11-09) is retained below as historical evidence and is superseded for GP-11 by attempt17. Implementation/test commit `83b249cc` and evidence/ledger commit `84d679c3` are pushed on the dedicated branch. Private PR [#347](https://github.com/nico2525nn/rs-fabric/pull/347) is OPEN/Draft against `main` at `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`; the final PR-head independent strict review is pending. No merge is claimed.
 
 ---
 
