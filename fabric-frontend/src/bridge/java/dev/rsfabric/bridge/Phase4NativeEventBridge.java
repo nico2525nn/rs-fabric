@@ -428,7 +428,7 @@ public final class Phase4NativeEventBridge {
                 && nativeRecordM3WorldTimeCallbackWrite(server, encodedTransaction, observedValue);
     }
 
-    /** Opens the one generation-scoped Rust transport session admitted to the M3 Java player. */
+    /** Opens one generation-scoped Rust transport session for a Java ServerPlayer binding. */
     public static boolean openM3PlayerSession(
             long generation,
             String uuid,
@@ -441,6 +441,11 @@ public final class Phase4NativeEventBridge {
 
     public static long m3PlayerSessionGeneration() {
         return M3_PLAYER_SESSION.activeGeneration();
+    }
+
+    /** Returns the bounded set of active Rust transport generations in admission order. */
+    public static long[] m3PlayerSessionGenerations() {
+        return M3_PLAYER_SESSION.activeGenerations();
     }
 
     /** Returns UUID, username, authenticated profile properties JSON, and IP for a pending Java bind. */

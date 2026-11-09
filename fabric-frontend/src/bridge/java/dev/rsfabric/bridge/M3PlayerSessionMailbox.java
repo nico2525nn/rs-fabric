@@ -1,6 +1,10 @@
 package dev.rsfabric.bridge;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Bounded, generation-scoped packet handoff between the Rust transport and Fabric's server thread. */
@@ -16,25 +20,20 @@ final class M3PlayerSessionMailbox {
     static final int MAX_OUTBOUND_QUEUED_BYTES = 16 * 1024 * 1024;
     static final int MAX_PROFILE_PROPERTIES_JSON_CHARS = 1024 * 1024;
     static final int MAX_ACTION_PERMIT_BYTES = 2048;
+    static final int MAX_ACTIVE_SESSIONS = 16;
+    static final int MAX_TRACKED_SESSIONS = 32;
+    static final long MAX_TOTAL_INBOUND_QUEUED_BYTES = 64L * 1024 * 1024;
+    static final long MAX_TOTAL_OUTBOUND_QUEUED_BYTES = 128L * 1024 * 1024;
     private static final boolean TRACE_OUTBOUND_BLOCK_UPDATES =
             Boolean.getBoolean("rsfabric.m3.traceOutboundBlockUpdates");
 
-    private final ArrayDeque<InboundPacket> inbound = new ArrayDeque<>();
-    private final ArrayDeque<OutboundPacket> outbound = new ArrayDeque<>();
-    private InboundPacket dispatchingInbound;
-    private long dispatchingInboundGeneration;
-    private boolean dispatchingActionPermitPending;
-    private long inboundBytes;
-    private long outboundBytes;
+    private final Map<Long, Session> active = new LinkedHashMap<>();
+    private final Map<Long, ClosedSession> closed = new LinkedHashMap<>();
+    private long totalInboundBytes;
+    private long totalOutboundBytes;
+    private int totalInboundFrames;
+    private int totalOutboundFrames;
     private long lastGeneration;
-    private long pendingDurableOutboundSequence;
-    private long releasedDurableOutboundSequence;
-    private Descriptor active;
-    private boolean closeRequested;
-    private long closedGeneration;
-    private int closedPlayerCount = Integer.MIN_VALUE;
-    private long failureGeneration;
-    private String failure;
 
     synchronized boolean open(
             long generation,
@@ -42,7 +41,10 @@ final class M3PlayerSessionMailbox {
             String username,
             String propertiesJson,
             String remoteAddress) {
-        if (generation <= lastGeneration || active != null || closeRequested) {
+        if (generation <= lastGeneration
+                || active.containsKey(generation)
+                || active.size() >= MAX_ACTIVE_SESSIONS
+                || active.size() + closed.size() >= MAX_TRACKED_SESSIONS) {
             return false;
         }
         if (generation <= 0
@@ -64,60 +66,77 @@ final class M3PlayerSessionMailbox {
         if (!parsedUuid.toString().equalsIgnoreCase(uuid)) {
             return false;
         }
+        String canonicalUuid = parsedUuid.toString();
+        if (active.values().stream().anyMatch(session -> session.descriptor.uuid.equals(canonicalUuid))) {
+            return false;
+        }
 
-        active = new Descriptor(generation, parsedUuid.toString(), username, propertiesJson, remoteAddress);
+        Descriptor descriptor = new Descriptor(generation, canonicalUuid, username, propertiesJson, remoteAddress);
+        active.put(generation, new Session(descriptor));
         lastGeneration = generation;
-        closedGeneration = 0;
-        closedPlayerCount = Integer.MIN_VALUE;
-        failureGeneration = 0;
-        failure = null;
-        pendingDurableOutboundSequence = 0;
-        releasedDurableOutboundSequence = 0;
-        clearQueues();
         return true;
     }
 
     synchronized Descriptor descriptor(long generation) {
-        return active != null && active.generation == generation ? active : null;
+        Session session = active.get(generation);
+        return session == null ? null : session.descriptor;
     }
 
     synchronized long activeGeneration() {
-        return active == null ? 0 : active.generation;
+        return active.isEmpty() ? 0 : active.keySet().iterator().next();
+    }
+
+    synchronized long[] activeGenerations() {
+        return active.keySet().stream().mapToLong(Long::longValue).toArray();
     }
 
     synchronized boolean closed(long generation) {
-        return generation > 0 && generation == closedGeneration;
+        return generation > 0 && closed.containsKey(generation);
     }
 
     synchronized int closedPlayerCount(long generation) {
-        return generation > 0 && generation == closedGeneration
-                ? closedPlayerCount
-                : Integer.MIN_VALUE;
+        if (generation <= 0) {
+            return Integer.MIN_VALUE;
+        }
+        ClosedSession result = closed.remove(generation);
+        return result == null ? Integer.MIN_VALUE : result.playerCount();
     }
 
     synchronized boolean offerInbound(long generation, byte[] frame, String actionPermit) {
-        if (active == null || active.generation != generation || closeRequested || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.closeRequested || session.failure != null) {
             return false;
         }
         if (!validFrame(frame)) {
-            fail("invalid inbound Minecraft frame");
+            fail(session, "invalid inbound Minecraft frame");
             return false;
         }
         if (actionPermit != null
                 && (actionPermit.isEmpty()
                         || actionPermit.length() > MAX_ACTION_PERMIT_BYTES
                         || !actionPermit.chars().allMatch(character -> character >= 0x20 && character <= 0x7e))) {
-            fail("invalid or oversized Rust player-action permit");
+            fail(session, "invalid or oversized Rust player-action permit");
             return false;
         }
-        if (!hasCapacity(inbound, inboundBytes, frame.length, MAX_QUEUED_FRAMES, MAX_QUEUED_BYTES)) {
-            fail("Rust-to-Java player-session queue capacity exceeded queued_frames=" + inbound.size()
-                    + " queued_bytes=" + inboundBytes + " incoming_frame_bytes=" + frame.length);
+        if (!hasCapacity(
+                session.inbound,
+                session.inboundBytes,
+                totalInboundFrames,
+                totalInboundBytes,
+                frame.length,
+                MAX_QUEUED_FRAMES,
+                MAX_QUEUED_BYTES,
+                MAX_ACTIVE_SESSIONS * MAX_QUEUED_FRAMES,
+                MAX_TOTAL_INBOUND_QUEUED_BYTES)) {
+            fail(session, "Rust-to-Java player-session queue capacity exceeded queued_frames=" + session.inbound.size()
+                    + " queued_bytes=" + session.inboundBytes + " incoming_frame_bytes=" + frame.length);
             return false;
         }
         byte[] copy = frame.clone();
-        inbound.addLast(new InboundPacket(copy, actionPermit));
-        inboundBytes += copy.length;
+        session.inbound.addLast(new InboundPacket(copy, actionPermit));
+        session.inboundBytes += copy.length;
+        totalInboundBytes += copy.length;
+        totalInboundFrames++;
         return true;
     }
 
@@ -126,33 +145,35 @@ final class M3PlayerSessionMailbox {
     }
 
     synchronized byte[] pollInbound(long generation) {
-        if (active == null || active.generation != generation || closeRequested || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.closeRequested || session.failure != null) {
             return null;
         }
-        InboundPacket packet = inbound.pollFirst();
-        dispatchingInbound = packet;
-        dispatchingInboundGeneration = packet == null ? 0 : generation;
-        dispatchingActionPermitPending = packet != null;
+        InboundPacket packet = session.inbound.pollFirst();
+        session.dispatchingInbound = packet;
+        session.dispatchingActionPermitPending = packet != null;
         if (packet == null) {
             return null;
         }
-        inboundBytes -= packet.frame.length;
+        session.inboundBytes -= packet.frame.length;
+        totalInboundBytes -= packet.frame.length;
+        totalInboundFrames--;
         return packet.frame;
     }
 
     /** Removes only one exact KeepAlive reply while the authoritative world tick is deferred. */
     synchronized byte[] pollInboundKeepAlive(long generation) {
-        if (active == null
-                || active.generation != generation
-                || closeRequested
-                || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.closeRequested || session.failure != null) {
             return null;
         }
-        for (var iterator = inbound.iterator(); iterator.hasNext(); ) {
+        for (var iterator = session.inbound.iterator(); iterator.hasNext(); ) {
             InboundPacket packet = iterator.next();
             if (packet.actionPermit == null && isServerboundPlayKeepAlive(packet.frame)) {
                 iterator.remove();
-                inboundBytes -= packet.frame.length;
+                session.inboundBytes -= packet.frame.length;
+                totalInboundBytes -= packet.frame.length;
+                totalInboundFrames--;
                 return packet.frame;
             }
         }
@@ -161,116 +182,128 @@ final class M3PlayerSessionMailbox {
 
     /** Consumes the permit association for the exact in-flight frame, including during an orderly close. */
     synchronized String pollActionPermit(long generation) {
-        if (active == null
-                || active.generation != generation
-                || failure != null
-                || dispatchingInboundGeneration != generation
-                || !dispatchingActionPermitPending) {
+        Session session = active.get(generation);
+        if (session == null
+                || session.failure != null
+                || !session.dispatchingActionPermitPending) {
             return null;
         }
-        dispatchingActionPermitPending = false;
-        String permit = dispatchingInbound.actionPermit;
-        dispatchingInbound = null;
-        dispatchingInboundGeneration = 0;
+        session.dispatchingActionPermitPending = false;
+        String permit = session.dispatchingInbound.actionPermit;
+        session.dispatchingInbound = null;
         return permit;
     }
 
     synchronized boolean offerOutbound(long generation, byte[] frame) {
-        if (active == null || active.generation != generation || closeRequested || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.closeRequested || session.failure != null) {
             return false;
         }
         if (!validFrame(frame)) {
-            fail("invalid Java-to-Rust player-session frame");
+            fail(session, "invalid Java-to-Rust player-session frame");
             return false;
         }
         if (!hasCapacity(
-                outbound,
-                outboundBytes,
+                session.outbound,
+                session.outboundBytes,
+                totalOutboundFrames,
+                totalOutboundBytes,
                 frame.length,
                 MAX_OUTBOUND_QUEUED_FRAMES,
-                MAX_OUTBOUND_QUEUED_BYTES)) {
-            fail("Java-to-Rust player-session queue capacity exceeded queued_frames=" + outbound.size()
-                    + " queued_bytes=" + outboundBytes + " incoming_frame_bytes=" + frame.length);
+                MAX_OUTBOUND_QUEUED_BYTES,
+                MAX_ACTIVE_SESSIONS * MAX_OUTBOUND_QUEUED_FRAMES,
+                MAX_TOTAL_OUTBOUND_QUEUED_BYTES)) {
+            fail(session, "Java-to-Rust player-session queue capacity exceeded queued_frames=" + session.outbound.size()
+                    + " queued_bytes=" + session.outboundBytes + " incoming_frame_bytes=" + frame.length);
             return false;
         }
         byte[] copy = frame.clone();
-        boolean keepAliveControl = pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
-        OutboundPacket packet = new OutboundPacket(copy, pendingDurableOutboundSequence, keepAliveControl);
-        outbound.addLast(packet);
-        outboundBytes += copy.length;
-        traceBlockUpdate("mailbox-enqueued", generation, packet);
+        boolean keepAliveControl = session.pendingDurableOutboundSequence != 0 && isClientboundPlayKeepAlive(copy);
+        OutboundPacket packet = new OutboundPacket(copy, session.pendingDurableOutboundSequence, keepAliveControl);
+        session.outbound.addLast(packet);
+        session.outboundBytes += copy.length;
+        totalOutboundBytes += copy.length;
+        totalOutboundFrames++;
+        traceBlockUpdate("mailbox-enqueued", generation, session, packet);
         return true;
     }
 
     /** Holds packets produced by one durable world transaction behind its exact receipt. */
     synchronized boolean beginDurableOutboundGate(long generation, long tickSequence) {
-        if (active == null || active.generation != generation || closeRequested || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.closeRequested || session.failure != null) {
             return false;
         }
         if (tickSequence <= 0) {
-            fail("invalid durable player-action outbound gate sequence");
+            fail(session, "invalid durable player-action outbound gate sequence");
             return false;
         }
-        if (pendingDurableOutboundSequence == tickSequence) {
+        if (session.pendingDurableOutboundSequence == tickSequence) {
             return true;
         }
-        if (pendingDurableOutboundSequence != 0 || tickSequence <= releasedDurableOutboundSequence) {
-            fail("overlapping or stale durable player-action outbound gate sequence");
+        if (session.pendingDurableOutboundSequence != 0 || tickSequence <= session.releasedDurableOutboundSequence) {
+            fail(session, "overlapping or stale durable player-action outbound gate sequence");
             return false;
         }
-        pendingDurableOutboundSequence = tickSequence;
+        session.pendingDurableOutboundSequence = tickSequence;
         return true;
     }
 
     /** Releases only frames tagged by the exact durable tick receipt. */
     synchronized boolean releaseDurableOutboundGate(long generation, long tickSequence) {
-        if (active == null || active.generation != generation || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.failure != null) {
             return false;
         }
         if (tickSequence <= 0) {
-            fail("invalid durable player-action outbound gate release sequence");
+            fail(session, "invalid durable player-action outbound gate release sequence");
             return false;
         }
-        if (pendingDurableOutboundSequence == 0 && releasedDurableOutboundSequence == tickSequence) {
+        if (session.pendingDurableOutboundSequence == 0 && session.releasedDurableOutboundSequence == tickSequence) {
             return true;
         }
-        if (pendingDurableOutboundSequence != tickSequence) {
-            fail("durable player-action outbound gate release does not match its pending tick");
+        if (session.pendingDurableOutboundSequence != tickSequence) {
+            fail(session, "durable player-action outbound gate release does not match its pending tick");
             return false;
         }
-        releasedDurableOutboundSequence = tickSequence;
-        pendingDurableOutboundSequence = 0;
+        session.releasedDurableOutboundSequence = tickSequence;
+        session.pendingDurableOutboundSequence = 0;
         return true;
     }
 
     synchronized byte[] pollOutbound(long generation) {
-        if (active == null || active.generation != generation || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.failure != null) {
             return null;
         }
-        OutboundPacket packet = outbound.peekFirst();
+        OutboundPacket packet = session.outbound.peekFirst();
         if (packet == null) {
             return null;
         }
-        if (packet.durableTickSequence > releasedDurableOutboundSequence) {
+        if (packet.durableTickSequence > session.releasedDurableOutboundSequence) {
             // KeepAlive is the only packet allowed to overtake a durable world update. Without
             // this bounded control-plane exception, the Rust transport cannot answer the server's
             // ping while the action's exact world receipt is still being forced to disk.
-            if (pendingDurableOutboundSequence == 0) {
+            if (session.pendingDurableOutboundSequence == 0) {
                 return null;
             }
-            for (var iterator = outbound.iterator(); iterator.hasNext(); ) {
+            for (var iterator = session.outbound.iterator(); iterator.hasNext(); ) {
                 OutboundPacket queued = iterator.next();
-                if (queued.durableTickSequence > releasedDurableOutboundSequence && queued.keepAliveControl) {
+                if (queued.durableTickSequence > session.releasedDurableOutboundSequence && queued.keepAliveControl) {
                     iterator.remove();
-                    outboundBytes -= queued.frame.length;
+                    session.outboundBytes -= queued.frame.length;
+                    totalOutboundBytes -= queued.frame.length;
+                    totalOutboundFrames--;
                     return queued.frame;
                 }
             }
             return null;
         }
-        outbound.removeFirst();
-        outboundBytes -= packet.frame.length;
-        traceBlockUpdate("mailbox-dequeued", generation, packet);
+        session.outbound.removeFirst();
+        session.outboundBytes -= packet.frame.length;
+        totalOutboundBytes -= packet.frame.length;
+        totalOutboundFrames--;
+        traceBlockUpdate("mailbox-dequeued", generation, session, packet);
         return packet.frame;
     }
 
@@ -301,7 +334,7 @@ final class M3PlayerSessionMailbox {
                 stateId[0]);
     }
 
-    private void traceBlockUpdate(String stage, long generation, OutboundPacket packet) {
+    private void traceBlockUpdate(String stage, long generation, Session session, OutboundPacket packet) {
         if (!TRACE_OUTBOUND_BLOCK_UPDATES) {
             return;
         }
@@ -316,79 +349,91 @@ final class M3PlayerSessionMailbox {
                 stage,
                 generation,
                 packet.durableTickSequence,
-                releasedDurableOutboundSequence,
-                pendingDurableOutboundSequence,
+                session.releasedDurableOutboundSequence,
+                session.pendingDurableOutboundSequence,
                 update.x(),
                 update.y(),
                 update.z(),
                 update.stateId(),
                 packet.frame.length,
-                outbound.size(),
-                outboundBytes,
+                session.outbound.size(),
+                session.outboundBytes,
                 System.nanoTime());
     }
 
     synchronized boolean requestClose(long generation) {
-        if (active == null || active.generation != generation) {
-            return generation == closedGeneration;
+        Session session = active.get(generation);
+        if (session == null) {
+            return closed.containsKey(generation);
         }
-        closeRequested = true;
+        session.closeRequested = true;
         // Drop queued network traffic for the disconnected client, but keep an active durable receipt
         // gate until the server-thread commit either releases that exact tick or fails closed.
-        clearQueuedTraffic(true);
+        clearQueuedTraffic(session, true);
         return true;
     }
 
     synchronized boolean closeRequested(long generation) {
-        return active != null && active.generation == generation && closeRequested;
+        Session session = active.get(generation);
+        return session != null && session.closeRequested;
     }
 
     synchronized void finishClose(long generation, int playerCount) {
-        if (active != null && active.generation == generation) {
-            closedGeneration = generation;
-            closedPlayerCount = playerCount;
-            active = null;
-            closeRequested = false;
-            clearQueues();
+        Session session = active.remove(generation);
+        if (session != null) {
+            clearQueues(session);
+            closed.put(generation, new ClosedSession(playerCount, session.failure));
         }
     }
 
     synchronized void fail(long generation, String message) {
-        if (active == null || active.generation != generation || failure != null) {
+        Session session = active.get(generation);
+        if (session == null || session.failure != null) {
             return;
         }
-        fail(message);
+        fail(session, message);
     }
 
     synchronized String failure(long generation) {
-        return failureGeneration == generation ? failure : null;
+        Session session = active.get(generation);
+        if (session != null) {
+            return session.failure;
+        }
+        ClosedSession result = closed.get(generation);
+        return result == null ? null : result.failure();
     }
 
     synchronized long inboundBytes() {
-        return inboundBytes;
+        return totalInboundBytes;
     }
 
     synchronized long outboundBytes() {
-        return outboundBytes;
+        return totalOutboundBytes;
     }
 
     synchronized int inboundFrames() {
-        return inbound.size();
+        return totalInboundFrames;
     }
 
     synchronized int outboundFrames() {
-        return outbound.size();
+        return totalOutboundFrames;
     }
 
     private boolean hasCapacity(
             ArrayDeque<?> queue,
-            long queuedBytes,
+            long sessionQueuedBytes,
+            int totalQueuedFrames,
+            long totalQueuedBytes,
             int frameBytes,
-            int maxFrames,
-            int maxBytes) {
+            int maxSessionFrames,
+            int maxSessionBytes,
+            int maxTotalFrames,
+            long maxTotalBytes) {
         return frameBytes <= MAX_FRAME_BYTES
-                && queue.size() < maxFrames
-                && queuedBytes <= maxBytes - frameBytes;
+                && queue.size() < maxSessionFrames
+                && sessionQueuedBytes <= maxSessionBytes - frameBytes
+                && totalQueuedFrames < maxTotalFrames
+                && totalQueuedBytes <= maxTotalBytes - frameBytes;
     }
 
     private static boolean validFrame(byte[] frame) {
@@ -493,35 +538,37 @@ final class M3PlayerSessionMailbox {
         return true;
     }
 
-    private void clearQueues() {
-        clearQueuedTraffic();
-        clearDispatchingInbound();
+    private void clearQueues(Session session) {
+        clearQueuedTraffic(session);
+        clearDispatchingInbound(session);
     }
 
-    private void clearQueuedTraffic() {
-        clearQueuedTraffic(false);
+    private void clearQueuedTraffic(Session session) {
+        clearQueuedTraffic(session, false);
     }
 
-    private void clearQueuedTraffic(boolean preservePendingDurableOutboundSequence) {
-        inbound.clear();
-        outbound.clear();
-        inboundBytes = 0;
-        outboundBytes = 0;
+    private void clearQueuedTraffic(Session session, boolean preservePendingDurableOutboundSequence) {
+        totalInboundBytes -= session.inboundBytes;
+        totalOutboundBytes -= session.outboundBytes;
+        totalInboundFrames -= session.inbound.size();
+        totalOutboundFrames -= session.outbound.size();
+        session.inbound.clear();
+        session.outbound.clear();
+        session.inboundBytes = 0;
+        session.outboundBytes = 0;
         if (!preservePendingDurableOutboundSequence) {
-            pendingDurableOutboundSequence = 0;
+            session.pendingDurableOutboundSequence = 0;
         }
     }
 
-    private void clearDispatchingInbound() {
-        dispatchingInbound = null;
-        dispatchingInboundGeneration = 0;
-        dispatchingActionPermitPending = false;
+    private void clearDispatchingInbound(Session session) {
+        session.dispatchingInbound = null;
+        session.dispatchingActionPermitPending = false;
     }
 
-    private void fail(String message) {
-        failureGeneration = active.generation;
-        failure = message == null || message.isBlank() ? "player-session bridge failed" : message;
-        clearQueues();
+    private void fail(Session session, String message) {
+        session.failure = message == null || message.isBlank() ? "player-session bridge failed" : message;
+        clearQueues(session);
     }
 
     static final class Descriptor {
@@ -539,6 +586,26 @@ final class M3PlayerSessionMailbox {
             this.remoteAddress = remoteAddress;
         }
     }
+
+    private static final class Session {
+        private final Descriptor descriptor;
+        private final ArrayDeque<InboundPacket> inbound = new ArrayDeque<>();
+        private final ArrayDeque<OutboundPacket> outbound = new ArrayDeque<>();
+        private InboundPacket dispatchingInbound;
+        private boolean dispatchingActionPermitPending;
+        private long inboundBytes;
+        private long outboundBytes;
+        private long pendingDurableOutboundSequence;
+        private long releasedDurableOutboundSequence;
+        private boolean closeRequested;
+        private String failure;
+
+        private Session(Descriptor descriptor) {
+            this.descriptor = descriptor;
+        }
+    }
+
+    private record ClosedSession(int playerCount, String failure) {}
 
     private record InboundPacket(byte[] frame, String actionPermit) {}
 

@@ -17,16 +17,91 @@ final class M3PlayerSessionMailboxTest {
     private static final String PLAYER_UUID = "123e4567-e89b-12d3-a456-426614174000";
 
     @Test
-    void onlyOneIncreasingGenerationCanBeOpenedAtATime() {
+    void multipleIncreasingGenerationsKeepIndependentSessionQueuesAndGates() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        byte[] firstInbound = {2, 0, 1};
+        byte[] secondInbound = {2, 0, 2};
+        byte[] firstOutbound = {2, 1, 1};
+        byte[] secondOutbound = {2, 1, 2};
 
         assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertFalse(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
-        assertFalse(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertFalse(mailbox.open(3, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertEquals(1, mailbox.activeGeneration());
+        assertArrayEquals(new long[] {1, 2}, mailbox.activeGenerations());
+        assertTrue(mailbox.offerInbound(1, firstInbound));
+        assertTrue(mailbox.offerInbound(2, secondInbound));
+        assertArrayEquals(firstInbound, mailbox.pollInbound(1));
+        assertArrayEquals(secondInbound, mailbox.pollInbound(2));
+
+        assertTrue(mailbox.beginDurableOutboundGate(1, 1));
+        assertTrue(mailbox.offerOutbound(1, firstOutbound));
+        assertTrue(mailbox.offerOutbound(2, secondOutbound));
+        assertNull(mailbox.pollOutbound(1));
+        assertArrayEquals(secondOutbound, mailbox.pollOutbound(2));
+        assertTrue(mailbox.releaseDurableOutboundGate(1, 1));
+        assertArrayEquals(firstOutbound, mailbox.pollOutbound(1));
+
         mailbox.finishClose(1, 0);
+        assertArrayEquals(new long[] {2}, mailbox.activeGenerations());
+        assertEquals(2, mailbox.activeGeneration());
         assertFalse(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
-        assertTrue(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.closed(1));
+        assertEquals(0, mailbox.closedPlayerCount(1));
+        assertFalse(mailbox.closed(1));
+        assertTrue(mailbox.offerInbound(2, new byte[] {1, 0}));
+        assertArrayEquals(new byte[] {1, 0}, mailbox.pollInbound(2));
+        assertNull(mailbox.failure(2));
+    }
+
+    @Test
+    void boundsConcurrentAndUnretiredSessionGenerations() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        for (int generation = 1; generation <= M3PlayerSessionMailbox.MAX_ACTIVE_SESSIONS; generation++) {
+            assertTrue(mailbox.open(
+                    generation,
+                    UUID.randomUUID().toString(),
+                    "Player_" + generation,
+                    "[]",
+                    "127.0.0.1"));
+        }
+        assertEquals(M3PlayerSessionMailbox.MAX_ACTIVE_SESSIONS, mailbox.activeGenerations().length);
+        assertFalse(mailbox.open(17, UUID.randomUUID().toString(), "Player_17", "[]", "127.0.0.1"));
+
+        mailbox.finishClose(1, 0);
+        assertTrue(mailbox.open(17, UUID.randomUUID().toString(), "Player_17", "[]", "127.0.0.1"));
+        assertEquals(M3PlayerSessionMailbox.MAX_ACTIVE_SESSIONS, mailbox.activeGenerations().length);
+        assertFalse(mailbox.open(18, UUID.randomUUID().toString(), "Player_18", "[]", "127.0.0.1"));
+
+        assertEquals(0, mailbox.closedPlayerCount(1));
+        mailbox.finishClose(2, 0);
+        assertTrue(mailbox.open(18, UUID.randomUUID().toString(), "Player_18", "[]", "127.0.0.1"));
+        assertEquals(M3PlayerSessionMailbox.MAX_ACTIVE_SESSIONS, mailbox.activeGenerations().length);
+    }
+
+    @Test
+    void malformedTrafficFailsOnlyItsOwnGeneration() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "323e4567-e89b-12d3-a456-426614174000";
+
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertFalse(mailbox.offerInbound(1, new byte[] {2, (byte) 0x80, 0}));
+
+        assertEquals("invalid inbound Minecraft frame", mailbox.failure(1));
+        assertNull(mailbox.failure(2));
+        byte[] healthyFrame = {2, 0, 2};
+        assertTrue(mailbox.offerInbound(2, healthyFrame));
+        assertArrayEquals(healthyFrame, mailbox.pollInbound(2));
+        assertEquals(0, mailbox.inboundBytes());
+
+        mailbox.finishClose(1, 1);
+        assertEquals("invalid inbound Minecraft frame", mailbox.failure(1));
+        assertEquals(1, mailbox.closedPlayerCount(1));
+        assertNull(mailbox.failure(1));
+        assertNull(mailbox.failure(2));
     }
 
     @Test
