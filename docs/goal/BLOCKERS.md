@@ -53,6 +53,10 @@ Private PR #329 was independently reviewed at **9/10 with zero actionable P0–P
 
 # Goal Blockers and Risks
 
+## Focus acceptance correction — 2026-11-09
+
+The user reports that Prism aggressively steals desktop focus. The Nov 9 private-Xvfb smoke showed Prism on its isolated X server but did not sample host-compositor focus; it does not establish a focus-neutral launch. Withdraw the earlier “safe route” wording. Focus acceptance is **failed/unverified**. Continue with headless checks and do not relaunch Prism or Minecraft GUI until a focus-neutral path is independently demonstrated. See [the verification correction](VERIFICATION.md#m2-java-physical-gameplay-attempt9-2026-11-09).
+
 ## B-M3 update — non-durable marker receipt acceptance — 2026-11-03
 
 The dedicated `fix/m3-nondurable-commit-receipt` branch fixes a regression where a normal marker save already forced and verified the participant but the post-save path still required a durable-player-action candidate that did not exist. The marker path now compares the exact forced receipt, checkpoint, and owners before shared receipt acceptance; durable player actions retain their asynchronous candidate path. The clean frontend JAR digest and Rust pre-bind pin now match. Gradle clean test/build (474 tests), Phase 4 Python (189), Rust `jvm-callback`, a Protocol 763 same-world restart, an exact 52-second marker-region write/restart, and a separate Rust-bound KeepAlive/force/readback delay profile passed locally. The delayed seed intentionally omits an unbound Vanilla probe; the reload still checks Protocol 763 and the Rust-bound profile covers KeepAlive across the delays. Logs and artifact hashes are in [the evidence manifest](evidence/m3-nondurable-marker-receipt-2026-11-03.json) and [verification](VERIFICATION.md#m3-nondurable-marker-receipt-acceptance-2026-11-03).
