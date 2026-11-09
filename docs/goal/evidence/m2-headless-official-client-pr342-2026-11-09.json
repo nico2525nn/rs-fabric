@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T09:17:11+09:00",
+  "recordedAt": "2026-11-09T09:23:58+09:00",
   "pullRequest": {
     "number": 342,
     "repository": "nico2525nn/rs-fabric",
@@ -49,7 +49,9 @@
       "result": "passed",
       "runtimeSha256": "beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/logs/pr342-pid-correlation-rust-release.log",
-      "logSha256": "7c8c62e1fc3ee743915c0ba450f17da72714846ca530a4510f547b2700f566ca"
+      "logSha256": "7c8c62e1fc3ee743915c0ba450f17da72714846ca530a4510f547b2700f566ca",
+      "runtimeArtifactRetained": false,
+      "runtimeArtifactRetentionLimit": "cargo clean deleted the generated runtime binary with the dedicated task target. Its SHA-256 remains in the build log and matrix report, but the binary is not retained and its bytes cannot now be recomputed."
     },
     "gradle": {
       "command": "./gradlew --offline clean build",
@@ -196,6 +198,8 @@
     "taskCargoTargetCleanup": "cargo clean removed 2498 files / 855.3 MiB",
     "taskWorktreeRemoved": true,
     "localAndRemoteTopicBranchesDeleted": true,
-    "rootMainWorktreeModified": false
+    "rootMainWorktreeModified": false,
+    "runtimeBinaryRetained": false,
+    "runtimeBinaryRetentionLimit": "The task target cleanup removed the runtime binary; only its recorded SHA-256 and source-bound build/report records remain."
   }
 }
