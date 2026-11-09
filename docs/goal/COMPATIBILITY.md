@@ -2,7 +2,7 @@
 
 This table separates implemented fixtures from ordinary production selection. Historical Phase 1–12 results are described in the canonical `PLAN.md`; this ledger records their scope and limits. `UNPROVEN` means no release claim is allowed. M1 follow-up PR #56 passed its post-merge fixture. M2's three-cycle seed-0 Java/Rust Protocol 763 comparison is proven for the listed Linux fixture. The earlier direct-client result is excluded because the offline client reached Mojang's authentication API; the latest PID-correlated client evidence is recorded below and in the verification ledger.
 
-Current-main after private PR #342 merged is `0a06b3d4fe5b7a4563b7ed0ddf5dfbf7ee163cbd` / tree `2ce1ad354f64a9289747d90f5e7c2c76e5c05b59`. Ordinary selection remains Full Java only. The direct M2 client ran in private Xvfb without host activation routes; the user confirms Prism aggressively steals focus. No Prism focus-safety claim is made, and this run does not test the host compositor. See the [M0 baseline record](VERIFICATION.md#m0-current-baseline-audit-2026-11-03) and [blockers](BLOCKERS.md).
+Current-main after private PR #347 merged is `ad392cbcfc479fccf1a8c6c95c90b486b7d1b620` / tree `cb2214ee75414eb12e8ac4271a96d619f2e6e35b`. Ordinary selection remains Full Java only. The direct M2 client ran in private Xvfb without host activation routes; the user confirms Prism aggressively steals focus. No Prism focus-safety claim is made, and this run does not test the host compositor. See the [M0 baseline record](VERIFICATION.md#m0-current-baseline-audit-2026-11-03) and [blockers](BLOCKERS.md).
 
 | Capability | Existing evidence / mode | Current status and evidence limit |
 |---|---|---|
