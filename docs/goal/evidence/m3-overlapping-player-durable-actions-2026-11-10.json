@@ -6,12 +6,32 @@
     "state_at_evidence_capture": "OPEN",
     "draft": true,
     "implementation_head_at_capture": "3ed8be5315c0d018f8effa3192e93a9bf874a230",
-    "review": "head 9d20598d0d7b56fbcc1c83d10e8236f06ed61456 / tree b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2 independently reviewed at 8/10 with zero actionable P0-P3 findings; this ledger-only head update requires a new exact-head review before merge",
-    "reviewed_head": "9d20598d0d7b56fbcc1c83d10e8236f06ed61456",
-    "reviewed_tree": "b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2",
-    "review_score": 8,
+    "review": "final head 46a2930429e07dcec8e27414cf88027759dc7e58 / tree 0d2e7fa3f65867d14ecd755f27c01e387ab9bf04 independently reviewed at 9/10 with zero actionable P0-P3 findings; squash-merged unchanged",
+    "reviewed_head": "46a2930429e07dcec8e27414cf88027759dc7e58",
+    "reviewed_tree": "0d2e7fa3f65867d14ecd755f27c01e387ab9bf04",
+    "review_score": 9,
     "review_actionable_findings": 0,
-    "status_checks_at_capture": []
+    "status_checks_at_capture": [],
+    "prior_review": {
+      "head": "9d20598d0d7b56fbcc1c83d10e8236f06ed61456",
+      "tree": "b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2",
+      "score": 8,
+      "actionable_findings": 0
+    },
+    "merge": {
+      "state": "MERGED",
+      "method": "squash",
+      "merge_commit": "33d40246d54945031b5e92915746165538812080",
+      "merged_at": "2026-11-09T20:39:04Z",
+      "reviewed_head": "46a2930429e07dcec8e27414cf88027759dc7e58",
+      "reviewed_tree": "0d2e7fa3f65867d14ecd755f27c01e387ab9bf04",
+      "merge_tree": "0d2e7fa3f65867d14ecd755f27c01e387ab9bf04",
+      "merge_tree_matches_reviewed_tree": true,
+      "base_parent": "c0096267b248e5816131f92d240a7ed8ccf8d659",
+      "post_merge_checks": [],
+      "actions_runs_for_pr": 0,
+      "status_checks_after_merge": []
+    }
   },
   "source": {
     "branch": "goal/m3-shared-world-authority",
@@ -21,7 +41,10 @@
     "base_main": "c0096267b248e5816131f92d240a7ed8ccf8d659",
     "code_files_match_commit_before_and_after_live_run": true,
     "progress_docs_were_modified_outside_source_commit_during_run": true,
-    "root_main_modified": false
+    "root_main_modified": false,
+    "worktree_removed_after_merge": true,
+    "local_branch_removed_after_merge": true,
+    "remote_branch_removed_after_merge": true
   },
   "architecture": {
     "source_of_truth": "PLAN.md",
@@ -252,6 +275,28 @@
     "retained_internal_evidence_cache": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-sessions-20261110",
       "size_at_capture": "4.3 MiB; contains transcripts, hashed build artifacts, JUnit archive, observer report, and temp logs"
+    },
+    "merged_task_worktree_cleanup": {
+      "worktree": "/home/nico/dev/rs-fabric-m3-shared-world-authority",
+      "local_branch": "goal/m3-shared-world-authority",
+      "remote_branch": "goal/m3-shared-world-authority",
+      "result": "removed exact worktree and local/remote feature branches after verifying the squash merge tree matched the reviewed head"
     }
+  },
+  "post_merge_verification": {
+    "origin_main_commit": "33d40246d54945031b5e92915746165538812080",
+    "origin_main_tree": "0d2e7fa3f65867d14ecd755f27c01e387ab9bf04",
+    "merge_tree_matches_reviewed_tree": true,
+    "changes_from_implementation_test_commit": [
+      "docs/goal/BLOCKERS.md",
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-concurrent-rust-player-sessions-2026-11-10.json",
+      "docs/goal/evidence/m3-overlapping-player-durable-actions-2026-11-10.json"
+    ],
+    "source_tests_rerun_after_merge": false,
+    "reason": "The merged tree exactly matches the strictly reviewed tree; changes after implementation/test commit 3ed8be5315c0d018f8effa3192e93a9bf874a230 are evidence and progress documents only, and the retained exact-source Rust, Gradle, Python, and headless Minecraft logs cover the unchanged product/test files.",
+    "pr_actions_runs": 0,
+    "pr_status_checks": []
   }
 }
