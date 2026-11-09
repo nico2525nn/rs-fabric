@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T03:47:00Z",
+  "recordedAt": "2026-11-09T03:59:00Z",
   "goalStatus": "active; M0-M12 completion remains unproven",
   "worktree": {
     "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
@@ -9,7 +9,10 @@
     "rootMainWorktreeTouchedByThisTask": false,
     "otherTaskWorktreesWithUncommittedChanges": 11,
     "otherTaskWorktreesRemoved": 0,
-    "worktreeDirty": true
+    "worktreeDirtyAtObservation": false,
+    "implementationCommit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
+    "implementationTree": "03dd11c11103961fc3807974e0cda788186e2b10",
+    "pushed": true
   },
   "plan": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -97,9 +100,17 @@
   },
   "integrationAndReview": {
     "newRealMinecraftAttempt": false,
-    "commit": false,
-    "push": false,
-    "pullRequest": false,
+    "commit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
+    "push": "origin/goal/m2-client-gameplay-matrix",
+    "pullRequest": {
+      "number": 344,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/344",
+      "repositoryPrivate": true,
+      "state": "OPEN",
+      "draft": true,
+      "headCommitAtObservation": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
+      "actionsDispatched": false
+    },
     "independentStrictReview": "pending"
   },
   "remaining": [
