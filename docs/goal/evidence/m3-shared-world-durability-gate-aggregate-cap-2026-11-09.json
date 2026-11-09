@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T00:25:00+09:00",
+  "recordedAt": "2026-11-10T00:31:00+09:00",
   "milestone": "M3",
   "topic": "shared-world durable output gate and cross-session aggregate mailbox caps",
   "repository": {
@@ -10,7 +10,7 @@
     "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/349",
     "state": "OPEN",
     "draft": true,
-    "review": "PR head c6893d38 reviewed at 9/10 with zero findings; this docs-only review record must itself pass the exact-head merge gate"
+    "review": "successive docs heads c6893d38 and 44317d29 received 9/10 reviews with zero findings; exact current-head zero-finding review remains the merge gate"
   },
   "source": {
     "branch": "goal/m3-simultaneous-java-bound-players",
@@ -41,8 +41,7 @@
         "finding": "There was no direct regression proving that aggregate inbound and outbound byte limits reject cross-session queues while each individual session remains below its own byte cap, with counters preserved after removal paths.",
         "resolution": "Added aggregateInboundByteLimitCoversMultipleSessionsAndRemovalCounters and aggregateOutboundByteLimitCoversMultipleSessionsAndRemovalCounters. Both use a package-private test budget capped at the unchanged production maximum and verify aggregate overflow, KeepAlive removal, poll, close, failure, and counters."
       }
-    ],
-    "currentHeadReview": "reviewed d78a49a66bc446112ce39e0c67440065f80d524d; score 7/10; aggregate-cap finding resolved; one stale-status P3 found and corrected below"
+    ]
   },
   "intermediateIndependentReview": {
     "reviewedHead": "d78a49a66bc446112ce39e0c67440065f80d524d",
@@ -61,7 +60,7 @@
     "actionsDispatched": false,
     "guiLaunched": false
   },
-  "latestIndependentReview": {
+  "previousIndependentReview": {
     "reviewedHead": "c6893d38784e56ab0d6f37eca3c9b8ee2152398e",
     "tree": "db17f16785daccf485ab3cab7895b5c5cd862eca",
     "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
@@ -78,7 +77,24 @@
     "actionsDispatched": false,
     "guiLaunched": false
   },
-  "currentHeadReview": "pending; this ledger-only update must receive an exact-head zero-finding review before merge",
+  "latestIndependentReview": {
+    "reviewedHead": "44317d295a6b41b4632c3f245fc49287d62eba89",
+    "tree": "4c232c094bb03689d07e70d39fea2964a012c518",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 9,
+    "actionableFindings": [],
+    "reviewerVerified": [
+      "Current state instructions and the exact-head merge gate",
+      "PR head/base/tree and Draft state",
+      "World-scoped receipt gate and aggregate-cap regressions",
+      "Retained Gradle, Cargo, JUnit archive, and runtime report hashes",
+      "Plan hashes, artifact pins, and bounded scope"
+    ],
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
+  },
+  "mergeGate": "Before merge, independently review the exact current PR head with zero actionable P0-P3 findings; preserve that head through merge.",
   "aggregateQueueRegression": {
     "productionInboundByteCap": 67108864,
     "productionOutboundByteCap": 134217728,
