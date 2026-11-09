@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
   "pull_request": {
-    "number": null,
-    "url": null,
+    "number": 353,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/353",
     "repository": "nico2525nn/rs-fabric",
     "repository_private": true,
-    "state_at_capture": "not opened; private Draft PR pending",
+    "state_at_capture": "OPEN",
     "draft": true,
-    "review": "pending independent strict review of exact pushed head",
+    "head_at_pr_creation": "10529678375d8f8de45b0da476bb49e1a551e57d",
+    "tree_at_pr_creation": "75cee98e42333623e534f24404866ddffb188a3b",
+    "review": "independent strict review pending for the final pushed PR head",
     "actions_runs": 0,
     "status_checks": []
   },
