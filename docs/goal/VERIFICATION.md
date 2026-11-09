@@ -54,13 +54,36 @@ The seed tick gate completed **956 Rust grants / 956 Java acknowledgements**. A 
 
 This is bounded evidence for real callback-to-Rust-visible snapshots, durable ordered commits, and same-world reload. The two commits were ordered, not simultaneous. Java remains the physical Minecraft world writer. This does not establish complete single-World-Authority behavior, Rust physical block writes, online authentication, general Fabric/Mixin/Create compatibility, M3 Exit, the full failure matrix, soak/performance/release acceptance, or M4–M12. The M0–M12 Goal remains active.
 
+### Post-merge verification on the exact merge tree
+
+Private [PR #353](https://github.com/nico2525nn/rs-fabric/pull/353) was squash-merged at `2026-11-09T23:38:17Z` as `2c7b9b378bd22f97ee243f3fd605a49dd2876083`. The final independently reviewed head was `4a18b2282eb5457eb2881207977de9b2167519d3` / tree `203ed24d43bb0f30067889ef9cab02cce532f6f9`; its strict review scored **9/10 with zero actionable P0–P3 findings**, and the merge tree is identical. The final head includes only progress/evidence updates after the source fix; product files and verification evidence remained unchanged.
+
+The local post-merge verification used a dedicated worktree at the exact `origin/main` merge commit/tree and ran:
+
+- `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit`
+- Rust `jvm-callback`: 408 library passed (1 existing ignored), 53 binary, 1 integration, and 1 doctest; build passed.
+- Rust default: 337 library passed (1 existing ignored), 30 binary, 1 integration, and 1 doctest; build passed.
+- Gradle: 484 tests / 62 XML reports / zero failures, errors, or skips; `compileJava`, `bridgeJar`, `remapJar`, embedded runtime config, and standalone Phase 2 smoke passed.
+- Headless embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 exercised two offline Protocol 763 sessions and same-world restart. World ID `cd770246-8dee-46ff-8f68-8697ec764a63`; durable receipts `369/revision 1` at `(6,64,-1)` and `703/revision 2` at `(5,64,-1)`. Both cells reloaded as Gold/state ID 2091 and the client observed both; the seed had **955 Rust grants / 955 Java acknowledgements**. The command exited 0 with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`.
+
+Runtime log and retained artifact identities:
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Post-merge Phase 4 transcript | 270,145 bytes | `2252114297e89173eb74d83616da5cd2ec6e76cab771ddf0d9a6107014b8cd49` |
+| JUnit report archive | 47,138 bytes | `21cb6581395a2dd0465b7052bed51d16c12d63e28832a0b1d53d1c3cac4f910f` |
+| Fabric observer report | 1,466,513 bytes | `3f1cf84840fd0a307596233475e5994e127be3dcbee6504a36cae757806a85e9` |
+| Fabric frontend JAR | 483,643 bytes | `6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5` |
+| Rust/Java bridge JAR | 111,738 bytes | `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a` |
+| Rust runtime before cleanup | 288,935,144 bytes | `4b48be69d8df69cb79df0382759ce8817f8d921a5cdf38b339abf8aaf86fcddf` |
+
+These post-merge artifacts are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110`. No GitHub Actions ran. `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, and audio endpoints were unset, and no Prism/Minecraft GUI was launched. A follow-up process check found no GUI or test process. The user's focus-stealing report remains authoritative; focus-safe GUI launch is not achieved.
+
+Cleanup removed the post-merge task Cargo target (3.8 GiB), frontend `build`, worktree `.gradle`, task temp directory, and generated empty log after evidence capture. Internal disk free space returned from 93 GiB during the run to 97 GiB after cleanup; the retained post-merge evidence cache is about 2.4 MiB. The original PR worktree and local/remote feature branch were removed after merge. The merge-verification worktree was reused as this documentation-only worktree. No large output was placed in `/tmp` or on external storage.
+
 ### Review, focus, and cleanup state
 
-Private [PR #353](https://github.com/nico2525nn/rs-fabric/pull/353) is OPEN/Draft. Independent review of exact pushed head `0ec9460c347103e936f341db44f6dd8b9f0c0ca9` / tree `0e93136126933c44f090f70e751651c47e7f01e5` scored **7/10** and found one P3: stand-selection floors checked only for nonempty collision, allowing a Magma Block to injure the teleported test player. The fix commit `5efcf006a202d4921762844a6090c0f09584614f` replaces this with full-solid validation and an explicit safe vanilla-ID allowlist; the focused regression verifies safe IDs and rejects Magma, campfire hazards, other unsafe blocks, and unknown namespaces. Both initial test-only bootstrap failures were resolved by making the policy helper accept `Identifier` values, avoiding any registry bootstrap requirement. The independent strict review of pushed head `4cf14a0b08559c97563896b304b04a0caf53f6ae` / tree `f9c779736aaca814b9b989a6fe7b3cbd8f471a27` scored **9/10 with zero actionable P0–P3 findings**. This updated ledger is included for exact-head review before merge. No GitHub Actions runs or status checks were reported.
-
-A follow-up process check found no Prism, Minecraft, Java, Gradle, Cargo, or Phase 4 process after test completion. `DISPLAY` and `WAYLAND_DISPLAY` are unset; no GUI was launched. The user's report that Prism steals focus remains authoritative; focus-safe GUI launch is not achieved.
-
-After preserving evidence, the task Cargo target (3.8 GiB), task Gradle home (517 MiB), worktree-local Gradle cache (59 MiB), frontend build output (18 MiB), and generated empty `fabric-frontend/logs/latest.log` were removed. `/home/nico/dev/rs-fabric-cache` reported 93 GiB free before cleanup and 97 GiB afterward. The retained task evidence, logs, and attempt history total about 2.4 MiB. Older scenario directories and unrelated worktrees were preserved. No large artifact or cache was placed in `/tmp` or on external storage.
+The initial exact-head review of PR #353's earlier head found and caused the Magma Block support-floor fix. The final exact PR head received **9/10 with zero actionable findings** before merge. The merge commit tree matches the reviewed tree exactly. The full post-merge smoke above passed on that exact tree. Merge commit `2c7b9b378bd22f97ee243f3fd605a49dd2876083` is the base of this documentation follow-up; the separate local root `main` was not changed and retains its user-owned untracked plan files. No GitHub Actions runs or status checks were used.
 
 ---
 
