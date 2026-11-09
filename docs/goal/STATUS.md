@@ -1,5 +1,5 @@
 <a id="m3-shared-world-durability-gate-aggregate-cap-2026-11-09"></a>
-## Latest status — M3 shared-world durable gate and aggregate-cap regressions — 2026-11-10T00:13 JST
+## Latest status — M3 shared-world durable gate and aggregate-cap regressions — 2026-11-10T00:18 JST
 
 The M0–M12 Goal remains **active**. Private Draft [PR #349](https://github.com/nico2525nn/rs-fabric/pull/349) is on dedicated branch/worktree `goal/m3-simultaneous-java-bound-players`, based on `origin/main` `6de5f0e57feaa038f81e695ba55e90c8bed84cf8`. Current pushed code/test head is `4ee14d034d4f705ffcf608c54213e6863ed3d343` / tree `adb1dc76bdeb95e17ee8e1d03d3851a544cf3fe0`. Root `main` was not changed. `PLAN.md`, `docs/goal/MASTER_PLAN.md`, and the user-owned `PLAN2.md` hashes remain unchanged.
 

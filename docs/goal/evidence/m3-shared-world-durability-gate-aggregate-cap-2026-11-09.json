@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T00:13:26+09:00",
+  "recordedAt": "2026-11-10T00:18:33+09:00",
   "milestone": "M3",
   "topic": "shared-world durable output gate and cross-session aggregate mailbox caps",
   "repository": {
