@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T00:18:33+09:00",
+  "recordedAt": "2026-11-10T00:25:00+09:00",
   "milestone": "M3",
   "topic": "shared-world durable output gate and cross-session aggregate mailbox caps",
   "repository": {
@@ -10,7 +10,7 @@
     "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/349",
     "state": "OPEN",
     "draft": true,
-    "review": "current status correction awaits fresh independent exact-head review"
+    "review": "PR head c6893d38 reviewed at 9/10 with zero findings; this docs-only review record must itself pass the exact-head merge gate"
   },
   "source": {
     "branch": "goal/m3-simultaneous-java-bound-players",
@@ -44,7 +44,7 @@
     ],
     "currentHeadReview": "reviewed d78a49a66bc446112ce39e0c67440065f80d524d; score 7/10; aggregate-cap finding resolved; one stale-status P3 found and corrected below"
   },
-  "latestIndependentReview": {
+  "intermediateIndependentReview": {
     "reviewedHead": "d78a49a66bc446112ce39e0c67440065f80d524d",
     "tree": "b8090d9dae3b3c46640146ecdd90f6f6be9354d3",
     "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
@@ -61,6 +61,24 @@
     "actionsDispatched": false,
     "guiLaunched": false
   },
+  "latestIndependentReview": {
+    "reviewedHead": "c6893d38784e56ab0d6f37eca3c9b8ee2152398e",
+    "tree": "db17f16785daccf485ab3cab7895b5c5cd862eca",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 9,
+    "actionableFindings": [],
+    "reviewerVerified": [
+      "Current goal ledgers and status instructions",
+      "PR body, scope limits, and Draft state",
+      "Aggregate-cap and shared-world receipt-gate regressions",
+      "Gradle/Cargo/JUnit/runtime report hashes",
+      "Rust artifact pins and PLAN.md/MASTER_PLAN.md/PLAN2.md hashes"
+    ],
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
+  },
+  "currentHeadReview": "pending; this ledger-only update must receive an exact-head zero-finding review before merge",
   "aggregateQueueRegression": {
     "productionInboundByteCap": 67108864,
     "productionOutboundByteCap": 134217728,
