@@ -148,6 +148,24 @@ pub fn parse_required_sessions(value: Option<&str>) -> Result<u64, String> {
     Ok(sessions)
 }
 
+pub fn parse_max_active_sessions(
+    value: Option<&str>,
+    required_sessions: u64,
+) -> Result<usize, String> {
+    if !(1..=MAX_REQUIRED_SESSIONS).contains(&required_sessions) {
+        return Err(format!(
+            "M3 required player-session count must be between 1 and {MAX_REQUIRED_SESSIONS}"
+        ));
+    }
+    let max_active_sessions = parse_required_sessions(value)?;
+    if max_active_sessions > required_sessions {
+        return Err(format!(
+            "M3 maximum active player-session count cannot exceed required_sessions={required_sessions}"
+        ));
+    }
+    Ok(max_active_sessions as usize)
+}
+
 pub fn parse_queue_drain_pause(value: Option<&str>) -> Result<bool, String> {
     match value {
         None | Some("0") => Ok(false),
@@ -540,6 +558,31 @@ pub fn run_on_app(
     pause_packet_drain_after_player_action: bool,
     action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
+    run_on_app_with_max_active_sessions(
+        app,
+        runtime,
+        network,
+        failure_injection,
+        required_sessions,
+        1,
+        pause_packet_drain_after_player_action,
+        action_observation,
+    )
+}
+
+/// Runs the embedded Phase 4 player-session profile with an explicit active-session bound.
+///
+/// The compatibility wrapper [`run_on_app`] retains its original single-active-session policy.
+pub fn run_on_app_with_max_active_sessions(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    failure_injection: FailureInjection,
+    required_sessions: u64,
+    max_active_sessions: usize,
+    pause_packet_drain_after_player_action: bool,
+    action_observation: M3PlayerActionObservation,
+) -> Result<(), String> {
     run_on_app_profile(
         app,
         runtime,
@@ -547,7 +590,7 @@ pub fn run_on_app(
             network,
             failure_injection,
             required_sessions,
-            max_active_sessions: 1,
+            max_active_sessions,
             pause_packet_drain_after_player_action,
             stop_after_required_sessions: false,
             expected_playerdata_file_force_failure: false,
@@ -2538,13 +2581,13 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
-        parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
-        poll_world_snapshot_before_action_deadline, protocol_763_block_update_trace,
-        require_player_action_world_receipt, take_outbound_stream_chunk, valid_frame,
-        world_snapshot_expectation, ActiveSession, AuthenticatedProfile, BlockUpdateTrace,
-        M3PlayerActionObservation, M3PlayerTransportState, M3WorldSnapshotExpectation,
-        PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES,
-        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        parse_max_active_sessions, parse_queue_drain_pause, parse_required_sessions,
+        player_session_tick_counts_match, poll_world_snapshot_before_action_deadline,
+        protocol_763_block_update_trace, require_player_action_world_receipt,
+        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
+        AuthenticatedProfile, BlockUpdateTrace, M3PlayerActionObservation, M3PlayerTransportState,
+        M3WorldSnapshotExpectation, PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP,
+        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -2908,6 +2951,18 @@ mod tests {
         assert!(parse_required_sessions(Some("0")).is_err());
         assert!(parse_required_sessions(Some("17")).is_err());
         assert!(parse_required_sessions(Some("many")).is_err());
+    }
+
+    #[test]
+    fn max_active_player_sessions_default_to_one_and_cannot_exceed_required() {
+        assert_eq!(parse_max_active_sessions(None, 1).unwrap(), 1);
+        assert_eq!(parse_max_active_sessions(None, 2).unwrap(), 1);
+        assert_eq!(parse_max_active_sessions(Some("2"), 2).unwrap(), 2);
+        assert_eq!(parse_max_active_sessions(Some("16"), 16).unwrap(), 16);
+        assert!(parse_max_active_sessions(Some("2"), 1).is_err());
+        assert!(parse_max_active_sessions(Some("0"), 2).is_err());
+        assert!(parse_max_active_sessions(Some("17"), 17).is_err());
+        assert!(parse_max_active_sessions(Some("many"), 2).is_err());
     }
 
     #[test]

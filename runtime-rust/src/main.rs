@@ -227,15 +227,18 @@ fn main() {
         if harness.mode == Phase4SmokeMode::M3RustPlayerSession {
             let config = m3_player_session_config
                 .expect("M3 player-session settings were validated before JVM startup");
-            if let Err(error) = rs_fabric_runtime::m3_player_transport::run_on_app(
-                &mut app,
-                runtime,
-                config.network,
-                config.failure_injection,
-                config.required_sessions,
-                config.pause_packet_drain_after_player_action,
-                config.action_observation,
-            ) {
+            if let Err(error) =
+                rs_fabric_runtime::m3_player_transport::run_on_app_with_max_active_sessions(
+                    &mut app,
+                    runtime,
+                    config.network,
+                    config.failure_injection,
+                    config.required_sessions,
+                    config.max_active_sessions,
+                    config.pause_packet_drain_after_player_action,
+                    config.action_observation,
+                )
+            {
                 phase4_m3_player_session_failure(runtime, error);
             }
             println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
@@ -592,7 +595,6 @@ fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -
     }
 }
 
-#[cfg(feature = "jvm-callback")]
 fn max_active_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> usize {
     if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly) {
         2
@@ -3415,6 +3417,15 @@ fn preflight_m3_player_session(
             .ok()
             .as_deref(),
     )?;
+    let max_active_sessions = rs_fabric_runtime::m3_player_transport::parse_max_active_sessions(
+        env::var("RS_FABRIC_PHASE4_M3_MAX_ACTIVE_SESSIONS")
+            .ok()
+            .as_deref(),
+        required_sessions,
+    )?;
+    println!(
+        "RS_FABRIC_M3_PLAYER_SESSION_LIMITS source=phase4-environment required_sessions={required_sessions} max_active_sessions={max_active_sessions}"
+    );
     let pause_packet_drain_after_player_action =
         rs_fabric_runtime::m3_player_transport::parse_queue_drain_pause(
             env::var("RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION")
@@ -3443,7 +3454,7 @@ fn preflight_m3_player_session(
         network,
         failure_injection,
         required_sessions,
-        max_active_sessions: 1,
+        max_active_sessions,
         pause_packet_drain_after_player_action,
         action_observation,
     }))

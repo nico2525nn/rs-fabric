@@ -3277,14 +3277,15 @@ public final class M3PlayerSessionBridge {
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
                         + "from=%s from_state_id=%d to=%s to_state_id=%d "
-                        + "same_world=true players=1%n",
+                        + "same_world=true players=%d%n",
                 observedPlayerActionGeneration,
                 player.getUuid(),
                 target,
                 observedTargetBlockId,
                 observedTargetStateId,
                 blockId,
-                blockStateId);
+                blockStateId,
+                server.getPlayerManager().getCurrentPlayerCount());
         long snapshotSequence = tickSequence;
         if (!injectedWorldSnapshotSequenceMismatch
                 && "1".equals(System.getenv("RS_FABRIC_M3_INJECT_WORLD_SNAPSHOT_SEQUENCE_MISMATCH"))) {
