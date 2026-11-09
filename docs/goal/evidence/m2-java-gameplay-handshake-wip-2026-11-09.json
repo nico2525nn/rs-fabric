@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T04:20:00Z",
-  "goalStatus": "active; M0-M12 completion remains unproven",
+  "recordedAt": "2026-11-09T05:13:54Z",
+  "goalStatus": "active; M0-M12 and M12 v1.0 completion remain unproven",
   "worktree": {
     "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
     "branch": "goal/m2-client-gameplay-matrix",
@@ -14,7 +14,12 @@
     "pushedTreeAtObservation": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
     "implementationCommit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
     "implementationTree": "03dd11c11103961fc3807974e0cda788186e2b10",
-    "pushed": true
+    "pushed": true,
+    "runtimeSourceCommitAtAttempt9": "310632769d5ef10d2f0750d39a053dee0aa914f7",
+    "runtimeSourceTreeAtAttempt9": "dcd1b3d696b3a73b15152ff2b35fdb30326a5904",
+    "worktreeDirtyAtAttempt9": false,
+    "pushedHeadAtAttempt9": "310632769d5ef10d2f0750d39a053dee0aa914f7",
+    "pushedTreeAtAttempt9": "dcd1b3d696b3a73b15152ff2b35fdb30326a5904"
   },
   "plan": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -42,50 +47,45 @@
     "cause": "unproven; a three-second held break may have continued into the grass support, and collection movement was unconditional"
   },
   "implementedCorrection": {
-    "description": "Hold the physical break only until Java reports target Air; require the support grass to remain; wait for a server inventory decision before bounded collection movement or an explicit skip.",
-    "desktopFocusSafety": "UNVERIFIED_USER_REPORTED_FOCUS_THEFT",
-    "guiIntegrationRerun": false,
+    "description": "Release held break input after server Air readback; replace and verify the support with Bedrock; wait for inventory before deciding on bounded collection movement; make the Survival fixture peaceful with hostile and passive spawning disabled.",
+    "desktopFocusSafety": "Attempt9 used direct official client in private Xvfb with host desktop/session/audio routes absent. Prism was not launched. Child report fields conservatively remain UNVERIFIED; user reports normal Prism steals focus.",
+    "guiIntegrationRerun": true,
     "prismLaunched": false
   },
   "testedSource": {
-    "commit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
-    "trackedDeltaSha256": "562a8d2116fc0be87c62bf3f067a6957b41c66573bbaa04d0a0e3bf9c23c59fe",
+    "commit": "310632769d5ef10d2f0750d39a053dee0aa914f7",
+    "tree": "dcd1b3d696b3a73b15152ff2b35fdb30326a5904",
+    "trackedDeltaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "workingTreeDirty": false,
     "files": {
       "scripts/m2-headless-official-client.py": "f931e6b857cbea386322cbda097b43e5cdc17465b651f7292838be78762044df",
-      "scripts/m2-java-real-client-gameplay.py": "8898b5389aae7248510f199d85e7c0e41050ad58351b0f4a810dcf70f10dbd89",
+      "scripts/m2-java-real-client-gameplay.py": "a7c942a717bf2f5a25f0445e12f47f3ca8d7eae3c22ccbf332a9280ca5529811",
       "scripts/m2-vanilla-matrix.py": "656be7d30dcbdc7a9408f5c84b5383e123896380087dfc4681abe992f0540ee2",
       "scripts/test_m2_headless_official_client.py": "9cf21a34441afa5f83dc92d2540eebd6767533678ed1f3e7e534f6b536e9f6d4",
-      "scripts/test_m2_java_real_client_gameplay.py": "183fbfbcfacc0ec3b0640efbb331ef8ae0bc3ec24f7ff1287bfbf8704e328cec"
+      "scripts/test_m2_java_real_client_gameplay.py": "14954b0421bc764ec22c5f7bc7e823a13974dc8ffb92d583d4c9e8cc06a7489a",
+      "scripts/test_m2_vanilla_matrix.py": "321f48b898321dcdc2d76b83156eb2cca0fafe449951560ec395651eda54815d"
     },
     "rustOrJavaProductSourceChanged": false
   },
   "localVerification": {
     "headlessClientTests": {
       "result": "23/23 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-headless-tests-20261109.log",
-      "sha256": "8777898f3af18b66b74834afb92c4bdddf77b911f5d385cad56c4a75c064ee6a"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-headless-tests-20261109.log",
+      "sha256": "593d26d0971a6a7ec160287e24c33611f60c08102fd7179a8c1923526c7b06c1"
     },
     "gameplayHarnessTests": {
-      "result": "13/13 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-gameplay-tests-20261109.log",
-      "sha256": "1b54e7bd3e4f0557cdf06d1076b6ef63ce21d6c17ecec62d2881ac93eafe1fed"
+      "result": "19/19 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-gameplay-tests-20261109.log",
+      "sha256": "0b68510907f9ad579d241f21dd3bc6f4d64fe03da5eff6763e99122667bbc30a"
     },
     "m2MatrixTests": {
-      "result": "30/30 passed; cleanup diagnostic is intentionally injected by the regression test",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-matrix-tests-20261109.log",
-      "sha256": "a8a73f2ebfde38a6ea968f64cb3464ae3a49c14dccc94a8e7c3f630b422c5506"
+      "result": "30/30 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-matrix-tests-20261109.log",
+      "sha256": "f3d8b82a2e7193b3c43e951084d267d809905be051c8dcce4953e33fed0b3ba7"
     },
-    "pythonAstParse": {
-      "result": "passed for two implementation and two test files",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-ast-check-20261109.log",
-      "sha256": "67641bcd0a296cb9b1492d5052d973383df904d105137ab998767b1321266634"
-    },
-    "gitDiffCheck": {
-      "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-break-handshake-diff-check-20261109.log",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "buildAndRuntimeIntegration": "not rerun; only Python test harness changed, and GUI focus safety remains unproven",
+    "pythonAstParse": "passed on runtime source commit 310632769d5ef10d2f0750d39a053dee0aa914f7",
+    "gitDiffCheck": "passed on runtime source commit 310632769d5ef10d2f0750d39a053dee0aa914f7 before ledger-only changes",
+    "buildAndRuntimeIntegration": "Attempt9 passed all eight GP-01 Java acceptance fields using the exact pinned runtime/frontend artifacts; the run is Java-only and does not prove Rust gameplay.",
     "actionsUsed": false
   },
   "reviewFollowUp": {
@@ -157,7 +157,7 @@
     "largeTmpArtifactsCreated": false
   },
   "integrationAndReview": {
-    "newRealMinecraftAttempt": false,
+    "newRealMinecraftAttempt": true,
     "commit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
     "push": "origin/goal/m2-client-gameplay-matrix",
     "pullRequest": {
@@ -166,10 +166,12 @@
       "repositoryPrivate": true,
       "state": "OPEN",
       "draft": true,
-      "headCommitAtObservation": "b5b880e9484e73e2578310f14eec5435efba534e",
+      "runtimeHeadAtAttempt9": "310632769d5ef10d2f0750d39a053dee0aa914f7",
       "actionsDispatched": false
     },
-    "independentStrictReview": "Initial implementation review scored 6/10 and found three P2 findings, all fixed in b5b880e. Review of e8f7515 scored 7/10 and found a P3 stale remaining item, corrected in docs-only follow-ups. Final exact-head review of 47c50b8 scored 7/10; the P3 is closed, but two P1 runtime/focus blockers remain."
+    "independentStrictReview": "Previous exact-head review of 47c50b8 scored 7/10 with P1 findings for failed persistence and focus. Attempt9 closes the Java persistence failure. The focus finding must be reassessed on the updated exact PR head; Prism was not launched and its user-reported focus theft remains acknowledged.",
+    "runtimeCommit": "310632769d5ef10d2f0750d39a053dee0aa914f7",
+    "updatedExactHeadReviewPending": true
   },
   "evidenceLedgerReview": {
     "reviewedAt": "2026-11-09T04:33:18Z",
@@ -196,8 +198,89 @@
     "checksOrActionsRun": false
   },
   "remaining": [
-    "Establish a client/display path that cannot activate or steal focus from the user's desktop, before any new GUI integration.",
-    "Rerun same-world Java physical gameplay and require same-player inventory Count 1 after restart.",
-    "Complete M2 acceptance before advancing the dependency graph; M0-M1 and M3-M12 remain subject to the full Goal audit."
-  ]
+    "Update and push the attempt7–9 evidence and PR description, then request an independent strict review of the exact pushed PR head.",
+    "Resolve all actionable findings before any merge; explicitly reassess the prior focus finding without claiming Prism was tested by the direct-client run.",
+    "Continue M0–M12 in PLAN2 dependency order; the current Java GP-01 result does not prove M2 overall completion or any later milestone."
+  ],
+  "attempt7To9RuntimeEvidence": {
+    "attempt7": {
+      "reportSha256": "34d463c8f11e07d95f1f9c09c5c301e569e1fb89c383c5ffdfb1d9f9c0038dc6",
+      "targetAfterHeldBreak": {
+        "position": [
+          7,
+          -60,
+          6
+        ],
+        "state": "minecraft:air"
+      },
+      "grassSupportAfterHeldBreak": {
+        "position": [
+          7,
+          -61,
+          6
+        ],
+        "state": "minecraft:air"
+      },
+      "regionSha256": "d5f4829c63c2ecaf24d79d1e46b0599cb9da60fca5dd226157261b48305b26b9",
+      "causeBoundary": "Reproduces over-break of support; attempt6 exact support state was not retained, so its cause is not proven."
+    },
+    "attempt8": {
+      "reportSha256": "75da8b6b603ef54b50d017499acb68137c7077eef8ff44838d84aaf4bfb89650",
+      "failure": "Player was slain by a Slime before physical break; excluded from acceptance.",
+      "fix": "Peaceful difficulty and hostile/passive spawning disabled while retaining Survival mode."
+    },
+    "attempt9": {
+      "capturedAtUtc": "2026-11-09T05:13:54Z",
+      "sourceCommit": "310632769d5ef10d2f0750d39a053dee0aa914f7",
+      "report": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt9/report.json",
+      "reportSha256": "fe0bc096fb9dcbb76ec204119a1e4573dcd129473f0c4960bedd13e504905cd0",
+      "world": "m2-gameplay-eddb8e94b6b7",
+      "playerUuid": "3a14cd5e-de8a-3a5c-971f-c74cccd7518a",
+      "acceptance": {
+        "officialClientReachedPlayableWorld": true,
+        "physicalPlaceAndServerDirtReadback": true,
+        "placingDirtConsumedInventoryItem": true,
+        "physicalBreakAndServerAirReadback": true,
+        "supportBlockPreservedAfterPhysicalBreak": true,
+        "droppedItemCollectedIntoInventory": true,
+        "sameWorldBlockAirAfterRestart": true,
+        "samePlayerInventoryAfterRestart": true
+      },
+      "savedRegion": {
+        "target": {
+          "position": [
+            10,
+            -60,
+            -9
+          ],
+          "state": "minecraft:air"
+        },
+        "support": {
+          "position": [
+            10,
+            -61,
+            -9
+          ],
+          "state": "minecraft:bedrock"
+        },
+        "targetRegionSha256": "419c2d795e9344bf45f77da1132f78a479b3dce8e4843fb232344b2299663229"
+      },
+      "savedPlayerdata": {
+        "playerUuid": "3a14cd5e-de8a-3a5c-971f-c74cccd7518a",
+        "dirtCount": 1,
+        "bytes": 786,
+        "sha256": "ef268ebc5009411099f48150bfe2dc1636430d7edebd2e8c4f4df00f4ab4ceed"
+      },
+      "directClientIsolation": {
+        "client": "official Mojang Minecraft 1.20.1, direct launch; Prism not used",
+        "privateDisplay": ":2",
+        "hostDisplayWaylandDbusAudioRoutesAbsent": true,
+        "audioDisabled": true,
+        "parentReportDesktopFocusSafety": "PASS_PRIVATE_XVFB_NO_HOST_DESKTOP_ROUTE",
+        "childReportsDesktopFocusSafety": "UNVERIFIED",
+        "userReportsNormalPrismAggressivelyStealsFocus": true,
+        "claimBoundary": "This run does not establish focus safety for Prism on the host desktop."
+      }
+    }
+  }
 }

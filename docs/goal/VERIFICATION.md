@@ -1,3 +1,32 @@
+<a id="m2-java-physical-gameplay-attempt9-2026-11-09"></a>
+## M2 Java-baseline physical place/break and restart — attempt9 — 2026-11-09
+
+### Exact source and result
+
+Attempt9 ran from clean source commit `310632769d5ef10d2f0750d39a053dee0aa914f7`, tree `dcd1b3d696b3a73b15152ff2b35fdb30326a5904`, with no tracked or untracked source delta. The top-level report is `/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt9/report.json`, SHA-256 `fe0bc096fb9dcbb76ec204119a1e4573dcd129473f0c4960bedd13e504905cd0`. It binds `PLAN.md` SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `docs/goal/MASTER_PLAN.md` SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Rust/Java product source did not change.
+
+The pinned official Minecraft 1.20.1 client was launched directly, not through Prism, with Java 17 against the marked Fabric `FULL_JAVA` fixture. It ran in private Xvfb `:2`, with host display, Wayland, D-Bus and audio routes absent from the client environment; master audio was disabled. The server remained in Survival. Peaceful difficulty and disabled hostile/passive spawning make the fixture stable. The report records `prismUsed=false`, `audioEnabled=false`, and `failure=null`.
+
+All eight acceptance fields are true: the official client reached the world; physical placement produced server Dirt and consumed the initial item; physical break produced server Air while preserving the Bedrock support; the drop was collected; and after restart the same world still had Air at the target while the same player UUID had Dirt Count 1. No follow-up movement was sent because the server had already observed the drop in inventory before the movement decision.
+
+### Independent persisted-state verification
+
+The independent verification log is `/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-independent-verification-20261109.log`. It records source/report/plan identities, all eight true acceptance fields, the saved region state at target `(10,-60,-9)` as `minecraft:air` and support `(10,-61,-9)` as `minecraft:bedrock`, and playerdata for UUID `3a14cd5e-de8a-3a5c-971f-c74cccd7518a` with Dirt Count 1. The playerdata file is 786 bytes, SHA-256 `ef268ebc5009411099f48150bfe2dc1636430d7edebd2e8c4f4df00f4ab4ceed`. The target chunk region file SHA-256 is `419c2d795e9344bf45f77da1132f78a479b3dce8e4843fb232344b2299663229`.
+
+Attempt6 remains explicitly failed and excluded: it reloaded 2 dirt instead of the expected 1. Attempt7's saved Anvil region independently showed the target and its grass support both Air after held input; this reproduces a plausible over-break mechanism but cannot prove attempt6's exact state because its support block was not retained/read back. Attempt8 verified the Bedrock support setup and then the player was slain by a Slime before physical break. The fixture was changed to peaceful difficulty with monster and animal spawning disabled; attempt9 then passed.
+
+### Local tests and evidence
+
+On exact runtime source commit `310632769d5ef10d2f0750d39a053dee0aa914f7`, the Java gameplay harness passed 19/19 (`/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-gameplay-tests-20261109.log`, SHA-256 `0b68510907f9ad579d241f21dd3bc6f4d64fe03da5eff6763e99122667bbc30a`); the headless client suite passed 23/23 (`m2-attempt9-headless-tests-20261109.log`, SHA-256 `593d26d0971a6a7ec160287e24c33611f60c08102fd7179a8c1923526c7b06c1`); and the M2 matrix passed 30/30 (`m2-attempt9-matrix-tests-20261109.log`, SHA-256 `f3d8b82a2e7193b3c43e951084d267d809905be051c8dcce4953e33fed0b3ba7`). Python AST parsing and `git diff --check` passed. The source file hashes and retained runtime/artifact hashes are in `evidence/m2-java-gameplay-handshake-wip-2026-11-09.json`. No Actions were dispatched.
+
+### Focus boundary and acceptance limit
+
+The top-level gameplay report labels the execution `PASS_PRIVATE_XVFB_NO_HOST_DESKTOP_ROUTE`. Both child reports record `privateDisplayIsolationVerified=true`, `desktopActivationRoutesPassedToClient=false`, `hostDisplayRoutesAbsent=true`, `audioDisabled=true`, and `prismUsed=false`; their conservative `desktopFocusSafety` fields remain `UNVERIFIED`. The user reports that Prism aggressively steals desktop focus. Attempt9 did not launch Prism and does not establish that a normal Prism window is focus-safe. It proves only the private-display path used by this direct client run. Any future Prism run must keep Prism itself inside a private X server and strip host display/session/audio routes.
+
+Attempt9 changes GP-01 to `PASS_JAVA` for this named operation only; Rust remains `UNSUPPORTED`. It does not establish M2 completion, general Vanilla parity, Rust gameplay, or M3–M12 acceptance. The earlier attempt6/review history is retained below as historical context and is superseded where this section records new runtime facts. PR #344 remains OPEN/Draft pending an independent strict review of the updated exact head; no merge is claimed here.
+
+---
+
 <a id="m2-official-client-vanilla-matrix-pr342-2026-11-09"></a>
 ## M2 official-client Vanilla matrix — PID-correlated revalidation — private PR #342 — 2026-11-09
 
@@ -22,7 +51,7 @@ Manual visual review passed for screenshot `/home/nico/dev/rs-fabric-cache/goal-
 All build/test/report artifacts stayed on internal `/home/nico/dev/rs-fabric-cache`; no GitHub Actions workflow was dispatched. The remaining `UNPROVEN`/`UNSUPPORTED` M2 rows and M3–M12 acceptance remain open. Final exact-head review of `fad99dbd693bcd39d321ff8983f38b8a7bb43855` / tree `2ce1ad354f64a9289747d90f5e7c2c76e5c05b59` scored **9/10 with zero actionable P0–P3 findings**. Private PR #342 was squash-merged as `0a06b3d4fe5b7a4563b7ed0ddf5dfbf7ee163cbd`; its merge tree exactly matches the reviewed tree. Post-merge inspection confirmed remote `main` at that commit, an empty combined status, and no Actions runs. The M2 task target was cleaned and its dedicated worktree and merged topic branches were removed. The cleanup deleted the generated Rust runtime binary (the report/build log retain its SHA-256 `beec00f0f3814b78fe4bce1ced33f686d15c91357549a336c8d1668083972167`, but the binary is not retained and its bytes cannot be independently recomputed). The root `/home/nico/dev/rs-fabric` worktree, including its existing local branch state and untracked user plan files, was left untouched.
 
 <a id="m2-java-physical-gameplay-local-2026-11-09"></a>
-## M2 Java-baseline physical place/break and restart — private Draft PR #344 — 2026-11-09
+## Historical attempt6 analysis and review trail — superseded by attempt9 — 2026-11-09
 
 The long-term M0–M12 Goal remains active. This work is on dedicated worktree `/home/nico/dev/rs-fabric-m2-client-gameplay-matrix`, branch `goal/m2-client-gameplay-matrix`, based on `7ef0608d55cdf591c4f00d713d311d0664254d3f`. Implementation commit `ae3482f7d4a4ebddcaae852b8fffacf4181b7b83` and review-fix commit `b5b880e9484e73e2578310f14eec5435efba534e` are pushed to private [Draft PR #344](https://github.com/nico2525nn/rs-fabric/pull/344), targeting `main`. At `2026-11-09T04:20Z`, GitHub reported PR head `b5b880e9484e73e2578310f14eec5435efba534e`, OPEN/Draft, with no checks. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `/home/nico/dev/rs-fabric/PLAN2.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture decision or product source changed. No GitHub Actions workflow was dispatched.
 
