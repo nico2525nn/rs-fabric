@@ -1,9 +1,9 @@
 <a id="pr344-postmerge-focus-correction-2026-11-09"></a>
-## Latest status — PR #344 merged; Prism desktop focus remains unresolved — 2026-11-09T06:32Z
+## Latest status — PR #344 merged; Prism desktop focus remains unresolved — 2026-11-09T06:46Z
 
 The M0–M12 Goal remains **active**. Private PR #344 merged as `5f20450a18410cd5c6be8d48b4cfd04530bb7886`; its merge tree is the reviewed tree. Its scoped M2 Java-baseline probe passed the eight physical place/break and persistence fields, but does not complete M2 or M3–M12.
 
-The user confirms that Prism aggressively steals desktop focus. The Nov 9 Prism smoke placed a window on private Xvfb but had no window manager or host-compositor focus sampling. It does **not** prove a focus-neutral Prism launch, and the earlier wording that called this a safe route is withdrawn. Focus acceptance remains **failed/unverified**. Keep Prism and Minecraft GUI closed for now; use headless integration paths and revisit GUI validation only after a focus-neutral launch is independently demonstrated.
+The user confirms that Prism aggressively steals desktop focus. The Nov 9 Prism smoke placed a window on private Xvfb but had no window manager or host-compositor focus sampling. It does **not** prove a focus-neutral Prism launch, and the earlier wording that called this a safe route is withdrawn. The merged PR #344 description was corrected at 2026-11-09T06:46:14Z to state this boundary. Focus acceptance remains **failed/unverified**. Keep Prism and Minecraft GUI closed; continue with headless integration paths.
 
 Next: continue the M3 single-authority implementation from current `origin/main` in a dedicated worktree. Preserve the pre-existing untracked root `PLAN2.md` and `plan.md`, the divergent root `main`, and unrelated Phase 8 worktrees. Do not use external storage or `/tmp` for generated output.
 

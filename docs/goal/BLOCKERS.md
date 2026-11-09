@@ -55,7 +55,7 @@ Private PR #329 was independently reviewed at **9/10 with zero actionable P0–P
 
 ## Focus acceptance correction — 2026-11-09
 
-The user reports that Prism aggressively steals desktop focus. The Nov 9 private-Xvfb smoke showed Prism on its isolated X server but did not sample host-compositor focus; it does not establish a focus-neutral launch. Withdraw the earlier “safe route” wording. Focus acceptance is **failed/unverified**. Continue with headless checks and do not relaunch Prism or Minecraft GUI until a focus-neutral path is independently demonstrated. See [the verification correction](VERIFICATION.md#m2-java-physical-gameplay-attempt9-2026-11-09).
+The user reports that Prism aggressively steals desktop focus. The Nov 9 private-Xvfb smoke showed Prism on its isolated X server but did not sample host-compositor focus; it does not establish a focus-neutral launch. The merged PR #344 description was corrected at 2026-11-09T06:46:14Z, withdrawing the earlier “safe route” wording. Focus acceptance is **failed/unverified**. Continue with headless checks; do not launch Prism or Minecraft GUI on the desktop. See [the verification correction](VERIFICATION.md#m2-java-physical-gameplay-attempt9-2026-11-09).
 
 ## B-M3 update — non-durable marker receipt acceptance — 2026-11-03
 
