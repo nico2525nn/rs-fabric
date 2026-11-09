@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T04:18:00Z",
+  "recordedAt": "2026-11-09T04:20:00Z",
   "goalStatus": "active; M0-M12 completion remains unproven",
   "worktree": {
     "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
@@ -9,9 +9,9 @@
     "rootMainWorktreeTouchedByThisTask": false,
     "otherTaskWorktreesWithUncommittedChanges": 11,
     "otherTaskWorktreesRemoved": 0,
-    "worktreeDirtyAtObservation": true,
-    "pushedHeadAtObservation": "2783627eaef819cee40292c072353cad92e672f8",
-    "pushedTreeAtObservation": "5508785ac78e5ee150ec25709eb9f086795c03d9",
+    "worktreeDirtyAtObservation": false,
+    "pushedHeadAtObservation": "b5b880e9484e73e2578310f14eec5435efba534e",
+    "pushedTreeAtObservation": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
     "implementationCommit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
     "implementationTree": "03dd11c11103961fc3807974e0cda788186e2b10",
     "pushed": true
@@ -106,11 +106,15 @@
         "resolution": "The runner now resolves checkout PLAN2.md first and falls back to tracked docs/goal/MASTER_PLAN.md; added precedence and fallback tests."
       }
     ],
+    "followUpFixCommit": "b5b880e9484e73e2578310f14eec5435efba534e",
+    "followUpFixTree": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
     "followUpReview": "pending",
     "mergeRecommendation": "do not merge; attempt6 failed and focus/runtime integration remain unresolved"
   },
   "reviewFixSource": {
     "basedOnPrHead": "2783627eaef819cee40292c072353cad92e672f8",
+    "commit": "b5b880e9484e73e2578310f14eec5435efba534e",
+    "tree": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
     "combinedCodeAndTestDiffSha256": "f60ad6834a26edc4222c0e64c71f867b7ebfc72a60cc484478d59f97179f116a",
     "files": {
       "scripts/m2-java-real-client-gameplay.py": "13d60b6b12b94de6381771e4bac1b33a6b50855ce75ba6c8723a58e88d3f2be5",
@@ -162,7 +166,7 @@
       "repositoryPrivate": true,
       "state": "OPEN",
       "draft": true,
-      "headCommitAtObservation": "2783627eaef819cee40292c072353cad92e672f8",
+      "headCommitAtObservation": "b5b880e9484e73e2578310f14eec5435efba534e",
       "actionsDispatched": false
     },
     "independentStrictReview": "6/10; three P2 findings fixed in local follow-up; exact-head follow-up review pending"
