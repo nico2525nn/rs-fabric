@@ -7,7 +7,7 @@ An independent strict review of prior PR head `f6830c7135622f536b3a2a9bd1a38ae17
 
 The M2 Python suite passed **130/130**, Python syntax compilation and `git diff --check` passed, and the full two-client integration ended `M2_JAVA_MULTIPLAYER_GAMEPLAY_OK` with a clean same-world restart. No Rust or Java product source changed, so no product rebuild was needed. GitHub Actions were not used. Both official clients ran in independent private Xvfb displays with host display and audio routes absent; Prism was not launched. The user's report that Prism steals focus remains authoritative, and `desktopFocusSafety` remains **UNVERIFIED**. No Prism or test-client process remained after cleanup.
 
-Private PR #347 remains OPEN/Draft on `goal/m2-java-multiplayer-gameplay`, based on `main` at `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`. The fix and attempt18 evidence are scoped as separate implementation/test and verification commits; the strict reviewer must recheck the new exact head before any merge. M2 as a whole and all later M0–M12 acceptance remain open.
+Private PR #347 remains OPEN/Draft on `goal/m2-java-multiplayer-gameplay`, based on `main` at `74faf25f0e0b8dbc5623d84a314bf20b5f9e300f`. Independent strict review of source/evidence head `ee8ab20b4e435f990996a55ab4c9f75b60cd217d` scored **9/10 with zero actionable P0–P3 findings** and confirmed the same-chunk-drift correction. This review result is being recorded in a docs-only commit; the reviewer must confirm the resulting exact PR head before any merge. M2 as a whole and all later M0–M12 acceptance remain open.
 
 ---
 

@@ -210,7 +210,16 @@
     "finding": "P3: exact cow position was not required after client B attack or after restart; same-chunk drift could pass.",
     "fix": "Acceptance now includes the post-B cow position and compares restart position to the layout target; live assertions run after B attack and same-world restart.",
     "regression": "Unit fixture moves the cow one block within the same chunk after B attack and after restart; each corresponding acceptance predicate must fail.",
-    "newHeadReview": "pending after push"
+    "newHeadReview": {
+      "reviewedHead": "ee8ab20b4e435f990996a55ab4c9f75b60cd217d",
+      "base": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
+      "scoreOutOf10": 9,
+      "actionableP0P3Findings": 0,
+      "recommendation": "Approve for merge after the normal approval step.",
+      "verified": "Complete PR diff, P3 closure, test-log/report hashes, Java-only scope, unchanged architecture files, and focus boundary.",
+      "testsRerunByReviewer": false,
+      "followUp": "This docs-only review-result update changes the PR head; final exact-head recheck is pending."
+    }
   },
   "verification": {
     "m2UnitTests": "130/130 passed",

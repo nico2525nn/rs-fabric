@@ -53,7 +53,7 @@ Manual review of the exact hash-verified XWD captures confirms both clients rend
 
 Prism was not launched. The two direct clients used independent private Xvfb displays with host display/session and audio routes absent; audio was disabled. The user's report that Prism steals desktop focus remains authoritative. `desktopFocusSafety` is **UNVERIFIED**; this run does not claim focus-neutral Prism behavior. No Prism or Minecraft GUI process remained after the run.
 
-The attempt18 implementation, test, and evidence updates are part of the PR #347 follow-up head. The follow-up independent exact-head review is pending; do not merge until it reports zero actionable findings. Attempt17 below remains the prior successful run before the same-chunk-drift regression was corrected.
+The independent strict review of PR #347 source/evidence head `ee8ab20b4e435f990996a55ab4c9f75b60cd217d` scored **9/10 with zero actionable P0–P3 findings**. It verified the previous P3 closure, exact report and unit-log hashes, bounded Java-only scope, and continued focus-safety boundary; the reviewer did not rerun tests or launch a GUI. This review result is being recorded in a docs-only commit, so the reviewer must confirm the resulting exact PR head before any merge. Attempt17 below remains the prior successful run before the same-chunk-drift regression was corrected.
 
 ---
 
