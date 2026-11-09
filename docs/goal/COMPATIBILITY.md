@@ -39,3 +39,9 @@ The M2 matrix is a gap map, not a general Vanilla compatibility claim. The Rust 
 - Use a normal launch path and real Minecraft clients for RUST_ONLY, HYBRID, and FULL_JAVA. Show the same world/player state across supported transitions.
 - Unknown versions, hashes, Mod behavior, or incomplete evidence must choose Java before opening a world; no guessed Rust ownership.
 - Mark a claim as proved only at its evidence level in `MASTER_PLAN.md`; never promote a fixture result to production compatibility.
+
+## M3 shared-world durable gate and bounded aggregate mailbox checks — PR #349 Draft — 2026-11-09
+
+At code/test head `4ee14d034d4f705ffcf608c54213e6863ed3d343`, mailbox regressions prove inbound and outbound aggregate byte budgets span multiple session generations and remain accurately counted after KeepAlive removal, polling, close, and queue failure. The production defaults are 64 MiB inbound and 128 MiB outbound. A headless installed Fabric 0.19.5 / Minecraft 1.20.1 / Protocol 763 run passed two sequential Vanilla Glass breaks and same-world recovery with one offline player session. See [the exact verification](VERIFICATION.md#m3-shared-world-durability-gate-aggregate-cap-2026-11-09) and [manifest](evidence/m3-shared-world-durability-gate-aggregate-cap-2026-11-09.json).
+
+This is bounded mailbox and single-session regression evidence only. It does not prove a second Java-bound player, concurrent gameplay, broad Fabric/Mixin/Create behavior, a universal shared world authority, or Rust physical world writes. The Java bridge and Rust transport still bind one generation; Java remains the physical writer. Independent reviews of PR heads `c6893d38784e56ab0d6f37eca3c9b8ee2152398e` and `44317d295a6b41b4632c3f245fc49287d62eba89` each scored **9/10 with zero actionable findings**. This update records the latter. The merge gate remains a zero-finding independent review of the exact current PR head, with no head changes after review.

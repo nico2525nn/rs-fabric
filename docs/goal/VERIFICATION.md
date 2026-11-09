@@ -1,3 +1,79 @@
+<a id="m3-shared-world-durability-gate-aggregate-cap-2026-11-09"></a>
+## M3 shared-world durable gate and aggregate-cap regression — PR #349 Draft — 2026-11-09
+
+### Exact head and previous review findings
+
+This entry records the latest tested PR #349 code/test head `4ee14d034d4f705ffcf608c54213e6863ed3d343` / tree `adb1dc76bdeb95e17ee8e1d03d3851a544cf3fe0`, based on `origin/main` `6de5f0e57feaa038f81e695ba55e90c8bed84cf8`. It was built and runtime-tested from a clean dedicated worktree on branch `goal/m3-simultaneous-java-bound-players`; root `main` was not edited. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and the untouched user-owned `PLAN2.md` both remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+Independent review of predecessor `194531ce750590e0d497e536bd33c3eaa93ca1d1` scored **7/10** and found two P3s. The aggregate-cap regression was added and verified. Review of PR head `d78a49a66bc446112ce39e0c67440065f80d524d` / tree `b8090d9dae3b3c46640146ecdd90f6f6be9354d3` scored **7/10** and confirmed that aggregate-cap finding is resolved, but found the status ledger's Next action still said to commit/push the evidence update, although that was complete. The stale action was corrected. Independent reviews of PR heads `c6893d38784e56ab0d6f37eca3c9b8ee2152398e` / tree `db17f16785daccf485ab3cab7895b5c5cd862eca` and `44317d295a6b41b4632c3f245fc49287d62eba89` / tree `4c232c094bb03689d07e70d39fea2964a012c518` each scored **9/10 with zero actionable P0–P3 findings**. Both reviewers verified the source/evidence hashes, artifact pins, plan hashes, PR body, and scope; neither reran tests or launched a GUI. This update records the latter review. The merge gate remains a zero-finding independent review of the exact current PR head, with no head changes after review. The tests `aggregateInboundByteLimitCoversMultipleSessionsAndRemovalCounters` and `aggregateOutboundByteLimitCoversMultipleSessionsAndRemovalCounters` use an 18-byte package-private test budget (never above production limits), keep each per-generation queue far below its local cap, force shared-budget overflow, and verify byte/frame counters after KeepAlive removal, polling, close, and failure. Production defaults remain 64 MiB inbound and 128 MiB outbound.
+
+### Clean build and local tests
+
+`./gradlew clean remapJar bridgeJar --no-daemon --console=plain` passed (19 tasks). The frontend artifact is 476,521 bytes, SHA-256 `cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441`. The bridge JAR is 111,738 bytes, SHA-256 `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a`; this matches the Rust pre-bind pin and fixed-value test.
+
+Full Gradle `./gradlew test --no-daemon --console=plain` passed **483 tests in 62 JUnit reports, zero failures/errors/skips**. Transcript: `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-full-aggregate-cap.log`, SHA-256 `29ad55abaa46654332bf438de49e5f29624b431a60db22b2b97e3162f89a9050`. The preserved XML archive is `gradle-junit-aggregate-cap.zip`, SHA-256 `9dd4996235ff9e366faf491c3f651b9fb4a08113110d7a98a6d4d0d767203ad8`.
+
+`cargo fmt --all -- --check` passed. `cargo test --locked --features jvm-callback -p rs-fabric-runtime` passed **404 library tests (one ignored), 53 binary tests, one M3 pre-bind integration test, and one doctest**. Transcript: `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-full-aggregate-cap.log`, SHA-256 `4502e9bc237e1f27c3e0bef401307eaf97cfb610a9e5b1e2fcc7fe8b26f425f0`. `git diff --check` passed. GitHub Actions were not used.
+
+### Headless installed Minecraft run
+
+The exact-source command was:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+TMPDIR=/home/nico/dev/rs-fabric-cache/tmp \
+GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home \
+python3 scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat \
+  --player-durable-sequential-break-and-reload
+```
+
+It exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK`. Exact report: `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/593a41f5655347e39fb370f12b99ce1b/result.json`, 12,249 bytes, SHA-256 `b0cc13f0efb2de2cc38fd692f43207dfa522b12ad27502e120a63c4f27aa2418`; compact [manifest](evidence/m3-shared-world-durability-gate-aggregate-cap-2026-11-09.json) binds the source, build, tests, run, and cleanup.
+
+One offline loopback Protocol 763 player made two sequential Glass breaks at `(0,75,10)` and `(0,75,11)`. The Java bridge acknowledged 538/538 Rust grants; exact durable sequences were 372 and 408. After same-world restart, server readback and Protocol 763 Chunk Data read both cells as Air (state ID 0) without another write. The report binds the same world/player identity and source head. This is single-session regression evidence only: Java remains the physical world writer; the bridge and Rust transport still bind one live generation; it is not simultaneous-player, broad Mod/Create, power-loss, benchmark, soak, or M3 Exit evidence.
+
+The test used a headless server and loopback protocol client. Display, Wayland, D-Bus, and configured audio routes were removed from the smoke environment. Prism and desktop Minecraft GUI were not launched because the user reports Prism steals focus. Cargo removed 3,650 generated files / 3.2 GiB from the task target after evidence was preserved; frontend Gradle build outputs were cleaned. No large output went to `/tmp` or external storage.
+
+---
+
+<a id="m3-shared-world-durability-gate-2026-11-09"></a>
+## M3 shared-world durable outbound gate — PR #349 Draft — 2026-11-09
+
+### Source, architecture, and review finding
+
+Private PR [#349](https://github.com/nico2525nn/rs-fabric/pull/349) is Draft on `goal/m3-simultaneous-java-bound-players`, based on `origin/main` `6de5f0e57feaa038f81e695ba55e90c8bed84cf8`. The implementation/test head is `5609b79e5bcc24cea5cc2cffbf0f002c5124a058` / tree `4668eece9caff4d960d5df6f74bd841794b2385e`; the installed-run report captured this exact commit and a clean source tree. Root `main` was not edited. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and the untouched user-owned `/home/nico/dev/rs-fabric/PLAN2.md` both remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+Independent strict review of predecessor `9f2b29cc793de349bcc16519fe084a4636086819` scored **5/10** and found a P1: a per-generation durability gate could let a world broadcast queued for a different player generation be polled before the exact receipt. The fix moves pending/released sequence and owner to shared mailbox state, tags each session's packets while the world gate is pending, and releases all sessions only for the exact owner-generation/tick receipt. The gate owner cannot retire while that receipt is unresolved. If its own queue has failed and been discarded, the exact world receipt still releases healthy sibling queues. Independent review of the PR's final head is pending; do not merge before it passes.
+
+This does **not** implement or prove simultaneous Java-bound player sessions end-to-end. `M3PlayerSessionBridge` and Rust `M3PlayerTransportState` still bind a single live generation. This PR improves bounded mailbox and receipt ordering only.
+
+### Build and local tests
+
+The clean Gradle build command `./gradlew clean remapJar bridgeJar --no-daemon --console=plain` passed with 19 tasks. It produced frontend JAR SHA-256 `cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441` (476,521 bytes) and bridge JAR SHA-256 `7de9767fa643ddead8f6f5b2fda91774767e5cd40fd5bcf8aa5bc0bf9f6220cb` (111,498 bytes). Rust pre-bind validation pins both exact artifacts. The first integration attempt correctly failed before Minecraft startup because the old frontend hash (`456c216a…ae0387`) no longer matched the rebuilt JAR; the pin was updated and the full local Rust suite was rerun.
+
+Full local Gradle `./gradlew test --no-daemon --console=plain` passed **481 tests in 62 JUnit reports, zero failures/errors/skips**. The transcript is `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-test-5609.log` (SHA-256 `cddfe9bd5825992dd92de3cc052435e441248814d9ed854ed1bd42c01ae8cb36`); the XML archive is `gradle-junit-5609.zip` (SHA-256 `d257c17859f27d26a0517492810777ac6e52e4c837af6129b465c28dbeddc460`). Rust `cargo test --locked --features jvm-callback -p rs-fabric-runtime` passed **404 library tests, one ignored, 53 binary tests, one M3 pre-bind integration test, and one doctest**. `cargo fmt --all -- --check` and `git diff --check` passed. Rust transcript: `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-test-5609.log` (SHA-256 `aab8e8d1022b1ad14dbf70ab30f15f41cf258a8cc476a844575ef2e7d217ed05`).
+
+### Headless installed Minecraft result
+
+Command:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+TMPDIR=/home/nico/dev/rs-fabric-cache/tmp \
+GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home \
+python3 scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat \
+  --player-durable-sequential-break-and-reload
+```
+
+The exact-source report is `/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/d312d34e69504b9d9113bc791b8b8269/result.json` (12,280 bytes, SHA-256 `5f1b0c40879306a26536cbde15c78ad7d63483730ac281beb86be0deb44e3d67`); the repository manifest is [m3-shared-world-durability-gate-2026-11-09.json](evidence/m3-shared-world-durability-gate-2026-11-09.json). It ended `M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK`, runtime exit 0. One offline loopback Protocol 763 player broke two Glass cells at `(55,70,-88)` and `(55,70,-87)`, receiving exact durable sequences 370 and 407. Rust grants and Java acknowledgements were 536/536. After same-world restart the saved checkpoint restored both cells as Air (state ID 0); the player UUID and world identity matched. The Java server remained the physical world writer, while tick ownership in this fixture was Rust Overworld time / Java for other dimensions.
+
+This installed run verifies regression on the existing **single-session sequential** path. The mailbox JUnit tests are the evidence that sibling-generation output is held until receipt; the installed run did not connect a second Java-bound player and must not be cited as proof of simultaneous sessions, one universal world authority, Rust physical writes, or M3 Exit. Online authentication, arbitrary Fabric/Mixin/Create compatibility, hardware power-loss behavior, performance gains, soak stability, and M4–M12 remain unproven. GitHub Actions were not run. Prism and desktop Minecraft GUI were not launched; display/Wayland, D-Bus, and configured audio routes were removed from the smoke process environment.
+
+---
+
 <a id="m2-gp11-multiplayer-attempt18-2026-11-09"></a>
 ## M2 GP-11 exact-position multiplayer and same-world restart — attempt18 — 2026-11-09
 

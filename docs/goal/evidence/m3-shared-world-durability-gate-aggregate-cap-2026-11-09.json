@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-10T00:31:00+09:00",
+  "milestone": "M3",
+  "topic": "shared-world durable output gate and cross-session aggregate mailbox caps",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "pullRequest": 349,
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/349",
+    "state": "OPEN",
+    "draft": true,
+    "review": "successive docs heads c6893d38 and 44317d29 received 9/10 reviews with zero findings; exact current-head zero-finding review remains the merge gate"
+  },
+  "source": {
+    "branch": "goal/m3-simultaneous-java-bound-players",
+    "commit": "4ee14d034d4f705ffcf608c54213e6863ed3d343",
+    "tree": "adb1dc76bdeb95e17ee8e1d03d3851a544cf3fe0",
+    "baseCommit": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "runtimeReportObservedCleanWorktree": true,
+    "rootMainChanged": false
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "userPlan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureFilesChanged": false
+  },
+  "priorIndependentReview": {
+    "reviewedHead": "194531ce750590e0d497e536bd33c3eaa93ca1d1",
+    "tree": "5d682e45427c687bd81f9bf27e7c1f6724728797",
+    "scoreOutOfTen": 7,
+    "actionableFindings": [
+      {
+        "priority": "P3",
+        "finding": "The STATUS ledger's Next action was stale because the progress ledgers and PR links had already been pushed.",
+        "resolution": "This update replaces the stale Next action with the outstanding exact-head review, any required fixes, and subsequent M3 work."
+      },
+      {
+        "priority": "P3",
+        "finding": "There was no direct regression proving that aggregate inbound and outbound byte limits reject cross-session queues while each individual session remains below its own byte cap, with counters preserved after removal paths.",
+        "resolution": "Added aggregateInboundByteLimitCoversMultipleSessionsAndRemovalCounters and aggregateOutboundByteLimitCoversMultipleSessionsAndRemovalCounters. Both use a package-private test budget capped at the unchanged production maximum and verify aggregate overflow, KeepAlive removal, poll, close, failure, and counters."
+      }
+    ]
+  },
+  "intermediateIndependentReview": {
+    "reviewedHead": "d78a49a66bc446112ce39e0c67440065f80d524d",
+    "tree": "b8090d9dae3b3c46640146ecdd90f6f6be9354d3",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 7,
+    "actionableFindings": [
+      {
+        "priority": "P3",
+        "finding": "STATUS.md still said to commit and push the persistent evidence update, although that had already been completed.",
+        "resolution": "Replaced the completed commit/push instruction with the pending exact-head review and required resolution/reverification before merge."
+      }
+    ],
+    "readOnly": true,
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
+  },
+  "previousIndependentReview": {
+    "reviewedHead": "c6893d38784e56ab0d6f37eca3c9b8ee2152398e",
+    "tree": "db17f16785daccf485ab3cab7895b5c5cd862eca",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 9,
+    "actionableFindings": [],
+    "reviewerVerified": [
+      "Current goal ledgers and status instructions",
+      "PR body, scope limits, and Draft state",
+      "Aggregate-cap and shared-world receipt-gate regressions",
+      "Gradle/Cargo/JUnit/runtime report hashes",
+      "Rust artifact pins and PLAN.md/MASTER_PLAN.md/PLAN2.md hashes"
+    ],
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
+  },
+  "latestIndependentReview": {
+    "reviewedHead": "44317d295a6b41b4632c3f245fc49287d62eba89",
+    "tree": "4c232c094bb03689d07e70d39fea2964a012c518",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 9,
+    "actionableFindings": [],
+    "reviewerVerified": [
+      "Current state instructions and the exact-head merge gate",
+      "PR head/base/tree and Draft state",
+      "World-scoped receipt gate and aggregate-cap regressions",
+      "Retained Gradle, Cargo, JUnit archive, and runtime report hashes",
+      "Plan hashes, artifact pins, and bounded scope"
+    ],
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
+  },
+  "mergeGate": "Before merge, independently review the exact current PR head with zero actionable P0-P3 findings; preserve that head through merge.",
+  "aggregateQueueRegression": {
+    "productionInboundByteCap": 67108864,
+    "productionOutboundByteCap": 134217728,
+    "testBudgetBytesPerDirection": 18,
+    "individualSessionByteCapsRemainUnchanged": true,
+    "productionConstructorUsesProductionCaps": true,
+    "inboundCrossSessionOverflowAndRemovalCounters": "passed",
+    "outboundCrossSessionOverflowAndRemovalCounters": "passed",
+    "keepAliveRemoval": "passed",
+    "pollCloseAndFailureAccounting": "passed"
+  },
+  "cleanBuild": {
+    "command": "./gradlew clean remapJar bridgeJar --no-daemon --console=plain",
+    "result": "BUILD SUCCESSFUL; 19 tasks executed",
+    "frontendJar": {
+      "bytes": 476521,
+      "sha256": "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441"
+    },
+    "bridgeJar": {
+      "bytes": 111738,
+      "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
+    },
+    "rustPreBindBridgePinMatches": true
+  },
+  "localTests": {
+    "gradle": {
+      "command": "./gradlew test --no-daemon --console=plain",
+      "junitReports": 62,
+      "tests": 483,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-full-aggregate-cap.log",
+      "logSha256": "29ad55abaa46654332bf438de49e5f29624b431a60db22b2b97e3162f89a9050",
+      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-junit-aggregate-cap.zip",
+      "junitArchiveSha256": "9dd4996235ff9e366faf491c3f651b9fb4a08113110d7a98a6d4d0d767203ad8"
+    },
+    "rust": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "libraryTestsPassed": 404,
+      "libraryTestsIgnored": 1,
+      "binaryTestsPassed": 53,
+      "prebindIntegrationTestsPassed": 1,
+      "docTestsPassed": 1,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-full-aggregate-cap.log",
+      "logSha256": "4502e9bc237e1f27c3e0bef401307eaf97cfb610a9e5b1e2fcc7fe8b26f425f0",
+      "cargoFmtAllCheck": "passed"
+    },
+    "diffCheck": "passed"
+  },
+  "headlessInstalledRun": {
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat --player-durable-sequential-break-and-reload",
+    "resultMarker": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
+    "runtimeExitCode": 0,
+    "reportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/593a41f5655347e39fb370f12b99ce1b/result.json",
+    "reportBytes": 12249,
+    "reportSha256": "b0cc13f0efb2de2cc38fd692f43207dfa522b12ad27502e120a63c4f27aa2418",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "playerSessions": 1,
+    "sessionGenerations": [1],
+    "durableActions": 2,
+    "durableSequences": [372, 408],
+    "rustGrants": 538,
+    "javaAcknowledgements": 538,
+    "sameConnectionSequentialActions": true,
+    "sameWorldRecovery": true,
+    "savedBlocksAfterReload": [
+      {"position": [0, 75, 10], "stateId": 0},
+      {"position": [0, 75, 11], "stateId": 0}
+    ],
+    "physicalWorldWriter": "Java"
+  },
+  "scopeLimits": [
+    "The Java M3 bridge and Rust transport coordinator still bind one live session; simultaneous Java-bound gameplay is not implemented or claimed.",
+    "The installed runtime run covers one offline loopback Protocol 763 player and two sequential Vanilla Glass breaks only.",
+    "Java remains the physical world writer; this does not prove production Rust world writes or M3 Exit.",
+    "It does not prove online authentication, arbitrary Fabric/Mixin/Create compatibility, hardware power-loss behavior, benchmark gains, soak stability, or M4-M12 acceptance."
+  ],
+  "cleanup": {
+    "cargoTargetPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/cargo-target",
+    "cargoTargetCleaned": true,
+    "cargoCleanRemovedFiles": 3650,
+    "cargoCleanRemovedSize": "3.2 GiB",
+    "frontendGradleBuildCleaned": true,
+    "verificationReportsPreservedUnderInternalCache": true,
+    "externalStorageUsed": false,
+    "largeOutputWrittenToTmp": false
+  },
+  "actionsWorkflowUsed": false,
+  "prismOrDesktopMinecraftGuiLaunched": false
+}

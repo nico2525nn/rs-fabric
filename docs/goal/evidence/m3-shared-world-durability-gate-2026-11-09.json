@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-09T23:17:39+09:00",
+  "milestone": "M3",
+  "topic": "world-scoped durable outbound gate",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "pullRequest": 349,
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/349",
+    "state": "OPEN",
+    "draft": true,
+    "review": "independent exact-head review pending"
+  },
+  "source": {
+    "branch": "goal/m3-simultaneous-java-bound-players",
+    "commit": "5609b79e5bcc24cea5cc2cffbf0f002c5124a058",
+    "tree": "4668eece9caff4d960d5df6f74bd841794b2385e",
+    "baseCommit": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "runtimeReportObservedCleanWorktree": true,
+    "changedFiles": [
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java",
+      "runtime-rust/src/execution_profile/fabric_install.rs"
+    ]
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "userPlan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureFilesChanged": false
+  },
+  "priorIndependentReview": {
+    "reviewedHead": "9f2b29cc793de349bcc16519fe084a4636086819",
+    "scoreOutOfTen": 5,
+    "actionableFindings": [
+      {
+        "priority": "P1",
+        "finding": "A per-generation durability gate allowed a broadcast Block Update queued for another player generation to be polled before the durable world receipt."
+      }
+    ],
+    "resolutionInThisHead": "The pending sequence and owner are mailbox-global; sibling packets are held and an exact owner-generation/tick receipt releases them. Regressions cover pre-receipt block, post-receipt release, mismatched receipt rejection, and owner-mailbox failure."
+  },
+  "cleanBuild": {
+    "command": "./gradlew clean remapJar bridgeJar --no-daemon --console=plain",
+    "result": "BUILD SUCCESSFUL; 19 tasks executed",
+    "frontendJar": {
+      "bytes": 476521,
+      "sha256": "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441"
+    },
+    "bridgeJar": {
+      "bytes": 111498,
+      "sha256": "7de9767fa643ddead8f6f5b2fda91774767e5cd40fd5bcf8aa5bc0bf9f6220cb"
+    }
+  },
+  "localTests": {
+    "gradle": {
+      "command": "./gradlew test --no-daemon --console=plain",
+      "junitReports": 62,
+      "tests": 481,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-test-5609.log",
+      "logSha256": "cddfe9bd5825992dd92de3cc052435e441248814d9ed854ed1bd42c01ae8cb36",
+      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-junit-5609.zip",
+      "junitArchiveSha256": "d257c17859f27d26a0517492810777ac6e52e4c837af6129b465c28dbeddc460"
+    },
+    "rust": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "libraryTestsPassed": 404,
+      "libraryTestsIgnored": 1,
+      "binaryTestsPassed": 53,
+      "prebindIntegrationTestsPassed": 1,
+      "docTestsPassed": 1,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-test-5609.log",
+      "logSha256": "aab8e8d1022b1ad14dbf70ab30f15f41cf258a8cc476a844575ef2e7d217ed05"
+    },
+    "format": {
+      "command": "cargo fmt --all -- --check",
+      "result": "passed"
+    }
+  },
+  "headlessInstalledRun": {
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat --player-durable-sequential-break-and-reload",
+    "resultMarker": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
+    "runtimeExitCode": 0,
+    "reportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/d312d34e69504b9d9113bc791b8b8269/result.json",
+    "reportBytes": 12280,
+    "reportSha256": "5f1b0c40879306a26536cbde15c78ad7d63483730ac281beb86be0deb44e3d67",
+    "runtimeLogSha256": "9f1e53cfe59db36660a5c7cba4851a563016dfd6f18f674404c5a04e6189aac4",
+    "reloadRuntimeLogSha256": "0ece1f9df4002d0dbaf925c5e0d9c89c8c7ff5dc0732e0e94787e7cbed245a60",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "playerSessions": 1,
+    "durableActions": 2,
+    "durableSequences": [370, 407],
+    "rustGrants": 536,
+    "javaAcknowledgements": 536,
+    "sameWorldRecovery": true,
+    "reloadedBlockStateIds": [0, 0],
+    "physicalWorldWriter": "Java",
+    "sessionGenerationBoundByRuntime": [1]
+  },
+  "preliminaryPinFailure": {
+    "result": "The first installed run exited before Minecraft startup because the new frontend JAR hash was not yet pinned.",
+    "oldExpectedFrontendSha256": "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387",
+    "cleanBuildFrontendSha256": "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441",
+    "disposition": "Updated the Rust pre-bind pin, reran the Rust suite, then reran the installed integration successfully."
+  },
+  "scopeLimits": [
+    "The Java M3 bridge and Rust transport coordinator still bind one live session; simultaneous Java-bound gameplay is not implemented or claimed.",
+    "The installed runtime run covers one offline loopback Protocol 763 player and two sequential Vanilla Glass breaks only.",
+    "Java remains the physical world writer; this does not prove production Rust world writes or M3 Exit.",
+    "It does not prove online authentication, arbitrary Fabric/Mixin/Create compatibility, power-loss behavior, benchmark gains, soak stability, or M4-M12 acceptance."
+  ],
+  "cleanup": {
+    "cargoTargetPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/cargo-target",
+    "cargoTargetCleaned": true,
+    "cargoCleanRemovedFiles": 4489,
+    "cargoCleanRemovedSize": "3.5 GiB",
+    "frontendGradleBuildCleaned": true,
+    "verificationReportsPreservedUnderInternalCache": true,
+    "externalStorageUsed": false,
+    "largeOutputWrittenToTmp": false
+  },
+  "actionsWorkflowUsed": false,
+  "prismOrDesktopMinecraftGuiLaunched": false
+}
