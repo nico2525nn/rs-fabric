@@ -198,9 +198,9 @@
     "checksOrActionsRun": false
   },
   "remaining": [
-    "Update and push the attempt7–9 evidence and PR description, then request an independent strict review of the exact pushed PR head.",
-    "Resolve all actionable findings before any merge; explicitly reassess the prior focus finding without claiming Prism was tested by the direct-client run.",
-    "Continue M0–M12 in PLAN2 dependency order; the current Java GP-01 result does not prove M2 overall completion or any later milestone."
+    "Obtain an independent strict review of private PR #344 exact pushed head 416f6d508bfdee5340d20eed0f93e227a695a535.",
+    "Resolve every actionable finding before any merge; reassess the prior focus finding without claiming Prism was tested by the direct-client run.",
+    "Continue M0–M12 in PLAN2 dependency order; the Java GP-01 result does not prove M2 overall completion or any later milestone."
   ],
   "attempt7To9RuntimeEvidence": {
     "attempt7": {
