@@ -663,7 +663,8 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
 
 
 def run_headless_real_client_probe(port, report_directory, jdk17_home, temp_directory,
-                                   cache_root, screenshot_tool):
+                                   cache_root, screenshot_tool,
+                                   attempt_crosshair_block_break=False):
     if jdk17_home is None:
         raise ValueError("direct official Minecraft client mode requires the pinned Java 17 home")
     report_path = report_directory / "rust-real-client-report.json"
@@ -695,6 +696,8 @@ def run_headless_real_client_probe(port, report_directory, jdk17_home, temp_dire
         "--screenshot-tool",
         screenshot_tool,
     ]
+    if attempt_crosshair_block_break:
+        command.append("--attempt-crosshair-block-break")
     environment = os.environ.copy()
     for key in tuple(environment):
         if key.startswith("RS_FABRIC_"):
@@ -733,7 +736,8 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                    prism_root, prism_jdk17_home, prism_instance, prism_app_id,
                    screenshot_tool, run_real_client=False,
                    run_headless_real_client=False,
-                   headless_client_jdk17_home=None):
+                   headless_client_jdk17_home=None,
+                   attempt_crosshair_block_break=False):
     port = free_loopback_port()
     log_path = report_directory / f"rust-cycle-{cycle}.log"
     probe_log_path = report_directory / f"rust-cycle-{cycle}-probe.log"
@@ -816,6 +820,7 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                     temp_directory,
                     cache_root,
                     screenshot_tool,
+                    attempt_crosshair_block_break,
                 )
             elif cycle == 1:
                 real_client = {
@@ -1153,6 +1158,11 @@ def main():
         help="directly launch official Minecraft 1.20.1 in private Xvfb without Prism or host display access",
     )
     parser.add_argument(
+        "--probe-player-block-break",
+        action="store_true",
+        help="with the headless official client, attempt one crosshair block break and retain before/after screenshots; does not assert server-side success",
+    )
+    parser.add_argument(
         "--prism-jdk17-home",
         type=Path,
         help="the exact Java 17 home explicitly selected by the marked Prism instance",
@@ -1175,6 +1185,8 @@ def main():
         parser.error(
             "--run-real-client requires --prism-root, --prism-instance, and --prism-jdk17-home"
         )
+    if args.probe_player_block_break and not args.run_headless_real_client:
+        parser.error("--probe-player-block-break requires --run-headless-real-client")
     prism_root = args.prism_root.resolve(strict=True) if args.prism_root else None
     prism_jdk17_home = (
         args.prism_jdk17_home.resolve(strict=True) if args.prism_jdk17_home else None
@@ -1232,6 +1244,7 @@ def run_m2_matrix(
             args.run_real_client,
             args.run_headless_real_client,
             jdk17_home,
+            args.probe_player_block_break,
         )
         for cycle in range(1, RUN_COUNT + 1)
     ]

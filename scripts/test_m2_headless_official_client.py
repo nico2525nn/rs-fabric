@@ -45,6 +45,376 @@ def safe_command(temp_directory="/persistent/task-tmp", native_directory="/persi
 
 
 class ClientDisplayIsolationTests(unittest.TestCase):
+    def test_private_chat_commands_are_typed_only_into_focused_private_minecraft_window(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            return SimpleNamespace(stdout="123\n" if command[1] == "getwindowfocus" else "")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep") as sleep_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.send_private_chat_commands(":91", "123", ["/tp M2Test 0.5 4 0.5 0 16"])
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["status"], "CHAT_COMMAND_INPUT_SENT_OUTCOME_UNVERIFIED")
+        self.assertEqual(result[0]["privateDisplay"], ":91")
+        self.assertFalse(result[0]["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "key", "--clearmodifiers", "t"],
+            ["xdotool", "type", "--clearmodifiers", "--delay", "2", "--", "/tp M2Test 0.5 4 0.5 0 16"],
+            ["xdotool", "key", "--clearmodifiers", "Return"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [0.25, 0.5])
+
+    def test_private_chat_commands_reject_unbounded_or_non_command_text_before_input(self):
+        invalid = [
+            ["tp M2Test 0 4 0 0 0"],
+            ["/say contains\nnewline"],
+            ["/say snowman \u2603"],
+            ["/" + "x" * runner.MAX_CHAT_COMMAND_BYTES],
+            ["/say ok"] * (runner.MAX_CHAT_COMMANDS + 1),
+        ]
+        for commands in invalid:
+            with self.subTest(commands=commands), mock.patch.object(runner.subprocess, "run") as run_mock:
+                with self.assertRaises(ValueError):
+                    runner.send_private_chat_commands(":91", "123", commands)
+                run_mock.assert_not_called()
+
+    def test_private_chat_commands_reject_host_routes_before_input(self):
+        with (
+            mock.patch.object(
+                runner,
+                "private_x11_environment",
+                return_value={"DISPLAY": ":91", "WAYLAND_DISPLAY": "wayland-0"},
+            ),
+            mock.patch.object(runner.subprocess, "run") as run_mock,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "host desktop routes"):
+                runner.send_private_chat_commands(":91", "123", ["/say isolated"])
+            run_mock.assert_not_called()
+
+    def test_private_mouse_capture_is_scoped_to_the_focused_minecraft_window(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowgeometry":
+                return SimpleNamespace(stdout="WINDOW=123\nX=0\nY=0\nWIDTH=1280\nHEIGHT=720\n")
+            return SimpleNamespace(stdout="123\n" if command[1] == "getwindowfocus" else "")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep") as sleep_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.capture_private_minecraft_mouse(":91", "123")
+
+        self.assertEqual(result["status"], "MOUSE_CAPTURE_CLICK_SENT")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "getwindowgeometry", "--shell", "123"],
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "mousemove", "--sync", "--window", "123", "640", "360"],
+            ["xdotool", "click", "--clearmodifiers", "1"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+        sleep_mock.assert_called_once_with(0.25)
+
+    def test_crosshair_break_is_sent_only_to_private_display_and_never_claims_success(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep") as sleep_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.attempt_crosshair_block_break(":91", "123", 1.5)
+
+        self.assertEqual(result["status"], "INPUT_SENT_OUTCOME_UNVERIFIED")
+        self.assertEqual(result["privateDisplay"], ":91")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "mousedown", "--clearmodifiers", "1"],
+            ["xdotool", "mouseup", "1"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+        sleep_mock.assert_called_once_with(1.5)
+
+    def test_crosshair_break_releases_only_after_server_signal_and_reports_held_phase(self):
+        commands = []
+        events = []
+        environment = {"DISPLAY": ":91", "ALSOFT_DRIVERS": "null", "SDL_AUDIODRIVER": "dummy"}
+
+        def run(command, **kwargs):
+            commands.append(command)
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            release_signal = Path(temporary) / "break-release"
+            release_signal.write_text("release\n", encoding="ascii")
+            with (
+                mock.patch.object(runner, "private_x11_environment", return_value=environment),
+                mock.patch.object(runner, "subprocess") as subprocess_mock,
+                mock.patch.object(
+                    runner,
+                    "wait_for_control_signal",
+                    side_effect=lambda path, value, timeout: events.append(
+                        (Path(path), value, timeout)
+                    ),
+                ),
+            ):
+                subprocess_mock.run.side_effect = run
+                result = runner.attempt_crosshair_block_break(
+                    ":91",
+                    "123",
+                    3.0,
+                    release_signal_path=release_signal,
+                    on_held=lambda: events.append("held"),
+                )
+
+        self.assertEqual(events[0], "held")
+        self.assertEqual(events[1], (release_signal, "release", 3.0))
+        self.assertEqual(commands[-2:], [
+            ["xdotool", "mousedown", "--clearmodifiers", "1"],
+            ["xdotool", "mouseup", "1"],
+        ])
+        self.assertTrue(result["releaseControlledByServerReadback"])
+
+    def test_control_signal_wait_rejects_bad_values_and_collection_decision_is_explicit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            signal_path = Path(temporary) / "collection-decision"
+            signal_path.write_text("skip\n", encoding="ascii")
+            self.assertEqual(runner.await_collection_decision(signal_path, 0.4), "skip")
+            signal_path.write_text("walk\n", encoding="ascii")
+            self.assertEqual(runner.await_collection_decision(signal_path, 0.4), "walk")
+            with self.assertRaisesRegex(RuntimeError, "without a bounded duration"):
+                runner.await_collection_decision(signal_path, 0)
+            signal_path.write_text("maybe\n", encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "one of"):
+                runner.wait_for_control_signal(signal_path, ("walk", "skip"), 1)
+
+    def test_control_signal_path_must_be_fresh_and_inside_report_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report_directory = Path(temporary)
+            path = report_directory / "break-release"
+            self.assertEqual(
+                runner.validate_control_signal_path(path, report_directory, "break-release"),
+                path,
+            )
+            path.write_text("release\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "existing"):
+                runner.validate_control_signal_path(path, report_directory, "break-release")
+            with self.assertRaisesRegex(ValueError, "report directory"):
+                runner.validate_control_signal_path(
+                    report_directory / "wrong-name", report_directory, "break-release"
+                )
+
+    def test_crosshair_block_place_is_one_right_click_on_private_display(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.attempt_crosshair_block_place(":91", "123")
+
+        self.assertEqual(result["status"], "INPUT_SENT_OUTCOME_UNVERIFIED")
+        self.assertEqual(result["privateDisplay"], ":91")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "click", "--clearmodifiers", "3"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+
+    def test_crosshair_is_aimed_down_inside_private_display_before_screenshot(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowgeometry":
+                return SimpleNamespace(stdout="WINDOW=123\nX=0\nY=0\nWIDTH=1280\nHEIGHT=720\n")
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep") as sleep_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.aim_crosshair_at_nearby_ground(":91", "123", 35)
+
+        self.assertEqual(result["status"], "AIM_INPUT_SENT_TARGET_REQUIRES_VISUAL_CONFIRMATION")
+        self.assertEqual(result["windowDimensions"], {"width": 1280, "height": 720})
+        self.assertEqual(result["aimMouseDeltaY"], 35)
+        self.assertEqual(result["input"], "window-relative mouse movement down before targeted block interaction")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "getwindowgeometry", "--shell", "123"],
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "mousemove", "--sync", "--window", "123", "640", "395"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+        sleep_mock.assert_called_once_with(0.25)
+
+    def test_crosshair_break_rejects_host_routes_and_invalid_hold_before_input(self):
+        with mock.patch.object(
+            runner,
+            "private_x11_environment",
+            return_value={"DISPLAY": ":91", "WAYLAND_DISPLAY": "wayland-0"},
+        ), mock.patch.object(runner.subprocess, "run") as run_mock:
+            with self.assertRaisesRegex(RuntimeError, "host desktop routes"):
+                runner.attempt_crosshair_block_break(":91", "123", 1.5)
+            run_mock.assert_not_called()
+
+        with mock.patch.object(runner.subprocess, "run") as run_mock:
+            with self.assertRaisesRegex(ValueError, "between 0.1 and 5 seconds"):
+                runner.attempt_crosshair_block_break(":91", "123", 10)
+            run_mock.assert_not_called()
+
+        with mock.patch.object(runner.subprocess, "run") as run_mock:
+            with self.assertRaisesRegex(ValueError, "between 1 and 128 pixels"):
+                runner.aim_crosshair_at_nearby_ground(":91", "123", 0)
+            run_mock.assert_not_called()
+
+    def test_crosshair_break_refuses_input_if_private_xvfb_focus_is_elsewhere(self):
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(
+                runner.subprocess,
+                "run",
+                side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="456\n")],
+            ) as run_mock,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "expected Minecraft window '123'"):
+                runner.attempt_crosshair_block_break(":91", "123", 1.5)
+        self.assertEqual(run_mock.call_count, 2)
+
+    def test_crosshair_block_place_refuses_host_routes_and_wrong_private_focus(self):
+        with (
+            mock.patch.object(
+                runner,
+                "private_x11_environment",
+                return_value={"DISPLAY": ":91", "WAYLAND_DISPLAY": "wayland-0"},
+            ),
+            mock.patch.object(runner.subprocess, "run") as run_mock,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "host desktop routes"):
+                runner.attempt_crosshair_block_place(":91", "123")
+            run_mock.assert_not_called()
+
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(
+                runner.subprocess,
+                "run",
+                side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="456\n")],
+            ) as run_mock,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "expected Minecraft window '123'"):
+                runner.attempt_crosshair_block_place(":91", "123")
+        self.assertEqual(run_mock.call_count, 2)
+
+    def test_drop_collection_walk_is_scoped_to_private_window_and_releases_key(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep") as sleep_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.walk_forward_private_window(":91", "123", 0.4)
+
+        self.assertEqual(result["status"], "INPUT_SENT_OUTCOME_UNVERIFIED")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "keydown", "--clearmodifiers", "w"],
+            ["xdotool", "keyup", "w"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+        sleep_mock.assert_called_once_with(0.4)
+
     def test_client_options_skip_first_run_prompt_mute_audio_and_limit_rendering(self):
         with persistent_temporary_directory() as temporary_directory:
             game_directory = Path(temporary_directory) / "game"
@@ -59,7 +429,11 @@ class ClientDisplayIsolationTests(unittest.TestCase):
                 "onboardAccessibility:true\n"
                 "soundCategory_master:0.0\n"
                 "enableVsync:true\n"
-                "maxFps:30\n",
+                "maxFps:30\n"
+                "mouseSensitivity:0.5\n"
+                "invertYMouse:false\n"
+                "rawMouseInput:false\n"
+                "tutorialStep:none\n",
             )
             self.assertEqual(options_path.stat().st_mode & 0o777, 0o600)
 
