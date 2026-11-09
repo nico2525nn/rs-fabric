@@ -1,5 +1,5 @@
 <a id="m3-concurrent-rust-player-sessions-pr350-2026-11-10"></a>
-## Latest status — M3 concurrent Rust-backed Java player sessions — PR #350 Draft — 2026-11-10T02:20 JST
+## Latest status — M3 concurrent Rust-backed Java player sessions — PR #350 Draft — 2026-11-10T02:46 JST
 
 The M0–M12 Goal remains **active**. PR [#349](https://github.com/nico2525nn/rs-fabric/pull/349) merged at `2026-11-09T15:36:48Z` as `dc04fb1654187e75f492a65c06c706a23b4bc4f8`, preserving its independently reviewed tree. This follow-up is on dedicated branch/worktree `goal/m3-concurrent-player-bindings`, based on that merge. The implementation/test source commit `dd8535f6fdf15130c50d2949f7b64108d7cfe9d3` / tree `52377f4be2d1c02ba01e4139e39071c4085e1441` and the final evidence update are pushed to private Draft [PR #350](https://github.com/nico2525nn/rs-fabric/pull/350). Root `main` was not changed. `PLAN.md` remains the architecture source; its SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. `docs/goal/MASTER_PLAN.md` and the untouched root `PLAN2.md` remain byte-identical at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
