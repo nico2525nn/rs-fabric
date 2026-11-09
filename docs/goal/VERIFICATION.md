@@ -1,3 +1,62 @@
+<a id="m2-gp11-multiplayer-attempt18-2026-11-09"></a>
+## M2 GP-11 exact-position multiplayer and same-world restart — attempt18 — 2026-11-09
+
+### Review correction and source identity
+
+Independent strict review of PR #347 head `f6830c7135622f536b3a2a9bd1a38ae17812d607` found one P3: the acceptance predicate only required the cow to remain in the same chunk after restart, so an entity shifted within that chunk could pass. The harness now reads and asserts the cow's exact target position after client B's attack and after same-world restart. `build_acceptance` requires the post-B and restart positions to match the expected layout. The unit test moves the cow one block within the same chunk at each checkpoint and requires both corresponding acceptance values to become false.
+
+Attempt18 ran from dedicated worktree `/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay`, branch `goal/m2-java-multiplayer-gameplay`, at source commit `f6830c7135622f536b3a2a9bd1a38ae17812d607` plus the tracked source delta SHA-256 `80ec726e5e0c766636139972bf364cecfa01ab8bb1c5580ba9d243316dea4b7a`. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. The pinned runtime SHA-256 is `e6fc8a74aa666312b09041b5cfdc8ae125f71f33b43977efa786acd5f586330c`. No Rust or Java product source changed.
+
+The raw report is retained at `/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/report.json` (**56,137 bytes**, SHA-256 `d86dc87fb577d005e71a1253357a54e84bda95059f0b506f9dc31afe7c7a74c6`), with `failure=null`. The compact checked-in [attempt18 evidence manifest](evidence/m2-gp11-multiplayer-attempt18-2026-11-09.json) binds the exact report, tracked delta, runtime/frontend artifacts, saved region/entity/playerdata, logs, source files, and screenshots. It also retains the previous review finding and its correction.
+
+### Two-client gameplay and persisted readback
+
+The ordinary RS-Fabric `--select-launch` path selected `FULL_JAVA`. Two direct official Mojang Minecraft 1.20.1 clients (Protocol 763, offline synthetic identities) joined the same Survival server concurrently. A physically placed Dirt at `(3,-60,0)` and used its starting Dirt; B physically broke it, the Bedrock support at `(3,-61,0)` remained, and B collected the drop. Live inventory reads showed A Dirt `0` and B Dirt `1`.
+
+Both clients stayed connected while physically attacking one tagged `NoAI` cow. Server position reads before and after each hit and after restart were all exactly `(3.5,-60,1.5)` in chunk `(0,0)`; health changed `10→9→8`. After clean shutdown and restart of the same world, server and saved-file reads confirmed target Air, support Bedrock, one tagged cow with `NoAI=1` and health `8`, and playerdata counts A `0` / B `1`. All eight GP-11 acceptance fields are true. This closes the prior same-chunk position gap for this fixture only; it does not prove Rust multiplayer gameplay or broader M2 compatibility.
+
+### Local verification and visual review
+
+The local M2 suite command was:
+
+```sh
+env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/tmp \
+PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/pycache \
+python3 -m unittest discover -s scripts -p 'test_m2*.py'
+```
+
+It passed **130/130**. The retained log `/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-complete-unit-suite-attempt18-2026-11-09.log` has SHA-256 `2e5d2ef43399108a6e70d5a1f7bb3c3518bceb3d214336b706c520250b1cbc4e`. Python syntax compilation and `git diff --check` also passed.
+
+The end-to-end command was:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u XDG_RUNTIME_DIR \
+-u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+-u PIPEWIRE_RUNTIME_DIR -u PULSE_RUNTIME_PATH \
+ALSOFT_DRIVERS=null SDL_AUDIODRIVER=dummy \
+TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/tmp \
+python3 scripts/m2-java-multiplayer-gameplay.py \
+  --runtime /home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/artifacts/rs-fabric-runtime \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --runtime-artifacts /home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/fabric-frontend/build/libs \
+  --fabric-api-jar '/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/java-server-fixture/mods/fabric-api-0.92.12+1.20.1.jar' \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/minecraft-cache \
+  --temp-directory /home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/tmp \
+  --report /home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/report.json
+```
+
+It ended with `M2_JAVA_MULTIPLAYER_GAMEPLAY_OK`; all server, client, and Xvfb processes exited during cleanup. No product build was required because Rust/Java product files did not change. GitHub Actions were not used.
+
+Manual review of the exact hash-verified XWD captures confirms both clients rendered the flat world, the cow was under each attacker's crosshair, and the shared bossbar showed `10/10`, `9/10`, and `8/10`. B's pre-break capture centers the Dirt target; A's pre-place capture centers the Bedrock support with Dirt selected. A's post-place capture looks away from the target and is not used as placement proof; the physical input marker and server block/inventory readbacks establish placement. The raw child reports still say `visualWorldLoadReview=REQUIRED` and `realClientLoginAndWorldLoadPassed=false`; this separate evidence review does not rewrite them.
+
+Prism was not launched. The two direct clients used independent private Xvfb displays with host display/session and audio routes absent; audio was disabled. The user's report that Prism steals desktop focus remains authoritative. `desktopFocusSafety` is **UNVERIFIED**; this run does not claim focus-neutral Prism behavior. No Prism or Minecraft GUI process remained after the run.
+
+The attempt18 implementation, test, and evidence updates are part of the PR #347 follow-up head. The follow-up independent exact-head review is pending; do not merge until it reports zero actionable findings. Attempt17 below remains the prior successful run before the same-chunk-drift regression was corrected.
+
+---
+
 <a id="m2-gp11-multiplayer-attempt17-2026-11-09"></a>
 ## M2 GP-11 two-client gameplay and same-world restart — attempt17 passed — 2026-11-09
 
