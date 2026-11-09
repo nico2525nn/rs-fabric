@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -223,6 +224,111 @@ final class M3PlayerSessionMailboxTest {
         assertEquals(M3PlayerSessionMailbox.MAX_OUTBOUND_QUEUED_BYTES, byteBoundMailbox.outboundBytes());
         assertFalse(byteBoundMailbox.offerOutbound(1, maximumFrame));
         assertTrue(byteBoundMailbox.failure(1).startsWith("Java-to-Rust player-session queue capacity exceeded"));
+    }
+
+    @Test
+    void aggregateInboundByteLimitCoversMultipleSessionsAndRemovalCounters() {
+        assertThrows(IllegalArgumentException.class, () -> new M3PlayerSessionMailbox(0, 18));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new M3PlayerSessionMailbox(
+                        M3PlayerSessionMailbox.MAX_TOTAL_INBOUND_QUEUED_BYTES + 1,
+                        M3PlayerSessionMailbox.MAX_TOTAL_OUTBOUND_QUEUED_BYTES));
+
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox(18, 18);
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        String thirdUuid = "323e4567-e89b-12d3-a456-426614174000";
+        byte[] ordinaryFrame = {2, 0, 1};
+        byte[] keepAlive = serverboundKeepAlive(0x0102030405060708L);
+
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(3, thirdUuid, "Player_3", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(1, ordinaryFrame));
+        assertTrue(mailbox.offerInbound(2, ordinaryFrame));
+        assertTrue(mailbox.offerInbound(3, keepAlive));
+        assertEquals(ordinaryFrame.length * 2L + keepAlive.length, mailbox.inboundBytes());
+        assertEquals(3, mailbox.inboundFrames());
+
+        assertArrayEquals(keepAlive, mailbox.pollInboundKeepAlive(3));
+        assertEquals(ordinaryFrame.length * 2L, mailbox.inboundBytes());
+        assertEquals(2, mailbox.inboundFrames());
+
+        // Every session stays far below its 8 MiB local cap while the shared budget reaches 18 bytes.
+        for (int index = 0; index < 4; index++) {
+            assertTrue(mailbox.offerInbound(3, ordinaryFrame));
+        }
+        assertEquals(18, mailbox.inboundBytes());
+        assertEquals(6, mailbox.inboundFrames());
+        assertFalse(mailbox.offerInbound(3, ordinaryFrame), "the aggregate cap must reject a cross-session overflow");
+        assertTrue(mailbox.failure(3).startsWith("Rust-to-Java player-session queue capacity exceeded"));
+        assertEquals(ordinaryFrame.length * 2L, mailbox.inboundBytes(), "failure clears only the overflowing session");
+        assertEquals(2, mailbox.inboundFrames());
+
+        assertTrue(mailbox.requestClose(2));
+        assertEquals(ordinaryFrame.length, mailbox.inboundBytes(), "close removes the remaining session queue");
+        assertEquals(1, mailbox.inboundFrames());
+        assertTrue(mailbox.finishClose(2, 0));
+        assertArrayEquals(ordinaryFrame, mailbox.pollInbound(1));
+        assertEquals(0, mailbox.inboundBytes());
+        assertEquals(0, mailbox.inboundFrames());
+        assertTrue(mailbox.finishClose(1, 0));
+        assertTrue(mailbox.finishClose(3, 0));
+        assertEquals(0, mailbox.inboundBytes());
+        assertEquals(0, mailbox.inboundFrames());
+    }
+
+    @Test
+    void aggregateOutboundByteLimitCoversMultipleSessionsAndRemovalCounters() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox(18, 18);
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        String thirdUuid = "323e4567-e89b-12d3-a456-426614174000";
+        byte[] ordinaryFrame = {2, 0, 1};
+        byte[] keepAlive = clientboundKeepAlive(0x0102030405060708L);
+
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(3, thirdUuid, "Player_3", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(1, 50));
+        assertTrue(mailbox.offerOutbound(1, ordinaryFrame));
+        assertTrue(mailbox.offerOutbound(2, ordinaryFrame));
+        assertTrue(mailbox.offerOutbound(3, keepAlive));
+        assertEquals(ordinaryFrame.length * 2L + keepAlive.length, mailbox.outboundBytes());
+        assertEquals(3, mailbox.outboundFrames());
+
+        assertArrayEquals(keepAlive, mailbox.pollOutbound(3), "the exact KeepAlive is removed while world output is gated");
+        assertEquals(ordinaryFrame.length * 2L, mailbox.outboundBytes());
+        assertEquals(2, mailbox.outboundFrames());
+
+        for (int index = 0; index < 4; index++) {
+            assertTrue(mailbox.offerOutbound(2, ordinaryFrame));
+        }
+        assertEquals(18, mailbox.outboundBytes());
+        assertEquals(6, mailbox.outboundFrames());
+        assertFalse(mailbox.offerOutbound(2, ordinaryFrame), "the aggregate cap must reject a cross-session overflow");
+        assertTrue(mailbox.failure(2).startsWith("Java-to-Rust player-session queue capacity exceeded"));
+        assertEquals(ordinaryFrame.length, mailbox.outboundBytes(), "failure clears only the overflowing session");
+        assertEquals(1, mailbox.outboundFrames());
+
+        assertTrue(mailbox.offerOutbound(3, ordinaryFrame));
+        assertEquals(ordinaryFrame.length * 2L, mailbox.outboundBytes());
+        assertEquals(2, mailbox.outboundFrames());
+        assertTrue(mailbox.requestClose(3));
+        assertEquals(ordinaryFrame.length, mailbox.outboundBytes(), "close removes the sibling queue");
+        assertEquals(1, mailbox.outboundFrames());
+        assertNull(mailbox.pollOutbound(1), "the remaining owner packet stays gated before receipt");
+        assertEquals(ordinaryFrame.length, mailbox.outboundBytes());
+        assertEquals(1, mailbox.outboundFrames());
+
+        assertTrue(mailbox.releaseDurableOutboundGate(1, 50));
+        assertArrayEquals(ordinaryFrame, mailbox.pollOutbound(1));
+        assertEquals(0, mailbox.outboundBytes());
+        assertEquals(0, mailbox.outboundFrames());
+        assertTrue(mailbox.finishClose(1, 0));
+        assertTrue(mailbox.finishClose(2, 0));
+        assertTrue(mailbox.finishClose(3, 0));
+        assertEquals(0, mailbox.outboundBytes());
+        assertEquals(0, mailbox.outboundFrames());
     }
 
     @Test

@@ -38,6 +38,24 @@ final class M3PlayerSessionMailbox {
     private long pendingDurableOutboundGeneration;
     private long releasedDurableOutboundSequence;
     private long releasedDurableOutboundGeneration;
+    private final long maxTotalInboundQueuedBytes;
+    private final long maxTotalOutboundQueuedBytes;
+
+    M3PlayerSessionMailbox() {
+        this(MAX_TOTAL_INBOUND_QUEUED_BYTES, MAX_TOTAL_OUTBOUND_QUEUED_BYTES);
+    }
+
+    /** Uses lower aggregate budgets in unit tests without weakening the production defaults. */
+    M3PlayerSessionMailbox(long maxTotalInboundQueuedBytes, long maxTotalOutboundQueuedBytes) {
+        if (maxTotalInboundQueuedBytes <= 0
+                || maxTotalInboundQueuedBytes > MAX_TOTAL_INBOUND_QUEUED_BYTES
+                || maxTotalOutboundQueuedBytes <= 0
+                || maxTotalOutboundQueuedBytes > MAX_TOTAL_OUTBOUND_QUEUED_BYTES) {
+            throw new IllegalArgumentException("M3 player-session aggregate queue limits must be within production bounds");
+        }
+        this.maxTotalInboundQueuedBytes = maxTotalInboundQueuedBytes;
+        this.maxTotalOutboundQueuedBytes = maxTotalOutboundQueuedBytes;
+    }
 
     synchronized boolean open(
             long generation,
@@ -131,7 +149,7 @@ final class M3PlayerSessionMailbox {
                 MAX_QUEUED_FRAMES,
                 MAX_QUEUED_BYTES,
                 MAX_ACTIVE_SESSIONS * MAX_QUEUED_FRAMES,
-                MAX_TOTAL_INBOUND_QUEUED_BYTES)) {
+                maxTotalInboundQueuedBytes)) {
             fail(session, "Rust-to-Java player-session queue capacity exceeded queued_frames=" + session.inbound.size()
                     + " queued_bytes=" + session.inboundBytes + " incoming_frame_bytes=" + frame.length);
             return false;
@@ -216,7 +234,7 @@ final class M3PlayerSessionMailbox {
                 MAX_OUTBOUND_QUEUED_FRAMES,
                 MAX_OUTBOUND_QUEUED_BYTES,
                 MAX_ACTIVE_SESSIONS * MAX_OUTBOUND_QUEUED_FRAMES,
-                MAX_TOTAL_OUTBOUND_QUEUED_BYTES)) {
+                maxTotalOutboundQueuedBytes)) {
             fail(session, "Java-to-Rust player-session queue capacity exceeded queued_frames=" + session.outbound.size()
                     + " queued_bytes=" + session.outboundBytes + " incoming_frame_bytes=" + frame.length);
             return false;
