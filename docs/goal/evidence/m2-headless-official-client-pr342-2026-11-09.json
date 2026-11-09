@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T08:50:09+09:00",
+  "recordedAt": "2026-11-09T09:02:35+09:00",
   "pullRequest": {
     "number": 342,
     "repository": "nico2525nn/rs-fabric",
@@ -109,13 +109,15 @@
       "guardSourceSha256": "5e8adeb53a0cfb45782aedf06e1cefe837f051cd3d5b5c445bea4c230e39082e",
       "guardLibrarySha256": "a0d8d9722bc0cceb9430cbb1b71387034d9d75ac99fd6c8c53cff4c0ef2f6737",
       "eventLogBytes": 13190,
-      "eventLogSha256": "dcf16309f6f0c03060ccd93f653b6043a4bc524ad2e6eea896e94f9e3673530a",
+      "eventLogSha256": "dcf16309f6f0c03060ccd93f653b6043a4bc524ad2e6eea896e94e9f3673530a",
       "blockedExternalHostnameResolutions": 4,
-      "securityBoundary": "application-scoped interposition, not a kernel network namespace"
+      "securityBoundary": "application-scoped interposition, not a kernel network namespace",
+      "eventLogPath": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-6d6a8b70984e/m2-headless-official-client-process.log"
     },
     "clientLog": {
       "bytes": 8913,
-      "sha256": "29b1062a270ec7b50ec1d34ff55602e7285a188b6089baabb2fbfce4258c82dc"
+      "sha256": "29b1062a270ec7b50ec1d34ff55602e7285a188b6089baabb2fbfce4258c82dc",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-6d6a8b70984e/official-minecraft-game/logs/latest.log"
     },
     "clientPid": 3824313,
     "screenshot": {
@@ -127,14 +129,14 @@
   },
   "visualReview": {
     "status": "PASS",
-    "reviewedAtUtc": "2026-11-08T23:07:18.997139+00:00",
-    "observation": "The exact screenshot shows the initial Superflat world, crosshair, Survival HUD, and hotbar.",
+    "reviewedAtUtc": "2026-11-08T23:46:33.785335+00:00",
+    "observation": "The exact screenshot shows the loaded Superflat world, crosshair, Survival HUD, and hotbar.",
     "xwd": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-d6c9a6222af5/m2-headless-official-client.xwd",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/reports/m2-run-6d6a8b70984e/m2-headless-official-client.xwd",
       "bytes": 3689579,
-      "sha256": "645b513584eaf6234cc04ceb342e0926507d86455cede7edc1835b920dee33d4"
+      "sha256": "2fcc366e100e788fd16fd1af7273e6c63aa10d84c57cf0e2dfc29bbbe03374af"
     },
-    "pngPreviewSha256": "724914053e4dd65d676e30c5a8582a96c8d5a593dfa53df24634f2f9c05b4e21"
+    "pngPreviewSha256": "6d5ea8479f74db450ef1573a5cd9986293575fffedf31a6b3124caee8eb67e99"
   },
   "focusBoundary": {
     "prismLaunchedByThisMatrix": false,
