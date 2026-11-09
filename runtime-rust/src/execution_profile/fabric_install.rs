@@ -43,10 +43,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // permit and exact playerdata transition and post-receipt packet release. It also binds exact
 // participant readback to the committed and pending authority-owner provenance persisted in that
 // participant.
-// Update these hashes only with a reviewed frontend/bridge build. The bridge digest binds the
-// generation-scoped bounded player mailboxes used by the M3 Rust-to-Fabric session transport.
+// Update these hashes only with a reviewed frontend/bridge build. The frontend digest binds the
+// per-generation Java player connections; the bridge digest binds the generation-scoped bounded
+// mailboxes used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441";
+    "d40f41b593ee199b58c9467b8d77c472b85b82e51063439bbe9af462ff1b239e";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -850,7 +851,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441"
+            "d40f41b593ee199b58c9467b8d77c472b85b82e51063439bbe9af462ff1b239e"
         );
     }
 
