@@ -8,8 +8,8 @@
   },
   "source": {
     "branch": "goal/m3-concurrent-player-bindings",
-    "commit": "7ae0890a47703a1a401c5aaab84f075a44a02857",
-    "tree": "ff6e1f8ba7899d70aeeafc381a57ed7363c7a335",
+    "commit": "dd8535f6fdf15130c50d2949f7b64108d7cfe9d3",
+    "tree": "52377f4be2d1c02ba01e4139e39071c4085e1441",
     "base": "dc04fb1654187e75f492a65c06c706a23b4bc4f8",
     "source_worktree_was_clean_before_and_after_live_run": true,
     "root_main_modified": false
@@ -24,41 +24,67 @@
     "rust": {
       "commands": [
         "cargo fmt --all -- --check",
-        "cargo test --locked --features jvm-callback -p rs-fabric-runtime"
+        "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+        "cargo build --locked --features jvm-callback -p rs-fabric-runtime"
       ],
       "result": "passed",
-      "library_tests_passed": 406,
+      "library_tests_passed": 407,
       "library_tests_ignored": 1,
       "binary_tests_passed": 53,
       "integration_tests_passed": 1,
       "doctests_passed": 1,
       "transcript": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-cargo-final.log",
-        "bytes": 49932,
-        "sha256": "07c734b05df92585b610d6985458b4ca5dcd9c61604765e3c9585656f7cb1337"
-      }
+        "bytes": 50064,
+        "sha256": "f3677e1d1b3fe66c0797118eabe8b63ada6a52ba4b9114ab5c1f0101f4f6cb2f"
+      },
+      "build_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-cargo-build-final.log",
+        "bytes": 72,
+        "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+      },
+      "source_identity_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-cargo-exact-final.log",
+        "bytes": 382,
+        "sha256": "30d068cc3b54b03dadb73091f9002067f6061e60ae9fbc8c1c62936dbe9a411e"
+      },
+      "runtime_binary_sha256": "3c4d506af02bcbe5b26347c401170ddbc6dff8a2963caf31d44632fe3e43ec5d",
+      "source_identity_bound": true
     },
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean remapJar bridgeJar test",
-      "result": "passed; 54 tasks executed",
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 remapJar bridgeJar test",
+      "result": "passed; 53 tasks executed at source head 96b2630fba19b6db6cede85dba7f75b1984b6189; subsequent source changes are Rust-only",
       "junit_tests": 483,
       "junit_reports": 62,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "frontend_jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 479940,
         "sha256": "d40f41b593ee199b58c9467b8d77c472b85b82e51063439bbe9af462ff1b239e"
       },
       "bridge_jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/artifacts/rs-fabric-bridge.jar",
         "bytes": 111738,
         "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
       },
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-gradle-final.log",
-        "bytes": 7962,
-        "sha256": "da286a2883de3b29ce9f01a36354fbe9ecee9497f3896988a04baffc45bc6cc2"
-      }
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-gradle-verification-exact.log",
+        "bytes": 8199,
+        "sha256": "8c6923b8bffa68cf3df588e42eca92220939cae844b9c2290ca631656b5c50aa"
+      },
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/artifacts/gradle-junit-reports.zip",
+        "bytes": 47808,
+        "sha256": "bc02a8ab7f75ac7d4c5d18537042d203c31b70a7c6cee52d5484d31b09efb3e4"
+      },
+      "source_identity_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-gradle-verification-exact.log",
+        "bytes": 8199,
+        "sha256": "8c6923b8bffa68cf3df588e42eca92220939cae844b9c2290ca631656b5c50aa"
+      },
+      "java_and_gradle_sources_unchanged_since_test": true
     },
     "python": {
       "commands": [
@@ -71,7 +97,8 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-python-final.log",
         "bytes": 2675,
         "sha256": "ba34db4f9aa0ae372192fd2833551a84d8a5d8fbf23f896c8f30e0a26b022f74"
-      }
+      },
+      "source_note": "Both Python scripts and their tests were unchanged by the subsequent Rust-only fixes."
     },
     "installed_headless_minecraft": {
       "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/.cache/rs-fabric-goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings --skip-build --player-concurrent-session-pair",
@@ -91,8 +118,8 @@
           "chunk_data_packets": 77,
           "keepalive_responses": 1,
           "rust_packets_to_java": 3,
-          "java_packets_to_rust": 6899,
-          "java_outbound_bytes": 3781534
+          "java_packets_to_rust": 5087,
+          "java_outbound_bytes": 3641934
         },
         {
           "generation": 2,
@@ -105,8 +132,8 @@
           "chunk_data_packets": 77,
           "keepalive_responses": 1,
           "rust_packets_to_java": 3,
-          "java_packets_to_rust": 4742,
-          "java_outbound_bytes": 3761077
+          "java_packets_to_rust": 4177,
+          "java_outbound_bytes": 3247903
         }
       ],
       "shared_tick_grants": 730,
@@ -115,26 +142,27 @@
       "observed_mixin_methods": 636,
       "mixin_method_observations_complete": true,
       "result_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/result.json",
-        "bytes": 37322,
-        "sha256": "a1e26a11997e02812a7a8aa7fbfef75611ddbcacf8e17530859a339df8f6c73a"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/result.json",
+        "bytes": 37104,
+        "sha256": "dbf4a7d551d3533f204f80e577d5fbf9a9b59eca0c5d4b0e62359481d13255f8"
       },
       "runtime_log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/runtime.log",
-        "bytes": 24671,
-        "sha256": "63a88103877a3d1fe3103d0e14790a10bc8f157ff94c3f2ef4e27bf09cf11f3c"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/runtime.log",
+        "bytes": 24678,
+        "sha256": "61e5abbf2920a96ad191eb6ecdd37f6092b21586b24cf7d0e33f658fa79ceeee"
       },
       "observer_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/concurrent-player-sessions-observer-report.json",
-        "bytes": 1393872,
-        "sha256": "c38b3da377ae191547424d2dd2622be85252b443c920496c615bbabf8b0b239b",
-        "captured_classes": 3995
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/9650ee1a5bd441b9883caad47be04e07/concurrent-player-sessions-observer-report.json",
+        "bytes": 1415172,
+        "sha256": "b86f33d3aacae38d4918d28f5bfb300e05d763f4fd67ee543812aa36ab319340",
+        "captured_classes": 4063
       },
       "source_identity_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-headless-concurrent-exact.log",
-        "bytes": 493,
-        "sha256": "c09002bfe44236e99ba7b7b8f338a039503423a830ab326f102e59d778e059a5"
-      }
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-headless-concurrent-final.log",
+        "bytes": 600,
+        "sha256": "687d4ec174a9778c67ea3bb273f42be92b3c1af371bcbd87888a5315f915ab8c"
+      },
+      "runtime_binary_sha256": "3c4d506af02bcbe5b26347c401170ddbc6dff8a2963caf31d44632fe3e43ec5d"
     },
     "diff_check": "git diff --check passed"
   },
@@ -151,14 +179,16 @@
     ],
     "world_owner_masks": "Rust 0; Java 2047",
     "java_remains_physical_world_writer": true,
-    "goal_remains_active": true
+    "goal_remains_active": true,
+    "scope_boundary_note": "Concurrent transport is explicitly selected; every other player-session profile, including GlassBreakThenReconnect, allows at most one active generation and queues a reconnect until the previous generation retires."
   },
   "focus_and_cleanup": {
-    "user_report": "Prism aggressively steals foreground focus",
+    "user_report": "Prism aggressively steals foreground focus; user confirms the behavior.",
     "prism_or_minecraft_gui_launched": false,
-    "desktop_focus_safety": "failed/unverified; not tested by this headless run",
-    "cargo_target_cleanup": "cargo clean removed 6081 files / 3.9 GiB after evidence capture",
-    "gradle_build_cleanup": "./gradlew clean succeeded after evidence capture",
-    "temporary_storage": "task TMPDIR and generated evidence stayed under /home/nico/dev/rs-fabric-cache; no large artifact was written under /tmp or external storage"
+    "desktop_focus_safety": "failed/unverified; the latest runtime check was headless and process inspection found no running GUI, but Prism launch is known by user to steal focus.",
+    "cargo_target_cleanup": "cargo clean removed 4,489 task-target files / 3.5 GiB after source-bound evidence capture.",
+    "gradle_build_cleanup": "./gradlew clean completed; generated build outputs removed after retaining the JUnit archive and JAR evidence copies.",
+    "temporary_storage": "Task TMPDIR and generated evidence stayed under /home/nico/dev/rs-fabric-cache; no large artifact was written under /tmp or external storage.",
+    "current_prism_or_minecraft_process_detected": false
   }
 }
