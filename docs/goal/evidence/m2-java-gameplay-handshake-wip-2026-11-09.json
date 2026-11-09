@@ -169,9 +169,8 @@
       "runtimeHeadAtAttempt9": "310632769d5ef10d2f0750d39a053dee0aa914f7",
       "actionsDispatched": false
     },
-    "independentStrictReview": "Attempt9 closes the Java persistence failure. A separate actual Prism launcher smoke ran inside private Xvfb with no host display/session/audio routes and networking disabled. Request exact-head re-review to adjudicate the prior P1 focus finding; normal desktop Prism focus theft remains acknowledged.",
-    "runtimeCommit": "310632769d5ef10d2f0750d39a053dee0aa914f7",
-    "updatedExactHeadReviewPending": true
+    "independentStrictReview": "Exact head 88c46881222bbd66931b51bebbf42c4b999f3232 / tree 52db364abb5626473bd7a56dd829a113847f96bb received 9/10 and zero actionable P0-P3 findings. Reviewer recommends merge for this scope. Attempt9 persistence and the separate Prism private-Xvfb launcher smoke close the scoped runtime/focus findings; normal desktop Prism focus theft remains acknowledged.",
+    "runtimeCommit": "310632769d5ef10d2f0750d39a053dee0aa914f7"
   },
   "evidenceLedgerReview": {
     "reviewedAt": "2026-11-09T04:33:18Z",
@@ -198,9 +197,8 @@
     "checksOrActionsRun": false
   },
   "remaining": [
-    "Obtain an independent strict review of the current exact pushed head of private PR #344, including the isolated Prism launcher smoke and the prior focus finding.",
-    "Resolve every actionable finding before any merge; retain the Draft state if focus safety is not accepted.",
-    "Continue M0–M12 in PLAN2 dependency order; the Java GP-01 and isolated launcher smoke do not prove M2 overall completion or any later milestone."
+    "Audit the review-result ledger update on the current exact PR head, then squash-merge only if no new actionable findings are present.",
+    "Continue M0–M12 in PLAN2 dependency order; this Java GP-01 result and isolated launcher smoke do not prove M2 overall completion or later milestones."
   ],
   "attempt7To9RuntimeEvidence": {
     "attempt7": {
@@ -315,5 +313,15 @@
     "failure": null,
     "cleanup": "Prism and Xvfb stopped, exact task temp root removed, no Prism/Minecraft/Xvfb process remained.",
     "claimBoundary": "Demonstrates an actual Prism launcher window in a private X server with host routes removed; does not establish safety of normal desktop Prism use. Xvfb had no window manager, so private-display active-window focus was not observed."
+  },
+  "latestExactHeadReview": {
+    "reviewedAt": "2026-11-09T06:13:35Z",
+    "head": "88c46881222bbd66931b51bebbf42c4b999f3232",
+    "tree": "52db364abb5626473bd7a56dd829a113847f96bb",
+    "base": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
+    "scoreOutOf10": 9,
+    "actionableFindings": [],
+    "recommendation": "Merge this scoped PR after the review-result ledger update is audited at its exact head.",
+    "scope": "Java GP-01 harness/evidence; isolated Prism launcher route only. Ordinary desktop Prism focus theft remains user-reported."
   }
 }
