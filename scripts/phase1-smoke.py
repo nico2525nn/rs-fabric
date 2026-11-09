@@ -454,6 +454,49 @@ def wait_for_server_close(sock, timeout, compression_enabled, compression_thresh
     raise TimeoutError(f"server did not close the verified player session within {timeout:g} seconds")
 
 
+def hold_open_and_answer_keepalives(
+    sock, duration, compression_enabled, compression_threshold
+):
+    """Keep the bounded test session live while servicing Protocol 763 keep-alives."""
+    deadline = time.monotonic() + duration
+    keepalive_responses = 0
+    other_packets = 0
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return keepalive_responses, other_packets
+        # Preserve partially read packet frames across normal server pacing. A
+        # short per-read timeout would discard their prefix when read_exact
+        # raises, desynchronizing this client's TCP stream.
+        sock.settimeout(remaining)
+        try:
+            packet_id, body, _threshold, _ = read_play_packet(
+                sock, compression_enabled, allow_set_compression=False
+            )
+        except socket.timeout:
+            continue
+        except (ConnectionResetError, EOFError) as error:
+            raise ConnectionError(
+                "server closed the verified player session during its bounded hold"
+            ) from error
+
+        if packet_id == 35:
+            _, offset = decode_varint(body)
+            keep_alive_id = body[offset : offset + 8]
+            if len(keep_alive_id) != 8 or offset + 8 != len(body):
+                raise ValueError("invalid keep-alive packet while holding the verified player session")
+            send_play_packet(
+                sock,
+                18,
+                keep_alive_id,
+                compression_enabled,
+                compression_threshold,
+            )
+            keepalive_responses += 1
+        else:
+            other_packets += 1
+
+
 def decompress_bounded(data, expected_length):
     if expected_length <= 0 or expected_length > MAX_DECOMPRESSED_PACKET_BYTES:
         raise ValueError(
@@ -2417,7 +2460,17 @@ def verify_login_and_chunks(
                 )
         if hold_open_seconds:
             print(f"M3_CLIENT_HOLD_OPEN seconds={hold_open_seconds:g}", flush=True)
-            time.sleep(hold_open_seconds)
+            keepalive_responses, other_packets = hold_open_and_answer_keepalives(
+                sock,
+                hold_open_seconds,
+                compression_enabled,
+                compression_threshold,
+            )
+            print(
+                "M3_CLIENT_HOLD_OPEN_KEEPALIVES "
+                f"responses={keepalive_responses} other_packets={other_packets}",
+                flush=True,
+            )
             print("M3_CLIENT_HOLD_OPEN_COMPLETE", flush=True)
         return {
             "loginSuccessPackets": counts[2],

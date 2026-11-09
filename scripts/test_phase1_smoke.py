@@ -1967,6 +1967,43 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sock.sent,
         )
 
+    def test_bounded_hold_answers_keepalive_without_extending_its_deadline(self):
+        class ScriptedSocket:
+            def __init__(self):
+                self.sent = []
+                self.timeouts = []
+
+            def settimeout(self, timeout):
+                self.timeouts.append(timeout)
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+        keep_alive_id = b"m3-live!"
+        body = phase1.encode_varint(35) + keep_alive_id
+        sock = ScriptedSocket()
+        with mock.patch.object(
+            phase1,
+            "read_play_packet",
+            return_value=(35, body, None, False),
+        ) as read_packet, mock.patch.object(
+            phase1.time, "monotonic", side_effect=[0.0, 0.0, 0.5]
+        ):
+            responses, other_packets = phase1.hold_open_and_answer_keepalives(
+                sock,
+                duration=0.5,
+                compression_enabled=False,
+                compression_threshold=None,
+            )
+
+        self.assertEqual((1, 0), (responses, other_packets))
+        self.assertEqual(
+            [phase1.packet(phase1.encode_varint(18) + keep_alive_id)],
+            sock.sent,
+        )
+        self.assertEqual([0.5], sock.timeouts)
+        read_packet.assert_called_once_with(sock, False, allow_set_compression=False)
+
     def test_bounded_open_hold_runs_only_after_protocol_validation(self):
         class ScriptedSocket:
             def __init__(self, incoming):
@@ -1993,7 +2030,11 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         output = io.StringIO()
         with (
             mock.patch.object(phase1.socket, "create_connection", return_value=sock),
-            mock.patch.object(phase1.time, "sleep") as sleep,
+            mock.patch.object(
+                phase1,
+                "hold_open_and_answer_keepalives",
+                return_value=(1, 0),
+            ) as hold,
             redirect_stdout(output),
         ):
             result = phase1.verify_login_and_chunks(
@@ -2005,7 +2046,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             )
 
         self.assertEqual(49, result["chunkDataPackets"])
-        sleep.assert_called_once_with(8)
+        hold.assert_called_once_with(sock, 8, True, 0)
         self.assertIn("M3_CLIENT_HOLD_OPEN_COMPLETE", output.getvalue())
 
     def test_open_hold_duration_rejects_conflicting_or_unbounded_values(self):
