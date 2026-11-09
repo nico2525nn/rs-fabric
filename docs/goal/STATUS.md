@@ -1,3 +1,18 @@
+<a id="m3-fabric-callback-distinct-sessions-2026-11-10"></a>
+## Latest status — M3 Fabric callbacks reach durable Rust-visible state — PR preparation — 2026-11-10T07:30 JST
+
+The M0–M12 Goal remains **active**. This slice is isolated on branch `goal/m3-rust-visible-world-commit` in `/home/nico/dev/rs-fabric-m3-rust-world-commit`, based on `origin/main` `fcd4aa54b4b2c2fa5162259344161e126a110813`. Product/test commit `22ba5e33e1a02b8ffe1cafd00424a3675957a621` / tree `2556d7134ae30abbc4cda09dd1397ae43ed4345b` is complete; the separate progress/evidence commit is being prepared before pushing and opening the private Draft PR. Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` and was not modified. User-owned `PLAN2.md` and `plan.md` remain untouched. `PLAN.md` is still the architecture source (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); no architecture or ownership-map change was made.
+
+The exact-source headless Fabric 1.20.1 / Loader 0.19.5 run exercised real `PlayerBlockBreakEvents.AFTER` callbacks from two distinct offline Protocol 763 sessions. Each exact active player generation and operation was scoped to its callback; duplicate same-operation mutation was suppressed. Two Glass blocks became Gold blocks through the callback path, produced Rust-accepted snapshots and durable receipts at sequences/revisions `372/1` and `707/2`, and both reloaded as Gold (state ID 2091) in the same world. The Protocol 763 client observed both reloaded cells. The world identity was `8300db5f-f8a9-4b1d-8d69-3e49134bb885`; Rust tick grants matched Java acknowledgements `961/961` during the seed. Java remains the physical Minecraft world writer, and the observed owner masks remain Overworld Rust 4 / Java 2043, Nether/End Rust 0 / Java 2047. This does **not** prove complete single-World-Authority semantics or Rust physical writes.
+
+Local verification passed: Rust format; `jvm-callback` tests (408 library passed, 1 ignored; 53 binary, 1 integration, 1 doctest), build, and default tests (337 library passed, 1 ignored; 30 binary, 1 integration, 1 doctest); Phase 4 Python **201/201**; Gradle clean test/build **483 tests / 62 reports / zero failures, errors, or skips**; and `compileJava`. The complete command set, exact-source runtime evidence, hashes, and scope limits are recorded in [VERIFICATION](VERIFICATION.md#m3-fabric-callback-distinct-sessions-2026-11-10) and [the evidence manifest](evidence/m3-fabric-callback-distinct-sessions-2026-11-10.json). All evidence files are retained under internal `/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-20261110`; no GitHub Actions run was used.
+
+After capture, the task Cargo target (3.8 GiB), this worktree's generated Gradle cache (59 MiB) and frontend build (19 MiB), and four exact M3 prepare-world directories (about 54 MiB) were removed. Internal free space increased from 93 GiB to 97 GiB; the retained evidence cache is about 2.3 MiB. All tests and runtime checks were headless. No Prism/Minecraft GUI process was found in the command environment, which has no `DISPLAY` or `WAYLAND_DISPLAY`; the user's focus-stealing report remains authoritative, and focus-safe GUI launch is **not achieved**.
+
+Next: push the implementation and evidence commits, create a private Draft PR with Actions skipped, and request an independent exact-head strict review. Keep it unmerged until review has zero actionable findings and every issue is resolved. M3 Exit, all later phases, performance/soak/release acceptance, and M0–M12 completion remain open.
+
+---
+
 <a id="m3-overlapping-player-durable-actions-pr351-2026-11-10"></a>
 ## Latest status — M3 PR #351 merged; M0–M12 Goal active — 2026-11-10T05:41 JST
 
