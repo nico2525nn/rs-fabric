@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "pull_request": {
+    "number": 353,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/353",
+    "repository": "nico2525nn/rs-fabric",
+    "repository_private": true,
+    "state_at_capture": "OPEN",
+    "draft": true,
+    "head_at_pr_creation": "10529678375d8f8de45b0da476bb49e1a551e57d",
+    "tree_at_pr_creation": "75cee98e42333623e534f24404866ddffb188a3b",
+    "review": "initial exact-head review scored 7/10 with one P3; fixed in 5efcf006a202d4921762844a6090c0f09584614f; second exact-head review scored 9/10 with zero P0-P3 findings",
+    "initial_review_head": "0ec9460c347103e936f341db44f6dd8b9f0c0ca9",
+    "initial_review_tree": "0e93136126933c44f090f70e751651c47e7f01e5",
+    "initial_review_score": 7,
+    "initial_review_actionable_findings": 1,
+    "initial_review_finding": "P3: side-view support accepted any nonempty collision shape and could teleport a synthetic player onto a damaging Magma Block",
+    "review_fix_commit": "5efcf006a202d4921762844a6090c0f09584614f",
+    "second_review_head": "4cf14a0b08559c97563896b304b04a0caf53f6ae",
+    "second_review_tree": "f9c779736aaca814b9b989a6fe7b3cbd8f471a27",
+    "second_review_score": 9,
+    "second_review_actionable_findings": 0,
+    "second_review_recommendation": "merge",
+    "re_review": "this review result is recorded by a docs-only PR-head update; the resulting exact head must also pass independent review before merge",
+    "actions_runs": 0,
+    "status_checks": []
+  },
+  "source": {
+    "branch": "goal/m3-rust-visible-world-commit",
+    "worktree": "/home/nico/dev/rs-fabric-m3-rust-world-commit",
+    "implementation_test_commit": "22ba5e33e1a02b8ffe1cafd00424a3675957a621",
+    "implementation_test_tree": "2556d7134ae30abbc4cda09dd1397ae43ed4345b",
+    "base_main": "fcd4aa54b4b2c2fa5162259344161e126a110813",
+    "root_main_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "root_main_modified": false,
+    "code_files_match_commit_before_and_after_runtime": true,
+    "review_fix_commit": "5efcf006a202d4921762844a6090c0f09584614f",
+    "review_fix_tree": "0a9907d9b4168540a60433b424ec6dedb5ab0538",
+    "changed_files": [
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3TickTransactionApplier.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerActionPersistenceExpectedStateTest.java",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ]
+  },
+  "architecture": {
+    "source_of_truth": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "design_change": false,
+    "world_owner_map_changed": false
+  },
+  "verification": {
+    "environment": {
+      "actions_used": false,
+      "tmpdir_and_build_outputs": "internal persistent storage under /home/nico/dev/rs-fabric-cache",
+      "display_unset": true,
+      "wayland_display_unset": true,
+      "dbus_unset_for_integration": true,
+      "minecraft_gui_launched": false
+    },
+    "rust": {
+      "format": "cargo fmt --all -- --check passed",
+      "jvm_callback_tests": {
+        "library_passed": 408,
+        "library_ignored": 1,
+        "binary_passed": 53,
+        "integration_passed": 1,
+        "doctest_passed": 1
+      },
+      "jvm_callback_build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --quiet passed",
+      "default_tests": {
+        "library_passed": 337,
+        "library_ignored": 1,
+        "binary_passed": 30,
+        "integration_passed": 1,
+        "doctest_passed": 1
+      },
+      "runtime_binary_before_cleanup": {
+        "bytes": 288939416,
+        "sha256": "fc7f1e5e599e96702abcbe1a4707f9fb1b445ad231bdb842df02f7f0d1b43c36",
+        "removed_after_evidence_capture": true
+      }
+    },
+    "gradle": {
+      "result": "full local Phase 4 Gradle test/build sequence passed",
+      "junit_tests": 484,
+      "junit_reports": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "compileJava": "passed",
+      "frontend_jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 483643,
+        "sha256": "6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5"
+      },
+      "bridge_jar": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-bridge.jar",
+        "bytes": 111738,
+        "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
+      },
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/gradle-junit-reports.zip",
+        "bytes": 47090,
+        "sha256": "effeed27da1b91fda756406212c5c1a4d2aa8f8ae90b2b97a34785f8ca93564c"
+      },
+      "focused_regression_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
+        "bytes": 6068,
+        "sha256": "3fafed8aee46cc2a37e3fc53a6e2176132b9e664e478ce0512b9c8a3511ce8e8"
+      }
+    },
+    "review_fix_iteration_history": [
+      {
+        "result": "test-only failure; no integration run",
+        "cause": "First regression draft initialized global Registries before Minecraft Bootstrap",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix.log",
+        "bytes": 9060,
+        "sha256": "125741de1bc6c812112e15edb6f19c76ab5086850b58888094797590f28bc7f9"
+      },
+      {
+        "result": "test-only failure; no integration run",
+        "cause": "Second regression draft directly initialized Blocks, which also requires Minecraft Bootstrap",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-attempt2.log",
+        "bytes": 8863,
+        "sha256": "6f46cc60d1e514500d2f262422350816ea704a511d6a0efa69952bd3a33d8bdf"
+      },
+      {
+        "result": "focused test passed; policy now accepts Identifier and does not initialize global Minecraft registries",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
+        "bytes": 6068,
+        "sha256": "3fafed8aee46cc2a37e3fc53a6e2176132b9e664e478ce0512b9c8a3511ce8e8"
+      }
+    ],
+    "python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "result": "passed",
+      "tests_passed": 201,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/python-phase4-tests-final.log",
+        "bytes": 793,
+        "sha256": "3f48d2971f3d7bc2ae756861ac957e74f3c8acc2090098f279bebc2cb3490e53"
+      }
+    },
+    "headless_real_fabric": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit",
+      "result": "passed",
+      "exit_code": 0,
+      "success_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "environment": "Minecraft GUI and DISPLAY/WAYLAND_DISPLAY/D-Bus unset; TMPDIR, Cargo target, Gradle home, and scenario data on internal persistent storage",
+      "server": "Minecraft 1.20.1; Fabric Loader 0.19.5; embedded Fabric server",
+      "clients": "offline loopback Protocol 763 clients; no Prism/Minecraft GUI",
+      "source_commit": "5efcf006a202d4921762844a6090c0f09584614f",
+      "world_id": "04492e41-3491-47e8-9089-43a9d8218121",
+      "fabric_callback": "PlayerBlockBreakEvents.AFTER registered and invoked twice; safe floor allowlist used",
+      "runtime_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-final.log",
+        "bytes": 270118,
+        "sha256": "89670b74e522839e1999ab5169f9381b8db5ceaa05991642b51086c90df57c40"
+      },
+      "observer_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/phase2-observations.json",
+        "bytes": 1473357,
+        "sha256": "2bbc63f8dbbf5d04db1e8fbb0bde1aa4b50cb09cd39e31b0467ddf45d4075ea7"
+      },
+      "sessions": [
+        {
+          "generation": 1,
+          "username": "SessionAlpha",
+          "uuid": "a7d9eb3e-58ab-34ce-be26-3cbc4d85440f",
+          "position": [4, 66, -4],
+          "before": "minecraft:glass",
+          "after": "minecraft:gold_block",
+          "durable_sequence": 369,
+          "durable_revision": 1,
+          "player_count_on_world_change": 1
+        },
+        {
+          "generation": 2,
+          "username": "SessionBeta",
+          "uuid": "2add7869-a97d-30a4-923b-5aae664491be",
+          "position": [4, 66, -3],
+          "before": "minecraft:glass",
+          "after": "minecraft:gold_block",
+          "durable_sequence": 704,
+          "durable_revision": 2,
+          "player_count_on_world_change": 2
+        }
+      ],
+      "rust_tick_grants": 956,
+      "java_tick_acknowledgements": 956,
+      "same_world_restart": {
+        "both_positions_reloaded_as": "minecraft:gold_block",
+        "state_id": 2091,
+        "protocol_763_client_observed_both": true
+      },
+      "world_owner_masks": {
+        "overworld": "Rust 4 / Java 2043",
+        "the_nether": "Rust 0 / Java 2047",
+        "the_end": "Rust 0 / Java 2047"
+      }
+    },
+    "diff_check": "git diff --check passed"
+  },
+  "scope": {
+    "proven": [
+      "real Fabric PlayerBlockBreakEvents.AFTER callbacks are scoped to exact active Rust player/action identities",
+      "two distinct player sessions produce two ordered Rust-accepted world snapshots and durable participant/region receipts against the same world",
+      "both distinct target cells reload as Gold and are observed by an offline Protocol 763 client after restart"
+    ],
+    "not_proven": [
+      "simultaneous world commit execution",
+      "Rust physical Minecraft world writes or complete single-World-Authority semantics; Java remains the physical writer",
+      "online authentication or general Fabric/Mixin/Create compatibility",
+      "complete M3 Exit, injected-failure matrix, soak/performance/release acceptance, or M4-M12 completion"
+    ],
+    "m0_m12_goal_remains_active": true
+  },
+  "focus_and_cleanup": {
+    "user_report": "Prism aggressively steals foreground focus; the user's report remains authoritative.",
+    "prism_or_minecraft_gui_launched": false,
+    "current_related_process_detected": false,
+    "desktop_focus_safety": "not achieved; all current runtime checks are headless",
+    "removed_generated_outputs": [
+      "task Cargo target, 3.8 GiB",
+      "task Gradle user home, 517 MiB",
+      "worktree-local Gradle cache, 59 MiB",
+      "worktree frontend build tree, 18 MiB",
+      "empty generated fabric-frontend/logs/latest.log"
+    ],
+    "internal_disk_free_before_cleanup": "93 GiB",
+    "internal_disk_free_after_cleanup": "97 GiB",
+    "retained_internal_evidence_cache": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110",
+      "size": "about 2.4 MiB including logs and artifacts"
+    },
+    "temporary_storage": "No large artifacts or caches were placed in /tmp or on external storage."
+  }
+}

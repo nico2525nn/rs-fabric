@@ -270,6 +270,7 @@ public final class M3PlayerSessionBridge {
     private static boolean activeCrossTargetActionStarted;
     private static boolean activeCrossTargetActionStopped;
     private static int observedFabricModMutations;
+    private static M3PlayerActionTransaction observedFabricModMutationTransaction;
     private static int observedInventoryCallbackMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static boolean injectedPlayerActionWorldWriteFailure;
@@ -758,6 +759,7 @@ public final class M3PlayerSessionBridge {
         activeCrossTargetActionStarted = false;
         activeCrossTargetActionStopped = false;
         observedFabricModMutations = 0;
+        observedFabricModMutationTransaction = null;
         observedInventoryCallbackMutations = 0;
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
@@ -799,7 +801,18 @@ public final class M3PlayerSessionBridge {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 Fabric Mod callback is not on the captured Minecraft server thread");
         }
+        M3PlayerActionTransaction actionTransaction = pendingActionCommit;
         BlockPos target = M3TickTransactionApplier.interactionPosition();
+        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+        boolean exactActionPackets = crossTargetProbe
+                ? activeCrossTargetActionPosition != null
+                        && activeCrossTargetActionPosition.equals(position)
+                        && activeCrossTargetActionStarted
+                        && activeCrossTargetActionStopped
+                : observedStartDestroyPackets == 1 && observedStopDestroyPackets == 1;
+        boolean mutationAlreadyObserved = actionTransaction != null
+                && observedFabricModMutationTransaction != null
+                && observedFabricModMutationTransaction.sameOperation(actionTransaction);
         if (world.getServer() != server
                 || world != server.getOverworld()
                 || player != boundPlayer
@@ -807,21 +820,28 @@ public final class M3PlayerSessionBridge {
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
                 || target == null
                 || !target.equals(position)
-                || observedStartDestroyPackets != 1
-                || observedStopDestroyPackets != 1
+                || !exactActionPackets
+                || actionTransaction == null
+                || !"stop".equals(actionTransaction.phase())
+                || !"minecraft:gold_block".equals(actionTransaction.resultBlock())
+                || actionTransaction.sessionGeneration() != boundGeneration
+                || !actionTransaction.playerUuid().equals(player.getUuid())
+                || !actionTransaction.position().equals(position)
                 || !previousState.isOf(Blocks.GLASS)
                 || !world.getBlockState(position).isAir()
-                || observedFabricModMutations != 0) {
+                || mutationAlreadyObserved) {
             throw new IllegalStateException("M3 Fabric Mod callback escaped the admitted player/world break boundary"
                     + " exactWorld=" + (world == server.getOverworld())
                     + " exactPlayer=" + (player == boundPlayer)
                     + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(player.getUuid()) == player)
                     + " targetMatches=" + (target != null && target.equals(position))
+                    + " exactActionPackets=" + exactActionPackets
+                    + " actionTransaction=" + (actionTransaction != null)
                     + " startPackets=" + observedStartDestroyPackets
                     + " stopPackets=" + observedStopDestroyPackets
                     + " previousGlass=" + previousState.isOf(Blocks.GLASS)
                     + " brokenToAir=" + world.getBlockState(position).isAir()
-                    + " priorMutations=" + observedFabricModMutations);
+                    + " duplicateMutation=" + mutationAlreadyObserved);
         }
         M3PlayerActionBlockWriteIntent durableWriteIntent = null;
         M3PlayerActionTransaction durableTransaction = null;
@@ -859,6 +879,7 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 durable Fabric callback did not consume its exact Gold write permit");
         }
         observedFabricModMutations++;
+        observedFabricModMutationTransaction = actionTransaction;
         int previousStateId = Block.STATE_IDS.getRawId(previousState);
         int resultStateId = Block.STATE_IDS.getRawId(resultState);
         System.out.printf(
@@ -2262,7 +2283,7 @@ public final class M3PlayerSessionBridge {
                     vanillaPlacementWrite ? "vanilla_placement" : "vanilla_break",
                     transaction.expectedBlock(),
                     currentStateId,
-                    transaction.resultBlock(),
+                    Registries.BLOCK.getId(nextState.getBlock()),
                     nextStateId);
         }
         if (pendingRustPlayerActionMutationActive) {
@@ -3180,12 +3201,17 @@ public final class M3PlayerSessionBridge {
             pendingInventoryCallbackReceipt = M3PlayerInventoryCallbackReceipt.singleStonePlacementTransition();
             observedInventoryCallbackMutations = 1;
         } else if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
-            if (observedFabricModMutations != 1 || !state.isOf(Blocks.GOLD_BLOCK)) {
+            if (observedFabricModMutationTransaction == null
+                    || !observedFabricModMutationTransaction.sameOperation(pendingActionCommit)
+                    || !state.isOf(Blocks.GOLD_BLOCK)) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-fabric-result-mismatch");
                 server.stop(false);
                 return;
             }
-        } else if (!state.isAir()) {
+        } else if (!state.isAir()
+                || (pendingActionCommit != null
+                        && observedFabricModMutationTransaction != null
+                        && observedFabricModMutationTransaction.sameOperation(pendingActionCommit))) {
             return;
         }
         String dimension = server.getOverworld().getRegistryKey().getValue().toString();
