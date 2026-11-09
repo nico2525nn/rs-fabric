@@ -6,7 +6,11 @@
     "state_at_evidence_capture": "OPEN",
     "draft": true,
     "implementation_head_at_capture": "3ed8be5315c0d018f8effa3192e93a9bf874a230",
-    "review": "pending; do not merge before independent exact-head review with zero actionable findings",
+    "review": "head 9d20598d0d7b56fbcc1c83d10e8236f06ed61456 / tree b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2 independently reviewed at 8/10 with zero actionable P0-P3 findings; this ledger-only head update requires a new exact-head review before merge",
+    "reviewed_head": "9d20598d0d7b56fbcc1c83d10e8236f06ed61456",
+    "reviewed_tree": "b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2",
+    "review_score": 8,
+    "review_actionable_findings": 0,
     "status_checks_at_capture": []
   },
   "source": {
@@ -203,7 +207,8 @@
   "focus_and_cleanup": {
     "user_report": "Prism aggressively steals foreground focus; user confirms the behavior.",
     "prism_or_minecraft_gui_launched": false,
-    "desktop_focus_safety": "not achieved; integration was headless and did not test another Prism launch method",
+    "desktop_focus_safety": "not achieved; integration was headless and did not test another Prism launch method; follow-up process check found no Prism or Minecraft process running",
+    "current_prism_or_minecraft_process_detected": false,
     "cargo_target_cleanup": {
       "command": "cargo clean --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-concurrent-sessions-cargo",
       "result": "removed 6,952 files / 6.5 GiB after retaining evidence",
@@ -233,6 +238,12 @@
       "bytes_removed": 527236875,
       "result": "removed exact PR-task Gradle cache after live integration"
     },
+    "project_gradle_cache_cleanup": {
+      "path": "/home/nico/dev/rs-fabric-m3-shared-world-authority/fabric-frontend/.gradle",
+      "bytes_removed": 61330010,
+      "result": "removed the exact worktree-local Gradle cache after strict review began"
+    },
+    "gradle_and_scenario_caches_total_bytes_removed": 666833709,
     "generated_empty_log_cleanup": {
       "path": "fabric-frontend/logs/latest.log",
       "bytes_removed": 0,
