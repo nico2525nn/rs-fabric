@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "pull_request": {
+    "number": 350,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/350",
+    "state_at_capture": "OPEN",
+    "draft": true
+  },
+  "source": {
+    "branch": "goal/m3-concurrent-player-bindings",
+    "commit": "7ae0890a47703a1a401c5aaab84f075a44a02857",
+    "tree": "ff6e1f8ba7899d70aeeafc381a57ed7363c7a335",
+    "base": "dc04fb1654187e75f492a65c06c706a23b4bc4f8",
+    "source_worktree_was_clean_before_and_after_live_run": true,
+    "root_main_modified": false
+  },
+  "architecture": {
+    "plan_path": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "user_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "verification": {
+    "rust": {
+      "commands": [
+        "cargo fmt --all -- --check",
+        "cargo test --locked --features jvm-callback -p rs-fabric-runtime"
+      ],
+      "result": "passed",
+      "library_tests_passed": 406,
+      "library_tests_ignored": 1,
+      "binary_tests_passed": 53,
+      "integration_tests_passed": 1,
+      "doctests_passed": 1,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-cargo-final.log",
+        "bytes": 49932,
+        "sha256": "07c734b05df92585b610d6985458b4ca5dcd9c61604765e3c9585656f7cb1337"
+      }
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean remapJar bridgeJar test",
+      "result": "passed; 54 tasks executed",
+      "junit_tests": 483,
+      "junit_reports": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "frontend_jar": {
+        "bytes": 479940,
+        "sha256": "d40f41b593ee199b58c9467b8d77c472b85b82e51063439bbe9af462ff1b239e"
+      },
+      "bridge_jar": {
+        "bytes": 111738,
+        "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
+      },
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-gradle-final.log",
+        "bytes": 7962,
+        "sha256": "da286a2883de3b29ce9f01a36354fbe9ecee9497f3896988a04baffc45bc6cc2"
+      }
+    },
+    "python": {
+      "commands": [
+        "PYTHONPYCACHEPREFIX=<task-cache>/pycache python3 -m unittest scripts.test_phase1_smoke",
+        "PYTHONPYCACHEPREFIX=<task-cache>/pycache python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py"
+      ],
+      "result": "passed",
+      "tests_passed": 80,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-python-final.log",
+        "bytes": 2675,
+        "sha256": "ba34db4f9aa0ae372192fd2833551a84d8a5d8fbf23f896c8f30e0a26b022f74"
+      }
+    },
+    "installed_headless_minecraft": {
+      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/.cache/rs-fabric-goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings --skip-build --player-concurrent-session-pair",
+      "source_head_and_tree_recorded_before_and_after": true,
+      "exit_code": 0,
+      "server": "Minecraft 1.20.1; Fabric Loader 0.19.5; installed Fabric profile",
+      "client": "two offline headless Protocol 763 clients; no Prism or Minecraft GUI",
+      "players": [
+        {
+          "generation": 1,
+          "username": "M3ConcurrentA",
+          "uuid": "e10a30c6-335f-3ea1-bf94-ef4626496e35",
+          "java_player_count_at_bind": 1,
+          "client_exit_code": 0,
+          "login_success_packets": 1,
+          "game_join_packets": 1,
+          "chunk_data_packets": 77,
+          "keepalive_responses": 1,
+          "rust_packets_to_java": 3,
+          "java_packets_to_rust": 6899,
+          "java_outbound_bytes": 3781534
+        },
+        {
+          "generation": 2,
+          "username": "M3ConcurrentB",
+          "uuid": "0105e6a1-a766-3f61-b8d0-32603fd325ea",
+          "java_player_count_at_bind": 2,
+          "client_exit_code": 0,
+          "login_success_packets": 1,
+          "game_join_packets": 1,
+          "chunk_data_packets": 77,
+          "keepalive_responses": 1,
+          "rust_packets_to_java": 3,
+          "java_packets_to_rust": 4742,
+          "java_outbound_bytes": 3761077
+        }
+      ],
+      "shared_tick_grants": 730,
+      "shared_tick_java_acknowledgements": 730,
+      "simultaneous_java_players_observed": true,
+      "observed_mixin_methods": 636,
+      "mixin_method_observations_complete": true,
+      "result_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/result.json",
+        "bytes": 37322,
+        "sha256": "a1e26a11997e02812a7a8aa7fbfef75611ddbcacf8e17530859a339df8f6c73a"
+      },
+      "runtime_log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/runtime.log",
+        "bytes": 24671,
+        "sha256": "63a88103877a3d1fe3103d0e14790a10bc8f157ff94c3f2ef4e27bf09cf11f3c"
+      },
+      "observer_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e/concurrent-player-sessions-observer-report.json",
+        "bytes": 1393872,
+        "sha256": "c38b3da377ae191547424d2dd2622be85252b443c920496c615bbabf8b0b239b",
+        "captured_classes": 3995
+      },
+      "source_identity_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/logs-headless-concurrent-exact.log",
+        "bytes": 493,
+        "sha256": "c09002bfe44236e99ba7b7b8f338a039503423a830ab326f102e59d778e059a5"
+      }
+    },
+    "diff_check": "git diff --check passed"
+  },
+  "scope": {
+    "proven": [
+      "two independently Rust-authenticated Protocol 763 transports",
+      "two real Java ServerPlayerEntity bindings coexisting in one Fabric PlayerManager",
+      "per-generation packet flow, chunk delivery, shared tick authority, independent disconnect and retirement"
+    ],
+    "not_proven": [
+      "simultaneous world actions or concurrent durable player transactions",
+      "Java-to-Rust world ownership transfer or Rust physical world writes",
+      "online authentication, general Fabric/Mixin/Create compatibility, M3 Exit, or M4-M12 acceptance"
+    ],
+    "world_owner_masks": "Rust 0; Java 2047",
+    "java_remains_physical_world_writer": true,
+    "goal_remains_active": true
+  },
+  "focus_and_cleanup": {
+    "user_report": "Prism aggressively steals foreground focus",
+    "prism_or_minecraft_gui_launched": false,
+    "desktop_focus_safety": "failed/unverified; not tested by this headless run",
+    "cargo_target_cleanup": "cargo clean removed 6081 files / 3.9 GiB after evidence capture",
+    "gradle_build_cleanup": "./gradlew clean succeeded after evidence capture",
+    "temporary_storage": "task TMPDIR and generated evidence stayed under /home/nico/dev/rs-fabric-cache; no large artifact was written under /tmp or external storage"
+  }
+}

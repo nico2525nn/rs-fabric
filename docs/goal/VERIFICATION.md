@@ -7935,3 +7935,47 @@ The full transcript is retained at `/home/nico/dev/rs-fabric-cache/goal-m3-c946-
 ### Interpretation and remaining blocker
 
 This exact seed/target run proves the successful offline loopback path through the durable gate and client receipt. It does not reproduce the historical authenticated c946 session or its missing update, and it does not identify the cause. The Valence queue acceptance marker alone is not TCP completion; the separate client's packet receipt supplies that delivery evidence. Keep PR #315 Draft and unmerged with the historical client-update P2 open. Before any final review, rebase onto current `main` and rerun this exact-source gate. Java remains the physical world/region writer; this test does not complete M3 Exit or later M4–M12 acceptance.
+<a id="m3-concurrent-rust-player-sessions-pr350-2026-11-10"></a>
+## M3 concurrent Rust-backed Java player sessions — private PR #350 Draft — 2026-11-10
+
+Implementation/test commit `7ae0890a47703a1a401c5aaab84f075a44a02857` / tree `ff6e1f8ba7899d70aeeafc381a57ed7363c7a335` is based on PR #349's merge `dc04fb1654187e75f492a65c06c706a23b4bc4f8` and pushed on dedicated branch `goal/m3-concurrent-player-bindings`. Private PR [#350](https://github.com/nico2525nn/rs-fabric/pull/350) is OPEN/Draft. The root `main` worktree was not edited. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+### Local build and tests
+
+From the exact source contents later committed as `7ae0890a`, local verification passed:
+
+| Gate | Result |
+|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed |
+| Rust `jvm-callback` | 406 library tests passed (one existing ignored), 53 binary tests, one M3 pre-bind integration, one doctest |
+| Gradle clean build/tests | `clean remapJar bridgeJar test`, 54 tasks executed; 483 tests / 62 reports / zero failures, errors, or skips |
+| Python Phase 1 suite | 80/80 passed; both smoke scripts compiled with `py_compile` |
+| Diff validation | `git diff --check` passed |
+
+The remapped frontend artifact was 479,940 bytes, SHA-256 `d40f41b593ee199b58c9467b8d77c472b85b82e51063439bbe9af462ff1b239e`. The bridge JAR was 111,738 bytes, SHA-256 `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a`; the Rust installed-profile pin and fixed-value test were updated to the rebuilt frontend digest. Full local transcript hashes and sizes are listed in [the evidence manifest](evidence/m3-concurrent-rust-player-sessions-2026-11-10.json).
+
+### Exact-source headless installed-server run
+
+The final live command was:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+  TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/pycache \
+  python3 scripts/m3-installed-player-session-smoke.py \
+    --server-directory /home/nico/.cache/rs-fabric-goal-m1/fabric-installation-fixture \
+    --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings \
+    --skip-build --player-concurrent-session-pair
+```
+
+The source identity transcript records clean source HEAD `7ae0890a47703a1a401c5aaab84f075a44a02857` / tree `ff6e1f8ba7899d70aeeafc381a57ed7363c7a335` both before and after the run. The runner exited 0 with `M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK` on installed Minecraft 1.20.1 / Fabric Loader 0.19.5. Two distinct offline headless Protocol 763 clients both completed login and Game Join, each received 77 Chunk Data packets and a KeepAlive reply, and both remained live when generation 2 was bound with Java `PlayerManager` count 2. Java count then returned to 1 and 0 as generation 2 and generation 1 disconnected. Each generation exchanged packets in both directions and was independently retired. The single Rust/Java tick gate completed at **730 grants / 730 acknowledgements**, with no failure. The Fabric observer captured 3,995 classes and 636 Mixin method observations, with the observation set complete.
+
+The exact result JSON is 37,322 bytes, SHA-256 `a1e26a11997e02812a7a8aa7fbfef75611ddbcacf8e17530859a339df8f6c73a`; the runtime log is 24,671 bytes, SHA-256 `63a88103877a3d1fe3103d0e14790a10bc8f157ff94c3f2ef4e27bf09cf11f3c`. The observer report and source identity transcript hashes are in the [manifest](evidence/m3-concurrent-rust-player-sessions-2026-11-10.json); all raw evidence remains under `/home/nico/dev/rs-fabric-cache/goal-m3-concurrent-player-bindings/evidence/8782e62ba90c437c92314a5a9e0d199e`.
+
+### Scope and next gate
+
+This proves two bounded Rust transport generations can coexist as real Java player sessions, receive normal login/chunk/KeepAlive traffic, share the current tick authority, and disconnect without removing the sibling session. The server's recorded world-owner masks are Rust 0 / Java 2047; Java is still the physical world and playerdata writer. The profile does not test simultaneous world actions or concurrent durable player transactions. It also does not prove online authentication, official-client UX, arbitrary Fabric/Mixin/Create behavior, the complete M3 Exit matrix, or any M4–M12 acceptance. These results do not satisfy the M3 single-authority integration gate by themselves.
+
+The user reports Prism aggressively takes foreground focus. No Prism or Minecraft GUI was launched; display, Wayland, D-Bus, and configured audio routes were unset for the run. Desktop focus safety remains failed/unverified. After evidence capture, `cargo clean` removed 6,081 task-target files / 3.9 GiB and Gradle `clean` removed the generated build outputs. Evidence remains on internal persistent storage; no large artifact was put in `/tmp` or external storage. Only the active PR worktree is retained. Independent strict review of PR #350's final exact head is pending; keep the PR Draft/unmerged until it reports zero actionable findings.
+
+---
