@@ -1067,6 +1067,18 @@ class SmokeModeSelectionTest(unittest.TestCase):
                         distinct_session_actions=True,
                     ),
                 )
+                self.assertEqual(
+                    "minecraft:gold_block",
+                    m3_player_action_expected_cross_target_block(
+                        mode,
+                        "minecraft:gold_block",
+                        True,
+                        False,
+                        None,
+                        distinct_session_actions=True,
+                        durable_fabric_mod_commit=True,
+                    ),
+                )
         m3_player_action_reject_unrequested_runtime_handoff([
             "M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=(1, 73, -8) block=minecraft:air"
         ])
@@ -3131,6 +3143,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertTrue(smoke_module.m3_rust_world_time_mode_sequence_supported(fabric_modes))
         self.assertTrue(smoke_module.m3_java_world_authority_mode_sequence_supported(fabric_modes))
+        combined_modes = selected_smoke_modes(
+            m3_rust_player_action_durable_fabric_mod_commit=True,
+            m3_rust_player_action_durable_distinct_sessions=True,
+        )
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            combined_modes,
+        )
+        self.assertTrue(smoke_module.m3_rust_world_time_mode_sequence_supported(combined_modes))
+        self.assertTrue(smoke_module.m3_java_world_authority_mode_sequence_supported(combined_modes))
 
     def test_fabric_callback_crash_modes_select_their_durable_player_launch_runtime(self):
         launch_modes = {
@@ -3703,6 +3729,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 [stone_reload], "reload", expected_reload_block="minecraft:stone"
             ),
         )
+        gold_reload = reloaded.replace("minecraft:air state_id=0", "minecraft:gold_block state_id=42")
+        self.assertEqual(
+            ((-205, 80, 388), 42, player_uuid),
+            m3_player_action_cross_target_evidence(
+                [gold_reload], "reload", expected_reload_block="minecraft:gold_block"
+            ),
+        )
         with self.assertRaisesRegex(AssertionError, "exact Java fixture observation"):
             m3_player_action_cross_target_evidence([prepared, prepared], "seed")
 
@@ -3735,6 +3768,46 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 (-3, 71, 9),
                 first_uuid,
                 second_uuid,
+            )
+
+    def test_distinct_session_fabric_callback_view_is_repositioned_and_ray_verified(self):
+        first_uuid = "00000000-0000-0000-0000-000000000001"
+        second_uuid = "00000000-0000-0000-0000-000000000002"
+        captured = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_CAPTURED "
+            "primary_position=BlockPos{x=-7, y=71, z=-6} "
+            f"player_uuid={first_uuid} x=-6.500 y=70.000 z=-6.500 "
+            "yaw=0.000 pitch=0.000 head_yaw=0.000 body_yaw=0.000 "
+            "primary_ray_match=true exact_player=true"
+        )
+        repositioned = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_REPOSITIONED "
+            "primary_position=BlockPos{x=-7, y=71, z=-6} "
+            "secondary_position=BlockPos{x=-7, y=71, z=-5} "
+            f"source_uuid={first_uuid} player_uuid={second_uuid} "
+            "x=-8.500 y=70.000 z=-4.500 yaw=-90.000 pitch=0.000 "
+            "head_yaw=-90.000 body_yaw=-90.000 "
+            "primary_ray_match=false secondary_ray_match=true primary_occluded=false exact_player=true"
+        )
+        self.assertEqual(
+            ("-6.500", "70.000", "-6.500", "0.000", "0.000", "0.000", "0.000"),
+            m3_player_action_distinct_session_view_evidence(
+                [captured, repositioned],
+                (-7, 71, -6),
+                first_uuid,
+                second_uuid,
+                expected_secondary_position=(-7, 71, -5),
+                repositioned=True,
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "one verified side-view reposition"):
+            m3_player_action_distinct_session_view_evidence(
+                [captured, repositioned.replace("primary_occluded=false", "primary_occluded=true")],
+                (-7, 71, -6),
+                first_uuid,
+                second_uuid,
+                expected_secondary_position=(-7, 71, -5),
+                repositioned=True,
             )
 
     def test_runtime_disable_handoff_evidence_requires_post_ack_transfer_and_durable_readback(self):

@@ -38,6 +38,7 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.Heightmap;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.level.ServerWorldProperties;
 import net.minecraft.world.timer.TimerCallback;
 
@@ -54,6 +55,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
     private static final String PLAYER_ACTION_DISTINCT_SESSION_PROBE =
             "rsfabric.m3.playerActionDistinctSessionProbe";
+    private static final String PLAYER_ACTION_DISTINCT_SESSION_SIDE_VIEW_PROBE =
+            "rsfabric.m3.playerActionDistinctSessionSideViewProbe";
     private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
             "rsfabric.m3.playerActionCrossTargetFixtureProbe";
@@ -827,7 +830,9 @@ public final class M3TickTransactionApplier {
                     "M3 player-action persistence prepare position is valid only in prepare mode");
         }
         boolean crossTargetReloadProbe =
-                persistenceMode.equals("reload") || persistenceMode.equals("reload-air");
+                persistenceMode.equals("reload")
+                        || persistenceMode.equals("reload-air")
+                        || persistenceMode.equals("reload-gold");
         if (crossTargetProbe
                 && !sequentialActionProbe
                 && !persistenceMode.equals("seed")
@@ -890,72 +895,43 @@ public final class M3TickTransactionApplier {
                     && interactionCrossTargetPosition != null) {
                 BlockPos primary = interactionPrimaryPosition.toImmutable();
                 BlockPos secondary = interactionCrossTargetPosition.toImmutable();
+                BlockState expectedPrimaryState = Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
+                        ? Blocks.GOLD_BLOCK.getDefaultState()
+                        : Blocks.AIR.getDefaultState();
                 DistinctSessionPlayerView firstSessionView = DISTINCT_SESSION_PLAYER_VIEWS.get(server);
                 if (firstSessionView == null || firstSessionView.playerUuid().equals(player.getUuid())) {
                     throw new IllegalStateException(
                             "M3 second player has no distinct first-session view to restore");
                 }
-                player.networkHandler.requestTeleport(
-                        firstSessionView.x(),
-                        firstSessionView.y(),
-                        firstSessionView.z(),
-                        firstSessionView.yaw(),
-                        firstSessionView.pitch());
-                // requestTeleport updates the base yaw/pitch and sends the client pose,
-                // but a player's ray vector uses the separate LivingEntity.headYaw field.
-                // Preserve head/body rotation and their interpolation history as well.
-                player.setHeadYaw(firstSessionView.headYaw());
-                player.setBodyYaw(firstSessionView.bodyYaw());
-                player.prevHeadYaw = firstSessionView.headYaw();
-                player.prevBodyYaw = firstSessionView.bodyYaw();
-                Vec3d restoredEye = player.getEyePos();
-                Vec3d restoredLook = player.getRotationVec(1.0F);
-                Vec3d restoredSample = restoredEye.add(restoredLook.multiply(0.7));
-                BlockPos restoredPrimaryView = BlockPos.ofFloored(restoredSample);
-                if (!restoredPrimaryView.equals(primary)) {
-                    throw new IllegalStateException(
-                            "M3 second player's restored view does not target the committed primary Air cell: "
-                                    + "expected=" + primary + " actual=" + restoredPrimaryView
-                                    + " player_x=" + player.getX() + " player_y=" + player.getY()
-                                    + " player_z=" + player.getZ() + " yaw=" + player.getYaw()
-                                    + " pitch=" + player.getPitch() + " head_yaw=" + player.getHeadYaw()
-                                    + " body_yaw=" + player.getBodyYaw()
-                                    + " eye=" + restoredEye + " look=" + restoredLook + " sample=" + restoredSample);
+                if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+                    repositionDistinctSessionForFabricMutation(
+                            world, player, primary, secondary, firstSessionView);
+                } else {
+                    restoreDistinctSessionView(player, primary, firstSessionView);
                 }
-                System.out.printf(
-                        "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_RESTORED primary_position=%s "
-                                + "source_uuid=%s player_uuid=%s x=%.3f y=%.3f z=%.3f "
-                                + "yaw=%.3f pitch=%.3f head_yaw=%.3f body_yaw=%.3f "
-                                + "primary_ray_match=true exact_player=true%n",
-                        primary,
-                        firstSessionView.playerUuid(),
-                        player.getUuid(),
-                        player.getX(),
-                        player.getY(),
-                        player.getZ(),
-                        player.getYaw(),
-                        player.getPitch(),
-                        player.getHeadYaw(),
-                        player.getBodyYaw());
+                BlockState primaryState = world.getBlockState(primary);
                 if (!world.isChunkLoaded(primary)
                         || !world.isChunkLoaded(secondary)
-                        || !world.getBlockState(primary).isAir()
+                        || !primaryState.equals(expectedPrimaryState)
                         || !world.getBlockState(secondary).isOf(Blocks.GLASS)
                         || !playerActionForwardTarget(player, primary).equals(secondary)) {
                     throw new IllegalStateException(
                             "M3 second-session target does not match the committed primary and adjacent Glass cells: "
-                                    + "primary=" + primary + " primary_state=" + world.getBlockState(primary)
+                                    + "primary=" + primary + " primary_state=" + primaryState
                                     + " secondary=" + secondary + " secondary_state=" + world.getBlockState(secondary));
                 }
                 interactionPosition = secondary;
                 BlockState secondaryState = world.getBlockState(secondary);
+                player.networkHandler.sendPacket(new BlockUpdateS2CPacket(primary, primaryState));
                 player.networkHandler.sendPacket(new BlockUpdateS2CPacket(secondary, secondaryState));
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY "
-                                + "primary_position=%s primary_block=minecraft:air secondary_position=%s "
+                                + "primary_position=%s primary_block=%s primary_state_id=%d secondary_position=%s "
                                 + "secondary_block=minecraft:glass secondary_state_id=%d step=%d "
                                 + "loaded=true view_match=true exact_player=true player_uuid=%s%n",
                         primary,
+                        Registries.BLOCK.getId(primaryState.getBlock()),
+                        Block.STATE_IDS.getRawId(primaryState),
                         secondary,
                         Block.STATE_IDS.getRawId(secondaryState),
                         interactionCrossTargetStep,
@@ -1147,8 +1123,16 @@ public final class M3TickTransactionApplier {
                         "rsfabric.m3.playerActionRuntimeDisableHandoffProbe");
                 boolean handoffFailureReloadProbe = Boolean.getBoolean(
                         "rsfabric.m3.playerActionHandoffFailureReloadProbe");
+                boolean expectGoldCallbackResult = Boolean.getBoolean(
+                        "rsfabric.m3.playerActionCrossTargetExpectGold");
+                if (expectGoldCallbackResult && (runtimeDisableHandoffProbe || handoffFailureReloadProbe)) {
+                    throw new IllegalStateException(
+                            "M3 cross-target Gold reload conflicts with a Java-owner handoff probe");
+                }
                 BlockState expectedCrossState = runtimeDisableHandoffProbe
                         ? Blocks.STONE.getDefaultState()
+                        : expectGoldCallbackResult
+                                ? Blocks.GOLD_BLOCK.getDefaultState()
                         : Blocks.AIR.getDefaultState();
                 if (!crossLoaded.equals(expectedCrossState)) {
                     throw new IllegalStateException(
@@ -1685,6 +1669,18 @@ public final class M3TickTransactionApplier {
                         "M3 fixed player-action target has no safe adjacent standing position: " + target);
             }
             float yaw = recoveryViewYaw(target, playerPosition);
+            Vec3d selectedEye = new Vec3d(
+                    playerPosition.getX() + 0.5,
+                    playerPosition.getY() + player.getStandingEyeHeight(),
+                    playerPosition.getZ() + 0.5);
+            BlockPos selectedSecondary = playerActionForwardTarget(
+                    target, selectedEye, cardinalLook(yaw));
+            if (Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_SIDE_VIEW_PROBE)
+                    && !hasSafeDistinctSessionSideView(world, player, target, selectedSecondary)) {
+                throw new IllegalStateException(
+                        "M3 fixed player-action target has no safe loaded side view for its adjacent block: "
+                                + "primary=" + target + " secondary=" + selectedSecondary);
+            }
             player.networkHandler.requestTeleport(
                     playerPosition.getX() + 0.5,
                     playerPosition.getY(),
@@ -1745,6 +1741,10 @@ public final class M3TickTransactionApplier {
                                     || !isWithinSameRegion(primary, secondary)
                                     || !isAirViewCorridor(world, eye, look, primary)
                                     || !isSafeLoadedAir(world, primary.up())) {
+                                continue;
+                            }
+                            if (Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_SIDE_VIEW_PROBE)
+                                    && !hasSafeDistinctSessionSideView(world, player, primary, secondary)) {
                                 continue;
                             }
                             player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
@@ -2000,6 +2000,205 @@ public final class M3TickTransactionApplier {
                         + Math.abs(secondary.getY() - primary.getY())
                         + Math.abs(secondary.getZ() - primary.getZ())
                 == 1;
+    }
+
+    private static void restoreDistinctSessionView(
+            ServerPlayerEntity player,
+            BlockPos primary,
+            DistinctSessionPlayerView firstSessionView) {
+        player.networkHandler.requestTeleport(
+                firstSessionView.x(),
+                firstSessionView.y(),
+                firstSessionView.z(),
+                firstSessionView.yaw(),
+                firstSessionView.pitch());
+        // requestTeleport updates the base yaw/pitch and sends the client pose,
+        // but a player's ray vector uses the separate LivingEntity.headYaw field.
+        // Preserve head/body rotation and their interpolation history as well.
+        player.setHeadYaw(firstSessionView.headYaw());
+        player.setBodyYaw(firstSessionView.bodyYaw());
+        player.prevHeadYaw = firstSessionView.headYaw();
+        player.prevBodyYaw = firstSessionView.bodyYaw();
+        Vec3d restoredEye = player.getEyePos();
+        Vec3d restoredLook = player.getRotationVec(1.0F);
+        Vec3d restoredSample = restoredEye.add(restoredLook.multiply(0.7));
+        BlockPos restoredPrimaryView = BlockPos.ofFloored(restoredSample);
+        if (!restoredPrimaryView.equals(primary)) {
+            throw new IllegalStateException(
+                    "M3 second player's restored view does not target the committed primary cell: "
+                            + "expected=" + primary + " actual=" + restoredPrimaryView
+                            + " player_x=" + player.getX() + " player_y=" + player.getY()
+                            + " player_z=" + player.getZ() + " yaw=" + player.getYaw()
+                            + " pitch=" + player.getPitch() + " head_yaw=" + player.getHeadYaw()
+                            + " body_yaw=" + player.getBodyYaw()
+                            + " eye=" + restoredEye + " look=" + restoredLook + " sample=" + restoredSample);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_RESTORED primary_position=%s "
+                        + "source_uuid=%s player_uuid=%s x=%.3f y=%.3f z=%.3f "
+                        + "yaw=%.3f pitch=%.3f head_yaw=%.3f body_yaw=%.3f "
+                        + "primary_ray_match=true exact_player=true%n",
+                primary,
+                firstSessionView.playerUuid(),
+                player.getUuid(),
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYaw(),
+                player.getPitch(),
+                player.getHeadYaw(),
+                player.getBodyYaw());
+    }
+
+    private static void repositionDistinctSessionForFabricMutation(
+            ServerWorld world,
+            ServerPlayerEntity player,
+            BlockPos primary,
+            BlockPos secondary,
+            DistinctSessionPlayerView firstSessionView) {
+        int directionX = secondary.getX() - primary.getX();
+        int directionZ = secondary.getZ() - primary.getZ();
+        if (secondary.getY() != primary.getY()
+                || Math.abs(directionX) + Math.abs(directionZ) != 1
+                || !isWithinSameRegion(primary, secondary)) {
+            throw new IllegalStateException(
+                    "M3 Fabric callback secondary target must be horizontally adjacent in the same region");
+        }
+
+        int[][] perpendicularSides = {{-directionZ, directionX}, {directionZ, -directionX}};
+        for (int[] side : perpendicularSides) {
+            double playerX = secondary.getX() + 0.5 + side[0] * 2.0;
+            double playerY = secondary.getY() - 1.0;
+            double playerZ = secondary.getZ() + 0.5 + side[1] * 2.0;
+            BlockPos feet = BlockPos.ofFloored(playerX, playerY, playerZ);
+            BlockPos floor = feet.down();
+            BlockPos head = feet.up();
+            Box destinationBox = player.getBoundingBox().offset(
+                    playerX - player.getX(), playerY - player.getY(), playerZ - player.getZ());
+            if (!world.isChunkLoaded(feet)
+                    || !world.isInBuildLimit(floor)
+                    || !world.getWorldBorder().contains(feet)
+                    || !isSafeLoadedAir(world, feet)
+                    || !isSafeLoadedAir(world, head)
+                    || !world.getFluidState(feet).isEmpty()
+                    || !world.getFluidState(head).isEmpty()
+                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
+                    || !world.isSpaceEmpty(player, destinationBox)) {
+                continue;
+            }
+
+            int lookX = -side[0];
+            int lookZ = -side[1];
+            float yaw = lookX > 0 ? -90.0F : lookX < 0 ? 90.0F : lookZ > 0 ? 0.0F : 180.0F;
+            Vec3d look = cardinalLook(yaw);
+            Vec3d eye = new Vec3d(playerX, playerY + player.getStandingEyeHeight(), playerZ);
+            BlockPos sampledTarget = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
+            BlockPos rayTarget = world.raycast(new RaycastContext(
+                            eye,
+                            eye.add(look.multiply(6.0)),
+                            RaycastContext.ShapeType.OUTLINE,
+                            RaycastContext.FluidHandling.NONE,
+                            player))
+                    .getBlockPos();
+            if (!sampledTarget.equals(secondary) || !rayTarget.equals(secondary) || rayTarget.equals(primary)) {
+                continue;
+            }
+
+            player.networkHandler.requestTeleport(playerX, playerY, playerZ, yaw, 0.0F);
+            player.setHeadYaw(yaw);
+            player.setBodyYaw(yaw);
+            player.prevHeadYaw = yaw;
+            player.prevBodyYaw = yaw;
+            Vec3d actualEye = player.getEyePos();
+            Vec3d actualLook = player.getRotationVec(1.0F);
+            BlockPos actualSample = BlockPos.ofFloored(actualEye.add(actualLook.multiply(1.7)));
+            BlockPos actualRayTarget = world.raycast(new RaycastContext(
+                            actualEye,
+                            actualEye.add(actualLook.multiply(6.0)),
+                            RaycastContext.ShapeType.OUTLINE,
+                            RaycastContext.FluidHandling.NONE,
+                            player))
+                    .getBlockPos();
+            if (!actualSample.equals(secondary) || !actualRayTarget.equals(secondary)) {
+                throw new IllegalStateException(
+                        "M3 second session's repositioned view does not raycast to the adjacent Glass target: "
+                                + "expected=" + secondary + " sample=" + actualSample + " ray=" + actualRayTarget);
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_VIEW_REPOSITIONED primary_position=%s "
+                            + "secondary_position=%s source_uuid=%s player_uuid=%s "
+                            + "x=%.3f y=%.3f z=%.3f yaw=%.3f pitch=%.3f head_yaw=%.3f body_yaw=%.3f "
+                            + "primary_ray_match=false secondary_ray_match=true primary_occluded=false "
+                            + "exact_player=true%n",
+                    primary,
+                    secondary,
+                    firstSessionView.playerUuid(),
+                    player.getUuid(),
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    player.getYaw(),
+                    player.getPitch(),
+                    player.getHeadYaw(),
+                    player.getBodyYaw());
+            return;
+        }
+        throw new IllegalStateException(
+                "M3 Fabric callback fixture found no safe loaded side view that directly raycasts to the adjacent "
+                        + "Glass target without changing terrain: primary=" + primary + " secondary=" + secondary);
+    }
+
+    private static boolean hasSafeDistinctSessionSideView(
+            ServerWorld world, ServerPlayerEntity player, BlockPos primary, BlockPos secondary) {
+        int directionX = secondary.getX() - primary.getX();
+        int directionZ = secondary.getZ() - primary.getZ();
+        if (secondary.getY() != primary.getY()
+                || Math.abs(directionX) + Math.abs(directionZ) != 1
+                || !isSafeLoadedAir(world, secondary)) {
+            return false;
+        }
+        int[][] sides = {{-directionZ, directionX}, {directionZ, -directionX}};
+        for (int[] side : sides) {
+            double playerX = secondary.getX() + 0.5 + side[0] * 2.0;
+            double playerY = secondary.getY() - 1.0;
+            double playerZ = secondary.getZ() + 0.5 + side[1] * 2.0;
+            BlockPos feet = BlockPos.ofFloored(playerX, playerY, playerZ);
+            BlockPos floor = feet.down();
+            BlockPos head = feet.up();
+            Box destinationBox = player.getBoundingBox().offset(
+                    playerX - player.getX(), playerY - player.getY(), playerZ - player.getZ());
+            if (!world.isChunkLoaded(feet)
+                    || !world.isInBuildLimit(floor)
+                    || !world.getWorldBorder().contains(feet)
+                    || !isSafeLoadedAir(world, feet)
+                    || !isSafeLoadedAir(world, head)
+                    || !world.getFluidState(feet).isEmpty()
+                    || !world.getFluidState(head).isEmpty()
+                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
+                    || !world.isSpaceEmpty(player, destinationBox)) {
+                continue;
+            }
+
+            int lookX = -side[0];
+            int lookZ = -side[1];
+            float yaw = lookX > 0 ? -90.0F : lookX < 0 ? 90.0F : lookZ > 0 ? 0.0F : 180.0F;
+            Vec3d look = cardinalLook(yaw);
+            Vec3d eye = new Vec3d(playerX, playerY + player.getStandingEyeHeight(), playerZ);
+            if (!BlockPos.ofFloored(eye.add(look.multiply(1.7))).equals(secondary)) {
+                continue;
+            }
+            if (world.raycast(new RaycastContext(
+                            eye,
+                            eye.add(look.multiply(1.7)),
+                            RaycastContext.ShapeType.OUTLINE,
+                            RaycastContext.FluidHandling.NONE,
+                            player))
+                    .getType() != net.minecraft.util.hit.HitResult.Type.MISS) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     private static boolean isWithinSameRegion(BlockPos primary, BlockPos secondary) {
