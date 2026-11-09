@@ -48,13 +48,15 @@ import java.net.SocketAddress;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
+/** Runs bounded authenticated Rust transports through real Java ServerPlayerEntity play handlers. */
 public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
@@ -87,7 +89,7 @@ public final class M3PlayerSessionBridge {
     private static final int MAX_PACKETS_PER_TICK = 128;
     private static final int MAX_KEEP_ALIVE_PACKETS_PER_DEFERRED_TICK = 64;
     private static final long KEEP_ALIVE_INTERVAL_MILLIS = 15_000;
-    private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
+    private static final Method SESSION_GENERATIONS = bridgeMethod("m3PlayerSessionGenerations");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
     private static final Method TAKE_INBOUND_KEEP_ALIVE =
@@ -248,6 +250,7 @@ public final class M3PlayerSessionBridge {
             int.class);
 
     private static volatile MinecraftServer boundServer;
+    private static final Map<Long, BoundPlayerSession> BOUND_SESSIONS = new LinkedHashMap<>();
     private static long boundGeneration;
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
@@ -315,7 +318,76 @@ public final class M3PlayerSessionBridge {
     private static final M3PlayerInventoryCallbackAdmission INVENTORY_CALLBACK_ADMISSION =
             new M3PlayerInventoryCallbackAdmission();
 
+    private record BoundPlayerSession(
+            long generation,
+            MinecraftServer server,
+            ServerPlayerEntity player,
+            ClientConnection connection,
+            AddressEmbeddedChannel channel,
+            boolean disconnectionHandled) {}
+
     private M3PlayerSessionBridge() {}
+
+    private static void rememberBoundSession() {
+        if (boundGeneration > 0
+                && boundServer != null
+                && boundPlayer != null
+                && boundConnection != null
+                && boundChannel != null) {
+            BOUND_SESSIONS.put(
+                    boundGeneration,
+                    new BoundPlayerSession(
+                            boundGeneration,
+                            boundServer,
+                            boundPlayer,
+                            boundConnection,
+                            boundChannel,
+                            boundConnectionDisconnectionHandled));
+        }
+    }
+
+    private static void activateBoundSession(MinecraftServer server, long generation) {
+        rememberBoundSession();
+        BoundPlayerSession session = BOUND_SESSIONS.get(generation);
+        if (session != null && session.server() != server) {
+            throw new IllegalStateException(
+                    "M3 player-session generation " + generation + " belongs to a different Minecraft server");
+        }
+        boundServer = server;
+        boundGeneration = generation;
+        boundPlayer = session == null ? null : session.player();
+        boundConnection = session == null ? null : session.connection();
+        boundChannel = session == null ? null : session.channel();
+        boundConnectionDisconnectionHandled = session != null && session.disconnectionHandled();
+    }
+
+    private static void clearCurrentBoundSessionContext() {
+        boundGeneration = 0;
+        boundPlayer = null;
+        boundConnection = null;
+        boundChannel = null;
+        boundConnectionDisconnectionHandled = false;
+    }
+
+    private static void activatePreferredBoundSession(MinecraftServer server) {
+        M3PlayerActionTransaction pending = pendingActionCommit != null
+                ? pendingActionCommit
+                : pendingActionStart != null
+                        ? pendingActionStart
+                        : pendingDurableOutboundTransaction != null
+                                ? pendingDurableOutboundTransaction
+                                : pendingInventoryCallbackTransaction != null
+                                        ? pendingInventoryCallbackTransaction
+                                        : pendingActionWriteIntent;
+        if (pending != null && BOUND_SESSIONS.containsKey(pending.sessionGeneration())) {
+            activateBoundSession(server, pending.sessionGeneration());
+        } else if (!BOUND_SESSIONS.isEmpty()) {
+            activateBoundSession(server, BOUND_SESSIONS.keySet().iterator().next());
+        } else {
+            clearCurrentBoundSessionContext();
+            boundServer = server;
+        }
+    }
 
     /**
      * Services only Vanilla's protocol keepalive while durable commit I/O holds the world tick.
@@ -325,10 +397,35 @@ public final class M3PlayerSessionBridge {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 durable-commit keepalive requires the server thread");
         }
-        if (boundGeneration == 0 || boundServer != server) {
-            return;
+        final long[] generations;
+        try {
+            generations = (long[]) invoke(SESSION_GENERATIONS);
+        } catch (Throwable error) {
+            server.stop(false);
+            throw new IllegalStateException("cannot enumerate M3 sessions during deferred world tick", error);
         }
-        long generation = boundGeneration;
+        try {
+            for (long generation : generations) {
+                activateBoundSession(server, generation);
+                if (boundPlayer == null || boundConnection == null || boundChannel == null) {
+                    throw new IllegalStateException(
+                            "deferred M3 world tick lost bound player connection for generation " + generation);
+                }
+                serviceKeepAliveForBoundSession(server, generation);
+                rememberBoundSession();
+                clearCurrentBoundSessionContext();
+            }
+            activatePreferredBoundSession(server);
+        } catch (Throwable error) {
+            server.stop(false);
+            System.err.printf(
+                    "RS_FABRIC_M3_DEFERRED_WORLD_TICK_SESSION_ENUMERATION_FAILED error=%s message=%s%n",
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' '));
+        }
+    }
+
+    private static void serviceKeepAliveForBoundSession(MinecraftServer server, long generation) {
         try {
             String failure = (String) invoke(SESSION_FAILURE, generation);
             if (failure != null) {
@@ -336,9 +433,16 @@ public final class M3PlayerSessionBridge {
             }
             if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
                 PendingInventoryCallbackPlayerDataIo pendingIo = pendingInventoryCallbackPlayerDataIo;
-                boolean playerDataReadbackPending = pendingIo != null && pendingIo.expected().server() == server;
+                boolean playerDataReadbackPending = pendingIo != null
+                        && pendingIo.expected().server() == server
+                        && pendingIo.expected().transaction().sessionGeneration() == generation;
                 boolean durablePlayerActionPending =
-                        pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null;
+                        pendingDurableOutboundTransaction != null
+                                && pendingDurableOutboundTransaction.sessionGeneration() == generation;
+                if (pendingDurableOutboundCandidate != null && pendingDurableOutboundTransaction == null) {
+                    throw new IllegalStateException(
+                            "Rust requested player close while the pending durable action identity was incomplete");
+                }
                 if (playerDataReadbackPending || durablePlayerActionPending) {
                     M3PlayerActionTransaction transaction = playerDataReadbackPending
                             ? pendingIo.expected().transaction()
@@ -456,60 +560,69 @@ public final class M3PlayerSessionBridge {
                 M3PlayerPersistenceProbe.reportStonePlacementProtocolIds();
                 placementRegistryReported = true;
             }
-            generation = (Long) invoke(SESSION_GENERATION);
-            if (generation <= 0) {
-                if (boundGeneration != 0) {
-                    throw new IllegalStateException("Rust player session disappeared before its Java player closed");
+            long[] generations = (long[]) invoke(SESSION_GENERATIONS);
+            if (generations.length == 0) {
+                if (!BOUND_SESSIONS.isEmpty()) {
+                    throw new IllegalStateException(
+                            "Rust player sessions disappeared before their Java players closed");
                 }
-                return true;
-            }
-            if (boundGeneration == 0) {
-                bind(server, generation);
-            } else if (boundServer != server || boundGeneration != generation) {
-                throw new IllegalStateException("a different server or session generation attempted to reuse the Java player");
-            }
-
-            if (Boolean.getBoolean(INJECT_BIND_FAILURE_PROPERTY) && !injectedBindFailure) {
-                injectedBindFailure = true;
-                System.err.printf(
-                        "RS_FABRIC_M3_PLAYER_SESSION_FAILURE_INJECTED generation=%d%n",
-                        generation);
-                throw new IllegalStateException("injected M3 player-session failure after Java bind");
-            }
-
-            String failure = (String) invoke(SESSION_FAILURE, generation);
-            if (failure != null) {
-                throw new IllegalStateException(failure);
-            }
-            if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
-                Throwable cleanupFailure = close(server, "Rust transport closed", false);
-                if (cleanupFailure != null) {
-                    throw new IllegalStateException("Rust player-session close failed", cleanupFailure);
-                }
+                clearCurrentBoundSessionContext();
+                boundServer = server;
                 return true;
             }
 
-            int processed = 0;
-            while (processed < MAX_PACKETS_PER_TICK) {
-                byte[] frame = (byte[]) invoke(TAKE_INBOUND, generation);
-                if (frame == null) {
-                    break;
+            for (long activeGeneration : generations) {
+                generation = activeGeneration;
+                activateBoundSession(server, generation);
+                if (boundPlayer == null || boundConnection == null || boundChannel == null) {
+                    bind(server, generation);
                 }
-                boundChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+
+                if (Boolean.getBoolean(INJECT_BIND_FAILURE_PROPERTY) && !injectedBindFailure) {
+                    injectedBindFailure = true;
+                    System.err.printf(
+                            "RS_FABRIC_M3_PLAYER_SESSION_FAILURE_INJECTED generation=%d%n",
+                            generation);
+                    throw new IllegalStateException("injected M3 player-session failure after Java bind");
+                }
+
+                String failure = (String) invoke(SESSION_FAILURE, generation);
+                if (failure != null) {
+                    throw new IllegalStateException(failure);
+                }
+                if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
+                    Throwable cleanupFailure = close(server, "Rust transport closed", false);
+                    if (cleanupFailure != null) {
+                        throw new IllegalStateException("Rust player-session close failed", cleanupFailure);
+                    }
+                    continue;
+                }
+
+                int processed = 0;
+                while (processed < MAX_PACKETS_PER_TICK) {
+                    byte[] frame = (byte[]) invoke(TAKE_INBOUND, generation);
+                    if (frame == null) {
+                        break;
+                    }
+                    boundChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+                    boundChannel.runPendingTasks();
+                    processed++;
+                }
+
+                tickBoundConnection(boundConnection);
                 boundChannel.runPendingTasks();
-                processed++;
-            }
+                boundChannel.flushOutbound();
+                publishOutbound(generation);
+                boundChannel.checkException();
 
-            tickBoundConnection(boundConnection);
-            boundChannel.runPendingTasks();
-            boundChannel.flushOutbound();
-            publishOutbound(generation);
-            boundChannel.checkException();
-
-            failure = (String) invoke(SESSION_FAILURE, generation);
-            if (failure != null) {
-                throw new IllegalStateException(failure);
+                failure = (String) invoke(SESSION_FAILURE, generation);
+                if (failure != null) {
+                    throw new IllegalStateException(failure);
+                }
+                rememberBoundSession();
+                clearCurrentBoundSessionContext();
             }
+            activatePreferredBoundSession(server);
             return true;
         } catch (Throwable error) {
             Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
@@ -577,7 +690,44 @@ public final class M3PlayerSessionBridge {
                     observedInventoryCallbackMutations,
                     pendingInventoryCallbackReceipt != null);
         }
-        Throwable failure = close(server, "Minecraft server stopped", true);
+        Throwable failure = null;
+        long[] generations;
+        try {
+            generations = (long[]) invoke(SESSION_GENERATIONS);
+        } catch (Throwable error) {
+            generations = new long[0];
+            failure = error;
+        }
+        List<Long> cleanupGenerations = new ArrayList<>(BOUND_SESSIONS.keySet());
+        for (long generation : generations) {
+            if (!cleanupGenerations.contains(generation)) {
+                cleanupGenerations.add(generation);
+            }
+        }
+        if (boundGeneration > 0 && !cleanupGenerations.contains(boundGeneration)) {
+            cleanupGenerations.add(boundGeneration);
+        }
+        for (long generation : cleanupGenerations) {
+            try {
+                activateBoundSession(server, generation);
+                Throwable closeFailure = close(server, "Minecraft server stopped", true);
+                if (failure == null) {
+                    failure = closeFailure;
+                } else if (closeFailure != null) {
+                    failure.addSuppressed(closeFailure);
+                }
+            } catch (Throwable error) {
+                if (failure == null) {
+                    failure = error;
+                } else {
+                    failure.addSuppressed(error);
+                }
+            }
+        }
+        if (BOUND_SESSIONS.isEmpty()) {
+            boundServer = null;
+            clearCurrentBoundSessionContext();
+        }
         if (failure != null) {
             throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
         }
@@ -2946,6 +3096,15 @@ public final class M3PlayerSessionBridge {
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
     public static void afterServerTick(MinecraftServer server, long tickSequence) {
+        M3PlayerActionTransaction sessionTransaction = pendingActionCommit != null
+                ? pendingActionCommit
+                : pendingActionStart;
+        if (server != null
+                && server.isOnThread()
+                && sessionTransaction != null
+                && BOUND_SESSIONS.containsKey(sessionTransaction.sessionGeneration())) {
+            activateBoundSession(server, sessionTransaction.sessionGeneration());
+        }
         M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
                 INVENTORY_CALLBACK_ADMISSION.failureFor(server);
         if (server != null && callbackFailure != null) {
@@ -3478,6 +3637,7 @@ public final class M3PlayerSessionBridge {
                 server.getPlayerManager().getCurrentPlayerCount(),
                 connection.getAddress(),
                 player.networkHandler.getClass().getName());
+        rememberBoundSession();
     }
 
     private static void applyProfileProperties(GameProfile profile, String propertiesJson) {
@@ -3655,40 +3815,68 @@ public final class M3PlayerSessionBridge {
     }
 
     private static void clearBoundSession(long generation) {
+        BOUND_SESSIONS.remove(generation);
         if (boundGeneration != generation) {
+            if (BOUND_SESSIONS.isEmpty()) {
+                boundServer = null;
+            }
             return;
         }
-        M3SaveTimingProbeContext.clearQuietly(boundServer);
-        PendingInventoryCallbackPlayerDataIo pendingPlayerDataIo = pendingInventoryCallbackPlayerDataIo;
-        if (pendingPlayerDataIo == null
-                || !M3WorldCommitPersistentState.isPlayerDataReadbackIoCompletionHandling(
-                        pendingPlayerDataIo.expected().server())) {
-            pendingInventoryCallbackPlayerDataIo = null;
+        boolean actionBelongsToAnotherSession = hasPendingActionForAnotherGeneration(generation);
+        if (!actionBelongsToAnotherSession) {
+            M3SaveTimingProbeContext.clearQuietly(boundServer);
+            PendingInventoryCallbackPlayerDataIo pendingPlayerDataIo = pendingInventoryCallbackPlayerDataIo;
+            if (pendingPlayerDataIo == null
+                    || !M3WorldCommitPersistentState.isPlayerDataReadbackIoCompletionHandling(
+                            pendingPlayerDataIo.expected().server())) {
+                pendingInventoryCallbackPlayerDataIo = null;
+            }
+            pendingInventoryCallbackReceipt = null;
+            pendingInventoryCallbackBaseline = null;
+            pendingInventoryCallbackTransaction = null;
+            pendingInventoryCallbackPlayerDataReadback = null;
+            deferredWorldSaveAfterPlayerDataReadback = false;
+            closeRequestedDuringDurableCommitIo = false;
+            postAckReplayFaultInvocation = null;
+            injectedPostAckReplayFault = false;
+            queuedPostAckReplayFaultSave = false;
+            pendingActionWriteIntent = null;
+            pendingActionBlockWriteIntent = null;
+            pendingDurableOutboundTransaction = null;
+            pendingDurableOutboundCandidate = null;
+            pendingRustPlayerActionMutationBaseline = false;
+            pendingRustPlayerActionMutationActive = false;
+            activeCrossTargetActionPosition = null;
+            activeCrossTargetActionStarted = false;
+            activeCrossTargetActionStopped = false;
+            pendingActionStart = null;
+            pendingActionCommit = null;
+            pendingActionDeadlineNanos = 0;
+            actionTransactionCommitObserved = false;
         }
-        pendingInventoryCallbackReceipt = null;
-        pendingInventoryCallbackBaseline = null;
-        pendingInventoryCallbackTransaction = null;
-        pendingInventoryCallbackPlayerDataReadback = null;
-        deferredWorldSaveAfterPlayerDataReadback = false;
-        closeRequestedDuringDurableCommitIo = false;
-        postAckReplayFaultInvocation = null;
-        injectedPostAckReplayFault = false;
-        queuedPostAckReplayFaultSave = false;
-        pendingActionWriteIntent = null;
-        pendingActionBlockWriteIntent = null;
-        pendingDurableOutboundTransaction = null;
-        pendingDurableOutboundCandidate = null;
-        pendingRustPlayerActionMutationBaseline = false;
-        pendingRustPlayerActionMutationActive = false;
-        activeCrossTargetActionPosition = null;
-        activeCrossTargetActionStarted = false;
-        activeCrossTargetActionStopped = false;
-        boundServer = null;
-        boundGeneration = 0;
-        boundPlayer = null;
-        boundConnection = null;
-        boundChannel = null;
-        boundConnectionDisconnectionHandled = false;
+        clearCurrentBoundSessionContext();
+        if (BOUND_SESSIONS.isEmpty()) {
+            boundServer = null;
+        } else if (boundServer == null) {
+            boundServer = BOUND_SESSIONS.values().iterator().next().server();
+        }
+    }
+
+    private static boolean hasPendingActionForAnotherGeneration(long generation) {
+        M3PlayerActionTransaction[] transactions = {
+            pendingActionStart,
+            pendingActionCommit,
+            pendingActionWriteIntent,
+            pendingDurableOutboundTransaction,
+            pendingInventoryCallbackTransaction
+        };
+        for (M3PlayerActionTransaction transaction : transactions) {
+            if (transaction != null && transaction.sessionGeneration() != generation) {
+                return true;
+            }
+        }
+        PendingInventoryCallbackPlayerDataIo pendingIo = pendingInventoryCallbackPlayerDataIo;
+        return pendingIo != null && pendingIo.expected().transaction().sessionGeneration() != generation;
     }
 
     private static void tickBoundConnection(ClientConnection connection) {

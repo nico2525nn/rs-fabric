@@ -134,6 +134,35 @@ def chunk_login_frames(target_position, target_state):
 
 
 class Phase1ProbeHelpersTest(unittest.TestCase):
+    def test_play_packet_id_three_is_not_confused_with_login_set_compression(self):
+        class BytesSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        compression_frame = phase1.packet(
+            phase1.encode_varint(3) + phase1.encode_varint(256)
+        )
+        play_animation_frame = phase1.packet(phase1.encode_varint(3) + b"\x01")
+
+        self.assertEqual(
+            (3, None, 256, False),
+            phase1.read_play_packet(BytesSocket(compression_frame), False),
+        )
+        packet_id, body, threshold, compressed = phase1.read_play_packet(
+            BytesSocket(play_animation_frame),
+            False,
+            allow_set_compression=False,
+        )
+        self.assertEqual(3, packet_id)
+        self.assertEqual(phase1.encode_varint(3) + b"\x01", body)
+        self.assertIsNone(threshold)
+        self.assertFalse(compressed)
+
     def test_fragmentation_profiles_split_each_protocol_frame_and_record_socket_writes(self):
         frames = (b"handshake-frame", b"login-start-frame")
 

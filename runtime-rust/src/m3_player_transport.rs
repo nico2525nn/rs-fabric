@@ -1,7 +1,7 @@
-//! Bounded sequential M3 handoff from Valence sockets to Fabric's Java player.
+//! Bounded per-generation M3 handoff from Valence sockets to Fabric Java player sessions.
 
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     env,
     net::IpAddr,
     path::PathBuf,
@@ -31,6 +31,8 @@ use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
 const MAX_PROTOCOL_FRAME_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SESSION_QUEUE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_AGGREGATE_INBOUND_QUEUE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES: usize = 128 * 1024 * 1024;
 // A durability-fenced world tick may pause Java packet dispatch while the Rust
 // network loop remains live. Bound the resulting per-session input backlog so
 // KeepAlive replies can be serviced without dropping ordinary client packets.
@@ -171,6 +173,21 @@ fn configure_network_session_capacity(
     Ok(())
 }
 
+fn aggregate_outbound_queue_bytes(
+    pending_bytes: usize,
+    incoming_bytes: usize,
+) -> Result<usize, String> {
+    let Some(total_bytes) = pending_bytes.checked_add(incoming_bytes) else {
+        return Err("M3 aggregate Java packet output queue byte count overflowed".into());
+    };
+    if total_bytes > MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES {
+        return Err(format!(
+            "M3 aggregate Java packet output queue capacity exceeded queued_bytes={pending_bytes} incoming_bytes={incoming_bytes} max_bytes={MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES}"
+        ));
+    }
+    Ok(total_bytes)
+}
+
 #[derive(Component)]
 struct M3SessionRoute {
     generation: u64,
@@ -190,15 +207,19 @@ enum ClientAdmission {
 
 fn client_admission(
     active_generation: Option<u64>,
+    active_sessions: usize,
     next_generation: u64,
     required_sessions: u64,
+    max_active_sessions: usize,
 ) -> ClientAdmission {
     if next_generation >= required_sessions {
         ClientAdmission::RejectRequiredLimit
+    } else if active_sessions < max_active_sessions {
+        ClientAdmission::Admit
     } else if let Some(generation) = active_generation {
         ClientAdmission::QueueBehind(generation)
     } else {
-        ClientAdmission::Admit
+        ClientAdmission::RejectRequiredLimit
     }
 }
 
@@ -216,9 +237,13 @@ struct ActiveSession {
     profile: AuthenticatedProfile,
     java_opened: bool,
     rust_disconnected: bool,
-    inbound_packet_count_at_start: u64,
-    outbound_packet_count_at_start: u64,
-    outbound_bytes_at_start: u64,
+    inbound_to_java: VecDeque<InboundPacket>,
+    outbound_to_rust: VecDeque<PendingJavaPacket>,
+    inbound_bytes: usize,
+    outbound_pending_bytes: usize,
+    inbound_packet_count: u64,
+    outbound_packet_count: u64,
+    outbound_bytes: u64,
 }
 
 struct CompletedSession {
@@ -248,6 +273,7 @@ struct M3PlayerTransportRunConfig {
     network: NetworkSettings,
     failure_injection: FailureInjection,
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     stop_after_required_sessions: bool,
     expected_playerdata_file_force_failure: bool,
@@ -435,14 +461,13 @@ impl M3WorldSnapshotExpectation {
 #[derive(Resource)]
 struct M3PlayerTransportState {
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     require_player_action_world_receipt: bool,
     packet_drain_paused: bool,
     next_generation: u64,
-    active: Option<ActiveSession>,
+    active: BTreeMap<u64, ActiveSession>,
     completed_sessions: Vec<CompletedSession>,
-    inbound_to_java: VecDeque<InboundPacket>,
-    outbound_to_rust: VecDeque<PendingJavaPacket>,
     player_action_tracker: Option<M3PlayerActionTracker>,
     inbound_bytes: usize,
     outbound_pending_bytes: usize,
@@ -453,6 +478,7 @@ struct M3PlayerTransportState {
 }
 
 struct InboundPacket {
+    generation: u64,
     frame: Vec<u8>,
     action_permit: Option<String>,
     action_world_expectation: Option<M3PlayerActionWorldExpectation>,
@@ -475,20 +501,20 @@ struct BlockUpdateTrace {
 impl M3PlayerTransportState {
     fn new(
         required_sessions: u64,
+        max_active_sessions: usize,
         pause_packet_drain_after_player_action: bool,
         player_action_tracker: Option<M3PlayerActionTracker>,
         require_player_action_world_receipt: bool,
     ) -> Self {
         Self {
             required_sessions,
+            max_active_sessions,
             pause_packet_drain_after_player_action,
             require_player_action_world_receipt,
             packet_drain_paused: false,
             next_generation: 0,
-            active: None,
+            active: BTreeMap::new(),
             completed_sessions: Vec::with_capacity(required_sessions as usize),
-            inbound_to_java: VecDeque::new(),
-            outbound_to_rust: VecDeque::new(),
             player_action_tracker,
             inbound_bytes: 0,
             outbound_pending_bytes: 0,
@@ -521,6 +547,7 @@ pub fn run_on_app(
             network,
             failure_injection,
             required_sessions,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action,
             stop_after_required_sessions: false,
             expected_playerdata_file_force_failure: false,
@@ -537,6 +564,7 @@ pub fn run_on_app_until_required_sessions_finish(
     runtime: &JavaCallbackRuntime,
     network: NetworkSettings,
     required_sessions: u64,
+    max_active_sessions: usize,
     action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
     run_on_app_profile(
@@ -546,6 +574,7 @@ pub fn run_on_app_until_required_sessions_finish(
             network,
             failure_injection: FailureInjection::None,
             required_sessions,
+            max_active_sessions,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -570,6 +599,7 @@ pub fn run_on_app_until_playerdata_file_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: true,
@@ -594,6 +624,7 @@ pub fn run_on_app_until_playerdata_receipt_rejection(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -618,6 +649,7 @@ pub fn run_on_app_until_region_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -642,6 +674,7 @@ pub fn run_on_app_until_participant_force_failure(
             network,
             failure_injection: FailureInjection::None,
             required_sessions: 1,
+            max_active_sessions: 1,
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
             expected_playerdata_file_force_failure: false,
@@ -663,6 +696,7 @@ fn run_on_app_profile(
         mut network,
         failure_injection,
         required_sessions,
+        max_active_sessions,
         pause_packet_drain_after_player_action,
         stop_after_required_sessions,
         expected_playerdata_file_force_failure,
@@ -718,6 +752,13 @@ fn run_on_app_profile(
         })
         .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
+    if max_active_sessions == 0
+        || u64::try_from(max_active_sessions).map_or(true, |maximum| maximum > required_sessions)
+    {
+        return Err(format!(
+            "M3 max active player-session count must be between 1 and required_sessions={required_sessions}"
+        ));
+    }
     if failure_injection == FailureInjection::BeforeServerStart {
         println!("RS_FABRIC_M3_PRESTART_FAILURE_INJECTED");
         return Err(
@@ -734,6 +775,7 @@ fn run_on_app_profile(
     .insert_resource(network)
     .insert_resource(M3PlayerTransportState::new(
         required_sessions,
+        max_active_sessions,
         pause_packet_drain_after_player_action,
         player_action_tracker,
         require_player_action_world_receipt,
@@ -750,7 +792,7 @@ fn run_on_app_profile(
     app.finish();
     app.cleanup();
     println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_players=1 authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_player_limit={max_active_sessions} authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
         required_sessions,
         BookUpdateC2s::ID,
     );
@@ -780,27 +822,26 @@ fn run_on_app_profile(
             .failure
             .take()
         {
-            if let Some(active) = app
+            let generations = app
                 .world()
                 .resource::<M3PlayerTransportState>()
                 .active
-                .as_ref()
-            {
-                match runtime.m3_close_player_session(active.generation) {
+                .keys()
+                .copied()
+                .collect::<Vec<_>>();
+            for generation in generations {
+                match runtime.m3_close_player_session(generation) {
                     Ok(true) => println!(
-                        "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation={}",
-                        active.generation
+                        "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation={generation}"
                     ),
                     Ok(false) => {
                         return Err(format!(
-                            "{failure}; Java rejected close for failed Rust player-session generation {}",
-                            active.generation
+                            "{failure}; Java rejected close for failed Rust player-session generation {generation}"
                         ));
                     }
                     Err(close_failure) => {
                         return Err(format!(
-                            "{failure}; cannot request Java close for failed Rust player-session generation {}: {close_failure}",
-                            active.generation
+                            "{failure}; cannot request Java close for failed Rust player-session generation {generation}: {close_failure}"
                         ));
                     }
                 }
@@ -815,8 +856,9 @@ fn run_on_app_profile(
                 .world()
                 .resource::<M3PlayerTransportState>()
                 .active
-                .as_ref()
-                .map(|active| active.generation);
+                .keys()
+                .next()
+                .copied();
             let player_session_failure = active_generation
                 .map(|generation| runtime.m3_player_session_failure(generation))
                 .transpose()?
@@ -827,7 +869,10 @@ fn run_on_app_profile(
                 || expected_participant_force_failure
             {
                 let state = app.world().resource::<M3PlayerTransportState>();
-                let active = state.active.as_ref();
+                let active = state.active.values().next();
+                let active_session = state.active.values().any(|session| {
+                    session.java_opened && !session.rust_disconnected && session.generation > 0
+                });
                 let accepted_action_receipts = state
                     .player_action_tracker
                     .as_ref()
@@ -860,11 +905,7 @@ fn run_on_app_profile(
                         expected_player_session_failure,
                         ready_reported,
                         stop_requested,
-                        active_session: active.is_some_and(|session| {
-                            session.java_opened
-                                && !session.rust_disconnected
-                                && session.generation > 0
-                        }),
+                        active_session,
                         completed_sessions: state.completed_sessions.len(),
                         world_snapshot_sequence: last_observed_world_snapshot_sequence,
                         required_action_receipts,
@@ -916,7 +957,7 @@ fn run_on_app_profile(
                 runtime.phase4_server_started(),
                 runtime.phase4_server_stopped(),
                 runtime.m3_tick_gate_acknowledged_ticks()?,
-                app.world().resource::<M3PlayerTransportState>().active.is_some(),
+                !app.world().resource::<M3PlayerTransportState>().active.is_empty(),
             ));
         }
 
@@ -970,8 +1011,7 @@ fn run_on_app_profile(
         if let Some(error) = action_deadline_failure {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
             state.failure = Some(error);
-            state.inbound_to_java.clear();
-            state.inbound_bytes = 0;
+            clear_inbound_queues(&mut state);
         }
 
         if require_world_snapshot {
@@ -981,7 +1021,7 @@ fn run_on_app_profile(
                         .world()
                         .resource::<M3PlayerTransportState>()
                         .active
-                        .as_ref()
+                        .get(&snapshot.session_generation())
                         .ok_or_else(|| {
                             "M3 world snapshot arrived without an active Rust player session"
                                 .to_string()
@@ -1079,8 +1119,9 @@ fn run_on_app_profile(
                 .world()
                 .resource::<M3PlayerTransportState>()
                 .active
-                .as_ref()
+                .values()
                 .filter(|active| active.java_opened && !active.rust_disconnected)
+                .next()
             {
                 println!(
                     "RS_FABRIC_M3_RUST_TRANSPORT_FAILURE_INJECTED generation={} acknowledged_ticks={acknowledged}",
@@ -1113,7 +1154,7 @@ fn run_on_app_profile(
                 .world()
                 .resource::<M3PlayerTransportState>()
                 .active
-                .is_none()
+                .is_empty()
             && app
                 .world()
                 .resource::<M3PlayerTransportState>()
@@ -1137,14 +1178,14 @@ fn run_on_app_profile(
             if stop_requested_at.is_none() {
                 stop_requested_at = Some(Instant::now());
             }
-            let (completed_sessions, active_generation) = {
+            let (completed_sessions, active_generations) = {
                 let state = app.world().resource::<M3PlayerTransportState>();
                 (
                     state.completed_sessions.len() as u64,
-                    state.active.as_ref().map(|active| active.generation),
+                    state.active.keys().copied().collect::<Vec<_>>(),
                 )
             };
-            if completed_sessions == required_sessions && active_generation.is_none() {
+            if completed_sessions == required_sessions && active_generations.is_empty() {
                 runtime.request_fabric_server_stop()?;
                 stop_requested = true;
                 stop_requested_at = Some(Instant::now());
@@ -1155,7 +1196,7 @@ fn run_on_app_profile(
                 .is_some_and(|started| started.elapsed() > Duration::from_secs(10))
             {
                 return Err(format!(
-                    "M3 protocol gate released before the required Rust player sessions closed: completed_sessions={completed_sessions} required_sessions={required_sessions} active_generation={active_generation:?}"
+                    "M3 protocol gate released before the required Rust player sessions closed: completed_sessions={completed_sessions} required_sessions={required_sessions} active_generations={active_generations:?}"
                 ));
             }
         }
@@ -1185,7 +1226,7 @@ fn run_on_app_profile(
         required_action_receipts.is_none_or(|required| accepted_action_receipts == required);
     if !ready_reported
         || !stop_requested
-        || state.active.is_some()
+        || !state.active.is_empty()
         || state.completed_sessions.len() as u64 != required_sessions
         || failure.is_some()
         || acknowledged_ticks < REQUIRED_ACKNOWLEDGED_TICKS
@@ -1202,7 +1243,7 @@ fn run_on_app_profile(
     {
         return Err(format!(
             "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} tick_failure={failure:?}",
-            state.active.is_some(),
+            !state.active.is_empty(),
             state.completed_sessions.len(),
             rust_tick_clock.issued_opportunities(),
             RUST_TICK_INTERVAL.as_micros(),
@@ -1374,9 +1415,9 @@ mod expected_playerdata_failure_tests {
 #[cfg(test)]
 mod failure_injection_tests {
     use super::{
-        client_admission, configure_network_session_capacity,
+        aggregate_outbound_queue_bytes, client_admission, configure_network_session_capacity,
         ensure_transport_profile_can_be_added, parse_failure_injection, ClientAdmission,
-        FailureInjection, MAX_REQUIRED_SESSIONS,
+        FailureInjection, MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES, MAX_REQUIRED_SESSIONS,
     };
     use bevy_app::App;
     use valence::{network::NetworkSettings, ServerPlugin};
@@ -1424,25 +1465,42 @@ mod failure_injection_tests {
     }
 
     #[test]
-    fn authenticated_reconnect_waits_for_active_generation_but_respects_lifetime_limit() {
-        assert_eq!(client_admission(None, 0, 2), ClientAdmission::Admit);
+    fn distinct_clients_can_be_admitted_concurrently_within_the_required_limit() {
+        assert_eq!(client_admission(None, 0, 0, 2, 2), ClientAdmission::Admit);
         assert_eq!(
-            client_admission(Some(1), 1, 2),
-            ClientAdmission::QueueBehind(1)
+            client_admission(Some(1), 1, 1, 2, 2),
+            ClientAdmission::Admit
         );
-        assert_eq!(client_admission(None, 1, 2), ClientAdmission::Admit);
         assert_eq!(
-            client_admission(Some(2), 2, 2),
+            client_admission(Some(1), 2, 2, 2, 2),
             ClientAdmission::RejectRequiredLimit
         );
         assert_eq!(
-            client_admission(None, 2, 2),
+            client_admission(None, 0, 2, 2, 2),
             ClientAdmission::RejectRequiredLimit
         );
     }
 
     #[test]
-    fn network_admits_only_the_bounded_number_of_required_sequential_clients() {
+    fn sequential_reconnect_profile_queues_until_the_previous_generation_retires() {
+        assert_eq!(client_admission(None, 0, 0, 2, 1), ClientAdmission::Admit);
+        assert_eq!(
+            client_admission(Some(1), 1, 1, 2, 1),
+            ClientAdmission::QueueBehind(1)
+        );
+        assert_eq!(
+            client_admission(None, 0, 1, 2, 1),
+            ClientAdmission::Admit,
+            "the reconnect is admitted after the previous generation retires"
+        );
+        assert_eq!(
+            client_admission(Some(2), 1, 2, 2, 1),
+            ClientAdmission::RejectRequiredLimit
+        );
+    }
+
+    #[test]
+    fn network_admits_only_the_bounded_number_of_required_concurrent_clients() {
         let mut network = NetworkSettings::default();
         configure_network_session_capacity(&mut network, 2).unwrap();
         assert_eq!(network.max_players, 2);
@@ -1452,6 +1510,24 @@ mod failure_injection_tests {
         assert!(
             configure_network_session_capacity(&mut network, MAX_REQUIRED_SESSIONS + 1).is_err()
         );
+    }
+
+    #[test]
+    fn aggregate_java_output_queue_is_bounded_across_sessions() {
+        assert_eq!(
+            aggregate_outbound_queue_bytes(0, MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES).unwrap(),
+            MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES
+        );
+        assert_eq!(
+            aggregate_outbound_queue_bytes(MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES - 1, 1).unwrap(),
+            MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES
+        );
+        let error =
+            aggregate_outbound_queue_bytes(MAX_AGGREGATE_OUTBOUND_QUEUE_BYTES, 1).unwrap_err();
+        assert!(error.contains("aggregate Java packet output queue capacity exceeded"));
+        assert!(aggregate_outbound_queue_bytes(usize::MAX, 1)
+            .unwrap_err()
+            .contains("byte count overflowed"));
     }
 }
 
@@ -1478,15 +1554,29 @@ fn capture_new_clients(world: &mut World) {
     };
 
     for (entity, profile) in clients {
-        let (active_generation, next_generation, required_sessions) = {
+        let (
+            active_generation,
+            active_sessions,
+            next_generation,
+            required_sessions,
+            max_active_sessions,
+        ) = {
             let state = world.resource::<M3PlayerTransportState>();
             (
-                state.active.as_ref().map(|active| active.generation),
+                state.active.keys().next().copied(),
+                state.active.len(),
                 state.next_generation,
                 state.required_sessions,
+                state.max_active_sessions,
             )
         };
-        match client_admission(active_generation, next_generation, required_sessions) {
+        match client_admission(
+            active_generation,
+            active_sessions,
+            next_generation,
+            required_sessions,
+            max_active_sessions,
+        ) {
             ClientAdmission::RejectRequiredLimit => {
                 eprintln!(
                     "RS_FABRIC_M3_RUST_TRANSPORT_REJECTED reason=required-session-limit required_sessions={} uuid={}",
@@ -1519,7 +1609,6 @@ fn capture_new_clients(world: &mut World) {
             .entity_mut(entity)
             .take::<M3QueuedClient>()
             .map(|queued| queued.waiting_for_generation);
-
         let Some(client) = world.entity_mut(entity).take::<Client>() else {
             world.resource_mut::<M3PlayerTransportState>().failure = Some(
                 "Valence spawned an authenticated client without its transport component".into(),
@@ -1554,19 +1643,23 @@ fn capture_new_clients(world: &mut World) {
         }
         let client_entity = world.spawn((client, M3SessionRoute { generation })).id();
         let mut state = world.resource_mut::<M3PlayerTransportState>();
-        let inbound_packet_count_at_start = state.inbound_packet_count;
-        let outbound_packet_count_at_start = state.outbound_packet_count;
-        let outbound_bytes_at_start = state.outbound_bytes;
-        state.active = Some(ActiveSession {
+        state.active.insert(
             generation,
-            client_entity,
-            profile: profile.clone(),
-            java_opened: false,
-            rust_disconnected: false,
-            inbound_packet_count_at_start,
-            outbound_packet_count_at_start,
-            outbound_bytes_at_start,
-        });
+            ActiveSession {
+                generation,
+                client_entity,
+                profile: profile.clone(),
+                java_opened: false,
+                rust_disconnected: false,
+                inbound_to_java: VecDeque::new(),
+                outbound_to_rust: VecDeque::new(),
+                inbound_bytes: 0,
+                outbound_pending_bytes: 0,
+                inbound_packet_count: 0,
+                outbound_packet_count: 0,
+                outbound_bytes: 0,
+            },
+        );
         println!(
             "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation={generation} uuid={} username={} remote={}",
             profile.uuid, profile.username, profile.remote_address
@@ -1576,11 +1669,10 @@ fn capture_new_clients(world: &mut World) {
 
 fn cleanup_disconnected_queued_clients(world: &mut World) {
     let disconnected = {
-        let mut query = world
-            .query_filtered::<
-                (Entity, &M3QueuedClient, &UniqueId, &Username),
-                (With<ClientMarker>, Without<Client>),
-            >();
+        let mut query = world.query_filtered::<
+            (Entity, &M3QueuedClient, &UniqueId, &Username),
+            (With<ClientMarker>, Without<Client>),
+        >();
         query
             .iter(world)
             .map(|(entity, queued, uuid, username)| {
@@ -1607,18 +1699,23 @@ fn collect_player_packets(
     routes: Query<&M3SessionRoute>,
     mut state: ResMut<M3PlayerTransportState>,
 ) {
-    let Some((entity, generation, player_uuid)) = state
-        .active
-        .as_ref()
-        .map(|active| (active.client_entity, active.generation, active.profile.uuid))
-    else {
-        return;
-    };
     for packet in packets.read() {
-        if packet.client != entity {
+        let Ok(route) = routes.get(packet.client) else {
             continue;
-        }
-        if !matches!(routes.get(packet.client), Ok(route) if route.generation == generation) {
+        };
+        let generation = route.generation;
+        let Some((entity, player_uuid, disconnected)) =
+            state.active.get(&generation).map(|active| {
+                (
+                    active.client_entity,
+                    active.profile.uuid,
+                    active.rust_disconnected,
+                )
+            })
+        else {
+            continue;
+        };
+        if packet.client != entity || disconnected {
             continue;
         }
         if state.packet_drain_paused && packet.decode::<BookUpdateC2s>().is_some() {
@@ -1680,8 +1777,7 @@ fn collect_player_packets(
                         );
                         eprintln!("{failure}");
                         state.failure = Some(failure);
-                        state.inbound_to_java.clear();
-                        state.inbound_bytes = 0;
+                        clear_inbound_queues(&mut state);
                         return;
                     }
                 }
@@ -1717,8 +1813,7 @@ fn collect_player_packets(
                         );
                         eprintln!("{failure}");
                         state.failure = Some(failure);
-                        state.inbound_to_java.clear();
-                        state.inbound_bytes = 0;
+                        clear_inbound_queues(&mut state);
                         return;
                     }
                 }
@@ -1734,8 +1829,7 @@ fn collect_player_packets(
                 state.failure = Some(format!(
                     "invalid Rust transport packet for generation {generation}: {error}"
                 ));
-                state.inbound_to_java.clear();
-                state.inbound_bytes = 0;
+                clear_inbound_queues(&mut state);
                 return;
             }
         };
@@ -1766,13 +1860,21 @@ fn enqueue_inbound_packet(
     action_permit: Option<String>,
     action_world_expectation: Option<M3PlayerActionWorldExpectation>,
 ) -> Result<(), String> {
-    let frame_count = state.inbound_to_java.len();
-    let queued_bytes = state.inbound_bytes;
+    let Some(session) = state.active.get(&generation) else {
+        let failure = format!("M3 Rust player packet routed to inactive generation {generation}");
+        state.failure = Some(failure.clone());
+        clear_inbound_queues(state);
+        return Err(failure);
+    };
+    let frame_count = session.inbound_to_java.len();
+    let queued_bytes = session.inbound_bytes;
     let frame_bytes = frame.len();
     let overflow_reason = if frame_count >= MAX_SESSION_QUEUE_FRAMES {
         Some("frame-limit")
     } else if frame_bytes > MAX_SESSION_QUEUE_BYTES.saturating_sub(queued_bytes) {
-        Some("byte-limit")
+        Some("session-byte-limit")
+    } else if frame_bytes > MAX_AGGREGATE_INBOUND_QUEUE_BYTES.saturating_sub(state.inbound_bytes) {
+        Some("aggregate-byte-limit")
     } else {
         None
     };
@@ -1784,16 +1886,14 @@ fn enqueue_inbound_packet(
         state.failure = Some(failure.clone());
         // No prefix of an over-capacity batch may reach Java. Once the bound is
         // crossed, discard the pending batch and fail the whole player session.
-        state.inbound_to_java.clear();
-        state.inbound_bytes = 0;
+        clear_inbound_queues(state);
         return Err(failure);
     }
     if !valid_frame(&frame) {
         let failure =
             format!("invalid Rust-to-Java player-session frame for generation {generation}");
         state.failure = Some(failure.clone());
-        state.inbound_to_java.clear();
-        state.inbound_bytes = 0;
+        clear_inbound_queues(state);
         return Err(failure);
     }
     if action_permit.as_ref().is_some_and(|permit| {
@@ -1805,59 +1905,71 @@ fn enqueue_inbound_packet(
             "invalid or oversized M3 Rust player-action permit for generation {generation}"
         );
         state.failure = Some(failure.clone());
-        state.inbound_to_java.clear();
-        state.inbound_bytes = 0;
+        clear_inbound_queues(state);
         return Err(failure);
     }
 
-    state.inbound_bytes += frame_bytes;
-    state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
-    state.inbound_to_java.push_back(InboundPacket {
+    let session = state
+        .active
+        .get_mut(&generation)
+        .expect("session checked above");
+    session.inbound_bytes += frame_bytes;
+    session.inbound_packet_count = session.inbound_packet_count.saturating_add(1);
+    session.inbound_to_java.push_back(InboundPacket {
+        generation,
         frame,
         action_permit,
         action_world_expectation,
     });
+    state.inbound_bytes += frame_bytes;
+    state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
     Ok(())
+}
+
+fn clear_inbound_queues(state: &mut M3PlayerTransportState) {
+    for session in state.active.values_mut() {
+        session.inbound_to_java.clear();
+        session.inbound_bytes = 0;
+    }
+    state.inbound_bytes = 0;
 }
 
 fn open_java_session_if_needed(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
     let pending = {
         let state = app.world().resource::<M3PlayerTransportState>();
-        state.active.as_ref().and_then(|active| {
-            (!active.java_opened).then(|| (active.generation, active.profile.clone()))
-        })
+        state
+            .active
+            .values()
+            .filter(|active| !active.java_opened)
+            .map(|active| (active.generation, active.profile.clone()))
+            .collect::<Vec<_>>()
     };
-    let Some((generation, profile)) = pending else {
-        return Ok(());
-    };
-    let properties_json = serde_json::to_string(&profile.properties).map_err(|error| {
-        format!("cannot serialize authenticated Rust profile properties: {error}")
-    })?;
-    let opened = runtime.m3_open_player_session(
-        generation,
-        &profile.uuid.to_string(),
-        &profile.username,
-        &properties_json,
-        &profile.remote_address.to_string(),
-    )?;
-    if !opened {
-        return Err(format!(
-            "Java rejected Rust-authenticated player-session generation {generation}"
-        ));
-    }
-    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-    let active = state
-        .active
-        .as_mut()
-        .filter(|active| active.generation == generation)
-        .ok_or_else(|| {
+    for (generation, profile) in pending {
+        let properties_json = serde_json::to_string(&profile.properties).map_err(|error| {
+            format!("cannot serialize authenticated Rust profile properties: {error}")
+        })?;
+        let opened = runtime.m3_open_player_session(
+            generation,
+            &profile.uuid.to_string(),
+            &profile.username,
+            &properties_json,
+            &profile.remote_address.to_string(),
+        )?;
+        if !opened {
+            return Err(format!(
+                "Java rejected Rust-authenticated player-session generation {generation}"
+            ));
+        }
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let active = state.active.get_mut(&generation).ok_or_else(|| {
             "authenticated Rust player session changed during Java admission".to_string()
         })?;
-    active.java_opened = true;
-    println!(
-        "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation={generation} uuid={} username={}",
-        profile.uuid, profile.username
-    );
+        active.java_opened = true;
+        println!(
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation={generation} uuid={} username={}",
+            profile.uuid, profile.username
+        );
+    }
     Ok(())
 }
 
@@ -1865,22 +1977,50 @@ fn transfer_rust_packets_to_java(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
 ) -> Result<(), String> {
-    let active = app
+    let generations = app
         .world()
         .resource::<M3PlayerTransportState>()
         .active
-        .as_ref()
+        .values()
         .filter(|active| active.java_opened)
-        .map(|active| (active.generation, active.rust_disconnected));
-    let Some((generation, rust_disconnected)) = active else {
+        .map(|active| active.generation)
+        .collect::<Vec<_>>();
+    for generation in generations {
+        transfer_rust_packets_to_java_generation(app, runtime, generation)?;
+    }
+    Ok(())
+}
+
+fn transfer_rust_packets_to_java_generation(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    generation: u64,
+) -> Result<(), String> {
+    let rust_disconnected = app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .active
+        .get(&generation)
+        .is_some_and(|active| active.rust_disconnected);
+    if !app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .active
+        .get(&generation)
+        .is_some_and(|active| active.java_opened)
+    {
         return Ok(());
-    };
+    }
     if rust_disconnected {
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-        let dropped_frames = state.inbound_to_java.len();
-        let dropped_bytes = state.inbound_bytes;
-        state.inbound_to_java.clear();
-        state.inbound_bytes = 0;
+        let Some(active) = state.active.get_mut(&generation) else {
+            return Ok(());
+        };
+        let dropped_frames = active.inbound_to_java.len();
+        let dropped_bytes = active.inbound_bytes;
+        active.inbound_to_java.clear();
+        active.inbound_bytes = 0;
+        state.inbound_bytes = state.inbound_bytes.saturating_sub(dropped_bytes);
         if dropped_frames != 0 {
             println!(
                 "RS_FABRIC_M3_RUST_PLAYER_PACKETS_DROPPED generation={generation} frames={dropped_frames} bytes={dropped_bytes} reason=rust-transport-closed"
@@ -1898,8 +2038,20 @@ fn transfer_rust_packets_to_java(
     for _ in 0..MAX_PACKETS_PER_TICK {
         let packet = {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-            let packet = state.inbound_to_java.pop_front();
+            let Some(active) = state.active.get_mut(&generation) else {
+                return Err(format!(
+                    "M3 active player-session generation {generation} disappeared"
+                ));
+            };
+            let packet = active.inbound_to_java.pop_front();
             if let Some(packet) = &packet {
+                if packet.generation != generation {
+                    return Err(format!(
+                        "M3 inbound packet generation {} crossed session queue {generation}",
+                        packet.generation
+                    ));
+                }
+                active.inbound_bytes = active.inbound_bytes.saturating_sub(packet.frame.len());
                 state.inbound_bytes = state.inbound_bytes.saturating_sub(packet.frame.len());
             }
             packet
@@ -1941,14 +2093,31 @@ fn transfer_java_packets_to_rust(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
 ) -> Result<(), String> {
-    let Some((generation, entity, java_opened, rust_disconnected)) = app
+    let generations = app
         .world()
         .resource::<M3PlayerTransportState>()
         .active
-        .as_ref()
+        .values()
+        .map(|active| active.generation)
+        .collect::<Vec<_>>();
+    for generation in generations {
+        transfer_java_packets_to_rust_generation(app, runtime, generation)?;
+    }
+    Ok(())
+}
+
+fn transfer_java_packets_to_rust_generation(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    generation: u64,
+) -> Result<(), String> {
+    let Some((entity, java_opened, rust_disconnected)) = app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .active
+        .get(&generation)
         .map(|active| {
             (
-                active.generation,
                 active.client_entity,
                 active.java_opened,
                 active.rust_disconnected,
@@ -1964,6 +2133,9 @@ fn transfer_java_packets_to_rust(
     let queue_is_empty = app
         .world()
         .resource::<M3PlayerTransportState>()
+        .active
+        .get(&generation)
+        .expect("active generation was checked")
         .outbound_to_rust
         .is_empty();
     let (frames, staged_bytes, poll_elapsed) = if queue_is_empty {
@@ -2017,27 +2189,50 @@ fn transfer_java_packets_to_rust(
     let polled_bytes = staged_bytes;
     let (chunk, completed_packets, completed_block_updates, pending_frames, pending_bytes) = {
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-        if !frames.is_empty() {
-            if !state.outbound_to_rust.is_empty() {
-                return Err(
-                    "M3 Java packet staging encountered an occupied Rust output queue".into(),
-                );
+        let staged_new_frames = !frames.is_empty();
+        let aggregate_pending_bytes = if staged_new_frames {
+            aggregate_outbound_queue_bytes(state.outbound_pending_bytes, staged_bytes)?
+        } else {
+            state.outbound_pending_bytes
+        };
+        let (chunk, completed_packets, completed_block_updates, pending_frames, pending_bytes) = {
+            let active = state.active.get_mut(&generation).ok_or_else(|| {
+                format!("M3 active player-session generation {generation} disappeared")
+            })?;
+            if staged_new_frames {
+                if !active.outbound_to_rust.is_empty() {
+                    return Err(
+                        "M3 Java packet staging encountered an occupied Rust output queue".into(),
+                    );
+                }
+                active.outbound_pending_bytes = staged_bytes;
+                active.outbound_to_rust.extend(frames);
             }
-            state.outbound_pending_bytes = staged_bytes;
-            state.outbound_to_rust.extend(frames);
-        }
-        let (chunk, completed_packets, completed_block_updates) =
-            take_outbound_stream_chunk(&mut state.outbound_to_rust, MAX_OUTBOUND_BYTES_PER_LOOP);
-        state.outbound_pending_bytes = state
-            .outbound_pending_bytes
+            let (chunk, completed_packets, completed_block_updates) = take_outbound_stream_chunk(
+                &mut active.outbound_to_rust,
+                MAX_OUTBOUND_BYTES_PER_LOOP,
+            );
+            active.outbound_pending_bytes = active
+                .outbound_pending_bytes
+                .checked_sub(chunk.len())
+                .ok_or_else(|| "M3 Java packet output queue byte count underflowed".to_string())?;
+            (
+                chunk,
+                completed_packets,
+                completed_block_updates,
+                active.outbound_to_rust.len(),
+                active.outbound_pending_bytes,
+            )
+        };
+        state.outbound_pending_bytes = aggregate_pending_bytes
             .checked_sub(chunk.len())
-            .ok_or_else(|| "M3 Java packet output queue byte count underflowed".to_string())?;
+            .ok_or_else(|| "M3 aggregate Java packet output byte count underflowed".to_string())?;
         (
             chunk,
             completed_packets,
             completed_block_updates,
-            state.outbound_to_rust.len(),
-            state.outbound_pending_bytes,
+            pending_frames,
+            pending_bytes,
         )
     };
     if chunk.is_empty() {
@@ -2070,6 +2265,14 @@ fn transfer_java_packets_to_rust(
         );
     }
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    let active = state
+        .active
+        .get_mut(&generation)
+        .ok_or_else(|| format!("M3 active player-session generation {generation} disappeared"))?;
+    active.outbound_packet_count = active
+        .outbound_packet_count
+        .saturating_add(completed_packets as u64);
+    active.outbound_bytes = active.outbound_bytes.saturating_add(chunk.len() as u64);
     state.outbound_packet_count = state
         .outbound_packet_count
         .saturating_add(completed_packets as u64);
@@ -2135,106 +2338,110 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
     let disconnected = {
         let world = app.world_mut();
         let state = world.resource::<M3PlayerTransportState>();
-        state.active.as_ref().and_then(|active| {
-            (!active.rust_disconnected && world.get::<Client>(active.client_entity).is_none())
-                .then_some(active.generation)
-        })
+        state
+            .active
+            .values()
+            .filter(|active| {
+                !active.rust_disconnected && world.get::<Client>(active.client_entity).is_none()
+            })
+            .map(|active| active.generation)
+            .collect::<Vec<_>>()
     };
-    let Some(generation) = disconnected else {
-        return Ok(());
-    };
-    if !runtime.m3_close_player_session(generation)? {
-        return Err(format!(
-            "Java rejected close for disconnected Rust player-session generation {generation}"
-        ));
-    }
-    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-    let dropped_frames = state.outbound_to_rust.len();
-    let dropped_bytes = state.outbound_pending_bytes;
-    state.outbound_to_rust.clear();
-    state.outbound_pending_bytes = 0;
-    if let Some(active) = state
-        .active
-        .as_mut()
-        .filter(|active| active.generation == generation)
-    {
+    for generation in disconnected {
+        if !runtime.m3_close_player_session(generation)? {
+            return Err(format!(
+                "Java rejected close for disconnected Rust player-session generation {generation}"
+            ));
+        }
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let Some(active) = state.active.get_mut(&generation) else {
+            continue;
+        };
+        let dropped_outbound_frames = active.outbound_to_rust.len();
+        let dropped_outbound_bytes = active.outbound_pending_bytes;
+        let dropped_inbound_frames = active.inbound_to_java.len();
+        let dropped_inbound_bytes = active.inbound_bytes;
+        active.outbound_to_rust.clear();
+        active.outbound_pending_bytes = 0;
+        active.inbound_to_java.clear();
+        active.inbound_bytes = 0;
         active.rust_disconnected = true;
+        state.outbound_pending_bytes = state
+            .outbound_pending_bytes
+            .saturating_sub(dropped_outbound_bytes);
+        state.inbound_bytes = state.inbound_bytes.saturating_sub(dropped_inbound_bytes);
+        println!(
+            "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation={generation} dropped_java_frames={dropped_outbound_frames} dropped_java_bytes={dropped_outbound_bytes} dropped_rust_frames={dropped_inbound_frames} dropped_rust_bytes={dropped_inbound_bytes}"
+        );
     }
-    println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation={generation} dropped_java_frames={dropped_frames} dropped_java_bytes={dropped_bytes}"
-    );
     Ok(())
 }
 
 fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
-    let generation = app
+    let generations = app
         .world()
         .resource::<M3PlayerTransportState>()
         .active
-        .as_ref()
+        .values()
         .filter(|active| active.java_opened && active.rust_disconnected)
-        .map(|active| active.generation);
-    let Some(generation) = generation else {
-        return Ok(());
-    };
-    if let Some(failure) = java_player_session_failure(runtime, generation)? {
-        return Err(format!("M3 Java player session failed: {failure}"));
-    }
-    let Some(player_count) = runtime.m3_player_session_closed_player_count(generation)? else {
-        return Ok(());
-    };
-    println!(
-        "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players={player_count} reason=Rust_transport_closed"
-    );
+        .map(|active| active.generation)
+        .collect::<Vec<_>>();
+    for generation in generations {
+        if let Some(failure) = java_player_session_failure(runtime, generation)? {
+            return Err(format!("M3 Java player session failed: {failure}"));
+        }
+        let Some(player_count) = runtime.m3_player_session_closed_player_count(generation)? else {
+            continue;
+        };
+        println!(
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players={player_count} reason=Rust_transport_closed"
+        );
 
-    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-    if !state.outbound_to_rust.is_empty() || state.outbound_pending_bytes != 0 {
-        return Err(format!(
-            "M3 Java player-session generation {generation} retained {} outbound frames and {} bytes at retirement",
-            state.outbound_to_rust.len(),
-            state.outbound_pending_bytes,
-        ));
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let Some(active) = state.active.get(&generation) else {
+            return Err(format!(
+                "M3 active player-session generation {generation} disappeared before retirement"
+            ));
+        };
+        if !active.outbound_to_rust.is_empty() || active.outbound_pending_bytes != 0 {
+            return Err(format!(
+                "M3 Java player-session generation {generation} retained {} outbound frames and {} bytes at retirement",
+                active.outbound_to_rust.len(),
+                active.outbound_pending_bytes,
+            ));
+        }
+        if active.generation != generation || !active.rust_disconnected || !active.java_opened {
+            return Err(format!(
+                "M3 player-session state changed while retiring generation {generation}"
+            ));
+        }
+        let active = state
+            .active
+            .remove(&generation)
+            .expect("active session was validated above");
+        state.inbound_bytes = state.inbound_bytes.saturating_sub(active.inbound_bytes);
+        let completed = CompletedSession {
+            generation,
+            profile: active.profile,
+            rust_packets_to_java: active.inbound_packet_count,
+            java_packets_to_rust: active.outbound_packet_count,
+            java_outbound_bytes: active.outbound_bytes,
+        };
+        state.completed_sessions.push(completed);
+        let receipt = state
+            .completed_sessions
+            .last()
+            .expect("the completed M3 session was just appended");
+        println!(
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation={} uuid={} username={} rust_packets_to_java={} java_packets_to_rust={} java_outbound_bytes={} rust_disconnect=true java_close=true",
+            receipt.generation,
+            receipt.profile.uuid,
+            receipt.profile.username,
+            receipt.rust_packets_to_java,
+            receipt.java_packets_to_rust,
+            receipt.java_outbound_bytes,
+        );
     }
-    let Some(active) = state.active.take() else {
-        return Err(format!(
-            "M3 active player-session generation {generation} disappeared before retirement"
-        ));
-    };
-    if active.generation != generation || !active.rust_disconnected || !active.java_opened {
-        state.active = Some(active);
-        return Err(format!(
-            "M3 player-session state changed while retiring generation {generation}"
-        ));
-    }
-    let completed = CompletedSession {
-        generation,
-        profile: active.profile,
-        rust_packets_to_java: state
-            .inbound_packet_count
-            .saturating_sub(active.inbound_packet_count_at_start),
-        java_packets_to_rust: state
-            .outbound_packet_count
-            .saturating_sub(active.outbound_packet_count_at_start),
-        java_outbound_bytes: state
-            .outbound_bytes
-            .saturating_sub(active.outbound_bytes_at_start),
-    };
-    state.inbound_to_java.clear();
-    state.inbound_bytes = 0;
-    state.completed_sessions.push(completed);
-    let receipt = state
-        .completed_sessions
-        .last()
-        .expect("the completed M3 session was just appended");
-    println!(
-        "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation={} uuid={} username={} rust_packets_to_java={} java_packets_to_rust={} java_outbound_bytes={} rust_disconnect=true java_close=true",
-        receipt.generation,
-        receipt.profile.uuid,
-        receipt.profile.username,
-        receipt.rust_packets_to_java,
-        receipt.java_packets_to_rust,
-        receipt.java_outbound_bytes,
-    );
     Ok(())
 }
 
@@ -2334,18 +2541,20 @@ mod tests {
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, protocol_763_block_update_trace,
         require_player_action_world_receipt, take_outbound_stream_chunk, valid_frame,
-        world_snapshot_expectation, BlockUpdateTrace, M3PlayerActionObservation,
-        M3PlayerTransportState, M3WorldSnapshotExpectation, PendingJavaPacket,
-        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
-        MAX_SESSION_QUEUE_FRAMES,
+        world_snapshot_expectation, ActiveSession, AuthenticatedProfile, BlockUpdateTrace,
+        M3PlayerActionObservation, M3PlayerTransportState, M3WorldSnapshotExpectation,
+        PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES,
+        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
     };
     use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
+    use bevy_ecs::prelude::Entity;
     use std::{
         cell::RefCell,
         collections::VecDeque,
+        net::{IpAddr, Ipv4Addr},
         time::{Duration, Instant},
     };
     use uuid::Uuid;
@@ -2353,6 +2562,35 @@ mod tests {
         packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
         BlockPos, Direction, VarInt,
     };
+
+    fn transport_state_with_sessions(count: u64) -> M3PlayerTransportState {
+        let mut state = M3PlayerTransportState::new(count, count as usize, false, None, false);
+        for generation in 1..=count {
+            state.active.insert(
+                generation,
+                ActiveSession {
+                    generation,
+                    client_entity: Entity::PLACEHOLDER,
+                    profile: AuthenticatedProfile {
+                        uuid: Uuid::from_u128(generation as u128),
+                        username: format!("Player{generation}"),
+                        properties: Vec::new(),
+                        remote_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                    },
+                    java_opened: false,
+                    rust_disconnected: false,
+                    inbound_to_java: VecDeque::new(),
+                    outbound_to_rust: VecDeque::new(),
+                    inbound_bytes: 0,
+                    outbound_pending_bytes: 0,
+                    inbound_packet_count: 0,
+                    outbound_packet_count: 0,
+                    outbound_bytes: 0,
+                },
+            );
+        }
+        state
+    }
 
     fn player_action_packet(
         action: PlayerAction,
@@ -2682,46 +2920,78 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
-        let mut state = M3PlayerTransportState::new(1, false, None, false);
+        let mut state = transport_state_with_sessions(1);
         let frame = encode_frame(0, &[]).unwrap();
         for _ in 0..MAX_SESSION_QUEUE_FRAMES {
-            enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
+            enqueue_inbound_frame(&mut state, 1, frame.clone()).unwrap();
         }
 
-        assert_eq!(state.inbound_to_java.len(), MAX_SESSION_QUEUE_FRAMES);
+        assert_eq!(
+            state.active[&1].inbound_to_java.len(),
+            MAX_SESSION_QUEUE_FRAMES
+        );
         assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_FRAMES * frame.len());
         assert_eq!(state.inbound_packet_count, MAX_SESSION_QUEUE_FRAMES as u64);
 
-        let error = enqueue_inbound_frame(&mut state, 7, frame).unwrap_err();
+        let error = enqueue_inbound_frame(&mut state, 1, frame).unwrap_err();
         assert!(error.contains("reason=frame-limit"), "{error}");
         assert!(
             error.contains(&format!("queued_frames={MAX_SESSION_QUEUE_FRAMES}")),
             "{error}"
         );
         assert_eq!(state.failure.as_deref(), Some(error.as_str()));
-        assert!(state.inbound_to_java.is_empty());
+        assert!(state.active[&1].inbound_to_java.is_empty());
         assert_eq!(state.inbound_bytes, 0);
     }
 
     #[test]
     fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
-        let mut state = M3PlayerTransportState::new(1, false, None, false);
+        let mut state = transport_state_with_sessions(1);
         let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
         assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
         assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);
 
         for _ in 0..4 {
-            enqueue_inbound_frame(&mut state, 9, largest_frame.clone()).unwrap();
+            enqueue_inbound_frame(&mut state, 1, largest_frame.clone()).unwrap();
         }
-        assert_eq!(state.inbound_to_java.len(), 4);
+        assert_eq!(state.active[&1].inbound_to_java.len(), 4);
         assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_BYTES);
 
         let error =
-            enqueue_inbound_frame(&mut state, 9, encode_frame(0, &[]).unwrap()).unwrap_err();
-        assert!(error.contains("reason=byte-limit"), "{error}");
+            enqueue_inbound_frame(&mut state, 1, encode_frame(0, &[]).unwrap()).unwrap_err();
+        assert!(error.contains("reason=session-byte-limit"), "{error}");
         assert!(error.contains("queued_bytes=8388608"), "{error}");
         assert_eq!(state.failure.as_deref(), Some(error.as_str()));
-        assert!(state.inbound_to_java.is_empty());
+        assert!(state.active[&1].inbound_to_java.is_empty());
         assert_eq!(state.inbound_bytes, 0);
+    }
+
+    #[test]
+    fn concurrent_sessions_keep_their_inbound_fifo_and_byte_counters_isolated() {
+        let mut state = transport_state_with_sessions(2);
+        let first_a = encode_frame(1, &[0xaa]).unwrap();
+        let first_b = encode_frame(2, &[0xbb]).unwrap();
+        let second_frame = encode_frame(3, &[0xcc]).unwrap();
+
+        enqueue_inbound_frame(&mut state, 1, first_a.clone()).unwrap();
+        enqueue_inbound_frame(&mut state, 2, second_frame.clone()).unwrap();
+        enqueue_inbound_frame(&mut state, 1, first_b.clone()).unwrap();
+
+        let first = &state.active[&1];
+        let second_session = &state.active[&2];
+        assert_eq!(first.inbound_to_java.len(), 2);
+        assert_eq!(first.inbound_bytes, first_a.len() + first_b.len());
+        assert_eq!(first.inbound_to_java[0].generation, 1);
+        assert_eq!(first.inbound_to_java[0].frame, first_a);
+        assert_eq!(first.inbound_to_java[1].frame, first_b);
+        assert_eq!(second_session.inbound_to_java.len(), 1);
+        assert_eq!(second_session.inbound_bytes, second_frame.len());
+        assert_eq!(second_session.inbound_to_java[0].generation, 2);
+        assert_eq!(second_session.inbound_to_java[0].frame, second_frame);
+        assert_eq!(
+            state.inbound_bytes,
+            first.inbound_bytes + second_session.inbound_bytes
+        );
+        assert_eq!(state.inbound_packet_count, 3);
     }
 }
