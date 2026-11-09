@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "attempt": 18,
+  "capturedAtUtc": "2026-11-09T12:30:35Z",
+  "recordedAtUtc": "2026-11-09T12:35:52.118362+00:00",
+  "minecraft": "1.20.1",
+  "protocol": 763,
+  "worldAuthority": "FULL_JAVA; one Java world owns all shared block, inventory, entity, and chunk state",
+  "report": {
+    "originalPath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/report.json",
+    "sha256": "d86dc87fb577d005e71a1253357a54e84bda95059f0b506f9dc31afe7c7a74c6",
+    "bytes": 56137,
+    "failure": null,
+    "acceptance": {
+      "twoOfficialClientsConnectedConcurrently": true,
+      "clientAPhysicallyPlacedSharedBlock": true,
+      "clientBPhysicallyBrokeSharedBlock": true,
+      "blockAndPerPlayerInventoriesWereReadBack": true,
+      "bothPlayersPhysicallyChangedSameEntityHealth": true,
+      "cowRemainedAtTargetForBothPhysicalAttacks": true,
+      "playersEntityAndBlockUsedSameChunk": true,
+      "sharedChunkAndEntitySurvivedRestart": true
+    },
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "goalPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "sourceCommit": "f6830c7135622f536b3a2a9bd1a38ae17812d607",
+    "sourceDirty": true,
+    "sourceChangeSetSha256": "80ec726e5e0c766636139972bf364cecfa01ab8bb1c5580ba9d243316dea4b7a",
+    "runtimeSha256": "e6fc8a74aa666312b09041b5cfdc8ae125f71f33b43977efa786acd5f586330c",
+    "frontendArtifacts": [
+      {
+        "name": "librs-fabric-definition-admission-agent.so",
+        "sha256": "d4a869f08a05cef3b2f441111c44afc08f9b1c1f6b4d22de836f76ebc84becc6",
+        "bytes": 124592
+      },
+      {
+        "name": "librs-fabric-world-authority.so",
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+        "bytes": 48328
+      },
+      {
+        "name": "rs-fabric-bridge.jar",
+        "sha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
+        "bytes": 108383
+      },
+      {
+        "name": "rs-fabric-definition-admission-fabric-smoke-agent.jar",
+        "sha256": "0e281c4404d2a79576069b78cbc07ed7e826211fce81cc4822582d87552be19c",
+        "bytes": 12473
+      },
+      {
+        "name": "rs-fabric-frontend-0.1.0-sources.jar",
+        "sha256": "cbff2e44f7af1f157b7b67b1a3050d84ba5058d6b946aedc759749a57795e265",
+        "bytes": 230427
+      },
+      {
+        "name": "rs-fabric-frontend-0.1.0.jar",
+        "sha256": "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387",
+        "bytes": 476324
+      },
+      {
+        "name": "rs-fabric-frontend-agent.jar",
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+        "bytes": 314087
+      }
+    ],
+    "serverLogsSha256": {
+      "cycle1": "2aaab57fbf98d5573f8092695346212f7fb18e7e2c70b14a6f7a1e7b94a28711",
+      "cycle2": "e9bd2d5792bfd700d8958c4168354b4cd7efd84dbef74998be640c7842becee4"
+    }
+  },
+  "serverReadback": {
+    "worldName": "m2-multiplayer-77d360caada8",
+    "gameMode": "survival",
+    "targetBlock": "minecraft:air",
+    "supportBlock": "minecraft:bedrock",
+    "chunkCoordinates": [
+      0,
+      0
+    ],
+    "cowPosition": [
+      3.5,
+      -60.0,
+      1.5
+    ],
+    "cowPositionAfterAttackA": [
+      3.5,
+      -60.0,
+      1.5
+    ],
+    "cowPositionBeforeAttackB": [
+      3.5,
+      -60.0,
+      1.5
+    ],
+    "cowPositionAfterAttackB": [
+      3.5,
+      -60.0,
+      1.5
+    ],
+    "restartCowPosition": [
+      3.5,
+      -60.0,
+      1.5
+    ],
+    "cowHealth": {
+      "before": 10.0,
+      "afterA": 9.0,
+      "afterB": 8.0,
+      "afterRestart": 8.0
+    },
+    "persistedWorld": {
+      "targetRegion": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/region/r.0.0.mca",
+        "bytes": 2179072,
+        "sha256": "0c2dde428993654ea3c56d0ff8dbf5f8624ae2395680f5a1e44f69b98c7cf8cf"
+      },
+      "entityRegion": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/entities/r.0.0.mca",
+        "bytes": 16384,
+        "sha256": "c61cba1a0d3022c9f5157829ace855ce471d5db43bee45910da3989f94bc0c8b"
+      },
+      "taggedCowCount": 1,
+      "cowNoAi": 1,
+      "cowHealth": 8.0,
+      "playerdata": {
+        "M2MultiA": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/9f8b0776-c789-3166-8abb-4223f6261045.dat",
+          "bytes": 765,
+          "sha256": "8b841de9322fc2481bc33d39e8b10e96a07395569674c073fe8e5c8c69888eee",
+          "dirtCount": 0
+        },
+        "M2MultiB": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/40bc84d4-0c50-3644-9fde-6962f27d0d1a.dat",
+          "bytes": 790,
+          "sha256": "5a3f1b432408292f28b373e3d83311b9fb30aeddea7755b13406976ed306fccc",
+          "dirtCount": 1
+        }
+      }
+    },
+    "finalInventories": {
+      "M2MultiA": 0,
+      "M2MultiB": 1
+    }
+  },
+  "clients": {
+    "clientIsolation": "two direct official Mojang clients in independent private Xvfb displays with audio and host desktop routes removed",
+    "prismUsed": false,
+    "audioEnabled": false,
+    "focusBoundary": {
+      "desktopFocusSafety": "UNVERIFIED",
+      "userReportedPrismFocusTheftRemainsAuthoritative": true,
+      "hostDisplayRoutesAbsent": true,
+      "hostWaylandRoutesAbsent": true,
+      "hostAudioRoutesAbsent": true,
+      "policy": "Do not launch Prism or Minecraft GUI on the host desktop; these clients used private Xvfb displays."
+    }
+  },
+  "manualVisualReview": {
+    "status": "PASS_FOR_RENDERED_WORLD_AND_PREACTION_TARGET_VISIBILITY",
+    "method": "Manual inspection of lossless-converted previews of the exact hash-verified XWD captures; originals remain in persistent task cache.",
+    "screenshots": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-before-place.xwd",
+        "bytes": 3689579,
+        "sha256": "65d0e4f5cd2086afd24aff49edc884b0bd5552aa833d6b2b4349a170b0086167",
+        "observation": "Crosshair is centered on Bedrock support; Dirt is selected."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-after-place.xwd",
+        "bytes": 3689579,
+        "sha256": "76153a30f6d1f4cff7e961c472682da3a2e9d0ea7466c0e7ab53906b5f7fb95f",
+        "observation": "World rendered, but target is outside crosshair; not used as placement proof."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-b/m2-official-client-before-action.xwd",
+        "bytes": 3689579,
+        "sha256": "503d07d32fc7a4cf6f91fbed10ac180bc24a56dc3c64a4e6b9c9eb0f8e9bdac1",
+        "observation": "Dirt target is centered under crosshair before B breaks it."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-official-client-before-action.xwd",
+        "bytes": 3689579,
+        "sha256": "94784703650e405f8913ec13b33a829cf754c304be0bab9ff0dee4b4a4e35cb6",
+        "observation": "Tagged cow is centered under crosshair; shared bossbar shows 10/10."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-official-client-before-action.xwd",
+        "bytes": 3689579,
+        "sha256": "b22d1f3b60cb0e9388ef0c93492e8938d4c3bcd84bd1376d9453a9c61f869ec9",
+        "observation": "Same tagged cow is centered under crosshair; shared bossbar shows 9/10."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-headless-official-client.xwd",
+        "bytes": 3689579,
+        "sha256": "140decf676e33673820d5529ed9f493f8238d7653e2e93e62b1cc9e9b3c56fd1",
+        "observation": "Cow remains under crosshair; shared bossbar shows 8/10 after both attacks."
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-headless-official-client.xwd",
+        "bytes": 3689579,
+        "sha256": "730d49c3d985f3d37d112ff1d370265ccb9ad5804445092b2faf9971be8dc45a",
+        "observation": "Loaded world and cow rendered after B attack; server readback confirms 8/10."
+      }
+    ],
+    "limits": "The post-place capture does not show the target under the crosshair; physical placement is established by client input markers plus server block and inventory readbacks. Raw child reports keep visualWorldLoadReview=REQUIRED and realClientLoginAndWorldLoadPassed=false; this separate review does not rewrite them."
+  },
+  "strictReviewCorrection": {
+    "priorReviewedHead": "f6830c7135622f536b3a2a9bd1a38ae17812d607",
+    "finding": "P3: exact cow position was not required after client B attack or after restart; same-chunk drift could pass.",
+    "fix": "Acceptance now includes the post-B cow position and compares restart position to the layout target; live assertions run after B attack and same-world restart.",
+    "regression": "Unit fixture moves the cow one block within the same chunk after B attack and after restart; each corresponding acceptance predicate must fail.",
+    "newHeadReview": {
+      "reviewedHead": "ee8ab20b4e435f990996a55ab4c9f75b60cd217d",
+      "base": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
+      "scoreOutOf10": 9,
+      "actionableP0P3Findings": 0,
+      "recommendation": "Approve for merge after the normal approval step.",
+      "verified": "Complete PR diff, P3 closure, test-log/report hashes, Java-only scope, unchanged architecture files, and focus boundary.",
+      "testsRerunByReviewer": false,
+      "followUp": "This docs-only review-result update changes the PR head; final exact-head recheck is pending."
+    }
+  },
+  "verification": {
+    "m2UnitTests": "130/130 passed",
+    "unitTestLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-complete-unit-suite-attempt18-2026-11-09.log",
+      "bytes": 606,
+      "sha256": "2e5d2ef43399108a6e70d5a1f7bb3c3518bceb3d214336b706c520250b1cbc4e"
+    },
+    "pyCompile": "passed",
+    "gitDiffCheck": "passed",
+    "integration": "M2_JAVA_MULTIPLAYER_GAMEPLAY_OK; all eight GP-11 acceptance values true; server shutdown/restart completed cleanly.",
+    "productBuild": "not run; no Rust or Java product source changed",
+    "githubActions": "not used",
+    "processCleanup": "No Prism, Minecraft, Java test-client, or Xvfb process remained after integration cleanup."
+  },
+  "sourceFiles": {
+    "scripts/m2-java-multiplayer-gameplay.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-java-multiplayer-gameplay.py",
+      "bytes": 64379,
+      "sha256": "790cf1bf606c50a131d3b61d17a156cdc8c48bc0bd8570f97ae5e72e67f49cd2"
+    },
+    "scripts/test_m2_java_multiplayer_gameplay.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_java_multiplayer_gameplay.py",
+      "bytes": 24747,
+      "sha256": "8ea20a4dfad86cea736dd71db2598f01f9c6a5e3b7f20e776b2d08ce0f8867b4"
+    },
+    "scripts/m2-headless-official-client.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-headless-official-client.py",
+      "bytes": 63493,
+      "sha256": "dd779a16dbe3bb96ff13ac9b9c2c4a207f09bf69648f94e0b11818c621bd0e22"
+    },
+    "scripts/test_m2_headless_official_client.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_headless_official_client.py",
+      "bytes": 37018,
+      "sha256": "89f644402967e7738224b2d0e66ea34aaa645cc67226a82dc3dae1e8299dcfe0"
+    },
+    "scripts/m2-java-real-client-gameplay.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-java-real-client-gameplay.py",
+      "bytes": 53324,
+      "sha256": "49dde0d9a922ccd87c34d6579c4865c6ede10dadf7757ddb0334dab623eee5d4"
+    },
+    "scripts/test_m2_java_real_client_gameplay.py": {
+      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_java_real_client_gameplay.py",
+      "bytes": 25016,
+      "sha256": "477c67d380b188c7ffb3307d7a190f3f6bdf2c70ca499c70635e226a027bd9eb"
+    }
+  },
+  "retention": "Full JSON report, server/client logs, world, playerdata and original XWD captures remain under the persistent task cache; this checked-in manifest is the bounded summary."
+}

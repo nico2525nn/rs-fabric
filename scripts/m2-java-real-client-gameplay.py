@@ -137,7 +137,73 @@ def validate_fixture(path):
     return path
 
 
-def gameplay_server_properties(port, world_name):
+def copy_server_launch_inputs(source, destination):
+    """Copy only launch inputs; historical worlds and logs are not fixture inputs."""
+    source = Path(source)
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise RuntimeError(f"refusing to overwrite the disposable server fixture: {destination}")
+
+    marker_candidates = (
+        (m1.FIXTURE_MARKER, m1.FIXTURE_MARKER_CONTENT),
+        (".rs-fabric-m2-java-fixture", "rs-fabric-m2-java-fixture-v1\n"),
+    )
+    marker_name = next(
+        (
+            name
+            for name, expected in marker_candidates
+            if (source / name).is_file()
+            and not (source / name).is_symlink()
+            and (source / name).read_text(encoding="utf-8") == expected
+        ),
+        None,
+    )
+    if marker_name is None:
+        raise RuntimeError(f"refusing to copy an unmarked Minecraft server fixture: {source}")
+
+    file_names = [
+        marker_name,
+        "fabric-server-launch.jar",
+        "server.jar",
+        "eula.txt",
+        "server.properties",
+    ]
+    optional_files = ["fabric-server-launcher.properties"]
+    directory_names = ["libraries", "mods"]
+    selected = file_names + [
+        name for name in optional_files if (source / name).exists()
+    ] + directory_names
+
+    for name in selected:
+        path = source / name
+        if path.is_symlink() or not path.exists():
+            raise RuntimeError(f"marked Minecraft fixture has unsafe or missing launch input: {path}")
+        if name in directory_names:
+            if not path.is_dir():
+                raise RuntimeError(f"marked Minecraft fixture launch input is not a directory: {path}")
+            for current, directories, files in os.walk(path, followlinks=False):
+                if any((Path(current) / child).is_symlink() for child in directories + files):
+                    raise RuntimeError(f"marked Minecraft fixture launch input contains a symlink: {path}")
+        elif not path.is_file():
+            raise RuntimeError(f"marked Minecraft fixture launch input is not a regular file: {path}")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.mkdir()
+    try:
+        for name in selected:
+            source_path = source / name
+            destination_path = destination / name
+            if name in directory_names:
+                shutil.copytree(source_path, destination_path, symlinks=False)
+            else:
+                shutil.copy2(source_path, destination_path, follow_symlinks=False)
+    except BaseException:
+        if destination.is_dir() and not destination.is_symlink():
+            shutil.rmtree(destination)
+        raise
+
+
+def gameplay_server_properties(port, world_name, *, spawn_animals=False):
     return {
         "level-name": world_name,
         "level-seed": "0",
@@ -152,20 +218,28 @@ def gameplay_server_properties(port, world_name):
         "force-gamemode": "true",
         "difficulty": "peaceful",
         "spawn-monsters": "false",
-        "spawn-animals": "false",
+        "spawn-animals": "true" if spawn_animals else "false",
         "view-distance": "4",
         "simulation-distance": "4",
         "motd": "RS-Fabric M2 isolated physical gameplay probe",
     }
 
 
-def prepare_server_fixture(source, destination, runtime_artifacts, fabric_api, port, world_name):
+def prepare_server_fixture(
+    source,
+    destination,
+    runtime_artifacts,
+    fabric_api,
+    port,
+    world_name,
+    *,
+    spawn_animals=False,
+):
     source = validate_fixture(source)
     destination = Path(destination)
     if destination.exists() or destination.is_symlink():
         raise RuntimeError(f"refusing to overwrite the disposable server fixture: {destination}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, destination, symlinks=False)
+    copy_server_launch_inputs(source, destination)
 
     mods_directory = destination / "mods"
     m1.stage_fixture_mod(
@@ -188,7 +262,7 @@ def prepare_server_fixture(source, destination, runtime_artifacts, fabric_api, p
     )
     m1.set_properties(
         destination / "server.properties",
-        gameplay_server_properties(port, world_name),
+        gameplay_server_properties(port, world_name, spawn_animals=spawn_animals),
     )
     player_uuid = m1.offline_player_uuid(PLAYER_NAME)
     (destination / "ops.json").write_text(
@@ -332,7 +406,10 @@ def client_command(report_directory, *, port, jdk17_home, cache_root, temp_direc
                    commands, break_block, client_name, place_block=False,
                    hold_before_action=0, hold_after_action=0, hold_after_place=0,
                    hold_after_chat=0, collect_drop_forward_seconds=0,
-                   server_synchronized_actions=False):
+                   server_synchronized_actions=False, entity_attack=False,
+                   collection_completion_signal=False, action_start_signal=False,
+                   entity_attack_go_signal=False,
+                   username=PLAYER_NAME):
     client_cache = cache_root / "minecraft-1.20.1-official-client"
     client_directory = Path(report_directory) / client_name
     client_directory.mkdir(parents=True, exist_ok=False)
@@ -351,13 +428,13 @@ def client_command(report_directory, *, port, jdk17_home, cache_root, temp_direc
         "--game-directory",
         str(client_directory / "official-minecraft-game"),
         "--native-directory",
-        str(client_cache / "natives"),
+        str(client_cache / "natives" / client_name),
         "--temp-directory",
-        str(temp_directory),
+        str(client_directory / "tmp"),
         "--report",
         str(client_directory / "report.json"),
         "--username",
-        PLAYER_NAME,
+        username,
         "--post-connection-wait-seconds",
         "15",
         "--pre-action-wait-seconds",
@@ -384,7 +461,7 @@ def client_command(report_directory, *, port, jdk17_home, cache_root, temp_direc
                 "--break-aim-mouse-delta-y",
                 "1",
                 "--break-hold-seconds",
-                "3.0",
+                "5.0" if server_synchronized_actions else "3.0",
             )
         )
         if server_synchronized_actions:
@@ -396,11 +473,30 @@ def client_command(report_directory, *, port, jdk17_home, cache_root, temp_direc
                     str(client_directory / "collection-decision"),
                 )
             )
+            if collection_completion_signal:
+                command.extend(
+                    (
+                        "--collection-completion-signal",
+                        str(client_directory / "collection-complete"),
+                    )
+                )
+        elif collection_completion_signal:
+            raise ValueError("collection completion requires server-synchronized block actions")
+    if entity_attack:
+        command.append("--attempt-crosshair-entity-attack")
+        if entity_attack_go_signal:
+            command.extend(
+                ("--entity-attack-go-signal", str(client_directory / "entity-attack-go"))
+            )
+    elif entity_attack_go_signal:
+        raise ValueError("an entity-attack go signal requires an entity-attack client")
+    if action_start_signal:
+        command.extend(("--action-start-signal", str(client_directory / "action-start")))
     return command
 
 
 def publish_control_signal(path, value):
-    if value not in {"release", "walk", "skip"}:
+    if value not in {"start", "release", "walk", "skip", "complete", "go"}:
         raise ValueError(f"invalid physical-gameplay control signal: {value!r}")
     path = Path(path)
     if path.is_symlink() or path.exists():

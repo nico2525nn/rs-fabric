@@ -129,6 +129,7 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             result = runner.capture_private_minecraft_mouse(":91", "123")
 
         self.assertEqual(result["status"], "MOUSE_CAPTURE_CLICK_SENT")
+        self.assertEqual(result["button"], 1)
         self.assertFalse(result["hostDesktopRoutesPresent"])
         self.assertEqual([command for command, _kwargs in commands], [
             ["xdotool", "getwindowgeometry", "--shell", "123"],
@@ -139,6 +140,32 @@ class ClientDisplayIsolationTests(unittest.TestCase):
         ])
         self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
         sleep_mock.assert_called_once_with(0.25)
+
+    def test_entity_mouse_capture_uses_right_click_to_avoid_an_unmeasured_hit(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowgeometry":
+                return SimpleNamespace(stdout="WINDOW=123\nX=0\nY=0\nWIDTH=1280\nHEIGHT=720\n")
+            return SimpleNamespace(stdout="123\n" if command[1] == "getwindowfocus" else "")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+            mock.patch.object(runner.time, "sleep"),
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.capture_private_minecraft_mouse(":91", "123", button=3)
+
+        self.assertEqual(result["button"], 3)
+        self.assertEqual(commands[-1][0], ["xdotool", "click", "--clearmodifiers", "3"])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
 
     def test_crosshair_break_is_sent_only_to_private_display_and_never_claims_success(self):
         commands = []
@@ -228,6 +255,14 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             signal_path.write_text("maybe\n", encoding="ascii")
             with self.assertRaisesRegex(RuntimeError, "one of"):
                 runner.wait_for_control_signal(signal_path, ("walk", "skip"), 1)
+            signal_path.write_text("start\n", encoding="ascii")
+            self.assertEqual(runner.wait_for_control_signal(signal_path, "start", 1), "start")
+            signal_path.write_text("complete\n", encoding="ascii")
+            self.assertEqual(
+                runner.wait_for_control_signal(signal_path, "complete", 1), "complete"
+            )
+            signal_path.write_text("go\n", encoding="ascii")
+            self.assertEqual(runner.wait_for_control_signal(signal_path, "go", 1), "go")
 
     def test_control_signal_path_must_be_fresh_and_inside_report_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -236,6 +271,25 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             self.assertEqual(
                 runner.validate_control_signal_path(path, report_directory, "break-release"),
                 path,
+            )
+            start_path = report_directory / "action-start"
+            self.assertEqual(
+                runner.validate_control_signal_path(start_path, report_directory, "action-start"),
+                start_path,
+            )
+            completion_path = report_directory / "collection-complete"
+            self.assertEqual(
+                runner.validate_control_signal_path(
+                    completion_path, report_directory, "collection-complete"
+                ),
+                completion_path,
+            )
+            entity_attack_path = report_directory / "entity-attack-go"
+            self.assertEqual(
+                runner.validate_control_signal_path(
+                    entity_attack_path, report_directory, "entity-attack-go"
+                ),
+                entity_attack_path,
             )
             path.write_text("release\n", encoding="ascii")
             with self.assertRaisesRegex(ValueError, "existing"):
@@ -273,6 +327,37 @@ class ClientDisplayIsolationTests(unittest.TestCase):
             ["xdotool", "windowfocus", "--sync", "123"],
             ["xdotool", "getwindowfocus"],
             ["xdotool", "click", "--clearmodifiers", "3"],
+        ])
+        self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
+
+    def test_crosshair_entity_attack_is_one_left_click_on_private_display(self):
+        commands = []
+        environment = {
+            "DISPLAY": ":91",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+
+        def run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[1] == "getwindowfocus":
+                return SimpleNamespace(stdout="123\n")
+            return SimpleNamespace(stdout="")
+
+        with (
+            mock.patch.object(runner, "private_x11_environment", return_value=environment),
+            mock.patch.object(runner, "subprocess") as subprocess_mock,
+        ):
+            subprocess_mock.run.side_effect = run
+            result = runner.attempt_crosshair_entity_attack(":91", "123")
+
+        self.assertEqual(result["status"], "INPUT_SENT_OUTCOME_UNVERIFIED")
+        self.assertEqual(result["privateDisplay"], ":91")
+        self.assertFalse(result["hostDesktopRoutesPresent"])
+        self.assertEqual([command for command, _kwargs in commands], [
+            ["xdotool", "windowfocus", "--sync", "123"],
+            ["xdotool", "getwindowfocus"],
+            ["xdotool", "click", "--clearmodifiers", "1"],
         ])
         self.assertTrue(all(kwargs["env"] is environment for _command, kwargs in commands))
 
