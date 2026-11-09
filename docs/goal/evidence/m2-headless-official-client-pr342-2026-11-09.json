@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T09:02:35+09:00",
+  "recordedAt": "2026-11-09T09:07:14+09:00",
   "pullRequest": {
     "number": 342,
     "repository": "nico2525nn/rs-fabric",
@@ -10,8 +10,8 @@
     "base": "main",
     "baseCommit": "34a288b7ca7797876981b22b11dc1d2d4d421b02",
     "headBranch": "goal/m2-headless-minecraft-client",
-    "headCommit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
-    "headCommitSnapshotMeaning": "PR head observed when source-bound verification and this evidence update began; the later docs-only commit and final independent review are tracked in PR history."
+    "headCommit": "2b2532d360b749e1625fba7851490ed038b87d30",
+    "headCommitSnapshotMeaning": "Exact PR head independently reviewed immediately before this review-outcome ledger commit; the PR history records the subsequent docs-only update."
   },
   "testedSource": {
     "worktree": "/home/nico/dev/rs-fabric-m2-headless-minecraft-client",
@@ -162,6 +162,21 @@
     "finding": "P2: blocked resolver/socket events lacked PID attribution, allowing another process in the guarded group to satisfy the harness assertion.",
     "resolutionCommit": "191608d1dd32d9729a81058a84ad3f7be768e4d6",
     "resolution": "Every blocked event now contains getpid(); tests and acceptance require blocked events from the exact Minecraft JVM PID; the full matrix was recaptured with four attributed events and zero unattributed events.",
-    "finalExactHeadRereview": "pending"
+    "finalExactHeadRereview": {
+      "headCommit": "2b2532d360b749e1625fba7851490ed038b87d30",
+      "tree": "e140412c68da77c6f2f24a920fcc219fc4d442b5",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "result": "passed; zero actionable P0-P3 findings"
+    }
+  },
+  "finalIndependentReview": {
+    "reviewedPullRequestHead": "2b2532d360b749e1625fba7851490ed038b87d30",
+    "reviewedTree": "e140412c68da77c6f2f24a920fcc219fc4d442b5",
+    "baseCommit": "34a288b7ca7797876981b22b11dc1d2d4d421b02",
+    "scoreOutOf10": 9,
+    "actionableP0ToP3Findings": 0,
+    "result": "passed; the reviewer confirmed the PID fix, complete source/log/report/screenshot hashes, focus boundary, private/open/draft PR metadata, and no Actions runs.",
+    "reviewLedgerCommit": "pending exact-head re-review"
   }
 }
