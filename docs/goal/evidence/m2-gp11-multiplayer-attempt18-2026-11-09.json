@@ -211,14 +211,15 @@
     "fix": "Acceptance now includes the post-B cow position and compares restart position to the layout target; live assertions run after B attack and same-world restart.",
     "regression": "Unit fixture moves the cow one block within the same chunk after B attack and after restart; each corresponding acceptance predicate must fail.",
     "newHeadReview": {
-      "reviewedHead": "ee8ab20b4e435f990996a55ab4c9f75b60cd217d",
+      "initialReviewedHead": "ee8ab20b4e435f990996a55ab4c9f75b60cd217d",
+      "finalReviewedHead": "c9f4f101f58ada6c8d6c9c03df8fe41b369dd1fa",
       "base": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
       "scoreOutOf10": 9,
       "actionableP0P3Findings": 0,
       "recommendation": "Approve for merge after the normal approval step.",
-      "verified": "Complete PR diff, P3 closure, test-log/report hashes, Java-only scope, unchanged architecture files, and focus boundary.",
+      "verified": "Complete PR diff, same-chunk drift correction, report and test-log hashes, Java-only scope, unchanged architecture files, and focus boundary.",
       "testsRerunByReviewer": false,
-      "followUp": "This docs-only review-result update changes the PR head; final exact-head recheck is pending."
+      "exactFinalHeadConfirmed": true
     }
   },
   "verification": {
@@ -237,35 +238,48 @@
   },
   "sourceFiles": {
     "scripts/m2-java-multiplayer-gameplay.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-java-multiplayer-gameplay.py",
+      "path": "scripts/m2-java-multiplayer-gameplay.py",
       "bytes": 64379,
       "sha256": "790cf1bf606c50a131d3b61d17a156cdc8c48bc0bd8570f97ae5e72e67f49cd2"
     },
     "scripts/test_m2_java_multiplayer_gameplay.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_java_multiplayer_gameplay.py",
+      "path": "scripts/test_m2_java_multiplayer_gameplay.py",
       "bytes": 24747,
       "sha256": "8ea20a4dfad86cea736dd71db2598f01f9c6a5e3b7f20e776b2d08ce0f8867b4"
     },
     "scripts/m2-headless-official-client.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-headless-official-client.py",
+      "path": "scripts/m2-headless-official-client.py",
       "bytes": 63493,
       "sha256": "dd779a16dbe3bb96ff13ac9b9c2c4a207f09bf69648f94e0b11818c621bd0e22"
     },
     "scripts/test_m2_headless_official_client.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_headless_official_client.py",
+      "path": "scripts/test_m2_headless_official_client.py",
       "bytes": 37018,
       "sha256": "89f644402967e7738224b2d0e66ea34aaa645cc67226a82dc3dae1e8299dcfe0"
     },
     "scripts/m2-java-real-client-gameplay.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/m2-java-real-client-gameplay.py",
+      "path": "scripts/m2-java-real-client-gameplay.py",
       "bytes": 53324,
       "sha256": "49dde0d9a922ccd87c34d6579c4865c6ede10dadf7757ddb0334dab623eee5d4"
     },
     "scripts/test_m2_java_real_client_gameplay.py": {
-      "path": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/scripts/test_m2_java_real_client_gameplay.py",
+      "path": "scripts/test_m2_java_real_client_gameplay.py",
       "bytes": 25016,
       "sha256": "477c67d380b188c7ffb3307d7a190f3f6bdf2c70ca499c70635e226a027bd9eb"
     }
   },
-  "retention": "Full JSON report, server/client logs, world, playerdata and original XWD captures remain under the persistent task cache; this checked-in manifest is the bounded summary."
+  "retention": "Full JSON report, server/client logs, world, playerdata and original XWD captures remain under the persistent task cache; this checked-in manifest is the bounded summary.",
+  "merge": {
+    "pullRequest": 347,
+    "repository": "nico2525nn/rs-fabric",
+    "state": "MERGED",
+    "mergedAtUtc": "2026-11-09T12:50:39Z",
+    "mergeMethod": "squash",
+    "reviewedHead": "c9f4f101f58ada6c8d6c9c03df8fe41b369dd1fa",
+    "base": "74faf25f0e0b8dbc5623d84a314bf20b5f9e300f",
+    "mergeCommit": "ad392cbcfc479fccf1a8c6c95c90b486b7d1b620",
+    "mergeTree": "cb2214ee75414eb12e8ac4271a96d619f2e6e35b",
+    "checks": "none; local tests and integration were used; GitHub Actions were not dispatched"
+  },
+  "sourceFilesTree": "cb2214ee75414eb12e8ac4271a96d619f2e6e35b"
 }
