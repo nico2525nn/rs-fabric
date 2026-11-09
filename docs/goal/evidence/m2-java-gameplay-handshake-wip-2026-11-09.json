@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-11-09T03:59:00Z",
+  "recordedAt": "2026-11-09T04:18:00Z",
   "goalStatus": "active; M0-M12 completion remains unproven",
   "worktree": {
     "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
@@ -9,7 +9,9 @@
     "rootMainWorktreeTouchedByThisTask": false,
     "otherTaskWorktreesWithUncommittedChanges": 11,
     "otherTaskWorktreesRemoved": 0,
-    "worktreeDirtyAtObservation": false,
+    "worktreeDirtyAtObservation": true,
+    "pushedHeadAtObservation": "2783627eaef819cee40292c072353cad92e672f8",
+    "pushedTreeAtObservation": "5508785ac78e5ee150ec25709eb9f086795c03d9",
     "implementationCommit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
     "implementationTree": "03dd11c11103961fc3807974e0cda788186e2b10",
     "pushed": true
@@ -86,6 +88,58 @@
     "buildAndRuntimeIntegration": "not rerun; only Python test harness changed, and GUI focus safety remains unproven",
     "actionsUsed": false
   },
+  "reviewFollowUp": {
+    "reviewedImplementationCommit": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
+    "reviewedPrHead": "2783627eaef819cee40292c072353cad92e672f8",
+    "scoreOutOf10": 6,
+    "actionableP2Findings": [
+      {
+        "finding": "Server readiness timeout could leave the started server process alive.",
+        "resolution": "start_server now invokes cleanup on startup, readiness, or selector validation failure; added regression test."
+      },
+      {
+        "finding": "A control signal became visible before its payload was fully written.",
+        "resolution": "The publisher writes and fsyncs a same-directory temporary file, then atomically hard-links it to the signal path; added visibility regression test."
+      },
+      {
+        "finding": "The execution plan was read from a developer-specific absolute path.",
+        "resolution": "The runner now resolves checkout PLAN2.md first and falls back to tracked docs/goal/MASTER_PLAN.md; added precedence and fallback tests."
+      }
+    ],
+    "followUpReview": "pending",
+    "mergeRecommendation": "do not merge; attempt6 failed and focus/runtime integration remain unresolved"
+  },
+  "reviewFixSource": {
+    "basedOnPrHead": "2783627eaef819cee40292c072353cad92e672f8",
+    "combinedCodeAndTestDiffSha256": "f60ad6834a26edc4222c0e64c71f867b7ebfc72a60cc484478d59f97179f116a",
+    "files": {
+      "scripts/m2-java-real-client-gameplay.py": "13d60b6b12b94de6381771e4bac1b33a6b50855ce75ba6c8723a58e88d3f2be5",
+      "scripts/test_m2_java_real_client_gameplay.py": "32b9ba1699a902f493967afc89ca6132be619fb9e1f10934c57937a72dd8b1d8"
+    },
+    "tests": {
+      "gameplayHarness": {
+        "result": "17/17 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-gameplay-tests-20261109.log",
+        "sha256": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c"
+      },
+      "headlessClient": {
+        "result": "23/23 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-headless-tests-20261109.log",
+        "sha256": "ff4bc5570c0641cbb2c3186ef97bbbec3aef8b992021eaf7b3d817bb8ad644fe"
+      },
+      "m2Matrix": {
+        "result": "30/30 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-matrix-tests-20261109.log",
+        "sha256": "5579a56df18a23288b9279eac049a2964c92e2615b9f29de88184cd5b0f0c08f"
+      },
+      "astAndGoalPlan": {
+        "result": "Python AST passed; checkout MASTER_PLAN fallback selected and hash matched the plan ledger.",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-source-check-20261109.log",
+        "sha256": "a9fe3bba3bbab10f942841314e85a4685ba229609d3e64f492d642b75ddaba1a"
+      },
+      "gitDiffCheck": "passed"
+    }
+  },
   "storageCleanup": {
     "target": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target",
     "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
@@ -108,12 +162,13 @@
       "repositoryPrivate": true,
       "state": "OPEN",
       "draft": true,
-      "headCommitAtObservation": "ae3482f7d4a4ebddcaae852b8fffacf4181b7b83",
+      "headCommitAtObservation": "2783627eaef819cee40292c072353cad92e672f8",
       "actionsDispatched": false
     },
-    "independentStrictReview": "pending"
+    "independentStrictReview": "6/10; three P2 findings fixed in local follow-up; exact-head follow-up review pending"
   },
   "remaining": [
+    "Commit, push, and independently re-review the three P2 follow-up fixes at the final PR head.",
     "Rerun same-world Java physical gameplay and require same-player inventory Count 1 after restart.",
     "Resolve and verify the user's reported desktop-focus theft before launching another Minecraft or Prism GUI.",
     "Complete M2 acceptance before advancing the dependency graph; M0-M1 and M3-M12 remain subject to the full Goal audit."

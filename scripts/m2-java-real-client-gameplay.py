@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -72,6 +73,19 @@ def sha256_file(path, *, maximum_bytes=None):
                 raise RuntimeError(f"file exceeds the configured evidence bound: {path}")
             digest.update(block)
     return digest.hexdigest()
+
+
+def resolve_goal_plan_path(root=ROOT):
+    root = Path(root)
+    for candidate in (root / "PLAN2.md", root / "docs" / "goal" / "MASTER_PLAN.md"):
+        if candidate.is_symlink():
+            raise RuntimeError(f"goal execution plan must not be a symlink: {candidate}")
+        if candidate.is_file():
+            return candidate.resolve(strict=True)
+    raise FileNotFoundError(
+        "goal execution plan is missing; expected PLAN2.md or docs/goal/MASTER_PLAN.md "
+        f"under {root}"
+    )
 
 
 def assert_persistent_directory(path, label):
@@ -276,15 +290,23 @@ def start_server(runtime, fixture, artifacts, jdk17_home, gradle_jdk_home,
         ROOT,
         log_path,
     )
-    server.wait_ready(timeout=180)
-    log_text = "".join(server.lines)
-    if "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" not in log_text:
-        server.cleanup()
-        raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={log_path}")
-    if "Loading Minecraft 1.20.1 with Fabric Loader" not in log_text:
-        server.cleanup()
-        raise RuntimeError(f"Fabric 1.20.1 did not start; log={log_path}")
-    return server
+    try:
+        server.wait_ready(timeout=180)
+        log_text = "".join(server.lines)
+        if "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" not in log_text:
+            raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={log_path}")
+        if "Loading Minecraft 1.20.1 with Fabric Loader" not in log_text:
+            raise RuntimeError(f"Fabric 1.20.1 did not start; log={log_path}")
+        return server
+    except BaseException as startup_error:
+        try:
+            server.cleanup()
+        except Exception as cleanup_error:
+            raise RuntimeError(
+                f"server startup failed ({type(startup_error).__name__}: {startup_error}); "
+                f"cleanup also failed ({type(cleanup_error).__name__}: {cleanup_error})"
+            ) from startup_error
+        raise
 
 
 def stop_server(server):
@@ -370,13 +392,24 @@ def publish_control_signal(path, value):
     path = Path(path)
     if path.is_symlink() or path.exists():
         raise RuntimeError(f"refusing to overwrite a physical-gameplay control signal: {path}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
-    flags |= getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags, 0o600)
-    with os.fdopen(descriptor, "w", encoding="ascii") as output:
-        output.write(value + "\n")
-        output.flush()
-        os.fsync(output.fileno())
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="ascii") as output:
+            descriptor = None
+            output.write(value + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+        # Publish only a fully written signal. link() is atomic and fails if a
+        # competing publisher created the destination after the initial check.
+        os.link(temporary_path, path, follow_symlinks=False)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        try:
+            temporary_path.unlink()
+        except FileNotFoundError:
+            pass
     return path
 
 
@@ -714,6 +747,7 @@ def validate_physical_client_action_report(client_report, collection_movement):
 
 
 def run_probe(args):
+    goal_plan_path = resolve_goal_plan_path(ROOT)
     runtime = Path(args.runtime).resolve(strict=True)
     source_fixture = validate_fixture(args.server_directory)
     artifacts = Path(args.runtime_artifacts).resolve(strict=True)
@@ -1059,7 +1093,8 @@ def run_probe(args):
         "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source": m2.source_identity(),
         "planSha256": sha256_file(ROOT / "PLAN.md"),
-        "goalPlanSha256": sha256_file(Path("/home/nico/dev/rs-fabric/PLAN2.md")),
+        "goalPlanPath": str(goal_plan_path),
+        "goalPlanSha256": sha256_file(goal_plan_path),
         "worldAuthority": "FULL_JAVA only; the isolated real Minecraft server owns world and inventory state",
         "prismUsed": False,
         "audioEnabled": False,

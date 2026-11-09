@@ -135,6 +135,64 @@ class M2JavaRealClientGameplayTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid.*signal"):
                 gameplay.publish_control_signal(Path(temporary) / "unexpected", "again")
 
+    def test_control_signal_is_atomically_visible_only_after_its_complete_payload(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "break-release"
+            real_link = gameplay.os.link
+
+            def observe_publish(source, destination, **kwargs):
+                self.assertEqual(Path(destination), path)
+                self.assertFalse(path.exists())
+                self.assertEqual(Path(source).read_text(encoding="ascii"), "release\n")
+                real_link(source, destination, **kwargs)
+
+            with mock.patch.object(gameplay.os, "link", side_effect=observe_publish):
+                gameplay.publish_control_signal(path, "release")
+            self.assertEqual(path.read_text(encoding="ascii"), "release\n")
+            self.assertEqual(sorted(item.name for item in path.parent.iterdir()), [path.name])
+
+    def test_goal_plan_resolves_checkout_copy_and_prefers_root_user_plan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tracked_plan = root / "docs" / "goal" / "MASTER_PLAN.md"
+            tracked_plan.parent.mkdir(parents=True)
+            tracked_plan.write_text("tracked plan\n", encoding="utf-8")
+            self.assertEqual(gameplay.resolve_goal_plan_path(root), tracked_plan.resolve())
+
+            user_plan = root / "PLAN2.md"
+            user_plan.write_text("user plan\n", encoding="utf-8")
+            self.assertEqual(gameplay.resolve_goal_plan_path(root), user_plan.resolve())
+
+    def test_goal_plan_resolution_rejects_missing_plan_and_symlink(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(FileNotFoundError, "goal execution plan"):
+                gameplay.resolve_goal_plan_path(root)
+
+            target = root / "outside-plan.md"
+            target.write_text("plan\n", encoding="utf-8")
+            (root / "PLAN2.md").symlink_to(target)
+            with self.assertRaisesRegex(RuntimeError, "must not be a symlink"):
+                gameplay.resolve_goal_plan_path(root)
+
+    def test_start_server_cleans_up_if_readiness_wait_fails(self):
+        server = mock.Mock()
+        server.lines = []
+        server.wait_ready.side_effect = TimeoutError("readiness timeout")
+        with mock.patch.object(gameplay.m1, "ServerRun", return_value=server):
+            with self.assertRaisesRegex(TimeoutError, "readiness timeout"):
+                gameplay.start_server(
+                    Path("/runtime"),
+                    Path("/fixture"),
+                    Path("/artifacts"),
+                    Path("/jdk17"),
+                    Path("/jdk25"),
+                    Path("/cache"),
+                    Path("/tmp/task"),
+                    Path("/reports/server.log"),
+                )
+        server.cleanup.assert_called_once_with()
+
     def test_break_cycle_releases_after_air_readback_and_skips_movement_when_picked_up(self):
         events = []
         with tempfile.TemporaryDirectory() as temporary:
