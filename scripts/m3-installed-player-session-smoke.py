@@ -8302,7 +8302,7 @@ def prepare_online_vanilla_playerdata_backup_source(
             terminate_profile_runtime_group(baseline_process)
 
 
-def make_protocol_client_command(port, *extra_arguments):
+def make_protocol_client_command(port, *extra_arguments, username="M3Installed"):
     return [
         sys.executable,
         str(REPOSITORY / "scripts" / "phase1-smoke.py"),
@@ -8313,12 +8313,226 @@ def make_protocol_client_command(port, *extra_arguments):
         "--timeout",
         "90",
         "--username",
-        "M3Installed",
+        username,
         "--allow-variable-spawn",
         "--allow-uncompressed",
         "--fabric-server-budget",
         *extra_arguments,
     ]
+
+
+def verify_concurrent_transport_sessions(runtime_output):
+    expected = [("1", "M3ConcurrentA"), ("2", "M3ConcurrentB")]
+    authenticated = re.findall(
+        r"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=(\d+) uuid=([^ ]+) username=([^ ]+) remote=([^ ]+)",
+        runtime_output,
+    )
+    bound = re.findall(
+        r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=([^ ]+) username=([^ ]+) players=(\d+) remote=([^ ]+) handler=([^ ]+)",
+        runtime_output,
+    )
+    completed_pattern = (
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) uuid=([^ ]+) username=([^ ]+) "
+        r"rust_packets_to_java=(\d+) java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
+        r"rust_disconnect=true java_close=true"
+    )
+    completed = re.findall(completed_pattern, runtime_output)
+    retired = re.findall(
+        completed_pattern.replace("RUST_PLAYER_SESSION_COMPLETE", "RUST_PLAYER_SESSION_RETIRED"),
+        runtime_output,
+    )
+    if not all(len(rows) == 2 for rows in (authenticated, bound, completed, retired)):
+        raise RuntimeError(
+            "concurrent M3 transport did not authenticate, bind, complete, and retire exactly two sessions"
+        )
+    identities = [(row[0], row[1], row[2]) for row in authenticated]
+    if [(generation, username) for generation, _uuid, username in identities] != expected:
+        raise RuntimeError(f"concurrent M3 session identities were not admitted in order: {identities}")
+    if len({row[1] for row in identities}) != 2:
+        raise RuntimeError("concurrent M3 sessions did not have distinct offline player UUIDs")
+    authenticated_set = set(identities)
+    if [(row[0], row[1], row[2]) for row in bound] != identities:
+        raise RuntimeError("concurrent M3 Java bindings differ from Rust admission order")
+    for label, rows in (("completed", completed), ("retired", retired)):
+        observed = [(row[0], row[1], row[2]) for row in rows]
+        if len(set(observed)) != 2 or set(observed) != authenticated_set:
+            raise RuntimeError(f"concurrent M3 {label} identities differ from Rust-authenticated transports")
+    bound_counts = [(row[0], row[3]) for row in bound]
+    if bound_counts != [("1", "1"), ("2", "2")]:
+        raise RuntimeError(f"Java PlayerManager did not retain both live players at the second bind: {bound_counts}")
+    for row in completed:
+        if any(int(row[index]) <= 0 for index in (3, 4, 5)):
+            raise RuntimeError(f"concurrent M3 session carried no bidirectional packets: {row}")
+    bound_by_generation = {row[0]: row for row in bound}
+    completed_by_generation = {row[0]: row for row in completed}
+    session_summary = re.findall(
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 "
+        r"generations=([^ ]+) rust_grants=(\d+) java_acks=(\d+) failure=None",
+        runtime_output,
+    )
+    tick_summary = re.findall(
+        r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+        r"rust_grants=(\d+) java_acks=(\d+) failure=None",
+        runtime_output,
+    )
+    if (
+        len(session_summary) != 1
+        or len(tick_summary) != 1
+        or set(session_summary[0][0].split(",")) != {row[0] for row in identities}
+        or session_summary[0][1:] != tick_summary[0]
+    ):
+        raise RuntimeError("concurrent M3 sessions did not complete under one shared Rust/Java tick authority")
+    if "RS_FABRIC_M3_RUST_TRANSPORT_REJECTED reason=required-session-limit" in runtime_output:
+        raise RuntimeError("concurrent M3 transport rejected one of its two required players")
+    return {
+        "players": [
+            {
+                "generation": int(identity[0]),
+                "uuid": identity[1],
+                "username": identity[2],
+                "javaPlayerCountAtBind": int(bound_by_generation[identity[0]][3]),
+                "rustPacketsToJava": int(completed_by_generation[identity[0]][3]),
+                "javaPacketsToRust": int(completed_by_generation[identity[0]][4]),
+                "javaOutboundBytes": int(completed_by_generation[identity[0]][5]),
+            }
+            for index, identity in enumerate(identities)
+        ],
+        "sharedTickGrants": int(session_summary[0][1]),
+        "sharedTickAcknowledgements": int(session_summary[0][2]),
+        "simultaneousJavaPlayersObserved": True,
+    }
+
+
+def run_concurrent_transport_pair(
+    *, port, runtime_process, runtime_log, environment, evidence, server_properties_sha256
+):
+    usernames = ("M3ConcurrentA", "M3ConcurrentB")
+    client_logs = {name: evidence / f"{name.lower()}-client.log" for name in usernames}
+    client_reports = {name: evidence / f"{name.lower()}-client.json" for name in usernames}
+    processes = {}
+    handles = {}
+
+    def start_client(username, hold_seconds):
+        command = make_protocol_client_command(
+            port,
+            "--hold-open-seconds",
+            str(hold_seconds),
+            "--report",
+            str(client_reports[username]),
+            username=username,
+        )
+        handles[username] = client_logs[username].open("wb")
+        processes[username] = subprocess.Popen(
+            command,
+            cwd=REPOSITORY,
+            env=environment,
+            stdout=handles[username],
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+    try:
+        start_client("M3ConcurrentA", 20)
+        wait_for_markers(
+            runtime_process,
+            runtime_log,
+            ["RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 "],
+            timeout=120,
+        )
+        if processes["M3ConcurrentA"].poll() is not None:
+            raise RuntimeError("first Protocol 763 player disconnected before the second Java bind")
+        start_client("M3ConcurrentB", 12)
+        wait_for_markers(
+            runtime_process,
+            runtime_log,
+            ["RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 "],
+            timeout=120,
+        )
+        if processes["M3ConcurrentA"].poll() is not None or processes["M3ConcurrentB"].poll() is not None:
+            raise RuntimeError("a Protocol 763 player disconnected before both Java players were live")
+        if not re.search(
+            r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 [^\n]* players=2 ",
+            read_recent(runtime_log),
+        ):
+            raise RuntimeError("second Rust-authenticated player was not bound while the first Java player remained live")
+
+        client_statuses = {}
+        for username in usernames:
+            client_statuses[username] = processes[username].wait(timeout=120)
+            handles[username].close()
+            if client_statuses[username] != 0:
+                raise RuntimeError(
+                    f"{username} Protocol 763 client failed with {client_statuses[username]}: "
+                    f"{client_logs[username].read_text(encoding='utf-8', errors='replace')[-6000:]}"
+                )
+            report = json.loads(client_reports[username].read_text(encoding="utf-8"))
+            login = report.get("login")
+            if (
+                not isinstance(login, dict)
+                or login.get("loginSuccessPackets", 0) < 1
+                or login.get("gameJoinPackets", 0) < 1
+                or login.get("chunkDataPackets", 0) < 1
+                or login.get("keepAliveResponses", 0) < 1
+            ):
+                raise RuntimeError(f"{username} did not complete Fabric login, chunk delivery, and keepalive: {report}")
+
+        runtime_status = runtime_process.wait(timeout=300)
+        if not terminate_profile_runtime_group(runtime_process):
+            raise TimeoutError("concurrent M3 runtime process group remained alive after clean session completion")
+        output = runtime_log.read_text(encoding="utf-8", errors="replace")
+        if runtime_status != 0:
+            raise RuntimeError(f"concurrent M3 runtime exited with {runtime_status}:\n{output[-12000:]}")
+        session_evidence = verify_concurrent_transport_sessions(output)
+        observer = capture_observer_report(output, evidence, "concurrent-player-sessions")
+        reserved = next(
+            line for line in output.splitlines() if line.startswith(OBSERVER_REPORT_RESERVED)
+        )
+        observer_source = Path(reserved[len(OBSERVER_REPORT_RESERVED) :])
+        observer_source.unlink(missing_ok=True)
+        observer_source.with_name(observer_source.name + ".lock").unlink(missing_ok=True)
+        report_path = evidence / "result.json"
+        report = {
+            "schema": 1,
+            "profile": "two concurrent offline Protocol 763 sessions",
+            "clientType": "headless Protocol 763; no Prism or Minecraft GUI",
+            "runtimeExitCode": runtime_status,
+            "javaServerPropertiesSha256": server_properties_sha256,
+            "sessions": session_evidence,
+            "clients": {
+                username: {
+                    "exitCode": client_statuses[username],
+                    "login": json.loads(client_reports[username].read_text(encoding="utf-8"))["login"],
+                    "log": {
+                        "path": client_logs[username].name,
+                        "bytes": client_logs[username].stat().st_size,
+                        "sha256": sha256(client_logs[username]),
+                    },
+                }
+                for username in usernames
+            },
+            "runtimeLog": {
+                "path": runtime_log.name,
+                "bytes": runtime_log.stat().st_size,
+                "sha256": sha256(runtime_log),
+            },
+            "observer": observer,
+            "scope": (
+                "Both distinct headless Protocol 763 players logged into one installed Fabric 1.20.1 server, "
+                "were concurrently present in the Java PlayerManager, exchanged packets through separate Rust "
+                "generations, and shared one Rust/Java tick authority before clean disconnect and retirement. "
+                "This proves concurrent transport, Java binding, chunk delivery, and lifecycle only; it does not "
+                "prove simultaneous world actions, arbitrary Mod/Create compatibility, or M3 Exit."
+            ),
+        }
+        report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK report={report_path} sha256={sha256(report_path)}")
+    finally:
+        for handle in handles.values():
+            if not handle.closed:
+                handle.close()
+        for process in processes.values():
+            if process_group_is_alive(process.pid):
+                terminate_profile_runtime_group(process)
 
 
 def run_off_thread_inventory_fault_profile(
@@ -10434,6 +10648,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-session-pair",
+        action="store_true",
+        help=(
+            "connect two distinct headless Protocol 763 players concurrently and require both real Java player bindings "
+            "to coexist through clean disconnect and retirement"
+        ),
+    )
+    parser.add_argument(
         "--player-inventory-callback-and-reload",
         action="store_true",
         help="run an independent Fabric inventory callback through Rust, observe the packet, and verify saved playerdata after same-world restart",
@@ -10574,6 +10796,7 @@ def main():
         (
             args.player_action_and_reload,
             args.player_action_reconnect_and_reload,
+            args.player_concurrent_session_pair,
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
@@ -11035,7 +11258,11 @@ def main():
                         if inventory_callback_profile
                         else "--m3-player-action-reconnect-smoke"
                         if reconnect_profile
-                        else "--m3-player-action-smoke" if args.player_action_and_reload else "--m3-player-session"
+                        else "--m3-player-action-smoke"
+                        if args.player_action_and_reload
+                        else "--m3-player-session-concurrent"
+                        if args.player_concurrent_session_pair
+                        else "--m3-player-session"
                     ),
                     str(fixture),
                 ],
@@ -11063,6 +11290,17 @@ def main():
             ],
             timeout=900,
         )
+
+        if args.player_concurrent_session_pair:
+            run_concurrent_transport_pair(
+                port=rust_port,
+                runtime_process=process,
+                runtime_log=runtime_log,
+                environment=environment,
+                evidence=evidence,
+                server_properties_sha256=java_server_properties_sha256,
+            )
+            return
 
         if online_auth_profile:
             client_report_path = evidence / "online-real-client.json"

@@ -404,10 +404,10 @@ def verify_status(host, port, timeout):
         return status
 
 
-def read_play_packet(sock, compression_enabled):
+def read_play_packet(sock, compression_enabled, *, allow_set_compression=True):
     wire = read_exact(sock, read_socket_varint(sock))
     first_id, offset = decode_varint(wire)
-    if not compression_enabled and first_id == 3:
+    if not compression_enabled and allow_set_compression and first_id == 3:
         threshold, _ = decode_varint(wire, offset)
         return first_id, None, threshold, False
 
@@ -432,15 +432,14 @@ def wait_for_server_close(sock, timeout, compression_enabled, compression_thresh
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            packet_id, body, threshold, _ = read_play_packet(sock, compression_enabled)
+            packet_id, body, threshold, _ = read_play_packet(
+                sock, compression_enabled, allow_set_compression=False
+            )
         except socket.timeout:
             continue
         except (ConnectionResetError, EOFError):
             return
-        if packet_id == 3:
-            compression_enabled = True
-            compression_threshold = threshold
-        elif packet_id == 35:
+        if packet_id == 35:
             _, offset = decode_varint(body)
             keep_alive_id = body[offset : offset + 8]
             if len(keep_alive_id) != 8:
@@ -796,7 +795,7 @@ def perform_m3_player_block_break(
             sock.settimeout(min(0.1, max(0.01, deadline - time.monotonic())))
             try:
                 packet_id, body, threshold, _compressed_frame = read_play_packet(
-                    sock, compression_enabled
+                    sock, compression_enabled, allow_set_compression=False
                 )
             except socket.timeout:
                 continue
@@ -810,10 +809,7 @@ def perform_m3_player_block_break(
                 total_body_bytes,
                 max_response_packet_count,
             )
-            if packet_id == 3:
-                compression_enabled = True
-                compression_threshold = threshold
-            elif packet_id == 35:
+            if packet_id == 35:
                 _, offset = decode_varint(body)
                 keep_alive_id = body[offset : offset + 8]
                 if len(keep_alive_id) != 8:
@@ -1002,7 +998,9 @@ def perform_m3_player_block_break(
         remaining = deadline - time.monotonic()
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
-            packet_id, body, threshold, _compressed_frame = read_play_packet(sock, compression_enabled)
+            packet_id, body, threshold, _compressed_frame = read_play_packet(
+                sock, compression_enabled, allow_set_compression=False
+            )
         except (ConnectionResetError, EOFError):
             if allow_handoff_failure_disconnect and stop_sent:
                 return handoff_failure_disconnect_result()
@@ -1053,10 +1051,7 @@ def perform_m3_player_block_break(
             total_body_bytes,
             max_response_packet_count,
         )
-        if packet_id == 3:
-            compression_enabled = True
-            compression_threshold = threshold
-        elif packet_id == 35:
+        if packet_id == 35:
             _, offset = decode_varint(body)
             keep_alive_id = body[offset : offset + 8]
             if len(keep_alive_id) != 8:
@@ -1496,7 +1491,9 @@ def perform_m3_player_block_placement(
     while time.monotonic() < deadline:
         sock.settimeout(max(0.001, deadline - time.monotonic()))
         try:
-            packet_id, body, threshold, compressed_frame = read_play_packet(sock, compression_enabled)
+            packet_id, body, threshold, compressed_frame = read_play_packet(
+                sock, compression_enabled, allow_set_compression=False
+            )
         except socket.timeout:
             break
         except (EOFError, ConnectionResetError):
@@ -1862,7 +1859,9 @@ def verify_login_and_chunks(
                 if record_empty_inventory_updates:
                     sock.settimeout(max(0.001, min(timeout, idle_deadline - time.monotonic())))
                 packet_id, body, threshold, compressed_frame = read_play_packet(
-                    sock, compression_enabled
+                    sock,
+                    compression_enabled,
+                    allow_set_compression=not login_state_complete,
                 )
             except socket.timeout:
                 break
@@ -1870,7 +1869,7 @@ def verify_login_and_chunks(
             packet_counts[packet_id] += 1
             if len(packets) < MAX_RETAINED_PACKET_DIAGNOSTICS:
                 packets.append((packet_id, None if body is None else len(body), threshold))
-            if packet_id == 3:
+            if packet_id == 3 and not login_state_complete:
                 compression_enabled = True
                 if threshold < 0 or threshold > MAX_DECOMPRESSED_PACKET_BYTES:
                     raise ValueError("invalid Set Compression threshold")

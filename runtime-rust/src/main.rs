@@ -29,6 +29,7 @@ struct M3PlayerSessionConfig {
     network: NetworkSettings,
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
     required_sessions: u64,
+    max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     action_observation: rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation,
 }
@@ -206,6 +207,7 @@ fn main() {
                 runtime,
                 config.network,
                 config.required_sessions,
+                config.max_active_sessions,
                 config.action_observation,
             ),
         };
@@ -344,6 +346,7 @@ enum RuntimeCommand {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum M3InstalledPlayerSessionMode {
     TransportOnly,
+    ConcurrentTransportOnly,
     OnlineTransportOnly,
     OnlineGlassBreak,
     OnlineDurableGlassBreak,
@@ -578,7 +581,20 @@ fn validate_m3_test_probe_environment(
 }
 
 fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> u64 {
-    if mode == M3InstalledPlayerSessionMode::GlassBreakThenReconnect {
+    if matches!(
+        mode,
+        M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+            | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+    ) {
+        2
+    } else {
+        1
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn max_active_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> usize {
+    if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly) {
         2
     } else {
         1
@@ -719,6 +735,7 @@ fn parse_runtime_command(
             Ok(RuntimeCommand::Phase8HybridWorker)
         }
         Some("--m3-player-session")
+        | Some("--m3-player-session-concurrent")
         | Some("--m3-player-session-online")
         | Some("--m3-player-action-online-smoke")
         | Some("--m3-player-action-online-durable-smoke")
@@ -759,6 +776,9 @@ fn parse_runtime_command(
         | Some("--m3-player-inventory-callback-smoke-reload") => {
             let mode = match option.to_str() {
                 Some("--m3-player-session") => M3InstalledPlayerSessionMode::TransportOnly,
+                Some("--m3-player-session-concurrent") => {
+                    M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+                }
                 Some("--m3-player-session-online") => {
                     M3InstalledPlayerSessionMode::OnlineTransportOnly
                 }
@@ -1401,6 +1421,7 @@ fn start_optional_java_runtime(
         };
         let profile_name = match *mode {
             M3InstalledPlayerSessionMode::TransportOnly => "transport-only",
+            M3InstalledPlayerSessionMode::ConcurrentTransportOnly => "concurrent-transport-only",
             M3InstalledPlayerSessionMode::OnlineTransportOnly => {
                 "online-authenticated-transport-only"
             }
@@ -3201,6 +3222,7 @@ fn preflight_m3_player_session(
         if !matches!(
             mode,
             M3InstalledPlayerSessionMode::TransportOnly
+                | M3InstalledPlayerSessionMode::ConcurrentTransportOnly
                 | M3InstalledPlayerSessionMode::OnlineTransportOnly
         ) {
             require_m3_action_smoke_fixture(server_directory)?;
@@ -3280,6 +3302,7 @@ fn preflight_m3_player_session(
         );
         let action_observation = match mode {
             M3InstalledPlayerSessionMode::TransportOnly
+            | M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             | M3InstalledPlayerSessionMode::OnlineTransportOnly
             | M3InstalledPlayerSessionMode::PrepareSavedGlass
             | M3InstalledPlayerSessionMode::VerifyEmptyInventory
@@ -3365,6 +3388,7 @@ fn preflight_m3_player_session(
             network,
             failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
             required_sessions: required_sessions_for_m3_player_session(*mode),
+            max_active_sessions: max_active_sessions_for_m3_player_session(*mode),
             pause_packet_drain_after_player_action: false,
             action_observation,
         }));
@@ -3419,6 +3443,7 @@ fn preflight_m3_player_session(
         network,
         failure_injection,
         required_sessions,
+        max_active_sessions: 1,
         pause_packet_drain_after_player_action,
         action_observation,
     }))
@@ -3595,6 +3620,7 @@ mod tests {
 
         for mode in [
             M3InstalledPlayerSessionMode::TransportOnly,
+            M3InstalledPlayerSessionMode::ConcurrentTransportOnly,
             M3InstalledPlayerSessionMode::GlassBreak,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
@@ -4508,10 +4534,61 @@ mod tests {
                 mode: super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect,
             } if server_directory == Path::new("/srv/fabric")
         ));
+        let concurrent = parse_runtime_command(
+            [
+                "--m3-player-session-concurrent".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            concurrent,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
 
         assert_eq!(
             super::required_sessions_for_m3_player_session(
                 super::M3InstalledPlayerSessionMode::GlassBreak
+            ),
+            1
+        );
+        assert_eq!(
+            super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+            ),
+            2
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+            ),
+            1
+        );
+        assert_eq!(
+            super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+            ),
+            2
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+            ),
+            2
+        );
+        assert_eq!(
+            super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::TransportOnly
+            ),
+            1
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::TransportOnly
             ),
             1
         );
