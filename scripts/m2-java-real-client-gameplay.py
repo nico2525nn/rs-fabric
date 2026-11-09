@@ -132,6 +132,28 @@ def validate_fixture(path):
     return path
 
 
+def gameplay_server_properties(port, world_name):
+    return {
+        "level-name": world_name,
+        "level-seed": "0",
+        "level-type": "minecraft:flat",
+        "generate-structures": "false",
+        "server-ip": "127.0.0.1",
+        "server-port": str(port),
+        "online-mode": "false",
+        "enforce-secure-profile": "false",
+        "spawn-protection": "0",
+        "gamemode": "survival",
+        "force-gamemode": "true",
+        "difficulty": "peaceful",
+        "spawn-monsters": "false",
+        "spawn-animals": "false",
+        "view-distance": "4",
+        "simulation-distance": "4",
+        "motd": "RS-Fabric M2 isolated physical gameplay probe",
+    }
+
+
 def prepare_server_fixture(source, destination, runtime_artifacts, fabric_api, port, world_name):
     source = validate_fixture(source)
     destination = Path(destination)
@@ -161,22 +183,7 @@ def prepare_server_fixture(source, destination, runtime_artifacts, fabric_api, p
     )
     m1.set_properties(
         destination / "server.properties",
-        {
-            "level-name": world_name,
-            "level-seed": "0",
-            "level-type": "minecraft:flat",
-            "generate-structures": "false",
-            "server-ip": "127.0.0.1",
-            "server-port": str(port),
-            "online-mode": "false",
-            "enforce-secure-profile": "false",
-            "spawn-protection": "0",
-            "gamemode": "survival",
-            "force-gamemode": "true",
-            "view-distance": "4",
-            "simulation-distance": "4",
-            "motd": "RS-Fabric M2 isolated physical gameplay probe",
-        },
+        gameplay_server_properties(port, world_name),
     )
     player_uuid = m1.offline_player_uuid(PLAYER_NAME)
     (destination / "ops.json").write_text(
@@ -817,6 +824,9 @@ def run_probe(args):
         "worldSeed": 0,
         "worldType": "minecraft:flat",
         "gameMode": "survival",
+        "difficulty": "peaceful",
+        "hostileMobSpawning": False,
+        "passiveMobSpawning": False,
         "playerName": PLAYER_NAME,
         "playerUuid": str(fixture_player_uuid),
         "serverAddress": f"127.0.0.1:{port}",

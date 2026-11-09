@@ -12,6 +12,14 @@ SPEC.loader.exec_module(gameplay)
 
 
 class M2JavaRealClientGameplayTests(unittest.TestCase):
+    def test_gameplay_fixture_keeps_survival_and_disables_mob_interference(self):
+        properties = gameplay.gameplay_server_properties(25565, "m2-test-world")
+
+        self.assertEqual(properties["gamemode"], "survival")
+        self.assertEqual(properties["difficulty"], "peaceful")
+        self.assertEqual(properties["spawn-monsters"], "false")
+        self.assertEqual(properties["spawn-animals"], "false")
+
     def test_support_preparation_replaces_grass_with_unbreakable_bedrock(self):
         server = object()
         events = []
