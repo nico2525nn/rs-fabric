@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T00:00:32+09:00",
+  "recordedAt": "2026-11-10T00:13:26+09:00",
   "milestone": "M3",
   "topic": "shared-world durable output gate and cross-session aggregate mailbox caps",
   "repository": {
@@ -10,7 +10,7 @@
     "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/349",
     "state": "OPEN",
     "draft": true,
-    "review": "fresh independent exact-head review pending"
+    "review": "current status correction awaits fresh independent exact-head review"
   },
   "source": {
     "branch": "goal/m3-simultaneous-java-bound-players",
@@ -42,7 +42,24 @@
         "resolution": "Added aggregateInboundByteLimitCoversMultipleSessionsAndRemovalCounters and aggregateOutboundByteLimitCoversMultipleSessionsAndRemovalCounters. Both use a package-private test budget capped at the unchanged production maximum and verify aggregate overflow, KeepAlive removal, poll, close, failure, and counters."
       }
     ],
-    "currentHeadReview": "pending; PR remains Draft and unmerged"
+    "currentHeadReview": "reviewed d78a49a66bc446112ce39e0c67440065f80d524d; score 7/10; aggregate-cap finding resolved; one stale-status P3 found and corrected below"
+  },
+  "latestIndependentReview": {
+    "reviewedHead": "d78a49a66bc446112ce39e0c67440065f80d524d",
+    "tree": "b8090d9dae3b3c46640146ecdd90f6f6be9354d3",
+    "base": "6de5f0e57feaa038f81e695ba55e90c8bed84cf8",
+    "scoreOutOfTen": 7,
+    "actionableFindings": [
+      {
+        "priority": "P3",
+        "finding": "STATUS.md still said to commit and push the persistent evidence update, although that had already been completed.",
+        "resolution": "Replaced the completed commit/push instruction with the pending exact-head review and required resolution/reverification before merge."
+      }
+    ],
+    "readOnly": true,
+    "testsRerunByReviewer": false,
+    "actionsDispatched": false,
+    "guiLaunched": false
   },
   "aggregateQueueRegression": {
     "productionInboundByteCap": 67108864,

@@ -1,9 +1,9 @@
 <a id="m3-shared-world-durability-gate-aggregate-cap-2026-11-09"></a>
-## Latest status — M3 shared-world durable gate and aggregate-cap regressions — 2026-11-10T00:00 JST
+## Latest status — M3 shared-world durable gate and aggregate-cap regressions — 2026-11-10T00:13 JST
 
 The M0–M12 Goal remains **active**. Private Draft [PR #349](https://github.com/nico2525nn/rs-fabric/pull/349) is on dedicated branch/worktree `goal/m3-simultaneous-java-bound-players`, based on `origin/main` `6de5f0e57feaa038f81e695ba55e90c8bed84cf8`. Current pushed code/test head is `4ee14d034d4f705ffcf608c54213e6863ed3d343` / tree `adb1dc76bdeb95e17ee8e1d03d3851a544cf3fe0`. Root `main` was not changed. `PLAN.md`, `docs/goal/MASTER_PLAN.md`, and the user-owned `PLAN2.md` hashes remain unchanged.
 
-Independent strict review of prior PR head `194531ce750590e0d497e536bd33c3eaa93ca1d1` scored **7/10** and found two P3s. The status ledger had a completed next action, now replaced with the remaining review/fix work. The mailbox lacked direct regressions for cross-session aggregate byte caps; new inbound and outbound tests now reach a shared 18-byte test budget while each per-session queue stays below its own cap, then check poll/KeepAlive/close/failure accounting. Production budgets remain 64 MiB inbound and 128 MiB outbound. A fresh exact-head independent review is pending; PR #349 remains Draft and unmerged.
+Independent strict review of prior PR head `194531ce750590e0d497e536bd33c3eaa93ca1d1` scored **7/10** and found two P3s. The aggregate-cap regression was added and verified. A fresh review of PR head `d78a49a66bc446112ce39e0c67440065f80d524d` / tree `b8090d9dae3b3c46640146ecdd90f6f6be9354d3` also scored **7/10**: it confirmed the aggregate-cap finding is resolved, but caught that the Next line below still said to commit and push this evidence update, which had already been done. This correction replaces it with the actual pending review and fix work. Production budgets remain 64 MiB inbound and 128 MiB outbound. A new exact-head review of this correction is pending; PR #349 remains Draft and unmerged.
 
 The clean local build passed 19 tasks. Frontend SHA-256 is `cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441`; bridge SHA-256 is `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a`, and the Rust pre-bind pin matches it. Full Gradle verification passed **483 tests / 62 reports / zero failures, errors, or skips**. Rust `jvm-callback` verification passed **404 library tests (one ignored), 53 binary tests, one pre-bind integration test, and one doctest**; `cargo fmt --all -- --check` passed.
 
@@ -11,7 +11,7 @@ The installed headless Minecraft 1.20.1 / Fabric 0.19.5 / Protocol 763 run passe
 
 After preserving the exact report, Gradle transcript/JUnit archive, and Cargo transcript under the internal task cache, the task Cargo target was cleaned (**3,650 files / 3.2 GiB removed**) and the frontend Gradle build outputs were cleaned. No generated target was placed in `/tmp` or on external storage.
 
-Next: commit and push this persistent evidence update, request a fresh independent exact-head review of PR #349, resolve any actionable findings, and keep the PR Draft until the reviewed head has fresh local/integration evidence. Then continue M3 toward actual multiple Java-bound sessions and shared player/world authority; this mailbox slice is not simultaneous-player completion.
+Next: await the independent exact-head review of this status correction. Keep PR #349 Draft and unmerged until review returns with no actionable findings; fix and re-review any issues, rerunning affected checks. Then continue M3 toward actual multiple Java-bound sessions and shared player/world authority; this mailbox slice is not simultaneous-player completion.
 ---
 
 <a id="m2-gp11-multiplayer-attempt18-2026-11-09"></a>
