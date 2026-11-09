@@ -12,6 +12,9 @@ SPEC.loader.exec_module(gameplay)
 
 
 class M2JavaRealClientGameplayTests(unittest.TestCase):
+    def test_private_xvfb_does_not_claim_host_desktop_focus_safety(self):
+        self.assertEqual(gameplay.desktop_focus_safety_status(), "UNVERIFIED")
+
     def test_gameplay_fixture_keeps_survival_and_disables_mob_interference(self):
         properties = gameplay.gameplay_server_properties(25565, "m2-test-world")
 
