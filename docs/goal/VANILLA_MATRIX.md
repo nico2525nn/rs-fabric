@@ -61,7 +61,7 @@ The latest exact-source M2 artifact hashes, local environment, timestamps, repor
 
 | ID | Feature and minimum reproducible real-client test | Java baseline | Rust candidate | Evidence / limit |
 |---|---|---|---|---|
-| GP-01 | Physical place/break: use mouse input on known blocks, verify drops/inventory and repeat after reload. | `PASS_JAVA` | `UNSUPPORTED` | Attempt9 of `M2-JAVA-PHYSICAL-GAMEPLAY`: direct official-client mouse placement/break, Java server state and inventory readback, same-world restart, and same-UUID inventory Count 1. Rust gameplay is unsupported. Prism was not launched; the focus claim is limited to the direct client's private-Xvfb route isolation. |
+| GP-01 | Physical place/break: use mouse input on known blocks, verify drops/inventory and repeat after reload. | `PASS_JAVA` | `UNSUPPORTED` | Attempt9 of `M2-JAVA-PHYSICAL-GAMEPLAY`: direct official-client mouse placement/break, Java server state and inventory readback, same-world restart, and same-UUID inventory Count 1. Rust gameplay is unsupported. Prism was not launched; private Xvfb isolates the test client's display and does not verify host desktop focus behavior. |
 | GP-02 | Interaction: open/use chest, door, lever and crafting table, then compare authoritative state. | `UNPROVEN` | `UNSUPPORTED` | No Rust interaction path exists. |
 | GP-03 | Entity movement/collision: walk/jump into blocks and entities; compare server position and collision. | `UNPROVEN` | `UNSUPPORTED` | The Rust screenshot proves a rendered spawn only; no movement or collision was tested. |
 | GP-04 | Damage: fall, attack, take damage, heal and verify health/death state. | `UNPROVEN` | `UNSUPPORTED` | No Rust damage/health simulation exists. |
