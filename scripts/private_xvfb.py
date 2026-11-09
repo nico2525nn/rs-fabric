@@ -36,7 +36,31 @@ def assert_private_display(display, host_display):
     if host_match is None:
         raise RuntimeError("cannot prove the allocated X11 display is separate from the host display")
     if int(host_match.group(1)) == int(display[1:]):
-        raise RuntimeError("refusing to launch Prism on the host X11 display")
+        raise RuntimeError("refusing to launch a GUI client on the host X11 display")
+
+
+def assert_private_xvfb_process(display, process):
+    """Prove the selected display belongs to this live, isolated Xvfb process."""
+    if not isinstance(display, str) or re.fullmatch(r":[0-9]+", display) is None:
+        raise ValueError("private display must be an allocated local X11 display")
+    if process is None or process.poll() is not None:
+        raise RuntimeError("private Xvfb process is not alive")
+    executable = shutil.which("Xvfb")
+    if executable is None:
+        raise RuntimeError("cannot verify the private Xvfb executable")
+    try:
+        actual_executable = Path(f"/proc/{process.pid}/exe").resolve(strict=True)
+        command = Path(f"/proc/{process.pid}/cmdline").read_bytes().split(b"\0")
+    except OSError as error:
+        raise RuntimeError("cannot inspect the private Xvfb process") from error
+    command = [argument for argument in command if argument]
+    if actual_executable != Path(executable).resolve(strict=True):
+        raise RuntimeError("private display process is not the expected Xvfb executable")
+    if b"-displayfd" not in command or b"-nolisten" not in command:
+        raise RuntimeError("private Xvfb was not started with allocated display and TCP disabled")
+    nolisten = command.index(b"-nolisten")
+    if nolisten + 1 >= len(command) or command[nolisten + 1] != b"tcp":
+        raise RuntimeError("private Xvfb has an unexpected TCP-listener setting")
 
 
 def prism_background_launch_options(prism_data_root, prism_instance, server_address, player_name):
@@ -156,8 +180,10 @@ def private_x11_environment(source, display):
     environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
     environment.pop("DBUS_STARTER_ADDRESS", None)
     environment.pop("DBUS_STARTER_BUS_TYPE", None)
+    environment.pop("XDG_RUNTIME_DIR", None)
     environment.pop("XDG_ACTIVATION_TOKEN", None)
     environment.pop("DESKTOP_STARTUP_ID", None)
+    environment.pop("SESSION_MANAGER", None)
     environment["ALSOFT_DRIVERS"] = "null"
     environment["SDL_AUDIODRIVER"] = "dummy"
     return environment

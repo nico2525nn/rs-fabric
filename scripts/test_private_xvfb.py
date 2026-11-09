@@ -40,8 +40,10 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
+            "XDG_RUNTIME_DIR": "/run/user/1000",
             "XDG_ACTIVATION_TOKEN": "private-session-token",
             "DESKTOP_STARTUP_ID": "private-session-startup-id",
+            "SESSION_MANAGER": "local/host:@/tmp/.ICE-unix/12345",
             "KEEP_ME": "value",
         }
 
@@ -58,8 +60,10 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS",
             "DBUS_STARTER_ADDRESS",
             "DBUS_STARTER_BUS_TYPE",
+            "XDG_RUNTIME_DIR",
             "XDG_ACTIVATION_TOKEN",
             "DESKTOP_STARTUP_ID",
+            "SESSION_MANAGER",
         ):
             with self.subTest(variable=variable):
                 self.assertNotIn(variable, environment)
@@ -81,8 +85,10 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_ADDRESS": "unix:path=/run/user/1000/bus",
             "DBUS_STARTER_BUS_TYPE": "session",
+            "XDG_RUNTIME_DIR": "/run/user/1000",
             "XDG_ACTIVATION_TOKEN": "private-session-token",
             "DESKTOP_STARTUP_ID": "private-session-startup-id",
+            "SESSION_MANAGER": "local/host:@/tmp/.ICE-unix/12345",
             "MESA_LOADER_DRIVER_OVERRIDE": "amdgpu",
             "GALLIUM_DRIVER": "radeonsi",
             "DRI_PRIME": "1",
@@ -105,8 +111,10 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_ADDRESS", environment)
         self.assertNotIn("DBUS_STARTER_BUS_TYPE", environment)
+        self.assertNotIn("XDG_RUNTIME_DIR", environment)
         self.assertNotIn("XDG_ACTIVATION_TOKEN", environment)
         self.assertNotIn("DESKTOP_STARTUP_ID", environment)
+        self.assertNotIn("SESSION_MANAGER", environment)
         self.assertNotIn("MESA_LOADER_DRIVER_OVERRIDE", environment)
         self.assertNotIn("GALLIUM_DRIVER", environment)
         self.assertNotIn("DRI_PRIME", environment)
@@ -172,6 +180,8 @@ class PrivateXvfbLifecycleTest(unittest.TestCase):
             log_path = Path(temporary_directory) / "xvfb.log"
             process, display = script_module.start_private_xvfb(log_path)
             try:
+                script_module.assert_private_display(display, os.environ.get("DISPLAY"))
+                script_module.assert_private_xvfb_process(display, process)
                 environment = script_module.private_display_environment(
                     os.environ, display, Path(temporary_directory)
                 )
