@@ -43,11 +43,12 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // permit and exact playerdata transition and post-receipt packet release. It also binds exact
 // participant readback to the committed and pending authority-owner provenance persisted in that
 // participant.
-// Update these hashes only with a reviewed frontend/bridge build.
+// Update these hashes only with a reviewed frontend/bridge build. The bridge digest binds the
+// generation-scoped bounded player mailboxes used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387";
+    "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f";
+    "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -849,7 +850,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "456c216acb87cddd5a9a2241d14ac240424c30c1730a591262ef0dd386ae0387"
+            "cb19514b2891cea160c5c6e38b0565de4f68ed5d5f599b7660dc1a8124bde441"
         );
     }
 
@@ -857,7 +858,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f"
+            "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
         );
     }
 
