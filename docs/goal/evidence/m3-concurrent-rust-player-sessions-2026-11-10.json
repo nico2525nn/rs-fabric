@@ -185,7 +185,7 @@
   "focus_and_cleanup": {
     "user_report": "Prism aggressively steals foreground focus; user confirms the behavior.",
     "prism_or_minecraft_gui_launched": false,
-    "desktop_focus_safety": "failed/unverified; the latest runtime check was headless and process inspection found no running GUI, but Prism launch is known by user to steal focus.",
+    "desktop_focus_safety": "not achieved; user confirms Prism aggressively steals foreground focus on launch, and the headless runtime check did not re-test focus behavior.",
     "cargo_target_cleanup": "cargo clean removed 4,489 task-target files / 3.5 GiB after source-bound evidence capture.",
     "gradle_build_cleanup": "./gradlew clean completed; generated build outputs removed after retaining the JUnit archive and JAR evidence copies.",
     "temporary_storage": "Task TMPDIR and generated evidence stayed under /home/nico/dev/rs-fabric-cache; no large artifact was written under /tmp or external storage.",

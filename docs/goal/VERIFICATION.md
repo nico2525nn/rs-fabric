@@ -1,3 +1,57 @@
+<a id="m3-overlapping-player-durable-actions-pr351-2026-11-10"></a>
+## M3 durable actions from overlapping player sessions — private PR #351 Draft — 2026-11-10
+
+### Source and architecture
+
+Private Draft [PR #351](https://github.com/nico2525nn/rs-fabric/pull/351) is on dedicated branch/worktree `goal/m3-shared-world-authority` / `/home/nico/dev/rs-fabric-m3-shared-world-authority`, based on GitHub `main` / `origin/main` commit `c0096267b248e5816131f92d240a7ed8ccf8d659` (PR #350 merge). The implementation/test source is commit `3ed8be5315c0d018f8effa3192e93a9bf874a230` / tree `f4852d694ac1774e7bc85bfc2399b3ba3b353e34`; the source files matched that commit before and after the live run. The separate local root `main` worktree was not modified; user-owned untracked `PLAN2.md` and `plan.md` were preserved. `PLAN.md` remains the architecture source (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `docs/goal/MASTER_PLAN.md` and user-owned `/home/nico/dev/rs-fabric/PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No owner map or architecture contract was changed.
+
+The embedded Phase 4 transport now reads an explicit maximum-active-session value with bounds `1..=required_sessions`; only the distinct-session durable seed sets it to two. The existing public `run_on_app` call signature remains intact and still uses a one-session limit by default. Java world-change evidence reports `PlayerManager`'s actual player count. `hold_open_and_answer_keepalives` services Protocol 763 KeepAlive packet 35 with the matching serverbound response (packet 18) throughout the bounded Alpha hold. A clean Gradle build produced a new frontend Mod JAR digest, so the Rust installed-profile pin and fixed-digest test were updated to the exact built artifact rather than leaving the production pre-bind check stale.
+
+### Local build and tests
+
+All gates ran locally; no GitHub Actions workflow was dispatched.
+
+| Gate | Result |
+|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed |
+| Rust `jvm-callback` | 408 library tests passed (1 existing ignored), 53 binary tests, 1 integration test, 1 doctest |
+| Rust `jvm-callback` build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime --quiet` passed |
+| Rust default | 337 library tests passed (1 existing ignored), 30 binary tests, 1 integration test, 1 doctest |
+| Gradle | `clean test build` passed; 56 actionable tasks executed; 483 tests / 62 XML reports / zero failures, errors, or skips |
+| Python Phase 1 + Phase 4 | 281/281 passed |
+| Diff validation | `git diff --check` passed |
+
+The clean Gradle frontend artifact is 479,947 bytes, SHA-256 `4d9278ac2e44d02b00600c941753bec9954ef71120c2e37b05ba48927e9bb8cd`; the bridge JAR is 111,738 bytes, SHA-256 `553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a`. The updated Rust pin and fixed-value test match the frontend artifact. The retained JUnit archive is 47,166 bytes, SHA-256 `59fe553157ca76311b03fc89fd3242115f38192b626672a6468c08b7a1fbd14d`. The built runtime binary was 288,934,840 bytes, SHA-256 `5970d87794e89e7e6ff9ba1bd20dd478504d184fd4fbff6bcd7ae7df541f7cca` before task-target cleanup. Rust, Gradle, Python, and runtime transcript digests are recorded in the [manifest](evidence/m3-overlapping-player-durable-actions-2026-11-10.json).
+
+### Exact-source headless Fabric integration
+
+The source-bound command was `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`, with Minecraft GUI, `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, and configured audio endpoints unset. Task temp files, Cargo target, Gradle cache, and scenario data stayed under `/home/nico/dev/rs-fabric-cache`. It exited 0 with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK` on Minecraft 1.20.1 / Fabric Loader 0.19.5 and offline loopback Protocol 763 clients.
+
+The harness first configured a one-session prepare mode, then explicitly logged `required_sessions=2 max_active_sessions=2` for the durable seed. Distinct offline identities SessionAlpha (`a7d9eb3e-58ab-34ce-be26-3cbc4d85440f`, generation 1) and SessionBeta (`2add7869-a97d-30a4-923b-5aae664491be`, generation 2) coexisted in one real Java `PlayerManager`; the binding counts were 1 and 2. Both actions used the same world ID `8c7cdf0f-e51a-48b5-8c18-624f77eef204` and the vanilla player handler on the server thread:
+
+| Session | Position | Durable sequence / revision | Transition | Player count |
+|---|---:|---:|---|---:|
+| Alpha, generation 1 | `(-8,72,-6)` | `370 / 1` | Glass → Air | 1 |
+| Beta, generation 2 | `(-8,72,-5)` | `704 / 2` | Glass → Air | 2 |
+
+Each packet durability gate opened only after the exact receipt had forced/read back the participant and region artifacts. Alpha remained live after Beta's receipt and answered **2** KeepAlive packets during the bounded hold. The shared Rust tick gate completed **958 grants / 958 Java acknowledgements** for the seed. After a same-world restart, the Java world read both positions as Air and the Protocol 763 client received state ID 0 at both positions. The client also received the initial Glass and the post-restart Air at the primary target.
+
+Final owner masks were Overworld Rust 4 / Java 2043 and Nether/End Rust 0 / Java 2047. Java still performs the physical Minecraft block and playerdata writes. The action commits were ordered; this evidence does not prove simultaneous transaction execution or transfer world writing to Rust.
+
+### Scope and open gates
+
+This proves two overlapping player sessions can make two distinct ordered, durable player actions against the same real Fabric world and observe the saved results after restart. It does not prove online authentication, broad arbitrary Fabric/Mixin/Create compatibility, Rust physical world writes, complete single-World-Authority semantics, the full M3 Exit/failure matrix, soak/performance/release acceptance, or M4–M12. The M0–M12 Goal remains active.
+
+### Independent strict review
+
+Independent exact-head review of private PR #351 head `9d20598d0d7b56fbcc1c83d10e8236f06ed61456` / tree `b8ba02fa125d8b1d13e142b772a9bbc1c5a443e2`, based on `c0096267b248e5816131f92d240a7ed8ccf8d659`, scored **8/10 with zero actionable P0–P3 findings**. The reviewer checked the implementation diff, test/evidence records and hashes, plan identity, and bounded claims; it did not rerun tests, dispatch Actions, launch a GUI, change PR state, or merge. The reviewer confirmed the runtime binary's path and digest were recorded before task-target cleanup. This evidence-ledger refresh changes the PR head, so a new exact-head review is required before merge.
+
+The user confirms Prism aggressively steals foreground focus. No Prism/Minecraft GUI was launched during this verification; a follow-up process inspection found no related running process. Focus-safe GUI launch remains unverified and is not accepted. Future Minecraft integration checks stay headless. Cargo/Gradle/scenario cleanup and retained evidence sizes are recorded in the manifest.
+
+After capturing the logs, JARs, JUnit archive, and observer report, `cargo clean` removed **6,952 files / 6.5 GiB** from the task Cargo target and Gradle `clean` removed the 13 MiB frontend build tree. The task-specific Gradle home removed 527,236,875 bytes, and six abandoned prepare directories from this task removed another 78,266,824 bytes. After review began, the worktree-local `fabric-frontend/.gradle` cache was also removed (61,330,010 bytes). These Gradle/scenario caches total 666,833,709 bytes beyond the Cargo target and frontend build. The retained evidence cache is about 4.3 MiB. Other task worktrees and the root user-owned plan files were left untouched; no large artifact went to `/tmp` or an external disk.
+
+---
+
 <a id="m3-shared-world-durability-gate-aggregate-cap-2026-11-09"></a>
 ## M3 shared-world durable gate and aggregate-cap regression — PR #349 Draft — 2026-11-09
 
@@ -7936,9 +7990,11 @@ The full transcript is retained at `/home/nico/dev/rs-fabric-cache/goal-m3-c946-
 
 This exact seed/target run proves the successful offline loopback path through the durable gate and client receipt. It does not reproduce the historical authenticated c946 session or its missing update, and it does not identify the cause. The Valence queue acceptance marker alone is not TCP completion; the separate client's packet receipt supplies that delivery evidence. Keep PR #315 Draft and unmerged with the historical client-update P2 open. Before any final review, rebase onto current `main` and rerun this exact-source gate. Java remains the physical world/region writer; this test does not complete M3 Exit or later M4–M12 acceptance.
 <a id="m3-concurrent-rust-player-sessions-pr350-2026-11-10"></a>
-## M3 concurrent Rust-backed Java player sessions — private PR #350 Draft — 2026-11-10
+## M3 concurrent Rust-backed Java player sessions — private PR #350 merged — 2026-11-10
 
-Corrected implementation/test commit `dd8535f6fdf15130c50d2949f7b64108d7cfe9d3` / tree `52377f4be2d1c02ba01e4139e39071c4085e1441` is based on PR #349's merge `dc04fb1654187e75f492a65c06c706a23b4bc4f8` on dedicated branch `goal/m3-concurrent-player-bindings`. Private PR [#350](https://github.com/nico2525nn/rs-fabric/pull/350) is OPEN/Draft. Root `main` was not edited. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+Final exact PR head `3739b155601c6dcf16730c6bf083ee3af36da76c` / tree `484a55c2e1d37a277a95127a7a9fd7391cbf260d` is based on PR #349 merge `dc04fb1654187e75f492a65c06c706a23b4bc4f8`. Private PR [#350](https://github.com/nico2525nn/rs-fabric/pull/350) was independently reviewed at **8/10 with zero actionable P0–P3 findings** and squash-merged at `2026-11-09T17:49:34Z` as `c0096267b248e5816131f92d240a7ed8ccf8d659`. Its merge tree is identical to the reviewed head. The implementation/test source is commit `dd8535f6fdf15130c50d2949f7b64108d7cfe9d3` / tree `52377f4be2d1c02ba01e4139e39071c4085e1441`; docs-only commits after it updated evidence and progress. Root `main` received no direct commit. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+Corrected implementation/test source commit `dd8535f6fdf15130c50d2949f7b64108d7cfe9d3` / tree `52377f4be2d1c02ba01e4139e39071c4085e1441` was developed on dedicated branch `goal/m3-concurrent-player-bindings` from PR #349 merge `dc04fb1654187e75f492a65c06c706a23b4bc4f8`. Final PR head, review, and merge identity are recorded above; root `main` received no direct commit. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
 Preliminary independent review of the preceding pushed head `96b2630fba19b6db6cede85dba7f75b1984b6189` found a P2 admission bug: reconnect and explicit concurrent mode both had a two-session requirement, allowing an early same-UUID reconnect to overlap a still-live Java player. The code now sets a two-session limit only for `ConcurrentTransportOnly`; every other profile admits one active generation and queues reconnect until retirement. Targeted Rust regressions cover concurrent admission and serialized reconnect admission. The stale “sequential” module description was corrected as well. The fresh live run below exercises two distinct concurrent players; it did not exercise an early same-UUID reconnect while the prior player was still live.
 
@@ -7979,4 +8035,4 @@ The result JSON is 37,104 bytes, SHA-256 `dbf4a7d551d3533f204f80e577d5fbf9a9b59e
 
 This proves two bounded Rust transport generations can coexist as real Java player sessions, receive normal login/chunk/KeepAlive traffic, share the current tick authority, and disconnect without removing the sibling session. The server's recorded world-owner masks are Rust 0 / Java 2047; Java remains the physical world and playerdata writer. This does not test simultaneous world actions or concurrent durable player transactions. It also does not prove online authentication, official-client UX, arbitrary Fabric/Mixin/Create behavior, the complete M3 Exit matrix, or any M4–M12 acceptance. These results do not satisfy the M3 single-authority integration gate by themselves.
 
-The user confirms Prism aggressively takes foreground focus. This installed-server run was headless and launched no Prism or Minecraft GUI. A post-run process check found no active Prism/Minecraft process; desktop focus behavior itself remains failed/unverified. After evidence capture, `cargo clean` removed 4,489 task-target files / 3.5 GiB and Gradle `clean` removed the generated build outputs. Evidence remains on internal persistent storage; no large artifact was put in `/tmp` or external storage. Independent strict review of PR #350's final exact head is pending; keep the PR Draft and unmerged until it reports zero actionable findings.
+The user confirms Prism aggressively takes foreground focus. This installed-server run was headless and launched no Prism or Minecraft GUI. A post-run process check found no active Prism/Minecraft process; desktop focus behavior itself remains failed/unverified. After evidence capture, `cargo clean` removed 4,489 task-target files / 3.5 GiB and Gradle `clean` removed the generated build outputs. Evidence remains on internal persistent storage; no large artifact was put in `/tmp` or external storage. Independent strict review of final PR head `3739b155601c6dcf16730c6bf083ee3af36da76c` scored 8/10 with zero actionable P0–P3 findings. PR #350 was squash-merged as `c0096267b248e5816131f92d240a7ed8ccf8d659` with an identical tree. This closes the bounded concurrent transport/session lifecycle slice only, not M3 Exit or M0–M12.

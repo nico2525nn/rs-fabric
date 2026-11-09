@@ -226,6 +226,7 @@ m3_player_interaction_target_position = smoke_module.m3_player_interaction_targe
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
 m3_player_action_transaction_matches = smoke_module.m3_player_action_transaction_matches
 m3_reconnect_session_evidence = smoke_module.m3_reconnect_session_evidence
+m3_concurrent_player_session_evidence = smoke_module.m3_concurrent_player_session_evidence
 
 
 def m3_startup_rollback_fixture():
@@ -4325,6 +4326,28 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 expected_generations=(1, 2),
             ),
         )
+        concurrent_session_lines = [
+            line.replace("exact_handler=true players=1", "exact_handler=true players=2")
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 ")
+            else line
+            for line in two_session_lines
+        ]
+        self.assertEqual(
+            expected_sequence,
+            m3_player_action_durable_commit_sequence_evidence(
+                concurrent_session_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+                expected_generations=(1, 2),
+                expected_active_player_counts=(1, 2),
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "one exact vanilla-handler packet"):
+            m3_player_action_durable_commit_sequence_evidence(
+                two_session_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+                expected_generations=(1, 2),
+                expected_active_player_counts=(1, 2),
+            )
         wrong_generation_stop = [
             line.replace(session_beta_uuid, session_alpha_uuid)
             if line == session_secondary_stop
@@ -7299,6 +7322,39 @@ class SmokeModeSelectionTest(unittest.TestCase):
             m3_reconnect_session_evidence(moved_dequeue, 2)
         )
 
+    def test_m3_concurrent_player_evidence_requires_overlapping_bindings_and_serial_cleanup(self):
+        evidence = self._m3_concurrent_session_evidence()
+        self.assertTrue(m3_concurrent_player_session_evidence(evidence))
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                evidence.replace("username=SessionBeta players=2", "username=SessionBeta players=1")
+            )
+        )
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                evidence.replace(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41",
+                    "MISSING_GATE_RELEASE tick_sequence=41",
+                )
+            )
+        )
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                evidence.replace(
+                    "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=9 "
+                    "uuid=223e4567-e89b-12d3-a456-426614174000 mounted=false vehicle=none\n",
+                    "",
+                )
+            )
+        )
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                evidence
+                + "\nRS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
+                "uuid=223e4567-e89b-12d3-a456-426614174000 username=SessionBeta"
+            )
+        )
+
     def test_m3_queue_recovery_requires_exact_stale_identity_cleanup_before_replacement(self):
         active_uuid = "123e4567-e89b-12d3-a456-426614174000"
         replacement_uuid = "223e4567-e89b-12d3-a456-426614174000"
@@ -7389,6 +7445,39 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=40 java_acks=40 failure=None",
             )
         )
+        return "\n".join(lines)
+
+    @staticmethod
+    def _m3_concurrent_session_evidence():
+        first_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        second_uuid = "223e4567-e89b-12d3-a456-426614174000"
+        lines = [
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17",
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:0 protocol=763 authentication=valence active_java_player_limit=2 authenticated_client_limit=2 required_sessions=2 inbound_queue_max_frames=4096 inbound_queue_max_bytes=8388608 queue_probe_book_update_packet_id=11 compression=disabled",
+            f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={first_uuid} username=SessionAlpha",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={first_uuid} username=SessionAlpha",
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={first_uuid} username=SessionAlpha players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41 operation_sequence=7 generation=1 position=-206,80,388 durable_receipt=true",
+            f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={second_uuid} username=SessionBeta",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={second_uuid} username=SessionBeta",
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={second_uuid} username=SessionBeta players=2 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+            f"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 uuid={second_uuid} action=START_DESTROY_BLOCK sequence=1 position=BlockPos{{x=-205, y=80, z=388}} block=minecraft:glass state_id=95 exact_handler=true players=2",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=42 operation_sequence=1 generation=2 position=-205,80,388 durable_receipt=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=2 reason=Rust_transport_closed",
+            f"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=9 uuid={second_uuid} mounted=false vehicle=none",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={second_uuid} username=SessionBeta rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed",
+            f"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=10 uuid={first_uuid} mounted=false vehicle=none",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={first_uuid} username=SessionAlpha rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=2 uuid={second_uuid} username=SessionBeta rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=1 uuid={first_uuid} username=SessionAlpha rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false",
+            "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
+            "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=2,1 rust_grants=40 java_acks=40 failure=None",
+        ]
         return "\n".join(lines)
 
     def test_m3_failure_injection_scenarios_are_isolated(self):
