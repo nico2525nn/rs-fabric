@@ -12,6 +12,36 @@ SPEC.loader.exec_module(gameplay)
 
 
 class M2JavaRealClientGameplayTests(unittest.TestCase):
+    def test_support_preparation_replaces_grass_with_unbreakable_bedrock(self):
+        server = object()
+        events = []
+
+        def query_block(_server, position, state, marker, **_kwargs):
+            events.append(("readback", tuple(position), state, marker))
+            return {"expectedState": state, "marker": marker}
+
+        with (
+            mock.patch.object(gameplay, "query_block", side_effect=query_block),
+            mock.patch.object(
+                gameplay.m1,
+                "send_server_command",
+                side_effect=lambda _server, command: events.append(("command", command)),
+            ),
+        ):
+            result = gameplay.prepare_unbreakable_support(server, (7, -61, 6))
+
+        self.assertEqual(
+            events,
+            [
+                ("readback", (7, -61, 6), gameplay.NATURAL_SUPPORT_STATE,
+                 "M2_PHYSICAL_PLACE_SUPPORT_ORIGINAL_GRASS"),
+                ("command", "setblock 7 -61 6 minecraft:bedrock"),
+                ("readback", (7, -61, 6), gameplay.SUPPORT_STATE,
+                 "M2_PHYSICAL_PLACE_SUPPORT_BEDROCK_READY"),
+            ],
+        )
+        self.assertEqual(result["stateAfterReplacement"], "minecraft:bedrock")
+
     def test_player_login_line_supplies_spawn_and_nearby_target_coordinates(self):
         line = (
             "[Server thread/INFO]: M2PhysicalTester[/127.0.0.1:39448] logged in "

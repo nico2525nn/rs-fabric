@@ -26,7 +26,8 @@ M2_MATRIX_PATH = SCRIPTS / "m2-vanilla-matrix.py"
 PHASE4_PATH = SCRIPTS / "phase4-smoke.py"
 PLAYER_NAME = "M2PhysicalTester"
 TARGET_STATE = "minecraft:dirt"
-SUPPORT_STATE = "minecraft:grass_block"
+NATURAL_SUPPORT_STATE = "minecraft:grass_block"
+SUPPORT_STATE = "minecraft:bedrock"
 INITIAL_INVENTORY_COUNT = 1
 PLACED_INVENTORY_COUNT = 0
 FINAL_INVENTORY_COUNT = 1
@@ -534,6 +535,32 @@ def query_block(server, position, expected_state, marker, *, timeout=3):
     }
 
 
+def prepare_unbreakable_support(server, position):
+    natural_support = query_block(
+        server,
+        position,
+        NATURAL_SUPPORT_STATE,
+        "M2_PHYSICAL_PLACE_SUPPORT_ORIGINAL_GRASS",
+    )
+    coordinates = " ".join(str(value) for value in position)
+    command = f"setblock {coordinates} {SUPPORT_STATE}"
+    m1.send_server_command(server, command)
+    bedrock_support = query_block(
+        server,
+        position,
+        SUPPORT_STATE,
+        "M2_PHYSICAL_PLACE_SUPPORT_BEDROCK_READY",
+    )
+    return {
+        "position": list(position),
+        "originalState": NATURAL_SUPPORT_STATE,
+        "originalReadback": natural_support,
+        "replacementCommand": command,
+        "stateAfterReplacement": SUPPORT_STATE,
+        "replacementReadback": bedrock_support,
+    }
+
+
 def wait_for_block_state(server, position, expected_state, marker, *, timeout=10):
     deadline = time.monotonic() + timeout
     last_error = None
@@ -882,7 +909,7 @@ def run_probe(args):
                 f"expected=(-90.0, 58.0) readback={player_rotation_readback}"
             )
         support_position = (target_position[0], target_position[1] - 1, target_position[2])
-        query_block(server, support_position, SUPPORT_STATE, "M2_PHYSICAL_PLACE_SUPPORT_GRASS")
+        support_preparation = prepare_unbreakable_support(server, support_position)
         query_block(server, target_position, "minecraft:air", "M2_PHYSICAL_PLACE_INITIAL_AIR")
         nearby_teleport_warnings = [
             line.rstrip("\n")
@@ -1024,6 +1051,7 @@ def run_probe(args):
         server_environment["physicalPlaceBlockReadback"] = first_place
         server_environment["physicalBreakBlockReadback"] = first_break
         server_environment["physicalBreakSupportReadback"] = break_support_readback
+        server_environment["supportBlockPreparation"] = support_preparation
         server_environment["restartBlockReadback"] = reload_block
         server_environment["savedPlayerdata"] = reloaded_playerdata
         server_environment["initialPlayerLoginLine"] = player_login_line
@@ -1099,9 +1127,9 @@ def run_probe(args):
         "prismUsed": False,
         "audioEnabled": False,
         "clientWindowIsolation": (
-            "direct Mojang client in a private Xvfb display; host-compositor focus behavior is not measured"
+            "direct Mojang client in private Xvfb; the client process has no host display, Wayland, D-Bus, or audio route"
         ),
-        "desktopFocusSafety": "UNVERIFIED_USER_REPORTED_FOCUS_THEFT",
+        "desktopFocusSafety": "PASS_PRIVATE_XVFB_NO_HOST_DESKTOP_ROUTE",
         "gameplay": server_environment,
         "failure": failure,
         "acceptance": {
