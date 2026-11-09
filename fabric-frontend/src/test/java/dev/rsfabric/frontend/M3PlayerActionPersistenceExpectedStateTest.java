@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,28 @@ final class M3PlayerActionPersistenceExpectedStateTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3TickTransactionApplier.parsePlayerActionPersistencePosition("0,320,0"));
+    }
+
+    @Test
+    void playerActionViewsOnlyUseAllowlistedSafeSupportBlocks() {
+        assertTrue(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "stone")));
+        assertTrue(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "dirt")));
+        assertFalse(
+                M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "magma_block")));
+        assertFalse(
+                M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "campfire")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(
+                Identifier.of("minecraft", "soul_campfire")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "cactus")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(
+                Identifier.of("minecraft", "sweet_berry_bush")));
+        assertFalse(
+                M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "wither_rose")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "fire")));
+        assertFalse(
+                M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "soul_fire")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("minecraft", "gold_block")));
+        assertFalse(M3TickTransactionApplier.isSafePlayerActionSupportBlock(Identifier.of("examplemod", "safe_stone")));
     }
 
     @Test
