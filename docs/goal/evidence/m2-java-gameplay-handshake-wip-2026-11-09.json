@@ -108,7 +108,7 @@
     ],
     "followUpFixCommit": "b5b880e9484e73e2578310f14eec5435efba534e",
     "followUpFixTree": "5d0ed2fa73a72398a77bcc8ec9429cda160d78f3",
-    "followUpReview": "PR head e8f75158392d2e1ab93475539382532f45a80257 scored 7/10; one P3 ledger mismatch is being corrected before exact-head re-review.",
+    "followUpReview": "PR head e8f75158392d2e1ab93475539382532f45a80257 scored 7/10; its P3 ledger mismatch was addressed in a0dadf01e21a7e43bcf78eb8e711c08505605dc4. A pre-review audit found the updated remaining item still included completed edit/push steps; the current follow-up removes those steps and leaves only exact-head re-review pending.",
     "mergeRecommendation": "do not merge; attempt6 failed and focus/runtime integration remain unresolved"
   },
   "reviewFixSource": {
@@ -169,7 +169,7 @@
       "headCommitAtObservation": "b5b880e9484e73e2578310f14eec5435efba534e",
       "actionsDispatched": false
     },
-    "independentStrictReview": "Initial implementation review scored 6/10 and found three P2 findings, all fixed in b5b880e. Exact-head review of e8f7515 scored 7/10 and found one P3 stale remaining item; correction and exact-head re-review are pending."
+    "independentStrictReview": "Initial implementation review scored 6/10 and found three P2 findings, all fixed in b5b880e. Exact-head review of e8f7515 scored 7/10 and found one P3 stale remaining item; a0dadf01e21a7e43bcf78eb8e711c08505605dc4 partially corrected its wording. The current follow-up leaves only exact-head re-review as remaining, which is pending."
   },
   "evidenceLedgerReview": {
     "reviewedAt": "2026-11-09T04:33:18Z",
@@ -178,11 +178,11 @@
     "base": "7ef0608d55cdf591c4f00f713d311d0664254d3f",
     "scoreOutOf10": 7,
     "actionableP3Finding": "remaining[0] still said to commit and push fixes already committed in b5b880e and pushed.",
-    "resolution": "Replace the stale item with the pending exact-head evidence correction review.",
+    "resolution": "The stale item now tracks only exact-head review of the pushed evidence correction.",
     "reviewerRecommendation": "Keep Draft and do not merge: attempt6 failed, and runtime/focus blockers remain."
   },
   "remaining": [
-    "Correct the stale completed-work item, push the evidence-only update, and obtain independent exact-head re-review.",
+    "Obtain independent exact-head re-review of the pushed evidence-only correction.",
     "Rerun same-world Java physical gameplay and require same-player inventory Count 1 after restart.",
     "Resolve and verify the user's reported desktop-focus theft before launching another Minecraft or Prism GUI.",
     "Complete M2 acceptance before advancing the dependency graph; M0-M1 and M3-M12 remain subject to the full Goal audit."
