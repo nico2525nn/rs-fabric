@@ -1,3 +1,11 @@
+## B-M3 update — concurrent Rust-backed sessions integrated; world authority remains open — 2026-11-10
+
+Private PR #350 was squash-merged at `2026-11-09T17:49:34Z` after the exact final head received an independent **8/10, zero-actionable-finding** review. Its tree matches the reviewed tree. It establishes bounded concurrent transport and Java player-session lifecycle only. Java remains the physical world/playerdata writer (`Rust 0 / Java 2047` owner masks); simultaneous world operations, complete single-authority behavior, the full injected-failure matrix, M3 Exit, and M4–M12 remain open. Continue with a narrow real-Fabric-to-Rust world snapshot/commit slice, preserving existing ownership until a tested transition is explicitly designed. The PR #350 worktree and branches were removed; the next M3 work uses its own dedicated worktree.
+
+The user confirms Prism steals foreground focus on launch. No desktop GUI process is running and all current Minecraft checks are headless. The official Prism CLI documents launch/show options but no no-focus flag; focus-safe launch remains unverified. See [the PR #350 verification](VERIFICATION.md#m3-concurrent-rust-player-sessions-pr350-2026-11-10).
+
+---
+
 ## B-M3 update — concurrent transport with serialized reconnect preservation — private PR #350 Draft — 2026-11-10
 
 PR #350 now gives each Rust transport generation its own Java player, connection, channel, queues, and lifecycle, while retaining the existing sequential reconnect contract. Preliminary independent strict review of the prior pushed head `96b2630fba19b6db6cede85dba7f75b1984b6189` found a P2: because reconnect and concurrent-transport modes both required two total sessions, the new admission check could admit a second same-UUID generation before the first Java player retired. The bridge would reject that bind, and a different identity could overlap the single-player action tracker. The code now passes an explicit active-session limit: only `ConcurrentTransportOnly` permits two; all other profiles allow one and retain the queued client until the prior generation retires. Rust regressions require the early reconnect to queue, and to admit only after retirement. The stale module-level “sequential” description was also corrected.

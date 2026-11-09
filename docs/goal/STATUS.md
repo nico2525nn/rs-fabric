@@ -1,3 +1,18 @@
+<a id="m3-pr350-postmerge-2026-11-10"></a>
+## Latest status — M3 PR #350 integrated; M0–M12 Goal active — 2026-11-10T02:58 JST
+
+Private PR [#350](https://github.com/nico2525nn/rs-fabric/pull/350) was independently reviewed on exact head `3739b155601c6dcf16730c6bf083ee3af36da76c` / tree `484a55c2e1d37a277a95127a7a9fd7391cbf260d`, based on `dc04fb1654187e75f492a65c06c706a23b4bc4f8`. Review scored **8/10 with zero actionable P0–P3 findings**. It was squash-merged at `2026-11-09T17:49:34Z` as `c0096267b248e5816131f92d240a7ed8ccf8d659`; the merge tree is identical to the reviewed head. The PR body records the review and bounded scope. No GitHub Actions checks or status contexts were present; local Rust/Gradle/Python and installed headless Minecraft verification are recorded in [the PR #350 verification entry](VERIFICATION.md#m3-concurrent-rust-player-sessions-pr350-2026-11-10).
+
+PR #350 proves only bounded concurrent Rust transport, two Java player bindings, chunk/KeepAlive delivery, shared tick acknowledgements, and independent disconnect. The Rust/Java world-owner masks remain `0 / 2047`; Java remains the physical world and playerdata writer. M3 Exit, full single-World-Authority semantics, comprehensive failure recovery, broad Fabric/Mixin/Create compatibility, long-duration stability, release acceptance, and M4–M12 remain open. `PLAN.md` remains the architecture source, with no design change in this PR.
+
+The completed PR worktree and local/remote feature branch were removed after merge. New M3 work is isolated on branch `goal/m3-shared-world-authority`, worktree `/home/nico/dev/rs-fabric-m3-shared-world-authority`, based on merge `c0096267b248e5816131f92d240a7ed8ccf8d659`; root `main` received no direct commit. The PR #350 task Cargo and Gradle outputs were cleaned; its retained internal evidence cache is about 13 MiB. Other dirty Phase 8/POC worktrees and root user-owned `PLAN2.md` / `plan.md` remain untouched.
+
+The user confirms Prism steals foreground focus on launch. The official Prism CLI documentation lists `--launch` and `--show` but no documented no-focus/minimized option; that absence does not establish that every OS window-manager workaround is impossible ([official CLI documentation](https://prismlauncher.org/wiki/getting-started/command-line-interface/)). This environment has no `DISPLAY` or `WAYLAND_DISPLAY`, so no focus-safe desktop launch can be verified here. No Prism/Minecraft GUI process is running, and runtime checks remain headless.
+
+Next M3 work follows the existing single-authority contract: use real Fabric world-change callbacks and exact Java world reads to advance the Rust-visible snapshot/commit path, then prove client observation, save/reload, and fault recovery without changing world ownership speculatively. No M3 or Goal completion is claimed.
+
+---
+
 <a id="m3-concurrent-rust-player-sessions-pr350-2026-11-10"></a>
 ## Latest status — M3 concurrent Rust-backed Java player sessions — PR #350 Draft — 2026-11-10T02:46 JST
 
