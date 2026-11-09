@@ -320,6 +320,7 @@ class M2JavaMultiplayerGameplayTests(unittest.TestCase):
             "cowPositionBeforeAttackA": {"position": multiplayer.expected_cow_position(layout)},
             "cowPositionAfterAttackA": {"position": multiplayer.expected_cow_position(layout)},
             "cowPositionBeforeAttackB": {"position": multiplayer.expected_cow_position(layout)},
+            "cowPositionAfterAttackB": {"position": multiplayer.expected_cow_position(layout)},
         }
         persisted = {
             "restartBlockReadback": {"expectedState": "minecraft:air"},
@@ -334,6 +335,32 @@ class M2JavaMultiplayerGameplayTests(unittest.TestCase):
         acceptance = multiplayer.build_acceptance(block_stage, entity_stage, persisted)
 
         self.assertTrue(all(acceptance.values()))
+
+        expected_cow = multiplayer.expected_cow_position(layout)
+        entity_stage["cowPositionAfterAttackB"] = {
+            "position": [expected_cow[0] + 1.0, expected_cow[1], expected_cow[2]]
+        }
+        self.assertTrue(
+            multiplayer.position_is_in_chunk(
+                entity_stage["cowPositionAfterAttackB"]["position"], layout["chunk"]
+            )
+        )
+        moved_after_attack = multiplayer.build_acceptance(block_stage, entity_stage, persisted)
+        self.assertFalse(moved_after_attack["cowRemainedAtTargetForBothPhysicalAttacks"])
+
+        entity_stage["cowPositionAfterAttackB"] = {
+            "position": expected_cow
+        }
+        persisted["restartCowPositionReadback"] = {
+            "position": [expected_cow[0] + 1.0, expected_cow[1], expected_cow[2]]
+        }
+        self.assertTrue(
+            multiplayer.position_is_in_chunk(
+                persisted["restartCowPositionReadback"]["position"], layout["chunk"]
+            )
+        )
+        moved_after_restart = multiplayer.build_acceptance(block_stage, entity_stage, persisted)
+        self.assertFalse(moved_after_restart["sharedChunkAndEntitySurvivedRestart"])
 
     def test_same_chunk_acceptance_requires_live_cow_position_readback(self):
         layout = multiplayer.derive_shared_layout((0.5, -60.0, 0.5), (0.5, -60.0, 0.5))

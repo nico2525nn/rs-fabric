@@ -512,6 +512,7 @@ def build_acceptance(block_stage, entity_stage, persisted):
         entity_stage.get("cowPositionBeforeAttackA"),
         entity_stage.get("cowPositionAfterAttackA"),
         entity_stage.get("cowPositionBeforeAttackB"),
+        entity_stage.get("cowPositionAfterAttackB"),
     )
     cow_stayed_at_target = bool(cow_attack_positions) and all(
         cow_position_matches_layout(readback, layout) for readback in cow_attack_positions
@@ -552,6 +553,7 @@ def build_acceptance(block_stage, entity_stage, persisted):
             and isinstance(restart_health, (int, float))
             and persisted.get("chunkCoordinates") == layout.get("chunk")
             and persisted.get("cowNoAi") == 1
+            and cow_position_matches_layout(restart_cow_position_readback, layout)
             and position_is_in_chunk(
                 restart_cow_position_readback.get("position"), expected_chunk
             )
@@ -1190,6 +1192,9 @@ def run_probe(args):
             server, entity_stage["afterAttackB"]["health"]
         )
         entity_stage["finalCow"] = query_cow(server)
+        entity_stage["cowPositionAfterAttackB"] = assert_cow_at_expected_position(
+            query_cow_position(server), layout, "after client B's attack"
+        )
         entity_stage["entityNbtUuidLine"] = gameplay.run_server_command_capture(
             server,
             f"data get entity @e[type=minecraft:cow,tag={ENTITY_TAG},limit=1] UUID",
@@ -1325,7 +1330,9 @@ def run_probe(args):
             server, layout["support"], SUPPORT_STATE, "M2_GP11_RESTART_SUPPORT_BEDROCK"
         )
         persisted["restartCowReadback"] = query_cow(server)
-        persisted["restartCowPositionReadback"] = query_cow_position(server)
+        persisted["restartCowPositionReadback"] = assert_cow_at_expected_position(
+            query_cow_position(server), layout, "after same-world restart"
+        )
         if abs(persisted["restartCowReadback"]["health"] - saved_cow_health) > 0.01:
             raise RuntimeError("same-world restart did not restore the attacked shared cow health")
         second_server_log = gameplay.stop_server(server)
