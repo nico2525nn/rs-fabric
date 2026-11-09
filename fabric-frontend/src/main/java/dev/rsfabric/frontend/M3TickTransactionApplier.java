@@ -1720,7 +1720,7 @@ public final class M3TickTransactionApplier {
                                 || !isSafeLoadedAir(world, head)
                                 || !world.getFluidState(feet).isEmpty()
                                 || !world.getFluidState(head).isEmpty()
-                                || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()) {
+                                || !hasSafePlayerActionSupport(world, floor)) {
                             continue;
                         }
                         double playerX = x + 0.5;
@@ -1945,7 +1945,7 @@ public final class M3TickTransactionApplier {
                     || !isSafeLoadedAir(world, head)
                     || !world.getFluidState(feet).isEmpty()
                     || !world.getFluidState(head).isEmpty()
-                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
+                    || !hasSafePlayerActionSupport(world, floor)
                     || !world.isSpaceEmpty(player, destinationBox)) {
                 continue;
             }
@@ -1993,6 +1993,29 @@ public final class M3TickTransactionApplier {
                 && world.isInBuildLimit(position)
                 && world.getWorldBorder().contains(position)
                 && world.getBlockState(position).isAir();
+    }
+
+    private static boolean hasSafePlayerActionSupport(ServerWorld world, BlockPos position) {
+        if (!world.isChunkLoaded(position)
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)) {
+            return false;
+        }
+        BlockState state = world.getBlockState(position);
+        return state.isSolidBlock(world, position)
+                && isSafePlayerActionSupportBlock(Registries.BLOCK.getId(state.getBlock()));
+    }
+
+    static boolean isSafePlayerActionSupportBlock(Identifier blockId) {
+        if (blockId == null || !"minecraft".equals(blockId.getNamespace())) {
+            return false;
+        }
+        return switch (blockId.getPath()) {
+            case "stone", "granite", "diorite", "andesite", "deepslate", "cobbled_deepslate", "cobblestone",
+                    "dirt", "grass_block", "coarse_dirt", "podzol", "mycelium", "moss_block", "tuff", "clay",
+                    "sandstone", "red_sandstone", "end_stone", "netherrack", "bedrock", "oak_planks" -> true;
+            default -> false;
+        };
     }
 
     private static boolean isImmediatelyAdjacent(BlockPos primary, BlockPos secondary) {
@@ -2082,7 +2105,7 @@ public final class M3TickTransactionApplier {
                     || !isSafeLoadedAir(world, head)
                     || !world.getFluidState(feet).isEmpty()
                     || !world.getFluidState(head).isEmpty()
-                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
+                    || !hasSafePlayerActionSupport(world, floor)
                     || !world.isSpaceEmpty(player, destinationBox)) {
                 continue;
             }
@@ -2174,7 +2197,7 @@ public final class M3TickTransactionApplier {
                     || !isSafeLoadedAir(world, head)
                     || !world.getFluidState(feet).isEmpty()
                     || !world.getFluidState(head).isEmpty()
-                    || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()
+                    || !hasSafePlayerActionSupport(world, floor)
                     || !world.isSpaceEmpty(player, destinationBox)) {
                 continue;
             }
