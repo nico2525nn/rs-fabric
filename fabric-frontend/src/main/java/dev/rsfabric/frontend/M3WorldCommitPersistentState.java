@@ -3477,7 +3477,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || position == null
                 || !world.isInBuildLimit(position)
                 || !world.getWorldBorder().contains(position)
-                || !world.isChunkLoaded(position)) {
+                || !world.isChunkLoaded(position)
+                || M3WorldTimeSaveFence.pendingSequence(server) != 0
+                || M3WorldTimeSaveFence.isQuarantined(server)) {
             throw new IllegalStateException(
                     "M3 Java-owned Gold baseline force is valid only for its exact fallback-crash Overworld probe");
         }
@@ -3536,7 +3538,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED world_id=%s revision=%d "
                         + "position=%d,%d,%d block=minecraft:gold_block state_id=%d owner=java "
                         + "rust_checkpoint_empty=true chunk_save_completed=true region_file_force=true "
-                        + "region_directory_force=true exact_region_readback=true%n",
+                        + "region_directory_force=true exact_region_readback=true run_after_tick_ack=true%n",
                 committed.worldId(),
                 committed.revision(),
                 position.getX(),

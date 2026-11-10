@@ -8275,12 +8275,21 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         + r"after=minecraft:gold_block state_id=(\d+) failure_expected=false",
         one(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_RESULT, "Java Gold setter result"),
     )
+    post_ack_task = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+        + r"task=java-fallback-crash-baseline run_after_tick_ack=true",
+        one(
+            runtime_output,
+            "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED ",
+            "post-ACK Java fallback baseline task",
+        ),
+    )
     forced_gold_baseline = re.fullmatch(
         r"RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
         + rf"world_id=({uuid_pattern}) revision=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
         + r"block=minecraft:gold_block state_id=(\d+) owner=java rust_checkpoint_empty=true "
         + r"chunk_save_completed=true region_file_force=true region_directory_force=true "
-        + r"exact_region_readback=true",
+        + r"exact_region_readback=true run_after_tick_ack=true",
         one(
             runtime_output,
             "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ",
@@ -8321,6 +8330,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     )
     if (
         callback_result is None
+        or post_ack_task is None
         or forced_gold_baseline is None
         or forced_gold_baseline.group(1).lower() != world_id.lower()
         or forced_gold_baseline.group(2) != first_intent.group(2)
@@ -8329,6 +8339,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         or int(forced_gold_baseline.group(6)) != int(fallback_intent.group(10))
         or not (
             runtime_output.index(UNKNOWN_WORLD_CALLBACK_WRITE_RESULT)
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED ")
             < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ")
             < runtime_output.index(PLAYER_ACTION_DURABLE_INTENT, runtime_output.index(PLAYER_ACTION_DURABLE_INTENT) + 1)
         )
@@ -8426,6 +8437,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             "regionFileForce": True,
             "regionDirectoryForce": True,
             "exactRegionReadback": True,
+            "afterAcknowledgedTick": True,
         },
         "firstActionDurableReceipt": {
             "sequence": int(first_intent.group(1)),
