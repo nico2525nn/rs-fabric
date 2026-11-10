@@ -3,7 +3,7 @@
 
 ### Source, scope, and architecture
 
-Implementation/test head 30de453b5c0ffcaa0986051b1d2041925c0fd0b1 / tree da3be4f4d109d1f02b6229335e2fe313ccaec34e is isolated on branch goal/m3-fallback-crash-recovery in /home/nico/dev/rs-fabric-m3-fallback-crash-recovery, based on current private origin/main 2d587ecb29ed05f8c7412ae9771cffced1912f0e. The root main worktree was not modified. The PR has not been opened yet; its exact-head independent strict review is a merge gate. PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; the architecture and ordinary launch selector did not change.
+Implementation/test head 30de453b5c0ffcaa0986051b1d2041925c0fd0b1 / tree da3be4f4d109d1f02b6229335e2fe313ccaec34e is isolated on branch goal/m3-fallback-crash-recovery in /home/nico/dev/rs-fabric-m3-fallback-crash-recovery, based on current private origin/main 2d587ecb29ed05f8c7412ae9771cffced1912f0e. The root main worktree was not modified. Private Draft [PR #358](https://github.com/nico2525nn/rs-fabric/pull/358) is open against main at base 2d587ecb29ed05f8c7412ae9771cffced1912f0e; its exact-head independent strict review is a merge gate. PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; the architecture and ordinary launch selector did not change.
 
 The product fix adds a bounded post-acknowledged-tick continuation queue. A region save is deferred while the tick-save fence is pending, then the callback's Java-owned baseline is forced after the acknowledgment. This closes the observed ordering gap where the callback was reached during the tick but its forced region baseline needed to happen after the tick save fence. The Rust/Java authority map is unchanged; Java remains the physical world, region, and playerdata writer. The compatibility fixture uses one separately loaded Mod callback, one offline loopback Protocol 763 identity, and a single exact block position.
 
@@ -42,7 +42,7 @@ This proves one pinned Linux software-process-halt boundary for one offline play
 
 No Prism or Minecraft GUI was launched. At 19:33 JST the process check found no PrismLauncher process (the only matching process was the checker itself); the user's report of severe focus theft remains authoritative, so focus-safe GUI acceptance is failed and no GUI launch is planned.
 
-No Actions workflow was manually dispatched. The local equivalent verification is complete; the pending private Draft PR should use the commit-message skip instruction to avoid duplicate push/pull-request workflows. Do not merge until an independent reviewer has reviewed the exact final PR head with zero actionable P0–P3 findings.
+No Actions workflow was manually dispatched. The initial PR head commit used [skip ci], and the GitHub run lookup reported no pull-request workflow runs for that initial head. The local equivalent verification is complete. Do not merge until an independent reviewer has reviewed the exact final PR head with zero actionable P0–P3 findings.
 ---
 
 <a id="m3-player-action-java-fallback-recovery-2026-11-10"></a>
