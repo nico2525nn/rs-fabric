@@ -11,6 +11,7 @@ import socket
 import struct
 import time
 import zlib
+from pathlib import Path
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
@@ -925,6 +926,8 @@ def perform_m3_player_block_break(
     reject_duplicate_start=False,
     initial_block_id="minecraft:glass",
     allow_java_fallback_state=False,
+    ready_file=None,
+    release_file=None,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -945,6 +948,8 @@ def perform_m3_player_block_break(
         raise ValueError("M3 player break action sequence start is outside the bounded Protocol 763 range")
     abort_sequence = action_sequence_start + 1
     stop_sequence = action_sequence_start + 2
+    if (ready_file is None) != (release_file is None):
+        raise ValueError("M3 player-action barrier requires both ready and release file paths")
     additional_positions = tuple(additional_positions)
     if any(
         len(other_position) != 3
@@ -1001,6 +1006,35 @@ def perform_m3_player_block_break(
             f"packet_id={UPDATE_SELECTED_SLOT_PACKET_ID} exact_protocol=true",
             flush=True,
         )
+
+    if ready_file is not None:
+        ready_path = Path(ready_file)
+        release_path = Path(release_file)
+        if ready_path == release_path or ready_path.exists() or release_path.exists():
+            raise ValueError("M3 player-action barrier files must be distinct and new")
+        if ready_path.is_symlink() or release_path.is_symlink():
+            raise ValueError("M3 player-action barrier paths cannot be symlinks")
+        ready_path.parent.mkdir(parents=True, exist_ok=True)
+        ready_temporary_path = ready_path.with_name(f"{ready_path.name}.tmp")
+        if ready_temporary_path.exists() or ready_temporary_path.is_symlink():
+            raise ValueError("M3 player-action barrier ready staging path must be new")
+        ready_temporary_path.write_text("ready\n", encoding="utf-8")
+        ready_temporary_path.replace(ready_path)
+        print(f"M3_PLAYER_BREAK_BARRIER_READY path={ready_path}", flush=True)
+        deadline = time.monotonic() + timeout
+        while not release_path.exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"M3 player-action barrier was not released within {timeout:g}s: {release_path}"
+                )
+            time.sleep(0.01)
+        if (
+            release_path.is_symlink()
+            or not release_path.is_file()
+            or release_path.read_text(encoding="utf-8") != "release\n"
+        ):
+            raise ValueError("M3 player-action barrier release must be a valid regular file")
+        print(f"M3_PLAYER_BREAK_BARRIER_RELEASED path={release_path}", flush=True)
 
     if reject_duplicate_start:
         duplicate_sequence = action_sequence_start + 1
@@ -1922,6 +1956,8 @@ def verify_login_and_chunks(
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
     reject_duplicate_start=False,
+    break_ready_file=None,
+    break_release_file=None,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -1934,6 +1970,16 @@ def verify_login_and_chunks(
     action_target_position = break_block_position if break_block_position is not None else place_block_position
     auto_player_action_target = action_target_position == "auto"
     placement_action = place_block_position is not None
+    if (break_ready_file is None) != (break_release_file is None):
+        raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if break_ready_file is not None and (
+        break_block_position is None
+        or placement_action
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+    ):
+        raise ValueError("M3 player-action barrier requires one isolated block-break action")
     if placement_action:
         if not isinstance(place_block_final_state_id, int) or isinstance(place_block_final_state_id, bool) or not 0 < place_block_final_state_id <= 1_048_575:
             raise ValueError("M3 placement requires an exact positive final block-state ID")
@@ -2558,6 +2604,8 @@ def verify_login_and_chunks(
                 ),
                 reject_duplicate_start=reject_duplicate_start,
                 allow_java_fallback_state=break_second_same_block,
+                ready_file=break_ready_file,
+                release_file=break_release_file,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         elif placement_action:
@@ -2915,6 +2963,16 @@ def main():
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
     )
     parser.add_argument(
+        "--m3-break-ready-file",
+        type=Path,
+        help="write this file after the real break target is ready, then wait for the paired release file",
+    )
+    parser.add_argument(
+        "--m3-break-release-file",
+        type=Path,
+        help="release a real block-break sequence after another smoke client is ready",
+    )
+    parser.add_argument(
         "--m3-break-block-forward",
         action="store_true",
         help="target the immediately forward block along the server-authoritative view ray instead of the primary cell",
@@ -3146,6 +3204,20 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if (args.m3_break_ready_file is None) != (args.m3_break_release_file is None):
+        raise SystemExit("--m3-break-ready-file and --m3-break-release-file must be provided together")
+    if args.m3_break_ready_file is not None and (
+        break_block_position is None
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or args.m3_break_fallback_second_action_allow_abrupt_disconnect
+        or place_block_position is not None
+    ):
+        raise SystemExit("M3 player-action barrier requires one isolated block-break action")
     if place_block_position is not None:
         if break_block_state_id is not None or break_block_position is not None:
             raise SystemExit("--m3-place-block cannot be combined with block-break arguments")
@@ -3315,6 +3387,8 @@ def main():
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             break_block_forward=args.m3_break_block_forward,
+            break_ready_file=args.m3_break_ready_file,
+            break_release_file=args.m3_break_release_file,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(

@@ -12,12 +12,18 @@ use std::{
 
 use bevy_app::prelude::{App, PreUpdate};
 use bevy_ecs::prelude::*;
+use uuid::Uuid;
 use valence::{
     client::{Client, ClientMarker, Ip, Properties, SpawnClientsSet, Username},
     event_loop::{EventLoopPlugin, EventLoopPostUpdate, PacketEvent},
     network::{NetworkPlugin, NetworkSettings},
     prelude::IntoSystemConfigs,
-    protocol::{encode::WritePacket, packets::play::BookUpdateC2s, profile::Property, Packet},
+    protocol::{
+        encode::WritePacket,
+        packets::play::{BookUpdateC2s, PlayerActionC2s, PlayerInteractBlockC2s},
+        profile::Property,
+        Packet,
+    },
     CompressionThreshold, ServerPlugin, ServerSettings, UniqueId,
 };
 
@@ -483,8 +489,14 @@ struct M3PlayerTransportState {
     pause_packet_drain_after_player_action: bool,
     require_player_action_world_receipt: bool,
     packet_drain_paused: bool,
+    action_owner_generation: Option<u64>,
+    action_owner_awaiting_receipt: bool,
+    action_owner_commit_dispatched: bool,
     next_generation: u64,
     active: BTreeMap<u64, ActiveSession>,
+    deferred_inbound: BTreeMap<u64, VecDeque<DeferredInboundPacket>>,
+    deferred_generation_order: VecDeque<u64>,
+    inbound_replay_clocks: BTreeMap<u64, DeferredPacketReplayClock>,
     completed_sessions: Vec<CompletedSession>,
     player_action_tracker: Option<M3PlayerActionTracker>,
     inbound_bytes: usize,
@@ -498,8 +510,40 @@ struct M3PlayerTransportState {
 struct InboundPacket {
     generation: u64,
     frame: Vec<u8>,
+    not_before: Option<Instant>,
     action_permit: Option<String>,
     action_world_expectation: Option<M3PlayerActionWorldExpectation>,
+    release_action_owner_after_dispatch: bool,
+}
+
+struct ActionDispatch {
+    permit: String,
+    world_expectation: Option<M3PlayerActionWorldExpectation>,
+    release_action_owner_after_dispatch: bool,
+}
+
+struct DeferredInboundPacket {
+    generation: u64,
+    frame: Vec<u8>,
+    received_at: Instant,
+    action: Option<DeferredAction>,
+}
+
+#[derive(Clone, Copy)]
+struct DeferredPacketReplayClock {
+    ingress_origin: Instant,
+    replay_origin: Instant,
+}
+
+impl DeferredPacketReplayClock {
+    fn dispatch_at(self, received_at: Instant) -> Instant {
+        self.replay_origin + received_at.saturating_duration_since(self.ingress_origin)
+    }
+}
+
+enum DeferredAction {
+    BlockAction(PlayerActionC2s),
+    BlockPlacement(PlayerInteractBlockC2s),
 }
 
 struct PendingJavaPacket {
@@ -530,8 +574,14 @@ impl M3PlayerTransportState {
             pause_packet_drain_after_player_action,
             require_player_action_world_receipt,
             packet_drain_paused: false,
+            action_owner_generation: None,
+            action_owner_awaiting_receipt: false,
+            action_owner_commit_dispatched: false,
             next_generation: 0,
             active: BTreeMap::new(),
+            deferred_inbound: BTreeMap::new(),
+            deferred_generation_order: VecDeque::new(),
+            inbound_replay_clocks: BTreeMap::new(),
             completed_sessions: Vec::with_capacity(required_sessions as usize),
             player_action_tracker,
             inbound_bytes: 0,
@@ -1091,17 +1141,16 @@ fn run_on_app_profile(
                             active.profile.uuid,
                         ));
                     }
-                    if let Some(error) = app
-                        .world_mut()
-                        .resource_mut::<M3PlayerTransportState>()
-                        .player_action_tracker
-                        .as_mut()
-                        .and_then(|tracker| tracker.confirm_world_snapshot(&snapshot).err())
                     {
-                        return Err(format!(
-                            "M3 Rust rejected the player-action world receipt: {error}; snapshot={snapshot:?}"
-                        ));
-                    }
+                        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                        confirm_player_action_world_snapshot(&mut state, &snapshot).map_err(
+                            |error| {
+                                format!(
+                                    "M3 Rust rejected the player-action world receipt: {error}; snapshot={snapshot:?}"
+                                )
+                            },
+                        )?
+                    };
                     last_observed_world_snapshot_sequence = snapshot.sequence();
                     println!(
                         "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={} inventory_callback_receipt={}",
@@ -1746,6 +1795,385 @@ fn cleanup_disconnected_queued_clients(world: &mut World) {
     }
 }
 
+fn observe_deferred_action(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    player_uuid: Uuid,
+    action: Option<DeferredAction>,
+) -> Result<Option<ActionDispatch>, String> {
+    let Some(action) = action else {
+        return Ok(None);
+    };
+    let Some(tracker) = state.player_action_tracker.as_mut() else {
+        return Ok(None);
+    };
+    let require_action_receipt = state.require_player_action_world_receipt;
+    let permit = match action {
+        DeferredAction::BlockAction(action) => tracker.observe(
+            generation,
+            player_uuid,
+            action,
+            Instant::now(),
+        ),
+        DeferredAction::BlockPlacement(interaction) => tracker.observe_placement(
+            generation,
+            player_uuid,
+            interaction,
+            Instant::now(),
+        ),
+    }
+    .map_err(|error| {
+        format!(
+            "M3 Rust player-action transaction rejected generation={generation} uuid={player_uuid}: {error}"
+        )
+    })?;
+    let Some(permit) = permit else {
+        return Ok(None);
+    };
+
+    let encoded = permit.encode();
+    let (x, y, z) = permit.position();
+    println!(
+        "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={} epoch={} operation_sequence={} idempotency_key={} generation={} uuid={} phase={} position={x},{y},{z} packet_sequence={}",
+        permit.world_id(),
+        permit.epoch(),
+        permit.operation_sequence(),
+        permit.idempotency_key(),
+        permit.session_generation(),
+        permit.player_uuid(),
+        permit.phase(),
+        permit.packet_sequence(),
+    );
+    let expectation = if require_action_receipt {
+        permit.world_commit_expectation()
+    } else {
+        None
+    };
+
+    if require_action_receipt {
+        match permit.phase() {
+            "start" => match state.action_owner_generation {
+                None => {
+                    state.action_owner_generation = Some(generation);
+                    println!(
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation={generation} uuid={player_uuid} phase={}",
+                        permit.phase(),
+                    );
+                }
+                Some(owner) if owner == generation => {}
+                Some(owner) => {
+                    return Err(format!(
+                        "M3 action backpressure admitted generation {generation} while world commit owner {owner} is active"
+                    ));
+                }
+            },
+            "place" => {
+                match state.action_owner_generation {
+                    None => {
+                        state.action_owner_generation = Some(generation);
+                        println!(
+                            "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation={generation} uuid={player_uuid} phase=place"
+                        );
+                    }
+                    Some(owner) if owner == generation => {}
+                    Some(owner) => {
+                        return Err(format!(
+                            "M3 action backpressure admitted generation {generation} while world commit owner {owner} is active"
+                        ));
+                    }
+                }
+                state.action_owner_awaiting_receipt = true;
+                state.action_owner_commit_dispatched = false;
+            }
+            "stop" if state.action_owner_generation == Some(generation) => {
+                state.action_owner_awaiting_receipt = true;
+                state.action_owner_commit_dispatched = false;
+            }
+            "abort" if state.action_owner_generation == Some(generation) => {
+                // Keep packets that follow the abort behind the abort's Java
+                // dispatch. The slot is released only after Java has consumed
+                // the abort, then the next action can acquire it in queue order.
+                state.action_owner_awaiting_receipt = true;
+            }
+            _ => {}
+        }
+    }
+
+    Ok(Some(ActionDispatch {
+        permit: encoded,
+        world_expectation: expectation,
+        release_action_owner_after_dispatch: require_action_receipt
+            && permit.phase() == "abort"
+            && state.action_owner_generation == Some(generation),
+    }))
+}
+
+fn release_action_owner_after_dispatch(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    reason: &'static str,
+) -> Result<(), String> {
+    if !state.require_player_action_world_receipt {
+        return Ok(());
+    }
+    if state.action_owner_generation != Some(generation) {
+        return Err(format!(
+            "M3 action owner release for generation {generation} did not match active owner {:?}",
+            state.action_owner_generation,
+        ));
+    }
+    state.action_owner_generation = None;
+    state.action_owner_awaiting_receipt = false;
+    state.action_owner_commit_dispatched = false;
+    state.inbound_replay_clocks.remove(&generation);
+    println!("RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation={generation} reason={reason}");
+    if let Err(error) = promote_deferred_inbound(state) {
+        state.failure = Some(error.clone());
+        clear_inbound_queues(state);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn confirm_player_action_world_snapshot(
+    state: &mut M3PlayerTransportState,
+    snapshot: &M3WorldSnapshot,
+) -> Result<bool, String> {
+    let accepted_before = state
+        .player_action_tracker
+        .as_ref()
+        .map(M3PlayerActionTracker::accepted_world_receipts)
+        .unwrap_or(0);
+    if let Some(error) = state
+        .player_action_tracker
+        .as_mut()
+        .and_then(|tracker| tracker.confirm_world_snapshot(snapshot).err())
+    {
+        return Err(error);
+    }
+    let accepted_after = state
+        .player_action_tracker
+        .as_ref()
+        .map(M3PlayerActionTracker::accepted_world_receipts)
+        .unwrap_or(0);
+    let receipt_accepted = accepted_before.checked_add(1) == Some(accepted_after);
+    if receipt_accepted && state.require_player_action_world_receipt {
+        if state.action_owner_generation != Some(snapshot.session_generation()) {
+            return Err(format!(
+                "M3 durable action receipt for generation {} does not match the transport backpressure owner {:?}",
+                snapshot.session_generation(),
+                state.action_owner_generation,
+            ));
+        }
+        release_action_owner_after_dispatch(
+            state,
+            snapshot.session_generation(),
+            "durable-world-receipt",
+        )?;
+    }
+    Ok(receipt_accepted)
+}
+
+fn defer_inbound_packet(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    frame: Vec<u8>,
+    action: Option<DeferredAction>,
+    received_at: Instant,
+) -> Result<(), String> {
+    let Some(owner) = state.action_owner_generation else {
+        return Err("M3 deferred player packet arrived without a world-action owner".into());
+    };
+    if !state.require_player_action_world_receipt
+        || (owner == generation && !state.action_owner_awaiting_receipt)
+    {
+        return Err(format!(
+            "M3 deferred player packet for generation {generation} is not blocked behind an active receipt"
+        ));
+    }
+    let Some(session) = state.active.get(&generation) else {
+        return Err(format!(
+            "M3 deferred player packet routed to inactive generation {generation}"
+        ));
+    };
+    let frame_count = session.inbound_to_java.len().saturating_add(
+        state
+            .deferred_inbound
+            .get(&generation)
+            .map_or(0, VecDeque::len),
+    );
+    let queued_bytes = session.inbound_bytes;
+    let frame_bytes = frame.len();
+    let overflow_reason = if frame_count >= MAX_SESSION_QUEUE_FRAMES {
+        Some("frame-limit")
+    } else if frame_bytes > MAX_SESSION_QUEUE_BYTES.saturating_sub(queued_bytes) {
+        Some("session-byte-limit")
+    } else if frame_bytes > MAX_AGGREGATE_INBOUND_QUEUE_BYTES.saturating_sub(state.inbound_bytes) {
+        Some("aggregate-byte-limit")
+    } else {
+        None
+    };
+    if let Some(reason) = overflow_reason {
+        return Err(format!(
+            "RS_FABRIC_M3_RUST_PLAYER_PACKET_QUEUE_OVERFLOW generation={generation} reason={reason} queued_frames={frame_count} queued_bytes={queued_bytes} incoming_frame_bytes={frame_bytes} max_frames={MAX_SESSION_QUEUE_FRAMES} max_bytes={MAX_SESSION_QUEUE_BYTES}"
+        ));
+    }
+    if !valid_frame(&frame) {
+        return Err(format!(
+            "invalid deferred Rust-to-Java player-session frame for generation {generation}"
+        ));
+    }
+
+    let is_first_deferred_packet = !state.deferred_inbound.contains_key(&generation);
+    let queue = state.deferred_inbound.entry(generation).or_default();
+    if queue.is_empty() && !state.deferred_generation_order.contains(&generation) {
+        state.deferred_generation_order.push_back(generation);
+    }
+    queue.push_back(DeferredInboundPacket {
+        generation,
+        frame,
+        received_at,
+        action,
+    });
+    let frame_bytes = queue
+        .back()
+        .expect("deferred frame was just queued")
+        .frame
+        .len();
+    let session = state
+        .active
+        .get_mut(&generation)
+        .expect("session checked above");
+    session.inbound_bytes += frame_bytes;
+    session.inbound_packet_count = session.inbound_packet_count.saturating_add(1);
+    state.inbound_bytes += frame_bytes;
+    state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
+    if is_first_deferred_packet {
+        println!(
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation={generation} owner={owner} frame_bytes={frame_bytes}"
+        );
+    }
+    Ok(())
+}
+
+fn discard_deferred_generation(state: &mut M3PlayerTransportState, generation: u64) -> usize {
+    let dropped_frames = state
+        .deferred_inbound
+        .remove(&generation)
+        .map_or(0, |queue| queue.len());
+    state
+        .deferred_generation_order
+        .retain(|queued_generation| *queued_generation != generation);
+    state.inbound_replay_clocks.remove(&generation);
+    dropped_frames
+}
+
+fn promote_deferred_inbound(state: &mut M3PlayerTransportState) -> Result<(), String> {
+    while state.action_owner_generation.is_none() {
+        let Some(generation) = state.deferred_generation_order.pop_front() else {
+            break;
+        };
+        let Some(mut deferred) = state.deferred_inbound.remove(&generation) else {
+            continue;
+        };
+        let Some(ingress_origin) = deferred.front().map(|packet| packet.received_at) else {
+            continue;
+        };
+        let replay_clock = DeferredPacketReplayClock {
+            ingress_origin,
+            replay_origin: Instant::now(),
+        };
+        state.inbound_replay_clocks.insert(generation, replay_clock);
+        let Some(profile) = state
+            .active
+            .get(&generation)
+            .map(|session| session.profile.clone())
+        else {
+            return Err(format!(
+                "M3 deferred packets retained for inactive generation {generation}"
+            ));
+        };
+        while let Some(packet) = deferred.pop_front() {
+            if packet.generation != generation {
+                return Err(format!(
+                    "M3 deferred packet generation {} crossed queue {generation}",
+                    packet.generation
+                ));
+            }
+            let DeferredInboundPacket {
+                frame,
+                action,
+                received_at,
+                ..
+            } = packet;
+            let action_permit = observe_deferred_action(state, generation, profile.uuid, action)?;
+            let awaits_receipt = action_permit
+                .as_ref()
+                .is_some_and(|action| action.world_expectation.is_some());
+            enqueue_promoted_inbound_packet(
+                state,
+                generation,
+                frame,
+                action_permit,
+                Some(replay_clock.dispatch_at(received_at)),
+            )?;
+            if awaits_receipt {
+                if !deferred.is_empty() {
+                    state.deferred_generation_order.push_front(generation);
+                    state.deferred_inbound.insert(generation, deferred);
+                }
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn enqueue_promoted_inbound_packet(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    frame: Vec<u8>,
+    action_dispatch: Option<ActionDispatch>,
+    not_before: Option<Instant>,
+) -> Result<(), String> {
+    let Some(session) = state.active.get_mut(&generation) else {
+        return Err(format!(
+            "M3 deferred player packet routed to inactive generation {generation}"
+        ));
+    };
+    if let Some(action) = action_dispatch {
+        if action.permit.is_empty()
+            || action.permit.len() > MAX_PLAYER_ACTION_PERMIT_BYTES
+            || action
+                .permit
+                .bytes()
+                .any(|byte| !(0x20..=0x7e).contains(&byte))
+        {
+            return Err(format!(
+                "invalid or oversized deferred M3 player-action permit for generation {generation}"
+            ));
+        }
+        session.inbound_to_java.push_back(InboundPacket {
+            generation,
+            frame,
+            not_before,
+            action_permit: Some(action.permit),
+            action_world_expectation: action.world_expectation,
+            release_action_owner_after_dispatch: action.release_action_owner_after_dispatch,
+        });
+    } else {
+        session.inbound_to_java.push_back(InboundPacket {
+            generation,
+            frame,
+            not_before,
+            action_permit: None,
+            action_world_expectation: None,
+            release_action_owner_after_dispatch: false,
+        });
+    }
+    Ok(())
+}
+
 fn collect_player_packets(
     mut packets: EventReader<PacketEvent>,
     routes: Query<&M3SessionRoute>,
@@ -1756,6 +2184,11 @@ fn collect_player_packets(
             continue;
         };
         let generation = route.generation;
+        // PacketEvent carries Valence's socket-reader timestamp. Preserve it
+        // across a durability backpressure queue: sampling here would make
+        // every packet collected after the world-tick fence appear to have
+        // arrived at the same time, collapsing START/STOP ordering on replay.
+        let received_at = packet.timestamp;
         let Some((entity, player_uuid, disconnected)) =
             state.active.get(&generation).map(|active| {
                 (
@@ -1776,105 +2209,23 @@ fn collect_player_packets(
                 packet.data.len()
             );
         }
+        let action = packet
+            .decode::<PlayerActionC2s>()
+            .map(DeferredAction::BlockAction)
+            .or_else(|| {
+                packet
+                    .decode::<PlayerInteractBlockC2s>()
+                    .map(DeferredAction::BlockPlacement)
+            });
         if state.pause_packet_drain_after_player_action
             && !state.packet_drain_paused
-            && (packet
-                .decode::<valence::protocol::packets::play::PlayerActionC2s>()
-                .is_some()
-                || packet
-                    .decode::<valence::protocol::packets::play::PlayerInteractBlockC2s>()
-                    .is_some())
+            && action.is_some()
         {
             state.packet_drain_paused = true;
             println!(
                 "RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation={generation} trigger=valid-player-action"
             );
         }
-        let require_action_receipt = state.require_player_action_world_receipt;
-        let action_permit = if let Some(tracker) = state.player_action_tracker.as_mut() {
-            if let Some(interaction) =
-                packet.decode::<valence::protocol::packets::play::PlayerInteractBlockC2s>()
-            {
-                match tracker.observe_placement(
-                    generation,
-                    player_uuid,
-                    interaction,
-                    Instant::now(),
-                ) {
-                    Ok(Some(permit)) => {
-                        let encoded = permit.encode();
-                        let (x, y, z) = permit.position();
-                        println!(
-                            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={} epoch={} operation_sequence={} idempotency_key={} generation={} uuid={} phase={} target={x},{y},{z} packet_sequence={}",
-                            permit.world_id(),
-                            permit.epoch(),
-                            permit.operation_sequence(),
-                            permit.idempotency_key(),
-                            permit.session_generation(),
-                            permit.player_uuid(),
-                            permit.phase(),
-                            permit.packet_sequence(),
-                        );
-                        let expectation = if require_action_receipt {
-                            permit.world_commit_expectation()
-                        } else {
-                            None
-                        };
-                        Some((encoded, expectation))
-                    }
-                    Ok(None) => None,
-                    Err(error) => {
-                        let failure = format!(
-                            "M3 Rust player-placement transaction rejected generation={generation} uuid={player_uuid}: {error}"
-                        );
-                        eprintln!("{failure}");
-                        state.failure = Some(failure);
-                        clear_inbound_queues(&mut state);
-                        return;
-                    }
-                }
-            } else if let Some(action) =
-                packet.decode::<valence::protocol::packets::play::PlayerActionC2s>()
-            {
-                match tracker.observe(generation, player_uuid, action, Instant::now()) {
-                    Ok(Some(permit)) => {
-                        let encoded = permit.encode();
-                        let (x, y, z) = permit.position();
-                        println!(
-                            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={} epoch={} operation_sequence={} idempotency_key={} generation={} uuid={} phase={} position={x},{y},{z} packet_sequence={}",
-                            permit.world_id(),
-                            permit.epoch(),
-                            permit.operation_sequence(),
-                            permit.idempotency_key(),
-                            permit.session_generation(),
-                            permit.player_uuid(),
-                            permit.phase(),
-                            permit.packet_sequence(),
-                        );
-                        let expectation = if require_action_receipt {
-                            permit.world_commit_expectation()
-                        } else {
-                            None
-                        };
-                        Some((encoded, expectation))
-                    }
-                    Ok(None) => None,
-                    Err(error) => {
-                        let failure = format!(
-                            "M3 Rust player-action transaction rejected generation={generation} uuid={player_uuid}: {error}"
-                        );
-                        eprintln!("{failure}");
-                        state.failure = Some(failure);
-                        clear_inbound_queues(&mut state);
-                        return;
-                    }
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
         let frame = match encode_frame(packet.id, &packet.data) {
             Ok(frame) => frame,
             Err(error) => {
@@ -1885,18 +2236,55 @@ fn collect_player_packets(
                 return;
             }
         };
-        let queued = match action_permit {
-            Some((permit, expectation)) => {
-                enqueue_inbound_packet(&mut state, generation, frame, Some(permit), expectation)
+        if state.require_player_action_world_receipt
+            && (state
+                .action_owner_generation
+                .is_some_and(|owner| owner != generation)
+                || (state.action_owner_generation == Some(generation)
+                    && state.action_owner_awaiting_receipt))
+        {
+            if let Err(error) =
+                defer_inbound_packet(&mut state, generation, frame, action, received_at)
+            {
+                eprintln!("{error}");
+                state.failure = Some(error);
+                clear_inbound_queues(&mut state);
+                return;
             }
-            None => enqueue_inbound_frame(&mut state, generation, frame),
-        };
+            continue;
+        }
+        let action_dispatch =
+            match observe_deferred_action(&mut state, generation, player_uuid, action) {
+                Ok(permit) => permit,
+                Err(error) => {
+                    eprintln!("{error}");
+                    state.failure = Some(error);
+                    clear_inbound_queues(&mut state);
+                    return;
+                }
+            };
+        let not_before = state
+            .inbound_replay_clocks
+            .get(&generation)
+            .copied()
+            .map(|clock| clock.dispatch_at(received_at));
+        let queued =
+            enqueue_inbound_packet(&mut state, generation, frame, action_dispatch, not_before);
         if queued.is_err() {
             return;
+        }
+        if state.require_player_action_world_receipt && state.action_owner_generation.is_none() {
+            if let Err(error) = promote_deferred_inbound(&mut state) {
+                eprintln!("{error}");
+                state.failure = Some(error);
+                clear_inbound_queues(&mut state);
+                return;
+            }
         }
     }
 }
 
+#[cfg(test)]
 fn enqueue_inbound_frame(
     state: &mut M3PlayerTransportState,
     generation: u64,
@@ -1909,8 +2297,8 @@ fn enqueue_inbound_packet(
     state: &mut M3PlayerTransportState,
     generation: u64,
     frame: Vec<u8>,
-    action_permit: Option<String>,
-    action_world_expectation: Option<M3PlayerActionWorldExpectation>,
+    action_dispatch: Option<ActionDispatch>,
+    not_before: Option<Instant>,
 ) -> Result<(), String> {
     let Some(session) = state.active.get(&generation) else {
         let failure = format!("M3 Rust player packet routed to inactive generation {generation}");
@@ -1948,10 +2336,13 @@ fn enqueue_inbound_packet(
         clear_inbound_queues(state);
         return Err(failure);
     }
-    if action_permit.as_ref().is_some_and(|permit| {
-        permit.is_empty()
-            || permit.len() > MAX_PLAYER_ACTION_PERMIT_BYTES
-            || permit.bytes().any(|byte| !(0x20..=0x7e).contains(&byte))
+    if action_dispatch.as_ref().is_some_and(|action| {
+        action.permit.is_empty()
+            || action.permit.len() > MAX_PLAYER_ACTION_PERMIT_BYTES
+            || action
+                .permit
+                .bytes()
+                .any(|byte| !(0x20..=0x7e).contains(&byte))
     }) {
         let failure = format!(
             "invalid or oversized M3 Rust player-action permit for generation {generation}"
@@ -1961,6 +2352,14 @@ fn enqueue_inbound_packet(
         return Err(failure);
     }
 
+    let (action_permit, action_world_expectation, release_action_owner_after_dispatch) =
+        action_dispatch.map_or((None, None, false), |action| {
+            (
+                Some(action.permit),
+                action.world_expectation,
+                action.release_action_owner_after_dispatch,
+            )
+        });
     let session = state
         .active
         .get_mut(&generation)
@@ -1970,8 +2369,10 @@ fn enqueue_inbound_packet(
     session.inbound_to_java.push_back(InboundPacket {
         generation,
         frame,
+        not_before,
         action_permit,
         action_world_expectation,
+        release_action_owner_after_dispatch,
     });
     state.inbound_bytes += frame_bytes;
     state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
@@ -1983,6 +2384,12 @@ fn clear_inbound_queues(state: &mut M3PlayerTransportState) {
         session.inbound_to_java.clear();
         session.inbound_bytes = 0;
     }
+    state.deferred_inbound.clear();
+    state.deferred_generation_order.clear();
+    state.inbound_replay_clocks.clear();
+    state.action_owner_generation = None;
+    state.action_owner_awaiting_receipt = false;
+    state.action_owner_commit_dispatched = false;
     state.inbound_bytes = 0;
 }
 
@@ -2065,10 +2472,16 @@ fn transfer_rust_packets_to_java_generation(
     }
     if rust_disconnected {
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let dropped_deferred_frames = discard_deferred_generation(&mut state, generation);
         let Some(active) = state.active.get_mut(&generation) else {
+            if dropped_deferred_frames != 0 {
+                return Err(format!(
+                    "M3 deferred packets outlived inactive generation {generation}"
+                ));
+            }
             return Ok(());
         };
-        let dropped_frames = active.inbound_to_java.len();
+        let dropped_frames = active.inbound_to_java.len() + dropped_deferred_frames;
         let dropped_bytes = active.inbound_bytes;
         active.inbound_to_java.clear();
         active.inbound_bytes = 0;
@@ -2087,6 +2500,20 @@ fn transfer_rust_packets_to_java_generation(
     {
         return Ok(());
     }
+    let (requires_world_receipt, action_owner_generation, owner_commit_dispatched) = {
+        let state = app.world().resource::<M3PlayerTransportState>();
+        (
+            state.require_player_action_world_receipt,
+            state.action_owner_generation,
+            state.action_owner_commit_dispatched,
+        )
+    };
+    if requires_world_receipt
+        && (action_owner_generation.is_some_and(|owner| owner != generation)
+            || (action_owner_generation == Some(generation) && owner_commit_dispatched))
+    {
+        return Ok(());
+    }
     for _ in 0..MAX_PACKETS_PER_TICK {
         let packet = {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
@@ -2095,7 +2522,15 @@ fn transfer_rust_packets_to_java_generation(
                     "M3 active player-session generation {generation} disappeared"
                 ));
             };
-            let packet = active.inbound_to_java.pop_front();
+            let packet = if active.inbound_to_java.front().is_some_and(|packet| {
+                packet
+                    .not_before
+                    .is_some_and(|not_before| Instant::now() < not_before)
+            }) {
+                None
+            } else {
+                active.inbound_to_java.pop_front()
+            };
             if let Some(packet) = &packet {
                 if packet.generation != generation {
                     return Err(format!(
@@ -2125,6 +2560,25 @@ fn transfer_rust_packets_to_java_generation(
             return Err(format!(
                 "Java rejected Rust packet for player-session generation {generation}"
             ));
+        }
+        if packet.release_action_owner_after_dispatch {
+            let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+            if state.require_player_action_world_receipt {
+                release_action_owner_after_dispatch(&mut state, generation, "abort-dispatched")?;
+            }
+        }
+        if packet.action_world_expectation.is_some() && requires_world_receipt {
+            let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+            if state.action_owner_generation != Some(generation)
+                || !state.action_owner_awaiting_receipt
+            {
+                return Err(format!(
+                    "M3 durable action packet for generation {generation} reached Java without pending world backpressure"
+                ));
+            }
+            state.action_owner_commit_dispatched = true;
+            println!("RS_FABRIC_M3_ACTION_BACKPRESSURE_COMMIT_DISPATCHED generation={generation}");
+            break;
         }
     }
     Ok(())
@@ -2406,12 +2860,18 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
             ));
         }
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let dropped_deferred_frames = discard_deferred_generation(&mut state, generation);
         let Some(active) = state.active.get_mut(&generation) else {
+            if dropped_deferred_frames != 0 {
+                return Err(format!(
+                    "M3 deferred packets outlived disconnected generation {generation}"
+                ));
+            }
             continue;
         };
         let dropped_outbound_frames = active.outbound_to_rust.len();
         let dropped_outbound_bytes = active.outbound_pending_bytes;
-        let dropped_inbound_frames = active.inbound_to_java.len();
+        let dropped_inbound_frames = active.inbound_to_java.len() + dropped_deferred_frames;
         let dropped_inbound_bytes = active.inbound_bytes;
         active.outbound_to_rust.clear();
         active.outbound_pending_bytes = 0;
@@ -2465,6 +2925,18 @@ fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result
         if active.generation != generation || !active.rust_disconnected || !active.java_opened {
             return Err(format!(
                 "M3 player-session state changed while retiring generation {generation}"
+            ));
+        }
+        if state.deferred_inbound.contains_key(&generation)
+            || state.deferred_generation_order.contains(&generation)
+        {
+            return Err(format!(
+                "M3 disconnected generation {generation} retained deferred inbound packets at retirement"
+            ));
+        }
+        if state.action_owner_generation == Some(generation) {
+            return Err(format!(
+                "M3 disconnected generation {generation} retained world-action backpressure ownership at retirement"
             ));
         }
         let active = state
@@ -2589,14 +3061,17 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
+        confirm_player_action_world_snapshot, decode_nonnegative_varint, defer_inbound_packet,
+        encode_frame, encode_varint, enqueue_inbound_frame, observe_deferred_action,
         parse_max_active_sessions, parse_queue_drain_pause, parse_required_sessions,
         player_session_tick_counts_match, poll_world_snapshot_before_action_deadline,
-        protocol_763_block_update_trace, require_player_action_world_receipt,
+        promote_deferred_inbound, protocol_763_block_update_trace,
+        release_action_owner_after_dispatch, require_player_action_world_receipt,
         take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
-        AuthenticatedProfile, BlockUpdateTrace, M3PlayerActionObservation, M3PlayerTransportState,
-        M3WorldSnapshotExpectation, PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP,
-        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        AuthenticatedProfile, BlockUpdateTrace, DeferredAction, M3PlayerActionObservation,
+        M3PlayerTransportState, M3WorldSnapshotExpectation, PendingJavaPacket,
+        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -2644,6 +3119,21 @@ mod tests {
         state
     }
 
+    fn receipt_backpressure_state() -> M3PlayerTransportState {
+        let mut state = transport_state_with_sessions(2);
+        state.require_player_action_world_receipt = true;
+        state.player_action_tracker = Some(
+            M3PlayerActionTracker::new_with_world_receipt(
+                Uuid::from_u128(101),
+                Uuid::from_u128(102),
+                M3PlayerActionResult::Air,
+                true,
+            )
+            .unwrap(),
+        );
+        state
+    }
+
     fn player_action_packet(
         action: PlayerAction,
         position: BlockPos,
@@ -2655,6 +3145,376 @@ mod tests {
             direction: Direction::Up,
             sequence: VarInt(sequence),
         }
+    }
+
+    #[test]
+    fn simultaneous_sessions_are_serialized_until_the_first_world_receipt_is_accepted() {
+        let world_id = Uuid::from_u128(101);
+        let epoch = Uuid::from_u128(102);
+        let player_one = Uuid::from_u128(1);
+        let position_one = BlockPos::new(1, 70, 2);
+        let position_two = BlockPos::new(2, 70, 2);
+        let mut state = receipt_backpressure_state();
+
+        let start_one = observe_deferred_action(
+            &mut state,
+            1,
+            player_one,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position_one,
+                10,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert!(!start_one.release_action_owner_after_dispatch);
+
+        let first_frame = encode_frame(1, &[0x11]).unwrap();
+        let second_frame = encode_frame(2, &[0x22]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            first_frame.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position_two,
+                20,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            second_frame.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StopDestroyBlock,
+                position_two,
+                21,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+        promote_deferred_inbound(&mut state).unwrap();
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert_eq!(state.deferred_inbound[&2].len(), 2);
+        assert!(state.active[&2].inbound_to_java.is_empty());
+
+        let stop_one = observe_deferred_action(
+            &mut state,
+            1,
+            player_one,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StopDestroyBlock,
+                position_one,
+                11,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        let expectation = stop_one.world_expectation.as_ref().unwrap();
+        let same_owner_next_start = encode_frame(3, &[0x33]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            1,
+            same_owner_next_start.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position_one,
+                12,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+        assert!(state.action_owner_awaiting_receipt);
+        assert!(!state.action_owner_commit_dispatched);
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            expectation.operation_sequence(),
+            expectation.idempotency_key(),
+            expectation.start_packet_sequence(),
+            expectation.completion_packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap();
+        let snapshot = M3WorldSnapshot::new_at(
+            world_id,
+            epoch,
+            Uuid::from_u128(103),
+            1,
+            1,
+            player_one,
+            "minecraft:overworld".into(),
+            1,
+            70,
+            2,
+            "minecraft:air".into(),
+            0,
+            receipt,
+            Instant::now(),
+        )
+        .unwrap();
+
+        assert!(confirm_player_action_world_snapshot(&mut state, &snapshot).unwrap());
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert_eq!(state.active[&2].inbound_to_java.len(), 2);
+        assert_eq!(state.active[&2].inbound_to_java[0].frame, first_frame);
+        assert_eq!(state.active[&2].inbound_to_java[1].frame, second_frame);
+        assert!(state.active[&2].inbound_to_java[0]
+            .action_permit
+            .as_deref()
+            .is_some_and(|permit| permit.contains("|start|")));
+        assert!(state.active[&2].inbound_to_java[1]
+            .action_permit
+            .as_deref()
+            .is_some_and(|permit| permit.contains("|stop|")));
+        assert!(state.active[&2].inbound_to_java[1]
+            .action_world_expectation
+            .is_some());
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+        assert_eq!(state.deferred_generation_order.front(), Some(&1));
+        assert_eq!(
+            state.active[&2].inbound_bytes,
+            first_frame.len() + second_frame.len()
+        );
+        assert_eq!(
+            state.inbound_bytes,
+            first_frame.len() + second_frame.len() + same_owner_next_start.len()
+        );
+
+        let second_expectation = state.active[&2].inbound_to_java[1]
+            .action_world_expectation
+            .as_ref()
+            .unwrap();
+        let second_receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            second_expectation.operation_sequence(),
+            second_expectation.idempotency_key(),
+            second_expectation.start_packet_sequence(),
+            second_expectation.completion_packet_sequence(),
+            "minecraft:glass".into(),
+            22,
+        )
+        .unwrap();
+        let second_snapshot = M3WorldSnapshot::new_at(
+            world_id,
+            epoch,
+            Uuid::from_u128(104),
+            2,
+            2,
+            Uuid::from_u128(2),
+            "minecraft:overworld".into(),
+            2,
+            70,
+            2,
+            "minecraft:air".into(),
+            0,
+            second_receipt,
+            Instant::now(),
+        )
+        .unwrap();
+        assert!(confirm_player_action_world_snapshot(&mut state, &second_snapshot).unwrap());
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.active[&1].inbound_to_java.len(), 1);
+        assert_eq!(
+            state.active[&1].inbound_to_java[0].frame,
+            same_owner_next_start
+        );
+        assert_eq!(state.active[&1].inbound_bytes, same_owner_next_start.len());
+        assert_eq!(
+            state.inbound_bytes,
+            first_frame.len() + second_frame.len() + same_owner_next_start.len()
+        );
+    }
+
+    #[test]
+    fn receipt_promotion_preserves_inter_packet_spacing_for_deferred_frames() {
+        let mut state = receipt_backpressure_state();
+        observe_deferred_action(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(1, 70, 2),
+                10,
+            ))),
+        )
+        .unwrap();
+
+        let ingress_origin = Instant::now();
+        let later_ingress = ingress_origin + Duration::from_millis(1_750);
+        let first_frame = encode_frame(1, &[0x11]).unwrap();
+        let second_frame = encode_frame(2, &[0x22]).unwrap();
+        defer_inbound_packet(&mut state, 2, first_frame.clone(), None, ingress_origin).unwrap();
+        defer_inbound_packet(&mut state, 2, second_frame.clone(), None, later_ingress).unwrap();
+
+        release_action_owner_after_dispatch(&mut state, 1, "test-receipt-release").unwrap();
+
+        let promoted = &state.active[&2].inbound_to_java;
+        assert_eq!(promoted.len(), 2);
+        assert_eq!(promoted[0].frame, first_frame);
+        assert_eq!(promoted[1].frame, second_frame);
+        let first_dispatch = promoted[0].not_before.unwrap();
+        let second_dispatch = promoted[1].not_before.unwrap();
+        assert_eq!(
+            second_dispatch.duration_since(first_dispatch),
+            Duration::from_millis(1_750)
+        );
+    }
+
+    #[test]
+    fn abort_keeps_backpressure_until_its_packet_is_dispatched_to_java() {
+        let mut state = receipt_backpressure_state();
+        let player_one = Uuid::from_u128(1);
+        let position = BlockPos::new(1, 70, 2);
+        observe_deferred_action(
+            &mut state,
+            1,
+            player_one,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                10,
+            ))),
+        )
+        .unwrap();
+        let abort = observe_deferred_action(
+            &mut state,
+            1,
+            player_one,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::AbortDestroyBlock,
+                position,
+                11,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(abort.release_action_owner_after_dispatch);
+        assert_eq!(state.action_owner_generation, Some(1));
+
+        let queued = encode_frame(1, &[0x22]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            queued,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(2, 70, 2),
+                20,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+        release_action_owner_after_dispatch(&mut state, 1, "abort-dispatched").unwrap();
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.active[&2].inbound_to_java.len(), 1);
+        assert_eq!(
+            state.active[&2].inbound_to_java[0]
+                .action_permit
+                .as_deref()
+                .and_then(|permit| permit.split('|').nth(15)),
+            Some("start")
+        );
+    }
+
+    #[test]
+    fn abort_defers_following_same_session_packets_until_abort_is_dispatched() {
+        let mut state = receipt_backpressure_state();
+        let player = Uuid::from_u128(1);
+        let position = BlockPos::new(1, 70, 2);
+        observe_deferred_action(
+            &mut state,
+            1,
+            player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                10,
+            ))),
+        )
+        .unwrap();
+        let abort = observe_deferred_action(
+            &mut state,
+            1,
+            player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::AbortDestroyBlock,
+                position,
+                11,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(abort.release_action_owner_after_dispatch);
+        assert!(state.action_owner_awaiting_receipt);
+
+        let next_position = BlockPos::new(2, 70, 2);
+        let next_start_frame = encode_frame(1, &[0x33]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            1,
+            next_start_frame.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                next_position,
+                12,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+
+        assert!(state.active[&1].inbound_to_java.is_empty());
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+        release_action_owner_after_dispatch(&mut state, 1, "abort-dispatched").unwrap();
+
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.active[&1].inbound_to_java.len(), 1);
+        assert_eq!(state.active[&1].inbound_to_java[0].frame, next_start_frame);
+        assert!(state.active[&1].inbound_to_java[0]
+            .action_permit
+            .as_deref()
+            .is_some_and(|permit| permit.contains("|start|")));
+    }
+
+    #[test]
+    fn deferred_inbound_queue_uses_the_existing_per_session_frame_bound() {
+        let mut state = receipt_backpressure_state();
+        observe_deferred_action(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(1, 70, 2),
+                10,
+            ))),
+        )
+        .unwrap();
+        let frame = encode_frame(1, &[]).unwrap();
+        for _ in 0..MAX_SESSION_QUEUE_FRAMES {
+            defer_inbound_packet(&mut state, 2, frame.clone(), None, Instant::now()).unwrap();
+        }
+
+        assert_eq!(state.deferred_inbound[&2].len(), MAX_SESSION_QUEUE_FRAMES);
+        assert_eq!(
+            state.active[&2].inbound_bytes,
+            MAX_SESSION_QUEUE_FRAMES * frame.len()
+        );
+        assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_FRAMES * frame.len());
+        let error =
+            defer_inbound_packet(&mut state, 2, frame.clone(), None, Instant::now()).unwrap_err();
+        assert!(error.contains("reason=frame-limit"), "{error}");
+        assert_eq!(state.deferred_inbound[&2].len(), MAX_SESSION_QUEUE_FRAMES);
+        assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_FRAMES * frame.len());
     }
 
     #[test]
