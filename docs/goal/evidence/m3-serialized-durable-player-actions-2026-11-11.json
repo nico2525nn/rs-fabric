@@ -10,6 +10,12 @@
     "status_checks": [],
     "actions_runs": 0
   },
+  "historical_status": {
+    "superseded_for_durable_handoff_claim": true,
+    "reason": "The initial 0d7edea source released Rust transport ownership after live world snapshot acceptance, before the matching persistence receipt. A later 52-second RegionFile worker delay exposed the gap.",
+    "followup_fix_commit": "3a757946117fb9ce590132ba59927cae6282bb86",
+    "followup_manifest": "m3-pr361-durable-receipt-gate-fix-2026-11-11.json"
+  },
   "source": {
     "branch": "goal/m3-simultaneous-action-order",
     "worktree": "/home/nico/dev/rs-fabric-m3-simultaneous-action-order",
@@ -173,14 +179,14 @@
   },
   "scope": {
     "proven": [
-      "two overlapping offline Protocol 763 sessions can issue ordered durable actions to one Java-bound world",
-      "the second session is deferred behind the first world receipt and its action begins after the first packet durability gate releases",
+      "two overlapping offline Protocol 763 sessions each completed a world action that produced a durable receipt, and both results survived same-world restart in this no-delay run",
       "deferred START/STOP packet spacing uses Valence socket-ingress timestamps",
       "same-session packets following ABORT are held until the ABORT is dispatched to Java",
       "both exact Air states survive a same-world restart and are observed in region data and client Chunk Data"
     ],
     "not_proven": [
       "simultaneous commit execution or general concurrent world writes",
+      "Rust action ownership remaining held until the exact durable receipt; the delayed-worker regression disproved this for the initial source",
       "Rust physical Minecraft world writes or complete single-World-Authority semantics",
       "online authentication, arbitrary Fabric/Mixin/Create compatibility, or power-loss recovery",
       "full M3 Exit, soak/performance/release acceptance, or M4-M12 completion",

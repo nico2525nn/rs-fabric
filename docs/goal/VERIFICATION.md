@@ -3,15 +3,15 @@
 
 ### Source and architecture
 
-Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) is a Draft on dedicated branch `goal/m3-simultaneous-action-order`, based on `origin/main` `e4e0c022558fbf4f225a1390ddc51f36ad727e9d`. Exact product/test source commit `0d7edea381f7a2dbdd86cc2b4ce616720144ae0a` has tree `fef374646a618df89a1bac790c63dc8dbbd6e473`; its private PR had no checks or Actions runs at capture. The root `main` worktree remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; no direct main change was made.
+Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) is a Draft on dedicated branch `goal/m3-simultaneous-action-order`, based on `origin/main` `e4e0c022558fbf4f225a1390ddc51f36ad727e9d`. Initial product/test commit `0d7edea381f7a2dbdd86cc2b4ce616720144ae0a` has tree `fef374646a618df89a1bac790c63dc8dbbd6e473`; the delayed-worker test below exposed a release-before-durability defect in that source. Follow-up source commit `3a757946117fb9ce590132ba59927cae6282bb86` has tree `89b0ce2d2a745f5bcd1f28d4ff5b7f3d3d484d2f` and fixes the defect. At this capture the fix was committed locally, pending push and exact-head review. The root `main` worktree remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; no direct main change was made.
 
-The Rust transport preserves Valence `PacketEvent.timestamp` while packets wait behind an action owner, then replays the original inter-packet spacing. Per-generation deferred inbound queues retain the existing frame, byte, and aggregate bounds. The action owner holds one world action at a time until its exact world receipt is accepted. Packets following ABORT from the same session remain deferred until Java has consumed that ABORT, then reacquire the slot in FIFO order. Java fixture and evidence-parser changes prove both exact Glass targets are loaded and view-matched before either client acts; after Air persistence, the exact coordinate and stored world state remain checked without requiring a raycast to target an empty cell.
+The current Rust transport preserves Valence `PacketEvent.timestamp` while packets wait behind an action owner, then replays the original inter-packet spacing. Per-generation deferred inbound queues retain the existing frame, byte, and aggregate bounds. A live Java world snapshot validates the action but leaves the owner held; Rust correlates the later durable world commit receipt against the same world, epoch, tick identity, dimension, position, and before/after block state before it releases ownership. Packets following ABORT from the same session remain deferred until Java has consumed that ABORT, then reacquire the slot in FIFO order. Java fixture and evidence-parser changes prove both exact Glass targets are loaded and view-matched before either client acts; after Air persistence, the exact coordinate and stored world state remain checked without requiring a raycast to target an empty cell.
 
 `PLAN.md` remains unchanged and authoritative (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). `PLAN2.md` at `/home/nico/dev/rs-fabric/PLAN2.md` and `docs/goal/MASTER_PLAN.md` both remain at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture, ordinary launch selector, or owner-map change was made. Java remains the physical world writer.
 
-### Local build and test gates
+### Initial implementation local gates — historical commit `0d7edea`
 
-All checks ran locally on the exact implementation/test source commit; no GitHub Actions workflow was dispatched. Commits carry `[skip ci]`, and GitHub reported no PR checks or Actions runs for PR #361.
+These checks belong to the initial source commit and are retained as historical evidence; they do not establish that its transport owner remained held until the durable persistence receipt. The follow-up source commit and its exact-source checks are recorded in the next section. No GitHub Actions workflow was dispatched. Commits carry `[skip ci]`, and GitHub reported no PR checks or Actions runs for PR #361.
 
 | Gate | Result | Retained transcript |
 |---|---|---|
@@ -25,16 +25,39 @@ All checks ran locally on the exact implementation/test source commit; no GitHub
 
 The full retained transcript is `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-smoke-final-headless-abort-order.log` (269,632 bytes, SHA-256 `0b800a3e2b1e619528db5a996556477d509a2f79e5f00092872f8cf2a384191c`). The separately retained frontend, bridge, observer, and JUnit artifacts are listed in [the evidence manifest](evidence/m3-serialized-durable-player-actions-2026-11-11.json). Cargo target, Gradle output, TMPDIR, Python cache, and scenario data stayed on internal `/home/nico/dev` storage. No large `/tmp` or external-disk output was used.
 
-### Headless real-Fabric two-client ordering and restart readback
+### Initial headless real-Fabric two-client run — not a durability-gate proof
 
-The exact-source command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`, with `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` unset. It used an embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 server and two offline loopback Protocol 763 clients. No Prism or Minecraft GUI/audio client was launched, and desktop audio settings were not changed. Both distinct identities were bound in the same Java `PlayerManager` before the barrier released either action. Rust logged generation 2 deferred behind generation 1; the first action's packet durability gate released before Java handled the second session's START. Shared-session tick grants and acknowledgements matched at 967/967.
+The exact-source command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`, with `DISPLAY`, `WAYLAND_DISPLAY`, and `DBUS_SESSION_BUS_ADDRESS` unset. It used an embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 server and two offline loopback Protocol 763 clients. No Prism or Minecraft GUI/audio client was launched, and desktop audio settings were not changed. Both distinct identities were bound in the same Java `PlayerManager` before the barrier released either action. The no-delay run completed both world writes and read them back, but it did not hold RegionFile persistence long enough to prove the Rust owner stayed held through the exact durable receipt. A later 52-second delayed-worker run on the initial source exposed the premature release; do not cite this run as proof of durable handoff ordering.
 
 | Session | World position | Ordered world commit | Durable packet gate |
 |---|---|---|---|
 | SessionAlpha, generation 1 | `(-3, 53, -2)` | Glass → Air; sequence 375, revision 1 | Released with `durable_receipt=true` |
 | SessionBeta, generation 2 | `(-4, 53, -2)` | Glass → Air; sequence 383, revision 2 | Released with `durable_receipt=true` |
 
-Both world changes recorded `players=2`. The same world ID `1047c46e-fb65-40eb-b4b8-962d0008ea0b` restarted. Region `r.-1.-1.mca` was read back, and the Protocol 763 reload client observed state ID 0 (Air) at both exact positions. The run ended with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`; no failure marker or traceback appeared. Exact observer report: `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/artifacts/phase2-observations.json`, SHA-256 `4950da3fdbf9649f1357bd1b293b63e00b9ee42bb5852d203a44d1c482712b62`.
+Both world changes recorded `players=2`. The same world ID `1047c46e-fb65-40eb-b4b8-962d0008ea0b` restarted. Region `r.-1.-1.mca` was read back, and the Protocol 763 reload client observed state ID 0 (Air) at both exact positions. The run ended with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`. Exact observer report: `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/artifacts/phase2-observations.json`, SHA-256 `4950da3fdbf9649f1357bd1b293b63e00b9ee42bb5852d203a44d1c482712b62`.
+
+### Follow-up exact durable-receipt gate — source commit `3a757946`
+
+The root cause was that `confirm_player_action_world_snapshot` treated the live Java readback as the durable world receipt and immediately released `action_owner_generation`. The commit's RegionFile write and participant receipt were still pending at that point. With generation 2 queued, a delayed write could therefore let generation 2 begin while generation 1 still had `durable=false`.
+
+The follow-up stores the accepted live snapshot as pending durability state, keeps all player-action packets behind the same owner, and polls the tick gate's last durable world commit receipt. It matches that receipt to the pending snapshot's world, epoch, tick idempotency, sequence, dimension, position, before block, and after block. An older receipt from another epoch is ignored as the restored persistence baseline. Only an exact matching durable receipt releases the owner and promotes the next generation. A mismatched same-epoch receipt fails closed.
+
+All commands below ran against source tree `89b0ce2d2a745f5bcd1f28d4ff5b7f3d3d484d2f`, with Rust target, TMPDIR, Gradle output/cache, and scenario artifacts on internal `/home/nico/dev` storage. `DISPLAY` and `WAYLAND_DISPLAY` were unset for the real-server run. The 52-second RegionFile worker delay was injected by the exact test-only Mixin callback; the Minecraft server and Protocol clients remained headless.
+
+| Gate | Result | Retained transcript |
+|---|---|---|
+| Rust formatting and diff | `cargo fmt --all -- --check` and `git diff --check` passed | commands returned 0 |
+| Rust `jvm-callback` | 424 library passed (1 existing ignored), 53 binary, 1 integration, 1 doctest | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-final.log` (52,079 bytes; SHA-256 `e25df0a27c8e222552a588c75d42113df78c50888bb267e4e55be01a3c558442`) |
+| Rust default | 340 library passed (1 existing ignored), 30 binary, 1 feature-gate, 1 doctest | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-default-final.log` (51,386 bytes; SHA-256 `ceb75360898e182ba24aaf9973687a33f966c5e3adb9e931fe16adf543bfedc4`) |
+| Python Phase 1 and Phase 4 | 86 + 203 = 289 passed | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log` (795 bytes; SHA-256 `9864e5f6fc0e6bda93822327cd229bcb4b2553b01dfdaf8035db9fbb89e469e1`) |
+| Gradle `test remapJar writeEmbeddedRuntimeConfig` | passed; 64 actionable tasks, 23 executed and 41 up-to-date | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-test-remap-runtime-config-final.log` (6,875 bytes; SHA-256 `bda35174e4a643d4ed3d8db5e9a20708c2439b862b238d8e7f949259e6ec189c`) |
+| Real Fabric delayed durability and restart | passed; terminal marker `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK` | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-distinct-sessions-java-worker-delay-fixed.log` (292,233 bytes; SHA-256 `b84f20d1bc6d24547e4f459049ecba290240775cbf15a097141417990b37b33d`) |
+
+In that delayed run, live readback for generation 1 sequence 375 logged `durable_receipt=false packet_gate_released=false`. The exact `RegionFile.writeChunk` worker then delayed 52,000 ms. During that delay both real Protocol 763 sessions forwarded KeepAlive packets with `owner=1`. Rust logged the generation 1 durable receipt and released the owner only after region force/readback plus participant force/readback. Generation 2 then began; its own live readback likewise left the gate held until durable revision 2 was accepted. The server completed with 963 Rust grants and 963 Java acknowledgements.
+
+World `eb8a0b07-5ce1-4506-af09-0f6c41338994` restarted. Generation 1 changed `(-28,63,35)` from Glass to Air at sequence 375 / revision 1; generation 2 changed `(-28,63,36)` from Glass to Air at sequence 410 / revision 2. After restart, server and Protocol 763 readback reported both exact positions as Air/state ID 0. The same world identity hash remained `a802ac136b64d16d1f7396a72cfa46e22bf41113c1e70a0b8c8d8c774aa3e97f`; region `r.-1.0.mca` was forced and reread.
+
+The follow-up evidence manifest is [m3-pr361-durable-receipt-gate-fix-2026-11-11.json](evidence/m3-pr361-durable-receipt-gate-fix-2026-11-11.json). No Prism or Minecraft GUI was launched and desktop audio settings were not changed. The source commit uses `[skip ci]`; no GitHub Actions workflow was dispatched.
 
 ### Scope and open acceptance
 
