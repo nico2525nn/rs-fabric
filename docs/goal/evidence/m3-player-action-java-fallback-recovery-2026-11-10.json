@@ -33,7 +33,7 @@
     "ordinary_startup_change": false
   },
   "environment": {
-    "github_actions_used": false,
+    "github_actions_used": true,
     "display_unset": true,
     "wayland_display_unset": true,
     "dbus_audio_endpoints_unset": true,
@@ -301,5 +301,30 @@
     "After clean build, the optional M3 Probe Mod JAR was absent; generated it with the dedicated m3InventoryCallbackProbeModJar task.",
     "The next smoke setup selected the default Cargo target without the jvm-callback binary; rebuilt and selected the persistent Cargo target explicitly, then the full integration passed.",
     "The first Gradle attempt inherited Java 21 from user Gradle configuration; reran with the required Java 25 override without changing user configuration."
-  ]
+  ],
+  "hosted_verification": {
+    "run_id": 42768316029,
+    "workflow": "world-authority-platform",
+    "event": "pull_request",
+    "head_sha": "66e7cadf69f15786da35b8971a94c4dab8f85d31",
+    "status": "completed",
+    "conclusion": "success",
+    "manually_dispatched": false,
+    "jobs": [
+      {
+        "name": "path-backend (ubuntu-latest)",
+        "conclusion": "success"
+      },
+      {
+        "name": "path-backend (macos-latest)",
+        "conclusion": "success"
+      },
+      {
+        "name": "path-backend (windows-latest)",
+        "conclusion": "success"
+      }
+    ],
+    "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029",
+    "scope": "Cross-platform Rust world-authority backend with and without JNI callbacks; Gradle and installed Fabric runtime gates remained local."
+  }
 }

@@ -9,7 +9,7 @@ The new transaction path accepts a bounded version-3 Java-fallback receipt only 
 
 ### Local build and tests
 
-All gates ran locally; GitHub Actions were not run.
+Primary build, unit-test, Python, and real Minecraft/Fabric integration gates ran locally. Pushing exact head `66e7cadf69f15786da35b8971a94c4dab8f85d31` automatically triggered one [`world-authority-platform` Actions run #42768316029](https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029); all three `path-backend` jobs passed on `ubuntu-latest`, `macos-latest`, and `windows-latest`. No workflow was manually dispatched. The hosted jobs covered the Rust world-authority backend with and without JNI callbacks; the full Gradle and installed Fabric runtime gates remained local.
 
 | Gate | Result |
 |---|---|
@@ -68,7 +68,7 @@ The product changes are limited to `M3PlayerSessionBridge`, `M3TickTransactionAp
 
 ### Local build and tests
 
-All verification ran locally. No GitHub Actions workflow was dispatched.
+All product build, test, and installed-server verification was run locally. One `pull_request` Actions run was automatically triggered by the push and passed on Ubuntu, macOS, and Windows; no workflow was manually dispatched. See run #42768316029 above.
 
 | Gate | Result |
 |---|---|
