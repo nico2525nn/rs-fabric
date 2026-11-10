@@ -906,19 +906,20 @@ public final class M3TickTransactionApplier {
                 throw new IllegalStateException(
                         "M3 distinct-session fixture requires the isolated durable cross-target seed profile");
             }
-            if (interactionCrossTargetStep == 1
+            DistinctSessionPlayerView firstSessionView = DISTINCT_SESSION_PLAYER_VIEWS.get(server);
+            boolean secondSessionView = firstSessionView != null
+                    && !firstSessionView.playerUuid().equals(player.getUuid());
+            if ((interactionCrossTargetStep == 0 || interactionCrossTargetStep == 1)
+                    && secondSessionView
                     && interactionPrimaryPosition != null
                     && interactionCrossTargetPosition != null) {
                 BlockPos primary = interactionPrimaryPosition.toImmutable();
                 BlockPos secondary = interactionCrossTargetPosition.toImmutable();
-                BlockState expectedPrimaryState = Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
-                        ? Blocks.GOLD_BLOCK.getDefaultState()
-                        : Blocks.AIR.getDefaultState();
-                DistinctSessionPlayerView firstSessionView = DISTINCT_SESSION_PLAYER_VIEWS.get(server);
-                if (firstSessionView == null || firstSessionView.playerUuid().equals(player.getUuid())) {
-                    throw new IllegalStateException(
-                            "M3 second player has no distinct first-session view to restore");
-                }
+                BlockState expectedPrimaryState = interactionCrossTargetStep == 0
+                        ? Blocks.GLASS.getDefaultState()
+                        : Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
+                                ? Blocks.GOLD_BLOCK.getDefaultState()
+                                : Blocks.AIR.getDefaultState();
                 if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
                     repositionDistinctSessionForFabricMutation(
                             world, player, primary, secondary, firstSessionView);
@@ -986,8 +987,9 @@ public final class M3TickTransactionApplier {
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
         boolean prepareSafePlayerActionView = persistenceMode.equals("prepare");
+        BlockPos preparedViewTarget = null;
         if (prepareSafePlayerActionView) {
-            prepareAirPlayerActionView(world, player, configuredPreparePosition);
+            preparedViewTarget = prepareAirPlayerActionView(world, player, configuredPreparePosition);
         } else if (crossTargetFixtureProbe) {
             // Re-publish the saved authoritative orientation so the protocol client can
             // derive the same exact target after the player's normal persistence reload.
@@ -998,19 +1000,27 @@ public final class M3TickTransactionApplier {
         // The preparation fixture has just applied an absolute cardinal server teleport. Use
         // that selected cardinal explicitly instead of the player's pre-teleport view.
         Vec3d look = prepareSafePlayerActionView ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
-        // Select the exact first solid block the server will raycast. Flooring a nearby point
-        // along the look vector can choose the cell behind terrain when the player stands near
-        // a block boundary; that fixture then cannot be broken by the bound player's view ray.
-        Vec3d viewRayEnd = eye.add(look.multiply(4.5));
-        var viewHit = world.raycast(new RaycastContext(
-                eye,
-                viewRayEnd,
-                RaycastContext.ShapeType.OUTLINE,
-                RaycastContext.FluidHandling.NONE,
-                player));
-        BlockPos viewTarget = viewHit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK
-                ? viewHit.getBlockPos()
-                : BlockPos.ofFloored(viewRayEnd);
+        BlockPos viewTarget;
+        if (prepareSafePlayerActionView) {
+            // Preparation explicitly selected a loaded, empty near-view cell. Persist the
+            // baseline there so the real protocol client, server raycast, and later action
+            // all refer to the same exact target.
+            viewTarget = preparedViewTarget;
+        } else {
+            // Select the exact first solid block the server will raycast. Flooring a nearby
+            // point along the look vector can choose the cell behind terrain when the player
+            // stands near a block boundary.
+            Vec3d viewRayEnd = eye.add(look.multiply(4.5));
+            var viewHit = world.raycast(new RaycastContext(
+                    eye,
+                    viewRayEnd,
+                    RaycastContext.ShapeType.OUTLINE,
+                    RaycastContext.FluidHandling.NONE,
+                    player));
+            viewTarget = viewHit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK
+                    ? viewHit.getBlockPos()
+                    : BlockPos.ofFloored(viewRayEnd);
+        }
         boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.startsWith("reload");
         BlockPos target = restartingSavedWorld
                 ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
@@ -1446,7 +1456,13 @@ public final class M3TickTransactionApplier {
     }
 
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
+        // Once the persisted target is Air, a raycast cannot hit that block. The
+        // saved position is still checked against the durable receipt and the
+        // exact cross-target fixture; requiring it to remain the first solid
+        // view hit would reject a correct Air readback after restart.
         return !persistenceMode.equals("reload-glass-readback")
+                && !persistenceMode.equals("reload")
+                && !persistenceMode.equals("reload-air")
                 && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-gold-readback")
                 && !persistenceMode.equals("reload-stone");
@@ -1710,7 +1726,7 @@ public final class M3TickTransactionApplier {
         }
     }
 
-    private static void prepareAirPlayerActionView(
+    private static BlockPos prepareAirPlayerActionView(
             ServerWorld world, ServerPlayerEntity player, String configuredTargetPosition) {
         if (!configuredTargetPosition.isEmpty()) {
             BlockPos target = parsePlayerActionPersistencePosition(configuredTargetPosition);
@@ -1753,7 +1769,7 @@ public final class M3TickTransactionApplier {
                     playerPosition,
                     target,
                     yaw);
-            return;
+            return target;
         }
         BlockPos originalPosition = player.getBlockPos();
         double eyeHeight = player.getStandingEyeHeight();
@@ -1818,7 +1834,7 @@ public final class M3TickTransactionApplier {
                                     playerZ,
                                     primary,
                                     secondary);
-                            return;
+                            return primary;
                         }
                     }
                 }

@@ -12,13 +12,17 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Arms a test-only LD_PRELOAD write-API fault for one exact M3 region chunk. */
+/** Arms a test-only write fault or storage-worker delay for one exact M3 region chunk. */
 public final class M3RegionWriteFaultProbe {
     private static final String FAILURE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT";
     private static final String ARM_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE";
     private static final String ACTIVE_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE";
     private static final String SHUTDOWN_DELAY_PROPERTY = "rsfabric.m3.shutdownRegionWriteDelayProbe";
+    private static final String JAVA_WORKER_DELAY_PROPERTY = "rsfabric.m3.regionWriteJavaWorkerDelayProbe";
+    private static final AtomicBoolean javaWorkerDelayApplied = new AtomicBoolean();
 
     private M3RegionWriteFaultProbe() {}
 
@@ -190,8 +194,55 @@ public final class M3RegionWriteFaultProbe {
                     position.x,
                     position.z,
                     target[0]);
+            delayExactRegionWorkerWriteIfEnabled(target[0]);
         } catch (IOException error) {
             throw new IllegalStateException("could not activate the exact M3 region chunk write fault", error);
         }
+    }
+
+    private static void delayExactRegionWorkerWriteIfEnabled(String regionPath) {
+        if (!Boolean.getBoolean(JAVA_WORKER_DELAY_PROPERTY)
+                || !"delay".equals(System.getenv(FAILURE_ENV))) {
+            return;
+        }
+        String delayValue = System.getenv("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS");
+        final long delayMillis;
+        try {
+            delayMillis = Long.parseLong(delayValue);
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("M3 region-worker delay probe has an invalid delay", error);
+        }
+        if (delayMillis <= 0 || delayMillis > 120_000) {
+            throw new IllegalStateException("M3 region-worker delay probe is outside its bounded duration");
+        }
+        if (!javaWorkerDelayApplied.compareAndSet(false, true)) {
+            return;
+        }
+
+        long startedAt = System.nanoTime();
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=JAVA_REGION_WORKER "
+                        + "interface=RegionFile.writeChunk delay_ms=%d target=%s monotonic_ns=%d%n",
+                delayMillis,
+                regionPath,
+                startedAt);
+        try {
+            TimeUnit.MILLISECONDS.sleep(delayMillis);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            System.err.printf(
+                    "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED source=JAVA_REGION_WORKER "
+                            + "interface=RegionFile.writeChunk delay_ms=%d target=%s monotonic_ns=%d%n",
+                    delayMillis,
+                    regionPath,
+                    System.nanoTime());
+            throw new IllegalStateException("M3 exact region-worker delay was interrupted", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=JAVA_REGION_WORKER "
+                        + "interface=RegionFile.writeChunk delay_ms=%d target=%s monotonic_ns=%d%n",
+                delayMillis,
+                regionPath,
+                System.nanoTime());
     }
 }

@@ -27,6 +27,16 @@ public abstract class M3PlayerActionProbeMixin {
     }
 
     @Inject(
+            method = "onPlayerAction(Lnet/minecraft/network/packet/c2s/play/PlayerActionC2SPacket;)V",
+            at = @At("TAIL"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$acknowledgeM3PlayerActionAbortAfterVanillaReturns(
+            PlayerActionC2SPacket packet, CallbackInfo callbackInfo) {
+        M3PlayerSessionBridge.acknowledgeObservedPlayerActionAbort((ServerPlayNetworkHandler) (Object) this);
+    }
+
+    @Inject(
             method = "onPlayerInteractBlock(Lnet/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket;)V",
             at = @At(
                     value = "INVOKE",

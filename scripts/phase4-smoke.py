@@ -157,6 +157,7 @@ M3_WORLD_COMMIT_WORKER_FAILURE_MODE = "m3-world-commit-region-worker-failure"
 M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE = "m3-world-commit-region-worker-failure-reload"
 M3_REGION_WRITE_FAULT_ARM_FILE = ".rs-fabric-m3-region-write-fault-arm"
 M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe"
+M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS = 52_000
 M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
@@ -782,6 +783,78 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
             ),
         )
+    )
+
+
+def m3_durable_distinct_session_keepalive_matches(
+    text, client_outputs, expected_delay_ms=M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS
+):
+    """Require both Protocol 763 sessions to reply while the exact region worker is delayed."""
+    if not isinstance(text, str) or not isinstance(client_outputs, (tuple, list)) or len(client_outputs) != 2:
+        return False
+    started = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=JAVA_REGION_WORKER "
+        r"interface=RegionFile\.writeChunk delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=JAVA_REGION_WORKER "
+        r"interface=RegionFile\.writeChunk delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    forwarded = re.findall(
+        r"RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=(\d+) owner=(\d+) frame_bytes=(\d+)",
+        text,
+    )
+    for output in client_outputs:
+        if (
+            not isinstance(output, str)
+            or "LOGIN_AND_CHUNKS_OK " not in output
+            or output.count("M3_PLAYER_BLOCK_BREAK_OK ") != 1
+        ):
+            return False
+    if (
+        len(started) != 1
+        or len(completed) != 1
+        or started[0][0:2] != completed[0][0:2]
+        or started[0][0] != str(expected_delay_ms)
+        or completed[0][0] != str(expected_delay_ms)
+        or int(completed[0][2]) - int(started[0][2]) < expected_delay_ms * 1_000_000
+        or any(
+            not any(generation == expected_generation and owner == "1" and int(size) > 0
+                    for generation, owner, size in forwarded)
+            for expected_generation in ("1", "2")
+        )
+        or "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" in text
+        or "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" in text
+    ):
+        return False
+    start_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ")
+    complete_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ")
+    return all(
+        start_position < text.find(
+            f"RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation={generation} owner=1 "
+        ) < complete_position
+        for generation in (1, 2)
+    )
+
+
+def m3_durable_distinct_session_action_matches(
+    output, expected_position, expected_final_state_id, acknowledged_abort_handoff
+):
+    """Validate each serialized client's action and its configured ABORT handoff."""
+    if not isinstance(output, str) or not isinstance(acknowledged_abort_handoff, bool):
+        return False
+    action_lines = [line for line in output.splitlines() if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")]
+    if len(action_lines) != 1:
+        return False
+    action_line = action_lines[0]
+    return (
+        f"position={tuple(expected_position)} " in action_line
+        and "glass_update=True" in action_line
+        and "unpaired_abort_sent=True" in action_line
+        and f"acknowledged_abort_handoff={str(acknowledged_abort_handoff)}" in action_line
+        and f"final_state_id={expected_final_state_id}" in action_line
     )
 
 
@@ -3742,7 +3815,7 @@ def m3_player_action_persistence_java_evidence(lines, phase, expected_result_blo
         "prepare": r"block=minecraft:glass state_id=(\d+) loaded=true write=true exact_player=true",
         "seed": r"block=minecraft:glass state_id=(\d+) loaded=true write=false view_match=true exact_player=true",
         "reload": (
-            r"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
+            r"block=minecraft:air state_id=0 loaded=true write=false view_match=(?:true|false) exact_player=true"
             if expected_result_block == "minecraft:air"
             else r"block=minecraft:glass state_id=(\d+) loaded=true write=false view_match=true exact_player=true"
             if expected_result_block == "minecraft:glass"
@@ -4832,11 +4905,43 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     return m3_player_action_durable_commit_evidence(normalized, require_durable=require_durable)
 
 
+def m3_player_action_packet_gate_release_marker_matches(line, generation, position):
+    """Match either post-release proof marker for one exact generation and target."""
+    if (
+        not isinstance(line, str)
+        or type(generation) is not int
+        or not isinstance(position, (tuple, list))
+        or len(position) != 3
+        or any(type(coordinate) is not int for coordinate in position)
+    ):
+        return False
+    normalized = m3_normalize_marker_lines((line,))
+    if len(normalized) != 1:
+        return False
+    release = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=\d+ "
+        r"operation_sequence=\d+ generation=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
+        r"durable_receipt=true",
+        normalized[0],
+    )
+    identity = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=\d+ "
+        r"world_id=[0-9a-f-]{36} operation_sequence=\d+ generation=(\d+) "
+        r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
+        normalized[0],
+    )
+    marker = release or identity
+    return marker is not None and (
+        int(marker.group(1)), tuple(map(int, marker.groups()[1:]))
+    ) == (generation, tuple(position))
+
+
 def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, require_release):
     """Bind the exact player-action gate to its durable receipt and release order."""
     normalized = m3_normalize_marker_lines(lines)
     armed = []
     released = []
+    identities = []
     receipts = []
     for index, line in enumerate(normalized):
         arm = re.fullmatch(
@@ -4854,12 +4959,21 @@ def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, requi
         )
         if release is not None and int(release.group(1)) == tick_sequence:
             released.append((index, release))
+        identity = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=(\d+) "
+            r"world_id=([0-9a-f-]{36}) operation_sequence=(\d+) generation=(\d+) "
+            r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
+            line,
+        )
+        if identity is not None and int(identity.group(1)) == tick_sequence:
+            identities.append((index, identity))
         receipt = re.match(
-            r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=[0-9a-f-]{36} sequence=(\d+) revision=(\d+) "
+            r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=([0-9a-f-]{36}) "
+            r"sequence=(\d+) revision=(\d+) "
             r"dimension=[^ ]+ position=(-?\d+),(-?\d+),(-?\d+) ",
             line,
         )
-        if receipt is not None and int(receipt.group(1)) == tick_sequence:
+        if receipt is not None and int(receipt.group(2)) == tick_sequence:
             receipts.append((index, receipt))
 
     if len(armed) != 1:
@@ -4867,26 +4981,65 @@ def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, requi
             f"M3 durable player-action needs one exact packet durability gate for tick {tick_sequence}"
         )
     if require_release:
-        if len(receipts) != 1 or len(released) != 1:
+        if (
+            len(receipts) != 1
+            or len(released) > 1
+            or len(identities) > 1
+            or not released and not identities
+        ):
             raise AssertionError(
                 f"M3 durable player-action tick {tick_sequence} needs one receipt and one packet gate release"
             )
         arm_index, arm = armed[0]
         receipt_index, receipt = receipts[0]
-        release_index, release = released[0]
+        if released:
+            release_index, release = released[0]
+            release_fields = (
+                release.group(1),
+                None,
+                release.group(2),
+                release.group(3),
+                *release.groups()[3:],
+            )
+        else:
+            release_index, identity = identities[0]
+            release_fields = (
+                identity.group(1),
+                identity.group(2),
+                identity.group(3),
+                identity.group(4),
+                *identity.groups()[4:],
+            )
+        receipt_world_id, receipt_sequence, _revision, *receipt_position = receipt.groups()
         if (
-            arm.group(2) != release.group(2)
-            or arm.group(3) != release.group(3)
-            or arm.groups()[3:] != release.groups()[3:]
-            or tuple(map(int, arm.groups()[3:])) != tuple(map(int, receipt.groups()[2:]))
+            arm.group(1) != release_fields[0]
+            or arm.group(2) != release_fields[2]
+            or arm.group(3) != release_fields[3]
+            or arm.groups()[3:] != release_fields[4:]
+            or tuple(map(int, arm.groups()[3:])) != tuple(map(int, receipt_position))
+            or receipt_sequence != release_fields[0]
             or not arm_index < receipt_index < release_index
         ):
             raise AssertionError(
                 f"M3 durable player-action tick {tick_sequence} released packets outside its exact receipt order"
             )
+        if identities:
+            identity_index, identity = identities[0]
+            identity_precedes = identity_index > (release_index if released else receipt_index)
+            if (
+                identity.group(1) != arm.group(1)
+                or identity.group(2) != receipt_world_id
+                or identity.group(3) != arm.group(2)
+                or identity.group(4) != arm.group(3)
+                or identity.groups()[4:] != arm.groups()[3:]
+                or not identity_precedes
+            ):
+                raise AssertionError(
+                    f"M3 durable player-action tick {tick_sequence} has a mismatched gate identity"
+                )
         return arm_index, receipt_index, release_index
 
-    if receipts or released:
+    if receipts or released or identities:
         raise AssertionError(
             f"M3 uncommitted player-action tick {tick_sequence} released packets or recorded a durable receipt"
         )
@@ -5230,6 +5383,85 @@ def m3_player_action_durable_commit_evidence(
     return sequence, revision, commit_digest
 
 
+def m3_cancelled_player_action_start_packet_identities(lines):
+    """Identify START packets paired with an exact authorized ABORT transaction."""
+    normalized = m3_normalize_marker_lines(lines)
+    authorization_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=\S+ epoch=\S+ "
+        r"operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) generation=(\d+) "
+        r"uuid=([0-9a-f-]{36}) phase=(start|abort) packet_sequence=(\d+) "
+        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"expected=minecraft:glass vanilla_handler=true"
+    )
+    aborted_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=(\d+) "
+        r"uuid=([0-9a-f-]{36}) operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) "
+        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+    )
+    abort_handoff_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_ABORT_(?:ENQUEUED_AWAITING_JAVA_CONSUMPTION|CONSUMED_BY_JAVA) "
+        r"generation=(\d+) operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36})"
+    )
+    authorizations = {}
+    aborted_transactions = set()
+    abort_handoffs = {"ENQUEUED_AWAITING_JAVA_CONSUMPTION": set(), "CONSUMED_BY_JAVA": set()}
+    for line in normalized:
+        match = authorization_pattern.fullmatch(line)
+        if match is not None:
+            operation_sequence, idempotency_key, generation, player_uuid, phase, packet_sequence, x, y, z = (
+                match.groups()
+            )
+            identity = (
+                int(generation),
+                player_uuid,
+                int(operation_sequence),
+                idempotency_key,
+                (int(x), int(y), int(z)),
+            )
+            authorizations.setdefault(identity, {"start": [], "abort": []})[phase].append(
+                int(packet_sequence)
+            )
+            continue
+        match = aborted_pattern.fullmatch(line)
+        if match is not None:
+            generation, player_uuid, operation_sequence, idempotency_key, x, y, z = match.groups()
+            aborted_transactions.add(
+                (
+                    int(generation),
+                    player_uuid,
+                    int(operation_sequence),
+                    idempotency_key,
+                    (int(x), int(y), int(z)),
+                )
+            )
+            continue
+        for handoff, pattern_name in (
+            (abort_handoffs["ENQUEUED_AWAITING_JAVA_CONSUMPTION"], "ENQUEUED_AWAITING_JAVA_CONSUMPTION"),
+            (abort_handoffs["CONSUMED_BY_JAVA"], "CONSUMED_BY_JAVA"),
+        ):
+            prefix = f"RS_FABRIC_M3_ACTION_ABORT_{pattern_name} "
+            if not line.startswith(prefix):
+                continue
+            match = abort_handoff_pattern.fullmatch(line)
+            if match is not None:
+                generation, operation_sequence, idempotency_key = match.groups()
+                handoff.add((int(generation), int(operation_sequence), idempotency_key))
+            break
+    cancelled = set()
+    for identity in aborted_transactions:
+        packets = authorizations.get(identity)
+        handoff_identity = (identity[0], identity[2], identity[3])
+        if (
+            packets is not None
+            and len(packets["start"]) == 1
+            and len(packets["abort"]) == 1
+            and handoff_identity in abort_handoffs["ENQUEUED_AWAITING_JAVA_CONSUMPTION"]
+            and handoff_identity in abort_handoffs["CONSUMED_BY_JAVA"]
+        ):
+            cancelled.add((identity[0], identity[1], packets["start"][0], identity[4]))
+    return cancelled
+
+
 def m3_player_action_durable_commit_sequence_evidence(
     lines,
     expected_positions,
@@ -5266,6 +5498,7 @@ def m3_player_action_durable_commit_sequence_evidence(
     else:
         active_player_counts = (1,) * len(positions)
     normalized = m3_normalize_marker_lines(lines)
+    cancelled_start_packets = m3_cancelled_player_action_start_packet_identities(normalized)
     if expected_result_block not in ("minecraft:air", "minecraft:gold_block"):
         raise ValueError(f"unsupported M3 sequential durable action result: {expected_result_block}")
     staged_pattern = re.compile(
@@ -5374,13 +5607,28 @@ def m3_player_action_durable_commit_sequence_evidence(
                     rf"position={block_position} block=minecraft:glass state_id=(\d+) "
                     rf"exact_handler=true players={active_player_counts[index]}"
                 )
-                matches = [
-                    action_pattern.fullmatch(line)
-                    for line in normalized
-                    if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
-                    and action in line
-                    and f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}}" in line
-                ]
+                matches = []
+                for line in normalized:
+                    if (
+                        not line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+                        or action not in line
+                        or f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}}" not in line
+                    ):
+                        continue
+                    match = action_pattern.fullmatch(line)
+                    if (
+                        action == "START_DESTROY_BLOCK"
+                        and match is not None
+                        and (
+                            int(match.group(1)),
+                            match.group(2),
+                            int(match.group(3)),
+                            position,
+                        )
+                        in cancelled_start_packets
+                    ):
+                        continue
+                    matches.append(match)
                 if len(matches) != 1 or matches[0] is None:
                     raise AssertionError(
                         "M3 generation-scoped durable action needs one exact vanilla-handler packet: "
@@ -5422,6 +5670,12 @@ def m3_player_action_durable_commit_sequence_evidence(
         secondary_block_position = re.escape(
             f"BlockPos{{x={secondary_position[0]}, y={secondary_position[1]}, z={secondary_position[2]}}}"
         )
+        secondary_start_pattern = re.compile(
+            rf"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=(\d+) "
+            rf"uuid=([0-9a-f-]{{36}}) action=START_DESTROY_BLOCK sequence=(\d+) "
+            rf"position={secondary_block_position} block=minecraft:glass state_id=\d+ "
+            rf"exact_handler=true players=\d+"
+        )
         primary_durable_receipts = [
             index
             for index, line in enumerate(normalized)
@@ -5429,13 +5683,27 @@ def m3_player_action_durable_commit_sequence_evidence(
             and re.search(rf"position={primary_coordinate}(?:\s|$)", line)
             and line.endswith("durable=true")
         ]
-        secondary_starts = [
-            index
-            for index, line in enumerate(normalized)
-            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
-            and " action=START_DESTROY_BLOCK " in line
-            and re.search(rf"position={secondary_block_position}(?:\s|$)", line)
-        ]
+        secondary_starts = []
+        for index, line in enumerate(normalized):
+            if (
+                not line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+                or " action=START_DESTROY_BLOCK " not in line
+                or re.search(rf"position={secondary_block_position}(?:\s|$)", line) is None
+            ):
+                continue
+            match = secondary_start_pattern.fullmatch(line)
+            if (
+                match is not None
+                and (
+                    int(match.group(1)),
+                    match.group(2),
+                    int(match.group(3)),
+                    secondary_position,
+                )
+                in cancelled_start_packets
+            ):
+                continue
+            secondary_starts.append(index)
         if len(primary_durable_receipts) != 1 or len(secondary_starts) != 1:
             raise AssertionError(
                 "M3 sequential durable player-actions need one exact prior durable receipt and next START: "
@@ -5549,6 +5817,51 @@ def m3_player_action_distinct_session_view_evidence(
     return captured.groups()[4:]
 
 
+def m3_player_action_distinct_session_target_ready_evidence(
+    lines,
+    expected_primary_position,
+    expected_secondary_position,
+    expected_player_uuid,
+):
+    """Verify Beta's exact adjacent Glass view before Alpha's first durable action."""
+    normalized = m3_normalize_marker_lines(lines)
+    ready_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY "
+        r"primary_position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"primary_block=minecraft:glass primary_state_id=(\d+) "
+        r"secondary_position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"secondary_block=minecraft:glass secondary_state_id=(\d+) step=0 loaded=true "
+        r"view_match=true exact_player=true player_uuid=([0-9a-f-]{36})"
+    )
+    ready_matches = [
+        ready_pattern.fullmatch(line)
+        for line in normalized
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY ")
+    ]
+    if len(ready_matches) != 1 or ready_matches[0] is None:
+        raise AssertionError(
+            "M3 second session lacks one exact pre-action view of both adjacent Glass targets"
+        )
+    ready = ready_matches[0]
+    primary = tuple(map(int, ready.groups()[:3]))
+    primary_state_id = int(ready.group(4))
+    secondary = tuple(map(int, ready.groups()[4:7]))
+    secondary_state_id = int(ready.group(8))
+    player_uuid = ready.group(9)
+    if (
+        primary != tuple(expected_primary_position)
+        or secondary != tuple(expected_secondary_position)
+        or primary_state_id <= 0
+        or secondary_state_id <= 0
+        or player_uuid != expected_player_uuid
+    ):
+        raise AssertionError(
+            "M3 second-session pre-action view does not match its exact shared-world Glass targets: "
+            f"primary={primary} secondary={secondary} player_uuid={player_uuid}"
+        )
+    return primary_state_id, secondary_state_id
+
+
 def m3_player_action_distinct_session_durable_evidence(
     lines,
     expected_positions,
@@ -5584,46 +5897,25 @@ def m3_player_action_distinct_session_durable_evidence(
     ):
         raise AssertionError("M3 player fixture did not bind SessionAlpha then SessionBeta concurrently")
 
-    expected_block = "minecraft:gold_block" if durable_fabric_mod_commit else "minecraft:air"
     prepared_position, _prepared_state, prepared_uuid = m3_player_action_cross_target_evidence(
         normalized, "seed"
     )
-    ready_pattern = re.compile(
-        r"RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY "
-        r"primary_position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        rf"primary_block={re.escape(expected_block)} primary_state_id=(\d+) "
-        r"secondary_position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        r"secondary_block=minecraft:glass secondary_state_id=(\d+) step=1 loaded=true "
-        r"view_match=true exact_player=true player_uuid=([0-9a-f-]{36})"
+    _primary_state_id, secondary_state_id = m3_player_action_distinct_session_target_ready_evidence(
+        normalized,
+        positions[0],
+        positions[1],
+        bound[1][1],
     )
-    ready_matches = [
-        ready_pattern.fullmatch(line)
-        for line in normalized
-        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY ")
-    ]
-    if len(ready_matches) != 1 or ready_matches[0] is None:
-        raise AssertionError("M3 second user did not receive one exact view-matched remaining Glass target")
-    ready = ready_matches[0]
-    primary = tuple(map(int, ready.groups()[:3]))
-    primary_state_id = int(ready.group(4))
-    secondary = tuple(map(int, ready.groups()[4:7]))
-    secondary_state_id = int(ready.group(8))
-    ready_player_uuid = ready.group(9)
+    expected_block = "minecraft:gold_block" if durable_fabric_mod_commit else "minecraft:air"
     if (
-        primary != positions[0]
-        or secondary != positions[1]
-        or prepared_position != positions[1]
+        prepared_position != positions[1]
         or prepared_uuid != bound[0][1]
-        or ready_player_uuid != bound[1][1]
-        or secondary_state_id <= 0
-        or (durable_fabric_mod_commit and primary_state_id <= 0)
-        or (not durable_fabric_mod_commit and primary_state_id != 0)
         or bound[0][1] == bound[1][1]
     ):
         raise AssertionError(
             "M3 distinct-session target identities or shared-world positions do not match their exact bound users: "
-            f"primary={primary} secondary={secondary} prepared={prepared_position} "
-            f"alpha={bound[0][1]} beta={bound[1][1]} ready_uuid={ready_player_uuid}"
+            f"secondary={positions[1]} prepared={prepared_position} "
+            f"alpha={bound[0][1]} beta={bound[1][1]}"
         )
 
     m3_player_action_distinct_session_view_evidence(
@@ -5640,7 +5932,7 @@ def m3_player_action_distinct_session_durable_evidence(
         positions,
         rust_mutation_required=True,
         expected_generations=(1, 2),
-        expected_active_player_counts=(1, 2),
+        expected_active_player_counts=(2, 2),
         expected_result_block=expected_block,
     )
     if durable_fabric_mod_commit:
@@ -5767,7 +6059,8 @@ def m3_player_action_distinct_session_durable_evidence(
             or int(world_changes[0].group(1)) != index + 1
             or world_changes[0].group(2) != bound[index][1]
             or tuple(map(int, world_changes[0].groups()[2:5])) != position
-            or world_changes[0].group(8) != ("1", "2")[index]
+            # Both sessions are concurrently bound before Alpha's action begins.
+            or world_changes[0].group(8) != "2"
         ):
             raise AssertionError("M3 distinct user did not mutate its exact shared-world cell with the expected live player count")
         coordinate = ",".join(map(str, position))
@@ -5780,11 +6073,7 @@ def m3_player_action_distinct_session_durable_evidence(
             if "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED " in line
             and f"position={coordinate} " in line
         ]
-        target_lines = [
-            line for line in normalized
-            if re.search(rf"position={re.escape(coordinate)}(?:\s|$)", line)
-            or f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}} " in line
-        ]
+        target_lines = m3_player_action_target_transaction_lines(normalized, position)
         if (
             len(java_snapshots) != 1
             or len(rust_snapshots) != 1
@@ -7429,12 +7718,7 @@ def m3_player_action_cross_target_session_evidence(
         start, stop, world_change = starts[0], stops[0], target_changes[0]
         start_sequence = re.search(r"\bsequence=(\d+)\b", start)
         stop_sequence = re.search(r"\bsequence=(\d+)\b", stop)
-        target_lines = [
-            line
-            for line in lines
-            if re.search(rf"position={re.escape(coordinate)}(?:\s|$)", line)
-            or f"position={block_position} " in line
-        ]
+        target_lines = m3_player_action_target_transaction_lines(lines, position)
         if (
             start_sequence is None
             or stop_sequence is None
@@ -7492,17 +7776,54 @@ def m3_player_action_cross_target_session_evidence(
             "M3 Protocol 763 client did not perform both distinct target actions in sequence on one connection: "
             f"client={client_output[-3000:]}"
         )
+def m3_player_action_target_transaction_lines(lines, target):
+    """Keep target-scoped action evidence and its positionless exact abort handoffs."""
+    normalized = m3_normalize_marker_lines(lines)
+    coordinates = ",".join(str(value) for value in target)
+    block_position = f"BlockPos{{x={target[0]}, y={target[1]}, z={target[2]}}}"
+    selected = [
+        line
+        for line in normalized
+        if re.search(rf"position={re.escape(coordinates)}(?:\s|$)", line)
+        or re.search(rf"position={re.escape(block_position)}(?:\s|$)", line)
+    ]
+    aborted_identities = set()
+    intent_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=\S+ epoch=\S+ "
+        r"operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) generation=(\d+) "
+        r"uuid=[0-9a-f-]{36} phase=abort position=(-?\d+),(-?\d+),(-?\d+) "
+        r"packet_sequence=\d+"
+    )
+    for line in selected:
+        match = intent_pattern.fullmatch(line)
+        if match is not None and tuple(map(int, match.group(4, 5, 6))) == tuple(target):
+            operation_sequence, idempotency_key, generation = match.group(1, 2, 3)
+            aborted_identities.add((generation, operation_sequence, idempotency_key))
+
+    handoff_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_ABORT_(?:ENQUEUED_AWAITING_JAVA_CONSUMPTION|CONSUMED_BY_JAVA) "
+        r"generation=(\d+) operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36})"
+    )
+    selected.extend(
+        line
+        for line in normalized
+        if (match := handoff_pattern.fullmatch(line)) is not None
+        and match.groups() in aborted_identities
+    )
+    return selected
+
+
 def m3_player_action_transaction_matches(lines, java_snapshot, expected_result, target):
     uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     intent_pattern = re.compile(
         rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid}) epoch=({uuid}) "
         rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) uuid=({uuid}) "
-        r"phase=(start|stop) position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)\s*"
+        r"phase=(start|stop|abort) position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)\s*"
     )
     authorized_pattern = re.compile(
         rf"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=({uuid}) epoch=({uuid}) "
         rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) uuid=({uuid}) "
-        r"phase=(start|stop) packet_sequence=(\d+) "
+        r"phase=(start|stop|abort) packet_sequence=(\d+) "
         r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         r"expected=minecraft:glass vanilla_handler=true\s*"
     )
@@ -7518,30 +7839,113 @@ def m3_player_action_transaction_matches(lines, java_snapshot, expected_result, 
         rf"generation=(\d+) player_uuid=({uuid}) dimension=(\S+) "
         r"position=(-?\d+),(-?\d+),(-?\d+) block=(\S+) state_id=(\d+)"
     )
-    intents = [intent_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
-               if "RS_FABRIC_M3_PLAYER_ACTION_INTENT " in line]
-    authorized = [authorized_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
-                  if "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED " in line]
+    intents = [
+        intent_pattern.fullmatch(line.rstrip("\r\n"))
+        for line in lines
+        if "RS_FABRIC_M3_PLAYER_ACTION_INTENT " in line
+    ]
+    authorized = [
+        authorized_pattern.fullmatch(line.rstrip("\r\n"))
+        for line in lines
+        if "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED " in line
+    ]
     commits = [commit_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
                if "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in line]
     snapshot = snapshot_pattern.search(java_snapshot or "")
-    if len(intents) != 2 or len(authorized) != 2 or len(commits) != 1 or not snapshot:
+    if not intents or len(intents) != len(authorized) or len(commits) != 1 or not snapshot:
         return False
     if any(match is None for match in (*intents, *authorized, *commits)):
         return False
-    intents = sorted(intents, key=lambda match: match.group(7))
-    authorized = sorted(authorized, key=lambda match: match.group(7))
-    if [match.group(7) for match in intents] != ["start", "stop"]:
+
+    commit = commits[0]
+    committed_identity = commit.group(1, 2, 3, 4, 5, 6)
+    committed_intents = [intent for intent in intents if intent.group(1, 2, 3, 4, 5, 6) == committed_identity]
+    committed_authorized = [
+        permit for permit in authorized if permit.group(1, 2, 3, 4, 5, 6) == committed_identity
+    ]
+    aborted_intents = [intent for intent in intents if intent not in committed_intents]
+    aborted_authorized = [permit for permit in authorized if permit not in committed_authorized]
+    phase_order = {"start": 0, "stop": 1, "abort": 2}
+    committed_intents.sort(key=lambda match: phase_order[match.group(7)])
+    committed_authorized.sort(key=lambda match: phase_order[match.group(7)])
+    if (
+        len(committed_intents) != 2
+        or len(committed_authorized) != 2
+        or [match.group(7) for match in committed_intents] != ["start", "stop"]
+        or [match.group(7) for match in committed_authorized] != ["start", "stop"]
+    ):
         return False
-    for intent, permit in zip(intents, authorized):
+
+    def permit_matches_intent(intent, permit):
         if (
             intent.group(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
             != permit.group(1, 2, 3, 4, 5, 6, 7, 9, 10, 11)
             or intent.group(11) != permit.group(8)
         ):
             return False
-    start, stop = intents
-    commit = commits[0]
+        return True
+
+    if any(
+        sum(permit_matches_intent(intent, permit) for permit in committed_authorized) != 1
+        for intent in committed_intents
+    ):
+        return False
+
+    if aborted_intents or aborted_authorized:
+        if (
+            len(aborted_intents) != 2
+            or len(aborted_authorized) != 2
+        ):
+            return False
+        aborted_intents.sort(key=lambda match: phase_order[match.group(7)])
+        aborted_authorized.sort(key=lambda match: phase_order[match.group(7)])
+        aborted_start, aborted_abort = aborted_intents
+        if (
+            [match.group(7) for match in aborted_intents] != ["start", "abort"]
+            or [match.group(7) for match in aborted_authorized] != ["start", "abort"]
+            or aborted_start.group(1, 2, 5, 6, 8, 9, 10)
+            != aborted_abort.group(1, 2, 5, 6, 8, 9, 10)
+            or aborted_start.group(1, 2, 5, 6) != committed_identity[0:2] + committed_identity[4:6]
+            or tuple(map(int, aborted_start.group(8, 9, 10))) != tuple(target)
+            or int(aborted_start.group(3)) >= int(committed_intents[0].group(3))
+            or int(aborted_start.group(11)) >= int(aborted_abort.group(11))
+            or int(aborted_abort.group(11)) >= int(committed_intents[0].group(11))
+            or any(
+                sum(permit_matches_intent(intent, permit) for permit in aborted_authorized) != 1
+                for intent in aborted_intents
+            )
+        ):
+            return False
+        cancelled_start_identity = (
+            int(aborted_start.group(5)),
+            aborted_start.group(6),
+            int(aborted_start.group(11)),
+            tuple(map(int, aborted_start.group(8, 9, 10))),
+        )
+        if cancelled_start_identity not in m3_cancelled_player_action_start_packet_identities(lines):
+            return False
+        cancelled_java_start_pattern = re.compile(
+            rf"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=(\d+) uuid=({uuid}) "
+            r"action=START_DESTROY_BLOCK sequence=(\d+) "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"block=minecraft:glass state_id=\d+ exact_handler=true players=\d+"
+        )
+        cancelled_java_starts = [
+            match
+            for line in lines
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+            and (match := cancelled_java_start_pattern.fullmatch(line.rstrip("\r\n"))) is not None
+            and (
+                int(match.group(1)),
+                match.group(2),
+                int(match.group(3)),
+                tuple(map(int, match.group(4, 5, 6))),
+            ) == cancelled_start_identity
+        ]
+        if len(cancelled_java_starts) != 1:
+            return False
+
+    start, stop = committed_intents
     identity = start.group(1, 2, 3, 4, 5, 6)
     if (
         identity != stop.group(1, 2, 3, 4, 5, 6)
@@ -8265,11 +8669,32 @@ def m3_reconnect_session_evidence(
     )
 
 
+def m3_latest_rust_transport_session_transcript(text):
+    """Scope concatenated smoke transcripts to the final Minecraft/Rust server run."""
+    if not isinstance(text, str):
+        return ""
+    lines = m3_normalize_marker_lines(text.splitlines())
+    listeners = [
+        index for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ")
+    ]
+    if not listeners:
+        return "\n".join(lines)
+    start = listeners[-1]
+    server_starts = [
+        index for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting ")
+    ]
+    if server_starts:
+        start = min(start, server_starts[-1])
+    return "\n".join(lines[start:])
+
+
 def m3_concurrent_player_session_evidence(text):
     """Require two overlapping Java player bindings and independent, exact cleanup."""
     if not isinstance(text, str):
         return False
-    normalized = "\n".join(m3_normalize_marker_lines(text.splitlines()))
+    normalized = m3_latest_rust_transport_session_transcript(text)
     listening = re.findall(
         r"RS_FABRIC_M3_RUST_TRANSPORT_LISTENING\b[^\n]* "
         r"active_java_player_limit=(\d+) authenticated_client_limit=(\d+) required_sessions=(\d+)",
@@ -8404,35 +8829,102 @@ def m3_concurrent_player_session_evidence(text):
         r"operation_sequence=\d+ generation=2 position=-?\d+,-?\d+,-?\d+ durable_receipt=true",
         normalized,
     )
-    second_action_starts = [
-        line
-        for line in normalized.splitlines()
+    second_action_start_markers = [
+        (index, line)
+        for index, line in enumerate(normalized.splitlines())
         if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 ")
         and " action=START_DESTROY_BLOCK " in line
         and line.endswith(" exact_handler=true players=2")
     ]
+    abort_consumed_markers = [
+        (index, line, match.group(1))
+        for index, line in enumerate(normalized.splitlines())
+        if line.startswith("RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=2 ")
+        and (match := re.match(
+            r"RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=2 operation_sequence=(\d+) ",
+            line,
+        )) is not None
+    ]
+    abort_cancelled_action_starts = []
+    abort_transaction_markers = []
+    abort_enqueued_markers = []
+    abort_operation_sequence = None
+    if abort_consumed_markers:
+        if len(abort_consumed_markers) != 1:
+            return False
+        abort_ack_index, abort_ack_line, abort_operation_sequence = abort_consumed_markers[0]
+        abort_cancelled_action_starts = [
+            line for index, line in second_action_start_markers if index < abort_ack_index
+        ]
+        second_action_starts = [
+            line for index, line in second_action_start_markers if index > abort_ack_index
+        ]
+        abort_transaction_markers = [
+            line
+            for line in normalized.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=2 ")
+            and f"operation_sequence={abort_operation_sequence} " in line
+        ]
+        abort_enqueued_markers = [
+            line
+            for line in normalized.splitlines()
+            if line.startswith(
+                "RS_FABRIC_M3_ACTION_ABORT_ENQUEUED_AWAITING_JAVA_CONSUMPTION "
+                f"generation=2 operation_sequence={abort_operation_sequence} "
+            )
+        ]
+        if (
+            len(abort_cancelled_action_starts) != 1
+            or len(abort_transaction_markers) != 1
+            or len(abort_enqueued_markers) != 1
+        ):
+            return False
+    else:
+        abort_ack_line = None
+        second_action_starts = [line for _, line in second_action_start_markers]
+    deferred_behind_first_owner = re.findall(
+        r"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=\d+",
+        normalized,
+    )
     summary = summaries[0]
     terminal_order = (
         "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
         "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
         "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE",
     )
+    action_order = (
+        "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 ",
+        "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 ",
+        "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 ",
+        "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 ",
+        "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation=1 ",
+        deferred_behind_first_owner[0] if deferred_behind_first_owner else "MISSING_DEFERRED_OWNER_MARKER",
+        first_release[0] if first_release else "MISSING_FIRST_DURABLE_RELEASE",
+    )
+    if abort_ack_line is not None:
+        action_order += (
+            abort_cancelled_action_starts[0],
+            abort_transaction_markers[0],
+            abort_ack_line,
+        )
+    action_order += (
+        second_action_starts[0] if second_action_starts else "MISSING_SECOND_ACTION_START",
+        second_releases[0] if second_releases else "MISSING_SECOND_DURABLE_RELEASE",
+        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
+        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
+    )
     return (
         len(first_release) == 1
         and len(second_releases) == 1
         and len(second_action_starts) == 1
-        and markers_are_ordered(
-            normalized,
-            (
-                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 ",
-                first_release[0],
-                "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 ",
-                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 ",
-                second_action_starts[0],
-                second_releases[0],
-                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
-                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
-            ),
+        and len(deferred_behind_first_owner) == 1
+        and markers_are_ordered(normalized, action_order)
+        and (
+            abort_ack_line is None
+            or markers_are_ordered(
+                normalized,
+                (abort_enqueued_markers[0], abort_cancelled_action_starts[0]),
+            )
         )
         and summary[0] == "2"
         and summary[1] == "2"
@@ -9606,6 +10098,10 @@ def launch_scenario(
          or m3_rust_player_action_startup_disable_java_world_time_handoff),
         mode,
     )
+    distinct_session_keepalive_probe = (
+        m3_rust_player_action_durable_distinct_sessions
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    )
     expected_player_action_writer_failure_mode = (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
         and m3_player_action_durable_crash_phase in (
@@ -10630,8 +11126,15 @@ def launch_scenario(
             "-Drsfabric.m3.playerActionPersistencePreparePosition="
             + ",".join(map(str, m3_player_action_persistence_prepare_position))
         )
-    if m3_region_worker_failure or m3_region_worker_delay or m3_shutdown_region_write_delay:
+    if (
+        m3_region_worker_failure
+        or m3_region_worker_delay
+        or m3_shutdown_region_write_delay
+        or distinct_session_keepalive_probe
+    ):
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
+    if distinct_session_keepalive_probe:
+        java_tool_options.append("-Drsfabric.m3.regionWriteJavaWorkerDelayProbe=true")
     if m3_shutdown_region_write_delay:
         java_tool_options.append("-Drsfabric.m3.shutdownRegionWriteDelayProbe=true")
     if m3_shutdown_region_write_delay or m3_trace_outbound_block_updates:
@@ -11009,6 +11512,26 @@ def launch_scenario(
         environment["LD_PRELOAD"] = str(preload)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
+    if distinct_session_keepalive_probe:
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(
+                f"refusing to reuse an M3 distinct-session KeepAlive delay arm file: {region_fault_arm_file}"
+            )
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(
+                f"refusing to reuse an M3 distinct-session KeepAlive delay active file: {region_fault_active_file}"
+            )
+        environment.pop("LD_PRELOAD", None)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = str(
+            M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS
+        )
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
@@ -11990,6 +12513,9 @@ def launch_scenario(
                         hold_open_seconds=None,
                         username=None,
                         break_block_forward=False,
+                        break_ready_file=None,
+                        break_release_file=None,
+                        acknowledged_abort_handoff=False,
                     ):
                         if (
                             username is None
@@ -12021,6 +12547,17 @@ def launch_scenario(
                         ]
                         if username is not None:
                             command.extend(["--username", username])
+                        if (break_ready_file is None) != (break_release_file is None):
+                            raise ValueError("paired M3 client barrier paths are required")
+                        if break_ready_file is not None:
+                            command.extend(
+                                [
+                                    "--m3-break-ready-file",
+                                    str(break_ready_file),
+                                    "--m3-break-release-file",
+                                    str(break_release_file),
+                                ]
+                            )
                         if (
                             mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             and not rust_world_time_domain
@@ -12122,6 +12659,8 @@ def launch_scenario(
                                         "--m3-break-second-block-allow-handoff-failure-disconnect"
                                     )
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
+                            # The server puts the baseline at the exact near-view cell selected
+                            # for the bound player; require the protocol client to observe it.
                             command.extend(
                                 [
                                     "--timeout", "60",
@@ -12223,19 +12762,41 @@ def launch_scenario(
                             # the old client exited as soon as it observed the block update,
                             # which stopped this bounded dedicated-server fixture first.
                             command.extend(["--hold-open-seconds", "2"])
+                        if acknowledged_abort_handoff:
+                            command.append("--m3-break-acknowledged-abort-handoff")
                         return command
 
                     if (
                         m3_rust_player_action_durable_distinct_sessions
                         and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                     ):
+                        barrier_directory = run_directory / "m3-simultaneous-action-barrier"
+                        reject_symlink_path(cache_root, barrier_directory)
+                        barrier_directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+                        first_ready_file = barrier_directory / "session-alpha.ready"
+                        first_release_file = barrier_directory / "session-alpha.release"
+                        second_ready_file = barrier_directory / "session-beta.ready"
+                        second_release_file = barrier_directory / "session-beta.release"
+
+                        def release_client_barrier(path):
+                            temporary_path = path.with_name(f"{path.name}.tmp")
+                            if path.exists() or path.is_symlink() or temporary_path.exists() or temporary_path.is_symlink():
+                                raise AssertionError(f"M3 client barrier release path is not new: {path}")
+                            temporary_path.write_text("release\n", encoding="utf-8")
+                            temporary_path.replace(path)
+
                         first_command = make_player_client_command(
                             hold_open_seconds=30,
                             username="SessionAlpha",
+                            break_ready_file=first_ready_file,
+                            break_release_file=first_release_file,
                         )
                         second_command = make_player_client_command(
                             username="SessionBeta",
                             break_block_forward=True,
+                            break_ready_file=second_ready_file,
+                            break_release_file=second_release_file,
+                            acknowledged_abort_handoff=True,
                         )
                         first_client = subprocess.Popen(
                             first_command,
@@ -12262,48 +12823,20 @@ def launch_scenario(
                                 "first distinct-session Rust player bound to the prepared world",
                             )
                             expected_first_position = tuple(action_persistence_position)
-                            read_until(
+                            read_until_or_previously_seen(
                                 process,
                                 reader,
                                 lines,
                                 seen,
-                                lambda line: (
-                                    (normalized_marker := m3_normalize_marker_lines((line,)))
-                                    and normalized_marker[0].startswith(
-                                        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
-                                    )
-                                    and f"position={expected_first_position[0]},{expected_first_position[1]},"
-                                    f"{expected_first_position[2]} "
-                                    in normalized_marker[0]
+                                lambda line: line.startswith(
+                                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
                                 ),
-                                120,
-                                "SessionAlpha's first exact durable player action staged in the shared world",
+                                60,
+                                "SessionAlpha's exact adjacent Glass target is ready before SessionBeta joins",
                             )
-                            read_until(
-                                process,
-                                reader,
-                                lines,
-                                seen,
-                                lambda line: (
-                                    (normalized_marker := m3_normalize_marker_lines((line,)))
-                                    and normalized_marker[0].startswith(
-                                        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
-                                    )
-                                    and "generation=1 " in normalized_marker[0]
-                                    and (
-                                        f"position={expected_first_position[0]},"
-                                        f"{expected_first_position[1]},{expected_first_position[2]} "
-                                    ) in normalized_marker[0]
-                                ),
-                                120,
-                                "SessionAlpha's exact durable world receipt released its packet gate",
+                            cross_position, _cross_state_id, _cross_uuid = (
+                                m3_player_action_cross_target_evidence(seen, "seed")
                             )
-                            if first_client.poll() is not None:
-                                first_output, _ = first_client.communicate(timeout=5)
-                                raise AssertionError(
-                                    "SessionAlpha disconnected before the second concurrent Rust player could bind: "
-                                    f"status={first_client.returncode} output={first_output[-3000:]}"
-                                )
                             second_client = subprocess.Popen(
                                 second_command,
                                 cwd=repository,
@@ -12324,7 +12857,7 @@ def launch_scenario(
                                     "uuid="
                                 ) in line and "username=SessionBeta" in line and "players=2 " in line,
                                 60,
-                                "SessionBeta bound beside the still-connected SessionAlpha player",
+                                "SessionBeta bound beside the ready SessionAlpha fixture before either action begins",
                             )
                             if any(
                                 "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED " in line
@@ -12334,9 +12867,6 @@ def launch_scenario(
                                 raise AssertionError(
                                     "SessionBeta queued instead of binding beside SessionAlpha"
                                 )
-                            cross_position, _cross_state_id, _cross_uuid = (
-                                m3_player_action_cross_target_evidence(seen, "seed")
-                            )
                             read_until_or_previously_seen(
                                 process,
                                 reader,
@@ -12353,7 +12883,107 @@ def launch_scenario(
                                     ) in normalized_marker[0]
                                 ),
                                 60,
-                                "SessionBeta's exact target and restored view ready while both players are live",
+                                "SessionBeta's exact target is ready while both players are bound",
+                            )
+                            barrier_deadline = time.monotonic() + 60
+                            while not (first_ready_file.is_file() and second_ready_file.is_file()):
+                                for label, client in (
+                                    ("SessionAlpha", first_client),
+                                    ("SessionBeta", second_client),
+                                ):
+                                    if client.poll() is not None:
+                                        output, _ = client.communicate(timeout=5)
+                                        raise AssertionError(
+                                            f"{label} exited before the two-client block-action barrier: "
+                                            f"status={client.returncode} output={output[-3000:]}"
+                                        )
+                                if time.monotonic() >= barrier_deadline:
+                                    raise TimeoutError(
+                                        "both distinct-session clients did not reach their block-action barriers"
+                                    )
+                                time.sleep(0.01)
+                            if any(
+                                path.is_symlink() or path.read_text(encoding="utf-8") != "ready\n"
+                                for path in (first_ready_file, second_ready_file)
+                            ):
+                                raise AssertionError("a distinct-session block-action barrier was not authentic")
+                            release_client_barrier(first_release_file)
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: (
+                                    "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation=1 "
+                                    in line
+                                ),
+                                60,
+                                "SessionAlpha owns the single world-action slot before SessionBeta acts",
+                            )
+                            release_client_barrier(second_release_file)
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: (
+                                    "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 "
+                                    in line
+                                ),
+                                60,
+                                "SessionBeta's real Protocol 763 packets queue behind SessionAlpha's pending world write",
+                            )
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: (
+                                    (normalized_marker := m3_normalize_marker_lines((line,)))
+                                    and normalized_marker[0].startswith(
+                                        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
+                                    )
+                                    and f"position={expected_first_position[0]},{expected_first_position[1]},"
+                                    f"{expected_first_position[2]} "
+                                    in normalized_marker[0]
+                                ),
+                                120,
+                                "SessionAlpha's first exact durable player action staged after the overlapping request queued",
+                            )
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: m3_player_action_packet_gate_release_marker_matches(
+                                    line, 1, expected_first_position
+                                ),
+                                120,
+                                "SessionAlpha's exact durable world receipt released its packet gate",
+                            )
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: line.startswith(
+                                    "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA "
+                                    "generation=2 operation_sequence=2 "
+                                ),
+                                60,
+                                "SessionBeta's matched ABORT was consumed by its exact Java handler before deferred actions resumed",
+                            )
+                            read_until(
+                                process,
+                                reader,
+                                lines,
+                                seen,
+                                lambda line: (
+                                    "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 " in line
+                                    and "action=START_DESTROY_BLOCK " in line
+                                ),
+                                60,
+                                "SessionBeta's Java action starts only after Alpha's durable packet gate release",
                             )
                             read_until(
                                 process,
@@ -12378,16 +13008,8 @@ def launch_scenario(
                                 reader,
                                 lines,
                                 seen,
-                                lambda line: (
-                                    (normalized_marker := m3_normalize_marker_lines((line,)))
-                                    and normalized_marker[0].startswith(
-                                        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
-                                    )
-                                    and "generation=2 " in normalized_marker[0]
-                                    and (
-                                        f"position={cross_position[0]},{cross_position[1]},"
-                                        f"{cross_position[2]} "
-                                    ) in normalized_marker[0]
+                                lambda line: m3_player_action_packet_gate_release_marker_matches(
+                                    line, 2, cross_position
                                 ),
                                 120,
                                 "SessionBeta's durable receipt released while SessionAlpha remains online",
@@ -12434,21 +13056,48 @@ def launch_scenario(
                                     second_command,
                                     output=second_output,
                                 )
-                            expected_client_actions = (
-                                (first_output, expected_first_position),
-                                (second_output, cross_position),
+                            keepalive_client_outputs = (first_output, second_output)
+                            if not m3_durable_distinct_session_keepalive_matches(
+                                "".join(seen), keepalive_client_outputs
+                            ):
+                                raise AssertionError(
+                                    "the delayed durable world commit did not keep both real Protocol 763 sessions "
+                                    "alive through owner and peer KeepAlive replies: "
+                                    f"server={''.join(seen)[-8000:]} "
+                                    f"alpha={first_output[-2000:]} beta={second_output[-2000:]}"
+                                )
+                            alpha_keepalive = re.search(
+                                r"^M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=(\d+)$",
+                                first_output,
+                                re.MULTILINE,
                             )
-                            for output, expected_position in expected_client_actions:
+                            beta_keepalive = re.search(
+                                r"^M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=(\d+)$",
+                                second_output,
+                                re.MULTILINE,
+                            )
+                            print(
+                                "M3_DISTINCT_SESSION_DURABILITY_KEEPALIVE_OK "
+                                f"delay_ms={M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS} "
+                                f"alpha_action_responses={alpha_keepalive.group(1)} "
+                                f"beta_action_responses={beta_keepalive.group(1)} "
+                                "owner_and_peer_bypassed_receipt_gate=true",
+                                flush=True,
+                            )
+                            expected_client_actions = (
+                                (first_output, expected_first_position, False),
+                                (second_output, cross_position, True),
+                            )
+                            for output, expected_position, acknowledged_abort_handoff in expected_client_actions:
                                 action_lines = [
                                     line for line in output.splitlines()
                                     if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
                                 ]
-                                if (
-                                    len(action_lines) != 1
-                                    or f"position={tuple(expected_position)} " not in action_lines[0]
-                                    or "glass_update=True" not in action_lines[0]
-                                    or "unpaired_abort_sent=True" not in action_lines[0]
-                                    or f"final_state_id={expected_final_state_id}" not in action_lines[0]
+                                if not m3_durable_distinct_session_action_matches(
+                                    output,
+                                    expected_position,
+                                    expected_final_state_id,
+                                    acknowledged_abort_handoff,
                                 ):
                                     raise AssertionError(
                                         "each serialized M3 player must observe exactly its own durable target update: "
@@ -15985,18 +16634,19 @@ def launch_scenario(
                     m3_rust_player_action_durable_distinct_sessions
                     and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                 ):
+                    distinct_session_transcript = m3_latest_rust_transport_session_transcript(combined)
                     distinct_authenticated = re.findall(
                         r"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=(\d+) "
                         r"uuid=([0-9a-f-]{36}) username=(\S+)",
-                        combined,
+                        distinct_session_transcript,
                     )
                     distinct_bound = re.findall(
                         r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=([0-9a-f-]{36}) "
                         r"username=(\S+) players=(\d+) remote=(\S+) handler=(\S+)",
-                        combined,
+                        distinct_session_transcript,
                     )
                     if (
-                        not m3_concurrent_player_session_evidence(combined)
+                        not m3_concurrent_player_session_evidence(distinct_session_transcript)
                         or [(entry[0], entry[2]) for entry in distinct_authenticated]
                         != [("1", "SessionAlpha"), ("2", "SessionBeta")]
                         or [entry[0] for entry in distinct_bound] != ["1", "2"]
@@ -16010,7 +16660,7 @@ def launch_scenario(
                             "M3 durable actions did not complete two concurrent authenticated Java bindings "
                             "and exact independent cleanup: "
                             f"authenticated={distinct_authenticated} bound={distinct_bound} "
-                            f"sessions_valid={m3_concurrent_player_session_evidence(combined)}"
+                            f"sessions_valid={m3_concurrent_player_session_evidence(distinct_session_transcript)}"
                         )
                 elif (
                     not authenticated

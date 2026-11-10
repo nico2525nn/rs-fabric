@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-11-11T06:50:30+09:00",
+  "pull_request": {
+    "number": 361,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/361",
+    "state_at_capture": "OPEN_DRAFT",
+    "branch": "goal/m3-simultaneous-action-order",
+    "base_commit": "e4e0c022558fbf4f225a1390ddc51f36ad727e9d",
+    "source_commit": "3ee7601d99a2dc90aea8fc3b89bfc9fa0c432f57",
+    "source_tree": "4db9c77526aada8f3a1c25c570e9d76342df4822",
+    "review_status": "Source fix 3ee7601d is pushed; this docs/evidence follow-up records the corrected status and test evidence. The strict review of the corrected exact head is pending.",
+    "actions_runs": 0
+  },
+  "root_cause_and_fix": {
+    "validator_root_causes": [
+      "The per-position transcript selector required whitespace after a BlockPos token and dropped the exact Java TRANSACTION_ABORTED marker when that token ended the line.",
+      "ABORT enqueue and Java-consumption acknowledgment markers carry no position, so filtering by position omitted the proof needed to pair a canceled START with its exact ABORT.",
+      "The combined smoke transcript included both a one-session baseline server and the later two-session server, while the concurrency validator incorrectly required exactly one transport listener across the entire transcript."
+    ],
+    "validator_fix": "Accept the end-of-line coordinate boundary, add positionless ABORT handoffs only when generation, operation sequence, and idempotency key match an exact target ABORT intent, and scope the concurrency check and identity extraction to the latest server run. Regressions prove the valid canceled-start path and reject a missing acknowledgment or stale session transcript.",
+    "product_evidence_fix": "Write each bounded Java durability receipt and packet-gate identity marker as one synchronized UTF-8 byte-array line so concurrent Rust and Java writers cannot interleave the line.",
+    "architecture": "PLAN.md remains unchanged and authoritative; Java remains the physical Minecraft world writer; no owner-map or ordinary launch-selection change was made.",
+    "runtime_root_cause": "After a Rust client disconnect, the loop honored the 10-second disconnected-generation close-confirmation deadline, but exact Java ABORT-consumed acknowledgments were still validated against the original 2-second deadline. A matching in-flight Java handler completing during the extension therefore failed the runtime.",
+    "runtime_fix": "PendingActionAbortAcknowledgement now provides one effective deadline and timeout reason used by both the polling loop and exact-ACK confirmation. A matching ACK remains identity-checked and is accepted during the disconnect close window; an ACK after that window remains fail-closed."
+  },
+  "verification": {
+    "format_and_diff": {
+      "result": "passed",
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git diff --check",
+        "git diff HEAD^ HEAD --check"
+      ]
+    },
+    "python_phase1": {
+      "result": "passed",
+      "tests_passed": 87,
+      "command": "python3 scripts/test_phase1_smoke.py",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-validator-fixed.log",
+        "bytes": 2990,
+        "sha256": "a0f6143cceda3b6d873c155f89cc99c4f643f7404977da209c6cbdf45cfd6d3b"
+      }
+    },
+    "python_phase4": {
+      "result": "passed",
+      "tests_passed": 205,
+      "command": "python3 scripts/test_phase4_smoke.py",
+      "python_compilation": "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py passed",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase4-validator-fixed.log",
+        "bytes": 797,
+        "sha256": "6bac1f06c923986025bbddfe81a48f29351b6287e8ac63e6ebbd8da6132f0e92"
+      }
+    },
+    "rust_jvm_callback": {
+      "result": "passed",
+      "library_passed": 431,
+      "library_ignored": 1,
+      "binary_passed": 54,
+      "integration_passed": 1,
+      "doctests_passed": 1,
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-full-regression.log",
+        "bytes": 52723,
+        "sha256": "b4ebd6f8b67b82d3b17fd1b1334023a30e2224bc0da419e555f2cab159707b57"
+      }
+    },
+    "rust_default": {
+      "result": "passed",
+      "library_passed": 340,
+      "library_ignored": 1,
+      "binary_passed": 31,
+      "feature_gate_passed": 1,
+      "doctests_passed": 1,
+      "command": "cargo test --locked -p rs-fabric-runtime",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "bytes": 309310,
+        "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
+      }
+    },
+    "gradle": {
+      "result": "passed",
+      "tests_passed": 496,
+      "test_reports": 63,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions (Gradle tasks include test)",
+      "runtime_java": 25,
+      "live_fixture_java": 17,
+      "actionable_tasks": 64,
+      "executed_tasks": 64,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "bytes": 309310,
+        "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
+      },
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/gradle-junit-abort-deadline-fix.zip",
+        "bytes": 47996,
+        "sha256": "d3adb180b6c1fda0eba983c232006b462c279e7a03feef0274da89d2b423cacb"
+      }
+    },
+    "fabric_phase2_observer": {
+      "result": "passed",
+      "marker": "PHASE2_POST_MIXIN_OK",
+      "artifact": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/phase2-observations-abort-deadline-fix.json",
+        "bytes": 1454698,
+        "sha256": "d7da52e62e0758232c45ca22aba27bdfb837cc07cf370e9fb00556098c85db49"
+      }
+    },
+    "phase4_delayed_durable_distinct_sessions": {
+      "result": "passed",
+      "exit_code": 0,
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
+      "environment": "DISPLAY, WAYLAND_DISPLAY, WAYLAND_SOCKET, XDG_SESSION_TYPE, XAUTHORITY, DBUS_SESSION_BUS_ADDRESS, DBUS_STARTER_ADDRESS, DBUS_STARTER_BUS_TYPE, PULSE_SERVER, PIPEWIRE_REMOTE, and PIPEWIRE_RUNTIME_DIR explicitly unset; ALSOFT_DRIVERS=null; Cargo target, Gradle home, TMPDIR, and run data on internal /home/nico/dev storage",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "server": "headless embedded dedicated server",
+      "clients": "two distinct offline loopback Protocol 763 clients bound to the same Java PlayerManager",
+      "world_id": "783e2227-a97c-4a71-bb2b-772ff376b18c",
+      "tick_grants": 967,
+      "java_acknowledgements": 967,
+      "delay_probe": {
+        "interface": "RegionFile.writeChunk",
+        "source": "JAVA_REGION_WORKER",
+        "delay_ms": 52000,
+        "region_file": "r.-1.0.mca",
+        "owner_and_peer_keepalive_during_delay": true,
+        "owner_generation_during_delay": 1
+      },
+      "ordered_actions": [
+        {
+          "generation": 1,
+          "operation_sequence": 1,
+          "position": [
+            -307,
+            67,
+            60
+          ],
+          "result": "minecraft:air",
+          "world_sequence": 376,
+          "revision": 1,
+          "gate_released_after_matching_durable_receipt": true
+        },
+        {
+          "generation": 2,
+          "cancelled_operation_sequence": 2,
+          "abort_consumption_ack_required": true,
+          "operation_sequence": 3,
+          "position": [
+            -307,
+            67,
+            59
+          ],
+          "result": "minecraft:air",
+          "world_sequence": 412,
+          "revision": 2,
+          "gate_released_after_matching_durable_receipt": true
+        }
+      ],
+      "same_world_restart": {
+        "world_identity_sha256": "f70c3f86f3a043740fa2907dcfd449e8cb5ac4b282ac29c24b164ede0ca8c1b8",
+        "region_file": "r.-1.0.mca",
+        "region_sha256_before": "a9c9cef2f2d8487b1155d6c38a6f538fca37b76b5012c6dd638498f363150408",
+        "region_sha256_after": "dfeaf3b7a808aaee6e3b798d0c5ecf01c863535d141171a8600f7638a13a0027",
+        "both_exact_positions": "(-307,67,60) and (-307,67,59): minecraft:air",
+        "protocol_763_client_received_state_id_0_at_both_positions": true
+      },
+      "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "bytes": 309310,
+        "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
+      }
+    },
+    "rust_abort_deadline_regression": {
+      "result": "passed",
+      "tests_passed": 2,
+      "tests_failed": 0,
+      "tests": [
+        "delayed_exact_abort_ack_after_disconnect_uses_close_confirmation_deadline",
+        "abort_ack_after_disconnect_close_confirmation_deadline_remains_fail_closed"
+      ],
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime abort_ack_after_disconnect -- --nocapture",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-abort-deadline-regression-jvm.log",
+        "bytes": 4112,
+        "sha256": "e5553c7554f9e3df7330fa10b946e4e6dc7d1ebba5d769c4176696cf68e99b63"
+      }
+    }
+  },
+  "scope_and_limits": {
+    "proven": [
+      "The exact M3 action evidence validator accepts the position-ending Java ABORT record and positionless enqueue/consume markers only when their operation identity matches, while rejecting missing acknowledgment.",
+      "Combined transcripts with a baseline server and a later two-session server are validated against the latest server run.",
+      "A delayed exact RegionFile write leaves generation 1 as owner while both real Protocol 763 sessions continue KeepAlive; generation 2 starts after the first durable receipt.",
+      "Both ordered Glass-to-Air results survive same-world restart and are observed as Air/state ID 0 by the Protocol 763 client.",
+      "After a simulated Rust disconnect, the exact Java ABORT acknowledgment is accepted after the original two-second deadline but before the close-confirmation deadline; it remains rejected after that extended deadline."
+    ],
+    "not_proven": [
+      "simultaneous commit execution or general concurrent world writes",
+      "Rust physical Minecraft world writes or complete single-World-Authority semantics",
+      "online production authentication, power-loss safety, or arbitrary Fabric/Mixin/Create compatibility",
+      "full M3 Exit, performance/soak/release acceptance, or M4-M12 completion",
+      "focus-safe Prism/Minecraft GUI launch"
+    ],
+    "m0_m12_goal_remains_active": true,
+    "java_remains_physical_world_writer": true,
+    "plan_md_changed": false
+  },
+  "focus_and_cleanup": {
+    "user_report": "The user reports Prism steals foreground focus severely; no Prism or Minecraft GUI was launched for this headless verification.",
+    "prism_process_detected_after_test": false,
+    "desktop_audio_settings_changed": false,
+    "host_xvfb_available": true,
+    "flatpak_display_isolation": "not proven: a prior Prism DISPLAY=:2 process check did not observe host compositor focus and is insufficient for acceptance; no desktop-session GUI launches until host display access is structurally excluded and focus safety is verified",
+    "github_actions": "no Actions run; commits use [skip ci]; no workflow was manually dispatched",
+    "temporary_storage": "Large outputs stayed off /tmp; no external disk was used.",
+    "cleanup": {
+      "removed": [
+        "task-specific Rust target (~4.5 GiB)",
+        "task-specific phase4 run worlds (~103 MiB)",
+        "worktree frontend build output (22 MiB)",
+        "worktree Gradle cache (60 MiB)",
+        "duplicate task-local Gradle cache (~495 MiB)",
+        "task Python bytecode cache and TMPDIR",
+        "Follow-up Phase 4 Cargo target; cargo clean removed 4,743 files / 4.3 GiB.",
+        "Workspace package and dependency build outputs from shared CARGO_TARGET_DIR; cargo clean -p rs-fabric-runtime removed 2,502 files / 2.8 GiB, leaving the unrelated shared target cache at 1.8 GiB.",
+        "Follow-up task TMPDIR (8 KiB), Python bytecode cache (2 MiB), and empty Phase 4 run directory.",
+        "Follow-up worktree frontend build output (18 MiB) and local .gradle cache (59 MiB)."
+      ],
+      "preserved": [
+        "12 MiB of task verification logs and evidence under internal /home/nico/dev storage.",
+        "Shared Cargo registry/home, remaining shared Cargo target cache, and shared Gradle home.",
+        "The untracked user-owned fabric-frontend/logs directory and unrelated worktrees."
+      ]
+    }
+  }
+}

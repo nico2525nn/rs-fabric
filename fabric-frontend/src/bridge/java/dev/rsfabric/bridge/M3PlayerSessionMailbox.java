@@ -38,6 +38,7 @@ final class M3PlayerSessionMailbox {
     private long pendingDurableOutboundGeneration;
     private long releasedDurableOutboundSequence;
     private long releasedDurableOutboundGeneration;
+    private AbortAcknowledgement consumedActionAbort;
     private final long maxTotalInboundQueuedBytes;
     private final long maxTotalOutboundQueuedBytes;
 
@@ -214,6 +215,50 @@ final class M3PlayerSessionMailbox {
         String permit = session.dispatchingInbound.actionPermit;
         session.dispatchingInbound = null;
         return permit;
+    }
+
+    /** Records a transaction-matched ABORT after Java has consumed it in the player handler. */
+    synchronized boolean acknowledgeActionAbortConsumed(
+            long generation, long operationSequence, String idempotencyKey) {
+        Session session = active.get(generation);
+        // requestClose may race the tail of a packet already dispatched on the server thread.
+        // Preserve that exact consumed-ABORT acknowledgement until finishClose records the exact
+        // generation as closed; finishClose clears it and Rust retires the pending barrier only
+        // after observing that close confirmation.
+        if (session == null || session.failure != null) {
+            return false;
+        }
+        if (generation <= 0 || operationSequence <= 0 || idempotencyKey == null) {
+            fail(session, "invalid Java-consumed M3 player-action ABORT acknowledgement");
+            return false;
+        }
+        try {
+            UUID parsed = UUID.fromString(idempotencyKey);
+            if (!parsed.toString().equals(idempotencyKey)) {
+                fail(session, "noncanonical Java-consumed M3 player-action ABORT idempotency key");
+                return false;
+            }
+        } catch (IllegalArgumentException invalidIdempotencyKey) {
+            fail(session, "invalid Java-consumed M3 player-action ABORT idempotency key");
+            return false;
+        }
+        if (consumedActionAbort != null) {
+            fail(session, "M3 player-action ABORT acknowledgement was overwritten before Rust consumed it");
+            return false;
+        }
+        consumedActionAbort = new AbortAcknowledgement(generation, operationSequence, idempotencyKey);
+        return true;
+    }
+
+    /** Returns and clears the one serialized Java-consumed ABORT acknowledgement. */
+    synchronized String pollActionAbortAcknowledgement() {
+        if (consumedActionAbort == null) {
+            return null;
+        }
+        AbortAcknowledgement acknowledgement = consumedActionAbort;
+        consumedActionAbort = null;
+        return acknowledgement.generation + "|" + acknowledgement.operationSequence + "|"
+                + acknowledgement.idempotencyKey;
     }
 
     synchronized boolean offerOutbound(long generation, byte[] frame) {
@@ -427,6 +472,9 @@ final class M3PlayerSessionMailbox {
         }
         active.remove(generation);
         clearQueues(session);
+        if (consumedActionAbort != null && consumedActionAbort.generation == generation) {
+            consumedActionAbort = null;
+        }
         closed.put(generation, new ClosedSession(playerCount, session.failure));
         return true;
     }
@@ -644,6 +692,8 @@ final class M3PlayerSessionMailbox {
     private record ClosedSession(int playerCount, String failure) {}
 
     private record InboundPacket(byte[] frame, String actionPermit) {}
+
+    private record AbortAcknowledgement(long generation, long operationSequence, String idempotencyKey) {}
 
     private record OutboundPacket(byte[] frame, long durableTickSequence, boolean keepAliveControl) {}
 

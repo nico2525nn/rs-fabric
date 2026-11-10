@@ -101,6 +101,8 @@ public final class M3PlayerSessionBridge {
     private static final Method TAKE_INBOUND_KEEP_ALIVE =
             bridgeMethod("takeM3PlayerKeepAlivePacket", long.class);
     private static final Method TAKE_ACTION_PERMIT = bridgeMethod("takeM3PlayerActionPermit", long.class);
+    private static final Method ACKNOWLEDGE_ACTION_ABORT = bridgeMethod(
+            "acknowledgeM3PlayerActionAbortConsumed", long.class, long.class, String.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
     private static final Method BEGIN_DURABLE_OUTBOUND_GATE = bridgeMethod(
             "beginM3PlayerActionDurabilityGate", long.class, long.class);
@@ -293,6 +295,9 @@ public final class M3PlayerSessionBridge {
     private static boolean pendingJavaFallbackAction;
     private static boolean pendingRustPlayerActionMutationBaseline;
     private static boolean pendingRustPlayerActionMutationActive;
+    private record PendingActionAbortAcknowledgement(long generation, long operationSequence, UUID idempotencyKey) {}
+    private static final ThreadLocal<PendingActionAbortAcknowledgement> ACTION_ABORT_ACK_AFTER_HANDLER =
+            new ThreadLocal<>();
     private static volatile M3PlayerActionTransaction pendingActionWriteIntent;
     private static volatile M3PlayerActionBlockWriteIntent pendingActionBlockWriteIntent;
     private static volatile M3PlayerActionTransaction pendingDurableOutboundTransaction;
@@ -1729,6 +1734,7 @@ public final class M3PlayerSessionBridge {
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
     public static boolean observePlayerAction(
             ServerPlayNetworkHandler handler, PlayerActionC2SPacket packet) {
+        ACTION_ABORT_ACK_AFTER_HANDLER.remove();
         boolean playerActionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         boolean transactionProbe = Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
         if (Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
@@ -2051,6 +2057,11 @@ public final class M3PlayerSessionBridge {
                 pendingRustPlayerActionMutationActive = false;
                 pendingActionWriteIntent = null;
                 pendingActionBlockWriteIntent = null;
+                if (crossTargetProbe) {
+                    activeCrossTargetActionPosition = null;
+                    activeCrossTargetActionStarted = false;
+                    activeCrossTargetActionStopped = false;
+                }
                 if (actionReceiptPendingServer == server) {
                     actionReceiptPendingServer = null;
                 }
@@ -2063,6 +2074,12 @@ public final class M3PlayerSessionBridge {
                         transaction.operationSequence(),
                         transaction.idempotencyKey(),
                         target);
+            }
+            if (shouldAcknowledgeAbortConsumption(
+                    transactionProbe,
+                    transaction != null)) {
+                ACTION_ABORT_ACK_AFTER_HANDLER.set(new PendingActionAbortAcknowledgement(
+                        generation, transaction.operationSequence(), transaction.idempotencyKey()));
             }
             return true;
         }
@@ -2096,6 +2113,33 @@ public final class M3PlayerSessionBridge {
                 targetStateId,
                 server.getPlayerManager().getCurrentPlayerCount());
         return true;
+    }
+
+    /** Publishes the ABORT acknowledgement only after Vanilla's player-action handler returns. */
+    public static void acknowledgeObservedPlayerActionAbort(ServerPlayNetworkHandler handler) {
+        PendingActionAbortAcknowledgement acknowledgement = ACTION_ABORT_ACK_AFTER_HANDLER.get();
+        ACTION_ABORT_ACK_AFTER_HANDLER.remove();
+        if (acknowledgement == null) {
+            return;
+        }
+        if (boundPlayer == null || handler != boundPlayer.networkHandler
+                || acknowledgement.generation() != boundGeneration) {
+            throw new IllegalStateException(
+                    "M3 ABORT acknowledgement left its exact Java-bound player handler");
+        }
+        try {
+            if (!Boolean.TRUE.equals(invoke(
+                    ACKNOWLEDGE_ACTION_ABORT,
+                    acknowledgement.generation(),
+                    acknowledgement.operationSequence(),
+                    acknowledgement.idempotencyKey().toString()))) {
+                throw new IllegalStateException(
+                        "Java player-session mailbox rejected the consumed M3 ABORT acknowledgement");
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException(
+                    "Java could not acknowledge the consumed M3 ABORT to Rust", error);
+        }
     }
 
     /** One-shot physical adapter check for each exact durable transition in the action. */
@@ -2970,18 +3014,18 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 durable player-action packets could not be released", error);
         }
         completeSaveTimingProbeContext(server, tickSequence, transaction.operationSequence());
-        System.out.printf(
+        M3EvidenceLog.printLine(
                 "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=%d "
-                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true%n",
+                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true",
                 tickSequence,
                 transaction.operationSequence(),
                 transaction.sessionGeneration(),
                 transaction.x(),
                 transaction.y(),
                 transaction.z());
-        System.out.printf(
+        M3EvidenceLog.printLine(
                 "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=%d world_id=%s "
-                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true%n",
+                        + "operation_sequence=%d generation=%d position=%d,%d,%d durable_receipt=true",
                 tickSequence,
                 receipt.worldId(),
                 transaction.operationSequence(),
@@ -3024,6 +3068,11 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
         }
         throw new IllegalStateException("M3 player-action packet gate has no exact durable receipt: " + reason);
+    }
+
+    static boolean shouldAcknowledgeAbortConsumption(
+            boolean transactionProbe, boolean transactionPresent) {
+        return transactionProbe && transactionPresent;
     }
 
     private static boolean durablePlayerActionSnapshotMatches(

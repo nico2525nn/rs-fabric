@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-11-11T02:58:27+09:00",
+  "pull_request": {
+    "number": 361,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/361",
+    "state_at_capture": "OPEN_DRAFT",
+    "branch": "goal/m3-simultaneous-action-order",
+    "base_commit": "e4e0c022558fbf4f225a1390ddc51f36ad727e9d",
+    "source_commit": "3a757946117fb9ce590132ba59927cae6282bb86",
+    "source_tree": "89b0ce2d2a745f5bcd1f28d4ff5b7f3d3d484d2f",
+    "review_status": "source commit tested locally; push and exact-head independent strict review pending",
+    "actions_runs": 0
+  },
+  "root_cause_and_fix": {
+    "root_cause": "Rust released action_owner_generation when the live Java world snapshot was accepted, before the RegionFile worker and persistent-state participant had forced and read back the matching durable world commit. A queued generation could therefore begin while the prior action still logged durable=false.",
+    "fix": "Keep the transport owner after live snapshot acceptance, retain that exact pending snapshot, and release only after polling M3TickGate's durable receipt and matching world, epoch, tick idempotency key, sequence, dimension, position, before block and after block. Ignore a previous-epoch persistence baseline; fail closed on a nonmatching same-epoch receipt.",
+    "architecture": "PLAN.md unchanged; Java remains the physical Minecraft world writer; ordinary launch selection and world-owner map unchanged."
+  },
+  "verification": {
+    "format_and_diff": {
+      "result": "passed",
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git diff --check"
+      ]
+    },
+    "rust_jvm_callback": {
+      "result": "passed",
+      "library_passed": 424,
+      "library_ignored": 1,
+      "binary_passed": 53,
+      "integration_passed": 1,
+      "doctests_passed": 1,
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-final.log",
+        "bytes": 52079,
+        "sha256": "e25df0a27c8e222552a588c75d42113df78c50888bb267e4e55be01a3c558442"
+      }
+    },
+    "rust_default": {
+      "result": "passed",
+      "library_passed": 340,
+      "library_ignored": 1,
+      "binary_passed": 30,
+      "feature_gate_passed": 1,
+      "doctests_passed": 1,
+      "command": "cargo test --locked -p rs-fabric-runtime",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-default-final.log",
+        "bytes": 51386,
+        "sha256": "ceb75360898e182ba24aaf9973687a33f966c5e3adb9e931fe16adf543bfedc4"
+      },
+      "note": "One earlier parallel run overlapped the default and jvm-callback Cargo suites in one target directory and made the binary feature-gate integration test execute the other concurrent build's binary. The default suite was rerun sequentially after the other Cargo process completed; this recorded run passed."
+    },
+    "python_phase1_phase4": {
+      "result": "passed",
+      "tests_passed": 289,
+      "command": "python3 scripts/test_phase1_smoke.py && python3 scripts/test_phase4_smoke.py",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log",
+        "bytes": 795,
+        "sha256": "9864e5f6fc0e6bda93822327cd229bcb4b2553b01dfdaf8035db9fbb89e469e1"
+      }
+    },
+    "gradle": {
+      "result": "passed",
+      "command": "./gradlew --no-daemon test remapJar writeEmbeddedRuntimeConfig",
+      "gradle_java": "25",
+      "minecraft_toolchain_java": "17",
+      "actionable_tasks": 64,
+      "executed": 23,
+      "up_to_date": 41,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-test-remap-runtime-config-final.log",
+        "bytes": 6875,
+        "sha256": "bda35174e4a643d4ed3d8db5e9a20708c2439b862b238d8e7f949259e6ec189c"
+      }
+    },
+    "phase4_delayed_durable_distinct_sessions": {
+      "result": "passed",
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
+      "environment": "DISPLAY and WAYLAND_DISPLAY unset; TMPDIR, Cargo target, Gradle home and run data on internal /home/nico/dev storage",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "server": "embedded dedicated server; no GUI",
+      "clients": "two real offline loopback Protocol 763 clients; both Java-bound before either action",
+      "world_id": "eb8a0b07-5ce1-4506-af09-0f6c41338994",
+      "tick_grants": 963,
+      "java_acknowledgements": 963,
+      "delay_probe": {
+        "interface": "RegionFile.writeChunk",
+        "source": "JAVA_REGION_WORKER",
+        "delay_ms": 52000,
+        "target": "phase8-custom-world/region/r.-1.0.mca",
+        "owner_and_peer_keepalive_during_delay": true,
+        "owner_generation_during_delay": 1
+      },
+      "live_then_durable_order": [
+        {
+          "generation": 1,
+          "position": [-28, 63, 35],
+          "world_sequence": 375,
+          "revision": 1,
+          "live_snapshot_gate_released": false,
+          "durable_receipt_gate_released": true
+        },
+        {
+          "generation": 2,
+          "position": [-28, 63, 36],
+          "world_sequence": 410,
+          "revision": 2,
+          "live_snapshot_gate_released": false,
+          "durable_receipt_gate_released": true
+        }
+      ],
+      "same_world_restart": {
+        "world_identity_sha256": "a802ac136b64d16d1f7396a72cfa46e22bf41113c1e70a0b8c8d8c774aa3e97f",
+        "region_file": "r.-1.0.mca",
+        "region_sha256_before": "a641ea2a678d77d01f005d38c09e7cd6d8e4f61c2f10720234f5a0eb77484e43",
+        "region_sha256_after": "e44bca306a606bcb4873b69d7acc3ec46ce54f48501be33b4d31f6b63e0a95bc",
+        "both_exact_positions": "minecraft:air",
+        "protocol_763_client_received_state_id_0_at_both_positions": true
+      },
+      "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-distinct-sessions-java-worker-delay-fixed.log",
+        "bytes": 292233,
+        "sha256": "b84f20d1bc6d24547e4f459049ecba290240775cbf15a097141417990b37b33d"
+      }
+    }
+  },
+  "scope_and_limits": {
+    "proven": [
+      "A live world snapshot does not release Rust action ownership.",
+      "A delayed exact RegionFile worker write keeps the first generation as owner while both live clients receive and answer KeepAlive.",
+      "The next generation starts after the first matching durable receipt is accepted.",
+      "Both ordered Glass-to-Air results survive same-world restart and are read back by server state and Protocol 763 client updates."
+    ],
+    "not_proven": [
+      "simultaneous commit execution or general concurrent world writes",
+      "Rust physical Minecraft world writes or complete single-World-Authority semantics",
+      "online authentication, arbitrary Fabric/Mixin/Create compatibility, or hardware power-loss behavior",
+      "full M3 Exit, soak/performance/release acceptance, or M4-M12 completion",
+      "focus-safe Prism or Minecraft GUI launch"
+    ],
+    "m0_m12_goal_remains_active": true,
+    "java_remains_physical_world_writer": true,
+    "plan_md_changed": false
+  },
+  "focus_and_cleanup": {
+    "user_report": "Prism steals foreground focus severely; no Prism or Minecraft GUI was launched.",
+    "prism_process_detected_after_test": false,
+    "desktop_audio_settings_changed": false,
+    "github_actions": "no runs; commits use [skip ci]; no manual workflow dispatch",
+    "temporary_storage": "No large /tmp output and no external disk used.",
+    "cleanup_after_evidence_capture": "Task-specific Cargo target, worktree build outputs, temporary run worlds and temporary directory are to be removed after PR review evidence is retained; unrelated worktrees/caches are preserved."
+  }
+}

@@ -486,6 +486,17 @@ public final class Phase4NativeEventBridge {
         return M3_PLAYER_SESSION.pollActionPermit(generation);
     }
 
+    /** Acknowledges a transaction-matched ABORT after the Java player handler consumes it. */
+    public static boolean acknowledgeM3PlayerActionAbortConsumed(
+            long generation, long operationSequence, String idempotencyKey) {
+        return M3_PLAYER_SESSION.acknowledgeActionAbortConsumed(generation, operationSequence, idempotencyKey);
+    }
+
+    /** Polls one exact Java-consumed ABORT identity for the Rust transport owner. */
+    public static String pollM3PlayerActionAbortAcknowledgement() {
+        return M3_PLAYER_SESSION.pollActionAbortAcknowledgement();
+    }
+
     /** Publishes one framed Java play packet for the authenticated Rust transport. */
     public static boolean publishM3PlayerPacket(long generation, byte[] frame) {
         return M3_PLAYER_SESSION.offerOutbound(generation, frame);
