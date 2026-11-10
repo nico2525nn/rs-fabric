@@ -45,7 +45,10 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "builds": ["BUILD SUCCESSFUL in 1m 15s", "BUILD SUCCESSFUL in 57s"],
+      "builds": [
+        "BUILD SUCCESSFUL in 1m 15s",
+        "BUILD SUCCESSFUL in 57s"
+      ],
       "junit_archive": {
         "path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip",
         "bytes": 48000,
@@ -106,7 +109,11 @@
         "generation": 1,
         "world_sequence": 375,
         "revision": 1,
-        "position": [-1, 103, -8],
+        "position": [
+          -1,
+          103,
+          -8
+        ],
         "before": "minecraft:glass",
         "after": "minecraft:air",
         "durable_receipt": true,
@@ -117,7 +124,11 @@
         "generation": 2,
         "world_sequence": 411,
         "revision": 2,
-        "position": [-1, 103, -7],
+        "position": [
+          -1,
+          103,
+          -7
+        ],
         "before": "minecraft:glass",
         "after": "minecraft:air",
         "durable_receipt": true,
@@ -145,7 +156,7 @@
     "prism_or_minecraft_gui_launched": false,
     "desktop_focus_acceptance": "failed; this run remained headless",
     "xvfb_flatpak_shell_probe": {
-      "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --command=sh --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher -c 'printf DISPLAY and WAYLAND_DISPLAY'",
+      "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --command=sh --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher -c 'printf \"DISPLAY=%s\\nWAYLAND_DISPLAY=%s\\n\" \"${DISPLAY-}\" \"${WAYLAND_DISPLAY-}\"'",
       "exit_code": 1,
       "failure": "bwrap could not find /run/user/1000/doc/by-app/org.prismlauncher.PrismLauncher before executing the Flatpak command",
       "gui_started": false,
