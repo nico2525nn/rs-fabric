@@ -66,6 +66,8 @@ const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
+const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
+    "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
 const M3_CHUNK_SERIALIZER_FAILURE_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE";
 const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
@@ -715,17 +717,28 @@ fn m3_save_timing_probe_runtime_allowed(
 fn m3_player_action_cross_target_jvm_options(
     enabled: bool,
     position: Option<&str>,
+    same_cell_java_fallback: bool,
 ) -> Result<Vec<String>, String> {
     const ENABLED_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
     const POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
     if !enabled {
-        return if position.is_none() {
+        return if position.is_none() && !same_cell_java_fallback {
             Ok(Vec::new())
         } else {
-            Err(format!("{POSITION_ENV} requires {ENABLED_ENV}=1"))
+            Err(format!(
+                "{POSITION_ENV} and same-cell fallback require {ENABLED_ENV}=1"
+            ))
         };
     }
     let mut options = vec!["-Drsfabric.m3.playerActionCrossTargetProbe=true".into()];
+    if same_cell_java_fallback {
+        if position.is_some() {
+            return Err(format!(
+                "same-cell fallback cannot be combined with {POSITION_ENV}"
+            ));
+        }
+        options.push("-Drsfabric.m3.playerActionSameCellJavaFallbackProbe=true".into());
+    }
     if let Some(position) = position {
         let coordinates = position
             .split(',')
@@ -2324,7 +2337,10 @@ fn m3_durable_startup_recovery_profile_is_isolated(
         && player_action_reload_expectation == M3PlayerActionReloadExpectation::Air;
     let saved_java_owned_state_reload = !player_inventory_callback_reload
         && !player_inventory_callback_probe
-        && (player_persistence_verify_empty || player_persistence_verify_stone)
+        && (player_persistence_verify_empty
+            || player_persistence_verify_stone
+            || player_action_reload_expectation
+                == M3PlayerActionReloadExpectation::AirReadbackOnly)
         && (!player_persistence_verify_stone
             || matches!(
                 player_action_reload_expectation,
@@ -2332,7 +2348,7 @@ fn m3_durable_startup_recovery_profile_is_isolated(
                     | M3PlayerActionReloadExpectation::AirReadbackOnly
             ))
         && (player_action_reload_expectation != M3PlayerActionReloadExpectation::AirReadbackOnly
-            || player_persistence_verify_stone)
+            || !player_persistence_verify_empty)
         && matches!(
             player_action_reload_expectation,
             M3PlayerActionReloadExpectation::Air
@@ -2388,6 +2404,13 @@ mod m3_durable_startup_recovery_profile_tests {
         assert!(!is_isolated(false, false, Reload::Gold, false, false));
         assert!(!is_isolated(false, false, Reload::Glass, false, false));
         assert!(!is_isolated(false, false, Reload::Air, false, false));
+        assert!(is_isolated(
+            false,
+            false,
+            Reload::AirReadbackOnly,
+            false,
+            false
+        ));
         assert!(!is_isolated(true, true, Reload::Gold, false, false));
         assert!(!is_isolated(false, true, Reload::Gold, true, false));
         assert!(!is_isolated(false, true, Reload::Gold, false, true));
@@ -3591,6 +3614,7 @@ impl JavaCallbackRuntime {
                 std::env::var("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE").as_deref()
                     == Ok("1"),
                 cross_target_position.as_deref(),
+                std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
             )?);
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
@@ -5833,10 +5857,16 @@ extern "system" fn m3_record_world_snapshot<'local>(
     unowned_env
         .with_env(|environment| -> jni::errors::Result<jboolean> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                println!(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=bridge_state reason=not_initialized sequence={sequence}"
+                );
                 return Ok(false);
             };
             let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
                 callbacks.fail("M3 world snapshot arrived with no configured coordinator".into());
+                println!(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=bridge_state reason=no_tick_gate sequence={sequence}"
+                );
                 return Ok(false);
             };
             if server.is_null()
@@ -5845,7 +5875,14 @@ extern "system" fn m3_record_world_snapshot<'local>(
                 || !callbacks.server_started.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
-                callbacks.fail("M3 world snapshot arrived outside the live server lifecycle".into());
+                let reason = format!(
+                    "M3 world snapshot arrived outside the live server lifecycle: sequence={sequence}, generation={generation}, server_null={}, server_started={}, server_stopped={}",
+                    server.is_null(),
+                    callbacks.server_started.load(Ordering::Acquire),
+                    callbacks.server_stopped.load(Ordering::Acquire),
+                );
+                println!("RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=lifecycle {reason}");
+                callbacks.fail(reason);
                 return Ok(false);
             }
             let snapshot = (|| {
@@ -6000,6 +6037,7 @@ extern "system" fn m3_record_world_snapshot<'local>(
                     Ok(true)
                 }
                 Err(error) => {
+                    println!("RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=record reason={error}");
                     callbacks.fail(error);
                     Ok(false)
                 }
@@ -8915,25 +8953,34 @@ mod m3_player_action_persistence_probe_tests {
     #[test]
     fn cross_target_probe_requires_a_canonical_optional_reload_position() {
         assert_eq!(
-            m3_player_action_cross_target_jvm_options(false, None).unwrap(),
+            m3_player_action_cross_target_jvm_options(false, None, false).unwrap(),
             Vec::<String>::new()
         );
-        assert!(m3_player_action_cross_target_jvm_options(false, Some("1,2,3")).is_err());
+        assert!(m3_player_action_cross_target_jvm_options(false, Some("1,2,3"), false).is_err());
+        assert!(m3_player_action_cross_target_jvm_options(false, None, true).is_err());
         assert_eq!(
-            m3_player_action_cross_target_jvm_options(true, None).unwrap(),
+            m3_player_action_cross_target_jvm_options(true, None, false).unwrap(),
             ["-Drsfabric.m3.playerActionCrossTargetProbe=true"]
         );
         assert_eq!(
-            m3_player_action_cross_target_jvm_options(true, Some("1,72,-3")).unwrap(),
+            m3_player_action_cross_target_jvm_options(true, None, true).unwrap(),
+            [
+                "-Drsfabric.m3.playerActionCrossTargetProbe=true",
+                "-Drsfabric.m3.playerActionSameCellJavaFallbackProbe=true",
+            ]
+        );
+        assert_eq!(
+            m3_player_action_cross_target_jvm_options(true, Some("1,72,-3"), false).unwrap(),
             [
                 "-Drsfabric.m3.playerActionCrossTargetProbe=true",
                 "-Drsfabric.m3.playerActionCrossTargetPosition=1,72,-3",
                 "-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true",
             ]
         );
+        assert!(m3_player_action_cross_target_jvm_options(true, Some("1,72,-3"), true).is_err());
         for position in ["+1,72,-3", "01,72,-3", "30000000,72,0", "1,320,-3", "1,72"] {
             assert!(
-                m3_player_action_cross_target_jvm_options(true, Some(position)).is_err(),
+                m3_player_action_cross_target_jvm_options(true, Some(position), false).is_err(),
                 "position {position:?} must be rejected"
             );
         }

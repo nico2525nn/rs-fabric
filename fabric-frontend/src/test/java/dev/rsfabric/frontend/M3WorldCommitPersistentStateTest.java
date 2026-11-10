@@ -946,10 +946,49 @@ final class M3WorldCommitPersistentStateTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.requireCommittedMutationState(committed, discontinuous));
+        assertTrue(M3WorldCommitPersistentState.allowsJavaOwnedSameTargetFallbackContinuity(
+                committed, discontinuous, true, "java", true, true));
+        assertFalse(M3WorldCommitPersistentState.allowsJavaOwnedSameTargetFallbackContinuity(
+                committed, discontinuous, false, "java", true, true));
+        assertFalse(M3WorldCommitPersistentState.allowsJavaOwnedSameTargetFallbackContinuity(
+                committed, discontinuous, true, "rust", true, true));
+        assertFalse(M3WorldCommitPersistentState.allowsJavaOwnedSameTargetFallbackContinuity(
+                committed, discontinuous, true, "java", false, true));
+        assertFalse(M3WorldCommitPersistentState.allowsJavaOwnedSameTargetFallbackContinuity(
+                committed, discontinuous, true, "java", true, false));
         assertThrows(
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.fromNbt(
                         nbtV3(committed.encode(), discontinuous.encode(), "")));
+    }
+
+    @Test
+    void javaOwnedFallbackJournalMayUseItsExactJavaBeforeStateAtTheSameTarget() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000025");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 4, 19, "minecraft:glass", 519, "minecraft:air", 0);
+        M3WorldCommitPersistentState.Snapshot javaFallback = linkedSnapshot(
+                epoch, 5, 20, "minecraft:gold_block", 2091, "minecraft:air", 0);
+
+        assertDoesNotThrow(() -> M3WorldCommitPersistentState.fromNbt(nbtV6(
+                committed.encode(),
+                javaFallback.encode(),
+                javaFallback.encode(),
+                "",
+                "java",
+                "java")));
+
+        M3WorldCommitPersistentState.Snapshot nonFallback = linkedSnapshot(
+                epoch, 5, 20, "minecraft:glass", 519, "minecraft:air", 0);
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV6(
+                        committed.encode(),
+                        nonFallback.encode(),
+                        nonFallback.encode(),
+                        "",
+                        "java",
+                        "java")));
     }
 
     @Test

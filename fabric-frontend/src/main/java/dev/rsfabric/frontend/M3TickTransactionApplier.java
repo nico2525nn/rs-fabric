@@ -53,6 +53,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION =
             "rsfabric.m3.playerActionPersistencePreparePosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
+    private static final String PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE =
+            "rsfabric.m3.playerActionSameCellJavaFallbackProbe";
     private static final String PLAYER_ACTION_DISTINCT_SESSION_PROBE =
             "rsfabric.m3.playerActionDistinctSessionProbe";
     private static final String PLAYER_ACTION_DISTINCT_SESSION_SIDE_VIEW_PROBE =
@@ -794,6 +796,7 @@ public final class M3TickTransactionApplier {
     public static void preparePlayerInteractionTarget(MinecraftServer server, ServerPlayerEntity player) {
         String persistenceMode = System.getProperty(PLAYER_ACTION_PERSISTENCE_PROBE, "");
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE);
+        boolean sameCellJavaFallbackProbe = Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE);
         boolean crossTargetFixtureProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE);
         boolean distinctSessionProbe = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROBE);
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
@@ -823,7 +826,7 @@ public final class M3TickTransactionApplier {
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
         }
-        boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe;
+        boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe && !sameCellJavaFallbackProbe;
         String configuredPreparePosition = System.getProperty(PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION, "");
         if (!configuredPreparePosition.isEmpty() && !persistenceMode.equals("prepare")) {
             throw new IllegalStateException(
@@ -835,6 +838,7 @@ public final class M3TickTransactionApplier {
                         || persistenceMode.equals("reload-gold");
         if (crossTargetProbe
                 && !sequentialActionProbe
+                && !sameCellJavaFallbackProbe
                 && !persistenceMode.equals("seed")
                 && !crossTargetReloadProbe) {
             throw new IllegalStateException(
@@ -851,6 +855,15 @@ public final class M3TickTransactionApplier {
                 && !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")) {
             throw new IllegalStateException(
                     "M3 cross-target action requires the Rust player-action transaction probe");
+        }
+        if (sameCellJavaFallbackProbe
+                && (!crossTargetProbe
+                        || !interactionProbe
+                        || !persistenceMode.isEmpty()
+                        || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                        || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))) {
+            throw new IllegalStateException(
+                    "M3 same-cell Java fallback requires the exact durable cross-target action probe");
         }
         if (crossTargetProbe
                 && persistenceMode.equals("seed")
@@ -982,9 +995,19 @@ public final class M3TickTransactionApplier {
         // The preparation fixture has just applied an absolute cardinal server teleport. Use
         // that selected cardinal explicitly instead of the player's pre-teleport view.
         Vec3d look = prepareSafePlayerActionView ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
-        // Keep the test fixture in the first block cell entered by the view ray. A farther
-        // point can sit behind terrain and fail the actual ServerPlayerEntity raycast.
-        BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
+        // Select the exact first solid block the server will raycast. Flooring a nearby point
+        // along the look vector can choose the cell behind terrain when the player stands near
+        // a block boundary; that fixture then cannot be broken by the bound player's view ray.
+        Vec3d viewRayEnd = eye.add(look.multiply(4.5));
+        var viewHit = world.raycast(new RaycastContext(
+                eye,
+                viewRayEnd,
+                RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE,
+                player));
+        BlockPos viewTarget = viewHit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK
+                ? viewHit.getBlockPos()
+                : BlockPos.ofFloored(viewRayEnd);
         boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.startsWith("reload");
         BlockPos target = restartingSavedWorld
                 ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
@@ -1368,6 +1391,15 @@ public final class M3TickTransactionApplier {
                             + "state_id=%d loaded=true write=true exact_player=true player_uuid=%s%n",
                     crossTarget,
                     Block.STATE_IDS.getRawId(crossGlass),
+                    player.getUuid());
+        } else if (crossTargetProbe && sameCellJavaFallbackProbe) {
+            interactionPrimaryPosition = target.toImmutable();
+            interactionCrossTargetPosition = null;
+            interactionCrossTargetStep = 0;
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED position=%s "
+                            + "adjacent_fixture=false exact_player=true player_uuid=%s%n",
+                    target,
                     player.getUuid());
         }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
@@ -3851,7 +3883,7 @@ public final class M3TickTransactionApplier {
         return interactionPosition;
     }
 
-    public static BlockPos selectPlayerActionTarget(BlockPos packetPosition) {
+    public static BlockPos selectPlayerActionTarget(BlockPos packetPosition, boolean allowSameCellFallback) {
         BlockPos primary = interactionPosition;
         if (packetPosition == null || primary == null) {
             return null;
@@ -3866,10 +3898,23 @@ public final class M3TickTransactionApplier {
                 && packetPosition.equals(expectedPrimary)) {
             return expectedPrimary;
         }
+        if (interactionCrossTargetStep == 1
+                && allowSameCellFallback
+                && expectedPrimary != null
+                && packetPosition.equals(expectedPrimary)) {
+            interactionCrossTargetStep = 2;
+            return expectedPrimary;
+        }
         if (interactionCrossTargetStep == 1 && crossTarget != null && packetPosition.equals(crossTarget)) {
             interactionPosition = crossTarget;
             interactionCrossTargetStep = 2;
             return crossTarget;
+        }
+        if (interactionCrossTargetStep == 2
+                && allowSameCellFallback
+                && expectedPrimary != null
+                && packetPosition.equals(expectedPrimary)) {
+            return expectedPrimary;
         }
         if (interactionCrossTargetStep == 2 && crossTarget != null && packetPosition.equals(crossTarget)) {
             return crossTarget;
@@ -3877,7 +3922,7 @@ public final class M3TickTransactionApplier {
         return null;
     }
 
-    public static void completePlayerActionTarget(BlockPos completedPosition) {
+    public static void completePlayerActionTarget(BlockPos completedPosition, boolean javaFallbackAction) {
         if (!Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE)) {
             return;
         }
@@ -3885,6 +3930,13 @@ public final class M3TickTransactionApplier {
                 && interactionPrimaryPosition != null
                 && interactionPrimaryPosition.equals(completedPosition)) {
             interactionCrossTargetStep = 1;
+            return;
+        }
+        if (interactionCrossTargetStep == 2
+                && javaFallbackAction
+                && interactionPrimaryPosition != null
+                && interactionPrimaryPosition.equals(completedPosition)) {
+            interactionCrossTargetStep = 3;
             return;
         }
         if (interactionCrossTargetStep == 2

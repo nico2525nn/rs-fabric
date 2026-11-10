@@ -58,12 +58,33 @@ final class M3PlayerInventoryCallbackAdmission {
 
     synchronized boolean recordWorldSnapshot(Object server, long sequence, BridgeCall record)
             throws ReflectiveOperationException {
-        if (!admitWorldSnapshot(server) || !record.run()) {
+        if (!admitWorldSnapshot(server)) {
+            Failure failure = failureFor(server);
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=java_admission sequence=%d reason=%s%n",
+                    sequence,
+                    failure == null ? "admission-rejected" : failure.reason());
+            return false;
+        }
+        if (!record.run()) {
+            Failure failure = failureFor(server);
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=bridge_return sequence=%d reason=%s%n",
+                    sequence,
+                    failure == null ? "bridge-returned-false" : failure.reason());
             return false;
         }
         submittedSnapshotServer = server;
         submittedSnapshotSequence = sequence;
-        return failureFor(server) == null;
+        Failure failure = failureFor(server);
+        if (failure != null) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED stage=post_bridge_admission sequence=%d reason=%s%n",
+                    sequence,
+                    failure.reason());
+            return false;
+        }
+        return true;
     }
 
     synchronized boolean acknowledgeTick(

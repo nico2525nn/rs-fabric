@@ -1118,10 +1118,16 @@ public final class Phase4NativeEventBridge {
         if (version == 1) {
             return completionPacketSequence > startPacketSequence;
         }
-        return version == 2
-                && completionPacketSequence == startPacketSequence
-                && "minecraft:air".equals(beforeBlockId)
-                && beforeBlockStateId == 0;
+        if (version == 2) {
+            return completionPacketSequence == startPacketSequence
+                    && "minecraft:air".equals(beforeBlockId)
+                    && beforeBlockStateId == 0;
+        }
+        return version == 3
+                && completionPacketSequence > startPacketSequence
+                && !"minecraft:air".equals(beforeBlockId)
+                && !"minecraft:glass".equals(beforeBlockId)
+                && beforeBlockStateId > 0;
     }
 
     static boolean validM3PlayerInventoryCallbackReceipt(
@@ -1161,7 +1167,8 @@ public final class Phase4NativeEventBridge {
     static boolean validM3ActionInventoryReceiptPair(int actionReceiptVersion, int inventoryReceiptVersion) {
         return actionReceiptVersion == 0 && inventoryReceiptVersion == 0
                 || actionReceiptVersion == 1 && (inventoryReceiptVersion == 0 || inventoryReceiptVersion == 1)
-                || actionReceiptVersion == 2 && inventoryReceiptVersion == 2;
+                || actionReceiptVersion == 2 && inventoryReceiptVersion == 2
+                || actionReceiptVersion == 3 && inventoryReceiptVersion == 0;
     }
 
     /** Records the exact live-world result of one Rust-issued M3 world commit. */

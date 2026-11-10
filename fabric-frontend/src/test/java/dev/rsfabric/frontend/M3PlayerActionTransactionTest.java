@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,6 +38,25 @@ final class M3PlayerActionTransactionTest {
         assertEquals(30_000, stop.worldReceiptMaxAgeMillis());
         assertEquals(30_000_000_123L, stop.worldReceiptDeadlineNanos(123));
         assertThrows(ArithmeticException.class, () -> stop.worldReceiptDeadlineNanos(Long.MAX_VALUE));
+    }
+
+    @Test
+    void allowsJavaFallbackOnlyForAnUnsupportedNonAirBreakBaseline() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                encoded("start", 1), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true));
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                encoded("stop", 2), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, false));
+
+        assertTrue(start.supportsJavaFallbackBreak());
+        assertTrue(stop.matchesJavaFallbackBaseline("minecraft:gold_block", 34));
+        assertTrue(stop.matchesJavaFallbackBaseline("example:modded_ore", 91));
+        assertFalse(stop.matchesJavaFallbackBaseline("minecraft:glass", 21));
+        assertFalse(stop.matchesJavaFallbackBaseline("minecraft:air", 0));
+        assertFalse(stop.matchesJavaFallbackBaseline("minecraft:gold_block", 0));
+
+        M3PlayerActionTransaction callback = M3PlayerActionTransaction.decode(
+                inventoryEncoded("stop", 2), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, false), true);
+        assertFalse(callback.supportsJavaFallbackBreak());
     }
 
     @Test

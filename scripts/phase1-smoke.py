@@ -34,6 +34,7 @@ MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PENDING_AUTO_ACTION_CHUNK_DATA_BYTES = 16 * 1024 * 1024
 MAX_PENDING_AUTO_ACTION_OBSERVATIONS = MAX_PENDING_AUTO_BLOCK_UPDATES + MAX_RESPONSE_CHUNK_COUNT
+M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
 MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
 MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
@@ -679,6 +680,108 @@ def player_action_target_from_view(position, rotation, distance=0.7):
     return tuple(math.floor(value) for value in point)
 
 
+def player_view_ray_block_intersection_distance(
+    position,
+    rotation,
+    block_position,
+    maximum_distance=M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE,
+):
+    """Return the entry distance where the player's server view ray meets a unit block cell."""
+    if len(position) != 3 or len(rotation) != 2 or len(block_position) != 3:
+        raise ValueError("M3 block ray intersection requires a position, rotation, and block position")
+    if not all(math.isfinite(value) for value in (*position, *rotation, maximum_distance)):
+        raise ValueError("M3 block ray intersection contains a non-finite position or distance")
+    if not 0.0 < maximum_distance <= 6.0:
+        raise ValueError("M3 block ray intersection distance must be between zero and six blocks")
+    if any(not isinstance(value, int) or isinstance(value, bool) for value in block_position):
+        raise ValueError("M3 block ray intersection target must use integer block coordinates")
+
+    yaw = math.radians(rotation[0])
+    pitch = math.radians(rotation[1])
+    direction = (
+        -math.sin(yaw) * math.cos(pitch),
+        -math.sin(pitch),
+        math.cos(yaw) * math.cos(pitch),
+    )
+    origin = (position[0], position[1] + 1.62, position[2])
+    entry = 0.0
+    exit = maximum_distance
+    for origin_axis, direction_axis, minimum, maximum in zip(
+        origin,
+        direction,
+        block_position,
+        (coordinate + 1 for coordinate in block_position),
+    ):
+        if abs(direction_axis) < 1e-12:
+            if not minimum <= origin_axis <= maximum:
+                return None
+            continue
+        first = (minimum - origin_axis) / direction_axis
+        second = (maximum - origin_axis) / direction_axis
+        entry = max(entry, min(first, second))
+        exit = min(exit, max(first, second))
+        if entry > exit:
+            return None
+    if exit < 0.0 or entry > maximum_distance:
+        return None
+    return max(0.0, entry)
+
+
+def select_m3_player_action_target_from_server_updates(observations, position, rotation):
+    """Choose the nearest updated non-Air block on the server-authoritative view ray."""
+    latest_by_position = {}
+    for observation_index, (kind, observation) in enumerate(observations):
+        if kind != "block-update":
+            continue
+        if not isinstance(observation, dict):
+            raise ValueError("M3 server Block Update observation must be an object")
+        block_position = observation.get("position")
+        state_id = observation.get("stateId")
+        if (
+            not isinstance(block_position, tuple)
+            or len(block_position) != 3
+            or not isinstance(state_id, int)
+            or isinstance(state_id, bool)
+            or state_id < 0
+        ):
+            raise ValueError("M3 server Block Update observation has invalid position or state ID")
+        ray_entry_distance = player_view_ray_block_intersection_distance(
+            position,
+            rotation,
+            block_position,
+        )
+        if ray_entry_distance is not None:
+            latest_by_position[block_position] = {
+                "position": block_position,
+                "stateId": state_id,
+                "rayEntryDistance": ray_entry_distance,
+                "observationIndex": observation_index,
+            }
+
+    candidates = [
+        candidate
+        for candidate in latest_by_position.values()
+        if candidate["stateId"] > 0
+    ]
+    if not candidates:
+        return None
+    nearest_distance = min(candidate["rayEntryDistance"] for candidate in candidates)
+    nearest = [
+        candidate
+        for candidate in candidates
+        if math.isclose(candidate["rayEntryDistance"], nearest_distance, rel_tol=0.0, abs_tol=1e-9)
+    ]
+    if len(nearest) != 1:
+        return None
+    selected = nearest[0]
+    return {
+        "position": selected["position"],
+        "stateId": selected["stateId"],
+        "rayEntryDistance": selected["rayEntryDistance"],
+        "candidateUpdateCount": len(candidates),
+    }
+
+
 def resolve_m3_player_action_initial_state_id(requested, observed_updates):
     if requested != "auto":
         if not isinstance(requested, int) or isinstance(requested, bool) or requested <= 0:
@@ -709,6 +812,96 @@ def resolve_m3_sequential_player_action_initial_state_id(
     return state_id
 
 
+def resolve_m3_fallback_player_action_initial_state_id(
+    observed_updates,
+    first_action_state_id,
+):
+    if not observed_updates:
+        raise ValueError(
+            "M3 fallback action requires a different non-Air block first; "
+            "no post-handoff target update was observed"
+        )
+    state_id = observed_updates[-1]["stateId"]
+    if state_id <= 0 or state_id == first_action_state_id:
+        raise ValueError(
+            "M3 fallback action requires the same target to change to a different non-Air block first: "
+            f"first_state_id={first_action_state_id} updates={observed_updates[-8:]}"
+        )
+    return state_id
+
+
+def m3_player_action_final_state_is_accepted(
+    expected_final_state_id,
+    observed_state_id,
+    initial_state_id,
+    *,
+    allow_java_fallback_state=False,
+):
+    if observed_state_id == expected_final_state_id:
+        return True
+    return (
+        allow_java_fallback_state
+        and expected_final_state_id == 0
+        and observed_state_id > 0
+        and observed_state_id != initial_state_id
+    )
+
+
+def wait_for_m3_player_action_state_transition(
+    sock,
+    position,
+    previous_state_id,
+    timeout,
+    compression_enabled,
+    compression_threshold,
+    max_response_packet_count,
+):
+    """Wait for a server-authored non-Air replacement at the exact action cell."""
+    deadline = time.monotonic() + timeout
+    updates = []
+    packet_count = 0
+    total_body_bytes = 0
+    while time.monotonic() < deadline:
+        sock.settimeout(max(0.01, min(timeout, deadline - time.monotonic())))
+        try:
+            packet_id, body, _threshold, _compressed_frame = read_play_packet(
+                sock, compression_enabled, allow_set_compression=False
+            )
+        except socket.timeout:
+            continue
+        if body is None:
+            raise EOFError("M3 client disconnected while awaiting the Java-owned fallback baseline")
+        packet_count += 1
+        total_body_bytes += len(body)
+        validate_response_budget(packet_count, 0, total_body_bytes, max_response_packet_count)
+        if packet_id == 35:
+            _, offset = decode_varint(body)
+            keep_alive_id = body[offset : offset + 8]
+            if len(keep_alive_id) != 8:
+                raise ValueError("short Keep Alive while awaiting the Java-owned fallback baseline")
+            send_play_packet(sock, 18, keep_alive_id, compression_enabled, compression_threshold)
+            continue
+        update = decode_block_update(body, position)
+        if update is None:
+            continue
+        updates.append(update)
+        if update["stateId"] > 0 and update["stateId"] != previous_state_id:
+            sock.settimeout(timeout)
+            print(
+                "M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED "
+                f"position={position} previous_state_id={previous_state_id} "
+                f"state_id={update['stateId']} packets={packet_count}",
+                flush=True,
+            )
+            return updates
+    sock.settimeout(timeout)
+    raise TimeoutError(
+        "the Java-owned callback did not send a different non-Air state for the exact fallback target "
+        f"within {timeout:g}s: position={position} previous_state_id={previous_state_id} "
+        f"updates={updates[-8:]}"
+    )
+
+
 def perform_m3_player_block_break(
     sock,
     position,
@@ -730,6 +923,8 @@ def perform_m3_player_block_break(
     expected_inventory_item_id=None,
     expected_inventory_item_count=None,
     reject_duplicate_start=False,
+    initial_block_id="minecraft:glass",
+    allow_java_fallback_state=False,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -781,7 +976,7 @@ def perform_m3_player_block_break(
             raise ValueError("M3 after-action inventory expectation is outside its bounded protocol fields")
     if not initial_block_updates or initial_block_updates[-1]["stateId"] != expected_initial_state_id:
         raise ValueError(
-            "M3 client must observe the exact prepared glass state as its last target update before breaking it: "
+            "M3 client must observe the exact prepared block state as its last target update before breaking it: "
             f"expected={expected_initial_state_id} updates={initial_block_updates[-8:]}"
         )
     target_center = tuple(value + 0.5 for value in position)
@@ -930,9 +1125,8 @@ def perform_m3_player_block_break(
     start_sent_at = time.monotonic()
     stop_sent = False
     stop_sent_at = None
-    # The server runs the client in Survival with an empty hand. Give Vanilla enough
-    # 20 TPS ticks to finish breaking Glass before sending STOP, including a small
-    # margin for the real server's loaded-world tick scheduling.
+    # Give the server-side Survival interaction enough 20 TPS ticks to finish
+    # breaking the prepared block with its selected hotbar tool before STOP.
     stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
     deadline = start_sent_at + timeout
     action_ack_sequences = set()
@@ -1146,7 +1340,12 @@ def perform_m3_player_block_break(
             stop_sent
             and {abort_sequence, stop_sequence}.issubset(action_ack_sequences)
             and post_stop_block_updates
-            and post_stop_block_updates[-1]["stateId"] == expected_final_state_id
+            and m3_player_action_final_state_is_accepted(
+                expected_final_state_id,
+                post_stop_block_updates[-1]["stateId"],
+                expected_initial_state_id,
+                allow_java_fallback_state=allow_java_fallback_state,
+            )
             and (expected_inventory_item_id is None or len(inventory_updates) == 1)
         ):
             break
@@ -1158,7 +1357,12 @@ def perform_m3_player_block_break(
         )
     if (
         not post_stop_block_updates
-        or post_stop_block_updates[-1]["stateId"] != expected_final_state_id
+        or not m3_player_action_final_state_is_accepted(
+            expected_final_state_id,
+            post_stop_block_updates[-1]["stateId"] if post_stop_block_updates else -1,
+            expected_initial_state_id,
+            allow_java_fallback_state=allow_java_fallback_state,
+        )
     ):
         raise TimeoutError(
             f"the Java-owned world did not send the expected final Block Update after STOP for M3 break target "
@@ -1180,9 +1384,10 @@ def perform_m3_player_block_break(
         "unpairedAbortSent": True,
         "acknowledgedSequences": sorted(action_ack_sequences),
         "initialBlockUpdates": initial_block_updates,
-        "glassUpdateObserved": any(
+        "glassUpdateObserved": initial_block_id == "minecraft:glass" and any(
             update["stateId"] == expected_initial_state_id for update in initial_block_updates
         ),
+        "initialBlockId": initial_block_id,
         "expectedInitialStateId": expected_initial_state_id,
         "expectedFinalStateId": expected_final_state_id,
         "postStopBlockUpdates": post_stop_block_updates,
@@ -1199,7 +1404,9 @@ def perform_m3_player_block_break(
     }
     print(
         "M3_PLAYER_BLOCK_BREAK_OK "
-        f"position={position} glass_update={result['glassUpdateObserved']} "
+        f"position={position} "
+        f"{'glass_update' if initial_block_id == 'minecraft:glass' else 'baseline_update'}="
+        f"{any(update['stateId'] == expected_initial_state_id for update in initial_block_updates)} "
         f"initial_state_id={expected_initial_state_id} "
         f"unpaired_abort_sent={result['unpairedAbortSent']} "
         f"start_ack={abort_sequence in action_ack_sequences} "
@@ -1710,6 +1917,7 @@ def verify_login_and_chunks(
     m3_queue_overflow_book_update_packet_id=None,
     m3_queue_overflow_byte_limit=None,
     break_second_block=False,
+    break_second_same_block=False,
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
     reject_duplicate_start=False,
@@ -1734,7 +1942,13 @@ def verify_login_and_chunks(
             raise ValueError("M3 placement requires the exact ScreenHandlerSlotUpdate packet ID")
         if expect_inventory_packet_id is None or expect_inventory_item_id is None or expect_inventory_item_count != 1:
             raise ValueError("M3 placement requires one exact initial Stone inventory contents packet")
-        if break_second_block or break_block_forward or allow_abrupt_disconnect or disconnect_after_stop_ms is not None:
+        if (
+            break_second_block
+            or break_second_same_block
+            or break_block_forward
+            or allow_abrupt_disconnect
+            or disconnect_after_stop_ms is not None
+        ):
             raise ValueError("M3 placement cannot be combined with a block-break disconnect or sequential-action probe")
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
@@ -1774,7 +1988,7 @@ def verify_login_and_chunks(
             raise ValueError("M3 queue-overflow packets require --hold-open-until-disconnect")
         if action_target_position is not None:
             raise ValueError("M3 queue-overflow packets cannot be combined with a block action")
-        if break_second_block:
+        if break_second_block or break_second_same_block:
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if (m3_queue_overflow_book_update_packet_id is None) != (m3_queue_overflow_byte_limit is None):
         raise ValueError("M3 byte-overflow packet ID and byte limit must be provided together")
@@ -1785,7 +1999,7 @@ def verify_login_and_chunks(
             raise ValueError("M3 queue byte-overflow packets require --hold-open-until-disconnect")
         if action_target_position is not None:
             raise ValueError("M3 queue byte-overflow packets cannot be combined with a block action")
-        if break_second_block:
+        if break_second_block or break_second_same_block:
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
@@ -1875,6 +2089,43 @@ def verify_login_and_chunks(
         inventory_observation_deadline = login_started_at + 2 * timeout
         inventory_observation_started = False
 
+        def discover_auto_java_fallback_target():
+            nonlocal action_target_position, break_block_position, second_break_block_position
+            if (
+                not break_second_same_block
+                or action_target_position != "auto"
+                or spawn_position is None
+                or spawn_rotation is None
+            ):
+                return False
+            selected = select_m3_player_action_target_from_server_updates(
+                pending_player_action_observations,
+                spawn_position,
+                spawn_rotation,
+            )
+            if selected is None:
+                return False
+            action_target_position = selected["position"]
+            break_block_position = selected["position"]
+            second_break_block_position = selected["position"]
+            player_action_block_updates.clear()
+            player_action_second_block_updates.clear()
+            for kind, observation in pending_player_action_observations:
+                update = decode_auto_player_action_observation(
+                    kind, observation, action_target_position
+                )
+                if update is not None:
+                    player_action_block_updates.append(update)
+                    player_action_second_block_updates.append(update)
+            print(
+                "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+                f"position={action_target_position} state_id={selected['stateId']} "
+                f"ray_entry_distance={selected['rayEntryDistance']:.6f} "
+                f"candidate_update_count={selected['candidateUpdateCount']}",
+                flush=True,
+            )
+            return True
+
         def remember_auto_player_action_observation(kind, observation):
             nonlocal pending_player_action_chunk_data_bytes
             if len(pending_player_action_observations) >= MAX_PENDING_AUTO_ACTION_OBSERVATIONS:
@@ -1896,6 +2147,7 @@ def verify_login_and_chunks(
                 )
                 if update is not None:
                     player_action_second_block_updates.append(update)
+            discover_auto_java_fallback_target()
 
         while time.monotonic() < idle_deadline:
             try:
@@ -1975,6 +2227,11 @@ def verify_login_and_chunks(
                     action_update = decode_block_update(body)
                     if action_update is not None:
                         remember_auto_player_action_observation("block-update", action_update)
+                elif break_second_same_block:
+                    action_update = decode_block_update(body)
+                    if action_update is not None and action_update["position"] == action_target_position:
+                        player_action_block_updates.append(action_update)
+                        player_action_second_block_updates.append(action_update)
                 elif break_second_block:
                     action_update = decode_block_update(body)
                     if action_update is not None:
@@ -2073,42 +2330,48 @@ def verify_login_and_chunks(
                         ]
                     if auto_player_action_target:
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
-                        action_target_position = player_action_target_from_view(
-                            spawn_position,
-                            spawn_rotation,
-                            distance=1.7 if break_block_forward else 0.7,
-                        )
-                        if break_block_position is not None:
-                            break_block_position = action_target_position
+                        if break_second_same_block:
+                            discover_auto_java_fallback_target()
                         else:
-                            place_block_position = action_target_position
-                        player_action_block_updates.clear()
-                        player_action_second_block_updates.clear()
-                        if break_second_block:
-                            second_break_block_position = player_action_target_from_view(
+                            action_target_position = player_action_target_from_view(
                                 spawn_position,
                                 spawn_rotation,
-                                distance=1.7,
+                                distance=1.7 if break_block_forward else 0.7,
                             )
-                            if sum(
-                                abs(second_break_block_position[index] - break_block_position[index])
-                                for index in range(3)
-                            ) != 1:
-                                raise ValueError(
-                                    "sequential M3 target must be the immediately adjacent block along the server view ray"
+                            if break_block_position is not None:
+                                break_block_position = action_target_position
+                            else:
+                                place_block_position = action_target_position
+                            player_action_block_updates.clear()
+                            player_action_second_block_updates.clear()
+                            if break_second_block:
+                                second_break_block_position = player_action_target_from_view(
+                                    spawn_position,
+                                    spawn_rotation,
+                                    distance=1.7,
                                 )
-                        for kind, observation in pending_player_action_observations:
-                            update = decode_auto_player_action_observation(
-                                kind, observation, action_target_position
-                            )
-                            if update is not None:
-                                player_action_block_updates.append(update)
-                            if second_break_block_position is not None:
+                                if sum(
+                                    abs(
+                                        second_break_block_position[index]
+                                        - break_block_position[index]
+                                    )
+                                    for index in range(3)
+                                ) != 1:
+                                    raise ValueError(
+                                        "sequential M3 target must be the immediately adjacent block along the server view ray"
+                                    )
+                            for kind, observation in pending_player_action_observations:
                                 update = decode_auto_player_action_observation(
-                                    kind, observation, second_break_block_position
+                                    kind, observation, action_target_position
                                 )
                                 if update is not None:
-                                    player_action_second_block_updates.append(update)
+                                    player_action_block_updates.append(update)
+                                if second_break_block_position is not None:
+                                    update = decode_auto_player_action_observation(
+                                        kind, observation, second_break_block_position
+                                    )
+                                    if update is not None:
+                                        player_action_second_block_updates.append(update)
                     teleport_id, _ = decode_varint(body, offset + 1)
                     send_play_packet(
                         sock,
@@ -2166,7 +2429,7 @@ def verify_login_and_chunks(
                     or any(update["stateId"] != 0 for update in player_action_block_updates)
                 )
                 and (
-                    not break_second_block
+                    not (break_second_block or break_second_same_block)
                     or any(update["stateId"] != 0 for update in player_action_second_block_updates)
                 )
             ):
@@ -2239,6 +2502,11 @@ def verify_login_and_chunks(
                     "no exact empty player inventory packet reached the Protocol 763 client; "
                     f"packet_id={expect_empty_inventory_packet_id} packet_counts={dict(packet_counts)}"
                 )
+        if break_second_same_block and action_target_position == "auto":
+            raise AssertionError(
+                "the Java-fallback M3 client did not receive a non-Air server Block Update "
+                "on its authoritative view ray"
+            )
         if action_target_position is not None and not any(
             update["stateId"] != 0 for update in player_action_block_updates
         ):
@@ -2280,6 +2548,7 @@ def verify_login_and_chunks(
                     expect_inventory_item_count if expect_inventory_after_m3_break else None
                 ),
                 reject_duplicate_start=reject_duplicate_start,
+                allow_java_fallback_state=break_second_same_block,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         elif placement_action:
@@ -2302,23 +2571,55 @@ def verify_login_and_chunks(
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         player_actions = [player_action] if player_action is not None else []
-        if break_second_block:
+        if break_second_block or break_second_same_block:
             first_action = player_action
-            second_updates = list(player_action_second_block_updates)
-            first_additional = next(
-                (
-                    entry["updates"]
-                    for entry in first_action["additionalBlockUpdates"]
-                    if entry["position"] == list(second_break_block_position)
-                ),
-                [],
-            )
-            second_updates.extend(first_additional)
-            second_initial_state_id = resolve_m3_sequential_player_action_initial_state_id(
-                break_block_state_id,
-                second_updates,
-                expected_initial_state_id,
-            )
+            if break_second_same_block:
+                first_action_updates = list(first_action.get("postStopBlockUpdates", []))
+                player_action_second_block_updates.clear()
+                try:
+                    second_initial_state_id = resolve_m3_fallback_player_action_initial_state_id(
+                        first_action_updates,
+                        expected_initial_state_id,
+                    )
+                    second_updates = first_action_updates
+                    print(
+                        "M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED "
+                        f"position={second_break_block_position} "
+                        f"previous_state_id={expected_initial_state_id} "
+                        f"state_id={second_initial_state_id} "
+                        f"packets={first_action['packetsObserved']}",
+                        flush=True,
+                    )
+                except ValueError:
+                    second_updates = wait_for_m3_player_action_state_transition(
+                        sock,
+                        second_break_block_position,
+                        expected_initial_state_id,
+                        timeout,
+                        compression_enabled,
+                        compression_threshold,
+                        max_response_packet_count,
+                    )
+                    second_initial_state_id = resolve_m3_fallback_player_action_initial_state_id(
+                        second_updates,
+                        expected_initial_state_id,
+                    )
+            else:
+                second_updates = list(player_action_second_block_updates)
+                first_additional = next(
+                    (
+                        entry["updates"]
+                        for entry in first_action["additionalBlockUpdates"]
+                        if entry["position"] == list(second_break_block_position)
+                    ),
+                    [],
+                )
+                second_updates.extend(first_additional)
+                second_initial_state_id = resolve_m3_sequential_player_action_initial_state_id(
+                    break_block_state_id,
+                    second_updates,
+                    expected_initial_state_id,
+                )
             second_action = perform_m3_player_block_break(
                 sock,
                 second_break_block_position,
@@ -2332,18 +2633,30 @@ def verify_login_and_chunks(
                 expected_final_state_id=break_block_final_state_id,
                 action_sequence_start=4,
                 allow_handoff_failure_disconnect=allow_second_action_handoff_failure_disconnect,
+                select_hotbar_slot=break_block_select_hotbar_slot if break_second_same_block else None,
+                initial_block_id="minecraft:gold_block" if break_second_same_block else "minecraft:glass",
             )
             player_actions.append(second_action)
-            print(
-                "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
-                f"first={break_block_position} second={second_break_block_position} "
-                f"final_state_ids={first_action['finalStateId']} "
-                f"second_final_state_id={second_action['finalStateId']} "
-                "second_handoff_failure_disconnect="
-                f"{str(second_action.get('handoffFailureDisconnect', False)).lower()} "
-                "same_connection=true sequence_ranges=1-3,4-6",
-                flush=True,
-            )
+            if break_second_same_block:
+                print(
+                    "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_OK actions=2 "
+                    f"position={break_block_position} "
+                    f"initial_state_ids={expected_initial_state_id},{second_initial_state_id} "
+                    f"final_state_ids={first_action['finalStateId']},{second_action['finalStateId']} "
+                    "same_connection=true sequence_ranges=1-3,4-6 state_transition_observed=true",
+                    flush=True,
+                )
+            else:
+                print(
+                    "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
+                    f"first={break_block_position} second={second_break_block_position} "
+                    f"final_state_ids={first_action['finalStateId']} "
+                    f"second_final_state_id={second_action['finalStateId']} "
+                    "second_handoff_failure_disconnect="
+                    f"{str(second_action.get('handoffFailureDisconnect', False)).lower()} "
+                    "same_connection=true sequence_ranges=1-3,4-6",
+                    flush=True,
+                )
         if m3_queue_overflow_packet_count is not None:
             burst = m3_player_action_overflow_burst(
                 m3_queue_overflow_packet_count,
@@ -2503,6 +2816,11 @@ def verify_login_and_chunks(
             "playerAction": player_action,
             "playerActions": player_actions,
             "secondPlayerActionBlockUpdates": player_action_second_block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
+            "fallbackBaselineUpdates": (
+                second_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS]
+                if break_second_same_block
+                else []
+            ),
         }
 
 
@@ -2626,6 +2944,14 @@ def main():
         "--m3-break-second-block-forward",
         action="store_true",
         help="break the immediately adjacent block along the same server-authoritative view ray after the first block",
+    )
+    parser.add_argument(
+        "--m3-break-same-block-after-java-update",
+        action="store_true",
+        help=(
+            "after the first break, wait for a Java-owned non-Air replacement at the same position "
+            "and break that exact updated state in the same Protocol 763 session"
+        ),
     )
     parser.add_argument(
         "--m3-break-reject-duplicate-start",
@@ -2838,6 +3164,7 @@ def main():
         args.m3_break_allow_abrupt_disconnect
         or args.m3_break_disconnect_after_stop_ms is not None
         or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
         or args.m3_break_second_block_allow_handoff_failure_disconnect
         or place_block_position is not None
     ):
@@ -2847,15 +3174,25 @@ def main():
             raise SystemExit("--m3-break-disconnect-after-stop-ms must be between 1 and 30000")
         if break_block_position is None:
             raise SystemExit("--m3-break-disconnect-after-stop-ms requires --m3-break-block")
-        if args.m3_break_allow_abrupt_disconnect or args.m3_break_second_block_forward:
+        if (
+            args.m3_break_allow_abrupt_disconnect
+            or args.m3_break_second_block_forward
+            or args.m3_break_same_block_after_java_update
+        ):
             raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
+    if args.m3_break_same_block_after_java_update and break_block_position != "auto":
+        raise SystemExit("--m3-break-same-block-after-java-update requires --m3-break-block auto")
     if args.m3_break_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-block-forward requires --m3-break-block auto")
     if args.m3_break_block_forward and args.m3_break_second_block_forward:
         raise SystemExit("--m3-break-block-forward cannot be combined with --m3-break-second-block-forward")
-    if args.m3_break_second_block_forward and args.m3_break_allow_abrupt_disconnect:
+    if args.m3_break_block_forward and args.m3_break_same_block_after_java_update:
+        raise SystemExit("--m3-break-block-forward cannot be combined with a same-block second action")
+    if args.m3_break_second_block_forward and args.m3_break_same_block_after_java_update:
+        raise SystemExit("adjacent and same-block second actions are mutually exclusive")
+    if (args.m3_break_second_block_forward or args.m3_break_same_block_after_java_update) and args.m3_break_allow_abrupt_disconnect:
         raise SystemExit("--m3-break-second-block-forward cannot be combined with an abrupt-disconnect probe")
     if args.m3_break_second_block_allow_handoff_failure_disconnect and not args.m3_break_second_block_forward:
         raise SystemExit(
@@ -2954,6 +3291,7 @@ def main():
             m3_queue_overflow_book_update_packet_id=args.m3_queue_overflow_book_update_packet_id,
             m3_queue_overflow_byte_limit=args.m3_queue_overflow_byte_limit,
             break_second_block=args.m3_break_second_block_forward,
+            break_second_same_block=args.m3_break_same_block_after_java_update,
             expect_block_in_chunk=expected_block_in_chunk,
             expect_second_block_in_chunk=expected_second_block_in_chunk,
         )

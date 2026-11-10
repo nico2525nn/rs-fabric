@@ -245,6 +245,20 @@ record M3PlayerActionTransaction(
                 && worldReceiptMaxAgeMillis == other.worldReceiptMaxAgeMillis;
     }
 
+    boolean supportsJavaFallbackBreak() {
+        return "minecraft:glass".equals(expectedBlock)
+                && "minecraft:air".equals(resultBlock)
+                && inventoryCallbackPermit == null;
+    }
+
+    boolean matchesJavaFallbackBaseline(String blockId, int blockStateId) {
+        return supportsJavaFallbackBreak()
+                && blockId != null
+                && !"minecraft:air".equals(blockId)
+                && !"minecraft:glass".equals(blockId)
+                && blockStateId > 0;
+    }
+
     BlockPos position() {
         return new BlockPos(x, y, z);
     }
