@@ -791,7 +791,30 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         afterBlockId,
                         afterBlockStateId,
                         inventoryTransition);
-        requireCommittedMutationState(previous, snapshot);
+        boolean javaOwnedSameTargetFallback = allowsJavaOwnedSameTargetFallbackContinuity(
+                previous,
+                snapshot,
+                fallbackBreak && !rustAuthorityMutation,
+                participant.committedAuthorityOwner.persistedValue,
+                participant.encodedWorldAuthorityCheckpoint.isEmpty(),
+                !participant.authorityHandoffBlocked);
+        requireCommittedMutationState(previous, snapshot, javaOwnedSameTargetFallback);
+        if (javaOwnedSameTargetFallback) {
+            System.out.printf(
+                    "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED revision=%d "
+                            + "candidate_revision=%d position=%d,%d,%d previous_after=%s "
+                            + "previous_after_state_id=%d before=%s before_state_id=%d "
+                            + "participant_owner=java rust_checkpoint_empty=true same_target=true%n",
+                    previous.revision(),
+                    snapshot.revision(),
+                    snapshot.x(),
+                    snapshot.y(),
+                    snapshot.z(),
+                    previous.afterBlockId(),
+                    previous.afterBlockStateId(),
+                    snapshot.beforeBlockId(),
+                    snapshot.beforeBlockStateId());
+        }
         requireSavedBaselineForNewTarget(server, participant, snapshot);
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
@@ -800,7 +823,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         // player packets remain gated until that save is forced and its receipt is accepted.
         M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
         AuthorityOwner pendingOwner = rustAuthorityMutation ? AuthorityOwner.RUST : AuthorityOwner.JAVA;
-        Snapshot staged = stageSnapshot(server, snapshot, pendingOwner);
+        Snapshot staged = stageSnapshot(
+                server, snapshot, pendingOwner, javaOwnedSameTargetFallback);
         persistAndVerify(
                 server,
                 participant,
@@ -1009,6 +1033,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private static Snapshot stageSnapshot(
             MinecraftServer server, Snapshot snapshot, AuthorityOwner pendingOwner) {
+        return stageSnapshot(server, snapshot, pendingOwner, false);
+    }
+
+    private static Snapshot stageSnapshot(
+            MinecraftServer server,
+            Snapshot snapshot,
+            AuthorityOwner pendingOwner,
+            boolean javaOwnedSameTargetFallback) {
         requireServerThread(server, "stage an M3 applied commit");
         M3WorldCommitPersistentState state = state(server);
         if (!state.failedRegionWriteReceipt.isEmpty()) {
@@ -1025,7 +1057,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (pending != null && !sameMutationTarget(pending, snapshot)) {
             throw new IllegalStateException("M3 cannot replace an unflushed mutation with a different target");
         }
-        requireCommittedMutationState(previous, snapshot);
+        requireCommittedMutationState(previous, snapshot, javaOwnedSameTargetFallback);
         if (pending == null) {
             // Several accepted ticks may coalesce before the first exact chunk save. Preserve
             // the first pending receipt as the exact saved before-state, even when this target
@@ -3322,13 +3354,35 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     static void requireCommittedMutationState(Snapshot previous, Snapshot next) {
+        requireCommittedMutationState(previous, next, false);
+    }
+
+    private static void requireCommittedMutationState(
+            Snapshot previous, Snapshot next, boolean javaOwnedSameTargetFallback) {
         if (previous != null
                 && sameMutationTarget(previous, next)
+                && !javaOwnedSameTargetFallback
                 && (!previous.afterBlockId().equals(next.beforeBlockId())
                         || previous.afterBlockStateId() != next.beforeBlockStateId())) {
             throw new IllegalStateException(
                     "M3 candidate does not continue the exact committed block state at its target");
         }
+    }
+
+    static boolean allowsJavaOwnedSameTargetFallbackContinuity(
+            Snapshot previous,
+            Snapshot next,
+            boolean javaFallback,
+            String committedAuthorityOwner,
+            boolean rustCheckpointEmpty,
+            boolean authorityHandoffComplete) {
+        return previous != null
+                && next != null
+                && javaFallback
+                && AuthorityOwner.JAVA.persistedValue.equals(committedAuthorityOwner)
+                && rustCheckpointEmpty
+                && authorityHandoffComplete
+                && sameMutationTarget(previous, next);
     }
 
     private static void requireExactPersistedBaseline(
@@ -4825,6 +4879,20 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (committedPendingOrderInvalid) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid committed/pending order");
         }
+        boolean javaOwnedFallbackContinuation = schema == SCHEMA_VERSION
+                && committedSnapshot != null
+                && pendingSnapshot != null
+                && rollbackSnapshot != null
+                && "java".equals(nbt.getString(COMMITTED_AUTHORITY_OWNER_KEY))
+                && "java".equals(nbt.getString(PENDING_AUTHORITY_OWNER_KEY))
+                && nbt.getString(WORLD_AUTHORITY_CHECKPOINT_KEY).isEmpty()
+                && sameMutationTarget(committedSnapshot, pendingSnapshot)
+                && pendingSnapshot.equals(rollbackSnapshot)
+                && !"minecraft:air".equals(pendingSnapshot.beforeBlockId())
+                && !"minecraft:glass".equals(pendingSnapshot.beforeBlockId())
+                && pendingSnapshot.beforeBlockStateId() > 0
+                && "minecraft:air".equals(pendingSnapshot.afterBlockId())
+                && pendingSnapshot.afterBlockStateId() == 0;
         boolean currentRollbackDoesNotFollowCommit = schema >= PREVIOUS_SCHEMA_VERSION
                 && committedSnapshot != null
                 && rollbackSnapshot != null
@@ -4834,9 +4902,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                                 && rollbackSnapshot.sequence() <= committedSnapshot.sequence())
                         || (committedAndPendingShareTarget
                                 && (!sameMutationTarget(committedSnapshot, rollbackSnapshot)
-                                        || !committedSnapshot.afterBlockId().equals(rollbackSnapshot.beforeBlockId())
-                                        || committedSnapshot.afterBlockStateId()
-                                                != rollbackSnapshot.beforeBlockStateId())));
+                                        || (!javaOwnedFallbackContinuation
+                                                && (!committedSnapshot.afterBlockId()
+                                                                .equals(rollbackSnapshot.beforeBlockId())
+                                                        || committedSnapshot.afterBlockStateId()
+                                                                != rollbackSnapshot.beforeBlockStateId())))));
         if (rollbackSnapshot != null
                 && (pendingSnapshot == null
                         || !rollbackSnapshot.worldId().equals(pendingSnapshot.worldId())

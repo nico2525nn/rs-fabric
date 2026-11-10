@@ -10,7 +10,10 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -39,6 +42,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static String unknownWorldWriteFailure;
     private static BlockPos unknownWorldWriteTarget;
     private static ServerWorld unknownWorldWriteWorld;
+    private static ServerPlayerEntity unknownWorldWritePlayer;
     private static int unknownWorldWriteDelay;
     private static boolean unknownWorldWriteAttempted;
 
@@ -139,7 +143,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             return;
         }
         if (!(world instanceof ServerWorld serverWorld)
-                || player == null
+                || !(player instanceof ServerPlayerEntity serverPlayer)
                 || !serverWorld.getServer().isOnThread()
                 || unknownWorldWriteTarget != null) {
             throw new IllegalStateException(
@@ -151,6 +155,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         }
         unknownWorldWriteTarget = position.toImmutable();
         unknownWorldWriteWorld = serverWorld;
+        unknownWorldWritePlayer = serverPlayer;
         System.out.printf(
                 "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED callback_id=%s "
                         + "event=PlayerBlockBreakEvents.AFTER position=%d,%d,%d before=minecraft:glass "
@@ -217,5 +222,47 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         if (injectedFailure ? setterResult || applied : !setterResult || !applied) {
             throw new IllegalStateException("M3 unknown-callback world setter result differs from its handoff profile");
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerActionSameCellJavaFallbackProbe")) {
+            prepareSameCellJavaFallbackTool(server);
+        }
+    }
+
+    private static void prepareSameCellJavaFallbackTool(MinecraftServer server) {
+        ServerPlayerEntity player = unknownWorldWritePlayer;
+        if (unknownWorldWriteWorld == null
+                || unknownWorldWriteTarget == null
+                || player == null
+                || !server.isOnThread()
+                || server.getOverworld() != unknownWorldWriteWorld
+                || player.getWorld() != unknownWorldWriteWorld
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || !unknownWorldWriteWorld.isChunkLoaded(unknownWorldWriteTarget)
+                || !unknownWorldWriteWorld.getBlockState(unknownWorldWriteTarget).isOf(Blocks.GOLD_BLOCK)
+                || player.getInventory().selectedSlot != 0
+                || !player.getOffHandStack().isEmpty()) {
+            throw new IllegalStateException(
+                    "M3 Java-fallback tool fixture lost the exact live player or Java-owned Gold target");
+        }
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (!player.getInventory().getStack(slot).isEmpty()) {
+                throw new IllegalStateException(
+                        "M3 Java-fallback tool fixture refuses to overwrite a nonempty player inventory");
+            }
+        }
+        player.getInventory().setStack(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        player.getInventory().selectedSlot = 0;
+        player.currentScreenHandler.sendContentUpdates();
+        if (!player.getInventory().getStack(0).isOf(Items.DIAMOND_PICKAXE)
+                || player.getInventory().getStack(0).getCount() != 1
+                || !player.getMainHandStack().isOf(Items.DIAMOND_PICKAXE)
+                || !player.getOffHandStack().isEmpty()) {
+            throw new IllegalStateException("M3 Java-fallback tool fixture did not prepare its exact Vanilla tool");
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED "
+                        + "item=minecraft:diamond_pickaxe count=1 hotbar_slot=0 selected_slot=0 "
+                        + "exact_player=true player_uuid=%s%n",
+                player.getUuid());
     }
 }

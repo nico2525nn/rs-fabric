@@ -71,6 +71,10 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.playerActionWorldWriteFailure";
     private static final String PLAYER_ACTION_WORLD_WRITE_FAILURE_AT_CALLBACK_PROPERTY =
             "rsfabric.m3.playerActionWorldWriteFailureAtFabricCallback";
+    private static final String PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY =
+            "rsfabric.m3.playerActionCrossTargetProbe";
+    private static final String PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE_PROPERTY =
+            "rsfabric.m3.playerActionSameCellJavaFallbackProbe";
     private static final String PLAYER_ACTION_CALLBACK_AFTER_WRITE_CRASH_PROPERTY =
             "rsfabric.m3.crashAfterFabricGoldCallbackWrite";
     private static final String PLAYERDATA_FORCE_BEFORE_REGION_CRASH_PROPERTY =
@@ -805,7 +809,7 @@ public final class M3PlayerSessionBridge {
         }
         M3PlayerActionTransaction actionTransaction = pendingActionCommit;
         BlockPos target = M3TickTransactionApplier.interactionPosition();
-        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+        boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
         boolean exactActionPackets = crossTargetProbe
                 ? activeCrossTargetActionPosition != null
                         && activeCrossTargetActionPosition.equals(position)
@@ -1788,8 +1792,25 @@ public final class M3PlayerSessionBridge {
                     Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe"));
             validatePlayerActionTransaction(transaction, start, stop, abort);
         }
-        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
-        BlockPos target = M3TickTransactionApplier.selectPlayerActionTarget(packet.getPos());
+        boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
+        boolean sameCellJavaFallbackProbe =
+                Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE_PROPERTY);
+        BlockPos currentInteractionTarget = M3TickTransactionApplier.interactionPosition();
+        boolean allowSameCellJavaFallback = crossTargetProbe
+                && sameCellJavaFallbackProbe
+                && transactionProbe
+                && transaction != null
+                && isEligibleJavaFallbackPlayerAction(player, transaction)
+                && currentInteractionTarget != null
+                && currentInteractionTarget.equals(packet.getPos());
+        if (allowSameCellJavaFallback) {
+            BlockState fallbackBaseline = server.getOverworld().getBlockState(currentInteractionTarget);
+            allowSameCellJavaFallback = transaction.matchesJavaFallbackBaseline(
+                    Registries.BLOCK.getId(fallbackBaseline.getBlock()).toString(),
+                    Block.STATE_IDS.getRawId(fallbackBaseline));
+        }
+        BlockPos target = M3TickTransactionApplier.selectPlayerActionTarget(
+                packet.getPos(), allowSameCellJavaFallback);
         if (target == null || !target.equals(packet.getPos())) {
             throw new IllegalStateException(
                     "M3 player action targeted an unexpected block: " + packet.getPos());
@@ -1946,11 +1967,18 @@ public final class M3PlayerSessionBridge {
                     pendingActionWriteIntent = transaction;
                     pendingActionBlockWriteIntent = null;
                     boolean fabricCallbackResult = "minecraft:gold_block".equals(transaction.resultBlock());
+                    boolean emptyHand = player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty();
+                    boolean exactSameCellFallbackTool = javaFallback
+                            && isEligibleSameCellJavaFallbackTool(
+                                    Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE_PROPERTY),
+                                    player.getInventory().selectedSlot,
+                                    Registries.ITEM.getId(player.getMainHandStack().getItem()).toString(),
+                                    player.getMainHandStack().getCount(),
+                                    player.getOffHandStack().isEmpty());
                     if (!("minecraft:air".equals(transaction.resultBlock()) || fabricCallbackResult)
                             || fabricCallbackResult != Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
-                            || !player.getMainHandStack().isEmpty()
-                            || !player.getOffHandStack().isEmpty()) {
-                        rejectPlayerActionWriteIntent(server, "durable-action-is-not-an-empty-hand-glass-break");
+                            || (!emptyHand && !exactSameCellFallbackTool)) {
+                        rejectPlayerActionWriteIntent(server, "durable-action-player-tool-is-outside-the-exact-allowlist");
                         return false;
                     }
                     try {
@@ -3001,14 +3029,32 @@ public final class M3PlayerSessionBridge {
 
     private static boolean isEligibleJavaFallbackPlayerAction(
             ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        boolean emptyHand = player != null
+                && player.getMainHandStack().isEmpty()
+                && player.getOffHandStack().isEmpty();
+        boolean sameCellFallbackTool = player != null
+                && isEligibleSameCellJavaFallbackTool(
+                        Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE_PROPERTY),
+                        player.getInventory().selectedSlot,
+                        Registries.ITEM.getId(player.getMainHandStack().getItem()).toString(),
+                        player.getMainHandStack().getCount(),
+                        player.getOffHandStack().isEmpty());
         return Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 && FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled()
                 && player != null
                 && transaction != null
                 && transaction.supportsJavaFallbackBreak()
-                && player.getMainHandStack().isEmpty()
-                && player.getOffHandStack().isEmpty()
+                && (emptyHand || sameCellFallbackTool)
                 && player.interactionManager.getGameMode() == GameMode.SURVIVAL;
+    }
+
+    static boolean isEligibleSameCellJavaFallbackTool(
+            boolean probeEnabled, int selectedSlot, String itemId, int count, boolean offHandEmpty) {
+        return probeEnabled
+                && selectedSlot == 0
+                && "minecraft:diamond_pickaxe".equals(itemId)
+                && count == 1
+                && offHandEmpty;
     }
 
     private static boolean observeRustPlayerActionStart(
@@ -3234,9 +3280,10 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             return;
         }
-        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+        boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
         boolean placementProbe = Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY);
         M3PlayerActionTransaction pendingTransaction = pendingActionCommit;
+        boolean javaFallbackAction = pendingJavaFallbackAction;
         boolean placement = placementProbe
                 && pendingTransaction != null
                 && "place".equals(pendingTransaction.phase());
@@ -3542,7 +3589,7 @@ public final class M3PlayerSessionBridge {
             return;
         }
         if (crossTargetProbe && !placement) {
-            M3TickTransactionApplier.completePlayerActionTarget(target);
+            M3TickTransactionApplier.completePlayerActionTarget(target, javaFallbackAction);
             activeCrossTargetActionPosition = null;
             activeCrossTargetActionStarted = false;
             activeCrossTargetActionStopped = false;

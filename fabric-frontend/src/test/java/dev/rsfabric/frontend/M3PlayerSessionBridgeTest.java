@@ -1,7 +1,9 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,5 +21,21 @@ final class M3PlayerSessionBridgeTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3PlayerSessionBridge.requireM3PlayerActionWorldCommitRevision(null));
+    }
+
+    @Test
+    void sameCellJavaFallbackToolIsAcceptedOnlyForItsExactOptInFixture() {
+        assertTrue(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                true, 0, "minecraft:diamond_pickaxe", 1, true));
+        assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                false, 0, "minecraft:diamond_pickaxe", 1, true));
+        assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                true, 1, "minecraft:diamond_pickaxe", 1, true));
+        assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                true, 0, "minecraft:iron_pickaxe", 1, true));
+        assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                true, 0, "minecraft:diamond_pickaxe", 2, true));
+        assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
+                true, 0, "minecraft:diamond_pickaxe", 1, false));
     }
 }
