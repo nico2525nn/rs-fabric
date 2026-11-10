@@ -8664,8 +8664,8 @@ def verify_offline_java_fallback_after_write_crash_recovery(
         or not (
             runtime_output.index(recovered_rows[0])
             < runtime_output.index(resolution_rows[0])
-            < runtime_output.index(owner_rows[0])
             < runtime_output.index(baseline_rows[0])
+            < runtime_output.index(owner_rows[0])
             < runtime_output.index(readback_rows[0])
             < runtime_output.index(empty_inventory_rows[0])
         )
