@@ -1915,13 +1915,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
                 "rust_packets_to_java=1 java_packets_to_rust=1 java_outbound_bytes=1 "
                 "rust_disconnect=true java_close=true",
-                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-                "revision_baseline_restored=true rust_cells_restored=false "
-                "rust_map_invalidated=true live_receipt_match_required=false",
                 "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
                 f"world_id={WORLD_ID} sequence=421 revision=2 dimension=minecraft:overworld "
                 f"position={x},{y},{z} after=minecraft:air after_state_id=0 checkpoint_present=false "
                 f"baseline_route=java-owner-revision digest={digest}",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+                "revision_baseline_restored=true rust_cells_restored=false "
+                "rust_map_invalidated=true live_receipt_match_required=false",
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
                 f"position=BlockPos{{x={x}, y={y}, z={z}}} block=minecraft:air state_id=0 "
                 f"loaded=true write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
@@ -2029,13 +2029,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"digest={'b' * 64} world_id={WORLD_ID} sequence=421 dimension=minecraft:overworld "
             f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:gold_block "
             "before_state_id=2091 after=minecraft:air after_state_id=0",
-            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=1 "
-            "revision_baseline_restored=true rust_cells_restored=false "
-            "rust_map_invalidated=true live_receipt_match_required=false",
             "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
             f"world_id={WORLD_ID} sequence=374 revision=1 dimension=minecraft:overworld "
             f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} after=minecraft:air "
             f"after_state_id=0 checkpoint_present=false baseline_route=java-owner-revision digest={'a' * 64}",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=1 "
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
             "block=minecraft:gold_block state_id=2091 loaded=true write=false view_match=false "
@@ -2088,6 +2088,26 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 ),
                 action,
                 chunk_state,
+            )
+
+        misordered_recovery_lines = list(recovery_lines)
+        owner_marker = next(
+            line for line in misordered_recovery_lines
+            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
+        )
+        baseline_marker = next(
+            line for line in misordered_recovery_lines
+            if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ")
+        )
+        owner_index = misordered_recovery_lines.index(owner_marker)
+        baseline_index = misordered_recovery_lines.index(baseline_marker)
+        misordered_recovery_lines[baseline_index], misordered_recovery_lines[owner_index] = (
+            misordered_recovery_lines[owner_index],
+            misordered_recovery_lines[baseline_index],
+        )
+        with self.assertRaisesRegex(RuntimeError, "same-world crash recovery"):
+            smoke.verify_offline_java_fallback_after_write_crash_recovery(
+                "\n".join(misordered_recovery_lines), action, chunk_state
             )
 
         receipt = next(
