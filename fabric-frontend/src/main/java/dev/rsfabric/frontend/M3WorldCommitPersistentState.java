@@ -3487,7 +3487,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         boolean exactCommittedPosition = committed != null && isSnapshotPosition(position, committed);
         boolean committedAir = committed != null && "minecraft:air".equals(committed.afterBlockId());
         boolean noPendingIntent = participant.pendingSnapshot() == null;
-        boolean javaOwner = AuthorityOwner.JAVA.persistedValue.equals(participant.committedAuthorityOwner);
+        boolean javaOwner = participant.committedAuthorityOwner == AuthorityOwner.JAVA;
         boolean emptyRustCheckpoint = participant.encodedWorldAuthorityCheckpoint.isEmpty();
         boolean rustAuthorityUnavailable = !rustWorldAuthorityAvailable(server);
         boolean liveGold = world.getBlockState(position).equals(gold);
