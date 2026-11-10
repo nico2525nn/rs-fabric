@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "verification_date": "2026-11-11",
+  "scope": "Post-merge repeat of PR #361's bounded durable two-session action scenario on current origin/main",
+  "source": {
+    "branch_at_run": "verify/m3-pr361-postmerge-recapture",
+    "commit": "f25f25579471c3c223d3c5d343c5e8f6821f2b84",
+    "tree": "7466936ab5dacdc80245266738cfb12c8bfd328f",
+    "pr_361_merge_commit": "bc398dbb6483e2ebbcc2360816ccd43557bc7288",
+    "product_paths_unchanged_since_pr_361": true,
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "command": {
+    "argv": [
+      "python3",
+      "-B",
+      "-u",
+      "scripts/phase4-smoke.py",
+      "--m3-rust-player-action-durable-distinct-sessions"
+    ],
+    "exit_code": 0,
+    "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
+    "environment": {
+      "display": "unset",
+      "wayland_display": "unset",
+      "dbus_session_bus": "unset",
+      "minecraft_java": "Temurin 17.0.20.1",
+      "gradle_java": "OpenJDK 25.0.5.0.3",
+      "cache_root": "/home/nico/dev/rs-fabric-cache",
+      "tmpdir": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/tmp"
+    }
+  },
+  "tests": {
+    "gradle": {
+      "tasks": [
+        "bridgeJar",
+        "noopModJar",
+        "test",
+        "remapJar",
+        "writeEmbeddedRuntimeConfig"
+      ],
+      "junit_tests": 496,
+      "junit_reports": 63,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "builds": [
+        "BUILD SUCCESSFUL in 1m 15s",
+        "BUILD SUCCESSFUL in 57s"
+      ],
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip",
+        "bytes": 48000,
+        "sha256": "5f6cea126f5e038f1711c7bafa13bbc0d80460b24f3c187fbb84642051eca59c"
+      }
+    },
+    "rust_jvm_callback": {
+      "library_passed": 431,
+      "library_ignored": 1,
+      "binary_passed": 54,
+      "m3_prebind_integration_passed": 1,
+      "doctests_passed": 1
+    },
+    "rust_default": {
+      "library_passed": 340,
+      "library_ignored": 1,
+      "binary_passed": 31,
+      "feature_gate_tests_passed": 1,
+      "doctests_passed": 1
+    }
+  },
+  "runtime_artifacts": {
+    "rust_binary": {
+      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime",
+      "bytes": 290474264,
+      "sha256": "d4cbf21a6efa444e9dd171e11ff6ccca163ab5a4bbb8d0be810405dabff0a979",
+      "removed_after_evidence_capture": true
+    },
+    "frontend_jar": {
+      "bytes": 495264,
+      "sha256": "7b9b8936aa05d164726975002808aa6d1623c39e7834db3a467a163b15bdf9c4",
+      "removed_after_evidence_capture": true
+    },
+    "bridge_jar": {
+      "bytes": 113498,
+      "sha256": "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8",
+      "removed_after_evidence_capture": true
+    },
+    "observer_agent_jar": {
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+      "removed_after_evidence_capture": true
+    }
+  },
+  "scenario": {
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "protocol": 763,
+    "gui_launched": false,
+    "world_id": "85afaf39-65e1-44a3-bf5f-9f906949c695",
+    "tick_grants": 957,
+    "java_acknowledgements": 957,
+    "region_write_delay_ms": 52000,
+    "region_write_elapsed_ns": 52000152543,
+    "durable_actions": [
+      {
+        "session": "SessionAlpha",
+        "generation": 1,
+        "world_sequence": 375,
+        "revision": 1,
+        "position": [
+          -1,
+          103,
+          -8
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "durable_receipt": true,
+        "digest": "1b45745cd971df89a327f5fa17bcb0e9a3bb953144d53e598879021068b085cd"
+      },
+      {
+        "session": "SessionBeta",
+        "generation": 2,
+        "world_sequence": 411,
+        "revision": 2,
+        "position": [
+          -1,
+          103,
+          -7
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "durable_receipt": true,
+        "digest": "745fa329dc0494f0602212fa0e543bc5258c31cd1294d35b0166e1a455530db7"
+      }
+    ],
+    "same_world_restart": {
+      "world_identity_sha256": "96de67eb5bf9bf7e3ef16ba63c4137dec25f8c39206594c1ee1e32d7b906452c",
+      "region_file": "r.-1.-1.mca",
+      "positions_reloaded_as": "minecraft:air",
+      "protocol_block_update_packet_id": 10,
+      "protocol_state_id_at_both_positions": 0,
+      "region_sha256_before_reload": "8d31b45785ea787751c3cd3c2d9999cd6c639ba02d0b18e2cd5d7c0b50e5b503",
+      "region_sha256_after_reload_save": "7b6317ff4f75e0e49db56076e370757b5e6139807b5bec8e58e81ffe7f75b5cc"
+    }
+  },
+  "transcript": {
+    "path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/pr361-postmerge-headless-with-artifacts.log",
+    "bytes": 314544,
+    "sha256": "04c69f324afa71216e69d5b57dbcba1fd9e2cd8ca8faab5b7a2db9f9cbd8b1f9",
+    "includes_artifact_hashes_and_cleanup_output": true
+  },
+  "focus_and_cleanup": {
+    "user_report": "Prism aggressively steals foreground focus",
+    "prism_or_minecraft_gui_launched": false,
+    "desktop_focus_acceptance": "failed; this run remained headless",
+    "xvfb_flatpak_shell_probe": {
+      "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --command=sh --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher -c 'printf \"DISPLAY=%s\\nWAYLAND_DISPLAY=%s\\n\" \"${DISPLAY-}\" \"${WAYLAND_DISPLAY-}\"'",
+      "exit_code": 1,
+      "failure": "bwrap could not find /run/user/1000/doc/by-app/org.prismlauncher.PrismLauncher before executing the Flatpak command",
+      "gui_started": false,
+      "sandbox_display_verified": false,
+      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/prism-xvfb-flatpak-shell-probe-2026-11-11.log",
+      "transcript_sha256": "32526000d89ac5f1ee6e3bcf7aad8ef40dd6abe6f7652664ab7ba0fd22e352f0"
+    },
+    "github_actions": "no workflow dispatched",
+    "cargo_cleanup": "The transcript records cargo clean removing 4,743 files / 4.3 GiB.",
+    "gradle_cleanup": "The first invocation from the repository root failed because gradlew is under fabric-frontend; the corrected invocation from fabric-frontend succeeded (exit 0), and the transcript records both.",
+    "temporary_storage": "No large /tmp output or external disk used; evidence is on internal /home/nico/dev storage"
+  },
+  "limitations": [
+    "Java remains the physical Minecraft world/region writer.",
+    "This bounded offline fixture does not prove simultaneous commit execution or complete single-World-Authority semantics.",
+    "Online authentication, physical power-loss safety, the full M3 fault matrix, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, and M4-M12 acceptance remain open."
+  ]
+}
