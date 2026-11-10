@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-10T19:44:38+09:00",
+  "milestone": "M3",
+  "topic": "Java fallback after-write process-halt recovery to forced baseline",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "PRIVATE",
+    "pullRequest": null,
+    "state": "NOT_OPENED",
+    "draft": true,
+    "review": "Exact-head independent strict review required before merge."
+  },
+  "source": {
+    "branch": "goal/m3-fallback-crash-recovery",
+    "dedicatedWorktree": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery",
+    "commit": "30de453b5c0ffcaa0986051b1d2041925c0fd0b1",
+    "tree": "da3be4f4d109d1f02b6229335e2fe313ccaec34e",
+    "baseCommit": "2d587ecb29ed05f8c7412ae9771cffced1912f0e",
+    "runtimeReportObservedCleanWorktree": true,
+    "rootMainChanged": false,
+    "implementationCommitsAheadAtRuntime": 7
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureFilesChanged": false,
+    "worldAuthorityMapChanged": false,
+    "ordinarySelectorChanged": false,
+    "physicalWorldWriter": "Java"
+  },
+  "implementation": {
+    "rootFix": "Defer forced region save into a bounded post-acknowledged-tick continuation and suppress the unsafe save while the tick-save fence is pending.",
+    "regressions": [
+      "Post-acknowledged-tick continuation ordering and save-fence behavior.",
+      "Recovery marker verifier requires saved Java baseline before Java owner restoration.",
+      "Negative verifier regression rejects reversed marker order."
+    ]
+  },
+  "localVerification": {
+    "verificationDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification",
+    "gradle": {
+      "command": "./gradlew clean test build remapJar bridgeJar --no-daemon --console=plain",
+      "result": "BUILD SUCCESSFUL; 56 actionable tasks (19 executed, 37 up-to-date)",
+      "junitReports": 63,
+      "tests": 491,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle.log",
+      "logBytes": 6225,
+      "logSha256": "689409d77ef47e283372c0df14b4e3e3a18ea4930cf50c157c56f488beff18dc"
+    },
+    "rust": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "libraryTestsPassed": 412,
+      "libraryTestsIgnored": 1,
+      "binaryTestsPassed": 53,
+      "integrationTestsPassed": 1,
+      "docTestsPassed": 1,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-jvm.log",
+      "logBytes": 50493,
+      "logSha256": "9c825ad0e99a2b25959bc11854f8f5c2ec983d0aec015a39505fc1d0e2421229"
+    },
+    "rustFmt": {
+      "command": "cargo fmt --all -- --check",
+      "result": "passed",
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-fmt.log",
+      "logBytes": 0,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pythonM3": {
+      "command": "python3 -B -m unittest scripts.test_m3_installed_player_session_smoke",
+      "testsPassed": 120,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-m3.log",
+      "logBytes": 220,
+      "logSha256": "9ee182782eaebd5bf0694de3952260b6d3cac9090894de07e69b06803e85972c"
+    },
+    "pythonPhase1": {
+      "command": "python3 -B -m unittest scripts.test_phase1_smoke",
+      "testsPassed": 86,
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-phase1.log",
+      "logBytes": 2681,
+      "logSha256": "155fa182808a9d48c7e7d2855dc92065255a7ee370475dfeeef4181bc513b82f"
+    },
+    "pythonCompile": {
+      "command": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/phase1-smoke.py scripts/test_m3_installed_player_session_smoke.py scripts/test_phase1_smoke.py",
+      "result": "passed",
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-pycompile.log",
+      "logBytes": 0,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "artifacts": {
+    "frontendJar": {
+      "bytes": 491098,
+      "sha256": "bde9caf991267ebbc13a0aab6b9c0b943cfcbde1e9237c42209b0512806ed916"
+    },
+    "bridgeJar": {
+      "bytes": 111796,
+      "sha256": "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60"
+    },
+    "callbackProbeModJar": {
+      "bytes": 7810,
+      "sha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
+    },
+    "runtime": {
+      "bytes": 75374928,
+      "sha256": "25ecd8ba2b902a2e017ec96d56f8c27d52400dbe366f286e9df4107c800a00a8"
+    }
+  },
+  "headlessInstalledRun": {
+    "runId": "acae92b9e9d64a0fad739dfdade60ad4",
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --m3-player-action-offline-durable-java-fallback-smoke",
+    "result": "overall runner exited 0 with M3_INSTALLED_OFFLINE_JAVA_FALLBACK_AFTER_WRITE_CRASH_RECOVERY_OK; injected crash-probe child exit 89",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "authentication": "offline loopback test identity only",
+    "worldId": "f46116bb-cc3e-4369-87ce-7e62fcf8430a",
+    "worldName": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [
+      6,
+      73,
+      14
+    ],
+    "firstAction": {
+      "from": "minecraft:glass",
+      "to": "minecraft:air",
+      "durableSequence": 371,
+      "revision": 1,
+      "packetGateReleasedAfterReceipt": true
+    },
+    "javaCallbackBaseline": {
+      "callback": "unpermitted ServerTickEvents.END_SERVER_TICK -> ServerWorld.setBlockState",
+      "block": "minecraft:gold_block",
+      "stateId": 2091,
+      "forcedAfterAcknowledgedTick": true,
+      "regionParentForced": true,
+      "exactRegionReadback": true,
+      "clientObserved": true
+    },
+    "unreceiptedFallbackCrash": {
+      "intentSequence": 420,
+      "revision": 2,
+      "write": "minecraft:gold_block -> minecraft:air",
+      "setterReturned": true,
+      "regionForced": false,
+      "durableReceiptIssued": false,
+      "packetGateReleased": false,
+      "crashInjectionBoundary": "after Java setter return, before region force/receipt/gate release"
+    },
+    "recovery": {
+      "sameWorldAndPlayer": true,
+      "unreceiptedIntentDiscarded": true,
+      "participantOwner": "java",
+      "rustCheckpointEmpty": true,
+      "rustCellsRestored": false,
+      "serverReadWithoutWrite": "minecraft:gold_block",
+      "protocol763ChunkData": {
+        "block": "minecraft:gold_block",
+        "stateId": 2091,
+        "observations": 1,
+        "allObservationsMatched": true
+      }
+    },
+    "observerReport": "not flushed because Runtime.halt bypassed shutdown flushing; recovery was independently checked by restarted server readback and Protocol 763 Chunk Data",
+    "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4"
+  },
+  "evidenceFiles": [
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/result.json",
+      "bytes": 17070,
+      "sha256": "a151e493e1d43805d08ac519e8465f201779c350b0fbbf12e7e85785b8953752"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client-report.json",
+      "bytes": 18871,
+      "sha256": "6f27c3bf9a86459d807a80a7b3c48adb084f65d0d0e3b7665a584bd347e51a1d"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client.log",
+      "bytes": 1197,
+      "sha256": "3f9c6395fafb54ee5ab8d3e082f49f426f4b8ee13394d38ddff601e90d0ee532"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-runtime.log",
+      "bytes": 41048,
+      "sha256": "15cdb6c57814dc4ecd57252a6804adef1e94383ad2832d1d60f0b983324337d1"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/gradle.log",
+      "bytes": 1645,
+      "sha256": "d6e36c1bb4e2c6d458106062a51d0e60f6d33b882be13134aa89293aeed08677"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/cargo.log",
+      "bytes": 60,
+      "sha256": "f694a9e074374d315f58b8a63ce849858b1b8708cf56b3d194218605bd2a9d6e"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client-report.json",
+      "bytes": 15025,
+      "sha256": "018b00ce081c5088b7f15459abc2d4015a4245b4e994ecb764d72c80c3085f95"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client.log",
+      "bytes": 275,
+      "sha256": "5f632dc96ced9cb04932d781d78aed40d336c34183b51a3d66def06f8479d0c7"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-observer-report.json",
+      "bytes": 1404793,
+      "sha256": "2b4461724cda1fc47fcddaf51322a5cbe760ac129e6cb10a8fd40d2cef6329c2"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-runtime.log",
+      "bytes": 27602,
+      "sha256": "a3dc9eb94b84511f3577c447ab3df54ce6a201b8b32e051340e9c2d62a0c49b8"
+    }
+  ],
+  "scopeLimits": [
+    "One pinned Linux process-halt boundary and one offline player/callback/position only.",
+    "Does not establish hardware power-loss recovery.",
+    "Does not establish arbitrary Fabric, Mixin, Create, or addon compatibility.",
+    "Does not establish the complete M3 Exit/fault matrix, ordinary Hybrid/Rust Only selection, or Rust physical world writes.",
+    "Does not establish performance, long-duration stability, release readiness, or M4–M12 acceptance.",
+    "Unknown/unproven Mod behavior must remain Java-owned."
+  ],
+  "cleanup": {
+    "storageRoot": "/home/nico/dev/rs-fabric-cache",
+    "removedGeneratedDirectories": {
+      "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target": 1149062909,
+      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build": 13916880
+    },
+    "cargoTargetCleanedAfterVerification": true,
+    "frontendBuildCleanedAfterVerification": true,
+    "verificationReportsPreservedUnderInternalCache": true,
+    "externalStorageUsed": false,
+    "largeOutputWrittenToTmp": false,
+    "worktreeRetainedUntilPRIntegration": true
+  },
+  "actionsWorkflowUsed": false,
+  "automaticActionsPolicy": "Skip push/pull_request workflow runs on the final commit; all specified equivalent gates were run locally.",
+  "prismOrDesktopMinecraftGuiLaunched": false,
+  "focusAcceptance": "failed per user report; a process check found no PrismLauncher process at 2026-11-10T19:33:02+09:00"
+}

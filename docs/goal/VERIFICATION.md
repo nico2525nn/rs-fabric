@@ -1,3 +1,50 @@
+<a id="m3-fallback-crash-recovery-2026-11-10"></a>
+## M3 Java fallback after-write process-halt recovery — exact-source local verification — 2026-11-10
+
+### Source, scope, and architecture
+
+Implementation/test head 30de453b5c0ffcaa0986051b1d2041925c0fd0b1 / tree da3be4f4d109d1f02b6229335e2fe313ccaec34e is isolated on branch goal/m3-fallback-crash-recovery in /home/nico/dev/rs-fabric-m3-fallback-crash-recovery, based on current private origin/main 2d587ecb29ed05f8c7412ae9771cffced1912f0e. The root main worktree was not modified. The PR has not been opened yet; its exact-head independent strict review is a merge gate. PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; the architecture and ordinary launch selector did not change.
+
+The product fix adds a bounded post-acknowledged-tick continuation queue. A region save is deferred while the tick-save fence is pending, then the callback's Java-owned baseline is forced after the acknowledgment. This closes the observed ordering gap where the callback was reached during the tick but its forced region baseline needed to happen after the tick save fence. The Rust/Java authority map is unchanged; Java remains the physical world, region, and playerdata writer. The compatibility fixture uses one separately loaded Mod callback, one offline loopback Protocol 763 identity, and a single exact block position.
+
+### Local build and test gates
+
+All gates below ran locally on the exact source head 30de453b; output is retained under /home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification.
+
+| Gate | Result | Retained log |
+|---|---|---|
+| Gradle full test/build/artifact tasks | BUILD SUCCESSFUL; 56 actionable tasks (19 executed, 37 up-to-date); 491 JUnit tests in 63 reports, zero failures/errors/skips; log SHA-256 689409d77ef47e283372c0df14b4e3e3a18ea4930cf50c157c56f488beff18dc | gradle.log |
+| Rust jvm-callback test suite | 412 library passed (1 existing ignored), 53 binary, 1 integration, 1 doctest; log SHA-256 9c825ad0e99a2b25959bc11854f8f5c2ec983d0aec015a39505fc1d0e2421229 | rust-jvm.log |
+| Rust formatting | cargo fmt --all -- --check passed; empty log SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | rust-fmt.log |
+| Python M3 suite | 120 passed; log SHA-256 9ee182782eaebd5bf0694de3952260b6d3cac9090894de07e69b06803e85972c | python-m3.log |
+| Python Phase 1 suite | 86 passed; log SHA-256 155fa182808a9d48c7e7d2855dc92065255a7ee370475dfeeef4181bc513b82f | python-phase1.log |
+| Python syntax compilation | passed; empty log SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | python-pycompile.log |
+
+The build produced frontend JAR SHA-256 bde9caf991267ebbc13a0aab6b9c0b943cfcbde1e9237c42209b0512806ed916, Java bridge JAR SHA-256 4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60, callback probe Mod JAR SHA-256 000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92, and Rust runtime SHA-256 25ecd8ba2b902a2e017ec96d56f8c27d52400dbe366f286e9df4107c800a00a8. Cargo target, Gradle, and temporary files used internal /home/nico/dev/rs-fabric-cache storage; no large output went to /tmp or external storage. After capturing verification, the dedicated Cargo target (1,149,062,909 bytes) and frontend build output (13,916,880 bytes) were removed; logs and runtime evidence remain in the internal cache.
+
+### Headless installed Fabric process-halt and recovery
+
+The exact-source runner was scripts/m3-installed-player-session-smoke.py --m3-player-action-offline-durable-java-fallback-smoke, using the pinned installed Fabric server fixture, Minecraft 1.20.1, Fabric Loader 0.19.5, and an offline loopback Protocol 763 client. The final smoke exited 0 with M3_INSTALLED_OFFLINE_JAVA_FALLBACK_AFTER_WRITE_CRASH_RECOVERY_OK; the crash-probe child is expected to exit 89 at the injected boundary.
+
+World f46116bb-cc3e-4369-87ce-7e62fcf8430a and offline player 39cb45fa-4e1c-3a4a-af8b-f1ae57570e91 used the exact position (6,73,14). The client first observed Glass and completed a durable Glass-to-Air receipt at sequence 371 / revision 1. A separately loaded Fabric Mod then used an unpermitted ServerTickEvents.END_SERVER_TICK callback and ServerWorld.setBlockState to transfer that exact cell to Java ownership and set it to Gold/state 2091. Java forced the baseline and parent directory after the acknowledged tick; the client observed Gold.
+
+The same connection began a second action, with pending fallback intent sequence 420 / revision 2. The injected halt occurred immediately after Vanilla's Java-owned Gold-to-Air setter returned. At that moment the exact region had not been forced for the second action, no second durable receipt had been issued, and the packet gate had not been released. The installed-server child exited 89 as injected. A new process loaded the same world and player, discarded the unreceipted Air intent, restored Java participant ownership with an empty Rust checkpoint and no Rust cells, and performed read-only state checks. Both server readback and exact Protocol 763 Chunk Data observed Gold/state 2091 at (6,73,14). The recovered client report contains one matching observation.
+
+The structured runtime report is available at evidence/m3-java-fallback-crash-baseline-recovery-result-2026-11-10.json, SHA-256 a151e493e1d43805d08ac519e8465f201779c350b0fbbf12e7e85785b8953752. Raw client, runtime, reload, observer, Gradle, and Cargo logs are retained in internal cache directory /home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4; the complete per-file hashes and byte counts are in the evidence manifest at evidence/m3-java-fallback-crash-baseline-recovery-2026-11-10.json. The crashed-process observer did not flush its final report because intentional Runtime.halt bypassed shutdown flushing; the independent reload process's runtime readback and client Chunk Data are the recovery evidence.
+
+### Verifier correction history
+
+The initial fault-injection attempt halted and recovered the world, but the scenario verifier failed on marker order. Source/runtime logs showed the Java-owned saved baseline marker was correctly emitted before the Java-owner-restored marker. The verifier incorrectly required the reverse order. Commit 30de453b corrected the verifier to require the actual code order, updated synthetic fixtures, and added a regression rejecting inverted markers. The final exact-source run then passed all gates. This earlier failure was a verifier false negative, not evidence of a product recovery defect.
+
+### Scope, limits, and current acceptance
+
+This proves one pinned Linux software-process-halt boundary for one offline player, one Mod callback, one world, and one Java fallback block transition. It does not prove hardware power-loss behavior, all fallback crash boundaries, arbitrary Fabric/Mixin/Create compatibility, online authentication, the complete M3 Exit criteria, Rust physical writes, performance, long-duration stability, release readiness, or M4–M12. Unknown or unproven Mod behavior remains on Java. Ordinary launch selection remains Full Java.
+
+No Prism or Minecraft GUI was launched. At 19:33 JST the process check found no PrismLauncher process (the only matching process was the checker itself); the user's report of severe focus theft remains authoritative, so focus-safe GUI acceptance is failed and no GUI launch is planned.
+
+No Actions workflow was manually dispatched. The local equivalent verification is complete; the pending private Draft PR should use the commit-message skip instruction to avoid duplicate push/pull-request workflows. Do not merge until an independent reviewer has reviewed the exact final PR head with zero actionable P0–P3 findings.
+---
+
 <a id="m3-player-action-java-fallback-recovery-2026-11-10"></a>
 ## M3 same-cell Java fallback and durable restart readback — PR #355 merged — 2026-11-10
 

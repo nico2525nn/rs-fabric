@@ -1,3 +1,19 @@
+<a id="m3-fallback-crash-recovery-2026-11-10"></a>
+## Latest status — M3 fallback write crash recovery verified locally — 2026-11-10T19:44 JST
+
+The M0–M12 Goal remains **active**. Current code is isolated on branch goal/m3-fallback-crash-recovery, based on current private origin/main 2d587ecb29ed05f8c7412ae9771cffced1912f0e; source head 30de453b5c0ffcaa0986051b1d2041925c0fd0b1, tree da3be4f4d109d1f02b6229335e2fe313ccaec34e. The branch contains seven commits ahead of main, including root-fix commit 693518eb and verifier-order correction 30de453b. The root main worktree was not changed. Local build, test, and headless installed-server validation passed; the PR has not yet been opened and exact-head independent review is pending.
+
+A real headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 run forced a Gold baseline after an acknowledged tick, then halted the server with exit 89 after Vanilla's Java-owned Gold-to-Air setter returned but before region force, durable receipt, or packet-gate release. Restarting the same world discarded that unreceipted intent, restored Java ownership and an empty Rust checkpoint, and returned Gold (state 2091) both from server readback and exact client Chunk Data for the same player/world. The overall smoke command exited 0 with M3_INSTALLED_OFFLINE_JAVA_FALLBACK_AFTER_WRITE_CRASH_RECOVERY_OK.
+
+Final local gates on source head 30de453b: Gradle completed 491 tests across 63 reports with zero failures, errors, or skips; Rust jvm-callback passed 412 library tests (1 existing ignored), 53 binary tests, 1 integration test, and 1 doctest; Rust formatting passed; Python M3 passed 120 tests and Phase 1 passed 86; Python compilation passed. Exact logs and hashes are recorded below and in the manifest. After capturing verification, the dedicated Cargo target (1,149,062,909 bytes) and frontend build output (13,916,880 bytes) were removed; logs and runtime evidence remain on internal storage.
+
+The first runner attempt rejected correct recovery because its verifier expected the Java-owner-restored marker before the saved-baseline marker, opposite the actual code emission order. The implementation was not changed for that mismatch. Commit 30de453b corrected the verifier to require the actual baseline-before-owner order and added a regression that rejects the inverted order; the final exact-source rerun passed.
+
+PLAN.md remains unchanged and is the architecture source. Java remains the physical Minecraft world writer; normal launch selection is unchanged. This one software-halt route does not prove power-loss safety, arbitrary Mod/Create behavior, M3 Exit, performance/soak/release acceptance, or M4–M12. The user reports severe focus theft from Prism. No Prism/Minecraft GUI was launched in this run, a process check found no Prism process, and GUI focus acceptance remains **failed**; all further Minecraft checks remain headless.
+
+No GitHub Actions workflow has been manually dispatched. The product and Python/Rust/Gradle equivalents have passed locally. The next step is to push this dedicated branch and open a private Draft PR, skipping automatic push/pull-request workflow runs to avoid duplicate work; then independently review the exact PR head. Do not merge unless the exact head has zero actionable findings. After this slice, continue the M3 crash/recovery matrix; M3 Exit and the M0–M12 Goal remain open.
+---
+
 <a id="m3-player-action-java-fallback-recovery-2026-11-10"></a>
 ## Latest status — M3 fallback implementation and post-merge ledger integrated — 2026-11-10T16:17 JST
 
