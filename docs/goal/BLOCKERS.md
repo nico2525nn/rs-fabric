@@ -1,3 +1,11 @@
+## B-M3 post-merge validation — current-main durable two-session run — 2026-11-11
+
+The PR #361 exact-source durable two-session scenario was rerun on `origin/main` `f25f25579471c3c223d3c5d343c5e8f6821f2b84` / tree `7466936ab5dacdc80245266738cfb12c8bfd328f`; the product paths are identical to merge `bc398dbb6483e2ebbcc2360816ccd43557bc7288`. Gradle passed 496 tests / 63 reports, both Rust profiles passed, and the headless Minecraft/Fabric/Protocol 763 integration completed its 52-second RegionFile delay, two durable receipts, and same-world restart readback. The client received Air/state ID 0 for both cells. See [the exact verification](VERIFICATION.md#m3-pr361-postmerge-current-main-2026-11-11) and [evidence manifest](evidence/m3-pr361-postmerge-current-main-2026-11-11.json).
+
+This confirms repeatability for the bounded offline fixture only. B-M3 remains **Critical/Open**: Java is still the physical world writer; shared World Authority, simultaneous durable commit behavior, the complete fault matrix, online authentication, physical power-loss safety, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, performance/soak/release, and M4–M12 remain unproven. The user's report that Prism steals foreground focus is authoritative. This verification launched no GUI; do not start Prism until a method proves it cannot reach or focus the host desktop.
+
+---
+
 ## B-M3 update — durable two-session actions verified; PR #361 merged — 2026-11-11
 
 Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) now preserves a single Rust transport owner through the matching durable world receipt, defers positionless ABORT handoff proof by its exact operation identity, and scopes combined evidence to the latest server run. Candidate source commit `b5b7636640156667489dbf8ace5f54b4fd2bb047` passed local Phase 1 (87), Phase 4 (205), Rust default and `jvm-callback`, Gradle/Fabric startup, plus the full headless real-Fabric 1.20.1 two-session integration. The 52-second exact RegionFile delay retained generation 1 ownership while both Protocol 763 clients continued KeepAlive; receipt 376 released it, receipt 414 followed for generation 2, and both Air states were read after same-world restart. Exact transcript and hash are in [VERIFICATION](VERIFICATION.md#m3-serialized-durable-player-actions-2026-11-11).

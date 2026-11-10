@@ -1,4 +1,39 @@
 <a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+<a id="m3-pr361-postmerge-current-main-2026-11-11"></a>
+## M3 post-merge durable two-session verification on current main — 2026-11-11
+
+The post-merge validation reran the bounded PR #361 scenario from a dedicated worktree at exact `origin/main` commit `f25f25579471c3c223d3c5d343c5e8f6821f2b84` / tree `7466936ab5dacdc80245266738cfb12c8bfd328f`. A direct product-path comparison against PR #361 merge `bc398dbb6483e2ebbcc2360816ccd43557bc7288` returned no diff for `fabric-frontend`, `runtime-rust`, or `scripts`; the run therefore validates the current merged product tree without attributing a new product change. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. The user-owned root `PLAN2.md` and `plan.md` were not touched.
+
+### Local build and tests
+
+The exact command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`. It ran with Java 25 for Gradle, Temurin Java 17 for Minecraft, and persistent Cargo, Gradle, TMPDIR, and Python cache paths under `/home/nico/dev/rs-fabric-cache`. `DISPLAY`, `WAYLAND_DISPLAY`, and `DBUS_SESSION_BUS_ADDRESS` were removed from the environment.
+
+| Gate | Result |
+|---|---|
+| Gradle frontend test/build inputs | `bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig` succeeded; **496 JUnit tests / 63 reports / zero failures, errors, or skips**. The subsequent embedded `runServer` configuration/build also succeeded. |
+| Rust `jvm-callback` | **431 library passed** (1 existing ignored), 54 binary, 1 M3 pre-bind integration, and 1 doctest passed. |
+| Rust default | **340 library passed** (1 existing ignored), 31 binary, 1 feature-gate test, and 1 doctest passed. |
+| Headless real Fabric integration | Process exit 0; terminal marker `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`. |
+
+The runtime binary SHA-256 was `645e62081fddf38c93d3ad699e749f65d3a2d8e044a9f437fdeb0680547d670a`; frontend, bridge, and observer JAR hashes are in the [evidence manifest](evidence/m3-pr361-postmerge-current-main-2026-11-11.json). The compressed 63-report JUnit archive is retained at `/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip` (47,952 bytes; SHA-256 `72ebbbb7757d0b974acf16bd38ba00d8b47a2094d06e275698256a8d19a2c759`).
+
+### Real Fabric/Minecraft durability and reload
+
+Minecraft 1.20.1 with Fabric Loader 0.19.5 admitted two offline loopback Protocol 763 clients as distinct Java-bound players in the same world (`f0b78461-b679-4592-8a4c-b302a977412f`). SessionAlpha, generation 1, changed Glass→Air at `(183,90,-53)` in sequence 375/revision 1 with digest `e62e50ecec65c1c624e922a3fc467658412bac0fd961dbda52c36e0e05e8b6b5`. SessionBeta, generation 2, changed Glass→Air at `(182,90,-53)` in sequence 411/revision 2 with digest `bcd1b4ad3ff606f6a4ddafb16f575b19ea24c650a285297a3ec321e003ad3a2b`. Each matching durable receipt followed exact chunk readback, region/participant force, and checkpoint readback before its packet gate was released. The shared fixture recorded **964 Rust tick grants and 964 Java acknowledgements**.
+
+For revision 1, the Java `RegionFile.writeChunk` worker was held for 52,000 ms; the recorded monotonic interval was 52,000,125,557 ns. The server deferred the world tick and durable receipt while that write was pending, and both client sessions continued KeepAlive forwarding. After the write completed, the exact chunk and participant state were read back and the durable receipt released generation 1 before the next action. Revision 2 then received its own durable receipt. This is the scenario's ordered, delayed-persistence fixture; it does not establish that real power-loss or every possible I/O failure is safe.
+
+The same world restarted. Server readback found both positions as Air in `r.0.-1.mca`, and the reloaded Protocol 763 client independently received `BLOCK_UPDATE` packet ID 10/state ID 0 for both `(183,90,-53)` and `(182,90,-53)`. The reload diagnostic `view_match=false` for the primary cell represents the explicit server-readback-without-player-view mode; the runner permits this only for the Air reload case. The separate two packet observations provide the client-visible state proof. The world identity SHA-256 is `68a5fb81add9fbe62f7310517216545e1f88c41b150db8d7979ce160f030ba47`; region readback recorded SHA-256 `55c574c4bb85619b32c7bf700d942accd7ccd656fe495512ba95ddfdc37f8177`, and the final reload transcript recorded `b134624c259ab4f32215a83e9690d140ed98a4163a9cdf3ebcbfe5d56a3b7b96` after its save cycle.
+
+The complete raw transcript is `/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/pr361-postmerge-headless.log` (308,516 bytes; SHA-256 `b9447f79c6f91e9a36fe973acf409dc6193583d1d0ded4b485b45ce0cc1d7677`). The exact source tree remained unchanged; `git diff --check` passed for this ledger update. The post-merge Cargo target cleanup removed **4,743 files / 4.3 GiB**; Gradle `clean` removed generated project build outputs. The compressed JUnit archive and transcript remain on internal `/home/nico/dev` storage. No large `/tmp` output or external disk was used. No GitHub Actions workflow was dispatched.
+
+The user confirms Prism steals foreground focus severely. This run launched no Prism or Minecraft GUI/audio client, and desktop focus acceptance remains **failed**. Its headless result makes no claim about a focus-safe GUI launch.
+
+### Scope and remaining M3/M0–M12 blockers
+
+This run repeats a bounded offline, two-session durable block-action scenario on current main. It does not prove simultaneous commit execution, one physical writer across Rust/Java/Fabric, complete shared World Authority, online authentication, physical power-loss recovery, the remaining fault matrix, arbitrary Fabric/Mixin/Create behavior, M3 Exit, performance/soak/release acceptance, or M4–M12. Java remains the physical Minecraft region/world writer; B-M3 stays Critical/Open and the overall Goal remains active.
+
+<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
 ## M3 ordered durable actions from overlapping sessions — PR #361 merged — 2026-11-11
 
 ### Source and architecture
