@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T19:49:05+09:00",
+  "recordedAt": "2026-11-10T20:02:05+09:00",
   "milestone": "M3",
   "topic": "Java fallback after-write process-halt recovery to forced baseline",
   "repository": {
@@ -42,16 +42,28 @@
   "localVerification": {
     "verificationDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification",
     "gradle": {
-      "command": "./gradlew clean test build remapJar bridgeJar --no-daemon --console=plain",
-      "result": "BUILD SUCCESSFUL; 56 actionable tasks (19 executed, 37 up-to-date)",
+      "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew clean test build remapJar bridgeJar --no-daemon --console=plain",
+      "result": "BUILD SUCCESSFUL in 52s; 56 actionable tasks: 56 executed",
       "junitReports": 63,
       "tests": 491,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle.log",
-      "logBytes": 6225,
-      "logSha256": "689409d77ef47e283372c0df14b4e3e3a18ea4930cf50c157c56f488beff18dc"
+      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-clean.log",
+      "logBytes": 7032,
+      "logSha256": "bc276093b6d91d0e56f3cb99aa3e0c5d0f4ab05b63a16b7e0feeb8105bd403c2",
+      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-junit-reports.zip",
+      "junitArchiveBytes": 47765,
+      "junitArchiveSha256": "bb69e0ccb3caf41fff55c63f193c3b9e62fff88bc83bf77035e44883f0be1089",
+      "probeModArtifactTask": {
+        "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew m3InventoryCallbackProbeModJar --no-daemon --console=plain",
+        "result": "BUILD SUCCESSFUL in 18s; 17 actionable tasks: 3 executed, 14 up-to-date",
+        "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-probe-mod.log",
+        "logBytes": 1405,
+        "logSha256": "7cb856bc6789971bf994142737ca36b7fd3b802634e9b3ebcb810b470503734d",
+        "artifactBytes": 7810,
+        "artifactSha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
+      }
     },
     "rust": {
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
@@ -234,11 +246,13 @@
     "storageRoot": "/home/nico/dev/rs-fabric-cache",
     "removedGeneratedDirectories": {
       "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target": 1149062909,
-      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build": 13916880
+      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build": 7840086,
+      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/scripts/__pycache__": 1463426
     },
     "cargoTargetCleanedAfterVerification": true,
-    "frontendBuildCleanedAfterVerification": true,
-    "verificationReportsPreservedUnderInternalCache": true,
+    "frontendBuildCleanedAfterLatestVerification": true,
+    "pythonBytecodeCleaned": true,
+    "verificationLogsAndJUnitArchivePreservedUnderInternalCache": true,
     "externalStorageUsed": false,
     "largeOutputWrittenToTmp": false,
     "worktreeRetainedUntilPRIntegration": true
