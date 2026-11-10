@@ -195,9 +195,27 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             String afterBlockId,
             int afterBlockStateId) {
+        return validPlayerActionBlockTransition(
+                transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId, false);
+    }
+
+    private static boolean validPlayerActionBlockTransition(
+            M3PlayerActionTransaction transaction,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId,
+            boolean javaFallback) {
         if (transaction == null
-                || !transaction.expectedBlock().equals(beforeBlockId)
                 || !transaction.resultBlock().equals(afterBlockId)) {
+            return false;
+        }
+        if (javaFallback) {
+            return transaction.matchesJavaFallbackBaseline(beforeBlockId, beforeBlockStateId)
+                    && "minecraft:air".equals(afterBlockId)
+                    && afterBlockStateId == 0;
+        }
+        if (!transaction.expectedBlock().equals(beforeBlockId)) {
             return false;
         }
         if ("minecraft:glass".equals(beforeBlockId)) {
@@ -660,12 +678,28 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             long reservedRevision,
             boolean rustAuthorityMutation) {
+        return preparePlayerActionCommitIntent(
+                server, tickSequence, transaction, beforeBlockStateId, reservedRevision, rustAuthorityMutation, false);
+    }
+
+    static Snapshot preparePlayerActionCommitIntent(
+            MinecraftServer server,
+            long tickSequence,
+            M3PlayerActionTransaction transaction,
+            int beforeBlockStateId,
+            long reservedRevision,
+            boolean rustAuthorityMutation,
+            boolean javaFallback) {
         requireServerThread(server, "prepare an M3 player-action write intent");
         boolean glassBreak = transaction != null
                 && "minecraft:glass".equals(transaction.expectedBlock())
                 && ("minecraft:air".equals(transaction.resultBlock())
                         || ("minecraft:gold_block".equals(transaction.resultBlock())
                                 && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")));
+        boolean fallbackBreak = javaFallback
+                && !rustAuthorityMutation
+                && transaction != null
+                && transaction.supportsJavaFallbackBreak();
         boolean stonePlacement = transaction != null
                 && "minecraft:air".equals(transaction.expectedBlock())
                 && "minecraft:stone".equals(transaction.resultBlock())
@@ -680,9 +714,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || reservedRevision <= 0
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
-                || (!glassBreak && !stonePlacement)
+                || (!glassBreak && !fallbackBreak && !stonePlacement)
                 || beforeBlockStateId < 0
-                || (glassBreak && beforeBlockStateId == 0)
+                || ((glassBreak || fallbackBreak) && beforeBlockStateId == 0)
                 || (stonePlacement && beforeBlockStateId != 0)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
@@ -706,11 +740,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         String beforeBlockId = Registries.BLOCK.getId(before.getBlock()).toString();
         String afterBlockId = Registries.BLOCK.getId(after.getBlock()).toString();
         int afterBlockStateId = Block.STATE_IDS.getRawId(after);
-        if (!beforeBlockId.equals(transaction.expectedBlock())
+        if ((!fallbackBreak && !beforeBlockId.equals(transaction.expectedBlock()))
+                || (fallbackBreak && !transaction.matchesJavaFallbackBaseline(beforeBlockId, beforeBlockStateId))
                 || Block.STATE_IDS.getRawId(before) != beforeBlockStateId
                 || !afterBlockId.equals(transaction.resultBlock())
                 || !validPlayerActionBlockTransition(
-                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId)) {
+                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId, fallbackBreak)) {
             throw new IllegalStateException("M3 player-action write intent does not match its exact before/result pair");
         }
 
@@ -853,6 +888,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             String afterBlockId,
             int afterBlockStateId) {
+        return stagePlayerActionCommit(
+                server, tickSequence, transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId, false);
+    }
+
+    static Snapshot stagePlayerActionCommit(
+            MinecraftServer server,
+            long tickSequence,
+            M3PlayerActionTransaction transaction,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId,
+            boolean javaFallback) {
         requireServerThread(server, "stage an M3 player-action commit");
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
@@ -864,7 +912,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || ("minecraft:gold_block".equals(transaction.resultBlock())
                         && !Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe"))
                 || !validPlayerActionBlockTransition(
-                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId)
+                        transaction, beforeBlockId, beforeBlockStateId, afterBlockId, afterBlockStateId, javaFallback)
                 || !M3PlayerSessionBridge.hasConsumedDurablePlayerActionWrite(server, transaction)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {

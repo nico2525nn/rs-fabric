@@ -1069,12 +1069,21 @@ fn run_on_app_profile(
                             "M3 world snapshot arrived without an active Rust player session"
                                 .to_string()
                         })?;
+                    let java_fallback_receipt = snapshot
+                        .player_action_receipt()
+                        .is_some_and(|receipt| {
+                            expected_world_snapshot
+                                == Some(M3WorldSnapshotExpectation::Air)
+                                &&
+                            receipt.version()
+                                == crate::m3_world_snapshot::M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION
+                        });
                     if snapshot.session_generation() != active.generation
                         || snapshot.player_uuid() != active.profile.uuid
                         || snapshot.dimension() != "minecraft:overworld"
-                        || !expected_world_snapshot.is_some_and(|expected| {
+                        || !(expected_world_snapshot.is_some_and(|expected| {
                             expected.matches(snapshot.block_id(), snapshot.block_state_id())
-                        })
+                        }) || java_fallback_receipt)
                     {
                         return Err(format!(
                             "M3 live world snapshot does not match its Rust player session or expected Java world state: snapshot={snapshot:?} expected={expected_world_snapshot:?} generation={} player_uuid={}",

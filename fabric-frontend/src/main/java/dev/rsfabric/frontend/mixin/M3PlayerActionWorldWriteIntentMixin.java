@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Projects only Rust-committed player-action writes through the pinned Vanilla setter body. */
+/** Validates exact player-action writes before projecting any Rust-committed result. */
 @Mixin(World.class)
 public abstract class M3PlayerActionWorldWriteIntentMixin {
     @Inject(

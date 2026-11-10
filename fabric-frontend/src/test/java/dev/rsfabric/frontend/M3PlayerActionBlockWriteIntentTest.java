@@ -47,6 +47,26 @@ final class M3PlayerActionBlockWriteIntentTest {
     }
 
     @Test
+    void exactJavaFallbackWriteIsDistinguishedFromRustProjectionAndOtherCells() {
+        Object overworld = new Object();
+        BlockPos position = new BlockPos(12, 64, -7);
+        M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(
+                overworld, position, false, true);
+
+        assertEquals(
+                M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED,
+                intent.route(overworld, position.add(0, 1, 0)));
+        assertEquals(
+                M3PlayerActionBlockWriteIntent.Route.VALIDATE_JAVA_FALLBACK,
+                intent.route(overworld, position));
+
+        intent.markPrepared();
+        intent.consumeVanillaWrite();
+        assertTrue(intent.consumed());
+        assertThrows(IllegalStateException.class, intent::consumeVanillaWrite);
+    }
+
+    @Test
     void fabricCallbackMutationIsArmedOnlyAfterTheVanillaWriteAndCompletesExactlyOnce() {
         Object overworld = new Object();
         BlockPos position = new BlockPos(12, 64, -7);
