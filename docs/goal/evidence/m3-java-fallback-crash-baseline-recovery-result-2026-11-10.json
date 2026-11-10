@@ -1,0 +1,513 @@
+{
+  "schema": 1,
+  "sourceRevision": {
+    "commit": "30de453b5c0ffcaa0986051b1d2041925c0fd0b1",
+    "tree": "da3be4f4d109d1f02b6229335e2fe313ccaec34e",
+    "workingTreeClean": true
+  },
+  "runtimeCommand": "--m3-player-action-offline-durable-java-fallback-smoke",
+  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4",
+  "world": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+  "minecraftVersion": "1.20.1",
+  "fabricLoaderVersion": "0.19.5",
+  "rustBind": "127.0.0.1:54225",
+  "javaServerBind": "127.0.0.1:53269",
+  "runtimeExitCode": 89,
+  "markers": [
+    "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
+    "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED",
+    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED",
+    "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY ",
+    "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ",
+    "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+    "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ",
+    "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED",
+    "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT",
+    "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED",
+    "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+    "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+    "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+    "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT",
+    "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED ",
+    "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED ",
+    "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT ",
+    "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK ",
+    "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_WRITE_RESULT ",
+    "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline ",
+    "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY ",
+    "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ",
+    "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+  ],
+  "javaServerOnlineMode": false,
+  "javaServerListener": {
+    "bind": "127.0.0.1:53269",
+    "serverPropertiesSha256": "9a731b6f20de861787e0481f0db565aff69df52d6613466ff8b14c254d4dde76",
+    "verifiedByJavaRuntime": true,
+    "onlineMode": false,
+    "sessionAuthenticationOwner": "loopback-offline-test-only",
+    "rconListener": "disabled",
+    "queryListener": "disabled"
+  },
+  "rustGrants": null,
+  "javaAcknowledgements": null,
+  "completedSessions": 0,
+  "worldDomainOwnership": {
+    "worldAuthority": "java",
+    "worldTimeAuthority": "rust",
+    "ticks": null,
+    "verifiedAt": "installed-server-startup-before-player-action-fail-closed"
+  },
+  "playerAction": {
+    "worldId": "f46116bb-cc3e-4369-87ce-7e62fcf8430a",
+    "worldName": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+    "epoch": "7f5bfadc-859f-46c6-9a7b-39f6df0895f4",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "sessionGenerations": [
+      1
+    ],
+    "completedSessions": 0,
+    "position": [
+      6,
+      73,
+      14
+    ],
+    "positions": [
+      [
+        6,
+        73,
+        14
+      ],
+      [
+        6,
+        73,
+        14
+      ]
+    ],
+    "snapshotIdempotencyKeys": [
+      "a037d699-3353-4afd-8c5f-a90ec467c66a"
+    ],
+    "actionIdempotencyKeys": [
+      "9058143b-3572-4025-901d-f65f85454001",
+      "91526d2d-c1fe-4e61-a5e2-963969135e51"
+    ],
+    "initialGlassStateId": 519,
+    "fallbackBaselineBlock": "minecraft:gold_block",
+    "fallbackBaselineStateId": 2091,
+    "fallbackBaselineForced": {
+      "revision": 1,
+      "regionFileForce": true,
+      "regionDirectoryForce": true,
+      "exactRegionReadback": true,
+      "afterAcknowledgedTick": true
+    },
+    "firstActionDurableReceipt": {
+      "sequence": 371,
+      "revision": 1,
+      "operationSequence": 1,
+      "digest": "7fd8604a7ce301406f3fd4864fb51788c3ac7457aedaf5746a958608f7506610",
+      "packetGateReleasedAfterReceipt": true
+    },
+    "pendingFallbackIntent": {
+      "tickSequence": 420,
+      "revision": 2,
+      "operationSequence": 2,
+      "idempotencyKey": "91526d2d-c1fe-4e61-a5e2-963969135e51",
+      "digest": "7d34d996d1931d46102fa5d5046ebad20f7473096e2517808590e57665ddf51f"
+    },
+    "fallbackWrite": {
+      "version": 3,
+      "beforeBlock": "minecraft:gold_block",
+      "beforeStateId": 2091,
+      "afterBlock": "minecraft:air",
+      "afterStateId": 0,
+      "setterReturned": true,
+      "regionFileForced": false,
+      "durableReceipt": false,
+      "packetGateReleased": false
+    },
+    "clientSawGoldBaseline": true,
+    "sameConnectionSequentialActions": true,
+    "sameCellJavaFallback": true,
+    "clientDisconnect": {
+      "abrupt": true,
+      "reason": "server-process-halted-after-java-fallback-setter-return",
+      "fallbackInitialStateId": 2091
+    },
+    "clientReport": {
+      "protocol": 763,
+      "loginSuccessPackets": 1,
+      "gameJoinPackets": 1,
+      "actions": [
+        {
+          "position": [
+            6,
+            73,
+            14
+          ],
+          "unmatchedAbortSequence": 1,
+          "startSequence": 2,
+          "stopSequence": 3,
+          "unpairedAbortSent": true,
+          "acknowledgedSequences": [
+            2,
+            3
+          ],
+          "initialBlockUpdates": [
+            {
+              "packetId": 36,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 0,
+              "source": "chunk-data"
+            },
+            {
+              "packetId": 10,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 519
+            },
+            {
+              "packetId": 10,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 519
+            }
+          ],
+          "glassUpdateObserved": true,
+          "initialBlockId": "minecraft:glass",
+          "expectedInitialStateId": 519,
+          "expectedFinalStateId": 0,
+          "postStopBlockUpdates": [
+            {
+              "packetId": 10,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 0
+            }
+          ],
+          "blockUpdates": [
+            {
+              "packetId": 10,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 0
+            }
+          ],
+          "finalStateId": 0,
+          "packetsObserved": 747,
+          "keepAliveResponseMonotonicNs": [],
+          "keepAliveResponses": [],
+          "inventoryUpdates": [],
+          "additionalBlockUpdates": []
+        },
+        {
+          "position": [
+            6,
+            73,
+            14
+          ],
+          "unmatchedAbortSequence": 4,
+          "startSequence": 5,
+          "stopSequence": 6,
+          "unpairedAbortSent": true,
+          "stopSent": true,
+          "acknowledgedSequences": [
+            5
+          ],
+          "initialBlockUpdates": [
+            {
+              "packetId": 10,
+              "position": [
+                6,
+                73,
+                14
+              ],
+              "stateId": 2091
+            }
+          ],
+          "glassUpdateObserved": true,
+          "expectedInitialStateId": 2091,
+          "expectedFinalStateId": 0,
+          "postStopBlockUpdates": [],
+          "blockUpdates": [],
+          "packetsObserved": 785,
+          "abruptDisconnect": true,
+          "additionalBlockUpdates": []
+        }
+      ],
+      "fallbackBaselineUpdates": [
+        {
+          "packetId": 10,
+          "position": [
+            6,
+            73,
+            14
+          ],
+          "stateId": 2091
+        }
+      ]
+    }
+  },
+  "liveTickSaveDelay": null,
+  "sameServerReconnect": null,
+  "savedWorldReload": {
+    "runtimeCommand": "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload",
+    "runtimeExitCode": 0,
+    "worldId": "f46116bb-cc3e-4369-87ce-7e62fcf8430a",
+    "worldName": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "worldDomainOwnership": {
+      "worldAuthority": "java-per-domain",
+      "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+      "ticks": 333,
+      "worldTicks": 999,
+      "owners": {
+        "minecraft:overworld": [
+          4,
+          2043
+        ],
+        "minecraft:the_end": [
+          0,
+          2047
+        ],
+        "minecraft:the_nether": [
+          0,
+          2047
+        ]
+      },
+      "otherDimensionsUseJavaTimeFallback": true,
+      "markerBlockWrites": 0
+    },
+    "rustBind": "127.0.0.1:54563",
+    "sameWorld": true,
+    "position": [
+      6,
+      73,
+      14
+    ],
+    "serverReadAirFromSavedWorld": false,
+    "serverReadGoldFromSavedWorld": true,
+    "serverReadSavedGlassWithoutWrite": false,
+    "sameClientIdentitySawAir": false,
+    "sameClientIdentitySawGold": true,
+    "sameClientIdentitySawEmptyInventory": null,
+    "chunkStateFromChunkData": {
+      "position": [
+        6,
+        73,
+        14
+      ],
+      "chunk": [
+        0,
+        0
+      ],
+      "stateId": 2091,
+      "observations": 1,
+      "allObservationsMatched": true
+    },
+    "chunkStatesFromChunkData": null,
+    "serverReadDiamondFromSavedPlayerdata": null,
+    "sameClientIdentitySawDiamond": null,
+    "durableStartupRecovery": {
+      "worldId": "f46116bb-cc3e-4369-87ce-7e62fcf8430a",
+      "worldName": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "position": [
+        6,
+        73,
+        14
+      ],
+      "unreceiptedFallbackIntentDiscarded": true,
+      "savedBlock": "minecraft:gold_block",
+      "savedStateId": 2091,
+      "participantOwner": "java",
+      "rustCheckpointEmpty": true,
+      "rustCellsRestored": false,
+      "sameWorldAndPlayer": true,
+      "serverReadWithoutWrite": true,
+      "clientChunkDataReadback": {
+        "position": [
+          6,
+          73,
+          14
+        ],
+        "chunk": [
+          0,
+          0
+        ],
+        "stateId": 2091,
+        "observations": 1,
+        "allObservationsMatched": true
+      }
+    },
+    "javaFallbackRecovery": {
+      "worldId": "f46116bb-cc3e-4369-87ce-7e62fcf8430a",
+      "worldName": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "position": [
+        6,
+        73,
+        14
+      ],
+      "unreceiptedFallbackIntentDiscarded": true,
+      "savedBlock": "minecraft:gold_block",
+      "savedStateId": 2091,
+      "participantOwner": "java",
+      "rustCheckpointEmpty": true,
+      "rustCellsRestored": false,
+      "sameWorldAndPlayer": true,
+      "serverReadWithoutWrite": true,
+      "clientChunkDataReadback": {
+        "position": [
+          6,
+          73,
+          14
+        ],
+        "chunk": [
+          0,
+          0
+        ],
+        "stateId": 2091,
+        "observations": 1,
+        "allObservationsMatched": true
+      }
+    },
+    "noMutationRecovery": null,
+    "logs": {
+      "runtime": {
+        "path": "reload-runtime.log",
+        "bytes": 27602,
+        "sha256": "a3dc9eb94b84511f3577c447ab3df54ce6a201b8b32e051340e9c2d62a0c49b8"
+      },
+      "client": {
+        "path": "reload-client.log",
+        "bytes": 275,
+        "sha256": "5f632dc96ced9cb04932d781d78aed40d336c34183b51a3d66def06f8479d0c7"
+      },
+      "observerReport": {
+        "path": "reload-observer-report.json",
+        "bytes": 1404793,
+        "sha256": "2b4461724cda1fc47fcddaf51322a5cbe760ac129e6cb10a8fd40d2cef6329c2"
+      },
+      "clientChunkReport": {
+        "path": "reload-client-report.json",
+        "bytes": 15025,
+        "sha256": "018b00ce081c5088b7f15459abc2d4015a4245b4e994ecb764d72c80c3085f95"
+      }
+    }
+  },
+  "observer": {
+    "report": "not-flushed",
+    "reason": "intentional-Runtime.halt-bypassed-observer-shutdown-flush"
+  },
+  "logs": {
+    "runtime": {
+      "path": "action-runtime.log",
+      "bytes": 41048,
+      "sha256": "15cdb6c57814dc4ecd57252a6804adef1e94383ad2832d1d60f0b983324337d1"
+    },
+    "client": {
+      "path": "action-client.log",
+      "bytes": 1197,
+      "sha256": "3f9c6395fafb54ee5ab8d3e082f49f426f4b8ee13394d38ddff601e90d0ee532"
+    },
+    "clientProtocolReport": {
+      "path": "action-client-report.json",
+      "bytes": 18871,
+      "sha256": "6f27c3bf9a86459d807a80a7b3c48adb084f65d0d0e3b7665a584bd347e51a1d"
+    },
+    "observerReport": {
+      "missingReason": "intentional-Runtime.halt-bypassed-observer-shutdown-flush"
+    }
+  },
+  "buildLogs": {
+    "gradle": {
+      "path": "gradle.log",
+      "bytes": 1645,
+      "sha256": "d6e36c1bb4e2c6d458106062a51d0e60f6d33b882be13134aa89293aeed08677"
+    },
+    "cargo": {
+      "path": "cargo.log",
+      "bytes": 60,
+      "sha256": "f694a9e074374d315f58b8a63ce849858b1b8708cf56b3d194218605bd2a9d6e"
+    }
+  },
+  "runtimeArtifacts": {
+    "rustRuntime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 75374928,
+      "sha256": "25ecd8ba2b902a2e017ec96d56f8c27d52400dbe366f286e9df4107c800a00a8"
+    },
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 491098,
+      "sha256": "bde9caf991267ebbc13a0aab6b9c0b943cfcbde1e9237c42209b0512806ed916"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 111796,
+      "sha256": "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "unknownCallbackProbeMod": {
+      "buildArtifact": {
+        "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 7810,
+        "sha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
+      },
+      "fixtureCopy": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 7810,
+        "sha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
+      }
+    }
+  },
+  "scope": "one offline, headless Protocol 763 player completed a forced Glass-to-Air receipt, then the exact unpermitted Fabric callback transferred that cell to Java and set the Gold baseline. The same client observed Gold and began a second break. The installed Fabric process halted immediately after Vanilla's Java-owned version-three Gold-to-Air setter returned, before region force, a second durable receipt, or packet-gate release. A recovery-only runtime discarded that unreceipted intent, kept Java ownership with an empty Rust checkpoint, and both the server and Protocol 763 Chunk Data read back forced Gold for the same world and player UUID. This proves this named software-halt boundary and recovery path only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, or M3 Exit."
+}

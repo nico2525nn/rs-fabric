@@ -68,6 +68,8 @@ const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
+const M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV: &str =
+    "RS_FABRIC_M3_TEST_CRASH_AFTER_JAVA_FALLBACK_WRITE";
 const M3_CHUNK_SERIALIZER_FAILURE_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE";
 const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
@@ -627,6 +629,7 @@ fn m3_player_action_persistence_jvm_options(
                     | "reload-glass"
                     | "reload-glass-readback"
                     | "reload-gold"
+                    | "reload-gold-readback"
                     | "reload-stone"
                     | "reload-next-rust"
                     | "reload-java-fallback-write"
@@ -666,6 +669,7 @@ fn m3_player_action_persistence_jvm_options(
                 | "reload-glass"
                 | "reload-glass-readback"
                 | "reload-gold"
+                | "reload-gold-readback"
                 | "reload-stone"
                 | "reload-next-rust"
                 | "reload-java-fallback-write"
@@ -675,7 +679,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-gold-readback`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -761,6 +765,22 @@ fn m3_player_action_cross_target_jvm_options(
         options.push("-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true".into());
     }
     Ok(options)
+}
+
+fn m3_java_fallback_after_write_crash_jvm_options(
+    same_cell_java_fallback: bool,
+    crash_after_write: bool,
+) -> Result<Vec<String>, String> {
+    if crash_after_write && !same_cell_java_fallback {
+        return Err(format!(
+            "{M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV} requires the same-cell Java-fallback profile"
+        ));
+    }
+    Ok(if crash_after_write {
+        vec!["-Drsfabric.m3.crashAfterJavaFallbackBreakWrite=true".into()]
+    } else {
+        Vec::new()
+    })
 }
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
@@ -2292,6 +2312,7 @@ pub enum M3PlayerActionReloadExpectation {
     Glass,
     GlassReadbackOnly,
     Gold,
+    GoldReadbackOnly,
     Stone,
 }
 
@@ -2303,6 +2324,7 @@ impl M3PlayerActionReloadExpectation {
             Self::Glass => "reload-glass",
             Self::GlassReadbackOnly => "reload-glass-readback",
             Self::Gold => "reload-gold",
+            Self::GoldReadbackOnly => "reload-gold-readback",
             Self::Stone => "reload-stone",
         }
     }
@@ -2314,7 +2336,11 @@ impl M3PlayerActionReloadExpectation {
     fn requires_empty_inventory_verification(self) -> bool {
         matches!(
             self,
-            Self::Glass | Self::GlassReadbackOnly | Self::Gold | Self::Stone
+            Self::Glass
+                | Self::GlassReadbackOnly
+                | Self::Gold
+                | Self::GoldReadbackOnly
+                | Self::Stone
         )
     }
 }
@@ -2355,6 +2381,7 @@ fn m3_durable_startup_recovery_profile_is_isolated(
                 | M3PlayerActionReloadExpectation::AirReadbackOnly
                 | M3PlayerActionReloadExpectation::Glass
                 | M3PlayerActionReloadExpectation::Gold
+                | M3PlayerActionReloadExpectation::GoldReadbackOnly
                 | M3PlayerActionReloadExpectation::Stone
         );
 
@@ -2509,6 +2536,10 @@ mod m3_player_action_reload_expectation_tests {
             M3PlayerActionReloadExpectation::Gold.persistence_mode()
         );
         assert_eq!(
+            "reload-gold-readback",
+            M3PlayerActionReloadExpectation::GoldReadbackOnly.persistence_mode()
+        );
+        assert_eq!(
             "reload-stone",
             M3PlayerActionReloadExpectation::Stone.persistence_mode()
         );
@@ -2525,6 +2556,8 @@ mod m3_player_action_reload_expectation_tests {
         assert!(M3PlayerActionReloadExpectation::GlassReadbackOnly
             .requires_empty_inventory_verification());
         assert!(M3PlayerActionReloadExpectation::Gold.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::GoldReadbackOnly
+            .requires_empty_inventory_verification());
         assert!(M3PlayerActionReloadExpectation::Stone.requires_empty_inventory_verification());
     }
 }
@@ -3615,6 +3648,10 @@ impl JavaCallbackRuntime {
                     == Ok("1"),
                 cross_target_position.as_deref(),
                 std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
+            )?);
+            jvm_options.extend(m3_java_fallback_after_write_crash_jvm_options(
+                std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
+                std::env::var(M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV).as_deref() == Ok("1"),
             )?);
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
@@ -8871,9 +8908,25 @@ mod m3_player_persistence_probe_tests {
 #[cfg(test)]
 mod m3_player_action_persistence_probe_tests {
     use super::{
-        m3_player_action_cross_target_jvm_options, m3_player_action_persistence_jvm_options,
-        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
+        m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
+        m3_player_action_persistence_jvm_options, m3_save_timing_probe_jvm_options,
+        m3_save_timing_probe_runtime_allowed,
     };
+
+    #[test]
+    fn java_fallback_after_write_crash_is_scoped_to_its_exact_profile() {
+        assert_eq!(
+            m3_java_fallback_after_write_crash_jvm_options(false, false).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_java_fallback_after_write_crash_jvm_options(true, true).unwrap(),
+            ["-Drsfabric.m3.crashAfterJavaFallbackBreakWrite=true"]
+        );
+        assert!(m3_java_fallback_after_write_crash_jvm_options(false, true)
+            .unwrap_err()
+            .contains("requires the same-cell Java-fallback profile"));
+    }
 
     #[test]
     fn save_timing_probe_is_off_by_default_and_uses_only_the_verified_property() {
@@ -9011,6 +9064,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-gold-readback",
             "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",
@@ -9051,6 +9105,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-gold-readback",
             "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",

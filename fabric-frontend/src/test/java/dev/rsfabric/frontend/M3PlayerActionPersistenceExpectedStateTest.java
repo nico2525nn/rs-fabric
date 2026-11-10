@@ -22,6 +22,9 @@ final class M3PlayerActionPersistenceExpectedStateTest {
                 "minecraft:gold_block",
                 M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-gold"));
         assertEquals(
+                "minecraft:gold_block",
+                M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-gold-readback"));
+        assertEquals(
                 "minecraft:stone",
                 M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-stone"));
         assertEquals("minecraft:air", M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload"));
@@ -36,8 +39,10 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     void crashRecoveryReadbackDoesNotDependOnUnsavedPlayerPosition() {
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass-readback"));
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-air-readback"));
+        assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-gold-readback"));
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-stone"));
         assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass"));
+        assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-gold"));
         assertTrue(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-next-rust"));
         assertFalse(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-next-rust", false));
         assertTrue(M3TickTransactionApplier.playerActionPersistenceViewMatchIsOptional("reload-next-rust", true));

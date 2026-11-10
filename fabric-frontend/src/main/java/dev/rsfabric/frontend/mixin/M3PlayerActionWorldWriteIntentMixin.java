@@ -57,5 +57,10 @@ public abstract class M3PlayerActionWorldWriteIntentMixin {
                 position,
                 nextState,
                 callbackInfo.getReturnValueZ());
+        M3PlayerSessionBridge.haltAfterJavaFallbackPlayerActionBlockWrite(
+                (World) (Object) this,
+                position,
+                nextState,
+                callbackInfo.getReturnValueZ());
     }
 }
