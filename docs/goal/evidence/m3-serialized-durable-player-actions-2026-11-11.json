@@ -120,7 +120,7 @@
       "result": "passed",
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
       "source_commit": "0d7edea381f7a2dbdd86cc2b4ce616720144ae0a",
-      "environment": "DISPLAY, WAYLAND_DISPLAY, DBUS_SESSION_BUS_ADDRESS, and audio endpoints unset; TMPDIR, Gradle, Cargo, and scenario artifacts on internal /home/nico/dev storage",
+      "environment": "DISPLAY, WAYLAND_DISPLAY, DBUS_SESSION_BUS_ADDRESS unset; TMPDIR, Gradle, Cargo, and scenario artifacts on internal /home/nico/dev storage",
       "server": "Minecraft 1.20.1; Fabric Loader 0.19.5; embedded server",
       "clients": "two offline loopback Protocol 763 clients, both Java-bound before either action; no GUI",
       "world_id": "1047c46e-fb65-40eb-b4b8-962d0008ea0b",
@@ -194,6 +194,8 @@
     "prism_or_minecraft_gui_launched": false,
     "current_prism_process_detected": false,
     "desktop_focus_acceptance": "failed; no GUI method was attempted",
+    "desktop_audio_settings_changed": false,
+    "gui_audio_client_launched": false,
     "github_actions": "no runs; source commits use [skip ci]; no manual workflow dispatch",
     "cargo_target_cleanup": {
       "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/cargo-target",
