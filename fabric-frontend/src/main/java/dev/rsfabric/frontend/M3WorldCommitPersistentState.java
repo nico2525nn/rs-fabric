@@ -3465,6 +3465,88 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 participant.committedSnapshot().revision());
     }
 
+    /** Forces the Java-owned Gold before-state for the exact fallback-setter crash probe. */
+    public static void forceJavaOwnedGoldBaselineForFallbackCrashProbe(
+            MinecraftServer server, ServerWorld world, BlockPos position) {
+        requireServerThread(server, "force a Java-owned M3 fallback crash baseline");
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || !Boolean.getBoolean("rsfabric.m3.playerActionSameCellJavaFallbackProbe")
+                || !Boolean.getBoolean("rsfabric.m3.crashAfterJavaFallbackBreakWrite")
+                || world == null
+                || world != server.getOverworld()
+                || position == null
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)
+                || M3WorldTimeSaveFence.pendingSequence(server) != 0
+                || M3WorldTimeSaveFence.isQuarantined(server)) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline force is valid only for its exact fallback-crash Overworld probe");
+        }
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot committed = participant.committedSnapshot();
+        BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
+        boolean exactCommittedPosition = committed != null && isSnapshotPosition(position, committed);
+        boolean committedAir = committed != null && "minecraft:air".equals(committed.afterBlockId());
+        boolean noPendingIntent = participant.pendingSnapshot() == null;
+        boolean javaOwner = participant.committedAuthorityOwner == AuthorityOwner.JAVA;
+        boolean emptyRustCheckpoint = participant.encodedWorldAuthorityCheckpoint.isEmpty();
+        boolean rustAuthorityUnavailable = !rustWorldAuthorityAvailable(server);
+        boolean liveGold = world.getBlockState(position).equals(gold);
+        if (committed == null
+                || committed.revision() != 1
+                || !exactCommittedPosition
+                || !committedAir
+                || !noPendingIntent
+                || !javaOwner
+                || !emptyRustCheckpoint
+                || !rustAuthorityUnavailable
+                || !liveGold) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline does not follow the exact committed Air authority handoff: "
+                            + "revision=" + (committed == null ? "missing" : committed.revision())
+                            + " exact_position=" + exactCommittedPosition
+                            + " committed_air=" + committedAir
+                            + " no_pending_intent=" + noPendingIntent
+                            + " java_owner=" + javaOwner
+                            + " checkpoint_empty=" + emptyRustCheckpoint
+                            + " rust_authority_unavailable=" + rustAuthorityUnavailable
+                            + " live_gold=" + liveGold);
+        }
+        Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        chunk.setNeedsSaving(true);
+        M3DeferredChunkUnloadStorage storage =
+                (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
+        if (!storage.rsfabric$saveChunkSynchronously(chunk) || chunk.needsSaving()) {
+            throw new IllegalStateException("M3 Java-owned Gold baseline chunk save did not complete cleanly");
+        }
+        try {
+            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+            verifyRegionChunkState(
+                    server,
+                    world,
+                    chunk,
+                    position,
+                    "minecraft:gold_block",
+                    Block.STATE_IDS.getRawId(gold),
+                    "java-owned-fallback-crash-baseline");
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline was not forced and read back", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED world_id=%s revision=%d "
+                        + "position=%d,%d,%d block=minecraft:gold_block state_id=%d owner=java "
+                        + "rust_checkpoint_empty=true chunk_save_completed=true region_file_force=true "
+                        + "region_directory_force=true exact_region_readback=true run_after_tick_ack=true%n",
+                committed.worldId(),
+                committed.revision(),
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                Block.STATE_IDS.getRawId(gold));
+    }
+
     /** Forces the second Glass target used only by the initial-crash recovery integration probe. */
     static void persistInitialCrashRecoveryTargetBaselineForTest(
             MinecraftServer server, ServerWorld world, BlockPos position) {

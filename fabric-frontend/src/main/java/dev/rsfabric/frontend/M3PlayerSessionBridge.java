@@ -77,6 +77,8 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.playerActionSameCellJavaFallbackProbe";
     private static final String PLAYER_ACTION_CALLBACK_AFTER_WRITE_CRASH_PROPERTY =
             "rsfabric.m3.crashAfterFabricGoldCallbackWrite";
+    private static final String PLAYER_ACTION_JAVA_FALLBACK_AFTER_WRITE_CRASH_PROPERTY =
+            "rsfabric.m3.crashAfterJavaFallbackBreakWrite";
     private static final String PLAYERDATA_FORCE_BEFORE_REGION_CRASH_PROPERTY =
             "rsfabric.m3.crashAfterPlayerDataForceBeforeRegionForce";
     private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
@@ -279,6 +281,7 @@ public final class M3PlayerSessionBridge {
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static boolean injectedPlayerActionWorldWriteFailure;
     private static boolean injectedFabricCallbackAfterWriteCrash;
+    private static boolean injectedJavaFallbackAfterWriteCrash;
     private static boolean injectedDurableCommitPropertyClear;
     private static boolean injectedPostAckReplayFault;
     private static boolean queuedPostAckReplayFaultSave;
@@ -2731,6 +2734,71 @@ public final class M3PlayerSessionBridge {
         System.out.flush();
         System.err.flush();
         Runtime.getRuntime().halt(84);
+    }
+
+    /** Test-only process crash after a Java-owned version-three fallback break setter returns. */
+    public static void haltAfterJavaFallbackPlayerActionBlockWrite(
+            net.minecraft.world.World candidateWorld,
+            BlockPos position,
+            BlockState nextState,
+            boolean writeSucceeded) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_JAVA_FALLBACK_AFTER_WRITE_CRASH_PROPERTY)
+                || !writeSucceeded
+                || injectedJavaFallbackAfterWriteCrash) {
+            return;
+        }
+        MinecraftServer server = boundServer;
+        M3PlayerActionTransaction transaction = pendingActionWriteIntent;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
+        if (server == null
+                || !server.isOnThread()
+                || transaction == null
+                || writeIntent == null
+                || !writeIntent.prepared()
+                || !writeIntent.consumed()
+                || transaction != pendingActionCommit
+                || !pendingJavaFallbackAction
+                || pendingRustPlayerActionMutationActive
+                || !transaction.supportsJavaFallbackBreak()
+                || transaction.sessionGeneration() != boundGeneration
+                || boundPlayer == null
+                || !transaction.playerUuid().equals(boundPlayer.getUuid())
+                || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
+                || candidateWorld != server.getOverworld()
+                || position == null
+                || !transaction.position().equals(position)
+                || !"minecraft:gold_block".equals(observedTargetBlockId)
+                || nextState == null
+                || !nextState.isAir()
+                || Block.STATE_IDS.getRawId(nextState) != 0) {
+            return;
+        }
+        BlockState liveState = server.getOverworld().getBlockState(position);
+        if (!liveState.isAir() || Block.STATE_IDS.getRawId(liveState) != 0) {
+            throw new IllegalStateException(
+                    "M3 Java-fallback crash probe did not reach its exact successful Air setter");
+        }
+        injectedJavaFallbackAfterWriteCrash = true;
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 "
+                        + "tick_sequence=%d operation_sequence=%d world_id=%s epoch=%s "
+                        + "generation=%d dimension=minecraft:overworld position=%d,%d,%d "
+                        + "before=minecraft:gold_block before_state_id=%d after=minecraft:air "
+                        + "after_state_id=0 setter_return=true region_file_force=false "
+                        + "durable_receipt=false packet_gate_released=false%n",
+                tickSequence,
+                transaction.operationSequence(),
+                transaction.worldId(),
+                transaction.epoch(),
+                boundGeneration,
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                observedTargetStateId);
+        System.out.flush();
+        System.err.flush();
+        Runtime.getRuntime().halt(89);
     }
 
     static boolean hasConsumedDurablePlayerActionWrite(

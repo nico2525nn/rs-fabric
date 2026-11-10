@@ -3618,6 +3618,7 @@ def clear_m3_java_fallback_probe_environment(environment):
 def installed_player_reload_runtime_option(
     *,
     java_fallback=False,
+    java_owner_gold_after_write_crash=False,
     sequential_break=False,
     duplicate_start_failure=False,
     after_image_force_failure=False,
@@ -3625,6 +3626,8 @@ def installed_player_reload_runtime_option(
     durable_inventory_callback=False,
     inventory_callback=False,
 ):
+    if java_owner_gold_after_write_crash:
+        return "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload"
     if java_fallback:
         return "--m3-player-action-smoke-reload-air-readback"
     if sequential_break:
@@ -3647,6 +3650,8 @@ def source_revision_for_profile(repository, args):
         "online_auth_player_inventory_callback_and_reload",
         "player_durable_inventory_callback_and_reload",
         "player_durable_sequential_break_and_reload",
+        "player_durable_java_fallback_break_and_reload",
+        "player_durable_java_fallback_after_write_crash_and_reload",
         "player_duplicate_start_fail_closed_and_reload",
         "player_durable_stone_placement_and_reload",
         "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
@@ -7948,6 +7953,744 @@ def verify_offline_durable_java_fallback_recovery(
     }
 
 
+def verify_offline_java_fallback_after_write_crash(runtime_output, client_output):
+    """Bind the second Java-owned fallback setter halt to the forced Gold baseline and first receipt."""
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+
+    def one(output, marker, label):
+        rows = _marker_lines(output, marker)
+        if len(rows) != 1:
+            raise RuntimeError(f"Java fallback crash requires exactly one {label}; got {len(rows)}")
+        return rows[0]
+
+    runtime_profile = one(runtime_output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED ", "runtime profile")
+    auth_profile = one(runtime_output, ONLINE_AUTH_MODE, "offline auth profile")
+    profile_match = re.fullmatch(
+        r"RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE profile=OfflineDurableJavaFallbackBlockBreak "
+        r"mode=OFFLINE bind=(127\.0\.0\.1:\d+) proxy_ip_validation=false",
+        auth_profile,
+    )
+    transport = one(runtime_output, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", "Protocol 763 listener")
+    if (
+        "profile=offline-durable-glass-callback-java-gold-fallback-break-with-rust-receipts" not in runtime_profile
+        or profile_match is None
+        or transport.split()[:4]
+        != [
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING",
+            f"address={profile_match.group(1) if profile_match is not None else ''}",
+            "protocol=763",
+            "authentication=valence",
+        ]
+    ):
+        raise RuntimeError("Java fallback after-write crash did not use its exact offline Protocol 763 profile")
+
+    baseline = re.fullmatch(
+        re.escape(PLAYER_ACTION_BASELINE_PREPARED)
+        + rf"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:glass state_id=(\d+) "
+        + rf"region_file_force=true region_directory_force=true region_readback=true "
+        + rf"pre_mutation=true exact_player=true player_uuid=({uuid_pattern})",
+        one(runtime_output, PLAYER_ACTION_BASELINE_PREPARED, "forced Glass baseline"),
+    )
+    snapshots = _marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)
+    commits = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    client_actions = _marker_lines(client_output, "M3_PLAYER_BLOCK_BREAK_OK ")
+    if len(snapshots) != 1 or len(commits) != 1 or len(client_actions) != 1:
+        raise RuntimeError("fallback crash must retain only the first accepted Rust/Java/client action")
+    snapshot = re.fullmatch(
+        re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
+        + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
+        + rf"sequence=(\d+) generation=(\d+) player_uuid=({uuid_pattern}) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+) inventory_callback_receipt=none",
+        snapshots[0],
+    )
+    commit = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
+        + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
+        + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"expected=minecraft:glass result=minecraft:air state_id=0 "
+        + r"vanilla_handler=true server_thread=true durable=false",
+        commits[0],
+    )
+    client = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        + r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        + r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
+        + r"ack_sequences=(\d+),(\d+) air_update=(True|False) final_state_id=(\d+) packets=\d+",
+        client_actions[0],
+    )
+    if baseline is None or snapshot is None or commit is None or client is None:
+        raise RuntimeError("fallback crash first-action identity is malformed")
+    world_id, world_name = installed_world_identity(runtime_output, "Java fallback crash action")
+    position = tuple(map(int, snapshot.groups()[6:9]))
+    player_uuid = snapshot.group(6).lower()
+    action_receipt = re.fullmatch(
+        r"(\d+):([^:]+):(\d+):(\d+):(minecraft:glass):(\d+)", snapshot.group(10)
+    )
+    try:
+        snapshot_key = str(uuid.UUID(snapshot.group(3)))
+        action_key = str(uuid.UUID(action_receipt.group(2))) if action_receipt is not None else None
+        commit_key = str(uuid.UUID(commit.group(4)))
+    except ValueError as error:
+        raise RuntimeError("fallback crash first action contains a malformed UUID") from error
+    if (
+        action_receipt is None
+        or snapshot.group(1).lower() != world_id.lower()
+        or snapshot.group(2).lower() != commit.group(2).lower()
+        or snapshot.group(5) != commit.group(5)
+        or snapshot.group(5) != "1"
+        or snapshot.group(6).lower() != commit.group(6).lower()
+        or snapshot.group(6).lower() != player_uuid
+        or tuple(map(int, baseline.groups()[:3])) != position
+        or baseline.group(5).lower() != player_uuid
+        or tuple(map(int, commit.groups()[6:9])) != position
+        or tuple(map(int, client.groups()[:3])) != position
+        or int(client.group(4)) != int(baseline.group(4))
+        or action_receipt.group(1) != commit.group(3)
+        or action_key != commit_key
+        or action_receipt.group(5) != "minecraft:glass"
+        or action_receipt.group(6) != client.group(4)
+        or action_receipt.group(3) != client.group(7)
+        or action_receipt.group(4) != client.group(8)
+        or client.group(5) != "1"
+        or client.group(6) != "3"
+        or client.group(7) != "2"
+        or client.group(8) != "3"
+        or (client.group(9) == "True") != (int(client.group(10)) == 0)
+        or int(client.group(10)) not in (0, 519)
+        or int(snapshot.group(4)) <= 0
+        or int(commit.group(3)) != 1
+        or int(commit.group(5)) != 1
+        or action_key is None
+    ):
+        raise RuntimeError("first Glass action did not bind its exact Rust receipt, player, and client packets")
+
+    intent_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABLE_INTENT)
+        + rf"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) action_idempotency_key=({uuid_pattern}) "
+        + rf"tick_idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=(minecraft:glass|minecraft:gold_block) before_state_id=(\d+) "
+        + r"after=minecraft:air after_state_id=0 revision_authority=rust participant_readback=true "
+        + r"file_force=true directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true "
+        + r"digest=([0-9a-f]{64})"
+    )
+    intent_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_INTENT)
+    intents = [intent_pattern.fullmatch(row) for row in intent_rows]
+    if len(intents) != 2 or any(intent is None for intent in intents):
+        raise RuntimeError("fallback crash must retain the first receipt and one exact unreceipted fallback intent")
+    first_intent, fallback_intent = intents
+    gate_pattern = re.compile(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+        + r"position=(-?\d+),(-?\d+),(-?\d+)"
+    )
+    gate_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_ARMED)
+    gates = [gate_pattern.fullmatch(row) for row in gate_rows]
+    staged_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+    accepted_rows = _marker_lines(runtime_output, WORLD_COMMIT_DURABLE_ACCEPTED)
+    scope_rows = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT_SCOPE)
+    receipt_rows = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+    release_rows = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+    accepted = re.fullmatch(
+        re.escape(WORLD_COMMIT_DURABLE_ACCEPTED) + r"sequence=(\d+) revision=(\d+) durable_revision=(\d+)",
+        accepted_rows[0] if len(accepted_rows) == 1 else "",
+    )
+    durable_receipt = re.fullmatch(
+        re.escape(WORLD_DURABLE_RECEIPT)
+        + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"after=minecraft:air after_state_id=0 global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        + r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        + r"receipt_region_file_force=true receipt_region_directory_force=true "
+        + r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+        receipt_rows[0] if len(receipt_rows) == 1 else "",
+    )
+    release = re.fullmatch(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true",
+        release_rows[0] if len(release_rows) == 1 else "",
+    )
+    scope = re.fullmatch(
+        re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
+        + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
+        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_and_region_forced=true playerdata_forced_if_transition=true persisted_state_readback=true",
+        scope_rows[0] if len(scope_rows) == 1 else "",
+    )
+    if (
+        len(gates) != 2
+        or any(gate is None for gate in gates)
+        or len(staged_rows) != 1
+        or len(accepted_rows) != 1
+        or len(scope_rows) != 1
+        or len(receipt_rows) != 1
+        or len(release_rows) != 1
+        or accepted is None
+        or durable_receipt is None
+        or release is None
+        or scope is None
+    ):
+        raise RuntimeError("fallback crash emitted a missing, malformed, or premature durable receipt")
+    first_gate, fallback_gate = gates
+    staged = re.fullmatch(
+        re.escape(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
+        + r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) action_idempotency_key=([^ ]+) "
+        + r"tick_idempotency_key=([^ ]+) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
+        + r"durable=false digest=([0-9a-f]{64})",
+        staged_rows[0],
+    )
+    if (
+        staged is None
+        or first_intent.group(2) != "1"
+        or first_intent.group(3) != "1"
+        or first_intent.group(5) != snapshot_key
+        or int(first_intent.group(10)) != int(baseline.group(4))
+        or tuple(map(int, first_intent.groups()[5:8])) != position
+        or int(first_gate.group(2)) != 1
+        or int(first_gate.group(3)) != 1
+        or tuple(map(int, first_gate.groups()[3:6])) != position
+        or staged.groups() != (
+            first_intent.group(1), first_intent.group(2), first_intent.group(3),
+            first_intent.group(4), first_intent.group(5), *first_intent.groups()[5:8],
+            first_intent.group(10), first_intent.group(11),
+        )
+        or accepted.groups() != (first_intent.group(1), first_intent.group(2), first_intent.group(2))
+        or scope.groups() != (first_intent.group(1), first_intent.group(2))
+        or durable_receipt.group(1).lower() != world_id.lower()
+        or durable_receipt.group(2) != first_intent.group(1)
+        or durable_receipt.group(3) != first_intent.group(2)
+        or tuple(map(int, durable_receipt.groups()[3:6])) != position
+        or durable_receipt.group(7) != first_intent.group(11)
+        or release.group(1) != first_intent.group(1)
+        or release.group(2) != first_intent.group(3)
+        or release.group(3) != "1"
+        or tuple(map(int, release.groups()[3:6])) != position
+        or fallback_intent.group(2) != "2"
+        or fallback_intent.group(3) != "2"
+        or fallback_intent.group(9) != "minecraft:gold_block"
+        or int(fallback_intent.group(10)) <= 0
+        or tuple(map(int, fallback_intent.groups()[5:8])) != position
+        or int(fallback_intent.group(1)) <= int(first_intent.group(1))
+        or int(fallback_gate.group(2)) != 2
+        or int(fallback_gate.group(3)) != 1
+        or tuple(map(int, fallback_gate.groups()[3:6])) != position
+        or first_gate.group(1) != first_intent.group(1)
+        or fallback_gate.group(1) != fallback_intent.group(1)
+        or int(first_intent.group(1)) >= int(fallback_intent.group(1))
+        or not (
+            runtime_output.index(PLAYER_ACTION_DURABLE_INTENT)
+            < runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+            < min(runtime_output.index(PLAYER_ACTION_DURABLE_COMMIT_STAGED), runtime_output.index(PLAYER_ACTION_WORLD_SNAPSHOT))
+            < max(runtime_output.index(PLAYER_ACTION_DURABLE_COMMIT_STAGED), runtime_output.index(PLAYER_ACTION_WORLD_SNAPSHOT))
+            < runtime_output.index(WORLD_COMMIT_DURABLE_ACCEPTED)
+            < runtime_output.index(WORLD_DURABLE_RECEIPT_SCOPE)
+            < runtime_output.index(WORLD_DURABLE_RECEIPT)
+            < runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ")
+            < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")
+        )
+    ):
+        raise RuntimeError("fallback crash did not follow one exact forced receipt and one unreceipted Gold intent")
+
+    fallback_baseline = _marker_lines(client_output, "M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED ")
+    fallback_sequence = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED actions_started=2 "
+        + rf"position=\({position[0]}, {position[1]}, {position[2]}\) "
+        + rf"initial_state_ids={client.group(4)},(\d+) same_connection=true "
+        + r"sequence_ranges=1-3,4-6 crash_after_second_stop=true",
+        one(client_output, "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED ", "two-action crash marker"),
+    )
+    crash_disconnect = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        + r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        + r"start_sent=True stop_sent=True start_ack=(True|False) stop_ack=(True|False) packets=(\d+)",
+        one(client_output, "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT ", "abrupt Protocol 763 disconnect"),
+    )
+    baseline_update = re.fullmatch(
+        r"M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        + r"previous_state_id=(\d+) state_id=(\d+) packets=(\d+)",
+        fallback_baseline[0] if len(fallback_baseline) == 1 else "",
+    )
+    target_discovery = re.fullmatch(
+        r"M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+        + r"position=\((-?\d+), (-?\d+), (-?\d+)\) state_id=(\d+) "
+        + r"ray_entry_distance=(\d+(?:\.\d+)?) candidate_update_count=(\d+)",
+        one(client_output, "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE ", "authoritative target discovery"),
+    )
+    if (
+        fallback_sequence is None
+        or crash_disconnect is None
+        or baseline_update is None
+        or target_discovery is None
+        or tuple(map(int, crash_disconnect.groups()[:3])) != position
+        or int(crash_disconnect.group(4)) != int(fallback_intent.group(10))
+        or tuple(map(int, baseline_update.groups()[:3])) != position
+        or tuple(map(int, baseline_update.groups()[3:5])) != (int(client.group(4)), int(fallback_intent.group(10)))
+        or int(fallback_sequence.group(1)) != int(fallback_intent.group(10))
+        or int(target_discovery.group(4)) != int(client.group(4))
+        or tuple(map(int, target_discovery.groups()[:3])) != position
+        or float(target_discovery.group(5)) > 4.5
+        or int(target_discovery.group(6)) <= 0
+        or client_output.index(_marker_lines(
+            client_output, "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+        )[0]) > client_output.index(client_actions[0])
+        or len(_marker_lines(client_output, "M3_CLIENT_HOTBAR_SLOT_SELECTED ")) != 2
+    ):
+        raise RuntimeError("Protocol 763 client did not observe the exact forced Gold baseline before its crashed action")
+
+    callback_id = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
+    loaded = re.fullmatch(
+        re.escape(UNKNOWN_WORLD_CALLBACK_MOD_LOADED)
+        + rf"enabled=true callback_id={re.escape(callback_id)} handoff_failure=none deferred_ticks=(\d+)",
+        one(runtime_output, UNKNOWN_WORLD_CALLBACK_MOD_LOADED, "unknown Fabric callback Mod"),
+    )
+    captured = re.fullmatch(
+        re.escape(UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED)
+        + rf"callback_id={re.escape(callback_id)} event=PlayerBlockBreakEvents\.AFTER "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass after=minecraft:air "
+        + r"setter_deferred=true rust_write_permit=none",
+        one(runtime_output, UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED, "unpermitted Fabric target capture"),
+    )
+    attempted = re.fullmatch(
+        re.escape(UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT)
+        + rf"callback_id={re.escape(callback_id)} event=ServerTickEvents\.END_SERVER_TICK "
+        + r"setter=ServerWorld\.setBlockState position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=minecraft:air after=minecraft:gold_block delay_ticks=(\d+) "
+        + r"handoff_failure=none rust_write_permit=none",
+        one(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT, "unpermitted Java setter"),
+    )
+    callback_result = re.fullmatch(
+        re.escape(UNKNOWN_WORLD_CALLBACK_WRITE_RESULT)
+        + rf"callback_id={re.escape(callback_id)} setter_result=true applied=true "
+        + r"after=minecraft:gold_block state_id=(\d+) failure_expected=false",
+        one(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_RESULT, "Java Gold setter result"),
+    )
+    post_ack_task = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+        + r"task=java-fallback-crash-baseline run_after_tick_ack=true",
+        one(
+            runtime_output,
+            "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED ",
+            "post-ACK Java fallback baseline task",
+        ),
+    )
+    forced_gold_baseline = re.fullmatch(
+        r"RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
+        + rf"world_id=({uuid_pattern}) revision=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"block=minecraft:gold_block state_id=(\d+) owner=java rust_checkpoint_empty=true "
+        + r"chunk_save_completed=true region_file_force=true region_directory_force=true "
+        + r"exact_region_readback=true run_after_tick_ack=true",
+        one(
+            runtime_output,
+            "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ",
+            "forced Java-owned Gold crash baseline",
+        ),
+    )
+    handoff = re.fullmatch(
+        re.escape(WORLD_AUTHORITY_JAVA_FALLBACK)
+        + r"revision=(\d+) reason=tracked-cell-java-write participant_readback=true "
+        + r"rust_map_invalidated=true before_write=true",
+        one(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK, "Java ownership handoff"),
+    )
+    prepared = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + rf"adjacent_fixture=false exact_player=true player_uuid=({uuid_pattern})",
+        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED ", "same-cell fallback fixture"),
+    )
+    tool = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED "
+        + r"item=minecraft:diamond_pickaxe count=1 hotbar_slot=0 selected_slot=0 "
+        + rf"exact_player=true player_uuid=({uuid_pattern})",
+        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED ", "fallback tool"),
+    )
+    fallback_action = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:gold_block before_state_id=(\d+) durable_handoff_required=true",
+        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline ", "fallback route selection"),
+    )
+    continuity = re.fullmatch(
+        r"RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED revision=(\d+) "
+        + r"candidate_revision=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"previous_after=(minecraft:[a-z0-9_]+) previous_after_state_id=(\d+) "
+        + r"before=(minecraft:[a-z0-9_]+) before_state_id=(\d+) "
+        + r"participant_owner=java rust_checkpoint_empty=true same_target=true",
+        one(runtime_output, "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED ", "Java-owned revision continuity"),
+    )
+    if (
+        callback_result is None
+        or post_ack_task is None
+        or forced_gold_baseline is None
+        or forced_gold_baseline.group(1).lower() != world_id.lower()
+        or forced_gold_baseline.group(2) != first_intent.group(2)
+        or tuple(map(int, forced_gold_baseline.groups()[2:5])) != position
+        or int(forced_gold_baseline.group(6)) != int(callback_result.group(1))
+        or int(forced_gold_baseline.group(6)) != int(fallback_intent.group(10))
+        or not (
+            runtime_output.index(UNKNOWN_WORLD_CALLBACK_WRITE_RESULT)
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED ")
+            < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ")
+            < runtime_output.index(PLAYER_ACTION_DURABLE_INTENT, runtime_output.index(PLAYER_ACTION_DURABLE_INTENT) + 1)
+        )
+    ):
+        raise RuntimeError("forced Java-owned Gold crash baseline does not prove the exact saved before-state")
+    if (
+        loaded is None
+        or int(loaded.group(1)) != 12
+        or captured is None
+        or tuple(map(int, captured.groups())) != position
+        or attempted is None
+        or tuple(map(int, attempted.groups()[:3])) != position
+        or int(attempted.group(4)) < 12
+        or handoff is None
+        or handoff.group(1) != first_intent.group(2)
+        or prepared is None
+        or tuple(map(int, prepared.groups()[:3])) != position
+        or prepared.group(4).lower() != player_uuid
+        or tool is None
+        or tool.group(1).lower() != player_uuid
+        or fallback_action is None
+        or tuple(map(int, fallback_action.groups()[:3])) != position
+        or int(fallback_action.group(4)) != int(callback_result.group(1))
+        or int(fallback_action.group(4)) != int(fallback_intent.group(10))
+        or continuity is None
+        or continuity.group(1) != first_intent.group(2)
+        or continuity.group(2) != fallback_intent.group(2)
+        or tuple(map(int, continuity.groups()[2:5])) != position
+        or continuity.group(6) != "minecraft:air"
+        or int(continuity.group(7)) != 0
+        or continuity.group(8) != "minecraft:gold_block"
+        or int(continuity.group(9)) != int(fallback_intent.group(10))
+        or any(
+            callback_id in line
+            for line in runtime_output.splitlines()
+            if "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED" in line
+        )
+    ):
+        raise RuntimeError("unknown Fabric setter did not hand the exact tracked cell to Java before Gold was written")
+
+    fallback_write = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
+        + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"ownership_handoff_before_write=true vanilla_writer=true",
+        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ", "fallback write authorization"),
+    )
+    crash = re.fullmatch(
+        r"RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 "
+        + rf"tick_sequence=(\d+) operation_sequence=(\d+) world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
+        + rf"generation=(\d+) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"setter_return=true region_file_force=false durable_receipt=false packet_gate_released=false",
+        one(runtime_output, "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ", "setter-return halt"),
+    )
+    if (
+        fallback_write is None
+        or crash is None
+        or fallback_write.group(1) != "1"
+        or fallback_write.group(2) != "2"
+        or fallback_write.group(3) != fallback_intent.group(4)
+        or tuple(map(int, fallback_write.groups()[3:6])) != position
+        or int(fallback_write.group(7)) != int(fallback_intent.group(10))
+        or int(crash.group(1)) != int(fallback_intent.group(1))
+        or crash.group(2) != "2"
+        or crash.group(3).lower() != world_id.lower()
+        or crash.group(4).lower() != snapshot.group(2).lower()
+        or crash.group(5) != "1"
+        or tuple(map(int, crash.groups()[5:8])) != position
+        or int(crash.group(9)) != int(fallback_intent.group(10))
+        or len(_marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK ")) != 1
+        or len(_marker_lines(runtime_output, "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED ")) != 1
+        or len(_marker_lines(runtime_output, "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")) != 1
+        or len(_marker_lines(runtime_output, PLAYER_ACTION_WORLD_CHANGE)) != 1
+    ):
+        raise RuntimeError("Java setter halt did not bind the unreceipted v3 Gold-to-Air write to its exact owner and action")
+
+    return {
+        "worldId": world_id,
+        "worldName": world_name,
+        "epoch": snapshot.group(2),
+        "playerUuid": player_uuid,
+        "sessionGenerations": [1],
+        "completedSessions": 0,
+        "position": list(position),
+        "positions": [list(position), list(position)],
+        "snapshotIdempotencyKeys": [snapshot_key],
+        "actionIdempotencyKeys": [action_key, fallback_write.group(3)],
+        "initialGlassStateId": int(client.group(4)),
+        "fallbackBaselineBlock": "minecraft:gold_block",
+        "fallbackBaselineStateId": int(fallback_intent.group(10)),
+        "fallbackBaselineForced": {
+            "revision": int(forced_gold_baseline.group(2)),
+            "regionFileForce": True,
+            "regionDirectoryForce": True,
+            "exactRegionReadback": True,
+            "afterAcknowledgedTick": True,
+        },
+        "firstActionDurableReceipt": {
+            "sequence": int(first_intent.group(1)),
+            "revision": int(first_intent.group(2)),
+            "operationSequence": int(first_intent.group(3)),
+            "digest": durable_receipt.group(7),
+            "packetGateReleasedAfterReceipt": True,
+        },
+        "pendingFallbackIntent": {
+            "tickSequence": int(fallback_intent.group(1)),
+            "revision": int(fallback_intent.group(2)),
+            "operationSequence": int(fallback_intent.group(3)),
+            "idempotencyKey": fallback_intent.group(4),
+            "digest": fallback_intent.group(11),
+        },
+        "fallbackWrite": {
+            "version": 3,
+            "beforeBlock": "minecraft:gold_block",
+            "beforeStateId": int(fallback_intent.group(10)),
+            "afterBlock": "minecraft:air",
+            "afterStateId": 0,
+            "setterReturned": True,
+            "regionFileForced": False,
+            "durableReceipt": False,
+            "packetGateReleased": False,
+        },
+        "clientSawGoldBaseline": True,
+        "sameConnectionSequentialActions": True,
+        "sameCellJavaFallback": True,
+        "clientDisconnect": {
+            "abrupt": True,
+            "reason": "server-process-halted-after-java-fallback-setter-return",
+            "fallbackInitialStateId": int(crash_disconnect.group(4)),
+        },
+    }
+
+
+def verify_offline_java_fallback_after_write_crash_client_report(report_data, action_evidence):
+    """Cross-check both fallback actions against the bounded Protocol 763 JSON report."""
+    status = report_data.get("status")
+    login = report_data.get("login")
+    actions = login.get("playerActions") if isinstance(login, dict) else None
+    if (
+        not isinstance(status, dict)
+        or not isinstance(status.get("version"), dict)
+        or status["version"].get("protocol") != 763
+        or not isinstance(login, dict)
+        or login.get("loginSuccessPackets") != 1
+        or login.get("gameJoinPackets") != 1
+        or not isinstance(actions, list)
+        or len(actions) != 2
+        or login.get("playerAction") != actions[0]
+    ):
+        raise RuntimeError("fallback crash JSON report does not contain exactly two actions in one Protocol 763 login")
+    first, fallback = actions
+    if (
+        not isinstance(first, dict)
+        or not isinstance(fallback, dict)
+        or first.get("position") != action_evidence["position"]
+        or first.get("initialBlockId") != "minecraft:glass"
+        or first.get("expectedInitialStateId") != action_evidence["initialGlassStateId"]
+        or first.get("unmatchedAbortSequence") != 1
+        or first.get("startSequence") != 2
+        or first.get("stopSequence") != 3
+        or first.get("acknowledgedSequences") != [2, 3]
+        or first.get("abruptDisconnect") is True
+        or first.get("finalStateId") not in (0, action_evidence["fallbackBaselineStateId"])
+        or fallback.get("position") != action_evidence["position"]
+        or fallback.get("expectedInitialStateId") != action_evidence["fallbackBaselineStateId"]
+        or fallback.get("unmatchedAbortSequence") != 4
+        or fallback.get("startSequence") != 5
+        or fallback.get("stopSequence") != 6
+        or fallback.get("acknowledgedSequences") != [5]
+        or fallback.get("abruptDisconnect") is not True
+        or fallback.get("glassUpdateObserved") is not True
+        or not isinstance(first.get("initialBlockUpdates"), list)
+        or not any(
+            isinstance(update, dict)
+            and update.get("position") == action_evidence["position"]
+            and update.get("stateId") == action_evidence["initialGlassStateId"]
+            for update in first["initialBlockUpdates"]
+        )
+        or not isinstance(fallback.get("initialBlockUpdates"), list)
+        or not any(
+            isinstance(update, dict)
+            and update.get("position") == action_evidence["position"]
+            and update.get("stateId") == action_evidence["fallbackBaselineStateId"]
+            for update in fallback["initialBlockUpdates"]
+        )
+    ):
+        raise RuntimeError("fallback crash JSON report diverges from the exact first Glass and second Gold actions")
+    baseline_updates = login.get("fallbackBaselineUpdates")
+    if (
+        not isinstance(baseline_updates, list)
+        or not any(
+            isinstance(update, dict)
+            and update.get("position") == action_evidence["position"]
+            and update.get("stateId") == action_evidence["fallbackBaselineStateId"]
+            for update in baseline_updates
+        )
+    ):
+        raise RuntimeError("fallback crash JSON report did not retain the exact Java-owned Gold state update")
+    return {
+        "protocol": 763,
+        "loginSuccessPackets": 1,
+        "gameJoinPackets": 1,
+        "actions": actions,
+        "fallbackBaselineUpdates": baseline_updates,
+    }
+
+
+def verify_offline_java_fallback_after_write_crash_recovery(
+    runtime_output,
+    action_evidence,
+    chunk_state,
+):
+    """Require the forced Java-owned Gold baseline after discarding the unreceipted setter result."""
+    world_id, world_name = installed_world_identity(runtime_output, "Java fallback crash recovery")
+    if world_id != action_evidence["worldId"] or world_name != action_evidence["worldName"]:
+        raise RuntimeError("Java fallback crash recovery opened a different saved world")
+    expected_position = tuple(action_evidence["position"])
+    expected_player = str(action_evidence["playerUuid"]).lower()
+    expected_state = int(action_evidence["fallbackBaselineStateId"])
+    pending = action_evidence["pendingFallbackIntent"]
+
+    recovered_rows = _marker_lines(runtime_output, WORLD_COMMIT_INTENT_RECOVERED)
+    recovered = re.fullmatch(
+        re.escape(WORLD_COMMIT_INTENT_RECOVERED)
+        + rf"outcome=discarded revision={pending['revision']} live_matches=saved-before "
+        + rf"world_id=({re.escape(world_id)}) sequence={pending['tickSequence']} "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + rf"before=minecraft:gold_block before_state_id={expected_state} "
+        + r"after=minecraft:air after_state_id=0 digest=([0-9a-f]{64})",
+        recovered_rows[0] if len(recovered_rows) == 1 else "",
+    )
+    resolution_rows = _marker_lines(runtime_output, WORLD_COMMIT_RECOVERY_RESOLVED)
+    resolution = re.fullmatch(
+        re.escape(WORLD_COMMIT_RECOVERY_RESOLVED)
+        + rf"outcome=discarded revision={pending['revision']} block=minecraft:air "
+        + r"region_file_force=true region_directory_force=true participant_readback=true "
+        + r"participant_file_force=true participant_directory_force=true region_file_absent=false "
+        + rf"digest=({re.escape(pending['digest'])}) world_id=({re.escape(world_id)}) "
+        + rf"sequence={pending['tickSequence']} dimension=minecraft:overworld "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:gold_block "
+        + rf"before_state_id={expected_state} after=minecraft:air after_state_id=0",
+        resolution_rows[0] if len(resolution_rows) == 1 else "",
+    )
+    owner_rows = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ",
+    )
+    owner = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
+        + r"revision_baseline_restored=true rust_cells_restored=false "
+        + r"rust_map_invalidated=true live_receipt_match_required=false",
+        owner_rows[0] if len(owner_rows) == 1 else "",
+    )
+    baseline_rows = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ",
+    )
+    baseline = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+        + rf"world_id=({re.escape(world_id)}) sequence=(\d+) revision=(\d+) "
+        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"after=minecraft:air after_state_id=0 checkpoint_present=false "
+        + r"baseline_route=java-owner-revision digest=([0-9a-f]{64})",
+        baseline_rows[0] if len(baseline_rows) == 1 else "",
+    )
+    readback_rows = _marker_lines(runtime_output, PLAYER_ACTION_PERSISTENCE_RELOADED)
+    readback = re.fullmatch(
+        re.escape(PLAYER_ACTION_PERSISTENCE_RELOADED)
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + rf"block=minecraft:gold_block state_id={expected_state} loaded=true write=false "
+        + r"view_match=false exact_player=true player_uuid=([0-9a-fA-F-]{36})",
+        readback_rows[0] if len(readback_rows) == 1 else "",
+    )
+    empty_inventory_rows = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY ",
+    )
+    empty_inventory = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty "
+        + rf"uuid=({re.escape(expected_player)}) packet_id=\d+ window_id=0 slot_count=46 "
+        + r"all_slots_empty=true exact_player=true",
+        empty_inventory_rows[0] if len(empty_inventory_rows) == 1 else "",
+    )
+    session_rows = _marker_lines(runtime_output, SESSION_COMPLETE)
+    session = re.fullmatch(
+        re.escape(SESSION_COMPLETE)
+        + r" generation=1 uuid=([0-9a-fA-F-]{36}) username=M3Installed "
+        + r"rust_packets_to_java=\d+ java_packets_to_rust=\d+ java_outbound_bytes=\d+ "
+        + r"rust_disconnect=true java_close=true",
+        session_rows[0] if len(session_rows) == 1 else "",
+    )
+    if (
+        recovered is None
+        or resolution is None
+        or recovered.group(1).lower() != world_id.lower()
+        or tuple(map(int, recovered.groups()[1:4])) != expected_position
+        or recovered.group(5) != pending["digest"]
+        or tuple(map(int, resolution.groups()[2:5])) != expected_position
+        or owner is None
+        or int(owner.group(1)) != action_evidence["firstActionDurableReceipt"]["revision"]
+        or baseline is None
+        or baseline.group(1).lower() != world_id.lower()
+        or int(baseline.group(2)) != action_evidence["firstActionDurableReceipt"]["sequence"]
+        or int(baseline.group(3)) != action_evidence["firstActionDurableReceipt"]["revision"]
+        or tuple(map(int, baseline.groups()[3:6])) != expected_position
+        or baseline.group(7) != action_evidence["firstActionDurableReceipt"]["digest"]
+        or readback is None
+        or tuple(map(int, readback.groups()[:3])) != expected_position
+        or readback.group(4).lower() != expected_player
+        or empty_inventory is None
+        or session is None
+        or session.group(1).lower() != expected_player
+        or chunk_state.get("position") != list(expected_position)
+        or chunk_state.get("stateId") != expected_state
+        or "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED " in runtime_output
+        or "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED " in runtime_output
+        or _marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)
+        or _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+        or _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        or not (
+            runtime_output.index(recovered_rows[0])
+            < runtime_output.index(resolution_rows[0])
+            < runtime_output.index(baseline_rows[0])
+            < runtime_output.index(owner_rows[0])
+            < runtime_output.index(readback_rows[0])
+            < runtime_output.index(empty_inventory_rows[0])
+        )
+        or "All dimensions are saved" not in runtime_output
+    ):
+        raise RuntimeError(
+            "same-world crash recovery did not discard the unreceipted Air write and read back Java-owned Gold"
+        )
+    return {
+        "worldId": world_id,
+        "worldName": world_name,
+        "playerUuid": expected_player,
+        "position": list(expected_position),
+        "unreceiptedFallbackIntentDiscarded": True,
+        "savedBlock": "minecraft:gold_block",
+        "savedStateId": expected_state,
+        "participantOwner": "java",
+        "rustCheckpointEmpty": True,
+        "rustCellsRestored": False,
+        "sameWorldAndPlayer": True,
+        "serverReadWithoutWrite": True,
+        "clientChunkDataReadback": chunk_state,
+    }
+
+
 def verify_offline_durable_inventory_callback_recovery(
     runtime_output, client_output, action_evidence, *, require_durable_receipt=True
 ):
@@ -11307,6 +12050,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-java-fallback-after-write-crash-and-reload",
+        action="store_true",
+        help=(
+            "crash immediately after the Java-owned version-three fallback setter returns but before region force or receipt, "
+            "then require same-world recovery to preserve the forced Gold baseline and Java ownership"
+        ),
+    )
+    parser.add_argument(
         "--player-duplicate-start-fail-closed-and-reload",
         action="store_true",
         help=(
@@ -11431,6 +12182,7 @@ def main():
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
             args.player_durable_java_fallback_break_and_reload,
+            args.player_durable_java_fallback_after_write_crash_and_reload,
             args.player_duplicate_start_fail_closed_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
@@ -11490,6 +12242,7 @@ def main():
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_sequential_break_and_reload
         or args.player_durable_java_fallback_break_and_reload
+        or args.player_durable_java_fallback_after_write_crash_and_reload
         or args.player_duplicate_start_fail_closed_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
@@ -11520,7 +12273,13 @@ def main():
         or live_tick_save_delay_profile
     )
     offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
-    offline_durable_java_fallback_profile = args.player_durable_java_fallback_break_and_reload
+    offline_durable_java_fallback_after_write_crash_profile = (
+        args.player_durable_java_fallback_after_write_crash_and_reload
+    )
+    offline_durable_java_fallback_profile = (
+        args.player_durable_java_fallback_break_and_reload
+        or offline_durable_java_fallback_after_write_crash_profile
+    )
     offline_durable_two_action_profile = (
         offline_durable_sequential_break_profile or offline_durable_java_fallback_profile
     )
@@ -11621,6 +12380,7 @@ def main():
     action_client_report = (
         evidence / "action-client-report.json"
         if live_tick_save_delay_profile
+        or offline_durable_java_fallback_after_write_crash_profile
         or offline_durable_receipt_failure_profile
         or offline_playerdata_close_deferral_profile
         or duplicate_start_failure_profile
@@ -11630,6 +12390,7 @@ def main():
     cargo_log = evidence / "cargo.log"
 
     environment = os.environ.copy()
+    environment.pop("RS_FABRIC_M3_TEST_CRASH_AFTER_JAVA_FALLBACK_WRITE", None)
     environment.update(
         {
             "TMPDIR": str(temporary_root),
@@ -11855,6 +12616,9 @@ def main():
         elif offline_playerdata_close_deferral_profile:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS"] = "5000"
+        elif offline_durable_java_fallback_after_write_crash_profile:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_CRASH_AFTER_JAVA_FALLBACK_WRITE"] = "1"
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
                 [
@@ -12502,6 +13266,14 @@ def main():
             if offline_durable_java_fallback_profile:
                 client_command.append("--m3-break-same-block-after-java-update")
                 client_command.extend(("--m3-select-hotbar-slot", "0"))
+            if offline_durable_java_fallback_after_write_crash_profile:
+                if action_client_report is None:
+                    raise RuntimeError("Java-fallback crash profile did not reserve its Protocol 763 client report")
+                client_command.extend((
+                    "--m3-break-fallback-second-action-allow-abrupt-disconnect",
+                    "--report",
+                    str(action_client_report),
+                ))
             if duplicate_start_failure_profile:
                 if action_client_report is None:
                     raise RuntimeError("duplicate-start profile did not reserve its Protocol 763 client report")
@@ -12621,6 +13393,7 @@ def main():
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
         expected_status = (
             1 if duplicate_start_failure_profile
+            else 89 if offline_durable_java_fallback_after_write_crash_profile
             else 86 if offline_durable_inventory_callback_after_playerdata_force_crash
             else 0
         )
@@ -12649,6 +13422,21 @@ def main():
                 )
             ):
                 raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
+        elif offline_durable_java_fallback_after_write_crash_profile:
+            crash_rows = _marker_lines(
+                output, "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT "
+            )
+            if len(crash_rows) != 1 or any(
+                marker in output
+                for marker in (
+                    SESSION_COMPLETE,
+                    PROFILE_COMPLETE,
+                    "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
+                )
+            ):
+                raise RuntimeError(
+                    "fallback setter crash must occur exactly once before graceful session or runtime completion"
+                )
         elif offline_durable_receipt_failure_profile:
             if offline_durable_inventory_callback_after_playerdata_force_crash:
                 for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
@@ -12711,6 +13499,8 @@ def main():
                 if offline_playerdata_close_deferral_profile
                 else "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED"
                 if duplicate_start_failure_profile
+                else "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED"
+                if offline_durable_java_fallback_after_write_crash_profile
                 else "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
                 if offline_durable_receipt_failure_profile
                 else "M3_PLAYER_BLOCK_BREAK_OK"
@@ -12720,7 +13510,11 @@ def main():
                     f"Protocol 763 client did not complete expected action marker {expected_client_action_marker}:\n"
                     f"{client_output[-8000:]}"
                 )
-            if not offline_durable_receipt_failure_profile and not duplicate_start_failure_profile and (
+            if (
+                not offline_durable_receipt_failure_profile
+                and not offline_durable_java_fallback_after_write_crash_profile
+                and not duplicate_start_failure_profile
+                and (
                 (
                     "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
                     if offline_durable_two_action_profile
@@ -12731,6 +13525,7 @@ def main():
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " not in output
                 or (inventory_callback_profile and INVENTORY_CALLBACK_COMMITTED not in output)
+                )
             ):
                 raise RuntimeError(
                     "the Rust action transaction, exact Java world snapshot, and receipt were not all accepted:\n"
@@ -12784,7 +13579,7 @@ def main():
                 label="fail-closed player action",
             )
             world_domain_ownership = fail_closed_world_identity["ownership"]
-        elif offline_durable_receipt_failure_profile:
+        elif offline_durable_receipt_failure_profile or offline_durable_java_fallback_after_write_crash_profile:
             owner_rows = _marker_lines(
                 output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
             )
@@ -12795,7 +13590,7 @@ def main():
             )
             if owner_match is None:
                 raise RuntimeError(
-                    "durable-receipt failure did not start under one Java world owner and Rust time owner"
+                    "injected-failure profile did not start under one Java world owner and Rust time owner"
                 )
             world_domain_ownership = {
                 "worldAuthority": "java",
@@ -12808,9 +13603,14 @@ def main():
                 output,
                 label="installed runtime",
             )
-        if not offline_durable_receipt_failure_profile and not duplicate_start_failure_profile and (
+        if (
+            not offline_durable_receipt_failure_profile
+            and not offline_durable_java_fallback_after_write_crash_profile
+            and not duplicate_start_failure_profile
+            and (
             "All dimensions are saved" not in output
             or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output
+            )
         ):
             raise RuntimeError("installed server did not save all dimensions and finish its stop callback")
         tick_summary = re.search(
@@ -12818,7 +13618,11 @@ def main():
             r"rust_grants=(\d+) java_acks=(\d+) failure=None",
             output,
         )
-        if offline_durable_receipt_failure_profile or duplicate_start_failure_profile:
+        if (
+            offline_durable_receipt_failure_profile
+            or offline_durable_java_fallback_after_write_crash_profile
+            or duplicate_start_failure_profile
+        ):
             if tick_summary is not None:
                 raise RuntimeError("failed player-action profile unexpectedly emitted a graceful tick summary")
         elif tick_summary is None or tick_summary.group(1) != tick_summary.group(2):
@@ -12828,7 +13632,9 @@ def main():
         ]
         expected_completed_sessions = (
             0
-            if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
+            if offline_durable_receipt_failure_profile
+            or offline_durable_java_fallback_after_write_crash_profile
+            or duplicate_start_failure_profile
             else 2
             if reconnect_profile
             else 1
@@ -12858,9 +13664,12 @@ def main():
         observer_report = None
         observer_data = None
         observer_report_missing_reason = None
-        if not observer_report_source.is_file() and offline_durable_inventory_callback_after_playerdata_force_crash:
+        if not observer_report_source.is_file() and (
+            offline_durable_inventory_callback_after_playerdata_force_crash
+            or offline_durable_java_fallback_after_write_crash_profile
+        ):
             observer_report_missing_reason = (
-                "intentional-playerdata-force-Runtime.halt-bypassed-observer-shutdown-flush"
+                "intentional-Runtime.halt-bypassed-observer-shutdown-flush"
             )
         elif not observer_report_source.is_file():
             raise RuntimeError(f"M3 observer did not publish its report: {observer_report_source}")
@@ -12946,6 +13755,17 @@ def main():
                         client_initiated_disconnect=True,
                     )
                 )
+            elif offline_durable_java_fallback_after_write_crash_profile:
+                if action_client_report is None or not action_client_report.is_file():
+                    raise RuntimeError("Java-fallback crash did not retain its Protocol 763 action report")
+                action_evidence = verify_offline_java_fallback_after_write_crash(
+                    output,
+                    client_output,
+                )
+                action_evidence["clientReport"] = verify_offline_java_fallback_after_write_crash_client_report(
+                    json.loads(action_client_report.read_text(encoding="utf-8")),
+                    action_evidence,
+                )
             else:
                 action_evidence = verify_player_action_identity(
                     output,
@@ -12970,7 +13790,10 @@ def main():
                     output,
                     action_evidence,
                 )
-            if offline_durable_java_fallback_profile:
+            if (
+                offline_durable_java_fallback_profile
+                and not offline_durable_java_fallback_after_write_crash_profile
+            ):
                 action_evidence = verify_offline_durable_java_fallback_break(
                     output,
                     client_output,
@@ -13040,6 +13863,9 @@ def main():
                     [
                         runtime,
                         installed_player_reload_runtime_option(
+                            java_owner_gold_after_write_crash=(
+                                offline_durable_java_fallback_after_write_crash_profile
+                            ),
                             java_fallback=offline_durable_java_fallback_profile,
                             sequential_break=offline_durable_sequential_break_profile,
                             duplicate_start_failure=duplicate_start_failure_profile,
@@ -13104,6 +13930,8 @@ def main():
                         if offline_after_image_force_failure_profile
                         else action_evidence["initialGlassStateId"]
                         if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
+                        else action_evidence["fallbackBaselineStateId"]
+                        if offline_durable_java_fallback_after_write_crash_profile
                         else 0
                     ),
                 ))
@@ -13172,6 +14000,8 @@ def main():
                     if offline_after_image_force_failure_profile
                     else action_evidence["initialGlassStateId"]
                     if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
+                    else action_evidence["fallbackBaselineStateId"]
+                    if offline_durable_java_fallback_after_write_crash_profile
                     else 0,
                     "offline durable-force promotion recovery"
                     if offline_after_image_force_failure_profile
@@ -13229,8 +14059,20 @@ def main():
                 "loaded=true write=false view_match=true exact_player=true"
                 in reload_output
             )
+            reload_gold_readback = (
+                offline_durable_java_fallback_after_write_crash_profile
+                and f"block=minecraft:gold_block state_id={action_evidence['fallbackBaselineStateId']} "
+                "loaded=true write=false view_match=false exact_player=true"
+                in reload_output
+            )
             reload_air_readback = (
-                (offline_after_image_force_failure_profile or offline_durable_java_fallback_profile)
+                (
+                    offline_after_image_force_failure_profile
+                    or (
+                        offline_durable_java_fallback_profile
+                        and not offline_durable_java_fallback_after_write_crash_profile
+                    )
+                )
                 and (
                     "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true"
                     if offline_durable_java_fallback_profile
@@ -13268,7 +14110,13 @@ def main():
                     action_evidence,
                     reload_chunk_states,
                 )
-            if offline_durable_java_fallback_profile:
+            if offline_durable_java_fallback_after_write_crash_profile:
+                durable_reload_evidence = verify_offline_java_fallback_after_write_crash_recovery(
+                    reload_output,
+                    action_evidence,
+                    reload_chunk_state,
+                )
+            elif offline_durable_java_fallback_profile:
                 durable_reload_evidence = verify_offline_durable_java_fallback_recovery(
                     reload_output,
                     action_evidence,
@@ -13322,7 +14170,9 @@ def main():
                 or persisted_position is None
                 or tuple(map(int, persisted_position.groups())) != action_position
                 or (
-                    not reload_air_readback or not reload_inventory_readback
+                    not reload_gold_readback
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else not reload_air_readback or not reload_inventory_readback
                     if offline_after_image_force_failure_profile
                     else not reload_glass_readback or not reload_inventory_readback
                     if offline_durable_receipt_failure_profile
@@ -13345,8 +14195,20 @@ def main():
                 or (offline_durable_receipt_failure_profile and not reload_inventory_readback)
                 or (offline_durable_sequential_break_profile and not reload_air_update)
                 or (offline_durable_sequential_break_profile and durable_reload_evidence is None)
-                or (offline_durable_java_fallback_profile and not reload_air_readback)
-                or (offline_durable_java_fallback_profile and durable_reload_evidence is None)
+                or (
+                    offline_durable_java_fallback_profile
+                    and not offline_durable_java_fallback_after_write_crash_profile
+                    and not reload_air_readback
+                )
+                or (
+                    offline_durable_java_fallback_after_write_crash_profile
+                    and durable_reload_evidence is None
+                )
+                or (
+                    offline_durable_java_fallback_profile
+                    and not offline_durable_java_fallback_after_write_crash_profile
+                    and durable_reload_evidence is None
+                )
                 or "All dimensions are saved" not in reload_output
             ):
                 raise RuntimeError(
@@ -13380,7 +14242,9 @@ def main():
             reload_observer_source.with_name(reload_observer_source.name + ".lock").unlink(missing_ok=True)
             reload_evidence = {
                 "runtimeCommand": (
-                    "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
+                    "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload"
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
                     if offline_durable_sequential_break_profile
                     else "--m3-player-action-smoke-reload-glass"
                     if duplicate_start_failure_profile
@@ -13402,9 +14266,25 @@ def main():
                 "rustBind": f"127.0.0.1:{reload_rust_port}",
                 "sameWorld": True,
                 "position": list(action_position),
-                "serverReadAirFromSavedWorld": offline_after_image_force_failure_profile or not (offline_durable_receipt_failure_profile or duplicate_start_failure_profile),
+                "serverReadAirFromSavedWorld": (
+                    offline_after_image_force_failure_profile
+                    or not (
+                        offline_durable_receipt_failure_profile
+                        or offline_durable_java_fallback_after_write_crash_profile
+                        or duplicate_start_failure_profile
+                    )
+                ),
+                "serverReadGoldFromSavedWorld": reload_gold_readback,
                 "serverReadSavedGlassWithoutWrite": reload_glass_readback,
-                "sameClientIdentitySawAir": offline_after_image_force_failure_profile or not (offline_durable_receipt_failure_profile or duplicate_start_failure_profile),
+                "sameClientIdentitySawAir": (
+                    offline_after_image_force_failure_profile
+                    or not (
+                        offline_durable_receipt_failure_profile
+                        or offline_durable_java_fallback_after_write_crash_profile
+                        or duplicate_start_failure_profile
+                    )
+                ),
+                "sameClientIdentitySawGold": reload_gold_readback,
                 "sameClientIdentitySawEmptyInventory": (
                     reload_inventory_readback
                     if offline_durable_receipt_failure_profile and not offline_after_image_force_failure_profile
@@ -13491,6 +14371,26 @@ def main():
                 TRANSPORT_READY,
                 *(
                     [
+                        PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY,
+                        PLAYER_ACTION_BASELINE_PREPARED,
+                        PLAYER_ACTION_DURABLE_INTENT,
+                        PLAYER_ACTION_DURABILITY_GATE_ARMED,
+                        PLAYER_ACTION_WORLD_SNAPSHOT,
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                        PLAYER_ACTION_WORLD_CHANGE,
+                        PLAYER_ACTION_DURABLE_COMMIT_STAGED,
+                        WORLD_COMMIT_DURABLE_ACCEPTED,
+                        WORLD_DURABLE_RECEIPT_SCOPE,
+                        WORLD_DURABLE_RECEIPT,
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED",
+                        "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT",
+                        "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED",
+                        "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT",
+                    ]
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else
+                    [
                         "M3 Rust player-action transaction rejected",
                         "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
                         "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED",
@@ -13551,6 +14451,17 @@ def main():
                     else [SESSION_COMPLETE, PROFILE_COMPLETE]
                 ),
                 *(
+                    [
+                        PLAYER_ACTION_DURABLE_INTENT,
+                        PLAYER_ACTION_WORLD_SNAPSHOT,
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED",
+                        WORLD_DURABLE_RECEIPT,
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT",
+                    ]
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else
                     [
                         (
                             "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
@@ -13738,6 +14649,8 @@ def main():
             "scope": (
                 "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
                 if duplicate_start_failure_profile
+                else "one offline, headless Protocol 763 player completed a forced Glass-to-Air receipt, then the exact unpermitted Fabric callback transferred that cell to Java and set the Gold baseline. The same client observed Gold and began a second break. The installed Fabric process halted immediately after Vanilla's Java-owned version-three Gold-to-Air setter returned, before region force, a second durable receipt, or packet-gate release. A recovery-only runtime discarded that unreceipted intent, kept Java ownership with an empty Rust checkpoint, and both the server and Protocol 763 Chunk Data read back forced Gold for the same world and player UUID. This proves this named software-halt boundary and recovery path only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, or M3 Exit."
+                if offline_durable_java_fallback_after_write_crash_profile
                 else f"one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by {M3_REGION_WRITE_DELAY_MS // 1000} seconds and the participant force/readback worker by {M3_PARTICIPANT_DURABILITY_DELAY_MS // 1000} seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
@@ -13795,6 +14708,8 @@ def main():
             if offline_playerdata_close_deferral_profile
             else "M3_INSTALLED_OFFLINE_PLAYERDATA_FORCE_CRASH_RECOVERY_OK"
             if offline_durable_inventory_callback_after_playerdata_force_crash
+            else "M3_INSTALLED_OFFLINE_JAVA_FALLBACK_AFTER_WRITE_CRASH_RECOVERY_OK"
+            if offline_durable_java_fallback_after_write_crash_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK"
             if offline_durable_sequential_break_profile
             else "M3_INSTALLED_OFFLINE_DURABLE_JAVA_FALLBACK_BREAK_AND_RECOVERY_OK"

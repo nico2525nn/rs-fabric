@@ -234,6 +234,189 @@ def sequential_durable_action_evidence():
     return "\n".join(runtime_lines), "\n".join(client_lines)
 
 
+def java_fallback_after_write_crash_evidence():
+    fallback_action_key = "b28f3d73-8a87-4817-b06d-6f377aab9891"
+    fallback_tick_key = "fe4d8b2a-94dd-4758-a5ce-12ef35db6795"
+    first_digest = "a" * 64
+    fallback_digest = "b" * 64
+    x, y, z = POSITION
+    gold_state = 2091
+    runtime_lines = [
+        f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
+        "marker_prepared=false marker_registered=false owner=java",
+        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+        "authority=one-leased-world owner=java transport=Rust "
+        "profile=offline-durable-glass-callback-java-gold-fallback-break-with-rust-receipts",
+        f"{smoke.ONLINE_AUTH_MODE}profile=OfflineDurableJavaFallbackBlockBreak "
+        "mode=OFFLINE bind=127.0.0.1:25565 proxy_ip_validation=false",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:25565 protocol=763 "
+        "authentication=valence active_java_players=1 required_sessions=1",
+        f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY}java_policy_enabled=true recovery_only=false",
+        f"{smoke.PLAYER_ACTION_BASELINE_PREPARED}position={x},{y},{z} block=minecraft:glass "
+        f"state_id=519 region_file_force=true region_directory_force=true region_readback=true "
+        f"pre_mutation=true exact_player=true player_uuid={PLAYER_UUID}",
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=374 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass before_state_id=519 "
+        "after=minecraft:air after_state_id=0 revision_authority=rust participant_readback=true "
+        f"file_force=true directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true digest={first_digest}",
+        f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence=374 operation_sequence=1 "
+        f"generation=1 position={x},{y},{z}",
+        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+        f"generation=1 uuid={PLAYER_UUID} dimension=minecraft:overworld "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} expected=minecraft:glass result=minecraft:air "
+        "state_id=0 vanilla_handler=true server_thread=true durable=false",
+        f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED}sequence=374 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass before_state_id=519 "
+        "after=minecraft:air after_state_id=0 rust_accepted=true intent_forced_before_mutation=true "
+        f"chunk_save_held_until_ack=true durable=false digest={first_digest}",
+        f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}world_id={WORLD_ID} epoch={EPOCH} "
+        f"idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} sequence=375 generation=1 player_uuid={PLAYER_UUID} "
+        f"dimension=minecraft:overworld position={x},{y},{z} block=minecraft:air state_id=0 "
+        f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:519 "
+        "inventory_callback_receipt=none",
+        f"{smoke.PLAYER_ACTION_WORLD_CHANGE}generation=1 uuid={PLAYER_UUID} "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} from=minecraft:glass from_state_id=519 "
+        "to=minecraft:air to_state_id=0 same_world=true players=1",
+        f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
+        f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
+        "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+        "whole_world_flush_required=false global_flush=false overworld_storage_io_barrier_completed=true "
+        "exact_marker_chunk_forced=true participant_and_region_forced=true "
+        "playerdata_forced_if_transition=true persisted_state_readback=true",
+        f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
+        f"dimension=minecraft:overworld position={x},{y},{z} after=minecraft:air after_state_id=0 "
+        "global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        "participant_directory_force=true region_file_force=true region_directory_force=true "
+        "receipt_participant_file_force=true receipt_participant_directory_force=true "
+        f"receipt_region_file_force=true receipt_region_directory_force=true chunk_clean_at_region_save=true "
+        f"digest={first_digest} durable=true",
+        f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=374 operation_sequence=1 "
+        f"generation=1 position={x},{y},{z} durable_receipt=true",
+        f"{smoke.UNKNOWN_WORLD_CALLBACK_MOD_LOADED}enabled=true "
+        "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
+        "handoff_failure=none deferred_ticks=12",
+        "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
+        f"position=BlockPos{{x={x}, y={y}, z={z}}} adjacent_fixture=false "
+        f"exact_player=true player_uuid={PLAYER_UUID}",
+        f"{smoke.UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED}"
+        "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
+        "event=PlayerBlockBreakEvents.AFTER "
+        f"position={x},{y},{z} before=minecraft:glass after=minecraft:air "
+        "setter_deferred=true rust_write_permit=none",
+        f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT}"
+        "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
+        "event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState "
+        f"position={x},{y},{z} before=minecraft:air after=minecraft:gold_block delay_ticks=12 "
+        "handoff_failure=none rust_write_permit=none",
+        f"{smoke.WORLD_AUTHORITY_JAVA_FALLBACK}revision=1 reason=tracked-cell-java-write "
+        "participant_readback=true rust_map_invalidated=true before_write=true",
+        f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}"
+        "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
+        f"setter_result=true applied=true after=minecraft:gold_block state_id={gold_state} failure_expected=false",
+        "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+        "task=java-fallback-crash-baseline run_after_tick_ack=true",
+        "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
+        f"world_id={WORLD_ID} revision=1 position={x},{y},{z} block=minecraft:gold_block "
+        f"state_id={gold_state} owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+        "region_file_force=true region_directory_force=true exact_region_readback=true run_after_tick_ack=true",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED "
+        f"item=minecraft:diamond_pickaxe count=1 hotbar_slot=0 selected_slot=0 exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
+        f"position=BlockPos{{x={x}, y={y}, z={z}}} before=minecraft:gold_block "
+        f"before_state_id={gold_state} durable_handoff_required=true",
+        "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED revision=1 candidate_revision=2 "
+        f"position={x},{y},{z} previous_after=minecraft:air previous_after_state_id=0 "
+        f"before=minecraft:gold_block before_state_id={gold_state} "
+        "participant_owner=java rust_checkpoint_empty=true same_target=true",
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=421 revision=2 operation_sequence=2 "
+        f"action_idempotency_key={fallback_action_key} tick_idempotency_key={fallback_tick_key} "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:gold_block "
+        f"before_state_id={gold_state} after=minecraft:air after_state_id=0 revision_authority=rust "
+        f"participant_readback=true file_force=true directory_force=true chunk_save_held_until_ack=true "
+        f"before_vanilla_write=true digest={fallback_digest}",
+        f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence=421 operation_sequence=2 "
+        f"generation=1 position={x},{y},{z}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 "
+        f"operation_sequence=2 idempotency_key={fallback_action_key} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={x}, y={y}, z={z}}} before=minecraft:gold_block "
+        f"before_state_id={gold_state} after=minecraft:air after_state_id=0 "
+        "ownership_handoff_before_write=true vanilla_writer=true",
+        "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 tick_sequence=421 "
+        f"operation_sequence=2 world_id={WORLD_ID} epoch={EPOCH} generation=1 "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:gold_block "
+        f"before_state_id={gold_state} after=minecraft:air after_state_id=0 "
+        "setter_return=true region_file_force=false durable_receipt=false packet_gate_released=false",
+    ]
+    client_output = "\n".join(
+        (
+            f"M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=({x}, {y}, {z}) "
+            "state_id=519 ray_entry_distance=1.25 candidate_update_count=2",
+            "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true",
+            f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True initial_state_id=519 "
+            "unpaired_abort_sent=True start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
+            "ack_sequences=2,3 air_update=True final_state_id=0 packets=122",
+            f"M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED position=({x}, {y}, {z}) "
+            f"previous_state_id=519 state_id={gold_state} packets=3",
+            "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true",
+            f"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=({x}, {y}, {z}) "
+            f"glass_update=True initial_state_id={gold_state} unpaired_abort_sent=True "
+            "start_sent=True stop_sent=True start_ack=False stop_ack=False packets=3",
+            f"M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED actions_started=2 position=({x}, {y}, {z}) "
+            "initial_state_ids=519,2091 same_connection=true sequence_ranges=1-3,4-6 "
+            "crash_after_second_stop=true",
+            "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77",
+        )
+    )
+    client_report = {
+        "status": {"version": {"protocol": 763}},
+        "login": {
+            "loginSuccessPackets": 1,
+            "gameJoinPackets": 1,
+            "playerActions": [
+                {
+                    "position": list(POSITION),
+                    "initialBlockId": "minecraft:glass",
+                    "unmatchedAbortSequence": 1,
+                    "expectedInitialStateId": 519,
+                    "startSequence": 2,
+                    "stopSequence": 3,
+                    "acknowledgedSequences": [2, 3],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": 519},
+                    ],
+                    "glassUpdateObserved": True,
+                    "abruptDisconnect": False,
+                    "finalStateId": 0,
+                },
+                {
+                    "position": list(POSITION),
+                    "initialBlockId": None,
+                    "unmatchedAbortSequence": 4,
+                    "expectedInitialStateId": gold_state,
+                    "startSequence": 5,
+                    "stopSequence": 6,
+                    "acknowledgedSequences": [5],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": gold_state},
+                    ],
+                    "abruptDisconnect": True,
+                    "glassUpdateObserved": True,
+                },
+            ],
+            "playerAction": None,
+            "fallbackBaselineUpdates": [
+                {"position": list(POSITION), "stateId": gold_state},
+            ],
+        },
+    }
+    client_report["login"]["playerAction"] = client_report["login"]["playerActions"][0]
+    return "\n".join(runtime_lines), client_output, client_report
+
+
 def durable_action_evidence():
     runtime_output, client_output = action_evidence()
     digest = "a" * 64
@@ -1711,6 +1894,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.installed_player_reload_runtime_option(java_fallback=True),
         )
         self.assertEqual(
+            "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload",
+            smoke.installed_player_reload_runtime_option(java_owner_gold_after_write_crash=True),
+        )
+        self.assertEqual(
             "--m3-player-action-smoke-reload",
             smoke.installed_player_reload_runtime_option(),
         )
@@ -1728,13 +1915,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
                 "rust_packets_to_java=1 java_packets_to_rust=1 java_outbound_bytes=1 "
                 "rust_disconnect=true java_close=true",
-                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-                "revision_baseline_restored=true rust_cells_restored=false "
-                "rust_map_invalidated=true live_receipt_match_required=false",
                 "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
                 f"world_id={WORLD_ID} sequence=421 revision=2 dimension=minecraft:overworld "
                 f"position={x},{y},{z} after=minecraft:air after_state_id=0 checkpoint_present=false "
                 f"baseline_route=java-owner-revision digest={digest}",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+                "revision_baseline_restored=true rust_cells_restored=false "
+                "rust_map_invalidated=true live_receipt_match_required=false",
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
                 f"position=BlockPos{{x={x}, y={y}, z={z}}} block=minecraft:air state_id=0 "
                 f"loaded=true write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
@@ -1763,6 +1950,180 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(recovered["sameWorldAndPlayer"])
         self.assertTrue(recovered["serverReadWithoutWrite"])
         self.assertEqual({"position": list(POSITION), "stateId": 0}, recovered["clientChunkDataReadback"])
+
+    def test_java_fallback_setter_crash_requires_exact_unreceipted_intent_and_saved_gold(self):
+        runtime_output, client_output, client_report = java_fallback_after_write_crash_evidence()
+        action = smoke.verify_offline_java_fallback_after_write_crash(runtime_output, client_output)
+        action["clientReport"] = smoke.verify_offline_java_fallback_after_write_crash_client_report(
+            client_report,
+            action,
+        )
+        self.assertEqual(2, action["pendingFallbackIntent"]["operationSequence"])
+        self.assertEqual(374, action["firstActionDurableReceipt"]["sequence"])
+        self.assertFalse(action["fallbackWrite"]["durableReceipt"])
+        self.assertTrue(action["fallbackBaselineForced"]["afterAcknowledgedTick"])
+        self.assertTrue(action["clientReport"]["actions"][1]["abruptDisconnect"])
+
+        missing_baseline_output = runtime_output.replace(
+            next(
+                line
+                for line in runtime_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ")
+            ),
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline"):
+            smoke.verify_offline_java_fallback_after_write_crash(missing_baseline_output, client_output)
+
+        missing_post_ack_task_output = runtime_output.replace(
+            "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+            "task=java-fallback-crash-baseline run_after_tick_ack=true\n",
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "post-ACK Java fallback baseline task"):
+            smoke.verify_offline_java_fallback_after_write_crash(missing_post_ack_task_output, client_output)
+
+        wrong_post_ack_task_output = runtime_output.replace(
+            "task=java-fallback-crash-baseline run_after_tick_ack=true",
+            "task=java-fallback-crash-baseline run_after_tick_ack=false",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline does not prove"):
+            smoke.verify_offline_java_fallback_after_write_crash(wrong_post_ack_task_output, client_output)
+
+        for label, mutate in (
+            (
+                "wrong start sequence",
+                lambda report: report["login"]["playerActions"][1].__setitem__("startSequence", 4),
+            ),
+            (
+                "missing observed Gold baseline",
+                lambda report: report["login"]["playerActions"][1].__setitem__("initialBlockUpdates", []),
+            ),
+            (
+                "wrong acknowledged packet",
+                lambda report: report["login"]["playerActions"][1].__setitem__("acknowledgedSequences", [6]),
+            ),
+        ):
+            with self.subTest(report_corruption=label):
+                corrupted_report = json.loads(json.dumps(client_report))
+                mutate(corrupted_report)
+                with self.assertRaisesRegex(RuntimeError, "fallback crash JSON report"):
+                    smoke.verify_offline_java_fallback_after_write_crash_client_report(
+                        corrupted_report,
+                        action,
+                    )
+
+        recovery_lines = [
+            f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world",
+            f"{smoke.WORLD_COMMIT_INTENT_RECOVERED}outcome=discarded revision=2 "
+            f"live_matches=saved-before world_id={WORLD_ID} sequence=421 "
+            f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "before=minecraft:gold_block before_state_id=2091 after=minecraft:air after_state_id=0 "
+            f"digest={'b' * 64}",
+            f"{smoke.WORLD_COMMIT_RECOVERY_RESOLVED}outcome=discarded revision=2 block=minecraft:air "
+            "region_file_force=true region_directory_force=true participant_readback=true "
+            "participant_file_force=true participant_directory_force=true region_file_absent=false "
+            f"digest={'b' * 64} world_id={WORLD_ID} sequence=421 dimension=minecraft:overworld "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} before=minecraft:gold_block "
+            "before_state_id=2091 after=minecraft:air after_state_id=0",
+            "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+            f"world_id={WORLD_ID} sequence=374 revision=1 dimension=minecraft:overworld "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} after=minecraft:air "
+            f"after_state_id=0 checkpoint_present=false baseline_route=java-owner-revision digest={'a' * 64}",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=1 "
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false",
+            f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
+            f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
+            "block=minecraft:gold_block state_id=2091 loaded=true write=false view_match=false "
+            f"exact_player=true player_uuid={PLAYER_UUID}",
+            f"RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty uuid={PLAYER_UUID} "
+            "packet_id=18 window_id=0 slot_count=46 all_slots_empty=true exact_player=true",
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+            "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 "
+            "rust_disconnect=true java_close=true",
+            "All dimensions are saved",
+        ]
+        chunk_state = {"position": list(POSITION), "stateId": 2091}
+        recovery = smoke.verify_offline_java_fallback_after_write_crash_recovery(
+            "\n".join(recovery_lines), action, chunk_state
+        )
+        self.assertTrue(recovery["sameWorldAndPlayer"])
+        self.assertEqual("minecraft:gold_block", recovery["savedBlock"])
+        self.assertFalse(recovery["rustCellsRestored"])
+
+        for label, mutate in (
+            (
+                "Gold baseline not forced",
+                lambda output: output.replace(
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+                    "region_file_force=true region_directory_force=true exact_region_readback=true",
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+                    "region_file_force=false region_directory_force=true exact_region_readback=true",
+                    1,
+                ),
+            ),
+            (
+                "wrong Gold owner",
+                lambda output: output.replace(
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true",
+                    "owner=rust rust_checkpoint_empty=true chunk_save_completed=true",
+                    1,
+                ),
+            ),
+        ):
+            with self.subTest(runtime_corruption=label):
+                corrupted_output = mutate(runtime_output)
+                with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline"):
+                    smoke.verify_offline_java_fallback_after_write_crash(corrupted_output, client_output)
+
+        with self.assertRaisesRegex(RuntimeError, "same-world crash recovery"):
+            smoke.verify_offline_java_fallback_after_write_crash_recovery(
+                "\n".join(
+                    line for line in recovery_lines
+                    if not line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY ")
+                ),
+                action,
+                chunk_state,
+            )
+
+        misordered_recovery_lines = list(recovery_lines)
+        owner_marker = next(
+            line for line in misordered_recovery_lines
+            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
+        )
+        baseline_marker = next(
+            line for line in misordered_recovery_lines
+            if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ")
+        )
+        owner_index = misordered_recovery_lines.index(owner_marker)
+        baseline_index = misordered_recovery_lines.index(baseline_marker)
+        misordered_recovery_lines[baseline_index], misordered_recovery_lines[owner_index] = (
+            misordered_recovery_lines[owner_index],
+            misordered_recovery_lines[baseline_index],
+        )
+        with self.assertRaisesRegex(RuntimeError, "same-world crash recovery"):
+            smoke.verify_offline_java_fallback_after_write_crash_recovery(
+                "\n".join(misordered_recovery_lines), action, chunk_state
+            )
+
+        receipt = next(
+            line for line in runtime_output.splitlines()
+            if line.startswith(smoke.WORLD_DURABLE_RECEIPT)
+        )
+        with self.assertRaisesRegex(RuntimeError, "missing, malformed, or premature durable receipt"):
+            smoke.verify_offline_java_fallback_after_write_crash(
+                runtime_output + "\n" + receipt, client_output
+            )
+        with self.assertRaisesRegex(RuntimeError, "same-world crash recovery"):
+            smoke.verify_offline_java_fallback_after_write_crash_recovery(
+                "\n".join(recovery_lines),
+                action,
+                {"position": list(POSITION), "stateId": 0},
+            )
 
     def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
         self.assertEqual(
@@ -2388,6 +2749,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",

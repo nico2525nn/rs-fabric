@@ -426,6 +426,7 @@ public final class M3TickTransactionApplier {
 
     public static void serverStopped(Object server) {
         WORLD_TIME_WRITE_GUARD.clear(server);
+        M3PostAcknowledgedTickTasks.clear(server);
     }
 
     private sealed interface TickOperation permits MarkerFixtureTransaction, JavaWorldEmptyTick {}
@@ -812,6 +813,7 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-air")
                 && !persistenceMode.equals("reload-air-readback")
                 && !persistenceMode.equals("reload-gold")
+                && !persistenceMode.equals("reload-gold-readback")
                 && !persistenceMode.equals("reload-stone")
                 && !persistenceMode.equals("reload-next-rust")
                 && !persistenceMode.equals("reload-java-fallback-write")
@@ -819,7 +821,8 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
-                            + "reload-glass, reload-glass-readback, reload-air, reload-air-readback, reload-gold, reload-stone, reload-next-rust, "
+                            + "reload-glass, reload-glass-readback, reload-air, reload-air-readback, reload-gold, "
+                            + "reload-gold-readback, reload-stone, reload-next-rust, "
                             + "reload-java-fallback-write, reload-java-fallback, "
                             + "reload-java-fallback-final): " + persistenceMode);
         }
@@ -1431,7 +1434,7 @@ public final class M3TickTransactionApplier {
             case "reload-glass" -> "minecraft:glass";
             case "reload-glass-readback" -> "minecraft:glass";
             case "reload-air", "reload-air-readback" -> "minecraft:air";
-            case "reload-gold" -> "minecraft:gold_block";
+            case "reload-gold", "reload-gold-readback" -> "minecraft:gold_block";
             case "reload-stone" -> "minecraft:stone";
             case "reload" -> "minecraft:air";
             case "reload-next-rust" -> "minecraft:air";
@@ -1445,6 +1448,7 @@ public final class M3TickTransactionApplier {
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
         return !persistenceMode.equals("reload-glass-readback")
                 && !persistenceMode.equals("reload-air-readback")
+                && !persistenceMode.equals("reload-gold-readback")
                 && !persistenceMode.equals("reload-stone");
     }
 
@@ -1504,6 +1508,9 @@ public final class M3TickTransactionApplier {
         }
         if (M3WorldTimeSaveFence.pendingSequence(server) != 0 || M3WorldTimeSaveFence.isQuarantined(server)) {
             return;
+        }
+        for (Runnable task : M3PostAcknowledgedTickTasks.take(server)) {
+            task.run();
         }
         InitialPlayerActionBaselineFixture initialPlayerActionBaseline =
                 INITIAL_PLAYER_ACTION_BASELINES.remove(server);
@@ -1672,6 +1679,27 @@ public final class M3TickTransactionApplier {
                 target,
                 Block.STATE_IDS.getRawId(recoveryGlass),
                 player.getUuid());
+    }
+
+    /** Runs a test-only continuation after the active Rust world-time save fence has been acknowledged. */
+    public static void afterAcknowledgedServerTickOrQueue(MinecraftServer server, Runnable continuation) {
+        if (server == null
+                || !server.isOnThread()
+                || continuation == null
+                || !Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE)
+                || !Boolean.getBoolean("rsfabric.m3.crashAfterJavaFallbackBreakWrite")
+                || M3WorldTimeSaveFence.isQuarantined(server)) {
+            throw new IllegalStateException(
+                    "M3 Java-fallback crash continuation is valid only in its live test profile");
+        }
+        if (M3WorldTimeSaveFence.pendingSequence(server) == 0) {
+            continuation.run();
+            return;
+        }
+        M3PostAcknowledgedTickTasks.enqueue(server, continuation);
+        System.out.println(
+                "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED task=java-fallback-crash-baseline "
+                        + "run_after_tick_ack=true");
     }
 
     public static void clearInitialCrashRecoveryFixture(MinecraftServer server) {
