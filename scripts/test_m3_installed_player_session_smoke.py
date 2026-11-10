@@ -317,10 +317,12 @@ def java_fallback_after_write_crash_evidence():
         f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}"
         "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
         f"setter_result=true applied=true after=minecraft:gold_block state_id={gold_state} failure_expected=false",
+        "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+        "task=java-fallback-crash-baseline run_after_tick_ack=true",
         "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
         f"world_id={WORLD_ID} revision=1 position={x},{y},{z} block=minecraft:gold_block "
         f"state_id={gold_state} owner=java rust_checkpoint_empty=true chunk_save_completed=true "
-        "region_file_force=true region_directory_force=true exact_region_readback=true",
+        "region_file_force=true region_directory_force=true exact_region_readback=true run_after_tick_ack=true",
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED "
         f"item=minecraft:diamond_pickaxe count=1 hotbar_slot=0 selected_slot=0 exact_player=true player_uuid={PLAYER_UUID}",
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
@@ -1959,6 +1961,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(2, action["pendingFallbackIntent"]["operationSequence"])
         self.assertEqual(374, action["firstActionDurableReceipt"]["sequence"])
         self.assertFalse(action["fallbackWrite"]["durableReceipt"])
+        self.assertTrue(action["fallbackBaselineForced"]["afterAcknowledgedTick"])
         self.assertTrue(action["clientReport"]["actions"][1]["abruptDisconnect"])
 
         missing_baseline_output = runtime_output.replace(
@@ -1972,6 +1975,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline"):
             smoke.verify_offline_java_fallback_after_write_crash(missing_baseline_output, client_output)
+
+        missing_post_ack_task_output = runtime_output.replace(
+            "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED "
+            "task=java-fallback-crash-baseline run_after_tick_ack=true\n",
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "post-ACK Java fallback baseline task"):
+            smoke.verify_offline_java_fallback_after_write_crash(missing_post_ack_task_output, client_output)
+
+        wrong_post_ack_task_output = runtime_output.replace(
+            "task=java-fallback-crash-baseline run_after_tick_ack=true",
+            "task=java-fallback-crash-baseline run_after_tick_ack=false",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline does not prove"):
+            smoke.verify_offline_java_fallback_after_write_crash(wrong_post_ack_task_output, client_output)
 
         for label, mutate in (
             (

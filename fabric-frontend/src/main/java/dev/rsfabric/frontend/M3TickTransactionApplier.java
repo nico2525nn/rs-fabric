@@ -426,6 +426,7 @@ public final class M3TickTransactionApplier {
 
     public static void serverStopped(Object server) {
         WORLD_TIME_WRITE_GUARD.clear(server);
+        M3PostAcknowledgedTickTasks.clear(server);
     }
 
     private sealed interface TickOperation permits MarkerFixtureTransaction, JavaWorldEmptyTick {}
@@ -1508,6 +1509,9 @@ public final class M3TickTransactionApplier {
         if (M3WorldTimeSaveFence.pendingSequence(server) != 0 || M3WorldTimeSaveFence.isQuarantined(server)) {
             return;
         }
+        for (Runnable task : M3PostAcknowledgedTickTasks.take(server)) {
+            task.run();
+        }
         InitialPlayerActionBaselineFixture initialPlayerActionBaseline =
                 INITIAL_PLAYER_ACTION_BASELINES.remove(server);
         if (initialPlayerActionBaseline != null) {
@@ -1675,6 +1679,27 @@ public final class M3TickTransactionApplier {
                 target,
                 Block.STATE_IDS.getRawId(recoveryGlass),
                 player.getUuid());
+    }
+
+    /** Runs a test-only continuation after the active Rust world-time save fence has been acknowledged. */
+    public static void afterAcknowledgedServerTickOrQueue(MinecraftServer server, Runnable continuation) {
+        if (server == null
+                || !server.isOnThread()
+                || continuation == null
+                || !Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE)
+                || !Boolean.getBoolean("rsfabric.m3.crashAfterJavaFallbackBreakWrite")
+                || M3WorldTimeSaveFence.isQuarantined(server)) {
+            throw new IllegalStateException(
+                    "M3 Java-fallback crash continuation is valid only in its live test profile");
+        }
+        if (M3WorldTimeSaveFence.pendingSequence(server) == 0) {
+            continuation.run();
+            return;
+        }
+        M3PostAcknowledgedTickTasks.enqueue(server, continuation);
+        System.out.println(
+                "RS_FABRIC_M3_PLAYER_ACTION_POST_ACK_TASK_QUEUED task=java-fallback-crash-baseline "
+                        + "run_after_tick_ack=true");
     }
 
     public static void clearInitialCrashRecoveryFixture(MinecraftServer server) {

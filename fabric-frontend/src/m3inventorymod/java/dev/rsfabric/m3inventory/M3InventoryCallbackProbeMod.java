@@ -2,6 +2,7 @@ package dev.rsfabric.m3inventory;
 
 import dev.rsfabric.frontend.M3PlayerPersistenceProbe;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -225,10 +226,14 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         }
         if (Boolean.getBoolean("rsfabric.m3.playerActionSameCellJavaFallbackProbe")) {
             if (Boolean.getBoolean("rsfabric.m3.crashAfterJavaFallbackBreakWrite")) {
-                M3WorldCommitPersistentState.forceJavaOwnedGoldBaselineForFallbackCrashProbe(
-                        server, unknownWorldWriteWorld, unknownWorldWriteTarget);
+                M3TickTransactionApplier.afterAcknowledgedServerTickOrQueue(server, () -> {
+                    M3WorldCommitPersistentState.forceJavaOwnedGoldBaselineForFallbackCrashProbe(
+                            server, unknownWorldWriteWorld, unknownWorldWriteTarget);
+                    prepareSameCellJavaFallbackTool(server);
+                });
+            } else {
+                prepareSameCellJavaFallbackTool(server);
             }
-            prepareSameCellJavaFallbackTool(server);
         }
     }
 
