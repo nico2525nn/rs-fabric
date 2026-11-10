@@ -9,7 +9,6 @@ import json
 import math
 import os
 from pathlib import Path
-import signal
 import shutil
 import subprocess
 import sys
@@ -22,7 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIRECTORY = ROOT / "scripts"
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
-from process_group_registry import spawn_registered_process_group
+from process_group_registry import (
+    process_group_members,
+    spawn_registered_process_group,
+    stop_process_group,
+)
 from private_xvfb import (
     assert_private_display,
     flatpak_private_display_command,
@@ -68,59 +71,11 @@ def assert_persistent(path, label):
     return resolved
 
 
-def process_group_members(process_group_id):
-    members = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdecimal():
-            continue
-        try:
-            stat = (entry / "stat").read_text(encoding="ascii")
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
-        command_end = stat.rfind(")")
-        if command_end < 0:
-            continue
-        fields = stat[command_end + 2 :].split()
-        if len(fields) < 3:
-            continue
-        try:
-            group_id = int(fields[2])
-        except ValueError:
-            continue
-        if group_id == process_group_id and fields[0] not in ("Z", "X"):
-            members.append(int(entry.name))
-    return members
-
-
 def stop_launcher_process_group(process, *, timeout=10):
-    process_group_id = process.pid
-    if process_group_members(process_group_id):
-        try:
-            os.killpg(process_group_id, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
     try:
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        pass
-
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline and process_group_members(process_group_id):
-        time.sleep(0.05)
-    if process_group_members(process_group_id):
-        try:
-            os.killpg(process_group_id, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline and process_group_members(process_group_id):
-            time.sleep(0.05)
-    remaining = process_group_members(process_group_id)
-    if remaining:
-        raise TimeoutError(
-            f"Prism launcher process group {process_group_id} remains active: {remaining}"
-        )
-    process.wait(timeout=timeout)
+        stop_process_group(process, timeout=timeout)
+    except TimeoutError as error:
+        raise TimeoutError(f"Prism launcher {error}") from error
 
 
 def log_checkpoint(path):
@@ -483,7 +438,9 @@ def main(runtime_process=None):
             timeout=args.timeout,
             launcher_process=launcher,
             host_display=original_display,
-            prism_host_pid=prism_process_environment["pid"],
+            prism_pid_namespace_inode=prism_process_environment[
+                "flatpakPidNamespaceInode"
+            ],
         )
         connection_marker = wait_for_connection_log(
             log_path, args.host, args.port, args.timeout, connection_log_checkpoint

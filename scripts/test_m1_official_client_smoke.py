@@ -1,6 +1,8 @@
 import importlib.util
 import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,7 +166,7 @@ class LauncherExitDetectionTest(unittest.TestCase):
                     ":42", timeout=30, launcher_process=ExitedLauncher()
                 )
 
-    def test_accepts_successful_flatpak_single_instance_handoff(self):
+    def test_maps_java_after_successful_prism_handoff_exits(self):
         class HandedOffLauncher:
             returncode = 0
 
@@ -194,7 +196,7 @@ class LauncherExitDetectionTest(unittest.TestCase):
                     timeout=30,
                     launcher_process=HandedOffLauncher(),
                     host_display=":0.0",
-                    prism_host_pid=1001,
+                    prism_pid_namespace_inode=4026533001,
                 ),
                 (
                     "42",
@@ -204,12 +206,36 @@ class LauncherExitDetectionTest(unittest.TestCase):
                         "display": ":42",
                         "privateDisplayVerified": True,
                         "flatpakNamespacePid": 1999,
+                        "flatpakPidNamespaceInode": 4026533001,
                     },
                 ),
             )
         find_host_process.assert_called_once_with(
-            1999, "java", namespace_anchor_pid=1001
+            1999, "java", namespace_inode=4026533001
         )
+
+    def test_launcher_cleanup_reaps_java_child_after_flatpak_leader_exits(self):
+        sleeper = "import time; time.sleep(30)"
+        parent = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable, '-c', {sleeper!r}]); "
+            "time.sleep(0.2)"
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-c", parent],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        process_group_id = process.pid
+        try:
+            self.assertEqual(0, process.wait(timeout=10))
+            self.assertTrue(script_module.process_group_members(process_group_id))
+            script_module.stop_launcher_processes([process])
+            self.assertEqual([], script_module.process_group_members(process_group_id))
+        finally:
+            if script_module.process_group_members(process_group_id):
+                script_module.stop_launcher_processes([process])
 
     def test_prism_process_is_verified_after_flatpak_wrapper_execs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
