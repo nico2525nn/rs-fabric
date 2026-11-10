@@ -25,6 +25,7 @@ if str(SCRIPT_DIRECTORY) not in sys.path:
 from process_group_registry import spawn_registered_process_group
 from private_xvfb import (
     assert_private_display,
+    flatpak_private_display_command,
     isolated_flatpak_display_options,
     parse_display_number,
     private_display_environment,
@@ -390,6 +391,9 @@ def main(runtime_process=None):
     launcher = None
     xvfb = None
     display = None
+    prism_pid_file = None
+    prism_process_environment = None
+    minecraft_process_environment = None
     original_display = os.environ.get("DISPLAY")
     original_xauthority = os.environ.get("XAUTHORITY")
     window_title = None
@@ -427,15 +431,22 @@ def main(runtime_process=None):
             *prism_filesystem_options(prism_root, private_prism_root),
             f"--filesystem={temp_directory}",
         ]
+        prism_pid_file = temp_directory / f"m2-prism-process-{run_id}.pid"
+        prism_pid_file.unlink(missing_ok=True)
         command.extend(
-            [args.prism_app_id]
-            + list(
-                prism_background_launch_options(
-                    private_prism_root,
-                    args.prism_instance,
-                    f"{args.host}:{args.port}",
-                    player_name,
-                )
+            flatpak_private_display_command(
+                display,
+                args.prism_app_id,
+                (
+                    "/app/bin/prismlauncher",
+                    *prism_background_launch_options(
+                        private_prism_root,
+                        args.prism_instance,
+                        f"{args.host}:{args.port}",
+                        player_name,
+                    ),
+                ),
+                pid_file=prism_pid_file,
             )
         )
         if process_group_manifest is None:
@@ -454,8 +465,25 @@ def main(runtime_process=None):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-        _window, window_title = client_helpers.wait_for_minecraft_window(
-            display, timeout=args.timeout, launcher_process=launcher
+        try:
+            prism_process_environment = client_helpers.wait_for_prism_process(
+                prism_pid_file,
+                display,
+                original_display,
+                timeout=min(args.timeout, 30),
+            )
+        finally:
+            prism_pid_file.unlink(missing_ok=True)
+        (
+            _window,
+            window_title,
+            minecraft_process_environment,
+        ) = client_helpers.wait_for_minecraft_window(
+            display,
+            timeout=args.timeout,
+            launcher_process=launcher,
+            host_display=original_display,
+            prism_host_pid=prism_process_environment["pid"],
         )
         connection_marker = wait_for_connection_log(
             log_path, args.host, args.port, args.timeout, connection_log_checkpoint
@@ -508,6 +536,12 @@ def main(runtime_process=None):
             except Exception as error:
                 if failure is None:
                     failure = f"launcher cleanup failed: {type(error).__name__}: {error}"
+        if prism_pid_file is not None:
+            try:
+                prism_pid_file.unlink(missing_ok=True)
+            except Exception as error:
+                if failure is None:
+                    failure = f"Prism marker cleanup failed: {type(error).__name__}: {error}"
         if xvfb is not None:
             try:
                 stop_private_xvfb(xvfb)
@@ -544,6 +578,8 @@ def main(runtime_process=None):
         "protocol": 763,
         "serverAddress": f"{args.host}:{args.port}",
         "clientWindowTitle": window_title,
+        "prismProcessEnvironment": prism_process_environment,
+        "minecraftProcessEnvironment": minecraft_process_environment,
         "playerAction": player_action,
         "expectedRuntimeExitCode": args.expect_runtime_exit_after_action,
         "runtimeExitCodeAfterAction": runtime_exit_code,

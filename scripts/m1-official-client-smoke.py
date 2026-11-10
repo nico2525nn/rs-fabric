@@ -25,7 +25,11 @@ if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 from private_xvfb import (
     assert_private_display,
+    flatpak_private_display_command,
+    find_host_process_id,
+    inspect_private_process_environment,
     isolated_flatpak_display_options,
+    parse_pid_namespace_marker,
     private_display_environment,
     private_x11_environment,
     prism_background_launch_options,
@@ -102,7 +106,52 @@ def find_minecraft_window(display):
     return windows[-1] if windows else None
 
 
-def wait_for_minecraft_window(display, timeout=180, launcher_process=None):
+def minecraft_window_process_id(display, window):
+    result = subprocess.run(
+        ["xdotool", "getwindowpid", window],
+        env=private_x11_environment(os.environ, display),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    value = result.stdout.strip()
+    if not value.isdecimal() or int(value) <= 0:
+        raise RuntimeError("the Minecraft X11 window did not expose a valid owning process id")
+    return int(value)
+
+
+def wait_for_prism_process(pid_file, display, host_display, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            value = Path(pid_file).read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            time.sleep(0.05)
+            continue
+        try:
+            namespace_pid, namespace_inode = parse_pid_namespace_marker(value)
+        except (TypeError, ValueError):
+            raise RuntimeError("the private Prism wrapper wrote an invalid process id")
+        pid = find_host_process_id(
+            namespace_pid, "prism", namespace_inode=namespace_inode
+        )
+        if pid is None:
+            time.sleep(0.05)
+            continue
+        report = inspect_private_process_environment(pid, display, host_display)
+        report["flatpakNamespacePid"] = namespace_pid
+        report["flatpakPidNamespaceInode"] = namespace_inode
+        return report
+    raise TimeoutError("the private Flatpak wrapper did not exec Prism within the bounded startup window")
+
+
+def wait_for_minecraft_window(
+    display,
+    timeout=180,
+    launcher_process=None,
+    host_display=None,
+    prism_host_pid=None,
+):
     deadline = time.monotonic() + timeout
     successful_handoff_deadline = None
     while time.monotonic() < deadline:
@@ -117,7 +166,15 @@ def wait_for_minecraft_window(display, timeout=180, launcher_process=None):
             ).stdout.strip()
             if "Minecraft" not in title:
                 raise RuntimeError(f"the detected GUI client window is not Minecraft: {title!r}")
-            return window, title
+            namespace_pid = minecraft_window_process_id(display, window)
+            pid = find_host_process_id(
+                namespace_pid, "java", namespace_anchor_pid=prism_host_pid
+            )
+            if pid is None:
+                raise RuntimeError("cannot map the Minecraft window owner to its host process")
+            process_environment = inspect_private_process_environment(pid, display, host_display)
+            process_environment["flatpakNamespacePid"] = namespace_pid
+            return window, title, process_environment
         if launcher_process is not None:
             exit_status = launcher_process.poll()
             if exit_status is not None:
@@ -489,17 +546,22 @@ def main():
                 *prism_filesystem_options(prism_root, private_prism_root),
                 f"--filesystem={temp_directory}",
             ]
-            if launcher_environment.get("XAUTHORITY"):
-                command.append(f"--filesystem={launcher_environment['XAUTHORITY']}")
+            prism_pid_file = temp_directory / f"m1-prism-process-{cycle}.pid"
+            prism_pid_file.unlink(missing_ok=True)
             command.extend(
-                [args.prism_app_id]
-                + list(
-                    prism_background_launch_options(
-                        private_prism_root,
-                        args.prism_instance,
-                        f"127.0.0.1:{port}",
-                        prism_player_name,
-                    )
+                flatpak_private_display_command(
+                    display,
+                    args.prism_app_id,
+                    (
+                        "/app/bin/prismlauncher",
+                        *prism_background_launch_options(
+                            private_prism_root,
+                            args.prism_instance,
+                            f"127.0.0.1:{port}",
+                            prism_player_name,
+                        ),
+                    ),
+                    pid_file=prism_pid_file,
                 )
             )
             launcher = subprocess.Popen(
@@ -510,7 +572,19 @@ def main():
                 start_new_session=True,
             )
             launcher_processes.append(launcher)
-            window, title = wait_for_minecraft_window(display, timeout=300, launcher_process=launcher)
+            try:
+                prism_process_environment = wait_for_prism_process(
+                    prism_pid_file, display, host_display
+                )
+            finally:
+                prism_pid_file.unlink(missing_ok=True)
+            window, title, minecraft_process_environment = wait_for_minecraft_window(
+                display,
+                timeout=300,
+                launcher_process=launcher,
+                host_display=host_display,
+                prism_host_pid=prism_process_environment["pid"],
+            )
             wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
             if args.java_online_auth:
                 wait_for_server_line(
@@ -588,6 +662,8 @@ def main():
                     "minecraft": status["version"]["name"],
                     "protocol": status["version"]["protocol"],
                     "clientWindowObserved": bool(title),
+                    "prismProcessEnvironment": prism_process_environment,
+                    "minecraftProcessEnvironment": minecraft_process_environment,
                     "clientLoginObserved": True,
                     "directJavaOnlineLoginVerified": args.java_online_auth,
                     "clientChatInputObserved": chat_marker,
