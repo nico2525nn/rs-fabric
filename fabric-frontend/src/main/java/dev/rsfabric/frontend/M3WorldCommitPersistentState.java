@@ -3484,17 +3484,32 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         M3WorldCommitPersistentState participant = state(server);
         Snapshot committed = participant.committedSnapshot();
         BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
+        boolean exactCommittedPosition = committed != null && isSnapshotPosition(position, committed);
+        boolean committedAir = committed != null && "minecraft:air".equals(committed.afterBlockId());
+        boolean noPendingIntent = participant.pendingSnapshot() == null;
+        boolean javaOwner = AuthorityOwner.JAVA.persistedValue.equals(participant.committedAuthorityOwner);
+        boolean emptyRustCheckpoint = participant.encodedWorldAuthorityCheckpoint.isEmpty();
+        boolean rustAuthorityUnavailable = !rustWorldAuthorityAvailable(server);
+        boolean liveGold = world.getBlockState(position).equals(gold);
         if (committed == null
                 || committed.revision() != 1
-                || !isSnapshotPosition(position, committed)
-                || !"minecraft:air".equals(committed.afterBlockId())
-                || participant.pendingSnapshot() != null
-                || !AuthorityOwner.JAVA.persistedValue.equals(participant.committedAuthorityOwner)
-                || !participant.encodedWorldAuthorityCheckpoint.isEmpty()
-                || rustWorldAuthorityAvailable(server)
-                || !world.getBlockState(position).equals(gold)) {
+                || !exactCommittedPosition
+                || !committedAir
+                || !noPendingIntent
+                || !javaOwner
+                || !emptyRustCheckpoint
+                || !rustAuthorityUnavailable
+                || !liveGold) {
             throw new IllegalStateException(
-                    "M3 Java-owned Gold baseline does not follow the exact committed Air authority handoff");
+                    "M3 Java-owned Gold baseline does not follow the exact committed Air authority handoff: "
+                            + "revision=" + (committed == null ? "missing" : committed.revision())
+                            + " exact_position=" + exactCommittedPosition
+                            + " committed_air=" + committedAir
+                            + " no_pending_intent=" + noPendingIntent
+                            + " java_owner=" + javaOwner
+                            + " checkpoint_empty=" + emptyRustCheckpoint
+                            + " rust_authority_unavailable=" + rustAuthorityUnavailable
+                            + " live_gold=" + liveGold);
         }
         Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
         chunk.setNeedsSaving(true);
