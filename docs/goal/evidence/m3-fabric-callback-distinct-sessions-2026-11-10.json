@@ -9,7 +9,7 @@
     "draft": true,
     "head_at_pr_creation": "10529678375d8f8de45b0da476bb49e1a551e57d",
     "tree_at_pr_creation": "75cee98e42333623e534f24404866ddffb188a3b",
-    "review": "initial exact-head review scored 7/10 with one P3; fixed in 5efcf006a202d4921762844a6090c0f09584614f; second exact-head review scored 9/10 with zero P0-P3 findings",
+    "review": "initial exact-head review scored 7/10 with one P3; root cause fixed in 5efcf006a202d4921762844a6090c0f09584614f; final exact-head review scored 9/10 with zero P0-P3 findings",
     "initial_review_head": "0ec9460c347103e936f341db44f6dd8b9f0c0ca9",
     "initial_review_tree": "0e93136126933c44f090f70e751651c47e7f01e5",
     "initial_review_score": 7,
@@ -21,9 +21,19 @@
     "second_review_score": 9,
     "second_review_actionable_findings": 0,
     "second_review_recommendation": "merge",
-    "re_review": "this review result is recorded by a docs-only PR-head update; the resulting exact head must also pass independent review before merge",
+    "re_review": "passed on final exact head before squash merge",
     "actions_runs": 0,
-    "status_checks": []
+    "status_checks": [],
+    "current_state_after_merge": "MERGED",
+    "current_draft": false,
+    "final_review_head": "4a18b2282eb5457eb2881207977de9b2167519d3",
+    "final_review_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9",
+    "final_review_score": 9,
+    "final_review_actionable_findings": 0,
+    "final_review_recommendation": "merge",
+    "merged_at": "2026-11-09T23:38:17Z",
+    "merge_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
+    "merge_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9"
   },
   "source": {
     "branch": "goal/m3-rust-visible-world-commit",
@@ -42,7 +52,14 @@
       "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerActionPersistenceExpectedStateTest.java",
       "scripts/phase4-smoke.py",
       "scripts/test_phase4_smoke.py"
-    ]
+    ],
+    "merge_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
+    "merge_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9",
+    "pr_worktree_removed_after_merge": true,
+    "local_feature_branch_removed_after_merge": true,
+    "remote_feature_branch_removed_after_merge": true,
+    "post_merge_ledger_branch": "goal/m3-pr353-merge-ledger",
+    "post_merge_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger"
   },
   "architecture": {
     "source_of_truth": "PLAN.md",
@@ -170,7 +187,11 @@
           "generation": 1,
           "username": "SessionAlpha",
           "uuid": "a7d9eb3e-58ab-34ce-be26-3cbc4d85440f",
-          "position": [4, 66, -4],
+          "position": [
+            4,
+            66,
+            -4
+          ],
           "before": "minecraft:glass",
           "after": "minecraft:gold_block",
           "durable_sequence": 369,
@@ -181,7 +202,11 @@
           "generation": 2,
           "username": "SessionBeta",
           "uuid": "2add7869-a97d-30a4-923b-5aae664491be",
-          "position": [4, 66, -3],
+          "position": [
+            4,
+            66,
+            -3
+          ],
           "before": "minecraft:glass",
           "after": "minecraft:gold_block",
           "durable_sequence": 704,
@@ -202,7 +227,139 @@
         "the_end": "Rust 0 / Java 2047"
       }
     },
-    "diff_check": "git diff --check passed"
+    "diff_check": "git diff --check passed",
+    "post_merge": {
+      "source_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
+      "source_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9",
+      "same_tree_as_final_reviewed_head": true,
+      "worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+      "branch": "verify/m3-pr353-merge-smoke",
+      "later_reused_for_ledger": {
+        "from_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+        "from_branch": "verify/m3-pr353-merge-smoke",
+        "to_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger",
+        "to_branch": "goal/m3-pr353-merge-ledger",
+        "base_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
+        "transition": "After post-merge evidence capture, the verification worktree was moved to the ledger path and switched to the documentation-only ledger branch. The verification_source record retains the original execution path and branch."
+      },
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit",
+      "environment": {
+        "headless": true,
+        "display_wayland_dbus_and_audio_environment_unset": true,
+        "prism_or_minecraft_gui_launched": false,
+        "github_actions_used": false,
+        "cache_root": "/home/nico/dev/rs-fabric-cache",
+        "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/tmp",
+        "cargo_target": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/cargo-target",
+        "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home"
+      },
+      "rust": {
+        "jvm_callback_library_passed": 408,
+        "jvm_callback_library_ignored": 1,
+        "jvm_callback_binary_passed": 53,
+        "jvm_callback_integration_passed": 1,
+        "jvm_callback_doctest_passed": 1,
+        "default_library_passed": 337,
+        "default_library_ignored": 1,
+        "default_binary_passed": 30,
+        "default_integration_passed": 1,
+        "default_doctest_passed": 1,
+        "default_build": "passed",
+        "jvm_callback_build": "passed"
+      },
+      "gradle": {
+        "tests": 484,
+        "reports": 62,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "compileJava": "passed",
+        "bridgeJar": "passed",
+        "remapJar": "passed",
+        "writeEmbeddedRuntimeConfig": "passed",
+        "standalone_phase2_smoke": "passed"
+      },
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabric_loader": "0.19.5",
+        "clients": "two offline loopback Protocol 763 sessions plus same-world restart observer",
+        "world_id": "cd770246-8dee-46ff-8f68-8697ec764a63",
+        "seed_rust_grants": 955,
+        "seed_java_acknowledgements": 955,
+        "durable_receipts": [
+          {
+            "sequence": 369,
+            "revision": 1,
+            "position": [
+              6,
+              64,
+              -1
+            ],
+            "state": "minecraft:gold_block",
+            "state_id": 2091
+          },
+          {
+            "sequence": 703,
+            "revision": 2,
+            "position": [
+              5,
+              64,
+              -1
+            ],
+            "state": "minecraft:gold_block",
+            "state_id": 2091
+          }
+        ],
+        "same_world_restart_both_gold": true,
+        "protocol_763_client_observed_both_state_id_2091": true,
+        "success_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK"
+      },
+      "runtime_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/logs/postmerge-smoke.log",
+        "bytes": 270145,
+        "sha256": "2252114297e89173eb74d83616da5cd2ec6e76cab771ddf0d9a6107014b8cd49"
+      },
+      "artifacts": {
+        "junit_archive": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/gradle-junit-reports.zip",
+          "bytes": 47138,
+          "sha256": "21cb6581395a2dd0465b7052bed51d16c12d63e28832a0b1d53d1c3cac4f910f"
+        },
+        "observer_report": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/phase2-observations.json",
+          "bytes": 1466513,
+          "sha256": "3f1cf84840fd0a307596233475e5994e127be3dcbee6504a36cae757806a85e9"
+        },
+        "frontend_jar": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
+          "bytes": 483643,
+          "sha256": "6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5"
+        },
+        "bridge_jar": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-bridge.jar",
+          "bytes": 111738,
+          "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
+        },
+        "runtime_binary_before_cleanup": {
+          "bytes": 288935144,
+          "sha256": "4b48be69d8df69cb79df0382759ce8817f8d921a5cdf38b339abf8aaf86fcddf",
+          "removed_after_evidence_capture": true
+        }
+      },
+      "cleanup": {
+        "removed": [
+          "task Cargo target (~3.8 GiB)",
+          "frontend build output",
+          "worktree-local .gradle cache",
+          "task TMPDIR"
+        ],
+        "disk_free_before": "93 GiB",
+        "disk_free_after": "97 GiB",
+        "retained_cache": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
+        "retained_cache_size": "about 2.4 MiB",
+        "no_large_tmp_or_external_storage": true
+      }
+    }
   },
   "scope": {
     "proven": [
@@ -228,7 +385,10 @@
       "task Gradle user home, 517 MiB",
       "worktree-local Gradle cache, 59 MiB",
       "worktree frontend build tree, 18 MiB",
-      "empty generated fabric-frontend/logs/latest.log"
+      "empty generated fabric-frontend/logs/latest.log",
+      "post-merge verification Cargo target, about 3.8 GiB",
+      "post-merge verification frontend build output and worktree .gradle cache",
+      "post-merge verification temporary directory"
     ],
     "internal_disk_free_before_cleanup": "93 GiB",
     "internal_disk_free_after_cleanup": "97 GiB",
@@ -236,6 +396,18 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110",
       "size": "about 2.4 MiB including logs and artifacts"
     },
-    "temporary_storage": "No large artifacts or caches were placed in /tmp or on external storage."
+    "temporary_storage": "No large artifacts or caches were placed in /tmp or on external storage.",
+    "post_merge_prism_or_minecraft_gui_launched": false,
+    "post_merge_internal_disk_free_before_cleanup": "93 GiB",
+    "post_merge_internal_disk_free_after_cleanup": "97 GiB",
+    "post_merge_retained_evidence_cache": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
+      "size": "about 2.4 MiB including logs and artifacts"
+    },
+    "worktrees_after_merge": {
+      "merged_pr_worktree_removed": true,
+      "merged_local_and_remote_feature_branches_removed": true,
+      "verification_worktree_reused_for_docs_only_ledger": true
+    }
   }
 }
