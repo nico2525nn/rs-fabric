@@ -22,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 final class Phase4NativeEventBridgeTest {
     @Test
-    void m3SnapshotAdmissionValidatesGlassBreakAndStonePlacementReceiptVersionsSeparately() {
+    void m3SnapshotAdmissionValidatesGlassBreakPlacementAndJavaFallbackReceiptsSeparately() {
         String idempotencyKey = "00000000-0000-0000-0000-000000000003";
         assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
                 0, 0, "", 0, 0, "", -1));
@@ -36,6 +36,14 @@ final class Phase4NativeEventBridgeTest {
                 2, 1, idempotencyKey, 1, 2, "minecraft:air", 0));
         assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
                 2, 1, idempotencyKey, 1, 1, "minecraft:glass", 519));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                3, 1, idempotencyKey, 5, 6, "minecraft:gold_block", 2091));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                3, 1, idempotencyKey, 5, 5, "minecraft:gold_block", 2091));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                3, 1, idempotencyKey, 5, 6, "minecraft:glass", 519));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                3, 1, idempotencyKey, 5, 6, "minecraft:air", 0));
 
         assertTrue(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
                 0, "", "", 0, "", 0, "", 0));
@@ -71,10 +79,13 @@ final class Phase4NativeEventBridgeTest {
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 0));
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 1));
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 2));
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 0));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(0, 2));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 2));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 0));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 1));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 1));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 2));
     }
 
     @Test

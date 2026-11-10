@@ -7,6 +7,7 @@ const MAX_BLOCK_STATE_ID: i32 = 1_048_575;
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 pub const M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION: u32 = 1;
 pub const M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION: u32 = 2;
+pub const M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION: u32 = 3;
 pub const M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION: u32 = 1;
 pub const M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION: u32 = 2;
 pub const M3_PLAYER_INVENTORY_CALLBACK_ID: &str =
@@ -206,7 +207,9 @@ impl M3PlayerActionWorldReceipt {
         }
         if !matches!(
             version,
-            M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION | M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION
+            M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION
+                | M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION
+                | M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION
         ) {
             return Err("M3 player-action world receipt has an unsupported version".into());
         }
@@ -216,6 +219,13 @@ impl M3PlayerActionWorldReceipt {
                     && inventory_callback_receipt.as_ref().is_none_or(|receipt| {
                         receipt.version() == M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
                     })
+            }
+            M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION => {
+                completion_packet_sequence > start_packet_sequence
+                    && before_block_id != "minecraft:air"
+                    && before_block_id != "minecraft:glass"
+                    && before_block_state_id > 0
+                    && inventory_callback_receipt.is_none()
             }
             M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION => {
                 completion_packet_sequence == start_packet_sequence
@@ -470,10 +480,11 @@ mod tests {
 
     use super::{
         M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
-        M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION, M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION,
-        M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
-        M3_PLAYER_INVENTORY_DOMAIN_ID, M3_PLAYER_INVENTORY_PLACEMENT_ID,
-        M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION, MAX_BLOCK_STATE_ID,
+        M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION, M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION,
+        M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION, M3_PLAYER_INVENTORY_CALLBACK_ID,
+        M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_DOMAIN_ID,
+        M3_PLAYER_INVENTORY_PLACEMENT_ID, M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
+        MAX_BLOCK_STATE_ID,
     };
 
     fn snapshot() -> M3WorldSnapshot {
@@ -534,6 +545,46 @@ mod tests {
         assert_eq!(receipt.completion_packet_sequence(), 34);
         assert_eq!(receipt.before_block_id(), "minecraft:glass");
         assert_eq!(receipt.before_block_state_id(), 21);
+    }
+
+    #[test]
+    fn java_fallback_receipt_requires_a_non_air_non_glass_baseline_and_no_inventory_callback() {
+        let receipt = M3PlayerActionWorldReceipt::new(
+            M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:gold_block".into(),
+            34,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(receipt.before_block_id(), "minecraft:gold_block");
+
+        for (block_id, state_id) in [("minecraft:air", 0), ("minecraft:glass", 21)] {
+            assert!(M3PlayerActionWorldReceipt::new(
+                M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
+                12,
+                Uuid::from_u128(7),
+                33,
+                34,
+                block_id.into(),
+                state_id,
+            )
+            .is_err());
+        }
+        assert!(M3PlayerActionWorldReceipt::new(
+            M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:gold_block".into(),
+            34,
+        )
+        .unwrap()
+        .is_some());
     }
 
     #[test]

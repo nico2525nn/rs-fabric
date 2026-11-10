@@ -1,3 +1,66 @@
+<a id="m3-player-action-java-fallback-recovery-2026-11-10"></a>
+## M3 same-cell Java fallback and durable restart readback — PR #355 Draft — 2026-11-10
+
+### Source and architecture
+
+Private [PR #355](https://github.com/nico2525nn/rs-fabric/pull/355) is OPEN/Draft. The code head `b8bf92d45d66bf8f2f5fff9860416f728161dadc` / tree `dcfb7382cd15e3860599963dd47b7d1425cb1d2d` is based on `origin/main` `ee3571efdc532477d8220de7c0fb39803bfb6f2f`; it is isolated on branch `goal/m3-world-readback-authority` in `/home/nico/dev/rs-fabric-m3-world-readback-authority`. The root local `main` worktree and user-owned `PLAN2.md` / `plan.md` were preserved. `PLAN.md` remains the architecture source with SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; this change does not alter the design, ordinary launch selector, or owner map.
+
+The new transaction path accepts a bounded version-3 Java-fallback receipt only for the exact Rust action identity, player/session, world, and cell, with a non-Air/non-Glass before-state and Air result. Before Vanilla writes, the exact cell is handed to Java and the Rust checkpoint is invalidated. The participant journal permits a discontinuous same-cell fallback baseline only when committed and pending owners are Java, the checkpoint is empty, and the authority handoff completed. The test-only profile uses a diamond pickaxe in hotbar slot 0 to break the Java-owned Gold cell. A readback-only recovery mode verifies the persisted coordinate from the restarted Java server and Protocol 763 Chunk Data without requiring the saved player view to point at that coordinate.
+
+### Local build and tests
+
+Primary build, unit-test, Python, and real Minecraft/Fabric integration gates ran locally. The PR pushes automatically triggered two [`world-authority-platform` Actions runs](https://github.com/nico2525nn/rs-fabric/actions): [#42767679027](https://github.com/nico2525nn/rs-fabric/actions/runs/42767679027) on code head `b8bf92d45d66bf8f2f5fff9860416f728161dadc`, and [#42768316029](https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029) on evidence head `66e7cadf69f15786da35b8971a94c4dab8f85d31`. Both completed successfully; all six `path-backend` jobs passed across `ubuntu-latest`, `macos-latest`, and `windows-latest`. No workflow was manually dispatched. The hosted jobs covered the Rust world-authority backend with and without JNI callbacks; the full Gradle and installed Fabric runtime gates remained local.
+
+| Gate | Result |
+|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed |
+| Rust `jvm-callback` | 411 library passed (1 existing ignored), 53 binary, 1 integration, 1 doctest |
+| Rust `jvm-callback` build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime --quiet` passed |
+| Rust default | 340 library passed (1 existing ignored), 30 binary, 1 integration, 1 doctest |
+| Gradle | Java 25 `clean test build` passed; 488 JUnit tests / 62 reports / zero failures, errors, or skips |
+| Probe Mod artifact | `m3InventoryCallbackProbeModJar` passed; SHA-256 `3ba72765aad66e6c1cb701d3d607a0eeb81c4a417490a50f86276f4bc1c27ab3` |
+| Python M3 installed-session tests | 119 passed |
+| Python Phase 1 tests | 85 passed |
+| Source diff | `git diff --check` passed |
+
+The final log paths, byte counts, and SHA-256 digests are in the [verification manifest](evidence/m3-player-action-java-fallback-recovery-2026-11-10.json). The frontend JAR digest is `3bef02071253aa301abd7461ef6c94ddf54890d3ba5e3a97c4282b91addc0ee3`; the bridge JAR digest is `4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60`.
+
+### Exact-source headless real-Fabric integration
+
+The final integration command ran with `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, audio endpoints, and `JAVA_TOOL_OPTIONS` unset; `CARGO_TARGET_DIR` and `TMPDIR` were on internal persistent storage. No Prism or Minecraft GUI was launched.
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER \
+  -u PIPEWIRE_REMOTE -u JAVA_TOOL_OPTIONS \
+  PYTHONDONTWRITEBYTECODE=1 \
+  CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/cargo-target \
+  CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
+  TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/tmp \
+  python3 -B scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --gradle-home /home/nico/.gradle --skip-build \
+  --player-durable-java-fallback-break-and-reload
+```
+
+The run exited 0 with `M3_INSTALLED_OFFLINE_DURABLE_JAVA_FALLBACK_BREAK_AND_RECOVERY_OK`. In world `f6bf6a77-9eaa-4023-841a-dd8d67c9bd3b`, the same offline player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` broke Glass at `(-51,65,-88)` through durable receipt 1 (`v1`, revision 1). A separately loaded Fabric Mod then changed that exact cell to Gold using `ServerWorld.setBlockState` without a Rust permit; the verified Java-owner handoff and Rust checkpoint invalidation happened before the setter. The same connection selected a single Diamond Pickaxe and broke the Gold cell through a version-3 Java-fallback receipt, producing durable receipt 2 (revision 2, Gold state 2091 → Air state 0). Packets remained gated until each receipt was accepted.
+
+After same-world restart, the Java owner revision restored with an empty Rust checkpoint and no Rust cells restored. The server read Air without a write, and the same client identity observed Air from exact Protocol 763 Chunk Data at `(-51,65,-88)`. The raw report is [here](evidence/m3-player-action-java-fallback-recovery-result-2026-11-10.json) (14,570 bytes; SHA-256 `903fa139204a192c92402b68b07b2438ddb6d2cea0f92c1e00eab9e892ccfa1a`). The runtime/client/observer log hashes are in the manifest.
+
+The clean build initially omitted the separately generated Probe Mod JAR; the dedicated task was run. The next setup selected a default Cargo target without `jvm-callback`; the runtime was rebuilt and the integration rerun with the persistent feature target explicitly selected. The first Gradle invocation inherited Java 21 from user Gradle configuration; the successful rerun supplied the Java 25 override and left the user configuration untouched. These setup corrections and their final log hashes are recorded in the manifest.
+
+### Post-verification cleanup and worktree audit
+
+After preserving all evidence and logs, the dedicated task removed its generated Cargo targets (**7,606,725,828 bytes** and **2,922,852,992 bytes**), Python cache (**2,718,686 bytes**), and frontend `build` output (**7,809,529 bytes**), totaling **10,540,107,035 bytes**. The task cache now retains about 20 MB. All files were on internal persistent storage. The repository has 14 worktrees; 13 have uncommitted files, including user-owned root `PLAN2.md` / `plan.md` and Phase 8 working trees. No dirty worktree was removed, and `git worktree prune --dry-run` found no stale entries.
+
+### Scope and review state
+
+This is one offline, headless, same-cell fallback/callback path. It does **not** prove arbitrary Fabric/Mixin/Create compatibility, production online authentication, power-loss recovery of this exact sequence, M3 Exit, Rust physical writes, soak/performance/release acceptance, or M4–M12. Java remains the physical world writer; ordinary launch remains Full Java. Independent strict review of code/evidence head `42e926cfaa5148f18e974995360afeecaa8f6abb` / tree `c74765818b9021fd4f084aea60f3d54d9bf6996b` scored **9/10 with zero actionable P0–P3 findings** and recommended merge. This ledger-only successor still needs an exact-head confirmation; PR #355 remains Draft and unmerged until then.
+
+---
+
 <a id="m3-fabric-callback-distinct-sessions-2026-11-10"></a>
 ## M3 real Fabric callbacks commit distinct player actions to Rust-visible state — 2026-11-10
 
@@ -9,7 +72,7 @@ The product changes are limited to `M3PlayerSessionBridge`, `M3TickTransactionAp
 
 ### Local build and tests
 
-All verification ran locally. No GitHub Actions workflow was dispatched.
+All product build, test, and installed-server verification was run locally. Two `pull_request` Actions runs were automatically triggered by PR pushes; both passed on Ubuntu, macOS, and Windows. No workflow was manually dispatched. See runs #42767679027 and #42768316029 above.
 
 | Gate | Result |
 |---|---|

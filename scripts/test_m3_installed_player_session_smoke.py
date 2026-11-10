@@ -1691,6 +1691,79 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             enabled,
         )
 
+    def test_java_fallback_probe_environment_is_removed_before_saved_world_reload(self):
+        environment = {
+            "RS_FABRIC_BIND": "127.0.0.1:25565",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE": "1",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION": "1,70,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE": "callback-rejected",
+        }
+
+        smoke.clear_m3_java_fallback_probe_environment(environment)
+
+        self.assertEqual({"RS_FABRIC_BIND": "127.0.0.1:25565"}, environment)
+
+    def test_java_fallback_uses_exact_coordinate_air_readback_reload_profile(self):
+        self.assertEqual(
+            "--m3-player-action-smoke-reload-air-readback",
+            smoke.installed_player_reload_runtime_option(java_fallback=True),
+        )
+        self.assertEqual(
+            "--m3-player-action-smoke-reload",
+            smoke.installed_player_reload_runtime_option(),
+        )
+        self.assertEqual(
+            "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload",
+            smoke.installed_player_reload_runtime_option(sequential_break=True),
+        )
+
+    def test_java_fallback_recovery_accepts_view_mismatch_only_with_exact_chunk_readback(self):
+        x, y, z = POSITION
+        digest = "a" * 64
+        runtime_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world",
+                f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=1 java_packets_to_rust=1 java_outbound_bytes=1 "
+                "rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+                "revision_baseline_restored=true rust_cells_restored=false "
+                "rust_map_invalidated=true live_receipt_match_required=false",
+                "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                f"world_id={WORLD_ID} sequence=421 revision=2 dimension=minecraft:overworld "
+                f"position={x},{y},{z} after=minecraft:air after_state_id=0 checkpoint_present=false "
+                f"baseline_route=java-owner-revision digest={digest}",
+                f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
+                f"position=BlockPos{{x={x}, y={y}, z={z}}} block=minecraft:air state_id=0 "
+                f"loaded=true write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
+                "All dimensions are saved",
+            )
+        )
+        action = {
+            "worldId": WORLD_ID,
+            "worldName": "action-world",
+            "playerUuid": PLAYER_UUID,
+            "position": list(POSITION),
+            "durableCommit": {
+                "durableActions": [
+                    {"revision": 1, "durableSequence": 420},
+                    {"revision": 2, "durableSequence": 421},
+                ]
+            },
+        }
+
+        recovered = smoke.verify_offline_durable_java_fallback_recovery(
+            runtime_output,
+            action,
+            {"position": list(POSITION), "stateId": 0},
+        )
+
+        self.assertTrue(recovered["sameWorldAndPlayer"])
+        self.assertTrue(recovered["serverReadWithoutWrite"])
+        self.assertEqual({"position": list(POSITION), "stateId": 0}, recovered["clientChunkDataReadback"])
+
     def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
         self.assertEqual(
             (
@@ -1902,9 +1975,6 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     smoke.verify_m3_world_domain_ownership(output, label="fixture")
 
     def test_java_owned_world_time_requires_a_zero_rust_mask_summary(self):
-        evidence = rust_time_world_ownership_evidence(ticks=5).replace(
-            "world_time_owner=rust", "world_time_owner=java", 1
-        )
         java_only_rows = (
             "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ",
             "RS_FABRIC_M3_WORLD_OWNER_FINAL ",
@@ -1912,17 +1982,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY ",
             "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP ",
         )
-        evidence = "\n".join(
-            line for line in evidence.splitlines()
-            if not line.startswith(java_only_rows)
-        ) + "\nRS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=5 " \
-            "rust_owned_domain_mask=0 java_owned_domain_mask=2047\n"
+        for world_time_owner_field in (" world_time_owner=java", ""):
+            with self.subTest(world_time_owner_field=world_time_owner_field):
+                evidence = rust_time_world_ownership_evidence(ticks=5).replace(
+                    " world_time_owner=rust", world_time_owner_field, 1
+                )
+                evidence = "\n".join(
+                    line for line in evidence.splitlines()
+                    if not line.startswith(java_only_rows)
+                ) + "\nRS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=5 " \
+                    "rust_owned_domain_mask=0 java_owned_domain_mask=2047\n"
 
-        result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
+                result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
 
-        self.assertEqual("java", result["worldAuthority"])
-        self.assertEqual("java", result["worldTimeAuthority"])
-        self.assertEqual(5, result["ticks"])
+                self.assertEqual("java", result["worldAuthority"])
+                self.assertEqual("java", result["worldTimeAuthority"])
+                self.assertEqual(5, result["ticks"])
 
     def test_non_inventory_profile_allows_only_a_registered_but_disabled_inventory_probe(self):
         disabled = (

@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "verification": "m3-offline-same-cell-java-fallback-and-durable-reload",
+  "captured_at_local": "2026-11-10",
+  "pull_request": {
+    "number": 355,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/355",
+    "repository": "nico2525nn/rs-fabric",
+    "repository_private": true,
+    "state": "OPEN",
+    "draft": true,
+    "base": "main",
+    "base_sha": "ee3571efdc532477d8220de7c0fb39803bfb6f2f",
+    "code_head_sha": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
+    "code_tree": "dcfb7382cd15e3860599963dd47b7d1425cb1d2d",
+    "independent_strict_review": "9/10, zero actionable P0-P3 on exact code/evidence head 42e926cfaa5148f18e974995360afeecaa8f6abb; final ledger-only successor head confirmation pending",
+    "merge_allowed": false
+  },
+  "source": {
+    "branch": "goal/m3-world-readback-authority",
+    "worktree": "/home/nico/dev/rs-fabric-m3-world-readback-authority",
+    "base_commit": "ee3571efdc532477d8220de7c0fb39803bfb6f2f",
+    "code_commit": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
+    "code_tree": "dcfb7382cd15e3860599963dd47b7d1425cb1d2d",
+    "implementation_files_unchanged_after_runtime": true,
+    "root_main_modified": false
+  },
+  "architecture": {
+    "source_of_truth": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "design_change": false,
+    "owner_map_change": false,
+    "ordinary_startup_change": false
+  },
+  "environment": {
+    "github_actions_used": true,
+    "display_unset": true,
+    "wayland_display_unset": true,
+    "dbus_audio_endpoints_unset": true,
+    "minecraft_gui_or_prism_launched": false,
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/tmp",
+    "external_storage_used": false
+  },
+  "local_verification": {
+    "rust": {
+      "format": "cargo fmt --all -- --check passed",
+      "jvm_callback": [
+        {
+          "passed": 411,
+          "failed": 0,
+          "ignored": 1
+        },
+        {
+          "passed": 53,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "jvm_callback_build": "passed",
+      "default": [
+        {
+          "passed": 340,
+          "failed": 0,
+          "ignored": 1
+        },
+        {
+          "passed": 30,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build",
+      "result": "passed",
+      "junit_tests": 488,
+      "junit_reports": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "frontend_jar_sha256": "3bef02071253aa301abd7461ef6c94ddf54890d3ba5e3a97c4282b91addc0ee3",
+      "bridge_jar_sha256": "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60",
+      "probe_mod_jar_sha256": "3ba72765aad66e6c1cb701d3d607a0eeb81c4a417490a50f86276f4bc1c27ab3",
+      "probe_mod_task": "m3InventoryCallbackProbeModJar passed after clean build"
+    },
+    "python": {
+      "m3_installed_player_session": "Ran 119 tests in 1.319s",
+      "phase1": "Ran 85 tests in 0.072s"
+    },
+    "transcripts": {
+      "cargo_format": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-cargo-fmt.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "cargo_jvm_tests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-cargo-jvm-test.log",
+        "bytes": 1850,
+        "sha256": "072e1093d0f55fc6b084c63e9cb8ea356badbb44ee19e48b11e0d087f38b99c2"
+      },
+      "cargo_jvm_build": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-cargo-jvm-build.log",
+        "bytes": 60,
+        "sha256": "c3ddc282413c3edde53c5023b0b217f1ea090c816945cb68e99838024bc781bc"
+      },
+      "cargo_default_tests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-cargo-default-test.log",
+        "bytes": 12809,
+        "sha256": "d95f80104da2792ae9f815f6884f2bf4ee316213b93688ff4f4410ca3e8f3f15"
+      },
+      "gradle_clean_test_build": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-gradle-clean-test-build.log",
+        "bytes": 7916,
+        "sha256": "014b16578f50982720b45a570b3348ce39d7c213208c3ca7d8031c87e113a34c"
+      },
+      "gradle_probe_mod": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-probe-mod-gradle.log",
+        "bytes": 2015,
+        "sha256": "1cde69094a09e088d3eb7a9ed7f722c44d62f5e05aca6ad05b33212f4437760b"
+      },
+      "m3_python_tests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-m3-python-test.log",
+        "bytes": 219,
+        "sha256": "f600c7367f9119c49507aaa5ab0e5e24763851578a9c1d877cad6a537a4ad5aa"
+      },
+      "phase1_python_tests": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/logs/final-phase1-python-test.log",
+        "bytes": 2680,
+        "sha256": "b2122f73f048ac157f41584e3a00aaa1e4170f3a3e3ec4f0ec663f9e0809a3ec"
+      },
+      "runtime_action": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/action-runtime.log",
+        "bytes": 64131,
+        "sha256": "a915028d65610c21503ec1a720ff0f36af9cac468ad5bdd0709cba61aaeb1186"
+      },
+      "client_action": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/action-client.log",
+        "bytes": 1264,
+        "sha256": "d086ce3e65871eed2283be42cda3deddd434b30fa911b7812742760e95e947ee"
+      },
+      "observer_action": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/observer-report.json",
+        "bytes": 1432498,
+        "sha256": "8721af82db647566a9e8bbf25476653833c632197218b8cf847846b74d44db39"
+      },
+      "runtime_reload": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/reload-runtime.log",
+        "bytes": 25245,
+        "sha256": "552cb75c2efaff72d20faf352ff8a168bbec470e9999867713518f7de91fb08f"
+      },
+      "client_reload": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/reload-client.log",
+        "bytes": 280,
+        "sha256": "6e9d12747c639357bafdfaf3b6bc24fe8ebe5d7dc524818a106fe69b3722465c"
+      },
+      "observer_reload": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/reload-observer-report.json",
+        "bytes": 1366227,
+        "sha256": "3e71a246d44d98399a78367cdbabeb166b16e3056c57ba57efd75a7edd76635e"
+      },
+      "client_chunk_reload": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/reload-client-report.json",
+        "bytes": 15204,
+        "sha256": "65cfdeafaa2fc72f6c447da97db9948b2957c5b231bf8cd5129cf3e2a5609ab8"
+      }
+    }
+  },
+  "runtime_evidence": {
+    "raw_report": {
+      "path": "docs/goal/evidence/m3-player-action-java-fallback-recovery-result-2026-11-10.json",
+      "bytes": 14570,
+      "sha256": "903fa139204a192c92402b68b07b2438ddb6d2cea0f92c1e00eab9e892ccfa1a",
+      "internal_source_path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/evidence/0a55c1f3c48147b3b57f986477b33049/result.json"
+    },
+    "report_summary": {
+      "runtime_exit_code": 0,
+      "world_id": "f6bf6a77-9eaa-4023-841a-dd8d67c9bd3b",
+      "player_uuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "same_cell_positions": [
+        [
+          -51,
+          65,
+          -88
+        ],
+        [
+          -51,
+          65,
+          -88
+        ]
+      ],
+      "durable_receipts": [
+        "v1:1:39c2f8e9-2084-4c11-a295-dca64bec313b:2:3:minecraft:glass:519",
+        "v3:2:7aadaca1-f738-4231-b606-e6481433fec0:5:6:minecraft:gold_block:2091"
+      ],
+      "first_before_after": [
+        "minecraft:glass/519",
+        "minecraft:air/0"
+      ],
+      "java_replacement": [
+        "minecraft:gold_block/2091"
+      ],
+      "fallback_before_after": [
+        "minecraft:gold_block/2091",
+        "minecraft:air/0"
+      ],
+      "accepted_durable_receipts": 2,
+      "same_connection_sequential_actions": true,
+      "rust_java_tick_ownership": {
+        "worldAuthority": "java-per-domain",
+        "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+        "ticks": 538,
+        "worldTicks": 1614,
+        "owners": {
+          "minecraft:overworld": [
+            4,
+            2043
+          ],
+          "minecraft:the_end": [
+            0,
+            2047
+          ],
+          "minecraft:the_nether": [
+            0,
+            2047
+          ]
+        },
+        "otherDimensionsUseJavaTimeFallback": true,
+        "markerBlockWrites": 0
+      },
+      "reload": {
+        "worldId": "f6bf6a77-9eaa-4023-841a-dd8d67c9bd3b",
+        "worldName": "rs-fabric-m3-0a55c1f3c48147b3b57f986477b33049",
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+        "position": [
+          -51,
+          65,
+          -88
+        ],
+        "savedBlock": "minecraft:air",
+        "savedStateId": 0,
+        "participantOwner": "java",
+        "rustCheckpointEmpty": true,
+        "rustCellsRestored": false,
+        "sameWorldAndPlayer": true,
+        "serverReadWithoutWrite": true,
+        "clientChunkDataReadback": {
+          "position": [
+            -51,
+            65,
+            -88
+          ],
+          "chunk": [
+            -4,
+            -6
+          ],
+          "stateId": 0,
+          "observations": 1,
+          "allObservationsMatched": true
+        }
+      }
+    },
+    "limitations": [
+      "one offline headless Protocol 763 session and one exact M3 fallback/callback path only",
+      "does not prove arbitrary Fabric, Mixin, or Create compatibility",
+      "does not prove online production authentication or M3 Exit",
+      "does not include power-loss injection for this exact fallback sequence",
+      "Java remains the physical Minecraft world writer"
+    ]
+  },
+  "setup_attempts": [
+    "After clean build, the optional M3 Probe Mod JAR was absent; generated it with the dedicated m3InventoryCallbackProbeModJar task.",
+    "The next smoke setup selected the default Cargo target without the jvm-callback binary; rebuilt and selected the persistent Cargo target explicitly, then the full integration passed.",
+    "The first Gradle attempt inherited Java 21 from user Gradle configuration; reran with the required Java 25 override without changing user configuration."
+  ],
+  "hosted_verification": {
+    "workflow": "world-authority-platform",
+    "event": "pull_request",
+    "manually_dispatched": false,
+    "conclusion": "success",
+    "total_jobs": 6,
+    "runs": [
+      {
+        "run_id": 42767679027,
+        "head_sha": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
+        "status": "completed",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "conclusion": "success"
+          }
+        ],
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42767679027"
+      },
+      {
+        "run_id": 42768316029,
+        "head_sha": "66e7cadf69f15786da35b8971a94c4dab8f85d31",
+        "status": "completed",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "conclusion": "success"
+          }
+        ],
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029"
+      }
+    ],
+    "scope": "Cross-platform Rust world-authority backend with and without JNI callbacks; Gradle and installed Fabric runtime gates remained local."
+  },
+  "independent_review": {
+    "reviewed_head_sha": "42e926cfaa5148f18e974995360afeecaa8f6abb",
+    "reviewed_tree": "c74765818b9021fd4f084aea60f3d54d9bf6996b",
+    "score_out_of_10": 9,
+    "actionable_findings": 0,
+    "severity_range_reviewed": "P0-P3",
+    "recommendation": "approve for merge within this PR scope",
+    "scope": "Exact Java fallback validation, same-cell Java owner/checkpoint transfer ordering, durability, recovery, evidence consistency, and two automatic cross-platform Actions runs.",
+    "final_ledger_successor_recheck_pending": true
+  },
+  "cleanup": {
+    "internal_storage_only": true,
+    "generated_bytes_removed": 10540107035,
+    "removed": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/cargo-target",
+        "bytes": 7606725828
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/integration/cargo-target",
+        "bytes": 2922852992
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-readback-authority/python-pycache",
+        "bytes": 2718686
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-world-readback-authority/fabric-frontend/build",
+        "bytes": 7809529
+      }
+    ],
+    "task_cache_after_cleanup_bytes_approx": 20971520,
+    "worktree_audit": {
+      "total": 14,
+      "dirty": 13,
+      "clean": 1,
+      "stale_prune_candidates": 0,
+      "dirty_worktrees_removed": 0
+    },
+    "user_untracked_root_files_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "untracked_zero_byte_log_preserved": true
+  }
+}
