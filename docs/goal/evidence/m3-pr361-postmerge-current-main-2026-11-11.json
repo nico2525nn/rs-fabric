@@ -213,6 +213,13 @@
       "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-prism.log",
       "transcript_sha256": "c055d52e579174bd4aee8983feb66ea93a46ecbe529057b12ea7a6ab72388361"
     },
+    "post_cleanup_process_scan": {
+      "scope": "All readable /proc entries except the scanner and shell ancestors; match tokens prismlauncher and prismrun in executable path or command line",
+      "prism_matches": 0,
+      "remaining_xvfb": ["Xvfb :99 -screen 0 1600x900x24 (pre-existing, untouched)"],
+      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-postcleanup-process-scan.log",
+      "transcript_sha256": "04d4f76a85143160d7c5ac56a62b96da0576c71ec2f40bf9aaf1778c440fe967"
+    },
     "github_actions": "no workflow dispatched",
     "cargo_cleanup": "The transcript records cargo clean removing 4,743 files / 4.3 GiB.",
     "gradle_cleanup": "The first invocation from the repository root failed because gradlew is under fabric-frontend; the corrected invocation from fabric-frontend succeeded (exit 0), and the transcript records both.",
