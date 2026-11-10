@@ -7,14 +7,16 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/355",
     "repository": "nico2525nn/rs-fabric",
     "repository_private": true,
-    "state": "OPEN",
-    "draft": true,
+    "state": "MERGED",
+    "draft": false,
     "base": "main",
     "base_sha": "ee3571efdc532477d8220de7c0fb39803bfb6f2f",
     "code_head_sha": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
     "code_tree": "dcfb7382cd15e3860599963dd47b7d1425cb1d2d",
-    "independent_strict_review": "9/10, zero actionable P0-P3 on exact code/evidence head 42e926cfaa5148f18e974995360afeecaa8f6abb; final ledger-only successor head confirmation pending",
-    "merge_allowed": false
+    "independent_strict_review": "9/10, zero actionable P0-P3 on exact final head f65ce62226e2f487ba33e9b05fcf28b02e30b9b2; final-head confirmation found no new discrepancy",
+    "merge_allowed": true,
+    "merge_commit": "5cfd3932a872fc7fc2f480b5b79950354f9c2e86",
+    "merged_at": "2026-11-10T06:51:45Z"
   },
   "source": {
     "branch": "goal/m3-world-readback-authority",
@@ -355,14 +357,14 @@
     "scope": "Cross-platform Rust world-authority backend with and without JNI callbacks; Gradle and installed Fabric runtime gates remained local."
   },
   "independent_review": {
-    "reviewed_head_sha": "42e926cfaa5148f18e974995360afeecaa8f6abb",
-    "reviewed_tree": "c74765818b9021fd4f084aea60f3d54d9bf6996b",
+    "reviewed_head_sha": "f65ce62226e2f487ba33e9b05fcf28b02e30b9b2",
+    "reviewed_tree": "28ca3e263de53241f8156465bd15ce9cdadfe080",
     "score_out_of_10": 9,
     "actionable_findings": 0,
     "severity_range_reviewed": "P0-P3",
     "recommendation": "approve for merge within this PR scope",
     "scope": "Exact Java fallback validation, same-cell Java owner/checkpoint transfer ordering, durability, recovery, evidence consistency, and two automatic cross-platform Actions runs.",
-    "final_ledger_successor_recheck_pending": true
+    "final_ledger_successor_recheck_pending": false
   },
   "cleanup": {
     "internal_storage_only": true,
@@ -387,16 +389,33 @@
     ],
     "task_cache_after_cleanup_bytes_approx": 20971520,
     "worktree_audit": {
-      "total": 14,
-      "dirty": 13,
-      "clean": 1,
+      "total_at_audit": 15,
+      "dirty_at_audit": 14,
+      "clean_at_audit": 1,
       "stale_prune_candidates": 0,
-      "dirty_worktrees_removed": 0
+      "dirty_worktrees_removed": 0,
+      "postmerge_ledger_worktree_removal_planned": true
     },
     "user_untracked_root_files_preserved": [
       "PLAN2.md",
       "plan.md"
     ],
-    "untracked_zero_byte_log_preserved": true
+    "untracked_zero_byte_log_preserved": true,
+    "retained_worktree_reason": "The merged PR worktree retains a pre-existing untracked zero-byte fabric-frontend/logs/latest.log; it was preserved."
+  },
+  "post_merge": {
+    "merge_commit": "5cfd3932a872fc7fc2f480b5b79950354f9c2e86",
+    "merge_tree": "28ca3e263de53241f8156465bd15ce9cdadfe080",
+    "reviewed_head": "f65ce62226e2f487ba33e9b05fcf28b02e30b9b2",
+    "reviewed_tree": "28ca3e263de53241f8156465bd15ce9cdadfe080",
+    "origin_main_sha": "5cfd3932a872fc7fc2f480b5b79950354f9c2e86",
+    "origin_main_tree": "28ca3e263de53241f8156465bd15ce9cdadfe080",
+    "tree_match": true,
+    "post_merge_build_test_runtime_rerun": false,
+    "reason": "The merge tree equals the exact independently reviewed final PR head. Compared with the implementation commit used for local build, tests, and headless Fabric integration, the intervening changes are only progress/evidence documents; all product implementation, build, and test inputs are unchanged, so the prior product verification remains valid.",
+    "local_verification_source_commit": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
+    "local_verification_source_tree": "dcfb7382cd15e3860599963dd47b7d1425cb1d2d",
+    "diff_from_local_verification_source_is_docs_evidence_only": true,
+    "product_implementation_build_and_test_inputs_unchanged": true
   }
 }
