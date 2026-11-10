@@ -553,6 +553,20 @@ struct PendingActionAbortAcknowledgement {
     disconnect_close_deadline: Option<Instant>,
 }
 
+impl PendingActionAbortAcknowledgement {
+    fn effective_deadline(self) -> Instant {
+        self.disconnect_close_deadline.unwrap_or(self.deadline)
+    }
+
+    fn deadline_failure_reason(self) -> &'static str {
+        if self.disconnect_close_deadline.is_some() {
+            "Java did not confirm the disconnected generation closed"
+        } else {
+            "Java did not consume M3 ABORT before the Rust action-owner deadline"
+        }
+    }
+}
+
 struct DeferredInboundPacket {
     generation: u64,
     frame: Vec<u8>,
@@ -1302,18 +1316,12 @@ fn run_on_app_profile(
                     },
                 )?;
             } else {
-                let deadline = pending
-                    .disconnect_close_deadline
-                    .unwrap_or(pending.deadline);
-                if Instant::now() >= deadline {
-                    let reason = if pending.disconnect_close_deadline.is_some() {
-                        "Java did not confirm the disconnected generation closed"
-                    } else {
-                        "Java did not consume M3 ABORT before the Rust action-owner deadline"
-                    };
+                if Instant::now() >= pending.effective_deadline() {
                     return Err(format!(
-                        "{reason}: generation={} operation_sequence={}",
-                        pending.expected.generation, pending.expected.operation_sequence,
+                        "{}: generation={} operation_sequence={}",
+                        pending.deadline_failure_reason(),
+                        pending.expected.generation,
+                        pending.expected.operation_sequence,
                     ));
                 }
             }
@@ -2083,9 +2091,10 @@ fn confirm_action_abort_consumed(
             pending.expected
         ));
     }
-    if Instant::now() >= pending.deadline {
+    if Instant::now() >= pending.effective_deadline() {
         return Err(format!(
-            "M3 Java did not consume ABORT before its deadline: generation={} operation_sequence={}",
+            "{}: generation={} operation_sequence={}",
+            pending.deadline_failure_reason(),
             acknowledgement.generation,
             acknowledgement.operation_sequence
         ));
@@ -3563,6 +3572,38 @@ mod tests {
         state
     }
 
+    fn state_with_pending_abort_acknowledgement(
+    ) -> (M3PlayerTransportState, PlayerActionAbortAcknowledgement) {
+        let mut state = receipt_backpressure_state();
+        let position = BlockPos::new(1, 70, 1);
+        observe_deferred_action(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                10,
+            ))),
+        )
+        .unwrap();
+        let abort = observe_deferred_action(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::AbortDestroyBlock,
+                position,
+                11,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        let acknowledgement = abort.abort_acknowledgement.unwrap();
+        mark_action_abort_dispatched(&mut state, acknowledgement).unwrap();
+        (state, acknowledgement)
+    }
+
     fn player_action_packet(
         action: PlayerAction,
         position: BlockPos,
@@ -4428,6 +4469,47 @@ mod tests {
         assert!(release_uncommitted_action_owner_after_session_close(&mut state, 1).unwrap());
         assert_eq!(state.action_owner_generation, None);
         assert!(state.pending_action_abort_acknowledgement.is_none());
+    }
+
+    #[test]
+    fn delayed_exact_abort_ack_after_disconnect_uses_close_confirmation_deadline() {
+        let (mut state, acknowledgement) = state_with_pending_abort_acknowledgement();
+        let now = Instant::now();
+        let pending = state
+            .pending_action_abort_acknowledgement
+            .as_mut()
+            .expect("ABORT dispatch must await Java consumption");
+        pending.deadline = now - Duration::from_secs(1);
+        pending.disconnect_close_deadline =
+            Some(now + super::ACTION_ABORT_CLOSE_CONFIRMATION_TIMEOUT);
+
+        confirm_action_abort_consumed(&mut state, acknowledgement).unwrap();
+
+        assert!(state.pending_action_abort_acknowledgement.is_none());
+        assert_eq!(state.action_owner_generation, None);
+    }
+
+    #[test]
+    fn abort_ack_after_disconnect_close_confirmation_deadline_remains_fail_closed() {
+        let (mut state, acknowledgement) = state_with_pending_abort_acknowledgement();
+        let now = Instant::now();
+        let pending = state
+            .pending_action_abort_acknowledgement
+            .as_mut()
+            .expect("ABORT dispatch must await Java consumption");
+        pending.deadline = now - Duration::from_secs(2);
+        pending.disconnect_close_deadline = Some(now - Duration::from_secs(1));
+
+        let error = confirm_action_abort_consumed(&mut state, acknowledgement).unwrap_err();
+
+        assert!(error.contains("Java did not confirm the disconnected generation closed"));
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert_eq!(
+            state
+                .pending_action_abort_acknowledgement
+                .map(|pending| pending.expected),
+            Some(acknowledgement)
+        );
     }
 
     #[test]
