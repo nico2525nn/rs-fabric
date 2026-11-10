@@ -1,3 +1,15 @@
+<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+## Latest status — M3 ordered durable actions across overlapping sessions — private PR #361 Draft — 2026-11-11T01:12 JST
+
+The M0–M12 Goal remains **active**. Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) is open as a Draft from dedicated branch `goal/m3-simultaneous-action-order`, based on `origin/main` `e4e0c022558fbf4f225a1390ddc51f36ad727e9d`. Implementation/test commit `0d7edea381f7a2dbdd86cc2b4ce616720144ae0a` / tree `fef374646a618df89a1bac790c63dc8dbbd6e473` passed local Rust, Gradle, Python, and headless real-Fabric checks. Independent strict review of the exact final PR head is pending; do not merge until it reports zero actionable findings. Root `main` was not edited.
+
+The bounded result serializes two ordered durable block actions from two simultaneously bound offline Protocol 763 sessions. The first session's packets hold the second session behind the world receipt; deferred packets preserve their original socket-ingress spacing. A regression also keeps same-session packets after ABORT queued until Java consumes that ABORT. The exact-source Minecraft 1.20.1 / Fabric Loader 0.19.5 run forced two Glass-to-Air actions at separate cells, received both durable receipts, restarted the same world, and verified both cells as Air in region data and exact Protocol 763 client Chunk Data. The actions were ordered; this does not prove simultaneous commit execution.
+
+`PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`) and remains the architecture source. `PLAN2.md` and the master plan were not changed. Java remains the physical Minecraft world writer. This slice does not complete M3 Exit or M0–M12. The user's focus report is authoritative: Prism steals foreground focus severely. No Prism or Minecraft GUI was launched; GUI focus acceptance remains **failed**. Continue headlessly and preserve focus.
+
+Exact logs, artifact hashes, region/client readback, cleanup, and limits are in [VERIFICATION](VERIFICATION.md#m3-serialized-durable-player-actions-2026-11-11) and [the evidence manifest](evidence/m3-serialized-durable-player-actions-2026-11-11.json). The source commit includes `[skip ci]`; GitHub reports no Actions runs or status checks for PR #361, and no workflow was manually dispatched.
+---
+
 <a id="m3-fallback-crash-recovery-2026-11-10"></a>
 ## Latest status — M3 fallback crash recovery PR #358 merged; Prism launch remains blocked — 2026-11-10T20:27 JST
 

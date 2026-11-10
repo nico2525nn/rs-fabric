@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "pull_request": {
+    "number": 361,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/361",
+    "state_at_capture": "OPEN",
+    "draft": true,
+    "implementation_head": "0d7edea381f7a2dbdd86cc2b4ce616720144ae0a",
+    "review_status": "independent strict review of final PR head pending",
+    "status_checks": [],
+    "actions_runs": 0
+  },
+  "source": {
+    "branch": "goal/m3-simultaneous-action-order",
+    "worktree": "/home/nico/dev/rs-fabric-m3-simultaneous-action-order",
+    "commit": "0d7edea381f7a2dbdd86cc2b4ce616720144ae0a",
+    "tree": "fef374646a618df89a1bac790c63dc8dbbd6e473",
+    "base_main": "e4e0c022558fbf4f225a1390ddc51f36ad727e9d",
+    "root_main_worktree": "/home/nico/dev/rs-fabric",
+    "root_main_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "root_main_modified": false,
+    "source_files_unchanged_during_final_integration": true
+  },
+  "architecture": {
+    "source_of_truth": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "plan2_path": "/home/nico/dev/rs-fabric/PLAN2.md",
+    "plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "design_change": false,
+    "ordinary_launch_selector_changed": false,
+    "java_remains_physical_world_writer": true
+  },
+  "verification": {
+    "rust": {
+      "result": "passed",
+      "jvm_callback": {
+        "library_passed": 417,
+        "library_ignored": 1,
+        "binary_passed": 53,
+        "integration_passed": 1,
+        "doctests_passed": 1
+      },
+      "default": {
+        "library_passed": 340,
+        "library_ignored": 1,
+        "binary_passed": 30,
+        "feature_gate_passed": 1,
+        "doctests_passed": 1
+      },
+      "focused_m3_transport": {
+        "passed": 21,
+        "regression": "abort_defers_following_same_session_packets_until_abort_is_dispatched",
+        "transcript": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-m3-player-transport-focused.log",
+          "bytes": 8672,
+          "sha256": "a0028e8c58803a20d03b3e4edebe576679d5556e924e2479d02b2abc2bad5892"
+        }
+      },
+      "format": "cargo fmt --all -- --check passed",
+      "runtime_binary_before_cleanup": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 290289680,
+        "sha256": "23aaa169185f7300c7bef56299d5ad574678ca25f35fa22be20c7cbf7241551b"
+      },
+      "full_suite_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-smoke-final-headless-abort-order.log",
+        "bytes": 269632,
+        "sha256": "0b800a3e2b1e619528db5a996556477d509a2f79e5f00092872f8cf2a384191c"
+      }
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain test --tests dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
+      "java": "25",
+      "result": "passed",
+      "actionable_tasks": 42,
+      "executed_on_final_source_run": 20,
+      "up_to_date_on_final_repeat": 23,
+      "junit_tests": 9,
+      "junit_reports": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "frontend_jar": {
+        "sha256": "4973175bc482a077a69d9c43c05a0b40e8461dd869e5963436adcebd98601365",
+        "bytes": 491170
+      },
+      "bridge_jar": {
+        "sha256": "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60",
+        "bytes": 111796
+      },
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/artifacts/gradle-junit-reports.zip",
+        "sha256": "36009f70bd01e4f5dde25b350881621192b44bd90a3844f7fe6bdcaa92b4a7e2",
+        "bytes": 836
+      },
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-m3-player-action-expected-state-final.log",
+        "bytes": 5851,
+        "sha256": "e2cdd7df415e91ad9fa38465041446580cf2dfcda91a3c9a7c93538b74158c19"
+      },
+      "cleanup_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-clean-final.log",
+        "bytes": 529,
+        "sha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
+      }
+    },
+    "python": {
+      "command": "PYTHONPATH=scripts python3 -B -m unittest test_phase1_smoke test_phase4_smoke",
+      "result": "passed",
+      "tests_passed": 288,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log",
+        "bytes": 3376,
+        "sha256": "9f3a0f5e42780d4c7a5864728835c0e86edfb9d367ec85235861c4c307ff3091"
+      }
+    },
+    "phase4_headless_real_fabric": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
+      "result": "passed",
+      "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
+      "source_commit": "0d7edea381f7a2dbdd86cc2b4ce616720144ae0a",
+      "environment": "DISPLAY, WAYLAND_DISPLAY, DBUS_SESSION_BUS_ADDRESS, and audio endpoints unset; TMPDIR, Gradle, Cargo, and scenario artifacts on internal /home/nico/dev storage",
+      "server": "Minecraft 1.20.1; Fabric Loader 0.19.5; embedded server",
+      "clients": "two offline loopback Protocol 763 clients, both Java-bound before either action; no GUI",
+      "world_id": "1047c46e-fb65-40eb-b4b8-962d0008ea0b",
+      "tick_grants": 967,
+      "java_acknowledgements": 967,
+      "ordered_actions": [
+        {
+          "generation": 1,
+          "username": "SessionAlpha",
+          "position": [-3, 53, -2],
+          "from": "minecraft:glass",
+          "to": "minecraft:air",
+          "sequence": 375,
+          "revision": 1,
+          "players": 2,
+          "durable_receipt": true
+        },
+        {
+          "generation": 2,
+          "username": "SessionBeta",
+          "position": [-4, 53, -2],
+          "from": "minecraft:glass",
+          "to": "minecraft:air",
+          "sequence": 383,
+          "revision": 2,
+          "players": 2,
+          "durable_receipt": true
+        }
+      ],
+      "same_world_restart": {
+        "world_identity_sha256": "38141e5a4745e49697b8b82a02240b1fff4eddc320db703d128ead9d0fc36a2e",
+        "region_file": "r.-1.-1.mca",
+        "region_sha256_before": "153dd232ad2b0fc7f2fb31eacf8b24bff23a92a864a804bf46ae71606a307741",
+        "region_sha256_after": "c4e21892474f391f021cc20a2db2ffc5f5e949d2e1ce5906739be576607377f3",
+        "both_positions_loaded_as": "minecraft:air",
+        "protocol_763_client_received_state_id_0_at_both_positions": true
+      },
+      "runtime_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-smoke-final-headless-abort-order.log",
+        "bytes": 269632,
+        "sha256": "0b800a3e2b1e619528db5a996556477d509a2f79e5f00092872f8cf2a384191c"
+      },
+      "observer_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/artifacts/phase2-observations.json",
+        "bytes": 1490129,
+        "sha256": "4950da3fdbf9649f1357bd1b293b63e00b9ee42bb5852d203a44d1c482712b62"
+      }
+    },
+    "diff_check": "git diff --check passed"
+  },
+  "scope": {
+    "proven": [
+      "two overlapping offline Protocol 763 sessions can issue ordered durable actions to one Java-bound world",
+      "the second session is deferred behind the first world receipt and its action begins after the first packet durability gate releases",
+      "deferred START/STOP packet spacing uses Valence socket-ingress timestamps",
+      "same-session packets following ABORT are held until the ABORT is dispatched to Java",
+      "both exact Air states survive a same-world restart and are observed in region data and client Chunk Data"
+    ],
+    "not_proven": [
+      "simultaneous commit execution or general concurrent world writes",
+      "Rust physical Minecraft world writes or complete single-World-Authority semantics",
+      "online authentication, arbitrary Fabric/Mixin/Create compatibility, or power-loss recovery",
+      "full M3 Exit, soak/performance/release acceptance, or M4-M12 completion",
+      "focus-safe Prism or Minecraft GUI launch"
+    ],
+    "m0_m12_goal_remains_active": true,
+    "java_remains_physical_world_writer": true
+  },
+  "focus_and_cleanup": {
+    "user_report": "Prism steals foreground focus severely; user reiterated the complaint during this verification.",
+    "prism_or_minecraft_gui_launched": false,
+    "current_prism_process_detected": false,
+    "desktop_focus_acceptance": "failed; no GUI method was attempted",
+    "github_actions": "no runs; source commits use [skip ci]; no manual workflow dispatch",
+    "cargo_target_cleanup": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/cargo-target",
+      "result": "cargo clean removed 8,373 files / 5.3 GiB",
+      "note": "Cargo first refused because this task-specific target lacked CACHEDIR.TAG; the directory contents were inspected, the standard cache tag was added, then Cargo clean succeeded."
+    },
+    "gradle_cleanup": {
+      "result": "Gradle clean passed and removed the 20 MiB worktree build output; the exact worktree-local 59 MiB .gradle cache and task TMPDIR were then removed",
+      "transcript": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-clean-final.log"
+    },
+    "retained_internal_evidence": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence",
+    "temporary_storage": "No large /tmp output and no external disk used.",
+    "other_worktrees": {
+      "worktree_count": 17,
+      "other_dirty_worktrees_preserved": 13,
+      "other_clean_worktrees_preserved": 3,
+      "stale_entries_found_by_prune_dry_run": 0,
+      "result": "No unrelated worktree or branch was deleted."
+    }
+  }
+}

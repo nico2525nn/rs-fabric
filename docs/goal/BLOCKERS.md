@@ -1,3 +1,11 @@
+## B-M3 update — ordered durable actions from overlapping sessions — private PR #361 Draft — 2026-11-11
+
+Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) adds receipt-scoped backpressure for distinct Rust-backed Protocol 763 sessions and keeps per-session packet FIFO bounded. It preserves actual socket ingress timestamps through replay, verifies both clients are bound before either action starts, and closes an ABORT ordering hole with a focused regression. Exact-source headless Fabric 1.20.1 actions at `(-3,53,-2)` and `(-4,53,-2)` committed in order with durable receipts, then reloaded as Air from the same world and region file; local Rust, Gradle, and 288 Python tests passed. Strict review of the exact PR head remains pending.
+
+This does not prove simultaneous commit execution, complete single-World-Authority semantics, online authentication, physical power-loss behavior, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, performance/soak/release, or M4–M12. Java remains the physical world writer. B-M3 remains Critical/Open. The user confirms Prism steals focus severely; no Prism/Minecraft GUI was launched, and GUI focus acceptance remains failed. Keep runtime checks headless and do not merge PR #361 before strict review finds zero actionable issues.
+
+---
+
 <a id="m3-java-fallback-crash-recovery-2026-11-10"></a>
 ## B-M3 update — one Java fallback software-halt recovery path verified and PR #358 merged — 2026-11-10
 

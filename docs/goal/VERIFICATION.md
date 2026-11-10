@@ -1,3 +1,48 @@
+<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+## M3 ordered durable actions from overlapping sessions — private PR #361 Draft — 2026-11-11
+
+### Source and architecture
+
+Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) is a Draft on dedicated branch `goal/m3-simultaneous-action-order`, based on `origin/main` `e4e0c022558fbf4f225a1390ddc51f36ad727e9d`. Exact product/test source commit `0d7edea381f7a2dbdd86cc2b4ce616720144ae0a` has tree `fef374646a618df89a1bac790c63dc8dbbd6e473`; its private PR had no checks or Actions runs at capture. The root `main` worktree remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; no direct main change was made.
+
+The Rust transport preserves Valence `PacketEvent.timestamp` while packets wait behind an action owner, then replays the original inter-packet spacing. Per-generation deferred inbound queues retain the existing frame, byte, and aggregate bounds. The action owner holds one world action at a time until its exact world receipt is accepted. Packets following ABORT from the same session remain deferred until Java has consumed that ABORT, then reacquire the slot in FIFO order. Java fixture and evidence-parser changes prove both exact Glass targets are loaded and view-matched before either client acts; after Air persistence, the exact coordinate and stored world state remain checked without requiring a raycast to target an empty cell.
+
+`PLAN.md` remains unchanged and authoritative (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). `PLAN2.md` at `/home/nico/dev/rs-fabric/PLAN2.md` and `docs/goal/MASTER_PLAN.md` both remain at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture, ordinary launch selector, or owner-map change was made. Java remains the physical world writer.
+
+### Local build and test gates
+
+All checks ran locally on the exact implementation/test source commit; no GitHub Actions workflow was dispatched. Commits carry `[skip ci]`, and GitHub reported no PR checks or Actions runs for PR #361.
+
+| Gate | Result | Retained transcript |
+|---|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-fmt-final.log` (empty; SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) |
+| Rust `jvm-callback` | 417 library passed (1 existing ignored), 53 binary, 1 integration, 1 doctest | Full Phase 4 transcript below |
+| Rust default | 340 library passed (1 existing ignored), 30 binary, 1 feature-gate, 1 doctest | Full Phase 4 transcript below |
+| Focused M3 transport | 21 passed, including `abort_defers_following_same_session_packets_until_abort_is_dispatched` | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-m3-player-transport-focused.log`, SHA-256 `a0028e8c58803a20d03b3e4edebe576679d5556e924e2479d02b2abc2bad5892` |
+| Gradle expected-state test | 9 tests passed; Java 25; 42 actionable tasks, 19 executed and 23 up-to-date on final repeat | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-m3-player-action-expected-state-final.log`, SHA-256 `e2cdd7df415e91ad9fa38465041446580cf2dfcda91a3c9a7c93538b74158c19`; JUnit archive is retained under the same task cache |
+| Python Phase 1 and Phase 4 | 288 passed | `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log`, SHA-256 `9f3a0f5e42780d4c7a5864728835c0e86edfb9d367ec85235861c4c307ff3091` |
+| Source diff | `git diff --check` passed | Source commit `0d7edea3` |
+
+The full retained transcript is `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-smoke-final-headless-abort-order.log` (269,632 bytes, SHA-256 `0b800a3e2b1e619528db5a996556477d509a2f79e5f00092872f8cf2a384191c`). The separately retained frontend, bridge, observer, and JUnit artifacts are listed in [the evidence manifest](evidence/m3-serialized-durable-player-actions-2026-11-11.json). Cargo target, Gradle output, TMPDIR, Python cache, and scenario data stayed on internal `/home/nico/dev` storage. No large `/tmp` or external-disk output was used.
+
+### Headless real-Fabric two-client ordering and restart readback
+
+The exact-source command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`, with `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, and audio environment variables unset. It used an embedded Minecraft 1.20.1 / Fabric Loader 0.19.5 server and two offline loopback Protocol 763 clients. Both distinct identities were bound in the same Java `PlayerManager` before the barrier released either action. Rust logged generation 2 deferred behind generation 1; the first action's packet durability gate released before Java handled the second session's START. Shared-session tick grants and acknowledgements matched at 967/967.
+
+| Session | World position | Ordered world commit | Durable packet gate |
+|---|---|---|---|
+| SessionAlpha, generation 1 | `(-3, 53, -2)` | Glass → Air; sequence 375, revision 1 | Released with `durable_receipt=true` |
+| SessionBeta, generation 2 | `(-4, 53, -2)` | Glass → Air; sequence 383, revision 2 | Released with `durable_receipt=true` |
+
+Both world changes recorded `players=2`. The same world ID `1047c46e-fb65-40eb-b4b8-962d0008ea0b` restarted. Region `r.-1.-1.mca` was read back, and the Protocol 763 reload client observed state ID 0 (Air) at both exact positions. The run ended with `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`; no failure marker or traceback appeared. Exact observer report: `/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/artifacts/phase2-observations.json`, SHA-256 `4950da3fdbf9649f1357bd1b293b63e00b9ee42bb5852d203a44d1c482712b62`.
+
+### Scope and open acceptance
+
+This proves ordered durable commits from two overlapping offline test sessions and same-world restart/readback for this pinned Linux fixture. It does not prove simultaneous commit execution, online authentication, Rust physical Minecraft writes, full single-World-Authority semantics, power-loss recovery, arbitrary Fabric/Mixin/Create behavior, M3 Exit, performance or endurance acceptance, release readiness, or M4–M12. Java remains the physical Minecraft world writer, and the M0–M12 Goal remains active. Strict review of the exact final PR head is pending; do not merge until the independent review reports zero actionable findings.
+
+The user reports that Prism steals foreground focus severely. No Prism or Minecraft GUI was launched for this verification; `DISPLAY`, Wayland, D-Bus, and audio endpoints were unset. No GUI focus-safe launch was attempted or proven, so focus acceptance remains **failed**. After evidence was copied and hashed, `cargo clean` removed 8,373 task-target files (5.3 GiB); Gradle clean removed the 20 MiB worktree build output, and the exact worktree-local 59 MiB `.gradle` cache plus task TMPDIR were removed. The task cache retains 5 MiB of transcripts and evidence on internal storage. Worktree audit found 17 worktrees and no stale entries in `git worktree prune --dry-run`; the 13 other dirty worktrees and 3 other clean worktrees were preserved.
+---
+
 <a id="m3-fallback-crash-recovery-2026-11-10"></a>
 ## M3 Java fallback after-write process-halt recovery — exact-source local verification — 2026-11-10
 
