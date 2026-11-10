@@ -1431,7 +1431,7 @@ fn start_optional_java_runtime(
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Gold
             }
             M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. } => {
-                rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Gold
+                rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::GoldReadbackOnly
             }
             M3InstalledPlayerSessionMode::VerifySavedAirReadbackOnly { .. } => {
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::AirReadbackOnly

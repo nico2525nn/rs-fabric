@@ -317,6 +317,10 @@ def java_fallback_after_write_crash_evidence():
         f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}"
         "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
         f"setter_result=true applied=true after=minecraft:gold_block state_id={gold_state} failure_expected=false",
+        "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
+        f"world_id={WORLD_ID} revision=1 position={x},{y},{z} block=minecraft:gold_block "
+        f"state_id={gold_state} owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+        "region_file_force=true region_directory_force=true exact_region_readback=true",
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED "
         f"item=minecraft:diamond_pickaxe count=1 hotbar_slot=0 selected_slot=0 exact_player=true player_uuid={PLAYER_UUID}",
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
@@ -1957,6 +1961,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertFalse(action["fallbackWrite"]["durableReceipt"])
         self.assertTrue(action["clientReport"]["actions"][1]["abruptDisconnect"])
 
+        missing_baseline_output = runtime_output.replace(
+            next(
+                line
+                for line in runtime_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ")
+            ),
+            "",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline"):
+            smoke.verify_offline_java_fallback_after_write_crash(missing_baseline_output, client_output)
+
         for label, mutate in (
             (
                 "wrong start sequence",
@@ -2002,8 +2018,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"after_state_id=0 checkpoint_present=false baseline_route=java-owner-revision digest={'a' * 64}",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=BlockPos{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}} "
-            "block=minecraft:gold_block state_id=2091 loaded=true write=false view_match=true "
+            "block=minecraft:gold_block state_id=2091 loaded=true write=false view_match=false "
             f"exact_player=true player_uuid={PLAYER_UUID}",
+            f"RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty uuid={PLAYER_UUID} "
+            "packet_id=18 window_id=0 slot_count=46 all_slots_empty=true exact_player=true",
             f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
             "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 "
             "rust_disconnect=true java_close=true",
@@ -2016,6 +2034,41 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(recovery["sameWorldAndPlayer"])
         self.assertEqual("minecraft:gold_block", recovery["savedBlock"])
         self.assertFalse(recovery["rustCellsRestored"])
+
+        for label, mutate in (
+            (
+                "Gold baseline not forced",
+                lambda output: output.replace(
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+                    "region_file_force=true region_directory_force=true exact_region_readback=true",
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true "
+                    "region_file_force=false region_directory_force=true exact_region_readback=true",
+                    1,
+                ),
+            ),
+            (
+                "wrong Gold owner",
+                lambda output: output.replace(
+                    "owner=java rust_checkpoint_empty=true chunk_save_completed=true",
+                    "owner=rust rust_checkpoint_empty=true chunk_save_completed=true",
+                    1,
+                ),
+            ),
+        ):
+            with self.subTest(runtime_corruption=label):
+                corrupted_output = mutate(runtime_output)
+                with self.assertRaisesRegex(RuntimeError, "forced Java-owned Gold crash baseline"):
+                    smoke.verify_offline_java_fallback_after_write_crash(corrupted_output, client_output)
+
+        with self.assertRaisesRegex(RuntimeError, "same-world crash recovery"):
+            smoke.verify_offline_java_fallback_after_write_crash_recovery(
+                "\n".join(
+                    line for line in recovery_lines
+                    if not line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY ")
+                ),
+                action,
+                chunk_state,
+            )
 
         receipt = next(
             line for line in runtime_output.splitlines()

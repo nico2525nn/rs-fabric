@@ -8275,6 +8275,18 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         + r"after=minecraft:gold_block state_id=(\d+) failure_expected=false",
         one(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_RESULT, "Java Gold setter result"),
     )
+    forced_gold_baseline = re.fullmatch(
+        r"RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED "
+        + rf"world_id=({uuid_pattern}) revision=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"block=minecraft:gold_block state_id=(\d+) owner=java rust_checkpoint_empty=true "
+        + r"chunk_save_completed=true region_file_force=true region_directory_force=true "
+        + r"exact_region_readback=true",
+        one(
+            runtime_output,
+            "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ",
+            "forced Java-owned Gold crash baseline",
+        ),
+    )
     handoff = re.fullmatch(
         re.escape(WORLD_AUTHORITY_JAVA_FALLBACK)
         + r"revision=(\d+) reason=tracked-cell-java-write participant_readback=true "
@@ -8308,6 +8320,21 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         one(runtime_output, "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED ", "Java-owned revision continuity"),
     )
     if (
+        callback_result is None
+        or forced_gold_baseline is None
+        or forced_gold_baseline.group(1).lower() != world_id.lower()
+        or forced_gold_baseline.group(2) != first_intent.group(2)
+        or tuple(map(int, forced_gold_baseline.groups()[2:5])) != position
+        or int(forced_gold_baseline.group(6)) != int(callback_result.group(1))
+        or int(forced_gold_baseline.group(6)) != int(fallback_intent.group(10))
+        or not (
+            runtime_output.index(UNKNOWN_WORLD_CALLBACK_WRITE_RESULT)
+            < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED ")
+            < runtime_output.index(PLAYER_ACTION_DURABLE_INTENT, runtime_output.index(PLAYER_ACTION_DURABLE_INTENT) + 1)
+        )
+    ):
+        raise RuntimeError("forced Java-owned Gold crash baseline does not prove the exact saved before-state")
+    if (
         loaded is None
         or int(loaded.group(1)) != 12
         or captured is None
@@ -8315,7 +8342,6 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         or attempted is None
         or tuple(map(int, attempted.groups()[:3])) != position
         or int(attempted.group(4)) < 12
-        or callback_result is None
         or handoff is None
         or handoff.group(1) != first_intent.group(2)
         or prepared is None
@@ -8395,6 +8421,12 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         "initialGlassStateId": int(client.group(4)),
         "fallbackBaselineBlock": "minecraft:gold_block",
         "fallbackBaselineStateId": int(fallback_intent.group(10)),
+        "fallbackBaselineForced": {
+            "revision": int(forced_gold_baseline.group(2)),
+            "regionFileForce": True,
+            "regionDirectoryForce": True,
+            "exactRegionReadback": True,
+        },
         "firstActionDurableReceipt": {
             "sequence": int(first_intent.group(1)),
             "revision": int(first_intent.group(2)),
@@ -8568,8 +8600,18 @@ def verify_offline_java_fallback_after_write_crash_recovery(
         re.escape(PLAYER_ACTION_PERSISTENCE_RELOADED)
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + rf"block=minecraft:gold_block state_id={expected_state} loaded=true write=false "
-        + r"view_match=true exact_player=true player_uuid=([0-9a-fA-F-]{36})",
+        + r"view_match=false exact_player=true player_uuid=([0-9a-fA-F-]{36})",
         readback_rows[0] if len(readback_rows) == 1 else "",
+    )
+    empty_inventory_rows = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY ",
+    )
+    empty_inventory = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty "
+        + rf"uuid=({re.escape(expected_player)}) packet_id=\d+ window_id=0 slot_count=46 "
+        + r"all_slots_empty=true exact_player=true",
+        empty_inventory_rows[0] if len(empty_inventory_rows) == 1 else "",
     )
     session_rows = _marker_lines(runtime_output, SESSION_COMPLETE)
     session = re.fullmatch(
@@ -8597,6 +8639,7 @@ def verify_offline_java_fallback_after_write_crash_recovery(
         or readback is None
         or tuple(map(int, readback.groups()[:3])) != expected_position
         or readback.group(4).lower() != expected_player
+        or empty_inventory is None
         or session is None
         or session.group(1).lower() != expected_player
         or chunk_state.get("position") != list(expected_position)
@@ -8612,6 +8655,7 @@ def verify_offline_java_fallback_after_write_crash_recovery(
             < runtime_output.index(owner_rows[0])
             < runtime_output.index(baseline_rows[0])
             < runtime_output.index(readback_rows[0])
+            < runtime_output.index(empty_inventory_rows[0])
         )
         or "All dimensions are saved" not in runtime_output
     ):
@@ -14006,7 +14050,7 @@ def main():
             reload_gold_readback = (
                 offline_durable_java_fallback_after_write_crash_profile
                 and f"block=minecraft:gold_block state_id={action_evidence['fallbackBaselineStateId']} "
-                "loaded=true write=false view_match=true exact_player=true"
+                "loaded=true write=false view_match=false exact_player=true"
                 in reload_output
             )
             reload_air_readback = (
