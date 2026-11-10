@@ -166,8 +166,9 @@
   },
   "focus_and_cleanup": {
     "user_report": "Prism aggressively steals foreground focus",
-    "prism_or_minecraft_gui_launched": false,
-    "desktop_focus_acceptance": "failed; this run remained headless",
+    "prism_launcher_gui_launched_on_xvfb": true,
+    "minecraft_gui_launched": false,
+    "desktop_focus_acceptance": "isolated Prism Launcher UI path passed; direct host-display launch remains unsafe, and Minecraft-client focus/audio are untested",
     "xvfb_flatpak_shell_probe": {
       "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --command=sh --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher -c 'printf \"DISPLAY=%s\\nWAYLAND_DISPLAY=%s\\n\" \"${DISPLAY-}\" \"${WAYLAND_DISPLAY-}\"'",
       "exit_code": 1,
@@ -176,6 +177,48 @@
       "sandbox_display_verified": false,
       "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/prism-xvfb-flatpak-shell-probe-2026-11-11.log",
       "transcript_sha256": "32526000d89ac5f1ee6e3bcf7aad8ef40dd6abe6f7652664ab7ba0fd22e352f0"
+    },
+    "xvfb_flatpak_shell_probe_retry": {
+      "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --no-documents-portal --nosocket=wayland --nosocket=pulseaudio --unset-env=WAYLAND_DISPLAY --command=sh --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher -c 'printf \"DISPLAY=%s\\nWAYLAND_DISPLAY=%s\\nXDG_DOCUMENT_PORTAL_DIR=%s\\n\" \"${DISPLAY-}\" \"${WAYLAND_DISPLAY-}\" \"${XDG_DOCUMENT_PORTAL_DIR-}\"; test -n \"${DISPLAY-}\"; test -z \"${WAYLAND_DISPLAY-}\"'",
+      "exit_code": 0,
+      "stdout": [
+        "DISPLAY=:100",
+        "WAYLAND_DISPLAY=",
+        "XDG_DOCUMENT_PORTAL_DIR="
+      ],
+      "gui_started": false,
+      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11.log",
+      "transcript_sha256": "fdfee99a31cee1acafe255ad43c440c3c0a341b04dcafdc1a985ce6ee4a52be8"
+    },
+    "isolated_prism_launcher_smoke": {
+      "command": "env -u WAYLAND_DISPLAY xvfb-run -a flatpak run --no-documents-portal --nosocket=wayland --nosocket=pulseaudio --unset-env=WAYLAND_DISPLAY --env=ALSOFT_DRIVERS=null org.prismlauncher.PrismLauncher",
+      "prism_version": "11.1.1",
+      "virtual_x_server": "Xvfb :100",
+      "wayland_socket_disabled": true,
+      "pulseaudio_socket_disabled": true,
+      "openal_null_driver_requested": true,
+      "minecraft_instance_launched": false,
+      "windows": [
+        {
+          "id": "2097159",
+          "title": "Prism Launcher 11.1.1"
+        },
+        {
+          "id": "2097161",
+          "title": "Prism Launcher 11.1.1"
+        }
+      ],
+      "process_group_cleaned": true,
+      "remaining_prism_processes": 0,
+      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-prism.log",
+      "transcript_sha256": "c055d52e579174bd4aee8983feb66ea93a46ecbe529057b12ea7a6ab72388361"
+    },
+    "post_cleanup_process_scan": {
+      "scope": "All readable /proc entries except the scanner and shell ancestors; match tokens prismlauncher and prismrun in executable path or command line",
+      "prism_matches": 0,
+      "remaining_xvfb": ["Xvfb :99 -screen 0 1600x900x24 (pre-existing, untouched)"],
+      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-postcleanup-process-scan.log",
+      "transcript_sha256": "04d4f76a85143160d7c5ac56a62b96da0576c71ec2f40bf9aaf1778c440fe967"
     },
     "github_actions": "no workflow dispatched",
     "cargo_cleanup": "The transcript records cargo clean removing 4,743 files / 4.3 GiB.",
