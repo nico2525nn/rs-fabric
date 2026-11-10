@@ -394,7 +394,12 @@
       "clean_at_audit": 1,
       "stale_prune_candidates": 0,
       "dirty_worktrees_removed": 0,
-      "postmerge_ledger_worktree_removal_planned": true
+      "postmerge_ledger_worktree_removal_planned": true,
+      "post_pr356_cleanup_total": 14,
+      "post_pr356_cleanup_dirty": 13,
+      "post_pr356_cleanup_clean": 1,
+      "post_pr356_ledger_worktree_removed": true,
+      "post_pr356_branch_deleted_local_and_remote": true
     },
     "user_untracked_root_files_preserved": [
       "PLAN2.md",
@@ -416,6 +421,26 @@
     "local_verification_source_commit": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
     "local_verification_source_tree": "dcfb7382cd15e3860599963dd47b7d1425cb1d2d",
     "diff_from_local_verification_source_is_docs_evidence_only": true,
-    "product_implementation_build_and_test_inputs_unchanged": true
+    "product_implementation_build_and_test_inputs_unchanged": true,
+    "main_after_ledger_pr356_sha": "c55ef2ff2ce60c64357d3266e2ac7b9a45876ce9",
+    "main_after_ledger_pr356_tree": "25b13007f2d902517ecb6b143651a63253e8e0c2"
+  },
+  "ledger_followup_pr": {
+    "number": 356,
+    "state": "MERGED",
+    "head_sha": "8d8166f5920f4385a934f2179c9a393331a9114c",
+    "tree": "25b13007f2d902517ecb6b143651a63253e8e0c2",
+    "merge_commit": "c55ef2ff2ce60c64357d3266e2ac7b9a45876ce9",
+    "merged_at": "2026-11-10T07:11:51Z",
+    "independent_strict_review": {
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "recommendation": "approve for merge"
+    },
+    "hosted_checks": "none; docs-only commits used [skip ci]",
+    "merge_tree_matches_reviewed_head": true,
+    "remote_branch_deleted": true,
+    "local_branch_deleted": true,
+    "worktree_removed_after_merge": true
   }
 }
