@@ -51,9 +51,13 @@ After same-world restart, the Java owner revision restored with an empty Rust ch
 
 The clean build initially omitted the separately generated Probe Mod JAR; the dedicated task was run. The next setup selected a default Cargo target without `jvm-callback`; the runtime was rebuilt and the integration rerun with the persistent feature target explicitly selected. The first Gradle invocation inherited Java 21 from user Gradle configuration; the successful rerun supplied the Java 25 override and left the user configuration untouched. These setup corrections and their final log hashes are recorded in the manifest.
 
+### Post-verification cleanup and worktree audit
+
+After preserving all evidence and logs, the dedicated task removed its generated Cargo targets (**7,606,725,828 bytes** and **2,922,852,992 bytes**), Python cache (**2,718,686 bytes**), and frontend `build` output (**7,809,529 bytes**), totaling **10,540,107,035 bytes**. The task cache now retains about 20 MB. All files were on internal persistent storage. The repository has 14 worktrees; 13 have uncommitted files, including user-owned root `PLAN2.md` / `plan.md` and Phase 8 working trees. No dirty worktree was removed, and `git worktree prune --dry-run` found no stale entries.
+
 ### Scope and review state
 
-This is one offline, headless, same-cell fallback/callback path. It does **not** prove arbitrary Fabric/Mixin/Create compatibility, production online authentication, power-loss recovery of this exact sequence, M3 Exit, Rust physical writes, soak/performance/release acceptance, or M4–M12. Java remains the physical world writer; ordinary launch remains Full Java. The PR is Draft and unmerged pending independent strict review of its final exact head. No merge is authorized by this verification record alone.
+This is one offline, headless, same-cell fallback/callback path. It does **not** prove arbitrary Fabric/Mixin/Create compatibility, production online authentication, power-loss recovery of this exact sequence, M3 Exit, Rust physical writes, soak/performance/release acceptance, or M4–M12. Java remains the physical world writer; ordinary launch remains Full Java. Independent strict review of code/evidence head `42e926cfaa5148f18e974995360afeecaa8f6abb` / tree `c74765818b9021fd4f084aea60f3d54d9bf6996b` scored **9/10 with zero actionable P0–P3 findings** and recommended merge. This ledger-only successor still needs an exact-head confirmation; PR #355 remains Draft and unmerged until then.
 
 ---
 
