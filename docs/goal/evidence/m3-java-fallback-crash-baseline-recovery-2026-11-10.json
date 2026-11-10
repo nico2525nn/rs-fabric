@@ -1,15 +1,16 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-11-10T19:44:38+09:00",
+  "recordedAt": "2026-11-10T19:49:05+09:00",
   "milestone": "M3",
   "topic": "Java fallback after-write process-halt recovery to forced baseline",
   "repository": {
     "name": "nico2525nn/rs-fabric",
     "visibility": "PRIVATE",
-    "pullRequest": null,
-    "state": "NOT_OPENED",
+    "pullRequest": 358,
+    "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/358",
+    "state": "OPEN",
     "draft": true,
-    "review": "Exact-head independent strict review required before merge."
+    "review": "Independent strict review of the exact current PR head is pending; merge only with zero actionable findings."
   },
   "source": {
     "branch": "goal/m3-fallback-crash-recovery",
@@ -19,7 +20,8 @@
     "baseCommit": "2d587ecb29ed05f8c7412ae9771cffced1912f0e",
     "runtimeReportObservedCleanWorktree": true,
     "rootMainChanged": false,
-    "implementationCommitsAheadAtRuntime": 7
+    "implementationCommitsAheadAtRuntime": 7,
+    "pullRequestBaseCommit": "2d587ecb29ed05f8c7412ae9771cffced1912f0e"
   },
   "architecture": {
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -242,7 +244,11 @@
     "worktreeRetainedUntilPRIntegration": true
   },
   "actionsWorkflowUsed": false,
-  "automaticActionsPolicy": "Skip push/pull_request workflow runs on the final commit; all specified equivalent gates were run locally.",
+  "automaticActionsPolicy": {
+    "skipInstruction": "[skip ci]",
+    "manualWorkflowDispatch": false,
+    "pullRequestWorkflowRunsForInitialPushedHead": 0
+  },
   "prismOrDesktopMinecraftGuiLaunched": false,
   "focusAcceptance": "failed per user report; a process check found no PrismLauncher process at 2026-11-10T19:33:02+09:00"
 }
