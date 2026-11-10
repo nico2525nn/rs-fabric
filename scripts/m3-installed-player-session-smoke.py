@@ -8455,16 +8455,34 @@ def verify_offline_java_fallback_after_write_crash_client_report(report_data, ac
         or first.get("position") != action_evidence["position"]
         or first.get("initialBlockId") != "minecraft:glass"
         or first.get("expectedInitialStateId") != action_evidence["initialGlassStateId"]
-        or first.get("startSequence") != 1
+        or first.get("unmatchedAbortSequence") != 1
+        or first.get("startSequence") != 2
         or first.get("stopSequence") != 3
+        or first.get("acknowledgedSequences") != [2, 3]
         or first.get("abruptDisconnect") is True
         or first.get("finalStateId") not in (0, action_evidence["fallbackBaselineStateId"])
         or fallback.get("position") != action_evidence["position"]
         or fallback.get("expectedInitialStateId") != action_evidence["fallbackBaselineStateId"]
-        or fallback.get("startSequence") != 4
+        or fallback.get("unmatchedAbortSequence") != 4
+        or fallback.get("startSequence") != 5
         or fallback.get("stopSequence") != 6
+        or fallback.get("acknowledgedSequences") != [5]
         or fallback.get("abruptDisconnect") is not True
         or fallback.get("glassUpdateObserved") is not True
+        or not isinstance(first.get("initialBlockUpdates"), list)
+        or not any(
+            isinstance(update, dict)
+            and update.get("position") == action_evidence["position"]
+            and update.get("stateId") == action_evidence["initialGlassStateId"]
+            for update in first["initialBlockUpdates"]
+        )
+        or not isinstance(fallback.get("initialBlockUpdates"), list)
+        or not any(
+            isinstance(update, dict)
+            and update.get("position") == action_evidence["position"]
+            and update.get("stateId") == action_evidence["fallbackBaselineStateId"]
+            for update in fallback["initialBlockUpdates"]
+        )
     ):
         raise RuntimeError("fallback crash JSON report diverges from the exact first Glass and second Gold actions")
     baseline_updates = login.get("fallbackBaselineUpdates")

@@ -374,18 +374,29 @@ def java_fallback_after_write_crash_evidence():
                 {
                     "position": list(POSITION),
                     "initialBlockId": "minecraft:glass",
+                    "unmatchedAbortSequence": 1,
                     "expectedInitialStateId": 519,
-                    "startSequence": 1,
+                    "startSequence": 2,
                     "stopSequence": 3,
+                    "acknowledgedSequences": [2, 3],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": 519},
+                    ],
+                    "glassUpdateObserved": True,
                     "abruptDisconnect": False,
                     "finalStateId": 0,
                 },
                 {
                     "position": list(POSITION),
-                    "initialBlockId": "minecraft:gold_block",
+                    "initialBlockId": None,
+                    "unmatchedAbortSequence": 4,
                     "expectedInitialStateId": gold_state,
-                    "startSequence": 4,
+                    "startSequence": 5,
                     "stopSequence": 6,
+                    "acknowledgedSequences": [5],
+                    "initialBlockUpdates": [
+                        {"position": list(POSITION), "stateId": gold_state},
+                    ],
                     "abruptDisconnect": True,
                     "glassUpdateObserved": True,
                 },
@@ -1945,6 +1956,29 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(374, action["firstActionDurableReceipt"]["sequence"])
         self.assertFalse(action["fallbackWrite"]["durableReceipt"])
         self.assertTrue(action["clientReport"]["actions"][1]["abruptDisconnect"])
+
+        for label, mutate in (
+            (
+                "wrong start sequence",
+                lambda report: report["login"]["playerActions"][1].__setitem__("startSequence", 4),
+            ),
+            (
+                "missing observed Gold baseline",
+                lambda report: report["login"]["playerActions"][1].__setitem__("initialBlockUpdates", []),
+            ),
+            (
+                "wrong acknowledged packet",
+                lambda report: report["login"]["playerActions"][1].__setitem__("acknowledgedSequences", [6]),
+            ),
+        ):
+            with self.subTest(report_corruption=label):
+                corrupted_report = json.loads(json.dumps(client_report))
+                mutate(corrupted_report)
+                with self.assertRaisesRegex(RuntimeError, "fallback crash JSON report"):
+                    smoke.verify_offline_java_fallback_after_write_crash_client_report(
+                        corrupted_report,
+                        action,
+                    )
 
         recovery_lines = [
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world",
