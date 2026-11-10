@@ -4176,6 +4176,20 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_last_durable_world_commit_receipt(
+        &self,
+    ) -> Result<Option<crate::m3_world_commit::M3WorldCommitReceipt>, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 durable world commit receipt needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::last_durable_world_commit_receipt)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
     pub fn m3_world_commit_baseline_revision(&self) -> Result<u64, String> {
         let callbacks = self
             .phase4_callbacks
@@ -4304,6 +4318,72 @@ impl JavaCallbackRuntime {
                 }
             })
             .map_err(|error| format!("cannot poll an M3 Java player packet: {error}"))
+    }
+
+    pub fn m3_poll_player_action_abort_acknowledgement(
+        &self,
+    ) -> Result<Option<(u64, u64, Uuid)>, String> {
+        self.require_jni_owner_thread("poll a Java-consumed M3 player-action ABORT")?;
+        let bridge_class = self.require_bridge_class()?;
+        let encoded = self
+            .java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<String>> {
+                let acknowledgement = environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("pollM3PlayerActionAbortAcknowledgement"),
+                        jni_sig!("()Ljava/lang/String;"),
+                        &[],
+                    )?
+                    .l()?;
+                if acknowledgement.is_null() {
+                    Ok(None)
+                } else {
+                    JString::cast_local(environment, acknowledgement)?
+                        .try_to_string(environment)
+                        .map(Some)
+                }
+            })
+            .map_err(|error| {
+                format!("cannot poll Java-consumed M3 player-action ABORT: {error}")
+            })?;
+        let Some(encoded) = encoded else {
+            return Ok(None);
+        };
+        let mut fields = encoded.split('|');
+        let generation = fields
+            .next()
+            .ok_or_else(|| "Java ABORT acknowledgement lacks a generation".to_string())?
+            .parse::<u64>()
+            .map_err(|error| {
+                format!("Java ABORT acknowledgement has an invalid generation: {error}")
+            })?;
+        let operation_sequence = fields
+            .next()
+            .ok_or_else(|| "Java ABORT acknowledgement lacks an operation sequence".to_string())?
+            .parse::<u64>()
+            .map_err(|error| {
+                format!("Java ABORT acknowledgement has an invalid operation sequence: {error}")
+            })?;
+        let idempotency_key = fields
+            .next()
+            .ok_or_else(|| "Java ABORT acknowledgement lacks an idempotency key".to_string())?;
+        if fields.next().is_some() || generation == 0 || operation_sequence == 0 {
+            return Err(
+                "Java ABORT acknowledgement has an invalid field count or zero identity".into(),
+            );
+        }
+        let parsed_idempotency_key = Uuid::parse_str(idempotency_key).map_err(|error| {
+            format!("Java ABORT acknowledgement has an invalid idempotency key: {error}")
+        })?;
+        if parsed_idempotency_key.to_string() != idempotency_key {
+            return Err("Java ABORT acknowledgement idempotency key is not canonical".into());
+        }
+        Ok(Some((
+            generation,
+            operation_sequence,
+            parsed_idempotency_key,
+        )))
     }
 
     pub fn m3_close_player_session(&self, generation: u64) -> Result<bool, String> {

@@ -1,3 +1,11 @@
+## B-M3 update — durable two-session actions verified; strict review pending — private PR #361 Draft — 2026-11-11
+
+Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) now preserves a single Rust transport owner through the matching durable world receipt, defers positionless ABORT handoff proof by its exact operation identity, and scopes combined evidence to the latest server run. Candidate source commit `b5b7636640156667489dbf8ace5f54b4fd2bb047` passed local Phase 1 (87), Phase 4 (205), Rust default and `jvm-callback`, Gradle/Fabric startup, plus the full headless real-Fabric 1.20.1 two-session integration. The 52-second exact RegionFile delay retained generation 1 ownership while both Protocol 763 clients continued KeepAlive; receipt 376 released it, receipt 414 followed for generation 2, and both Air states were read after same-world restart. Exact transcript and hash are in [VERIFICATION](VERIFICATION.md#m3-serialized-durable-player-actions-2026-11-11).
+
+The user's focus report is correct: Prism has stolen foreground focus. No Prism or Minecraft GUI was launched in this run. Host Xvfb availability does not establish isolation for Prism's Flatpak path, which can reset the application DISPLAY to host `:0`; GUI launch remains blocked until the wrapper verifies DISPLAY from inside Prism/game. B-M3 remains Critical/Open. This evidence does not prove simultaneous commit execution, complete single-World-Authority semantics, online authentication, physical power-loss safety, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, performance/soak/release, or M4–M12. Java remains the physical Minecraft world writer. Do not merge until independent exact-head review has zero actionable findings.
+
+---
+
 <a id="m3-java-fallback-crash-recovery-2026-11-10"></a>
 ## B-M3 update — one Java fallback software-halt recovery path verified and PR #358 merged — 2026-11-10
 

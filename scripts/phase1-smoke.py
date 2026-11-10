@@ -11,6 +11,7 @@ import socket
 import struct
 import time
 import zlib
+from pathlib import Path
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
@@ -923,8 +924,11 @@ def perform_m3_player_block_break(
     expected_inventory_item_id=None,
     expected_inventory_item_count=None,
     reject_duplicate_start=False,
+    acknowledged_abort_handoff=False,
     initial_block_id="minecraft:glass",
     allow_java_fallback_state=False,
+    ready_file=None,
+    release_file=None,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -940,11 +944,18 @@ def perform_m3_player_block_break(
     if (
         not isinstance(action_sequence_start, int)
         or isinstance(action_sequence_start, bool)
-        or not 1 <= action_sequence_start <= (1 << 31) - 3
+        or not 1
+        <= action_sequence_start
+        <= (1 << 31) - 1 - (4 if acknowledged_abort_handoff else 2)
     ):
         raise ValueError("M3 player break action sequence start is outside the bounded Protocol 763 range")
-    abort_sequence = action_sequence_start + 1
-    stop_sequence = action_sequence_start + 2
+    unmatched_abort_sequence = action_sequence_start
+    canceled_start_sequence = action_sequence_start + 1 if acknowledged_abort_handoff else None
+    canceled_abort_sequence = action_sequence_start + 2 if acknowledged_abort_handoff else None
+    start_sequence = action_sequence_start + (3 if acknowledged_abort_handoff else 1)
+    stop_sequence = start_sequence + 1
+    if (ready_file is None) != (release_file is None):
+        raise ValueError("M3 player-action barrier requires both ready and release file paths")
     additional_positions = tuple(additional_positions)
     if any(
         len(other_position) != 3
@@ -967,6 +978,15 @@ def perform_m3_player_block_break(
         or expected_inventory_item_id is not None
     ):
         raise ValueError("M3 duplicate START rejection must be an isolated single-target action")
+    if acknowledged_abort_handoff and (
+        reject_duplicate_start
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_handoff_failure_disconnect
+        or additional_positions
+        or expected_inventory_item_id is not None
+    ):
+        raise ValueError("M3 acknowledged ABORT handoff must be an isolated single-target action")
     if expected_inventory_item_id is not None:
         if (
             not 0 <= expected_inventory_packet_id <= 255
@@ -1001,6 +1021,35 @@ def perform_m3_player_block_break(
             f"packet_id={UPDATE_SELECTED_SLOT_PACKET_ID} exact_protocol=true",
             flush=True,
         )
+
+    if ready_file is not None:
+        ready_path = Path(ready_file)
+        release_path = Path(release_file)
+        if ready_path == release_path or ready_path.exists() or release_path.exists():
+            raise ValueError("M3 player-action barrier files must be distinct and new")
+        if ready_path.is_symlink() or release_path.is_symlink():
+            raise ValueError("M3 player-action barrier paths cannot be symlinks")
+        ready_path.parent.mkdir(parents=True, exist_ok=True)
+        ready_temporary_path = ready_path.with_name(f"{ready_path.name}.tmp")
+        if ready_temporary_path.exists() or ready_temporary_path.is_symlink():
+            raise ValueError("M3 player-action barrier ready staging path must be new")
+        ready_temporary_path.write_text("ready\n", encoding="utf-8")
+        ready_temporary_path.replace(ready_path)
+        print(f"M3_PLAYER_BREAK_BARRIER_READY path={ready_path}", flush=True)
+        deadline = time.monotonic() + timeout
+        while not release_path.exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"M3 player-action barrier was not released within {timeout:g}s: {release_path}"
+                )
+            time.sleep(0.01)
+        if (
+            release_path.is_symlink()
+            or not release_path.is_file()
+            or release_path.read_text(encoding="utf-8") != "release\n"
+        ):
+            raise ValueError("M3 player-action barrier release must be a valid regular file")
+        print(f"M3_PLAYER_BREAK_BARRIER_RELEASED path={release_path}", flush=True)
 
     if reject_duplicate_start:
         duplicate_sequence = action_sequence_start + 1
@@ -1110,15 +1159,37 @@ def perform_m3_player_block_break(
     send_play_packet(
         sock,
         PLAYER_ACTION_PACKET_ID,
-        player_action_payload(1, position, 1, action_sequence_start),
+        player_action_payload(1, position, 1, unmatched_abort_sequence),
         compression_enabled,
         compression_threshold,
     )
 
+    if acknowledged_abort_handoff:
+        send_play_packet(
+            sock,
+            PLAYER_ACTION_PACKET_ID,
+            player_action_payload(0, position, 1, canceled_start_sequence),
+            compression_enabled,
+            compression_threshold,
+        )
+        send_play_packet(
+            sock,
+            PLAYER_ACTION_PACKET_ID,
+            player_action_payload(1, position, 1, canceled_abort_sequence),
+            compression_enabled,
+            compression_threshold,
+        )
+        print(
+            "M3_PLAYER_BLOCK_BREAK_ACKNOWLEDGED_ABORT_HANDOFF_SENT "
+            f"position={position} start_sequence={canceled_start_sequence} "
+            f"abort_sequence={canceled_abort_sequence} transaction_probe_expected=true",
+            flush=True,
+        )
+
     send_play_packet(
         sock,
         PLAYER_ACTION_PACKET_ID,
-        player_action_payload(0, position, 1, abort_sequence),
+        player_action_payload(0, position, 1, start_sequence),
         compression_enabled,
         compression_threshold,
     )
@@ -1142,10 +1213,13 @@ def perform_m3_player_block_break(
     def handoff_failure_disconnect_result():
         result = {
             "position": list(position),
-            "unmatchedAbortSequence": action_sequence_start,
-            "startSequence": abort_sequence,
+            "unmatchedAbortSequence": unmatched_abort_sequence,
+            "startSequence": start_sequence,
             "stopSequence": stop_sequence,
             "unpairedAbortSent": True,
+            "acknowledgedAbortHandoff": acknowledged_abort_handoff,
+            "canceledStartSequence": canceled_start_sequence,
+            "canceledAbortSequence": canceled_abort_sequence,
             "stopSent": True,
             "acknowledgedSequences": sorted(action_ack_sequences),
             "initialBlockUpdates": initial_block_updates,
@@ -1168,7 +1242,7 @@ def perform_m3_player_block_break(
             "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
             f"position={position} initial_state_id={expected_initial_state_id} "
             f"start_sent=True stop_sent=True "
-            f"start_ack={abort_sequence in action_ack_sequences} "
+            f"start_ack={start_sequence in action_ack_sequences} "
             f"stop_ack={stop_sequence in action_ack_sequences} "
             f"final_state_update_observed={bool(post_stop_block_updates)} "
             f"packets={packet_count}",
@@ -1179,10 +1253,13 @@ def perform_m3_player_block_break(
     def client_initiated_disconnect_result():
         result = {
             "position": list(position),
-            "unmatchedAbortSequence": action_sequence_start,
-            "startSequence": abort_sequence,
+            "unmatchedAbortSequence": unmatched_abort_sequence,
+            "startSequence": start_sequence,
             "stopSequence": stop_sequence,
             "unpairedAbortSent": True,
+            "acknowledgedAbortHandoff": acknowledged_abort_handoff,
+            "canceledStartSequence": canceled_start_sequence,
+            "canceledAbortSequence": canceled_abort_sequence,
             "stopSent": True,
             "acknowledgedSequences": sorted(action_ack_sequences),
             "initialBlockUpdates": initial_block_updates,
@@ -1207,7 +1284,7 @@ def perform_m3_player_block_break(
             "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP "
             f"position={position} initial_state_id={expected_initial_state_id} "
             f"unpaired_abort_sent=True start_sent=True stop_sent=True "
-            f"start_ack={abort_sequence in action_ack_sequences} "
+            f"start_ack={start_sequence in action_ack_sequences} "
             f"stop_ack={stop_sequence in action_ack_sequences} "
             f"wait_after_stop_ms={disconnect_after_stop_ms} packets={packet_count}",
             flush=True,
@@ -1245,10 +1322,13 @@ def perform_m3_player_block_break(
                 raise
             result = {
                 "position": list(position),
-                "unmatchedAbortSequence": action_sequence_start,
-                "startSequence": abort_sequence,
+                "unmatchedAbortSequence": unmatched_abort_sequence,
+                "startSequence": start_sequence,
                 "stopSequence": stop_sequence,
                 "unpairedAbortSent": True,
+                "acknowledgedAbortHandoff": acknowledged_abort_handoff,
+                "canceledStartSequence": canceled_start_sequence,
+                "canceledAbortSequence": canceled_abort_sequence,
                 "stopSent": True,
                 "acknowledgedSequences": sorted(action_ack_sequences),
                 "initialBlockUpdates": initial_block_updates,
@@ -1271,7 +1351,7 @@ def perform_m3_player_block_break(
                 f"position={position} glass_update={result['glassUpdateObserved']} "
                 f"initial_state_id={expected_initial_state_id} unpaired_abort_sent=True "
                 "start_sent=True stop_sent=True "
-                f"start_ack={abort_sequence in action_ack_sequences} "
+                f"start_ack={start_sequence in action_ack_sequences} "
                 f"stop_ack={stop_sequence in action_ack_sequences} "
                 f"packets={packet_count}",
                 flush=True,
@@ -1338,7 +1418,7 @@ def perform_m3_player_block_break(
                     raise ValueError("M3 player-action callback sent the exact inventory contents packet more than once")
         if (
             stop_sent
-            and {abort_sequence, stop_sequence}.issubset(action_ack_sequences)
+            and {start_sequence, stop_sequence}.issubset(action_ack_sequences)
             and post_stop_block_updates
             and m3_player_action_final_state_is_accepted(
                 expected_final_state_id,
@@ -1350,7 +1430,7 @@ def perform_m3_player_block_break(
         ):
             break
     sock.settimeout(timeout)
-    if not stop_sent or not {abort_sequence, stop_sequence}.issubset(action_ack_sequences):
+    if not stop_sent or not {start_sequence, stop_sequence}.issubset(action_ack_sequences):
         raise TimeoutError(
             "M3 player break did not receive both START and STOP Java acknowledgements: "
             f"stop_sent={stop_sent} ack_sequences={sorted(action_ack_sequences)}"
@@ -1378,10 +1458,13 @@ def perform_m3_player_block_break(
         )
     result = {
         "position": list(position),
-        "unmatchedAbortSequence": action_sequence_start,
-        "startSequence": abort_sequence,
+        "unmatchedAbortSequence": unmatched_abort_sequence,
+        "startSequence": start_sequence,
         "stopSequence": stop_sequence,
         "unpairedAbortSent": True,
+        "acknowledgedAbortHandoff": acknowledged_abort_handoff,
+        "canceledStartSequence": canceled_start_sequence,
+        "canceledAbortSequence": canceled_abort_sequence,
         "acknowledgedSequences": sorted(action_ack_sequences),
         "initialBlockUpdates": initial_block_updates,
         "glassUpdateObserved": initial_block_id == "minecraft:glass" and any(
@@ -1403,13 +1486,18 @@ def perform_m3_player_block_break(
         ],
     }
     print(
+        f"M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses={len(keep_alive_responses)}",
+        flush=True,
+    )
+    print(
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position={position} "
         f"{'glass_update' if initial_block_id == 'minecraft:glass' else 'baseline_update'}="
         f"{any(update['stateId'] == expected_initial_state_id for update in initial_block_updates)} "
         f"initial_state_id={expected_initial_state_id} "
         f"unpaired_abort_sent={result['unpairedAbortSent']} "
-        f"start_ack={abort_sequence in action_ack_sequences} "
+        f"acknowledged_abort_handoff={result['acknowledgedAbortHandoff']} "
+        f"start_ack={start_sequence in action_ack_sequences} "
         f"stop_ack={stop_sequence in action_ack_sequences} "
         f"sequence_start={action_sequence_start} sequence_end={stop_sequence} "
         f"ack_sequences={','.join(map(str, sorted(action_ack_sequences)))} "
@@ -1922,6 +2010,9 @@ def verify_login_and_chunks(
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
     reject_duplicate_start=False,
+    break_ready_file=None,
+    break_release_file=None,
+    acknowledged_abort_handoff=False,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -1934,6 +2025,28 @@ def verify_login_and_chunks(
     action_target_position = break_block_position if break_block_position is not None else place_block_position
     auto_player_action_target = action_target_position == "auto"
     placement_action = place_block_position is not None
+    if (break_ready_file is None) != (break_release_file is None):
+        raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if break_ready_file is not None and (
+        break_block_position is None
+        or placement_action
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+    ):
+        raise ValueError("M3 player-action barrier requires one isolated block-break action")
+    if acknowledged_abort_handoff and (
+        break_block_position is None
+        or placement_action
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_second_action_handoff_failure_disconnect
+        or allow_fallback_second_action_abrupt_disconnect
+    ):
+        raise ValueError("M3 acknowledged ABORT handoff requires one isolated block-break action")
     if placement_action:
         if not isinstance(place_block_final_state_id, int) or isinstance(place_block_final_state_id, bool) or not 0 < place_block_final_state_id <= 1_048_575:
             raise ValueError("M3 placement requires an exact positive final block-state ID")
@@ -2557,7 +2670,10 @@ def verify_login_and_chunks(
                     expect_inventory_item_count if expect_inventory_after_m3_break else None
                 ),
                 reject_duplicate_start=reject_duplicate_start,
+                acknowledged_abort_handoff=acknowledged_abort_handoff,
                 allow_java_fallback_state=break_second_same_block,
+                ready_file=break_ready_file,
+                release_file=break_release_file,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         elif placement_action:
@@ -2915,6 +3031,16 @@ def main():
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
     )
     parser.add_argument(
+        "--m3-break-ready-file",
+        type=Path,
+        help="write this file after the real break target is ready, then wait for the paired release file",
+    )
+    parser.add_argument(
+        "--m3-break-release-file",
+        type=Path,
+        help="release a real block-break sequence after another smoke client is ready",
+    )
+    parser.add_argument(
         "--m3-break-block-forward",
         action="store_true",
         help="target the immediately forward block along the server-authoritative view ray instead of the primary cell",
@@ -2977,6 +3103,14 @@ def main():
         help=(
             "send a second Protocol 763 START before STOP, require Rust to close the session, "
             "and verify the prepared target remains unchanged"
+        ),
+    )
+    parser.add_argument(
+        "--m3-break-acknowledged-abort-handoff",
+        action="store_true",
+        help=(
+            "send a matched START/ABORT pair before the committed break and report the exact Java-consumed "
+            "ABORT handoff"
         ),
     )
     parser.add_argument(
@@ -3146,6 +3280,20 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if (args.m3_break_ready_file is None) != (args.m3_break_release_file is None):
+        raise SystemExit("--m3-break-ready-file and --m3-break-release-file must be provided together")
+    if args.m3_break_ready_file is not None and (
+        break_block_position is None
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or args.m3_break_fallback_second_action_allow_abrupt_disconnect
+        or place_block_position is not None
+    ):
+        raise SystemExit("M3 player-action barrier requires one isolated block-break action")
     if place_block_position is not None:
         if break_block_state_id is not None or break_block_position is not None:
             raise SystemExit("--m3-place-block cannot be combined with block-break arguments")
@@ -3184,6 +3332,19 @@ def main():
         raise SystemExit("--m3-select-hotbar-slot requires --m3-break-block and a slot between 0 and 8")
     if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
         raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
+    if args.m3_break_acknowledged_abort_handoff and (
+        break_block_position is None
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+        or args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or args.m3_break_fallback_second_action_allow_abrupt_disconnect
+    ):
+        raise SystemExit(
+            "--m3-break-acknowledged-abort-handoff requires one isolated M3 block-break action"
+        )
     if args.m3_break_reject_duplicate_start and break_block_position is None:
         raise SystemExit("--m3-break-reject-duplicate-start requires --m3-break-block")
     if args.m3_break_reject_duplicate_start and (
@@ -3315,6 +3476,9 @@ def main():
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             break_block_forward=args.m3_break_block_forward,
+            break_ready_file=args.m3_break_ready_file,
+            break_release_file=args.m3_break_release_file,
+            acknowledged_abort_handoff=args.m3_break_acknowledged_abort_handoff,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(

@@ -1187,6 +1187,80 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
 
+    def test_acknowledged_abort_handoff_sends_a_matched_pair_before_the_committed_break(self):
+        position = (0, 65, 2)
+        action_responses = b"".join(
+            phase1.packet(
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+                + phase1.encode_varint(sequence)
+            )
+            for sequence in (2, 3, 4, 5)
+        )
+        air_update = phase1.packet(
+            phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(0)
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(action_responses + air_update)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = ScriptedSocket()
+        output = io.StringIO()
+        with (
+            mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0),
+            mock.patch.object(phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 20),
+            redirect_stdout(output),
+        ):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                acknowledged_abort_handoff=True,
+            )
+
+        self.assertTrue(result["acknowledgedAbortHandoff"])
+        self.assertEqual(2, result["canceledStartSequence"])
+        self.assertEqual(3, result["canceledAbortSequence"])
+        self.assertEqual(4, result["startSequence"])
+        self.assertEqual(5, result["stopSequence"])
+        self.assertEqual([2, 3, 4, 5], result["acknowledgedSequences"])
+        self.assertEqual(0, result["finalStateId"])
+        self.assertIn("acknowledged_abort_handoff=True", output.getvalue())
+
+        sent_actions = []
+        for frame in sock.sent:
+            frame_length, body_offset = phase1.decode_varint(frame)
+            self.assertEqual(len(frame) - body_offset, frame_length)
+            packet_id, payload_offset = phase1.decode_varint(frame, body_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            action, payload_offset = phase1.decode_varint(frame, payload_offset)
+            payload_offset += 8  # packed BlockPos
+            _, payload_offset = phase1.decode_varint(frame, payload_offset)
+            sequence, end = phase1.decode_varint(frame, payload_offset)
+            self.assertEqual(len(frame), end)
+            sent_actions.append((action, sequence))
+        self.assertEqual([(1, 1), (0, 2), (1, 3), (0, 4), (2, 5)], sent_actions)
+
     def test_duplicate_player_action_start_is_rejected_before_target_mutation(self):
         position = (0, 65, 2)
 

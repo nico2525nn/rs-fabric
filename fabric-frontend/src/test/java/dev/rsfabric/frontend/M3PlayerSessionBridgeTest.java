@@ -38,4 +38,14 @@ final class M3PlayerSessionBridgeTest {
         assertFalse(M3PlayerSessionBridge.isEligibleSameCellJavaFallbackTool(
                 true, 0, "minecraft:diamond_pickaxe", 1, false));
     }
+
+    @Test
+    void transactionReceiptProbePublishesAbortAcknowledgementsIndependentOfDurability() {
+        for (long operationSequence : new long[] {1, 2}) {
+            assertTrue(M3PlayerSessionBridge.shouldAcknowledgeAbortConsumption(true, true),
+                    "transaction ABORT " + operationSequence + " must release the Rust mailbox barrier");
+        }
+        assertFalse(M3PlayerSessionBridge.shouldAcknowledgeAbortConsumption(false, true));
+        assertFalse(M3PlayerSessionBridge.shouldAcknowledgeAbortConsumption(true, false));
+    }
 }

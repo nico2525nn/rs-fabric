@@ -2255,6 +2255,14 @@ impl<'world> M3TickGate<'world> {
         lock_state(&self.state).last_durable_world_revision
     }
 
+    /// Returns the exact world commit receipt that Java has durably forced and read back.
+    /// The latest applied receipt is not sufficient for releasing player-action backpressure.
+    pub fn last_durable_world_commit_receipt(&self) -> Option<M3WorldCommitReceipt> {
+        lock_state(&self.state)
+            .last_durable_world_commit_receipt
+            .clone()
+    }
+
     fn supports_durable_world_commits(&self) -> bool {
         self.input_mode == M3TickInputMode::MarkerFixture || self.require_player_action_world_commit
     }

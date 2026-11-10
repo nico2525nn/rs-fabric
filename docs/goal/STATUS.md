@@ -1,3 +1,15 @@
+<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+## Latest status — M3 durable two-session action slice verified — private PR #361 Draft — 2026-11-11T06:50 JST
+
+The M0–M12 Goal remains **active**. Private [PR #361](https://github.com/nico2525nn/rs-fabric/pull/361) is open as a Draft from dedicated branch `goal/m3-simultaneous-action-order`, based on `origin/main` `e4e0c022558fbf4f225a1390ddc51f36ad727e9d`. Follow-up source commit `3ee7601d99a2dc90aea8fc3b89bfc9fa0c432f57` / tree `4db9c77526aada8f3a1c25c570e9d76342df4822` fixes the disconnect-delayed Java ABORT acknowledgment deadline mismatch found by the independent review of `d92bbeaf`. That review scored 5/10 and also found two evidence-documentation issues; this follow-up corrects the status and evidence, and the PR remains unmergeable until the corrected exact head has zero actionable findings. Local validation passed: 431 Rust `jvm-callback` library tests (one existing ignored), 54 binary tests, one integration test and one doctest; Rust default 340 library tests (one existing ignored), 31 binary tests, one feature-gate test and one doctest; 496 Gradle tests in 63 reports; the exact delayed-ACK regressions; and the headless real-Fabric two-session integration with a 52-second RegionFile delay and same-world restart. Root `main` was not edited.
+
+The integration held generation 1 as owner during delayed persistence while both Protocol 763 clients continued KeepAlive, accepted durable receipt sequence 376 before releasing the next action, then accepted sequence 412 for generation 2 after Java consumed the exact canceled-action ABORT. The exact Glass-to-Air results at `(-307,67,60)` and `(-307,67,59)` survived same-world restart and were read back as Air/state ID 0. The ordered result still does not prove simultaneous commit execution or complete single-World-Authority semantics; Java remains the physical Minecraft world writer.
+
+`PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`) and remains the architecture source. `PLAN2.md` and the master plan were not changed. This slice does not complete M3 Exit or M0–M12. The user reports Prism steals foreground focus severely. No Prism or Minecraft GUI was launched for this verification, and focus acceptance remains **failed**: observing a Prism process with `DISPLAY=:2` in private Xvfb did not observe or prove host compositor focus safety. Do not launch Prism in the desktop session until host-display access is structurally excluded and focus safety is verified. All runtime checks remain headless.
+
+Exact test counts, ordered receipts, same-world restart readback, cleanup, and limits are in [VERIFICATION](VERIFICATION.md#m3-serialized-durable-player-actions-2026-11-11) and [the exact-source evidence manifest](evidence/m3-pr361-durable-action-validation-2026-11-11.json). Commits carry `[skip ci]`; no workflow was manually dispatched.
+---
+
 <a id="m3-fallback-crash-recovery-2026-11-10"></a>
 ## Latest status — M3 fallback crash recovery PR #358 merged; Prism launch remains blocked — 2026-11-10T20:27 JST
 

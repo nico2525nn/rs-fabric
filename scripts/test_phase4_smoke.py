@@ -52,6 +52,10 @@ phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+m3_durable_distinct_session_keepalive_matches = (
+    smoke_module.m3_durable_distinct_session_keepalive_matches
+)
+m3_durable_distinct_session_action_matches = smoke_module.m3_durable_distinct_session_action_matches
 m3_tick_gate_protocol_probe_should_run = smoke_module.m3_tick_gate_protocol_probe_should_run
 m3_shutdown_region_write_delay_probe_matches = smoke_module.m3_shutdown_region_write_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
@@ -155,8 +159,14 @@ m3_rust_world_projection_evidence = smoke_module.m3_rust_world_projection_eviden
 m3_player_action_durable_commit_sequence_evidence = (
     smoke_module.m3_player_action_durable_commit_sequence_evidence
 )
+m3_player_action_packet_gate_release_marker_matches = (
+    smoke_module.m3_player_action_packet_gate_release_marker_matches
+)
 m3_player_action_distinct_session_view_evidence = (
     smoke_module.m3_player_action_distinct_session_view_evidence
+)
+m3_player_action_distinct_session_target_ready_evidence = (
+    smoke_module.m3_player_action_distinct_session_target_ready_evidence
 )
 m3_player_action_world_authority_checkpoint_evidence = (
     smoke_module.m3_player_action_world_authority_checkpoint_evidence
@@ -225,6 +235,7 @@ m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
 m3_player_action_transaction_matches = smoke_module.m3_player_action_transaction_matches
+m3_player_action_target_transaction_lines = smoke_module.m3_player_action_target_transaction_lines
 m3_reconnect_session_evidence = smoke_module.m3_reconnect_session_evidence
 m3_concurrent_player_session_evidence = smoke_module.m3_concurrent_player_session_evidence
 
@@ -804,6 +815,23 @@ class M3EntitySaveQuarantineManifestTest(unittest.TestCase):
             validate_m3_entity_save_quarantine_manifest({**manifest, "chunk": [0, 0]})
         with self.assertRaisesRegex(ValueError, "region path"):
             validate_m3_entity_save_quarantine_manifest({**manifest, "region_file": "r.0.0.mca"})
+
+
+class M3DurableDistinctSessionActionResultTest(unittest.TestCase):
+    def test_only_the_client_configured_for_acknowledged_abort_must_report_it(self):
+        alpha = (
+            "M3_PLAYER_BLOCK_BREAK_OK position=(1, 2, 3) glass_update=True "
+            "unpaired_abort_sent=True acknowledged_abort_handoff=False final_state_id=0"
+        )
+        beta = (
+            "M3_PLAYER_BLOCK_BREAK_OK position=(4, 5, 6) glass_update=True "
+            "unpaired_abort_sent=True acknowledged_abort_handoff=True final_state_id=0"
+        )
+
+        self.assertTrue(m3_durable_distinct_session_action_matches(alpha, (1, 2, 3), 0, False))
+        self.assertTrue(m3_durable_distinct_session_action_matches(beta, (4, 5, 6), 0, True))
+        self.assertFalse(m3_durable_distinct_session_action_matches(alpha, (1, 2, 3), 0, True))
+        self.assertFalse(m3_durable_distinct_session_action_matches(beta, (4, 5, 6), 0, False))
 
 
 class M3DurableHotbarSelectionTest(unittest.TestCase):
@@ -3739,6 +3767,41 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "exact Java fixture observation"):
             m3_player_action_cross_target_evidence([prepared, prepared], "seed")
 
+    def test_distinct_session_target_is_the_exact_pre_action_pair_of_glass_cells(self):
+        player_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        primary = (-4, 71, 6)
+        secondary = (-3, 71, 6)
+        ready = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DISTINCT_SESSION_TARGET_READY "
+            "primary_position=BlockPos{x=-4, y=71, z=6} primary_block=minecraft:glass primary_state_id=519 "
+            "secondary_position=BlockPos{x=-3, y=71, z=6} secondary_block=minecraft:glass "
+            f"secondary_state_id=519 step=0 loaded=true view_match=true exact_player=true player_uuid={player_uuid}"
+        )
+        self.assertEqual(
+            (519, 519),
+            m3_player_action_distinct_session_target_ready_evidence(
+                [ready], primary, secondary, player_uuid
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "pre-action view"):
+            m3_player_action_distinct_session_target_ready_evidence(
+                [ready.replace("step=0", "step=1")], primary, secondary, player_uuid
+            )
+        with self.assertRaisesRegex(AssertionError, "exact shared-world Glass targets"):
+            m3_player_action_distinct_session_target_ready_evidence(
+                [ready.replace("primary_position=BlockPos{x=-4", "primary_position=BlockPos{x=-5")],
+                primary,
+                secondary,
+                player_uuid,
+            )
+        with self.assertRaisesRegex(AssertionError, "exact shared-world Glass targets"):
+            m3_player_action_distinct_session_target_ready_evidence(
+                [ready.replace("secondary_state_id=519", "secondary_state_id=0")],
+                primary,
+                secondary,
+                player_uuid,
+            )
+
     def test_distinct_session_view_restores_head_and_body_yaw_separately(self):
         first_uuid = "00000000-0000-0000-0000-000000000001"
         second_uuid = "00000000-0000-0000-0000-000000000002"
@@ -4205,11 +4268,40 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "file_force=true directory_force=true exact_chunk_readback=true "
             "force_and_readback_worker=true server_thread_wait=false digest=" + "a" * 64,
         ]
+        identity_gate = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 operation_sequence=7 generation=1 "
+            "position=-206,80,388 durable_receipt=true"
+        )
         self.assertEqual((41, 1, "a" * 64), m3_player_action_durable_commit_evidence(lines))
+        identity_only_gate = [
+            line for line in lines
+            if not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+        ] + [identity_gate]
+        self.assertEqual((41, 1, "a" * 64), m3_player_action_durable_commit_evidence(identity_only_gate))
+        self.assertTrue(
+            m3_player_action_packet_gate_release_marker_matches(
+                f"[Server thread/INFO]: {identity_gate}",
+                1,
+                (-206, 80, 388),
+            )
+        )
+        self.assertFalse(
+            m3_player_action_packet_gate_release_marker_matches(
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY "
+                "tick_sequence=41 world_id=00000000-0000-0000-0000-000000000001 "
+                "operation_sequence=7 generation=2 position=-206,80,388 durable_receipt=true",
+                1,
+                (-206, 80, 388),
+            )
+        )
         with self.assertRaisesRegex(AssertionError, "one receipt and one packet gate release"):
             m3_player_action_durable_commit_evidence([
                 line for line in lines
-                if not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+                if not line.startswith((
+                    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+                    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY ",
+                ))
             ])
         reordered_gate_release = list(lines)
         gate_release = next(
@@ -4401,7 +4493,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         concurrent_session_lines = [
             line.replace("exact_handler=true players=1", "exact_handler=true players=2")
-            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 ")
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
             else line
             for line in two_session_lines
         ]
@@ -4411,15 +4503,91 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 concurrent_session_lines,
                 ((-206, 80, 388), (-205, 80, 388)),
                 expected_generations=(1, 2),
-                expected_active_player_counts=(1, 2),
+                expected_active_player_counts=(2, 2),
             ),
         )
+        cancelled_operation_key = "00000000-0000-0000-0000-000000000099"
+        cancelled_start = (
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 "
+            f"uuid={session_beta_uuid} action=START_DESTROY_BLOCK sequence=10 "
+            "position=BlockPos{x=-205, y=80, z=388} block=minecraft:glass "
+            "state_id=95 exact_handler=true players=2"
+        )
+        committed_start = session_secondary_start.replace(
+            "sequence=1", "sequence=12"
+        ).replace("players=1", "players=2")
+        committed_stop = session_secondary_stop.replace(
+            "sequence=2", "sequence=13"
+        ).replace("players=1", "players=2")
+        canceled_action_markers = (
+            "RS_FABRIC_M3_ACTION_ABORT_ENQUEUED_AWAITING_JAVA_CONSUMPTION generation=2 "
+            f"operation_sequence=7 idempotency_key={cancelled_operation_key}",
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
+            f"idempotency_key={cancelled_operation_key} generation=2 uuid={session_beta_uuid} "
+            "phase=start packet_sequence=10 position=BlockPos{x=-205, y=80, z=388} "
+            "expected=minecraft:glass vanilla_handler=true",
+            cancelled_start,
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
+            f"idempotency_key={cancelled_operation_key} generation=2 uuid={session_beta_uuid} "
+            "phase=abort packet_sequence=11 position=BlockPos{x=-205, y=80, z=388} "
+            "expected=minecraft:glass vanilla_handler=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=2 "
+            f"uuid={session_beta_uuid} operation_sequence=7 idempotency_key={cancelled_operation_key} "
+            "position=BlockPos{x=-205, y=80, z=388}",
+            "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=2 operation_sequence=7 "
+            f"idempotency_key={cancelled_operation_key}",
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=1 "
+            "idempotency_key=00000000-0000-0000-0000-000000000006 generation=2 "
+            f"uuid={session_beta_uuid} phase=start packet_sequence=12 "
+            "position=BlockPos{x=-205, y=80, z=388} expected=minecraft:glass vanilla_handler=true",
+            committed_start,
+        )
+        committed_stop_authorization = (
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=1 "
+            "idempotency_key=00000000-0000-0000-0000-000000000006 generation=2 "
+            f"uuid={session_beta_uuid} phase=stop packet_sequence=13 "
+            "position=BlockPos{x=-205, y=80, z=388} expected=minecraft:glass vanilla_handler=true"
+        )
+        concurrent_secondary_start = session_secondary_start.replace("players=1", "players=2")
+        concurrent_secondary_stop = session_secondary_stop.replace("players=1", "players=2")
+        acknowledged_abort_lines = []
+        for line in concurrent_session_lines:
+            if line == concurrent_secondary_start:
+                acknowledged_abort_lines.extend(canceled_action_markers)
+            elif line == concurrent_secondary_stop:
+                acknowledged_abort_lines.extend((committed_stop_authorization, committed_stop))
+            else:
+                acknowledged_abort_lines.append(line)
+        self.assertEqual(
+            expected_sequence,
+            m3_player_action_durable_commit_sequence_evidence(
+                acknowledged_abort_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+                expected_generations=(1, 2),
+                expected_active_player_counts=(2, 2),
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "one exact vanilla-handler packet"):
+            m3_player_action_durable_commit_sequence_evidence(
+                [
+                    line
+                    for line in acknowledged_abort_lines
+                    if not line.startswith("RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ")
+                ],
+                ((-206, 80, 388), (-205, 80, 388)),
+                expected_generations=(1, 2),
+                expected_active_player_counts=(2, 2),
+            )
         with self.assertRaisesRegex(AssertionError, "one exact vanilla-handler packet"):
             m3_player_action_durable_commit_sequence_evidence(
                 two_session_lines,
                 ((-206, 80, 388), (-205, 80, 388)),
                 expected_generations=(1, 2),
-                expected_active_player_counts=(1, 2),
+                expected_active_player_counts=(2, 2),
             )
         wrong_generation_stop = [
             line.replace(session_beta_uuid, session_alpha_uuid)
@@ -5092,7 +5260,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         durable_reload = (
             "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
             "position=BlockPos{x=-206, y=80, z=388} block=minecraft:air state_id=0 "
-            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
+            f"loaded=true write=false view_match=false exact_player=true player_uuid={player_uuid}"
         )
         self.assertEqual(((-206, 80, 388), 95, player_uuid),
                          m3_player_action_persistence_java_evidence([prepare], "prepare"))
@@ -5106,6 +5274,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 [durable_reload], "reload", expected_result_block="minecraft:air"
             ),
         )
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_action_persistence_java_evidence(
+                [durable_reload.replace("block=minecraft:air state_id=0", "block=minecraft:gold_block state_id=41")],
+                "reload",
+                expected_result_block="minecraft:gold_block",
+            )
         with self.assertRaisesRegex(AssertionError, "requires one exact"):
             m3_player_action_persistence_java_evidence([seed, seed], "seed")
         with self.assertRaisesRegex(AssertionError, "malformed"):
@@ -5815,6 +5989,101 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertTrue(m3_player_action_transaction_matches(lines, snapshot, "minecraft:air", (-16, 70, 32)))
         lines[-1] = commit.replace(key, "a3dc97a6-00bb-49b6-a8b2-30c723400009")
         self.assertFalse(m3_player_action_transaction_matches(lines, snapshot, "minecraft:air", (-16, 70, 32)))
+
+    def test_m3_player_action_transaction_keeps_exact_positionless_abort_handoffs(self):
+        world = "a3dc97a6-00bb-49b6-a8b2-30c723400101"
+        epoch = "a3dc97a6-00bb-49b6-a8b2-30c723400102"
+        cancelled_key = "a3dc97a6-00bb-49b6-a8b2-30c723400103"
+        committed_key = "a3dc97a6-00bb-49b6-a8b2-30c723400104"
+        snapshot_key = "a3dc97a6-00bb-49b6-a8b2-30c723400105"
+        player = "a3dc97a6-00bb-49b6-a8b2-30c723400106"
+        position = (-8, 69, -6)
+
+        def action_prefix(operation_sequence, key):
+            return (
+                f"world_id={world} epoch={epoch} operation_sequence={operation_sequence} "
+                f"idempotency_key={key} generation=7 uuid={player}"
+            )
+
+        def intent(operation_sequence, key, phase, packet_sequence):
+            return (
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT "
+                + action_prefix(operation_sequence, key)
+                + f" phase={phase} position={position[0]},{position[1]},{position[2]} "
+                + f"packet_sequence={packet_sequence}"
+            )
+
+        def authorized(operation_sequence, key, phase, packet_sequence):
+            return (
+                "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+                + action_prefix(operation_sequence, key)
+                + f" phase={phase} packet_sequence={packet_sequence} "
+                + "position=BlockPos{x=-8, y=69, z=-6} "
+                + "expected=minecraft:glass vanilla_handler=true"
+            )
+
+        committed_prefix = action_prefix(3, committed_key)
+        lines = [
+            intent(2, cancelled_key, "start", 2),
+            intent(2, cancelled_key, "abort", 3),
+            authorized(2, cancelled_key, "start", 2),
+            authorized(2, cancelled_key, "abort", 3),
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=7 "
+            f"uuid={player} operation_sequence=2 idempotency_key={cancelled_key} "
+            "position=BlockPos{x=-8, y=69, z=-6}",
+            "RS_FABRIC_M3_ACTION_ABORT_ENQUEUED_AWAITING_JAVA_CONSUMPTION "
+            f"generation=7 operation_sequence=2 idempotency_key={cancelled_key}",
+            "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA "
+            f"generation=7 operation_sequence=2 idempotency_key={cancelled_key}",
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=7 "
+            f"uuid={player} action=START_DESTROY_BLOCK sequence=2 "
+            "position=BlockPos{x=-8, y=69, z=-6} block=minecraft:glass state_id=519 "
+            "exact_handler=true players=2",
+            intent(3, committed_key, "start", 4),
+            intent(3, committed_key, "stop", 5),
+            authorized(3, committed_key, "start", 4),
+            authorized(3, committed_key, "stop", 5),
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+            + committed_prefix
+            + " dimension=minecraft:overworld position=BlockPos{x=-8, y=69, z=-6} "
+            "expected=minecraft:glass result=minecraft:air state_id=0 "
+            "vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=411 revision=2 "
+            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "whole_world_flush_required=false global_flush=false overworld_storage_io_barrier_completed=true "
+            "exact_marker_chunk_forced=true participant_and_region_forced=true "
+            "playerdata_forced_if_transition=true persisted_state_readback=true",
+            f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={world} sequence=411 revision=2 "
+            "dimension=minecraft:overworld position=-8,69,-6 after=minecraft:air after_state_id=0 "
+            "global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "participant_readback=true participant_wal_cleared=true participant_file_force=true "
+            "participant_directory_force=true region_file_force=true region_directory_force=true "
+            "receipt_participant_file_force=true receipt_participant_directory_force=true "
+            "receipt_region_file_force=true receipt_region_directory_force=true chunk_clean_at_region_save=true "
+            "digest=2e9eb38ab73263e86914584991a828b98a8549fe96680e1ca5ad081b52f71435 durable=true",
+        ]
+        snapshot = (
+            f"RS_FABRIC_M3_WORLD_SNAPSHOT world_id={world} epoch={epoch} "
+            f"idempotency_key={snapshot_key} sequence=411 generation=7 player_uuid={player} "
+            "dimension=minecraft:overworld position=-8,69,-6 block=minecraft:air state_id=0"
+        )
+
+        target_lines = m3_player_action_target_transaction_lines(lines, position)
+        self.assertIn(lines[5], target_lines)
+        self.assertIn(lines[6], target_lines)
+        self.assertTrue(
+            m3_player_action_transaction_matches(target_lines, snapshot, "minecraft:air", position)
+        )
+
+        without_ack = [line for line in lines if line != lines[6]]
+        self.assertFalse(
+            m3_player_action_transaction_matches(
+                m3_player_action_target_transaction_lines(without_ack, position),
+                snapshot,
+                "minecraft:air",
+                position,
+            )
+        )
 
     def test_m3_transaction_summary_parses_dynamic_position_and_final_block(self):
         self.assertEqual(
@@ -6550,6 +6819,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "\tat net.minecraft.world.storage.StorageIoWorker.completeAll(StorageIoWorker.java:107)",
         )
         self.assertFalse(m3_region_worker_delay_probe_matches(joined, region, (-13, 24)))
+
+    def test_m3_distinct_durable_sessions_require_owner_and_peer_keepalives_during_delay(self):
+        text = (
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=JAVA_REGION_WORKER "
+            "interface=RegionFile.writeChunk delay_ms=52000 "
+            "target=/fixture/world/region/r.0.0.mca monotonic_ns=1000000000\n"
+            "RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=1 owner=1 frame_bytes=10\n"
+            "RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=2 owner=1 frame_bytes=10\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=JAVA_REGION_WORKER "
+            "interface=RegionFile.writeChunk delay_ms=52000 "
+            "target=/fixture/world/region/r.0.0.mca monotonic_ns=54000000000\n"
+        )
+        client_outputs = (
+            "LOGIN_AND_CHUNKS_OK login_success=1\n"
+            "M3_PLAYER_BLOCK_BREAK_OK position=(1, 2, 3)\n",
+            "LOGIN_AND_CHUNKS_OK login_success=1\n"
+            "M3_PLAYER_BLOCK_BREAK_OK position=(2, 2, 3)\n",
+        )
+        self.assertTrue(m3_durable_distinct_session_keepalive_matches(text, client_outputs))
+        self.assertFalse(
+            m3_durable_distinct_session_keepalive_matches(
+                text.replace("generation=2 owner=1", "generation=3 owner=1"), client_outputs
+            )
+        )
+        self.assertFalse(
+            m3_durable_distinct_session_keepalive_matches(
+                text, (client_outputs[0], "LOGIN_AND_CHUNKS_OK login_success=1\n")
+            )
+        )
+        self.assertFalse(m3_durable_distinct_session_keepalive_matches(text, None))
 
     def test_m3_shutdown_region_delay_binds_exact_durable_chunk_and_completed_shutdown(self):
         region = "/fixture/world/region/r.0.0.mca"
@@ -7398,6 +7697,75 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_m3_concurrent_player_evidence_requires_overlapping_bindings_and_serial_cleanup(self):
         evidence = self._m3_concurrent_session_evidence()
         self.assertTrue(m3_concurrent_player_session_evidence(evidence))
+        prior_run = (
+            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:25565 protocol=763 "
+            "active_java_player_limit=1 authenticated_client_limit=1 required_sessions=1\n"
+            "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 "
+            "uuid=123e4567-e89b-12d3-a456-426614174000 username=SessionAlpha\n"
+        )
+        self.assertTrue(m3_concurrent_player_session_evidence(prior_run + evidence))
+        beta_uuid = "223e4567-e89b-12d3-a456-426614174000"
+        cancelled_start = (
+            f"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 uuid={beta_uuid} "
+            "action=START_DESTROY_BLOCK sequence=2 position=BlockPos{x=-205, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=2"
+        )
+        transaction_aborted = (
+            f"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=2 uuid={beta_uuid} "
+            "operation_sequence=2 idempotency_key=323e4567-e89b-12d3-a456-426614174000 "
+            "position=BlockPos{x=-205, y=80, z=388}"
+        )
+        abort_enqueued = (
+            "RS_FABRIC_M3_ACTION_ABORT_ENQUEUED_AWAITING_JAVA_CONSUMPTION generation=2 "
+            "operation_sequence=2 idempotency_key=323e4567-e89b-12d3-a456-426614174000"
+        )
+        abort_consumed = (
+            "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=2 operation_sequence=2 "
+            "idempotency_key=323e4567-e89b-12d3-a456-426614174000"
+        )
+        committed_start = (
+            f"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 uuid={beta_uuid} "
+            "action=START_DESTROY_BLOCK sequence=4 position=BlockPos{x=-205, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=2"
+        )
+        original_start = next(
+            line
+            for line in evidence.splitlines()
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 ")
+        )
+        acknowledged_abort_evidence = evidence.replace(
+            original_start,
+            "\n".join((abort_enqueued, cancelled_start, transaction_aborted, abort_consumed, committed_start)),
+        )
+        self.assertTrue(m3_concurrent_player_session_evidence(acknowledged_abort_evidence))
+        enqueue_before_receipt = acknowledged_abort_evidence.splitlines()
+        enqueue_before_receipt.remove(abort_enqueued)
+        first_receipt_release = next(
+            index
+            for index, line in enumerate(enqueue_before_receipt)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+            and "generation=1 " in line
+        )
+        enqueue_before_receipt.insert(first_receipt_release, abort_enqueued)
+        self.assertTrue(
+            m3_concurrent_player_session_evidence("\n".join(enqueue_before_receipt))
+        )
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                acknowledged_abort_evidence.replace(abort_enqueued + "\n", "", 1)
+            )
+        )
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                acknowledged_abort_evidence.replace(abort_consumed, "MISSING_ABORT_CONSUMPTION_ACK")
+            )
+        )
+        out_of_order_abort = acknowledged_abort_evidence.splitlines()
+        abort_ack_index = out_of_order_abort.index(abort_consumed)
+        committed_start_index = out_of_order_abort.index(committed_start)
+        out_of_order_abort.pop(abort_ack_index)
+        out_of_order_abort.insert(committed_start_index, abort_consumed)
+        self.assertFalse(m3_concurrent_player_session_evidence("\n".join(out_of_order_abort)))
         self.assertFalse(
             m3_concurrent_player_session_evidence(
                 evidence.replace("username=SessionBeta players=2", "username=SessionBeta players=1")
@@ -7408,6 +7776,29 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 evidence.replace(
                     "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41",
                     "MISSING_GATE_RELEASE tick_sequence=41",
+                )
+            )
+        )
+        out_of_order = evidence.splitlines()
+        first_gate_release = next(
+            index
+            for index, line in enumerate(out_of_order)
+            if "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED " in line
+            and "generation=1 " in line
+        )
+        beta_action_start = next(
+            index
+            for index, line in enumerate(out_of_order)
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 ")
+        )
+        beta_start_line = out_of_order.pop(beta_action_start)
+        out_of_order.insert(first_gate_release, beta_start_line)
+        self.assertFalse(m3_concurrent_player_session_evidence("\n".join(out_of_order)))
+        self.assertFalse(
+            m3_concurrent_player_session_evidence(
+                evidence.replace(
+                    "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=4\n",
+                    "",
                 )
             )
         )
@@ -7531,10 +7922,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
             f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={first_uuid} username=SessionAlpha",
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={first_uuid} username=SessionAlpha",
             f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={first_uuid} username=SessionAlpha players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
-            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41 operation_sequence=7 generation=1 position=-206,80,388 durable_receipt=true",
             f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={second_uuid} username=SessionBeta",
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={second_uuid} username=SessionBeta",
             f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={second_uuid} username=SessionBeta players=2 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation=1 uuid=123e4567-e89b-12d3-a456-426614174000 phase=start",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=4",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41 operation_sequence=7 generation=1 position=-206,80,388 durable_receipt=true",
             f"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 uuid={second_uuid} action=START_DESTROY_BLOCK sequence=1 position=BlockPos{{x=-205, y=80, z=388}} block=minecraft:glass state_id=95 exact_handler=true players=2",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=42 operation_sequence=1 generation=2 position=-205,80,388 durable_receipt=true",
             "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
