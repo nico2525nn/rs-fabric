@@ -1309,6 +1309,35 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 break_second_block=True,
             )
 
+    def test_fallback_crash_disconnect_requires_only_the_second_same_cell_action(self):
+        with self.assertRaisesRegex(ValueError, "requires the same-cell Java fallback break"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                allow_fallback_second_action_abrupt_disconnect=True,
+            )
+        with self.assertRaisesRegex(ValueError, "requires the same-cell Java fallback break"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position=(0, 65, 2),
+                break_block_state_id=95,
+                allow_fallback_second_action_abrupt_disconnect=True,
+            )
+        with self.assertRaisesRegex(ValueError, "isolated to the second same-cell action"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position=(0, 65, 2),
+                break_block_state_id=95,
+                break_second_same_block=True,
+                allow_fallback_second_action_abrupt_disconnect=True,
+                allow_abrupt_disconnect=True,
+            )
+
     def test_player_block_break_can_close_the_client_after_stop_without_waiting_for_server_io(self):
         position = (0, 65, 2)
 
