@@ -2866,17 +2866,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         participant.forcedReceiptParticipantFile = "";
         participant.forcedReceiptRegionFile = "";
         participant.forcedPlayerDataReadbackReceipt = "";
-        System.out.printf(
+        M3EvidenceLog.printLine(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE sequence=%d revision=%d "
                         + "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
                         + "whole_world_flush_required=false global_flush=%s "
                         + "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
                         + "participant_and_region_forced=true "
-                        + "playerdata_forced_if_transition=true persisted_state_readback=true%n",
+                        + "playerdata_forced_if_transition=true persisted_state_readback=true",
                 expected.sequence(),
                 expected.revision(),
                 globalFlush);
-        System.out.printf(
+        M3EvidenceLog.printLine(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
                         + "global_flush=%s overworld_storage_io_barrier_completed=true "
@@ -2886,7 +2886,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         + "participant_directory_force=true region_file_force=true region_directory_force=true "
                         + "receipt_participant_file_force=true receipt_participant_directory_force=true "
                         + "receipt_region_file_force=true receipt_region_directory_force=true "
-                        + "chunk_clean_at_region_save=true digest=%s durable=true%n",
+                        + "chunk_clean_at_region_save=true digest=%s durable=true",
                 expected.worldId(),
                 expected.sequence(),
                 expected.revision(),

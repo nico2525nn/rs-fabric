@@ -52,6 +52,7 @@ static TRACE_OUTBOUND_BLOCK_UPDATES: OnceLock<bool> = OnceLock::new();
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
+const ACTION_ABORT_CLOSE_CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(10);
 const EXPECTED_PLAYERDATA_FILE_FORCE_FAILURE: &str =
     "java.io.IOException: injected M3 durability force failure at playerdata-file";
 const EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE: &str =
@@ -290,6 +291,7 @@ pub enum M3WorldSnapshotExpectation {
 pub struct M3PlayerActionObservation {
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
     require_world_receipt: bool,
+    require_abort_consumption_acknowledgement: bool,
     require_inventory_callback_receipt: bool,
     exact_world_receipt_count: Option<u64>,
 }
@@ -361,6 +363,7 @@ impl M3PlayerActionObservation {
         Self {
             expected_world_snapshot: None,
             require_world_receipt: false,
+            require_abort_consumption_acknowledgement: false,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
         }
@@ -378,6 +381,7 @@ impl M3PlayerActionObservation {
         Ok(Self {
             expected_world_snapshot,
             require_world_receipt,
+            require_abort_consumption_acknowledgement: require_world_receipt,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
         })
@@ -393,6 +397,7 @@ impl M3PlayerActionObservation {
         Ok(Self {
             expected_world_snapshot: Some(expected_world_snapshot),
             require_world_receipt: true,
+            require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: Some(exact_world_receipt_count),
         })
@@ -419,6 +424,7 @@ impl M3PlayerActionObservation {
         Ok(Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Stone),
             require_world_receipt: true,
+            require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: true,
             exact_world_receipt_count: Some(exact_world_receipt_count),
         })
@@ -430,6 +436,10 @@ impl M3PlayerActionObservation {
 
     fn requires_world_receipt(self) -> bool {
         self.require_world_receipt
+    }
+
+    fn requires_abort_consumption_acknowledgement(self) -> bool {
+        self.require_abort_consumption_acknowledgement
     }
 
     fn exact_world_receipt_count(self) -> Option<u64> {
@@ -489,6 +499,7 @@ struct M3PlayerTransportState {
     max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     require_player_action_world_receipt: bool,
+    require_abort_consumption_acknowledgement: bool,
     packet_drain_paused: bool,
     action_owner_generation: Option<u64>,
     action_owner_awaiting_receipt: bool,
@@ -497,10 +508,14 @@ struct M3PlayerTransportState {
     active: BTreeMap<u64, ActiveSession>,
     deferred_inbound: BTreeMap<u64, VecDeque<DeferredInboundPacket>>,
     deferred_generation_order: VecDeque<u64>,
+    // Rebase only PacketEvents that were already received before a deferred
+    // batch was promoted but were collected after the durability gate opened.
+    // The clock expires as soon as live ingress reaches replay_origin.
     inbound_replay_clocks: BTreeMap<u64, DeferredPacketReplayClock>,
     completed_sessions: Vec<CompletedSession>,
     player_action_tracker: Option<M3PlayerActionTracker>,
     pending_durable_action_snapshot: Option<M3WorldSnapshot>,
+    pending_action_abort_acknowledgement: Option<PendingActionAbortAcknowledgement>,
     inbound_bytes: usize,
     outbound_pending_bytes: usize,
     inbound_packet_count: u64,
@@ -515,13 +530,27 @@ struct InboundPacket {
     not_before: Option<Instant>,
     action_permit: Option<String>,
     action_world_expectation: Option<M3PlayerActionWorldExpectation>,
-    release_action_owner_after_dispatch: bool,
+    abort_acknowledgement: Option<PlayerActionAbortAcknowledgement>,
 }
 
 struct ActionDispatch {
     permit: String,
     world_expectation: Option<M3PlayerActionWorldExpectation>,
-    release_action_owner_after_dispatch: bool,
+    abort_acknowledgement: Option<PlayerActionAbortAcknowledgement>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PlayerActionAbortAcknowledgement {
+    generation: u64,
+    operation_sequence: u64,
+    idempotency_key: Uuid,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PendingActionAbortAcknowledgement {
+    expected: PlayerActionAbortAcknowledgement,
+    deadline: Instant,
+    disconnect_close_deadline: Option<Instant>,
 }
 
 struct DeferredInboundPacket {
@@ -540,6 +569,26 @@ struct DeferredPacketReplayClock {
 impl DeferredPacketReplayClock {
     fn dispatch_at(self, received_at: Instant) -> Instant {
         self.replay_origin + received_at.saturating_duration_since(self.ingress_origin)
+    }
+}
+
+fn live_packet_replay_timing(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    received_at: Instant,
+) -> (Instant, Option<Instant>) {
+    let Some(clock) = state.inbound_replay_clocks.get(&generation).copied() else {
+        return (received_at, None);
+    };
+    if received_at < clock.replay_origin {
+        let replay_at = clock.dispatch_at(received_at);
+        (replay_at, Some(replay_at))
+    } else {
+        // PacketEvent timestamps are ordered per socket. Once the live stream
+        // reaches replay_origin, every later event belongs to wall-clock time;
+        // applying the old queue-wait offset would push actions into the future.
+        state.inbound_replay_clocks.remove(&generation);
+        (received_at, None)
     }
 }
 
@@ -569,12 +618,14 @@ impl M3PlayerTransportState {
         pause_packet_drain_after_player_action: bool,
         player_action_tracker: Option<M3PlayerActionTracker>,
         require_player_action_world_receipt: bool,
+        require_abort_consumption_acknowledgement: bool,
     ) -> Self {
         Self {
             required_sessions,
             max_active_sessions,
             pause_packet_drain_after_player_action,
             require_player_action_world_receipt,
+            require_abort_consumption_acknowledgement,
             packet_drain_paused: false,
             action_owner_generation: None,
             action_owner_awaiting_receipt: false,
@@ -587,6 +638,7 @@ impl M3PlayerTransportState {
             completed_sessions: Vec::with_capacity(required_sessions as usize),
             player_action_tracker,
             pending_durable_action_snapshot: None,
+            pending_action_abort_acknowledgement: None,
             inbound_bytes: 0,
             outbound_pending_bytes: 0,
             inbound_packet_count: 0,
@@ -802,6 +854,13 @@ fn run_on_app_profile(
     } = config;
     let expected_world_snapshot = action_observation.expected_world_snapshot();
     let require_player_action_world_receipt = action_observation.requires_world_receipt();
+    let require_abort_consumption_acknowledgement =
+        action_observation.requires_abort_consumption_acknowledgement();
+    if require_player_action_world_receipt != require_abort_consumption_acknowledgement {
+        return Err(
+            "M3 transaction-receipt profiles require the matching Java ABORT-consumption acknowledgement".into(),
+        );
+    }
     let required_action_receipts = action_observation.exact_world_receipt_count();
     let require_inventory_callback_receipt =
         action_observation.requires_inventory_callback_receipt();
@@ -875,6 +934,7 @@ fn run_on_app_profile(
         pause_packet_drain_after_player_action,
         player_action_tracker,
         require_player_action_world_receipt,
+        require_abort_consumption_acknowledgement,
     ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
     .add_systems(
@@ -1224,6 +1284,40 @@ fn run_on_app_profile(
         // attempting to flush already queued Java frames into the removed
         // Client first turns an orderly disconnect into a transport failure.
         handle_rust_disconnect(app, runtime)?;
+        let pending_abort_acknowledgement = app
+            .world()
+            .resource::<M3PlayerTransportState>()
+            .pending_action_abort_acknowledgement;
+        if let Some(pending) = pending_abort_acknowledgement {
+            if let Some((generation, operation_sequence, idempotency_key)) =
+                runtime.m3_poll_player_action_abort_acknowledgement()?
+            {
+                let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                confirm_action_abort_consumed(
+                    &mut state,
+                    PlayerActionAbortAcknowledgement {
+                        generation,
+                        operation_sequence,
+                        idempotency_key,
+                    },
+                )?;
+            } else {
+                let deadline = pending
+                    .disconnect_close_deadline
+                    .unwrap_or(pending.deadline);
+                if Instant::now() >= deadline {
+                    let reason = if pending.disconnect_close_deadline.is_some() {
+                        "Java did not confirm the disconnected generation closed"
+                    } else {
+                        "Java did not consume M3 ABORT before the Rust action-owner deadline"
+                    };
+                    return Err(format!(
+                        "{reason}: generation={} operation_sequence={}",
+                        pending.expected.generation, pending.expected.operation_sequence,
+                    ));
+                }
+            }
+        }
         transfer_rust_packets_to_java(app, runtime)?;
         transfer_java_packets_to_rust(app, runtime)?;
         retire_closed_session(app, runtime)?;
@@ -1856,6 +1950,8 @@ fn observe_deferred_action_at(
     let Some(permit) = permit else {
         return Ok(None);
     };
+    let abort_consumption_acknowledgement_required =
+        state.require_abort_consumption_acknowledgement;
 
     let encoded = permit.encode();
     let (x, y, z) = permit.position();
@@ -1925,13 +2021,84 @@ fn observe_deferred_action_at(
         }
     }
 
+    let abort_acknowledgement = (abort_consumption_acknowledgement_required
+        && permit.phase() == "abort"
+        && state.action_owner_generation == Some(generation))
+    .then_some(PlayerActionAbortAcknowledgement {
+        generation,
+        operation_sequence: permit.operation_sequence(),
+        idempotency_key: permit.idempotency_key(),
+    });
+
     Ok(Some(ActionDispatch {
         permit: encoded,
         world_expectation: expectation,
-        release_action_owner_after_dispatch: require_action_receipt
-            && permit.phase() == "abort"
-            && state.action_owner_generation == Some(generation),
+        abort_acknowledgement,
     }))
+}
+
+fn mark_action_abort_dispatched(
+    state: &mut M3PlayerTransportState,
+    acknowledgement: PlayerActionAbortAcknowledgement,
+) -> Result<(), String> {
+    if !state.require_abort_consumption_acknowledgement
+        || state.action_owner_generation != Some(acknowledgement.generation)
+        || !state.action_owner_awaiting_receipt
+        || state.action_owner_commit_dispatched
+        || state.pending_action_abort_acknowledgement.is_some()
+    {
+        return Err(format!(
+            "M3 Java abort-consumption acknowledgement does not match the active Rust action owner: generation={} owner={:?}",
+            acknowledgement.generation,
+            state.action_owner_generation,
+        ));
+    }
+    state.pending_action_abort_acknowledgement = Some(PendingActionAbortAcknowledgement {
+        expected: acknowledgement,
+        deadline: Instant::now() + Duration::from_secs(2),
+        disconnect_close_deadline: None,
+    });
+    println!(
+        "RS_FABRIC_M3_ACTION_ABORT_ENQUEUED_AWAITING_JAVA_CONSUMPTION generation={} operation_sequence={} idempotency_key={}",
+        acknowledgement.generation,
+        acknowledgement.operation_sequence,
+        acknowledgement.idempotency_key,
+    );
+    Ok(())
+}
+
+fn confirm_action_abort_consumed(
+    state: &mut M3PlayerTransportState,
+    acknowledgement: PlayerActionAbortAcknowledgement,
+) -> Result<(), String> {
+    let Some(pending) = state.pending_action_abort_acknowledgement else {
+        return Err(format!(
+            "unexpected M3 Java ABORT-consumed acknowledgement for generation {}",
+            acknowledgement.generation
+        ));
+    };
+    if pending.expected != acknowledgement {
+        return Err(format!(
+            "M3 Java ABORT-consumed acknowledgement does not match pending transaction: expected={:?} actual={acknowledgement:?}",
+            pending.expected
+        ));
+    }
+    if Instant::now() >= pending.deadline {
+        return Err(format!(
+            "M3 Java did not consume ABORT before its deadline: generation={} operation_sequence={}",
+            acknowledgement.generation,
+            acknowledgement.operation_sequence
+        ));
+    }
+    state.pending_action_abort_acknowledgement = None;
+    release_action_owner_after_dispatch(state, acknowledgement.generation, "java-abort-consumed")?;
+    println!(
+        "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation={} operation_sequence={} idempotency_key={}",
+        acknowledgement.generation,
+        acknowledgement.operation_sequence,
+        acknowledgement.idempotency_key,
+    );
+    Ok(())
 }
 
 fn release_action_owner_after_dispatch(
@@ -1946,6 +2113,14 @@ fn release_action_owner_after_dispatch(
         return Err(format!(
             "M3 action owner release for generation {generation} did not match active owner {:?}",
             state.action_owner_generation,
+        ));
+    }
+    if state
+        .pending_action_abort_acknowledgement
+        .is_some_and(|pending| pending.expected.generation == generation)
+    {
+        return Err(format!(
+            "M3 action owner generation {generation} cannot be released before Java consumes its ABORT"
         ));
     }
     state.action_owner_generation = None;
@@ -1967,6 +2142,21 @@ fn release_uncommitted_action_owner_after_session_close(
 ) -> Result<bool, String> {
     if state.action_owner_generation != Some(generation) {
         return Ok(false);
+    }
+    if let Some(pending) = state.pending_action_abort_acknowledgement {
+        if pending.expected.generation != generation {
+            return Err(format!(
+                "M3 disconnected generation {generation} while ABORT acknowledgement for generation {} remained pending",
+                pending.expected.generation,
+            ));
+        }
+        // This function is called only after the Java mailbox confirms this exact
+        // generation is closed. Its generation-scoped queues are gone, so an
+        // unconsumed non-mutating ABORT can no longer be applied later.
+        state.pending_action_abort_acknowledgement = None;
+        println!(
+            "RS_FABRIC_M3_ACTION_ABORT_ACK_CANCELLED generation={generation} reason=java-generation-closed"
+        );
     }
     if state.action_owner_commit_dispatched {
         return Err(format!(
@@ -2255,9 +2445,9 @@ fn promote_deferred_inbound_at(
             let awaits_receipt = action_permit
                 .as_ref()
                 .is_some_and(|action| action.world_expectation.is_some());
-            let release_owner_after_dispatch = action_permit
+            let await_abort_consumption = action_permit
                 .as_ref()
-                .is_some_and(|action| action.release_action_owner_after_dispatch);
+                .is_some_and(|action| action.abort_acknowledgement.is_some());
             enqueue_promoted_inbound_packet(
                 state,
                 generation,
@@ -2265,7 +2455,7 @@ fn promote_deferred_inbound_at(
                 action_permit,
                 Some(replay_at),
             )?;
-            if awaits_receipt || release_owner_after_dispatch {
+            if awaits_receipt || await_abort_consumption {
                 if !deferred.is_empty() {
                     // Preserve session FIFO, but let Java dispatch a durable action
                     // or ABORT before observing any later packet in this batch.
@@ -2309,7 +2499,7 @@ fn enqueue_promoted_inbound_packet(
             not_before,
             action_permit: Some(action.permit),
             action_world_expectation: action.world_expectation,
-            release_action_owner_after_dispatch: action.release_action_owner_after_dispatch,
+            abort_acknowledgement: action.abort_acknowledgement,
         });
     } else {
         session.inbound_to_java.push_back(InboundPacket {
@@ -2318,7 +2508,7 @@ fn enqueue_promoted_inbound_packet(
             not_before,
             action_permit: None,
             action_world_expectation: None,
-            release_action_owner_after_dispatch: false,
+            abort_acknowledgement: None,
         });
     }
     Ok(())
@@ -2410,15 +2600,8 @@ fn collect_player_packets(
             }
             continue;
         }
-        let (action_observed_at, not_before) = state
-            .inbound_replay_clocks
-            .get(&generation)
-            .copied()
-            .map(|clock| {
-                let replay_at = clock.dispatch_at(received_at);
-                (replay_at, Some(replay_at))
-            })
-            .unwrap_or((received_at, None));
+        let (action_observed_at, not_before) =
+            live_packet_replay_timing(&mut state, generation, received_at);
         let action_dispatch = match observe_deferred_action_at(
             &mut state,
             generation,
@@ -2472,7 +2655,12 @@ fn enqueue_inbound_packet(
         clear_inbound_queues(state);
         return Err(failure);
     };
-    let frame_count = session.inbound_to_java.len();
+    let frame_count = session.inbound_to_java.len().saturating_add(
+        state
+            .deferred_inbound
+            .get(&generation)
+            .map_or(0, VecDeque::len),
+    );
     let queued_bytes = session.inbound_bytes;
     let frame_bytes = frame.len();
     let overflow_reason = if frame_count >= MAX_SESSION_QUEUE_FRAMES {
@@ -2518,12 +2706,12 @@ fn enqueue_inbound_packet(
         return Err(failure);
     }
 
-    let (action_permit, action_world_expectation, release_action_owner_after_dispatch) =
-        action_dispatch.map_or((None, None, false), |action| {
+    let (action_permit, action_world_expectation, abort_acknowledgement) =
+        action_dispatch.map_or((None, None, None), |action| {
             (
                 Some(action.permit),
                 action.world_expectation,
-                action.release_action_owner_after_dispatch,
+                action.abort_acknowledgement,
             )
         });
     let session = state
@@ -2538,7 +2726,7 @@ fn enqueue_inbound_packet(
         not_before,
         action_permit,
         action_world_expectation,
-        release_action_owner_after_dispatch,
+        abort_acknowledgement,
     });
     state.inbound_bytes += frame_bytes;
     state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
@@ -2554,7 +2742,7 @@ fn take_next_inbound_keepalive(
         packet.generation == generation
             && packet.action_permit.is_none()
             && packet.action_world_expectation.is_none()
-            && !packet.release_action_owner_after_dispatch
+            && packet.abort_acknowledgement.is_none()
             && is_serverbound_play_keepalive(&packet.frame)
     })?;
     let packet = session.inbound_to_java.remove(index)?;
@@ -2576,6 +2764,7 @@ fn clear_inbound_queues(state: &mut M3PlayerTransportState) {
     state.action_owner_awaiting_receipt = false;
     state.action_owner_commit_dispatched = false;
     state.pending_durable_action_snapshot = None;
+    state.pending_action_abort_acknowledgement = None;
     state.inbound_bytes = 0;
 }
 
@@ -2769,11 +2958,10 @@ fn transfer_rust_packets_to_java_generation(
                 "Java rejected Rust packet for player-session generation {generation}"
             ));
         }
-        if packet.release_action_owner_after_dispatch {
+        if let Some(acknowledgement) = packet.abort_acknowledgement {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-            if state.require_player_action_world_receipt {
-                release_action_owner_after_dispatch(&mut state, generation, "abort-dispatched")?;
-            }
+            mark_action_abort_dispatched(&mut state, acknowledgement)?;
+            break;
         }
         if packet.action_world_expectation.is_some() && requires_world_receipt {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
@@ -3068,6 +3256,12 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
             ));
         }
         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        if let Some(pending) = state.pending_action_abort_acknowledgement.as_mut() {
+            if pending.expected.generation == generation {
+                pending.disconnect_close_deadline =
+                    Some(Instant::now() + ACTION_ABORT_CLOSE_CONFIRMATION_TIMEOUT);
+            }
+        }
         let dropped_deferred_frames = discard_deferred_generation(&mut state, generation);
         let Some(active) = state.active.get_mut(&generation) else {
             if dropped_deferred_frames != 0 {
@@ -3288,19 +3482,21 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::{
-        confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
-        decode_nonnegative_varint, defer_inbound_packet, encode_frame, encode_varint,
-        enqueue_inbound_frame, is_serverbound_play_keepalive, observe_deferred_action,
-        parse_max_active_sessions, parse_queue_drain_pause, parse_required_sessions,
-        player_session_tick_counts_match, poll_world_snapshot_before_action_deadline,
-        promote_deferred_inbound, promote_deferred_inbound_at, protocol_763_block_update_trace,
+        confirm_action_abort_consumed, confirm_player_action_durable_world_receipt,
+        confirm_player_action_world_snapshot, decode_nonnegative_varint, defer_inbound_packet,
+        encode_frame, encode_varint, enqueue_inbound_frame, is_serverbound_play_keepalive,
+        live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
+        observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
+        parse_required_sessions, player_session_tick_counts_match,
+        poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
+        promote_deferred_inbound_at, protocol_763_block_update_trace,
         release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
         require_player_action_world_receipt, take_next_inbound_keepalive,
         take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
         AuthenticatedProfile, BlockUpdateTrace, DeferredAction, M3PlayerActionObservation,
         M3PlayerTransportState, M3WorldCommitReceipt, M3WorldSnapshotExpectation,
-        PendingJavaPacket, MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES,
-        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
+        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -3322,7 +3518,8 @@ mod tests {
     };
 
     fn transport_state_with_sessions(count: u64) -> M3PlayerTransportState {
-        let mut state = M3PlayerTransportState::new(count, count as usize, false, None, false);
+        let mut state =
+            M3PlayerTransportState::new(count, count as usize, false, None, false, false);
         for generation in 1..=count {
             state.active.insert(
                 generation,
@@ -3353,6 +3550,7 @@ mod tests {
     fn receipt_backpressure_state() -> M3PlayerTransportState {
         let mut state = transport_state_with_sessions(2);
         state.require_player_action_world_receipt = true;
+        state.require_abort_consumption_acknowledgement = true;
         state.player_action_tracker = Some(
             M3PlayerActionTracker::new_with_world_receipt(
                 Uuid::from_u128(101),
@@ -3424,7 +3622,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(state.action_owner_generation, Some(1));
-        assert!(!start_one.release_action_owner_after_dispatch);
+        assert!(start_one.abort_acknowledgement.is_none());
 
         let first_frame = encode_frame(1, &[0x11]).unwrap();
         let second_frame = encode_frame(2, &[0x22]).unwrap();
@@ -3689,6 +3887,103 @@ mod tests {
     }
 
     #[test]
+    fn deferred_start_then_live_stop_uses_the_live_ingress_time_after_release() {
+        let mut state = receipt_backpressure_state();
+        state.action_owner_generation = Some(1);
+        state.action_owner_awaiting_receipt = true;
+        let position = BlockPos::new(4, 70, 2);
+        let ingress_origin = Instant::now();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(1, &[0x11]).unwrap(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                40,
+            ))),
+            ingress_origin,
+        )
+        .unwrap();
+
+        let replay_origin = ingress_origin + Duration::from_secs(30);
+        state.action_owner_generation = None;
+        state.action_owner_awaiting_receipt = false;
+        promote_deferred_inbound_at(&mut state, replay_origin).unwrap();
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert!(state.inbound_replay_clocks.contains_key(&2));
+
+        let stop_received_at = replay_origin + Duration::from_millis(25);
+        let (stop_observed_at, stop_not_before) =
+            live_packet_replay_timing(&mut state, 2, stop_received_at);
+        assert_eq!(stop_observed_at, stop_received_at);
+        assert_eq!(stop_not_before, None);
+        assert!(!state.inbound_replay_clocks.contains_key(&2));
+
+        let stop = observe_deferred_action_at(
+            &mut state,
+            2,
+            Uuid::from_u128(2),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StopDestroyBlock,
+                position,
+                41,
+            ))),
+            stop_observed_at,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(stop.world_expectation.is_some());
+        assert!(state.action_owner_awaiting_receipt);
+        assert_eq!(stop_not_before, None);
+    }
+
+    #[test]
+    fn ordinary_deferred_batch_does_not_shift_a_later_live_packet_into_the_future() {
+        let mut state = receipt_backpressure_state();
+        state.action_owner_generation = Some(1);
+        let ingress_origin = Instant::now();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(1, &[0x11]).unwrap(),
+            None,
+            ingress_origin,
+        )
+        .unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(2, &[0x22]).unwrap(),
+            None,
+            ingress_origin + Duration::from_millis(1_750),
+        )
+        .unwrap();
+
+        let replay_origin = ingress_origin + Duration::from_secs(30);
+        state.action_owner_generation = None;
+        promote_deferred_inbound_at(&mut state, replay_origin).unwrap();
+        let promoted = &state.active[&2].inbound_to_java;
+        assert_eq!(promoted.len(), 2);
+        assert_eq!(promoted[0].not_before, Some(replay_origin));
+        assert_eq!(
+            promoted[1]
+                .not_before
+                .unwrap()
+                .duration_since(replay_origin),
+            Duration::from_millis(1_750)
+        );
+
+        let live_received_at = replay_origin + Duration::from_millis(100);
+        let (observed_at, not_before) = live_packet_replay_timing(&mut state, 2, live_received_at);
+        assert_eq!(observed_at, live_received_at);
+        assert_eq!(not_before, None);
+        assert!(!state.inbound_replay_clocks.contains_key(&2));
+        enqueue_inbound_frame(&mut state, 2, encode_frame(3, &[0x33]).unwrap()).unwrap();
+        assert_eq!(state.active[&2].inbound_to_java[2].not_before, None);
+    }
+
+    #[test]
     fn deferred_action_age_excludes_receipt_queue_wait_and_preserves_client_spacing() {
         let mut state = receipt_backpressure_state();
         state.action_owner_generation = Some(1);
@@ -3788,6 +4083,81 @@ mod tests {
     }
 
     #[test]
+    fn earlier_generation_waits_until_later_generation_abort_is_consumed_by_java() {
+        let mut state = receipt_backpressure_state();
+        let generation_two_player = Uuid::from_u128(2);
+        let generation_two_position = BlockPos::new(6, 70, 2);
+        observe_deferred_action(
+            &mut state,
+            2,
+            generation_two_player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                generation_two_position,
+                20,
+            ))),
+        )
+        .unwrap();
+        assert_eq!(state.action_owner_generation, Some(2));
+
+        let earlier_generation_frame = encode_frame(1, &[0x11]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            1,
+            earlier_generation_frame.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(5, 70, 2),
+                10,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
+
+        let abort = observe_deferred_action(
+            &mut state,
+            2,
+            generation_two_player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::AbortDestroyBlock,
+                generation_two_position,
+                21,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        let acknowledgement = abort.abort_acknowledgement.unwrap();
+        assert_eq!(acknowledgement.generation, 2);
+
+        mark_action_abort_dispatched(&mut state, acknowledgement).unwrap();
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert!(state.active[&1].inbound_to_java.is_empty());
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+        assert!(state.pending_action_abort_acknowledgement.is_some());
+
+        let mismatched_acknowledgement = PlayerActionAbortAcknowledgement {
+            operation_sequence: acknowledgement.operation_sequence + 1,
+            ..acknowledgement
+        };
+        assert!(confirm_action_abort_consumed(&mut state, mismatched_acknowledgement).is_err());
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+
+        confirm_action_abort_consumed(&mut state, acknowledgement).unwrap();
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.active[&1].inbound_to_java.len(), 1);
+        assert_eq!(
+            state.active[&1].inbound_to_java[0].frame,
+            earlier_generation_frame
+        );
+        assert!(state.active[&1].inbound_to_java[0]
+            .action_permit
+            .as_deref()
+            .is_some_and(|permit| permit.contains("|start|")));
+    }
+
+    #[test]
     fn deferred_abort_batch_waits_for_java_abort_dispatch_before_observing_next_action() {
         let mut state = receipt_backpressure_state();
         // Seed only the transport owner: this test covers batch dispatch order,
@@ -3824,10 +4194,13 @@ mod tests {
             .action_permit
             .as_deref()
             .is_some_and(|permit| permit.contains("|start|")));
-        assert!(promoted[1].release_action_owner_after_dispatch);
+        let abort_acknowledgement = promoted[1].abort_acknowledgement.unwrap();
         assert_eq!(state.deferred_inbound[&2].len(), 2);
 
-        release_action_owner_after_dispatch(&mut state, 2, "abort-dispatched").unwrap();
+        mark_action_abort_dispatched(&mut state, abort_acknowledgement).unwrap();
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert_eq!(state.deferred_inbound[&2].len(), 2);
+        confirm_action_abort_consumed(&mut state, abort_acknowledgement).unwrap();
         let promoted = &state.active[&2].inbound_to_java;
         assert_eq!(promoted.len(), 4);
         assert!(promoted[2]
@@ -4020,6 +4393,44 @@ mod tests {
     }
 
     #[test]
+    fn confirmed_close_cancels_a_pending_non_mutating_abort_acknowledgement() {
+        let mut state = receipt_backpressure_state();
+        let player = Uuid::from_u128(1);
+        let position = BlockPos::new(1, 70, 1);
+        observe_deferred_action(
+            &mut state,
+            1,
+            player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                10,
+            ))),
+        )
+        .unwrap();
+        let abort = observe_deferred_action(
+            &mut state,
+            1,
+            player,
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::AbortDestroyBlock,
+                position,
+                11,
+            ))),
+        )
+        .unwrap()
+        .unwrap();
+        let acknowledgement = abort.abort_acknowledgement.unwrap();
+        mark_action_abort_dispatched(&mut state, acknowledgement).unwrap();
+        assert!(state.pending_action_abort_acknowledgement.is_some());
+
+        // Retirement calls this only after Java confirms this exact generation closed.
+        assert!(release_uncommitted_action_owner_after_session_close(&mut state, 1).unwrap());
+        assert_eq!(state.action_owner_generation, None);
+        assert!(state.pending_action_abort_acknowledgement.is_none());
+    }
+
+    #[test]
     fn confirmed_close_keeps_fail_closed_ownership_after_commit_dispatch_without_receipt() {
         let mut state = receipt_backpressure_state();
         let position = BlockPos::new(1, 70, 1);
@@ -4073,7 +4484,7 @@ mod tests {
     }
 
     #[test]
-    fn abort_keeps_backpressure_until_its_packet_is_dispatched_to_java() {
+    fn abort_keeps_backpressure_until_java_consumes_its_packet() {
         let mut state = receipt_backpressure_state();
         let player_one = Uuid::from_u128(1);
         let position = BlockPos::new(1, 70, 2);
@@ -4100,7 +4511,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert!(abort.release_action_owner_after_dispatch);
+        let abort_acknowledgement = abort.abort_acknowledgement.unwrap();
         assert_eq!(state.action_owner_generation, Some(1));
 
         let queued = encode_frame(1, &[0x22]).unwrap();
@@ -4116,7 +4527,10 @@ mod tests {
             Instant::now(),
         )
         .unwrap();
-        release_action_owner_after_dispatch(&mut state, 1, "abort-dispatched").unwrap();
+        mark_action_abort_dispatched(&mut state, abort_acknowledgement).unwrap();
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert_eq!(state.deferred_inbound[&2].len(), 1);
+        confirm_action_abort_consumed(&mut state, abort_acknowledgement).unwrap();
         assert_eq!(state.action_owner_generation, Some(2));
         assert!(state.deferred_inbound.is_empty());
         assert_eq!(state.active[&2].inbound_to_java.len(), 1);
@@ -4130,7 +4544,7 @@ mod tests {
     }
 
     #[test]
-    fn abort_defers_following_same_session_packets_until_abort_is_dispatched() {
+    fn abort_defers_following_same_session_packets_until_java_consumes_abort() {
         let mut state = receipt_backpressure_state();
         let player = Uuid::from_u128(1);
         let position = BlockPos::new(1, 70, 2);
@@ -4157,7 +4571,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert!(abort.release_action_owner_after_dispatch);
+        let abort_acknowledgement = abort.abort_acknowledgement.unwrap();
         assert!(state.action_owner_awaiting_receipt);
 
         let next_position = BlockPos::new(2, 70, 2);
@@ -4177,7 +4591,10 @@ mod tests {
 
         assert!(state.active[&1].inbound_to_java.is_empty());
         assert_eq!(state.deferred_inbound[&1].len(), 1);
-        release_action_owner_after_dispatch(&mut state, 1, "abort-dispatched").unwrap();
+        mark_action_abort_dispatched(&mut state, abort_acknowledgement).unwrap();
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert_eq!(state.deferred_inbound[&1].len(), 1);
+        confirm_action_abort_consumed(&mut state, abort_acknowledgement).unwrap();
 
         assert_eq!(state.action_owner_generation, Some(1));
         assert!(state.deferred_inbound.is_empty());
@@ -4219,6 +4636,29 @@ mod tests {
         assert!(error.contains("reason=frame-limit"), "{error}");
         assert_eq!(state.deferred_inbound[&2].len(), MAX_SESSION_QUEUE_FRAMES);
         assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_FRAMES * frame.len());
+    }
+
+    #[test]
+    fn keepalive_bypass_counts_frames_in_both_active_and_deferred_queues() {
+        let mut state = receipt_backpressure_state();
+        state.action_owner_generation = Some(1);
+        state.action_owner_awaiting_receipt = true;
+        let frame = encode_frame(1, &[]).unwrap();
+        for _ in 0..MAX_SESSION_QUEUE_FRAMES {
+            defer_inbound_packet(&mut state, 2, frame.clone(), None, Instant::now()).unwrap();
+        }
+        assert_eq!(state.deferred_inbound[&2].len(), MAX_SESSION_QUEUE_FRAMES);
+
+        let keep_alive = encode_frame(18, &[0; 8]).unwrap();
+        let error = enqueue_inbound_frame(&mut state, 2, keep_alive).unwrap_err();
+        assert!(error.contains("reason=frame-limit"), "{error}");
+        assert!(
+            error.contains(&format!("queued_frames={MAX_SESSION_QUEUE_FRAMES}")),
+            "{error}"
+        );
+        assert_eq!(state.failure.as_deref(), Some(error.as_str()));
+        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.inbound_bytes, 0);
     }
 
     #[test]
@@ -4430,6 +4870,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(receipt_required.requires_world_receipt());
+        assert!(receipt_required.requires_abort_consumption_acknowledgement());
         assert_eq!(receipt_required.exact_world_receipt_count(), None);
 
         let exact_receipt_count = M3PlayerActionObservation::with_exact_world_receipt_count(
@@ -4442,6 +4883,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(exact_receipt_count.requires_world_receipt());
+        assert!(exact_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(!exact_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(exact_receipt_count.exact_world_receipt_count(), Some(1));
         let inventory_receipt_count =
@@ -4451,6 +4893,7 @@ mod tests {
             )
             .unwrap();
         assert!(inventory_receipt_count.requires_world_receipt());
+        assert!(inventory_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(inventory_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(inventory_receipt_count.exact_world_receipt_count(), Some(1));
         let placement_receipt_count =
@@ -4460,6 +4903,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Stone)
         );
         assert!(placement_receipt_count.requires_world_receipt());
+        assert!(placement_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(placement_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(placement_receipt_count.exact_world_receipt_count(), Some(1));
         assert!(M3PlayerActionObservation::from_snapshot_probe(None, true)

@@ -186,6 +186,69 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void abortConsumptionAcknowledgementCarriesExactGenerationAndTransactionIdentity() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        String idempotencyKey = "323e4567-e89b-12d3-a456-426614174000";
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+
+        assertNull(mailbox.pollActionAbortAcknowledgement());
+        assertFalse(mailbox.acknowledgeActionAbortConsumed(3, 41, idempotencyKey));
+        assertNull(mailbox.pollActionAbortAcknowledgement());
+        assertTrue(mailbox.acknowledgeActionAbortConsumed(2, 41, idempotencyKey));
+        assertEquals("2|41|" + idempotencyKey, mailbox.pollActionAbortAcknowledgement());
+        assertNull(mailbox.pollActionAbortAcknowledgement());
+    }
+
+    @Test
+    void refusesToOverwriteAnUnconsumedAbortAcknowledgement() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        String firstKey = "323e4567-e89b-12d3-a456-426614174000";
+        String secondKey = "423e4567-e89b-12d3-a456-426614174000";
+        assertTrue(mailbox.acknowledgeActionAbortConsumed(1, 41, firstKey));
+        assertFalse(mailbox.acknowledgeActionAbortConsumed(1, 42, secondKey));
+        assertTrue(mailbox.failure(1).startsWith("M3 player-action ABORT acknowledgement was overwritten"));
+    }
+
+    @Test
+    void confirmedSessionCloseClearsOnlyItsUnconsumedAbortAcknowledgement() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        String idempotencyKey = "323e4567-e89b-12d3-a456-426614174000";
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(2, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertTrue(mailbox.acknowledgeActionAbortConsumed(1, 41, idempotencyKey));
+
+        assertTrue(mailbox.requestClose(1));
+        assertTrue(mailbox.finishClose(1, 0));
+        assertNull(mailbox.pollActionAbortAcknowledgement());
+        assertTrue(mailbox.acknowledgeActionAbortConsumed(2, 42, idempotencyKey));
+        assertEquals("2|42|" + idempotencyKey, mailbox.pollActionAbortAcknowledgement());
+    }
+
+    @Test
+    void inFlightAbortAcknowledgementSurvivesCloseRequestAndIsClearedAtCloseConfirmation() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String idempotencyKey = "323e4567-e89b-12d3-a456-426614174000";
+        byte[] abortFrame = {2, 0, 1};
+        String abortPermit = "RSFM|2|763|world|epoch|41|" + idempotencyKey
+                + "|1|player|minecraft:overworld|1|70|2|up|1|abort|1|minecraft:glass|minecraft:air|2000|30000";
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(1, abortFrame, abortPermit));
+
+        assertArrayEquals(abortFrame, mailbox.pollInbound(1));
+        assertEquals(abortPermit, mailbox.pollActionPermit(1));
+        assertTrue(mailbox.requestClose(1));
+        assertTrue(mailbox.acknowledgeActionAbortConsumed(1, 41, idempotencyKey));
+        assertEquals("1|41|" + idempotencyKey, mailbox.pollActionAbortAcknowledgement());
+
+        assertTrue(mailbox.finishClose(1, 0));
+        assertNull(mailbox.pollActionAbortAcknowledgement());
+    }
+
+    @Test
     void failsClosedAtFrameAndQueueCapacityBoundaries() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));

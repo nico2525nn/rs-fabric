@@ -393,6 +393,28 @@ enum M3InstalledPlayerSessionMode {
     VerifySavedAirAndInventory { position: (i32, i32, i32) },
 }
 
+fn m3_installed_profile_uses_durable_player_action_commit(
+    mode: M3InstalledPlayerSessionMode,
+) -> bool {
+    matches!(
+        mode,
+        M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
+            | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+            | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
+            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
+            | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
+            | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
+            | M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+            | M3InstalledPlayerSessionMode::OfflineDurableJavaFallbackBlockBreak
+            | M3InstalledPlayerSessionMode::OfflineDurableStonePlacement { .. }
+            | M3InstalledPlayerSessionMode::OfflineDurableStonePlacementAfterPlayerDataForceCrash { .. }
+    )
+}
+
 fn validate_m3_test_probe_environment(
     mode: M3InstalledPlayerSessionMode,
     environment: impl IntoIterator<Item = (String, String)>,
@@ -1641,21 +1663,7 @@ fn start_optional_java_runtime(
                 reload_position,
                 player_action_reload_expectation,
                 player_inventory_callback_reload,
-                matches!(
-                    *mode,
-                    M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
-                        | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
-                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
-                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
-                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
-                        | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
-                        | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
-                        | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
-                        | M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
-                        | M3InstalledPlayerSessionMode::OfflineDurableJavaFallbackBlockBreak
-                        | M3InstalledPlayerSessionMode::OfflineDurableStonePlacement { .. }
-                        | M3InstalledPlayerSessionMode::OfflineDurableStonePlacementAfterPlayerDataForceCrash { .. }
-                ) || player_fabric_mod_mutation_probe,
+                m3_installed_profile_uses_durable_player_action_commit(*mode),
                 player_fabric_mod_mutation_probe,
                 matches!(
                     *mode,
@@ -3621,9 +3629,9 @@ mod tests {
 
     use super::{
         m3_installed_profile_java_online_mode, m3_installed_profile_network_settings,
-        m3_installed_profile_offline_auth, m3_installed_profile_uses_online_auth,
-        make_network_settings, parse_runtime_command, validate_m3_test_probe_environment,
-        M3InstalledPlayerSessionMode, RuntimeCommand,
+        m3_installed_profile_offline_auth, m3_installed_profile_uses_durable_player_action_commit,
+        m3_installed_profile_uses_online_auth, make_network_settings, parse_runtime_command,
+        validate_m3_test_probe_environment, M3InstalledPlayerSessionMode, RuntimeCommand,
     };
 
     #[cfg(feature = "jvm-callback")]
@@ -3641,6 +3649,22 @@ mod tests {
     fn online_auth_preserves_valence_default_bind() {
         let settings = make_network_settings(None, false).unwrap();
         assert_eq!(settings.address, NetworkSettings::default().address);
+    }
+
+    #[test]
+    fn installed_profile_durable_abort_ack_setting_matches_java_durable_action_policy() {
+        assert!(m3_installed_profile_uses_durable_player_action_commit(
+            M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
+        ));
+        assert!(m3_installed_profile_uses_durable_player_action_commit(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+        ));
+        assert!(!m3_installed_profile_uses_durable_player_action_commit(
+            M3InstalledPlayerSessionMode::OnlineInventoryCallback
+        ));
+        assert!(!m3_installed_profile_uses_durable_player_action_commit(
+            M3InstalledPlayerSessionMode::GlassBreak
+        ));
     }
 
     #[test]
