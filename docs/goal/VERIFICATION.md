@@ -1,4 +1,41 @@
 <a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+<a id="m3-pr361-postmerge-current-main-2026-11-11"></a>
+## M3 post-merge durable two-session verification on current main — 2026-11-11
+
+The post-merge validation reran the bounded PR #361 scenario from a dedicated worktree at exact `origin/main` commit `f25f25579471c3c223d3c5d343c5e8f6821f2b84` / tree `7466936ab5dacdc80245266738cfb12c8bfd328f`. A direct product-path comparison against PR #361 merge `bc398dbb6483e2ebbcc2360816ccd43557bc7288` returned no diff for `fabric-frontend`, `runtime-rust`, or `scripts`; the run therefore validates the current merged product tree without attributing a new product change. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. The user-owned root `PLAN2.md` and `plan.md` were not touched.
+
+### Local build and tests
+
+The exact command was `python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions`. It ran with Java 25 for Gradle, Temurin Java 17 for Minecraft, and persistent Cargo, Gradle, TMPDIR, and Python cache paths under `/home/nico/dev/rs-fabric-cache`. `DISPLAY`, `WAYLAND_DISPLAY`, and `DBUS_SESSION_BUS_ADDRESS` were removed from the environment.
+
+| Gate | Result |
+|---|---|
+| Gradle frontend test/build inputs | `bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig` succeeded; **496 JUnit tests / 63 reports / zero failures, errors, or skips**. The subsequent embedded `runServer` configuration/build also succeeded. |
+| Rust `jvm-callback` | **431 library passed** (1 existing ignored), 54 binary, 1 M3 pre-bind integration, and 1 doctest passed. |
+| Rust default | **340 library passed** (1 existing ignored), 31 binary, 1 feature-gate test, and 1 doctest passed. |
+| Headless real Fabric integration | Process exit 0; terminal marker `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`. |
+
+The first independent review of the initial PR #363 head `c824a10450a0570de7d108f06129fa5ec9580e1a` scored **8/10** and found one P3: generated artifact hashes and the `cargo clean` result were in the manifest but not in the raw transcript. To resolve the evidence gap, the exact `origin/main` source was rerun in a second dedicated worktree, and this final transcript captures the complete build/test output, generated artifact hashes and sizes, JUnit archive digest, and cleanup command output. The worktree source commit/tree before and after the run are present at its start and end.
+
+The Rust binary was 290,474,264 bytes with SHA-256 `d4cbf21a6efa444e9dd171e11ff6ccca163ab5a4bbb8d0be810405dabff0a979`; the frontend JAR was 495,264 bytes (`7b9b8936aa05d164726975002808aa6d1623c39e7834db3a467a163b15bdf9c4`), bridge JAR 113,498 bytes (`22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8`), and observer agent JAR 314,087 bytes (`415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d`). The compressed 63-report JUnit archive is retained at `/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip` (48,000 bytes; SHA-256 `5f6cea126f5e038f1711c7bafa13bbc0d80460b24f3c187fbb84642051eca59c`).
+
+### Real Fabric/Minecraft durability and reload
+
+Minecraft 1.20.1 with Fabric Loader 0.19.5 admitted two offline loopback Protocol 763 clients as distinct Java-bound players in the same world (`85afaf39-65e1-44a3-bf5f-9f906949c695`). SessionAlpha, generation 1, changed Glass→Air at `(-1,103,-8)` in sequence 375/revision 1 with digest `1b45745cd971df89a327f5fa17bcb0e9a3bb953144d53e598879021068b085cd`. SessionBeta, generation 2, changed Glass→Air at `(-1,103,-7)` in sequence 411/revision 2 with digest `745fa329dc0494f0602212fa0e543bc5258c31cd1294d35b0166e1a455530db7`. Each matching durable receipt followed exact chunk readback, region/participant force, and checkpoint readback before its packet gate was released. The shared fixture recorded **957 Rust tick grants and 957 Java acknowledgements**.
+
+For revision 1, the Java `RegionFile.writeChunk` worker was held for 52,000 ms; the recorded monotonic interval was 52,000,152,543 ns. The server deferred the world tick and durable receipt while that write was pending, and both client sessions continued KeepAlive forwarding. After the write completed, the exact chunk and participant state were read back and the durable receipt released generation 1 before the next action. Revision 2 then received its own durable receipt. This is the scenario's ordered, delayed-persistence fixture; it does not establish that real power-loss or every possible I/O failure is safe.
+
+The same world restarted. Server readback found both positions as Air in `r.-1.-1.mca`, and the reloaded Protocol 763 client independently received `BLOCK_UPDATE` packet ID 10/state ID 0 for both `(-1,103,-8)` and `(-1,103,-7)`. The reload diagnostic `view_match=false` for the primary cell represents the explicit server-readback-without-player-view mode; the runner permits this only for the Air reload case. The separate two packet observations provide the client-visible state proof. The world identity SHA-256 is `96de67eb5bf9bf7e3ef16ba63c4137dec25f8c39206594c1ee1e32d7b906452c`; the pre-reload region file hash is `8d31b45785ea787751c3cd3c2d9999cd6c639ba02d0b18e2cd5d7c0b50e5b503`, and after the reload save cycle it is `7b6317ff4f75e0e49db56076e370757b5e6139807b5bec8e58e81ffe7f75b5cc`.
+
+The complete raw transcript is `/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/pr361-postmerge-headless-with-artifacts.log` (314,544 bytes; SHA-256 `04c69f324afa71216e69d5b57dbcba1fd9e2cd8ca8faab5b7a2db9f9cbd8b1f9`). It records the runtime/JAR hashes and sizes before cleanup, the JUnit archive digest, `cargo clean` removing **4,743 files / 4.3 GiB**, and Gradle cleanup. The first Gradle cleanup command was accidentally run from the repository root, where `./gradlew` does not exist; this failure is retained in the transcript. The corrected command from `fabric-frontend` succeeded (exit 0), and the generated zero-byte `fabric-frontend/logs/latest.log` was removed. Rust and Gradle build outputs were removed after evidence capture; the compressed JUnit archive and transcript remain on internal `/home/nico/dev` storage. No large `/tmp` output or external disk was used. No GitHub Actions workflow was dispatched.
+
+The user confirms Prism steals foreground focus severely. This run launched no Prism or Minecraft GUI/audio client, and desktop focus acceptance remains **failed**. A later shell-only probe tried to inspect the Flatpak display under `xvfb-run` without launching the GUI, but Flatpak/bwrap failed before command execution because `/run/user/1000/doc/by-app/org.prismlauncher.PrismLauncher` was missing. The actual in-sandbox display was not verified; see the small probe transcript referenced in the evidence manifest. Its headless result makes no claim about a focus-safe GUI launch.
+
+### Scope and remaining M3/M0–M12 blockers
+
+This run repeats a bounded offline, two-session durable block-action scenario on current main. It does not prove simultaneous commit execution, one physical writer across Rust/Java/Fabric, complete shared World Authority, online authentication, physical power-loss recovery, the remaining fault matrix, arbitrary Fabric/Mixin/Create behavior, M3 Exit, performance/soak/release acceptance, or M4–M12. Java remains the physical Minecraft region/world writer; B-M3 stays Critical/Open and the overall Goal remains active.
+
+<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
 ## M3 ordered durable actions from overlapping sessions — PR #361 merged — 2026-11-11
 
 ### Source and architecture
