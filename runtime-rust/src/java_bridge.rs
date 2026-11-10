@@ -629,6 +629,7 @@ fn m3_player_action_persistence_jvm_options(
                     | "reload-glass"
                     | "reload-glass-readback"
                     | "reload-gold"
+                    | "reload-gold-readback"
                     | "reload-stone"
                     | "reload-next-rust"
                     | "reload-java-fallback-write"
@@ -668,6 +669,7 @@ fn m3_player_action_persistence_jvm_options(
                 | "reload-glass"
                 | "reload-glass-readback"
                 | "reload-gold"
+                | "reload-gold-readback"
                 | "reload-stone"
                 | "reload-next-rust"
                 | "reload-java-fallback-write"
@@ -677,7 +679,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-gold-readback`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -2310,6 +2312,7 @@ pub enum M3PlayerActionReloadExpectation {
     Glass,
     GlassReadbackOnly,
     Gold,
+    GoldReadbackOnly,
     Stone,
 }
 
@@ -2321,6 +2324,7 @@ impl M3PlayerActionReloadExpectation {
             Self::Glass => "reload-glass",
             Self::GlassReadbackOnly => "reload-glass-readback",
             Self::Gold => "reload-gold",
+            Self::GoldReadbackOnly => "reload-gold-readback",
             Self::Stone => "reload-stone",
         }
     }
@@ -2332,7 +2336,11 @@ impl M3PlayerActionReloadExpectation {
     fn requires_empty_inventory_verification(self) -> bool {
         matches!(
             self,
-            Self::Glass | Self::GlassReadbackOnly | Self::Gold | Self::Stone
+            Self::Glass
+                | Self::GlassReadbackOnly
+                | Self::Gold
+                | Self::GoldReadbackOnly
+                | Self::Stone
         )
     }
 }
@@ -2373,6 +2381,7 @@ fn m3_durable_startup_recovery_profile_is_isolated(
                 | M3PlayerActionReloadExpectation::AirReadbackOnly
                 | M3PlayerActionReloadExpectation::Glass
                 | M3PlayerActionReloadExpectation::Gold
+                | M3PlayerActionReloadExpectation::GoldReadbackOnly
                 | M3PlayerActionReloadExpectation::Stone
         );
 
@@ -2527,6 +2536,10 @@ mod m3_player_action_reload_expectation_tests {
             M3PlayerActionReloadExpectation::Gold.persistence_mode()
         );
         assert_eq!(
+            "reload-gold-readback",
+            M3PlayerActionReloadExpectation::GoldReadbackOnly.persistence_mode()
+        );
+        assert_eq!(
             "reload-stone",
             M3PlayerActionReloadExpectation::Stone.persistence_mode()
         );
@@ -2543,6 +2556,8 @@ mod m3_player_action_reload_expectation_tests {
         assert!(M3PlayerActionReloadExpectation::GlassReadbackOnly
             .requires_empty_inventory_verification());
         assert!(M3PlayerActionReloadExpectation::Gold.requires_empty_inventory_verification());
+        assert!(M3PlayerActionReloadExpectation::GoldReadbackOnly
+            .requires_empty_inventory_verification());
         assert!(M3PlayerActionReloadExpectation::Stone.requires_empty_inventory_verification());
     }
 }
@@ -9049,6 +9064,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-gold-readback",
             "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",
@@ -9089,6 +9105,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-glass",
             "reload-glass-readback",
             "reload-gold",
+            "reload-gold-readback",
             "reload-stone",
             "reload-next-rust",
             "reload-java-fallback-write",

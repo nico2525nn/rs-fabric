@@ -3465,6 +3465,71 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 participant.committedSnapshot().revision());
     }
 
+    /** Forces the Java-owned Gold before-state for the exact fallback-setter crash probe. */
+    public static void forceJavaOwnedGoldBaselineForFallbackCrashProbe(
+            MinecraftServer server, ServerWorld world, BlockPos position) {
+        requireServerThread(server, "force a Java-owned M3 fallback crash baseline");
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || !Boolean.getBoolean("rsfabric.m3.playerActionSameCellJavaFallbackProbe")
+                || !Boolean.getBoolean("rsfabric.m3.crashAfterJavaFallbackBreakWrite")
+                || world == null
+                || world != server.getOverworld()
+                || position == null
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline force is valid only for its exact fallback-crash Overworld probe");
+        }
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot committed = participant.committedSnapshot();
+        BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
+        if (committed == null
+                || committed.revision() != 1
+                || !isSnapshotPosition(position, committed)
+                || !"minecraft:air".equals(committed.afterBlockId())
+                || participant.pendingSnapshot() != null
+                || !AuthorityOwner.JAVA.persistedValue.equals(participant.committedAuthorityOwner)
+                || !participant.encodedWorldAuthorityCheckpoint.isEmpty()
+                || rustWorldAuthorityAvailable(server)
+                || !world.getBlockState(position).equals(gold)) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline does not follow the exact committed Air authority handoff");
+        }
+        Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        chunk.setNeedsSaving(true);
+        M3DeferredChunkUnloadStorage storage =
+                (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
+        if (!storage.rsfabric$saveChunkSynchronously(chunk) || chunk.needsSaving()) {
+            throw new IllegalStateException("M3 Java-owned Gold baseline chunk save did not complete cleanly");
+        }
+        try {
+            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+            verifyRegionChunkState(
+                    server,
+                    world,
+                    chunk,
+                    position,
+                    "minecraft:gold_block",
+                    Block.STATE_IDS.getRawId(gold),
+                    "java-owned-fallback-crash-baseline");
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "M3 Java-owned Gold baseline was not forced and read back", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_FALLBACK_CRASH_BASELINE_FORCED world_id=%s revision=%d "
+                        + "position=%d,%d,%d block=minecraft:gold_block state_id=%d owner=java "
+                        + "rust_checkpoint_empty=true chunk_save_completed=true region_file_force=true "
+                        + "region_directory_force=true exact_region_readback=true%n",
+                committed.worldId(),
+                committed.revision(),
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                Block.STATE_IDS.getRawId(gold));
+    }
+
     /** Forces the second Glass target used only by the initial-crash recovery integration probe. */
     static void persistInitialCrashRecoveryTargetBaselineForTest(
             MinecraftServer server, ServerWorld world, BlockPos position) {
