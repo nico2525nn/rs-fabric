@@ -173,6 +173,15 @@ class LauncherExitDetectionTest(unittest.TestCase):
 
         with (
             patch.object(script_module, "find_minecraft_window", side_effect=[None, "42"]),
+            patch.object(script_module, "minecraft_window_process_id", return_value=1999),
+            patch.object(
+                script_module,
+                "inspect_private_process_environment",
+                return_value={"pid": 1999, "display": ":42", "privateDisplayVerified": True},
+            ),
+            patch.object(
+                script_module, "find_host_process_id", return_value=1999
+            ) as find_host_process,
             patch.object(
                 script_module.subprocess,
                 "run",
@@ -181,10 +190,58 @@ class LauncherExitDetectionTest(unittest.TestCase):
         ):
             self.assertEqual(
                 script_module.wait_for_minecraft_window(
-                    ":42", timeout=30, launcher_process=HandedOffLauncher()
+                    ":42",
+                    timeout=30,
+                    launcher_process=HandedOffLauncher(),
+                    host_display=":0.0",
+                    prism_host_pid=1001,
                 ),
-                ("42", "Minecraft"),
+                (
+                    "42",
+                    "Minecraft",
+                    {
+                        "pid": 1999,
+                        "display": ":42",
+                        "privateDisplayVerified": True,
+                        "flatpakNamespacePid": 1999,
+                    },
+                ),
             )
+        find_host_process.assert_called_once_with(
+            1999, "java", namespace_anchor_pid=1001
+        )
+
+    def test_prism_process_is_verified_after_flatpak_wrapper_execs(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            pid_file = Path(temporary_directory) / "prism.pid"
+            pid_file.write_text("4321 pid:[4026533001]\n", encoding="ascii")
+            original_read_text = Path.read_text
+
+            def read_text(path, *args, **kwargs):
+                if str(path) == "/proc/4321/comm":
+                    return "prismlauncher\n"
+                return original_read_text(path, *args, **kwargs)
+
+            with (
+                patch.object(
+                    script_module, "find_host_process_id", return_value=4321
+                ) as find_host_process,
+                patch.object(Path, "read_text", new=read_text),
+                patch.object(
+                    script_module,
+                    "inspect_private_process_environment",
+                    return_value={"pid": 4321, "display": ":42", "privateDisplayVerified": True},
+                ) as inspect,
+            ):
+                report = script_module.wait_for_prism_process(pid_file, ":42", ":0.0", timeout=1)
+
+        self.assertEqual(report["pid"], 4321)
+        self.assertEqual(report["flatpakNamespacePid"], 4321)
+        self.assertEqual(report["flatpakPidNamespaceInode"], 4026533001)
+        inspect.assert_called_once_with(4321, ":42", ":0.0")
+        find_host_process.assert_called_once_with(
+            4321, "prism", namespace_inode=4026533001
+        )
 
 
 class PlayerDataInventoryProbeTest(unittest.TestCase):
