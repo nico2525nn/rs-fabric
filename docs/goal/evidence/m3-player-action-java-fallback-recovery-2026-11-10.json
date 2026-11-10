@@ -303,28 +303,55 @@
     "The first Gradle attempt inherited Java 21 from user Gradle configuration; reran with the required Java 25 override without changing user configuration."
   ],
   "hosted_verification": {
-    "run_id": 42768316029,
     "workflow": "world-authority-platform",
     "event": "pull_request",
-    "head_sha": "66e7cadf69f15786da35b8971a94c4dab8f85d31",
-    "status": "completed",
-    "conclusion": "success",
     "manually_dispatched": false,
-    "jobs": [
+    "conclusion": "success",
+    "total_jobs": 6,
+    "runs": [
       {
-        "name": "path-backend (ubuntu-latest)",
-        "conclusion": "success"
+        "run_id": 42767679027,
+        "head_sha": "b8bf92d45d66bf8f2f5fff9860416f728161dadc",
+        "status": "completed",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "conclusion": "success"
+          }
+        ],
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42767679027"
       },
       {
-        "name": "path-backend (macos-latest)",
-        "conclusion": "success"
-      },
-      {
-        "name": "path-backend (windows-latest)",
-        "conclusion": "success"
+        "run_id": 42768316029,
+        "head_sha": "66e7cadf69f15786da35b8971a94c4dab8f85d31",
+        "status": "completed",
+        "conclusion": "success",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "conclusion": "success"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "conclusion": "success"
+          }
+        ],
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029"
       }
     ],
-    "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/42768316029",
     "scope": "Cross-platform Rust world-authority backend with and without JNI callbacks; Gradle and installed Fabric runtime gates remained local."
   }
 }
