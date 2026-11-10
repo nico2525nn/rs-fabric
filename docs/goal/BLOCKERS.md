@@ -1,3 +1,11 @@
+<a id="m3-java-fallback-crash-recovery-2026-11-10"></a>
+## B-M3 update — one Java fallback software-halt recovery path verified locally — 2026-11-10
+
+On dedicated branch goal/m3-fallback-crash-recovery, exact-source head 30de453b passed local Gradle, Rust, Python, and headless installed Fabric checks. A pinned Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 crash-injection run halted after a Java-owned fallback setter returned but before the region force, durable receipt, or packet-gate release. Same-world recovery discarded the unreceipted intent and both Java server readback and the Protocol 763 client observed the previously forced Gold baseline for the same player and world. The detailed evidence is in [VERIFICATION](VERIFICATION.md#m3-fallback-crash-recovery-2026-11-10) and [the manifest](evidence/m3-java-fallback-crash-baseline-recovery-2026-11-10.json).
+
+This closes one software-process-halt path only. B-M3 remains **Critical/Open**: Java remains the physical world writer, power-loss recovery and the full M3 Exit/fault matrix are unproven, and arbitrary Mod/Create compatibility, performance/soak/release, and M4–M12 remain open. The PR is not open yet; exact-head independent strict review is required before any merge. No Prism/Minecraft GUI was launched; the user reports severe Prism focus theft, so GUI focus acceptance remains failed.
+---
+
 <a id="m3-java-fallback-pr355-2026-11-10"></a>
 ## B-M3 update — same-cell Java fallback and durable restart readback — PR #355 merged — 2026-11-10
 
