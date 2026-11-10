@@ -1,3 +1,18 @@
+<a id="m3-player-action-java-fallback-recovery-2026-11-10"></a>
+## Latest status — M3 same-cell Java fallback and durable restart readback verified — 2026-11-10T15:18 JST
+
+The M0–M12 Goal remains **active**. Private [PR #355](https://github.com/nico2525nn/rs-fabric/pull/355) is OPEN/Draft and unmerged. Its code commit is `b8bf92d45d66bf8f2f5fff9860416f728161dadc` / tree `dcfb7382cd15e3860599963dd47b7d1425cb1d2d`, based on `origin/main` `ee3571efdc532477d8220de7c0fb39803bfb6f2f`. Work is isolated on `goal/m3-world-readback-authority` in `/home/nico/dev/rs-fabric-m3-world-readback-authority`; root `main` was not modified. Independent strict review of the final pushed PR head is pending. Keep PR #355 Draft and unmerged until exact-head review has zero actionable findings and the verification gate remains green.
+
+The bounded offline Protocol 763 integration passed on the committed code and freshly rebuilt/pinned artifacts. One client completed Glass→Air with a durable receipt; a separately loaded Fabric Mod then used `ServerWorld.setBlockState` without a Rust permit to change that exact cell to Gold, after Java ownership handoff and Rust checkpoint invalidation. The same client broke the Java-owned Gold cell through the version-3 fallback receipt, and the second durable commit released packets only after receipt acceptance. A same-world restart restored Java ownership with an empty Rust checkpoint; the server and exact Chunk Data readback both confirmed Air at `(-51,65,-88)` for the same world and player UUID. This is evidence for this named fallback/callback path only.
+
+Exact-head local gates passed: Rust format, `jvm-callback` tests/build, default Rust tests, Gradle Java 25 `clean test build` (**488 tests / 62 reports / zero failures, errors, or skips**), M3 Python (**119**) and Phase 1 Python (**85**), plus the headless real Fabric 1.20.1 / Loader 0.19.5 integration. No GitHub Actions ran. The report SHA-256 is `903fa139204a192c92402b68b07b2438ddb6d2cea0f92c1e00eab9e892ccfa1a`; the [raw report](evidence/m3-player-action-java-fallback-recovery-result-2026-11-10.json) and [verification manifest](evidence/m3-player-action-java-fallback-recovery-2026-11-10.json) preserve details and artifact hashes.
+
+`PLAN.md` remains the architecture source (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). No design, ordinary selector, or owner-map change was made. Java remains the physical Minecraft writer. This does not prove general Fabric/Mixin/Create compatibility, online production authentication, power-loss recovery for this sequence, M3 Exit, performance/soak/release acceptance, or M4–M12. Prism/Minecraft GUI was not started; the user reports that Prism steals foreground focus, so GUI focus acceptance remains failed. Runtime checks stay headless.
+
+Next: finish the independent exact-head review of PR #355, fix any findings, rerun affected gates on the resulting head, then integrate only if no actionable review issue remains. Clean generated Cargo/Gradle/integration targets after the review gate, preserving the compact evidence and test logs under internal storage.
+
+---
+
 <a id="m3-fabric-callback-distinct-sessions-2026-11-10"></a>
 ## Latest status — M3 PR #353 merged and merge-tree verified — 2026-11-10T08:50 JST
 
