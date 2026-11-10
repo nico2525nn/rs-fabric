@@ -1909,6 +1909,7 @@ def verify_login_and_chunks(
     allow_abrupt_disconnect=False,
     disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
+    allow_fallback_second_action_abrupt_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
@@ -1958,6 +1959,8 @@ def verify_login_and_chunks(
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if allow_second_action_handoff_failure_disconnect and not break_second_block:
         raise ValueError("M3 handoff-failure disconnect requires the second block break")
+    if allow_fallback_second_action_abrupt_disconnect and not break_second_same_block:
+        raise ValueError("M3 fallback crash disconnect requires the same-cell Java fallback break")
     if reject_duplicate_start and break_block_position is None:
         raise ValueError("M3 duplicate START rejection requires one block-break target")
     if reject_duplicate_start and (
@@ -1976,6 +1979,12 @@ def verify_login_and_chunks(
         raise ValueError("the two chunk-state expectations must identify distinct block positions")
     if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
         raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
+    if allow_fallback_second_action_abrupt_disconnect and (
+        allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_second_action_handoff_failure_disconnect
+    ):
+        raise ValueError("M3 fallback crash disconnect must be isolated to the second same-cell action")
     if disconnect_after_stop_ms is not None:
         if not isinstance(disconnect_after_stop_ms, int) or not 1 <= disconnect_after_stop_ms <= 30_000:
             raise ValueError("M3 client disconnect delay after STOP must be between 1 and 30000 milliseconds")
@@ -2633,11 +2642,20 @@ def verify_login_and_chunks(
                 expected_final_state_id=break_block_final_state_id,
                 action_sequence_start=4,
                 allow_handoff_failure_disconnect=allow_second_action_handoff_failure_disconnect,
+                allow_abrupt_disconnect=allow_fallback_second_action_abrupt_disconnect,
                 select_hotbar_slot=break_block_select_hotbar_slot if break_second_same_block else None,
                 initial_block_id="minecraft:gold_block" if break_second_same_block else "minecraft:glass",
             )
             player_actions.append(second_action)
-            if break_second_same_block:
+            if break_second_same_block and second_action.get("abruptDisconnect"):
+                print(
+                    "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_CRASHED actions_started=2 "
+                    f"position={break_block_position} "
+                    f"initial_state_ids={expected_initial_state_id},{second_initial_state_id} "
+                    "same_connection=true sequence_ranges=1-3,4-6 crash_after_second_stop=true",
+                    flush=True,
+                )
+            elif break_second_same_block:
                 print(
                     "M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_OK actions=2 "
                     f"position={break_block_position} "
@@ -2980,6 +2998,14 @@ def main():
         help="close the client after a bounded response wait when a tested Java ownership handoff failure fences the second block break",
     )
     parser.add_argument(
+        "--m3-break-fallback-second-action-allow-abrupt-disconnect",
+        action="store_true",
+        help=(
+            "allow an injected process crash after STOP for the second same-cell Java-owned fallback break; "
+            "the first action and Java replacement must already have been observed"
+        ),
+    )
+    parser.add_argument(
         "--fabric-server-budget",
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
@@ -3200,6 +3226,17 @@ def main():
         )
     if args.m3_break_second_block_allow_handoff_failure_disconnect and args.m3_break_allow_abrupt_disconnect:
         raise SystemExit("handoff-failure disconnect cannot be combined with generic abrupt-disconnect mode")
+    if args.m3_break_fallback_second_action_allow_abrupt_disconnect and not args.m3_break_same_block_after_java_update:
+        raise SystemExit(
+            "--m3-break-fallback-second-action-allow-abrupt-disconnect requires "
+            "--m3-break-same-block-after-java-update"
+        )
+    if args.m3_break_fallback_second_action_allow_abrupt_disconnect and (
+        args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+    ):
+        raise SystemExit("M3 fallback crash disconnect must be isolated to the second same-cell action")
     if len({
         args.expect_inventory_packet_id is None,
         args.expect_inventory_item_id is None,
@@ -3282,6 +3319,9 @@ def main():
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
             allow_second_action_handoff_failure_disconnect=(
                 args.m3_break_second_block_allow_handoff_failure_disconnect
+            ),
+            allow_fallback_second_action_abrupt_disconnect=(
+                args.m3_break_fallback_second_action_allow_abrupt_disconnect
             ),
             reject_duplicate_start=args.m3_break_reject_duplicate_start,
             allow_uncompressed=args.allow_uncompressed,
