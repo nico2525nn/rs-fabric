@@ -4176,6 +4176,20 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_last_durable_world_commit_receipt(
+        &self,
+    ) -> Result<Option<crate::m3_world_commit::M3WorldCommitReceipt>, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 durable world commit receipt needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::last_durable_world_commit_receipt)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
     pub fn m3_world_commit_baseline_revision(&self) -> Result<u64, String> {
         let callbacks = self
             .phase4_callbacks

@@ -52,6 +52,9 @@ phase4_cargo_target_directory = smoke_module.phase4_cargo_target_directory
 m3_delay_server_thread_dump_captured = smoke_module.m3_delay_server_thread_dump_captured
 m3_tcp_write_observation_matches = smoke_module.m3_tcp_write_observation_matches
 m3_region_worker_delay_probe_matches = smoke_module.m3_region_worker_delay_probe_matches
+m3_durable_distinct_session_keepalive_matches = (
+    smoke_module.m3_durable_distinct_session_keepalive_matches
+)
 m3_tick_gate_protocol_probe_should_run = smoke_module.m3_tick_gate_protocol_probe_should_run
 m3_shutdown_region_write_delay_probe_matches = smoke_module.m3_shutdown_region_write_delay_probe_matches
 m3_world_commit_durable_receipt_scope_matches = smoke_module.m3_world_commit_durable_receipt_scope_matches
@@ -6594,6 +6597,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "\tat net.minecraft.world.storage.StorageIoWorker.completeAll(StorageIoWorker.java:107)",
         )
         self.assertFalse(m3_region_worker_delay_probe_matches(joined, region, (-13, 24)))
+
+    def test_m3_distinct_durable_sessions_require_owner_and_peer_keepalives_during_delay(self):
+        text = (
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=JAVA_REGION_WORKER "
+            "interface=RegionFile.writeChunk delay_ms=52000 "
+            "target=/fixture/world/region/r.0.0.mca monotonic_ns=1000000000\n"
+            "RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=1 owner=1 frame_bytes=10\n"
+            "RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=2 owner=1 frame_bytes=10\n"
+            "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=JAVA_REGION_WORKER "
+            "interface=RegionFile.writeChunk delay_ms=52000 "
+            "target=/fixture/world/region/r.0.0.mca monotonic_ns=54000000000\n"
+        )
+        client_outputs = (
+            "LOGIN_AND_CHUNKS_OK login_success=1\n"
+            "M3_PLAYER_BLOCK_BREAK_OK position=(1, 2, 3)\n",
+            "LOGIN_AND_CHUNKS_OK login_success=1\n"
+            "M3_PLAYER_BLOCK_BREAK_OK position=(2, 2, 3)\n",
+        )
+        self.assertTrue(m3_durable_distinct_session_keepalive_matches(text, client_outputs))
+        self.assertFalse(
+            m3_durable_distinct_session_keepalive_matches(
+                text.replace("generation=2 owner=1", "generation=3 owner=1"), client_outputs
+            )
+        )
+        self.assertFalse(
+            m3_durable_distinct_session_keepalive_matches(
+                text, (client_outputs[0], "LOGIN_AND_CHUNKS_OK login_success=1\n")
+            )
+        )
+        self.assertFalse(m3_durable_distinct_session_keepalive_matches(text, None))
 
     def test_m3_shutdown_region_delay_binds_exact_durable_chunk_and_completed_shutdown(self):
         region = "/fixture/world/region/r.0.0.mca"

@@ -344,6 +344,39 @@ impl M3PlayerActionTracker {
         Self::new_with_operation_limit(world_id, epoch, result, require_world_receipt, false, None)
     }
 
+    /// Cancels state for a Java-confirmed closed session whose commit packet was never dispatched.
+    /// The caller must retain world-action ownership until the matching Java close is confirmed.
+    pub(crate) fn cancel_uncommitted_session(
+        &mut self,
+        session_generation: u64,
+    ) -> Result<bool, String> {
+        if self.failed {
+            return Err("M3 player-action tracker is closed after a failed transaction".into());
+        }
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.session_generation == session_generation)
+        {
+            self.pending = None;
+            return Ok(true);
+        }
+        if self
+            .pending_world_receipt
+            .as_ref()
+            .is_some_and(|pending| pending.session_generation == session_generation)
+        {
+            self.pending_world_receipt = None;
+            return Ok(true);
+        }
+        if self.pending.is_some() || self.pending_world_receipt.is_some() {
+            return Err(format!(
+                "M3 player-action close for generation {session_generation} did not match the pending tracker owner"
+            ));
+        }
+        Ok(false)
+    }
+
     pub fn new_with_world_receipt_limit(
         world_id: Uuid,
         epoch: Uuid,

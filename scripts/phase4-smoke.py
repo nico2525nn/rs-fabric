@@ -157,6 +157,7 @@ M3_WORLD_COMMIT_WORKER_FAILURE_MODE = "m3-world-commit-region-worker-failure"
 M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE = "m3-world-commit-region-worker-failure-reload"
 M3_REGION_WRITE_FAULT_ARM_FILE = ".rs-fabric-m3-region-write-fault-arm"
 M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe"
+M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS = 52_000
 M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
@@ -782,6 +783,59 @@ def m3_region_worker_delay_probe_matches(text, expected_region, expected_chunk, 
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
             ),
         )
+    )
+
+
+def m3_durable_distinct_session_keepalive_matches(
+    text, client_outputs, expected_delay_ms=M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS
+):
+    """Require both Protocol 763 sessions to reply while the exact region worker is delayed."""
+    if not isinstance(text, str) or not isinstance(client_outputs, (tuple, list)) or len(client_outputs) != 2:
+        return False
+    started = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=JAVA_REGION_WORKER "
+        r"interface=RegionFile\.writeChunk delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    completed = re.findall(
+        r"RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=JAVA_REGION_WORKER "
+        r"interface=RegionFile\.writeChunk delay_ms=(\d+) target=(\S+) monotonic_ns=(\d+)",
+        text,
+    )
+    forwarded = re.findall(
+        r"RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation=(\d+) owner=(\d+) frame_bytes=(\d+)",
+        text,
+    )
+    for output in client_outputs:
+        if (
+            not isinstance(output, str)
+            or "LOGIN_AND_CHUNKS_OK " not in output
+            or output.count("M3_PLAYER_BLOCK_BREAK_OK ") != 1
+        ):
+            return False
+    if (
+        len(started) != 1
+        or len(completed) != 1
+        or started[0][0:2] != completed[0][0:2]
+        or started[0][0] != str(expected_delay_ms)
+        or completed[0][0] != str(expected_delay_ms)
+        or int(completed[0][2]) - int(started[0][2]) < expected_delay_ms * 1_000_000
+        or any(
+            not any(generation == expected_generation and owner == "1" and int(size) > 0
+                    for generation, owner, size in forwarded)
+            for expected_generation in ("1", "2")
+        )
+        or "RS_FABRIC_M3_REGION_WRITE_DELAY_REJECTED" in text
+        or "RS_FABRIC_M3_REGION_WRITE_DELAY_INTERRUPTED" in text
+    ):
+        return False
+    start_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED ")
+    complete_position = text.find("RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED ")
+    return all(
+        start_position < text.find(
+            f"RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED generation={generation} owner=1 "
+        ) < complete_position
+        for generation in (1, 2)
     )
 
 
@@ -9639,6 +9693,10 @@ def launch_scenario(
          or m3_rust_player_action_startup_disable_java_world_time_handoff),
         mode,
     )
+    distinct_session_keepalive_probe = (
+        m3_rust_player_action_durable_distinct_sessions
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    )
     expected_player_action_writer_failure_mode = (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
         and m3_player_action_durable_crash_phase in (
@@ -10663,8 +10721,15 @@ def launch_scenario(
             "-Drsfabric.m3.playerActionPersistencePreparePosition="
             + ",".join(map(str, m3_player_action_persistence_prepare_position))
         )
-    if m3_region_worker_failure or m3_region_worker_delay or m3_shutdown_region_write_delay:
+    if (
+        m3_region_worker_failure
+        or m3_region_worker_delay
+        or m3_shutdown_region_write_delay
+        or distinct_session_keepalive_probe
+    ):
         java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
+    if distinct_session_keepalive_probe:
+        java_tool_options.append("-Drsfabric.m3.regionWriteJavaWorkerDelayProbe=true")
     if m3_shutdown_region_write_delay:
         java_tool_options.append("-Drsfabric.m3.shutdownRegionWriteDelayProbe=true")
     if m3_shutdown_region_write_delay or m3_trace_outbound_block_updates:
@@ -11042,6 +11107,26 @@ def launch_scenario(
         environment["LD_PRELOAD"] = str(preload)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = "52000"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
+    if distinct_session_keepalive_probe:
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(
+                f"refusing to reuse an M3 distinct-session KeepAlive delay arm file: {region_fault_arm_file}"
+            )
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(
+                f"refusing to reuse an M3 distinct-session KeepAlive delay active file: {region_fault_active_file}"
+            )
+        environment.pop("LD_PRELOAD", None)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "delay"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS"] = str(
+            M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS
+        )
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
@@ -12566,6 +12651,34 @@ def launch_scenario(
                                     second_command,
                                     output=second_output,
                                 )
+                            keepalive_client_outputs = (first_output, second_output)
+                            if not m3_durable_distinct_session_keepalive_matches(
+                                "".join(seen), keepalive_client_outputs
+                            ):
+                                raise AssertionError(
+                                    "the delayed durable world commit did not keep both real Protocol 763 sessions "
+                                    "alive through owner and peer KeepAlive replies: "
+                                    f"server={''.join(seen)[-8000:]} "
+                                    f"alpha={first_output[-2000:]} beta={second_output[-2000:]}"
+                                )
+                            alpha_keepalive = re.search(
+                                r"^M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=(\d+)$",
+                                first_output,
+                                re.MULTILINE,
+                            )
+                            beta_keepalive = re.search(
+                                r"^M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=(\d+)$",
+                                second_output,
+                                re.MULTILINE,
+                            )
+                            print(
+                                "M3_DISTINCT_SESSION_DURABILITY_KEEPALIVE_OK "
+                                f"delay_ms={M3_DISTINCT_SESSION_KEEPALIVE_DELAY_MS} "
+                                f"alpha_action_responses={alpha_keepalive.group(1)} "
+                                f"beta_action_responses={beta_keepalive.group(1)} "
+                                "owner_and_peer_bypassed_receipt_gate=true",
+                                flush=True,
+                            )
                             expected_client_actions = (
                                 (first_output, expected_first_position),
                                 (second_output, cross_position),

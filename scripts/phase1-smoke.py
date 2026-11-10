@@ -1437,6 +1437,10 @@ def perform_m3_player_block_break(
         ],
     }
     print(
+        f"M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses={len(keep_alive_responses)}",
+        flush=True,
+    )
+    print(
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position={position} "
         f"{'glass_update' if initial_block_id == 'minecraft:glass' else 'baseline_update'}="
