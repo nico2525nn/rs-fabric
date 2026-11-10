@@ -232,8 +232,16 @@
       "source_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
       "source_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9",
       "same_tree_as_final_reviewed_head": true,
-      "worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger",
-      "branch": "goal/m3-pr353-merge-ledger",
+      "worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+      "branch": "verify/m3-pr353-merge-smoke",
+      "later_reused_for_ledger": {
+        "from_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+        "from_branch": "verify/m3-pr353-merge-smoke",
+        "to_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger",
+        "to_branch": "goal/m3-pr353-merge-ledger",
+        "base_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
+        "transition": "After post-merge evidence capture, the verification worktree was moved to the ledger path and switched to the documentation-only ledger branch. The verification_source record retains the original execution path and branch."
+      },
       "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit",
       "environment": {
         "headless": true,

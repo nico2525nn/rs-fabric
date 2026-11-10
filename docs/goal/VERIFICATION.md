@@ -58,7 +58,7 @@ This is bounded evidence for real callback-to-Rust-visible snapshots, durable or
 
 Private [PR #353](https://github.com/nico2525nn/rs-fabric/pull/353) was squash-merged at `2026-11-09T23:38:17Z` as `2c7b9b378bd22f97ee243f3fd605a49dd2876083`. The final independently reviewed head was `4a18b2282eb5457eb2881207977de9b2167519d3` / tree `203ed24d43bb0f30067889ef9cab02cce532f6f9`; its strict review scored **9/10 with zero actionable P0–P3 findings**, and the merge tree is identical. The final head includes only progress/evidence updates after the source fix; product files and verification evidence remained unchanged.
 
-The local post-merge verification used a dedicated worktree at the exact `origin/main` merge commit/tree and ran:
+The local post-merge verification ran in dedicated worktree `/home/nico/dev/rs-fabric-m3-pr353-merge-verify` on branch `verify/m3-pr353-merge-smoke`, checked out at the exact `origin/main` merge commit/tree `2c7b9b378bd22f97ee243f3fd605a49dd2876083` / `203ed24d43bb0f30067889ef9cab02cce532f6f9`:
 
 - `python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions --m3-rust-player-action-durable-fabric-mod-commit`
 - Rust `jvm-callback`: 408 library passed (1 existing ignored), 53 binary, 1 integration, and 1 doctest; build passed.
@@ -79,7 +79,7 @@ Runtime log and retained artifact identities:
 
 These post-merge artifacts are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110`. No GitHub Actions ran. `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, and audio endpoints were unset, and no Prism/Minecraft GUI was launched. A follow-up process check found no GUI or test process. The user's focus-stealing report remains authoritative; focus-safe GUI launch is not achieved.
 
-Cleanup removed the post-merge task Cargo target (3.8 GiB), frontend `build`, worktree `.gradle`, task temp directory, and generated empty log after evidence capture. Internal disk free space returned from 93 GiB during the run to 97 GiB after cleanup; the retained post-merge evidence cache is about 2.4 MiB. The original PR worktree and local/remote feature branch were removed after merge. The merge-verification worktree was reused as this documentation-only worktree. No large output was placed in `/tmp` or on external storage.
+Cleanup removed the post-merge task Cargo target (3.8 GiB), frontend `build`, worktree `.gradle`, task temp directory, and generated empty log after evidence capture. Internal disk free space returned from 93 GiB during the run to 97 GiB after cleanup; the retained post-merge evidence cache is about 2.4 MiB. The original PR worktree and local/remote feature branch were removed after merge. After the post-merge run and evidence capture, its verification worktree was moved from `/home/nico/dev/rs-fabric-m3-pr353-merge-verify` to `/home/nico/dev/rs-fabric-m3-pr353-merge-ledger` and switched from `verify/m3-pr353-merge-smoke` to the documentation-only branch `goal/m3-pr353-merge-ledger`, based on the same merge commit. Thus the manifest's post-merge verification identity names where the run actually executed; its `source.post_merge_ledger_*` fields name the later ledger identity. No large output was placed in `/tmp` or on external storage.
 
 ### Review, focus, and cleanup state
 
