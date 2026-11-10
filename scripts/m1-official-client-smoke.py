@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import signal
 import shutil
 import socket
 import subprocess
@@ -37,6 +36,7 @@ from private_xvfb import (
     stop_private_xvfb,
 )
 from private_prism import prism_filesystem_options, stage_private_prism_root
+from process_group_registry import process_group_members, stop_process_group
 
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
@@ -150,7 +150,7 @@ def wait_for_minecraft_window(
     timeout=180,
     launcher_process=None,
     host_display=None,
-    prism_host_pid=None,
+    prism_pid_namespace_inode=None,
 ):
     deadline = time.monotonic() + timeout
     successful_handoff_deadline = None
@@ -168,12 +168,13 @@ def wait_for_minecraft_window(
                 raise RuntimeError(f"the detected GUI client window is not Minecraft: {title!r}")
             namespace_pid = minecraft_window_process_id(display, window)
             pid = find_host_process_id(
-                namespace_pid, "java", namespace_anchor_pid=prism_host_pid
+                namespace_pid, "java", namespace_inode=prism_pid_namespace_inode
             )
             if pid is None:
                 raise RuntimeError("cannot map the Minecraft window owner to its host process")
             process_environment = inspect_private_process_environment(pid, display, host_display)
             process_environment["flatpakNamespacePid"] = namespace_pid
+            process_environment["flatpakPidNamespaceInode"] = prism_pid_namespace_inode
             return window, title, process_environment
         if launcher_process is not None:
             exit_status = launcher_process.poll()
@@ -317,22 +318,18 @@ def playerdata_inventory_probe_commands(cycle):
 
 
 def stop_launcher_processes(processes):
+    failures = []
     for process in processes:
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-    for process in processes:
-        if process.poll() is None:
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                process.wait(timeout=5)
+        try:
+            stop_process_group(process, timeout=10)
+        except (OSError, subprocess.TimeoutExpired, TimeoutError) as error:
+            failures.append((process.pid, error))
+    if failures:
+        process_id, error = failures[0]
+        raise RuntimeError(
+            f"failed to stop {len(failures)} Prism launcher process group(s); "
+            f"first failure was group {process_id}: {type(error).__name__}"
+        ) from error
 
 
 def main():
@@ -583,7 +580,9 @@ def main():
                 timeout=300,
                 launcher_process=launcher,
                 host_display=host_display,
-                prism_host_pid=prism_process_environment["pid"],
+                prism_pid_namespace_inode=prism_process_environment[
+                    "flatpakPidNamespaceInode"
+                ],
             )
             wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
             if args.java_online_auth:
