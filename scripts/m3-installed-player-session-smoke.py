@@ -12949,12 +12949,12 @@ def main():
             environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
         if tracked_cross_cell_write_reject_profile:
             clear_m3_java_fallback_probe_environment(environment)
-        environment.pop("RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_REJECT", None)
+        environment.pop("RS_FABRIC_TRACKED_CROSS_CELL_WRITE_REJECT", None)
         if offline_durable_two_action_profile or tracked_cross_cell_write_reject_profile:
             environment["RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE"] = "1"
             environment.pop("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION", None)
         if tracked_cross_cell_write_reject_profile:
-            environment["RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_REJECT"] = "1"
+            environment["RS_FABRIC_TRACKED_CROSS_CELL_WRITE_REJECT"] = "1"
         if offline_durable_java_fallback_profile:
             environment["RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE"] = "1"
         if online_unknown_callback_handoff or offline_durable_java_fallback_profile:
@@ -14298,7 +14298,7 @@ def main():
                 )
             if tracked_cross_cell_write_reject_profile:
                 environment.pop("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", None)
-                environment.pop("RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_REJECT", None)
+                environment.pop("RS_FABRIC_TRACKED_CROSS_CELL_WRITE_REJECT", None)
             if offline_durable_java_fallback_profile:
                 clear_m3_java_fallback_probe_environment(environment)
             with reload_runtime_log.open("wb") as log:

@@ -36,7 +36,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static final String UNKNOWN_WORLD_WRITE_FAILURE_ENV =
             "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE";
     private static final String TRACKED_CROSS_CELL_WRITE_REJECT_ENV =
-            "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_REJECT";
+            "RS_FABRIC_TRACKED_CROSS_CELL_WRITE_REJECT";
     private static final String UNKNOWN_WORLD_WRITE_CALLBACK_ID =
             "rsfabric_m3_inventory_probe:unknown_server_tick_world_write";
     private static final String HANDOFF_FAILURE_INJECTION_PROPERTY =
