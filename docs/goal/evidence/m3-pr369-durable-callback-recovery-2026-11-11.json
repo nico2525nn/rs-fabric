@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-11T14:38:56Z",
+  "capturedAtUtc": "2026-11-11T14:43:19Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "pullRequest": {
@@ -163,12 +163,14 @@
         "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/gradle-home",
         "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/fixtures",
         "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/phase4-runs",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-cache",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-tmp",
         "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/pycache",
         "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
         "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/build",
         "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/.gradle"
       ],
-      "retainedEvidenceCacheApproximateSize": "38 MB",
+      "retainedEvidenceCacheApproximateSize": "35 MB",
       "internalFilesystemFreeAfterCleanup": "93 GB"
     }
   },
