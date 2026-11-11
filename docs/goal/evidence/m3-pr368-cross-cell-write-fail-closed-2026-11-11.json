@@ -86,7 +86,7 @@
         "unresolved_root_cause": true,
         "transcript": {
           "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests.log",
-          "bytes": 52871,
+          "bytes": 47505,
           "sha256": "31fd69fc95f69fc09f6d5f743b83c312b117e9b7d52cbe9444c8cbac31a38bf3"
         }
       },

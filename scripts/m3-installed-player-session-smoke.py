@@ -14319,27 +14319,29 @@ def main():
                 environment.pop("RS_FABRIC_TRACKED_CROSS_CELL_WRITE_REJECT", None)
             if offline_durable_java_fallback_profile:
                 clear_m3_java_fallback_probe_environment(environment)
+            reload_runtime_option = installed_player_reload_runtime_option(
+                java_owner_gold_after_write_crash=(
+                    offline_durable_java_fallback_after_write_crash_profile
+                ),
+                java_fallback=offline_durable_java_fallback_profile,
+                sequential_break=offline_durable_sequential_break_profile,
+                duplicate_start_failure=duplicate_start_failure_profile,
+                after_image_force_failure=offline_after_image_force_failure_profile,
+                durable_receipt_failure=(
+                    offline_durable_receipt_failure_profile or tracked_cross_cell_write_reject_profile
+                ),
+                durable_inventory_callback=offline_durable_inventory_callback_and_reload,
+                inventory_callback=inventory_callback_profile,
+            )
+            reload_runtime_command = [
+                runtime,
+                reload_runtime_option,
+                str(fixture),
+                ",".join(map(str, reload_target_position)),
+            ]
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
-                    [
-                        runtime,
-                        installed_player_reload_runtime_option(
-                            java_owner_gold_after_write_crash=(
-                                offline_durable_java_fallback_after_write_crash_profile
-                            ),
-                            java_fallback=offline_durable_java_fallback_profile,
-                            sequential_break=offline_durable_sequential_break_profile,
-                            duplicate_start_failure=duplicate_start_failure_profile,
-                            after_image_force_failure=offline_after_image_force_failure_profile,
-                            durable_receipt_failure=(
-                                offline_durable_receipt_failure_profile or tracked_cross_cell_write_reject_profile
-                            ),
-                            durable_inventory_callback=offline_durable_inventory_callback_and_reload,
-                            inventory_callback=inventory_callback_profile,
-                        ),
-                        str(fixture),
-                        ",".join(map(str, reload_target_position)),
-                    ],
+                    reload_runtime_command,
                     cwd=fixture,
                     env=environment,
                     stdout=log,
@@ -14743,23 +14745,7 @@ def main():
             reload_observer_source.unlink()
             reload_observer_source.with_name(reload_observer_source.name + ".lock").unlink(missing_ok=True)
             reload_evidence = {
-                "runtimeCommand": (
-                    "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload"
-                    if offline_durable_java_fallback_after_write_crash_profile
-                    else "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
-                        if offline_durable_sequential_cross_target_profile
-                    else "--m3-player-action-smoke-reload-glass"
-                    if duplicate_start_failure_profile
-                    else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
-                    if offline_after_image_force_failure_profile
-                    else "--m3-player-action-glass-durable-recovery-smoke-reload"
-                    if offline_durable_receipt_failure_profile
-                    else "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
-                    if offline_durable_inventory_callback_and_reload
-                    else "--m3-player-inventory-callback-smoke-reload"
-                    if inventory_callback_profile
-                    else "--m3-player-action-smoke-reload"
-                ),
+                "runtimeCommand": reload_runtime_command[1],
                 "runtimeExitCode": reload_status,
                 "worldId": reload_world_id,
                 "worldName": reload_level,

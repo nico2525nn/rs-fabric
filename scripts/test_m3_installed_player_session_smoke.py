@@ -2009,6 +2009,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload",
             smoke.installed_player_reload_runtime_option(sequential_break=True),
         )
+        self.assertEqual(
+            "--m3-player-action-glass-durable-recovery-smoke-reload",
+            smoke.installed_player_reload_runtime_option(durable_receipt_failure=True),
+        )
 
     def test_java_fallback_recovery_accepts_view_mismatch_only_with_exact_chunk_readback(self):
         x, y, z = POSITION
