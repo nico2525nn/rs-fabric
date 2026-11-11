@@ -45,10 +45,11 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // participant.
 // Update these hashes only with a reviewed frontend/bridge build. The frontend digest binds the
 // per-generation Java player connections, post-acknowledged fallback-crash baseline forcing, and
-// safe loaded-air view selection for sequential cross-cell action fixtures; the bridge digest binds
-// the generation-scoped bounded mailboxes used by the M3 Rust-to-Fabric session transport.
+// safe loaded-air view selection for sequential cross-cell action fixtures and the pending-Rust
+// mutation fence for all Java world-cell writes; the bridge digest binds the generation-scoped
+// bounded mailboxes used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a";
+    "da8dd1e8afa2d075189e17fb336f8599038f19d2ae4db56682a81c40dd1daef2";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -852,7 +853,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a"
+            "da8dd1e8afa2d075189e17fb336f8599038f19d2ae4db56682a81c40dd1daef2"
         );
     }
 
