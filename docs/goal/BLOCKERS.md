@@ -1,3 +1,13 @@
+## B-M3 update — PR #369 player-break write fence verified; Java fallback remains open — 2026-11-11
+
+Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) remains OPEN / Draft at tested head `f40591c4f5d3664aebbc05cff1b1e86daf035a76`. Its headless installed-server run proves that a Java-owned Fabric callback write is rejected before mutation during a pending Rust player-action mutation, and that same-world recovery preserves the committed Rust cell, rolls back the unreceipted cell, and leaves the Java-owned target unchanged. Gradle, Rust, and M3 Python gates all pass; the exact run and hashes are recorded in [the evidence manifest](evidence/m3-pr369-player-block-break-scope-2026-11-11.json).
+
+The first source-level attempt used a Redirect that did not match Fabric API's injected handler call. A broad pending-write fence also rejected an unrelated vanilla grass random tick, so that design was discarded. The current fence is scoped to `ServerPlayerInteractionManager.tryBreakBlock` after Fabric API's mixin injection. The fixture's Java callback write is deliberately rejected and the player action fails closed; this is not Java fallback or proof of compatible behavior for arbitrary Fabric/Mixin/Create callbacks. Do not claim this closes callback ownership or M3 Exit. Keep the PR Draft until independent exact-head review is clean and any findings are fixed; do not merge a review finding or an unrecorded behavior tradeoff.
+
+The user reports Prism aggressively steals foreground focus. No Prism or Minecraft GUI was launched; host-visible focus acceptance remains failed. M3 remains Critical/Open; Java remains the physical world writer, and the full M3 authority transition, failure matrix, fallback behavior, soak, release, and M4–M12 remain open.
+
+---
+
 ## B-M3 update — PR #368 strict review passed; implementation findings resolved — 2026-11-11
 
 Private [PR #368](https://github.com/nico2525nn/rs-fabric/pull/368) is OPEN / Draft on dedicated branch `goal/m3-cross-cell-write-fail-closed`. The tested implementation head is `a508ca5f84afecb90f4442abc9250242c5fbf514`, and reviewed PR tip `54ba374a9260bee68a6e3717d32234b731e080b5` is a ledger-only commit. Independent strict review of the cumulative diff and tip scored **9/10 with zero actionable P0–P3 findings** and recommended merge. It verified that the raw reload Chunk Data report's byte count and SHA-256 match `reload-client-report.json`. Prior findings about the selected runtime option, transcript byte count, and fork-inherited lock race were addressed; six full parallel Rust suites and the M3 Python suite passed after their respective fixes. The exact artifacts and remaining caveats are recorded in the review-remediation manifest.

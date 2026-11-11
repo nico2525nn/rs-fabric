@@ -1,4 +1,41 @@
 <a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+<a id="m3-pr369-player-block-break-scope-2026-11-11"></a>
+## M3 player block-break write fence and same-world recovery — private PR #369 — 2026-11-11
+
+### Source and architecture
+
+Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) remains OPEN / Draft on dedicated branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. Exact tested source head is `f40591c4f5d3664aebbc05cff1b1e86daf035a76` / tree `5b89a70511ad717cc4aec2b1aa9417280ca5b3c0`. `PLAN.md` remains the architecture source, unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+The first integration attempt confirmed the write-fence gap: the Fabric callback could write Gold to an untracked Java-owned cell while a Rust player-action commit was pending, then the unreceipted action failure prevented that world write from surviving reload. A broad pending-mutation fence was also tested and rejected because it denied an unrelated vanilla grass random tick. The next attempt used a Redirect on `tryBreakBlock`, but Fabric API 0.6.6+13a40c6677 invokes `PlayerBlockBreakEvents.AFTER` from its own injected `ServerPlayerInteractionManagerMixin` handler, so the Redirect saw zero targets. Raising its priority did not fix that injection point.
+
+The current implementation wraps the full `ServerPlayerInteractionManager.tryBreakBlock` execution with MixinExtras `@WrapMethod` at priority 999, after Fabric API's default priority 1000. A server-bound, nested thread-local scope opens and closes in `try/finally`. During a pending Rust player-action mutation, Java writes to tracked cells remain rejected, and Java writes within the player-break execution are rejected before mutation. This keeps unrelated world tick callbacks outside the new scope. The Mixin is installed only with the existing M3 player-action write guard.
+
+### Local build and tests
+
+All output used persistent internal storage under `/home/nico/dev/rs-fabric-cache`; no build output was placed in `/tmp` or on external storage.
+
+| Gate | Result |
+|---|---|
+| Gradle clean test/build | **499 tests / 64 JUnit reports**, zero failures, errors, or skips; 59 tasks executed, including bridge and M3 callback-probe JARs. |
+| Rust formatting | `cargo fmt --all -- --check` passed. |
+| Rust `jvm-callback` | **431 library tests** (1 existing ignored), **54 binary tests**, **1 integration test**, and **1 doctest** passed; workspace build passed. |
+| M3 Python harness suite | **124/124 passed.** |
+| Diff validation | `git diff --check` passed before the exact tested source commit. |
+
+### Installed-server result
+
+The exact source head passed run `a0b3cbe8ab6745c084d4ed2a4ec72bc1` against Minecraft 1.20.1 / Fabric Loader 0.19.5 with the offline headless Protocol 763 test client. The first player action produced one durable receipt. The fixture deliberately failed the second action after a separately loaded Fabric Mod attempted to write Gold at `(2,96,-7)` during the pending Rust mutation; the setter was rejected without changing the Java-owned cell. The unreceipted action stopped, and the wrapper reported `M3_INSTALLED_PLAYER_SESSION_OK`.
+
+Reloading the same world and player recovered the committed first cell as Air/state 0 at `(1,96,-7)`, the unreceipted second cell as Glass/state 519 at `(1,96,-6)`, and the Java-owned callback target as Air/state 0 at `(2,96,-7)`. The Protocol 763 Chunk Data report contained all three exact states. The initial action runtime's exit code 1 is expected for this injected rejected-action scenario; the recovery runtime exited 0. Structured evidence and artifact hashes are in [the PR #369 manifest](evidence/m3-pr369-player-block-break-scope-2026-11-11.json); raw run artifacts remain under `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a0b3cbe8ab6745c084d4ed2a4ec72bc1`.
+
+### Review and limits
+
+The earlier Redirect attempt's exact runtime failure remains retained at `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/10179c452d764cebb3c7f8c360451745/action-runtime.log` (SHA-256 `022d3e9fbb6e409c661576d0762e7d234b0d568138e3e17cd67a8fa4ee560683`); the successful `@WrapMethod` run supersedes that attempt. Independent exact-head review is still pending; keep PR #369 Draft and unmerged until review finds no actionable issue and any findings are addressed on a newly verified head.
+
+This verifies one fail-closed player-break path and its same-world recovery behavior. It intentionally rejects the tested Java-owned callback write during a pending Rust action and does not yet provide a Java fallback for that callback. It does not close general Fabric/Mixin/Create callback compatibility, the complete M3 World Authority, or the M3 failure matrix. Java remains the physical Minecraft world writer. The user reports that Prism takes foreground focus; no Prism or Minecraft GUI was launched for this run, and focus acceptance remains failed. M4–M12 remain open.
+
+---
+
 <a id="m3-pr368-cross-cell-write-fail-closed-2026-11-11"></a>
 ## M3 tracked cross-cell write rejection and same-world recovery — private PR #368 — 2026-11-11
 

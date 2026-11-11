@@ -1,3 +1,15 @@
+<a id="m3-pr369-player-block-break-scope-2026-11-11"></a>
+## Latest status — M3 player block-break fail-closed fence and recovery — 2026-11-11
+
+The M0–M12 Goal remains **active**. Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on dedicated branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. The exact tested head is `f40591c4f5d3664aebbc05cff1b1e86daf035a76` / tree `5b89a70511ad717cc4aec2b1aa9417280ca5b3c0`. Root `main` was not changed. `PLAN.md` remains authoritative and unchanged.
+
+The initial Redirect could not see Fabric API's injected AFTER callback call; moving its priority did not solve the target mismatch. The source now wraps the full `tryBreakBlock` execution after Fabric API's mixin and scopes pending-Rust write denial to that player-break execution. The exact head passed Gradle **499/499**, Rust **431 library + 54 binary + 1 integration + 1 doc** tests (one existing library test ignored), Rust formatting/build, and M3 Python **124/124**.
+
+The offline headless Minecraft 1.20.1 / Fabric 0.19.5 run `a0b3cbe8ab6745c084d4ed2a4ec72bc1` passed. One action was durably committed; the intentionally rejected second action's Fabric callback could not change its adjacent Java-owned cell to Gold. Same-world Protocol 763 Chunk Data recovery returned the committed Air, rolled-back Glass, and unchanged Java-owned Air. Full details and hashes: [verification](VERIFICATION.md#m3-pr369-player-block-break-scope-2026-11-11) and [evidence manifest](evidence/m3-pr369-player-block-break-scope-2026-11-11.json).
+
+PR #369 remains Draft pending independent exact-head strict review. This slice fails closed by rejecting the tested Java-owned callback write during a pending Rust action; it does not yet perform a Java fallback for that callback. B-M3 remains Critical/Open, Java remains the physical world writer, and M3 Exit plus M4–M12 remain incomplete. The user reports Prism steals foreground focus; no Prism or Minecraft GUI was launched for these checks.
+---
+
 <a id="m3-pr368-cross-cell-write-fail-closed-2026-11-11"></a>
 ## Latest status — M3 tracked cross-cell write rejection and review fixes — 2026-11-11
 
