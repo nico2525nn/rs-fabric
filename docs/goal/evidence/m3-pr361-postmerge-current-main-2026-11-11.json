@@ -15,6 +15,19 @@
     "merge_tree_matches_reviewed_tree": true,
     "actions_checks": 0
   },
+  "focus_ledger_pr": {
+    "number": 365,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/365",
+    "repository_private": true,
+    "reviewed_head": "9c97679dcee854ef93ebf676d4215c24c784ea48",
+    "reviewed_tree": "24bc3eb5727659dee2c5dbcf43899e5bb0bcc6fa",
+    "independent_review_score": 9,
+    "actionable_p0_p3_findings": 0,
+    "merged_at": "2026-11-10T23:57:56Z",
+    "squash_merge_commit": "1fa82b5eb59164ebc9311d172222395d8414ba20",
+    "merge_tree_matches_reviewed_tree": true,
+    "actions_checks": 0
+  },
   "source": {
     "branch_at_run": "verify/m3-pr361-postmerge-recapture",
     "commit": "f25f25579471c3c223d3c5d343c5e8f6821f2b84",
