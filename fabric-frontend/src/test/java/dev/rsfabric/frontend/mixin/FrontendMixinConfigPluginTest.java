@@ -202,7 +202,7 @@ final class FrontendMixinConfigPluginTest {
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
         String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3FabricPlayerBlockBreakCallbackScopeMixin";
+                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
 
         try {
             System.clearProperty(durableProperty);
@@ -241,7 +241,7 @@ final class FrontendMixinConfigPluginTest {
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
         String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3FabricPlayerBlockBreakCallbackScopeMixin";
+                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
 
         try {
             System.clearProperty(durableProperty);
@@ -274,7 +274,7 @@ final class FrontendMixinConfigPluginTest {
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
         String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3FabricPlayerBlockBreakCallbackScopeMixin";
+                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
 
         try {
             System.setProperty(property, "true");
