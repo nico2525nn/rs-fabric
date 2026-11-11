@@ -42,14 +42,16 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // combined durable-I/O tick fence. It binds Vanilla's bounded Stone placement to the Rust world
 // permit and exact playerdata transition and post-receipt packet release. It also binds exact
 // participant readback to the committed and pending authority-owner provenance persisted in that
-// participant.
+// participant. It also binds an exact Rust-authorized player START that is cancelled and replanned
+// to the existing Java fallback when AFTER callback interest is registered before its STOP commit.
 // Update these hashes only with a reviewed frontend/bridge build. The frontend digest binds the
 // per-generation Java player connections, post-acknowledged fallback-crash baseline forcing, and
 // safe loaded-air view selection for sequential cross-cell action fixtures, server raycast yaw
-// synchronization, and callback-interest Java fallback with tracked-cell write fencing; the bridge digest binds
-// the generation-scoped bounded mailboxes used by the M3 Rust-to-Fabric session transport.
+// synchronization, callback-interest Java fallback with tracked-cell write fencing, and the
+// exact START/STOP fallback replan; the bridge digest binds the generation-scoped bounded mailboxes
+// used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "38a0d22eb6843d88aa5d49c295aa957a7e8db6c2f7b3256518e01dcfd24e76db";
+    "7d7d6afe8ea559fbad1bfdd1cd3f51f49f2f38fc93f03271d10419f1f4ecddfe";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "52ff41811627126c91459b85e4999578ef73cb2c45dcc7b856d6b7434edca511";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -853,7 +855,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "38a0d22eb6843d88aa5d49c295aa957a7e8db6c2f7b3256518e01dcfd24e76db"
+            "7d7d6afe8ea559fbad1bfdd1cd3f51f49f2f38fc93f03271d10419f1f4ecddfe"
         );
     }
 
