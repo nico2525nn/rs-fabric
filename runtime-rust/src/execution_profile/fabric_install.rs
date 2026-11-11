@@ -50,7 +50,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
     "68419f635c1432c4b130a0be9a2bb006dfacd97f1010375648ef2dc16c09099c";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60";
+    "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -860,7 +860,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60"
+            "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8"
         );
     }
 
