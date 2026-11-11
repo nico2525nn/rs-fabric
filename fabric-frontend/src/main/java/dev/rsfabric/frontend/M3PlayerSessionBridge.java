@@ -9,6 +9,7 @@ import com.mojang.authlib.properties.Property;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import dev.rsfabric.frontend.mixin.M3ServerPlayNetworkHandlerKeepAliveAccessor;
 import net.minecraft.block.Block;
@@ -293,11 +294,10 @@ public final class M3PlayerSessionBridge {
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
     private static boolean pendingJavaFallbackAction;
+    private static M3PlayerActionTransaction.JavaFallbackReason pendingJavaFallbackReason;
     private static boolean pendingRustPlayerActionMutationBaseline;
     private static boolean pendingRustPlayerActionMutationActive;
-    private record PlayerBlockBreakScope(MinecraftServer server, int depth) {}
-    private static final ThreadLocal<PlayerBlockBreakScope> PLAYER_BLOCK_BREAK_SCOPE =
-            new ThreadLocal<>();
+    private static volatile boolean playerBlockBreakCallbackInterest;
     private record PendingActionAbortAcknowledgement(long generation, long operationSequence, UUID idempotencyKey) {}
     private static final ThreadLocal<PendingActionAbortAcknowledgement> ACTION_ABORT_ACK_AFTER_HANDLER =
             new ThreadLocal<>();
@@ -790,6 +790,7 @@ public final class M3PlayerSessionBridge {
         pendingActionStart = null;
         pendingActionCommit = null;
         pendingJavaFallbackAction = false;
+        pendingJavaFallbackReason = null;
         pendingRustPlayerActionMutationBaseline = false;
         pendingRustPlayerActionMutationActive = false;
         pendingActionWriteIntent = null;
@@ -1098,6 +1099,7 @@ public final class M3PlayerSessionBridge {
         pendingActionStart = null;
         pendingActionCommit = null;
         pendingJavaFallbackAction = false;
+        pendingJavaFallbackReason = null;
         if (actionReceiptPendingServer == server) {
             actionReceiptPendingServer = null;
         }
@@ -1830,10 +1832,18 @@ public final class M3PlayerSessionBridge {
         BlockState targetState = server.getOverworld().getBlockState(target);
         int targetStateId = Block.STATE_IDS.getRawId(targetState);
         String targetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
-        boolean javaFallbackCandidate = !targetState.isOf(Blocks.GLASS);
+        M3PlayerActionTransaction.JavaFallbackReason javaFallbackReason = targetState.isOf(Blocks.GLASS)
+                ? transactionProbe
+                                && hasPlayerBlockBreakCallbackInterest()
+                                && transaction != null
+                                && transaction.supportsJavaFallbackBreak()
+                        ? M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK
+                        : null
+                : M3PlayerActionTransaction.JavaFallbackReason.UNSUPPORTED_BLOCK_BASELINE;
+        boolean javaFallbackCandidate = javaFallbackReason != null;
         if (javaFallbackCandidate && (!transactionProbe
                 || !isEligibleJavaFallbackPlayerAction(player, transaction)
-                || !transaction.matchesJavaFallbackBaseline(targetBlockId, targetStateId))) {
+                || !transaction.matchesJavaFallbackBaseline(targetBlockId, targetStateId, javaFallbackReason))) {
             throw new IllegalStateException(
                     "M3 player action target requires an unsupported Java fallback outside its bounded allowlist: "
                             + targetState);
@@ -1886,6 +1896,7 @@ public final class M3PlayerSessionBridge {
             observedTargetBlockId = targetBlockId;
             if (transactionProbe) {
                 pendingJavaFallbackAction = javaFallbackCandidate;
+                pendingJavaFallbackReason = javaFallbackReason;
                 pendingRustPlayerActionMutationBaseline = false;
                 if (!javaFallbackCandidate
                         && isEligibleRustPlayerActionMutation(player, transaction)
@@ -1897,8 +1908,11 @@ public final class M3PlayerSessionBridge {
                     pendingRustPlayerActionMutationBaseline = true;
                 } else if (javaFallbackCandidate) {
                     System.out.printf(
-                            "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
+                            "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=%s "
                                     + "position=%s before=%s before_state_id=%d durable_handoff_required=true%n",
+                            javaFallbackReason == M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK
+                                    ? "player-block-break-callback-interest"
+                                    : "unsupported-block-baseline",
                             target,
                             observedTargetBlockId,
                             observedTargetStateId);
@@ -1938,9 +1952,15 @@ public final class M3PlayerSessionBridge {
                                 + observedTargetStateId + " stop=" + targetStateId);
             }
             if (transactionProbe) {
+                if (javaFallbackReason != pendingJavaFallbackReason) {
+                    rejectPlayerActionWriteIntent(server, "player-break-callback-interest-changed-after-start");
+                    throw new IllegalStateException(
+                            "M3 player-break callback interest changed after Rust admitted the action START");
+                }
                 if (pendingJavaFallbackAction
                         && (!isEligibleJavaFallbackPlayerAction(player, transaction)
-                                || !transaction.matchesJavaFallbackBaseline(targetBlockId, targetStateId)
+                                || !transaction.matchesJavaFallbackBaseline(
+                                        targetBlockId, targetStateId, pendingJavaFallbackReason)
                                 || !observedTargetBlockId.equals(targetBlockId)
                                 || observedTargetStateId != targetStateId)) {
                     rejectPlayerActionWriteIntent(server, "java-fallback-action-changed-eligibility-before-stop");
@@ -2010,7 +2030,7 @@ public final class M3PlayerSessionBridge {
                                         targetStateId,
                                         reservedWorldRevision,
                                         rustMutation,
-                                        javaFallback);
+                                        javaFallback ? pendingJavaFallbackReason : null);
                         if (!durablePlayerActionSnapshotMatches(durableCandidate, transaction, tickSequence)) {
                             throw new IllegalStateException(
                                     "forced M3 player-action snapshot does not match its exact transaction");
@@ -2055,6 +2075,7 @@ public final class M3PlayerSessionBridge {
                 pendingActionStart = null;
                 pendingActionCommit = null;
                 pendingJavaFallbackAction = false;
+                pendingJavaFallbackReason = null;
                 pendingInventoryCallbackBaseline = null;
                 pendingInventoryCallbackTransaction = null;
                 pendingRustPlayerActionMutationActive = false;
@@ -2213,6 +2234,7 @@ public final class M3PlayerSessionBridge {
                     && !pendingRustPlayerActionMutationActive
                     && transaction.sameOperation(pendingActionCommit)
                     && transaction.supportsJavaFallbackBreak()
+                    && pendingJavaFallbackReason != null
                     && transaction.position().equals(position)
                     && currentStateId == observedTargetStateId
                     && Registries.BLOCK.getId(currentState.getBlock()).toString().equals(observedTargetBlockId)
@@ -2862,7 +2884,7 @@ public final class M3PlayerSessionBridge {
                 && writeIntent.consumed();
     }
 
-    static boolean pendingRustWorldMutation(MinecraftServer server) {
+    public static boolean pendingRustWorldMutation(MinecraftServer server) {
         return server != null && server == boundServer && pendingRustPlayerActionMutationActive;
     }
 
@@ -2873,43 +2895,29 @@ public final class M3PlayerSessionBridge {
                 : 0;
     }
 
-    public static void enterPlayerBlockBreak(World candidateWorld) {
-        if (!(candidateWorld instanceof ServerWorld serverWorld)
-                || !serverWorld.getServer().isOnThread()) {
-            throw new IllegalStateException(
-                    "player block-break execution must run on its exact Minecraft server thread");
+    /** Called after Fabric publishes a listener for one of the three player block-break events. */
+    public static void notePlayerBlockBreakCallbackRegistration(Object event) {
+        String eventName = event == PlayerBlockBreakEvents.BEFORE
+                ? "BEFORE"
+                : event == PlayerBlockBreakEvents.AFTER
+                        ? "AFTER"
+                        : event == PlayerBlockBreakEvents.CANCELED ? "CANCELED" : null;
+        if (eventName == null || playerBlockBreakCallbackInterest) {
+            return;
         }
-        MinecraftServer server = serverWorld.getServer();
-        PlayerBlockBreakScope previous = PLAYER_BLOCK_BREAK_SCOPE.get();
-        if (previous != null && previous.server() != server) {
-            throw new IllegalStateException("nested player block breaks crossed Minecraft servers");
-        }
-        PLAYER_BLOCK_BREAK_SCOPE.set(
-                new PlayerBlockBreakScope(server, previous == null ? 1 : previous.depth() + 1));
+        playerBlockBreakCallbackInterest = true;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=%s "
+                        + "fallback_before_action_start=true%n",
+                eventName);
     }
 
-    public static void exitPlayerBlockBreak(World candidateWorld) {
-        if (!(candidateWorld instanceof ServerWorld serverWorld)
-                || !serverWorld.getServer().isOnThread()) {
-            throw new IllegalStateException(
-                    "player block-break execution must exit on its exact Minecraft server thread");
-        }
-        MinecraftServer server = serverWorld.getServer();
-        PlayerBlockBreakScope current = PLAYER_BLOCK_BREAK_SCOPE.get();
-        if (current == null || current.server() != server || current.depth() < 1) {
-            throw new IllegalStateException("player block-break scope is unbalanced");
-        }
-        if (current.depth() == 1) {
-            PLAYER_BLOCK_BREAK_SCOPE.remove();
-        } else {
-            PLAYER_BLOCK_BREAK_SCOPE.set(
-                    new PlayerBlockBreakScope(server, current.depth() - 1));
-        }
+    public static boolean hasPlayerBlockBreakCallbackInterest() {
+        return playerBlockBreakCallbackInterest;
     }
 
-    static boolean isInPlayerBlockBreak(MinecraftServer server) {
-        PlayerBlockBreakScope scope = PLAYER_BLOCK_BREAK_SCOPE.get();
-        return server != null && scope != null && scope.server() == server && scope.depth() > 0;
+    static M3PlayerActionTransaction.JavaFallbackReason pendingJavaFallbackReason() {
+        return pendingJavaFallbackReason;
     }
 
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
@@ -3135,7 +3143,10 @@ public final class M3PlayerSessionBridge {
         boolean exactJavaFallbackBaseline = snapshot != null
                 && transaction != null
                 && transaction.matchesJavaFallbackBaseline(
-                        snapshot.beforeBlockId(), snapshot.beforeBlockStateId());
+                        snapshot.beforeBlockId(), snapshot.beforeBlockStateId(), pendingJavaFallbackReason);
+        boolean exactExpectedBaseline = pendingJavaFallbackAction
+                ? exactJavaFallbackBaseline
+                : exactGlassBaseline;
         return snapshot != null
                 && transaction != null
                 && tickSequence > 0
@@ -3146,7 +3157,7 @@ public final class M3PlayerSessionBridge {
                 && snapshot.x() == transaction.x()
                 && snapshot.y() == transaction.y()
                 && snapshot.z() == transaction.z()
-                && (exactGlassBaseline || exactJavaFallbackBaseline)
+                && exactExpectedBaseline
                 && snapshot.afterBlockId().equals(transaction.resultBlock())
                 && snapshot.afterBlockStateId() == rustPlayerActionResultStateId(transaction.resultBlock());
     }
@@ -3644,7 +3655,14 @@ public final class M3PlayerSessionBridge {
                                     ? 0
                                     : "place".equals(submittedSnapshotTransaction.phase())
                                             ? 2
-                                            : pendingJavaFallbackAction ? 3 : 1,
+                                            : pendingJavaFallbackAction
+                                                    ? pendingJavaFallbackReason
+                                                                    == M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK
+                                                            ? M3PlayerActionTransaction
+                                                                    .PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION
+                                                            : M3PlayerActionTransaction
+                                                                    .UNSUPPORTED_BLOCK_JAVA_FALLBACK_RECEIPT_VERSION
+                                                    : M3PlayerActionTransaction.WORLD_RECEIPT_VERSION,
                             submittedSnapshotTransaction == null
                                     ? 0
                                     : submittedSnapshotTransaction.operationSequence(),
@@ -3707,7 +3725,7 @@ public final class M3PlayerSessionBridge {
                             observedTargetStateId,
                             blockId,
                             blockStateId,
-                            pendingJavaFallbackAction);
+                            pendingJavaFallbackReason);
                 } catch (RuntimeException error) {
                     M3WorldTimeSaveFence.reject(
                             server, tickSequence, "player-action-durable-commit-stage-failed");
@@ -3743,6 +3761,7 @@ public final class M3PlayerSessionBridge {
                 pendingRustPlayerActionMutationActive = false;
             }
             pendingJavaFallbackAction = false;
+            pendingJavaFallbackReason = null;
         } catch (ReflectiveOperationException error) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-bridge-failed");
             System.err.printf(
@@ -4189,6 +4208,7 @@ public final class M3PlayerSessionBridge {
             pendingActionStart = null;
             pendingActionCommit = null;
             pendingJavaFallbackAction = false;
+            pendingJavaFallbackReason = null;
             pendingActionDeadlineNanos = 0;
         }
         clearCurrentBoundSessionContext();

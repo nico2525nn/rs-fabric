@@ -32,6 +32,15 @@ record M3PlayerActionTransaction(
         long maxAgeMillis,
         long worldReceiptMaxAgeMillis,
         M3PlayerInventoryCallbackPermit inventoryCallbackPermit) {
+    enum JavaFallbackReason {
+        UNSUPPORTED_BLOCK_BASELINE,
+        PLAYER_BLOCK_BREAK_CALLBACK
+    }
+
+    static final int WORLD_RECEIPT_VERSION = 1;
+    static final int UNSUPPORTED_BLOCK_JAVA_FALLBACK_RECEIPT_VERSION = 3;
+    static final int PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION = 4;
+
     static final int MAX_ENCODED_BYTES = 2048;
     private static final String HEADER = "RSFM";
     private static final String PROTOCOL = "763";
@@ -252,11 +261,18 @@ record M3PlayerActionTransaction(
     }
 
     boolean matchesJavaFallbackBaseline(String blockId, int blockStateId) {
-        return supportsJavaFallbackBreak()
-                && blockId != null
-                && !"minecraft:air".equals(blockId)
-                && !"minecraft:glass".equals(blockId)
-                && blockStateId > 0;
+        return matchesJavaFallbackBaseline(blockId, blockStateId, JavaFallbackReason.UNSUPPORTED_BLOCK_BASELINE);
+    }
+
+    boolean matchesJavaFallbackBaseline(String blockId, int blockStateId, JavaFallbackReason reason) {
+        if (!supportsJavaFallbackBreak() || blockId == null || blockStateId <= 0 || reason == null) {
+            return false;
+        }
+        return switch (reason) {
+            case UNSUPPORTED_BLOCK_BASELINE ->
+                    !"minecraft:air".equals(blockId) && !"minecraft:glass".equals(blockId);
+            case PLAYER_BLOCK_BREAK_CALLBACK -> expectedBlock.equals(blockId);
+        };
     }
 
     BlockPos position() {

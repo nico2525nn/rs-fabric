@@ -234,114 +234,100 @@ def sequential_durable_action_evidence():
     return "\n".join(runtime_lines), "\n".join(client_lines)
 
 
-def tracked_cross_cell_write_reject_evidence():
-    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+def player_break_callback_fallback_evidence():
     runtime_output, client_output = sequential_durable_action_evidence()
-    runtime_lines = []
-    for line in runtime_output.splitlines():
-        if (
-            line.startswith((smoke.WORLD_DURABLE_RECEIPT_SCOPE, smoke.WORLD_DURABLE_RECEIPT))
-            and "sequence=375 " in line
-        ) or (
-            line.startswith(smoke.WORLD_COMMIT_DURABLE_ACCEPTED)
-            and "sequence=375 " in line
-        ) or (
-            line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-            and "tick_sequence=375 " in line
-        ) or line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=375 "):
-            continue
-        if line.startswith((
-            "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED ",
-            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
-            "RS_FABRIC_M3_TICK_GATE_COMPLETE ",
-            smoke.SESSION_COMPLETE,
-        )):
-            continue
-        runtime_lines.append(line)
-    runtime_lines.extend(
-        (
-            "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_PROBE_MOD_LOADED enabled=true",
-            f"RS_FABRIC_M3_TRACKED_CROSS_CELL_BASELINE position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            f"player_uuid={PLAYER_UUID} block=minecraft:air",
-            f"RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=2 "
-            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} current=minecraft:air "
-            "requested=minecraft:gold_block pending_rust_mutation=true "
-            "reason=world-write-would-race-rust-commit",
-            f"RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_RESULT "
-            f"position={second_position[0]},{second_position[1]},{second_position[2]} "
-            f"target={POSITION[0]},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
-            "before=minecraft:air setter_result=false after=minecraft:air "
-            "rejected_without_mutation=true pending_rust_action=true",
-            f"RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT "
-            f"action={second_position[0]},{second_position[1]},{second_position[2]} "
-            f"target={POSITION[0] + 1},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
-            "before=minecraft:air setter_result=false after=minecraft:air after_state_id=0 "
-            "accepted=false rejected_without_mutation=true "
-            "same_callback_as_pending_tracked_denial=true",
-            "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 "
-            "error=java.lang.IllegalStateException mailboxFailure=durable player-action outbound gate rejected: "
-            "java-world-cell-write-could-not-be-admitted",
-            "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=411",
-        )
+    first_position = POSITION
+    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+    java_owned_position = (POSITION[0], POSITION[1], POSITION[2] + 1)
+    second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
+    lines = runtime_output.splitlines()
+    second_snapshot = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_WORLD_SNAPSHOT) and "sequence=376 " in line
     )
+    lines[second_snapshot] = lines[second_snapshot].replace("action_receipt=v1:2:", "action_receipt=v4:2:", 1)
 
-    client_lines = [
-        line
-        for line in client_output.splitlines()
-        if not line.startswith(f"M3_PLAYER_BLOCK_BREAK_OK position={second_position} ")
-    ]
-    client_lines = [
-        line.replace(
-            "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=false",
-            "final_state_ids=0 second_final_state_id=None second_handoff_failure_disconnect=true",
-        )
-        if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
-        else line
-        for line in client_lines
-    ]
-    client_lines.insert(
-        1,
-        f"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-        f"position=({second_position[0]}, {second_position[1]}, {second_position[2]}) "
-        "initial_state_id=519 start_sent=True stop_sent=True start_ack=True stop_ack=False "
-        "final_state_update_observed=False packets=5",
+    first_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT) and "operation_sequence=1 " in line
     )
+    first_authorization = (
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+        f"generation=1 uuid={PLAYER_UUID} phase=break packet_sequence=1 "
+        f"position=BlockPos{{x={first_position[0]}, y={first_position[1]}, z={first_position[2]}}} "
+        "expected=minecraft:glass vanilla_handler=true"
+    )
+    lines.insert(first_intent, first_authorization)
+
+    first_release = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        and "tick_sequence=374 " in line
+    )
+    interest_logs = [
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
+        "fallback_before_action_start=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
+        f"position={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} snapshot_present=true pending_rust_mutation=false listener_registered=true",
+    ]
+    lines[first_release + 1 : first_release + 1] = interest_logs
+
+    second_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT) and "operation_sequence=2 " in line
+    )
+    fallback_start_logs = [
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=2 idempotency_key={second_action_key} "
+        f"generation=1 uuid={PLAYER_UUID} phase=break packet_sequence=4 "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "expected=minecraft:glass vanilla_handler=true",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "before=minecraft:glass before_state_id=519 durable_handoff_required=true",
+    ]
+    lines[second_intent:second_intent] = fallback_start_logs
+    second_gate = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED) and "operation_sequence=2 " in line
+    )
+    fallback_write_logs = [
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 "
+        f"operation_sequence=2 idempotency_key={second_action_key} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+        "ownership_handoff_before_write=true vanilla_writer=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_WRITE_RESULT "
+        f"action={second_position[0]},{second_position[1]},{second_position[2]} "
+        f"tracked={first_position[0]},{first_position[1]},{first_position[2]} "
+        "tracked_setter_result=true tracked_after=minecraft:gold_block tracked_state_id=2091 "
+        f"java_owned={java_owned_position[0]},{java_owned_position[1]},{java_owned_position[2]} "
+        "java_owned_setter_result=true java_owned_after=minecraft:gold_block "
+        "java_owned_state_id=2091 pending_rust_mutation=false",
+    ]
+    lines[second_gate + 1 : second_gate + 1] = fallback_write_logs
+    lines.insert(0, "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=true delayed_registration=true")
+    completion = next(
+        index for index, line in enumerate(lines) if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE ")
+    )
+    lines.insert(completion, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED")
     client_report = {
-        "status": {"version": {"protocol": 763}},
+        "status": 0,
         "login": {
-            "loginSuccessPackets": 1,
-            "gameJoinPackets": 1,
             "playerActions": [
-                {
-                    "position": list(POSITION),
-                    "expectedInitialStateId": 519,
-                    "startSequence": 2,
-                    "stopSequence": 3,
-                    "acknowledgedSequences": [2, 3],
-                    "finalStateId": 0,
-                    "initialBlockUpdates": [
-                        {"position": list(POSITION), "stateId": 519},
-                    ],
-                    "additionalBlockUpdates": [
-                        {"position": list(second_position), "updates": []},
-                    ],
-                },
-                {
-                    "position": list(second_position),
-                    "expectedInitialStateId": 519,
-                    "startSequence": 5,
-                    "stopSequence": 6,
-                    "acknowledgedSequences": [5],
-                    "finalStateId": None,
-                    "handoffFailureDisconnect": True,
-                    "initialBlockUpdates": [
-                        {"position": list(second_position), "stateId": 519},
-                    ],
-                },
-            ],
+                {"position": list(first_position), "finalStateId": 0},
+                {"position": list(second_position), "finalStateId": 0},
+            ]
         },
     }
-    return "\n".join(runtime_lines), "\n".join(client_lines), client_report
+    return "\n".join(lines), client_output, client_report
 
 
 def java_fallback_after_write_crash_evidence():
@@ -4489,136 +4475,128 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
             smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
 
-    def test_tracked_cross_cell_write_is_denied_during_second_action_and_only_first_receipt_releases(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
 
-        action = smoke.verify_tracked_cross_cell_write_reject(
+
+
+    def test_player_break_callback_interest_routes_second_action_through_version_four_java_fallback(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+
+        action = smoke.verify_player_break_callback_fallback(
             runtime_output,
             client_output,
             client_report,
         )
 
-        self.assertEqual([list(POSITION), [POSITION[0] + 1, POSITION[1], POSITION[2]]], action["positions"])
-        self.assertEqual(1, action["acceptedReceiptCount"])
-        self.assertEqual(2, action["pendingActionCount"])
-        self.assertTrue(action["callbackWriteRejectedWithoutMutation"])
+        self.assertEqual("player-block-break-callback-interest", action["javaFallbackReason"])
+        self.assertEqual(["v1:", "v4:"], [receipt[:3] for receipt in action["worldReceipts"]])
+        self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
+        self.assertTrue(action["callbackInterest"]["selectedBeforeSecondActionStart"])
+        self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
         self.assertEqual(
-            {
-                "position": [POSITION[0] + 1, POSITION[1], POSITION[2]],
-                "requestedBlockId": "minecraft:gold_block",
-                "rejectedWithoutMutation": True,
-            },
-            action["untrackedJavaOwnedWrite"],
+            [POSITION[0], POSITION[1], POSITION[2] + 1],
+            action["callbackWorldWrites"]["javaOwnedCell"]["position"],
         )
-        self.assertEqual([[2, 3], [5]], action["clientDisconnect"]["acknowledgedSequences"])
-        self.assertIn(
-            {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 519},
-            action["clientDisconnect"]["secondBlockGlassBaselineObserved"],
-        )
+        self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
 
-    def test_tracked_cross_cell_verifier_rejects_mutation_wrong_sequence_and_wrong_protocol(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
-        mutated_write = runtime_output.replace(
-            "setter_result=false after=minecraft:air",
-            "setter_result=true after=minecraft:gold_block",
-            1,
+    def test_player_break_callback_fallback_rejects_late_interest_failed_writes_and_client_failure(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+        late_registration = runtime_output.splitlines()
+        interest_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER ")
         )
-        with self.assertRaisesRegex(RuntimeError, "exact server and Protocol 763 evidence"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                mutated_write,
+        interest_log = late_registration.pop(interest_index)
+        registration_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION ")
+        )
+        registration_log = late_registration.pop(registration_index)
+        second_authorization_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ") and "operation_sequence=2 " in line
+        )
+        late_registration[second_authorization_index + 1 : second_authorization_index + 1] = [
+            interest_log,
+            registration_log,
+        ]
+
+        with self.assertRaisesRegex(RuntimeError, "Fabric callback interest was not observed after the first receipt"):
+            smoke.verify_player_break_callback_fallback(
+                "\n".join(late_registration),
                 client_output,
                 client_report,
             )
 
-        wrong_sequence = runtime_output.replace(
-            "DENIED operation_sequence=2",
-            "DENIED operation_sequence=1",
-            1,
-        )
-        with self.assertRaisesRegex(RuntimeError, "wrong cell or committed"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                wrong_sequence,
+        with self.assertRaisesRegex(RuntimeError, "did not match its exact action and callback receipt identities"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output.replace("tracked_setter_result=true", "tracked_setter_result=false", 1),
                 client_output,
                 client_report,
             )
 
-        wrong_java_owned_write = runtime_output.replace(
-            "setter_result=false after=minecraft:air after_state_id=0 "
-            "accepted=false rejected_without_mutation=true",
-            "setter_result=true after=minecraft:gold_block after_state_id=2091 "
-            "accepted=true rejected_without_mutation=false",
-            1,
-        )
-        with self.assertRaisesRegex(RuntimeError, "cross-cell failure requires|exact server and Protocol 763 evidence|untracked Java callback write"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                wrong_java_owned_write,
-                client_output,
-                client_report,
-            )
+        failed_client = json.loads(json.dumps(client_report))
+        failed_client["login"]["playerActions"][1]["handoffFailureDisconnect"] = True
+        with self.assertRaisesRegex(RuntimeError, "two successful same-connection block breaks"):
+            smoke.verify_player_break_callback_fallback(runtime_output, client_output, failed_client)
 
-        wrong_protocol = json.loads(json.dumps(client_report))
-        wrong_protocol["status"]["version"]["protocol"] = 764
-        with self.assertRaisesRegex(RuntimeError, "exact server and Protocol 763 evidence"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                runtime_output,
-                client_output,
-                wrong_protocol,
-            )
-
-    def test_tracked_cross_cell_same_world_recovery_preserves_first_and_rolls_back_second(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
-        action = smoke.verify_tracked_cross_cell_write_reject(
-            runtime_output,
-            client_output,
-            client_report,
-        )
-        second = action["positions"][1]
+    def test_player_break_callback_fallback_recovery_preserves_rust_and_java_owned_callback_writes(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+        action = smoke.verify_player_break_callback_fallback(runtime_output, client_output, client_report)
+        first, second = action["positions"]
+        java_owned = action["callbackWorldWrites"]["javaOwnedCell"]["position"]
         recovery_output = "\n".join(
             (
                 f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
                 "marker_prepared=false marker_registered=false owner=java",
-                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=1 cells=1 bytes=128 complete=true",
+                f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=80 java_packets_to_rust=40 java_outbound_bytes=1600 "
+                "rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+                "revision_baseline_restored=true rust_cells_restored=false "
+                "rust_map_invalidated=true live_receipt_match_required=false",
+                "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                f"world_id={WORLD_ID} sequence=375 revision=2 dimension=minecraft:overworld "
+                f"position={second[0]},{second[1]},{second[2]} after=minecraft:air after_state_id=0 "
+                "checkpoint_present=false baseline_route=java-owner-revision digest=" + "2" * 64,
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
                 f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
-                f"block=minecraft:glass state_id=519 loaded=true write=false view_match=true "
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=false "
                 f"exact_player=true player_uuid={PLAYER_UUID}",
+                "All dimensions are saved",
             )
         )
-        first_state = {"position": list(POSITION), "stateId": 0}
-        second_state = {"position": second, "stateId": 519}
-        untracked_state = {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 0}
+        chunk_states = [
+            {"position": second, "stateId": 0},
+            {"position": java_owned, "stateId": 2091},
+            {"position": first, "stateId": 2091},
+        ]
 
-        result = smoke.verify_tracked_cross_cell_write_recovery(
+        result = smoke.verify_player_break_callback_fallback_recovery(
             recovery_output,
             action_evidence=action,
-            first_chunk_state=first_state,
-            second_chunk_state=second_state,
-            untracked_chunk_state=untracked_state,
+            chunk_states=chunk_states,
             same_world=True,
             same_player_identity=True,
         )
 
-        self.assertEqual(1, result["restoredCheckpointCellCount"])
-        self.assertTrue(result["javaCallbackWriteWasNotPublishedToTrackedCell"])
-        self.assertTrue(result["javaOwnedCallbackWriteRejectedAndUnchanged"])
-        self.assertEqual(untracked_state, result["untrackedJavaCell"])
-        with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
-            smoke.verify_tracked_cross_cell_write_recovery(
+        self.assertTrue(result["callbackWritesSurvivedReload"])
+        self.assertTrue(result["rustCheckpointEmpty"])
+        self.assertEqual(
+            {tuple(first), tuple(second), tuple(java_owned)},
+            {tuple(item["position"]) for item in result["protocol763ChunkDataReadback"]},
+        )
+        wrong_chunk_states = [
+            {**item, "stateId": 0} if item["position"] == java_owned else item
+            for item in chunk_states
+        ]
+        with self.assertRaisesRegex(RuntimeError, "did not retain the Rust-owned and Java-owned callback writes"):
+            smoke.verify_player_break_callback_fallback_recovery(
                 recovery_output,
                 action_evidence=action,
-                first_chunk_state={"position": list(POSITION), "stateId": 2091},
-                second_chunk_state=second_state,
-                untracked_chunk_state=untracked_state,
-                same_world=True,
-                same_player_identity=True,
-            )
-        with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
-            smoke.verify_tracked_cross_cell_write_recovery(
-                recovery_output,
-                action_evidence=action,
-                first_chunk_state=first_state,
-                second_chunk_state=second_state,
-                untracked_chunk_state={"position": untracked_state["position"], "stateId": 2091},
+                chunk_states=wrong_chunk_states,
                 same_world=True,
                 same_player_identity=True,
             )
