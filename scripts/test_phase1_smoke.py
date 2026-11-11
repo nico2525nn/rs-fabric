@@ -51,6 +51,40 @@ def inventory_contents_body(item_id=None, item_count=None, slot=36, window_id=0,
     return bytes(body)
 
 
+def encode_varlong(value):
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < (1 << 63):
+        raise ValueError("VarLong value is outside the non-negative signed 64-bit range")
+    encoded = bytearray()
+    while value > 0x7F:
+        encoded.append((value & 0x7F) | 0x80)
+        value >>= 7
+    encoded.append(value)
+    return bytes(encoded)
+
+
+def chunk_delta_update_body(updates):
+    if not updates:
+        raise ValueError("Chunk Delta Update test packets need at least one block update")
+    section_x, section_y, section_z = (coordinate // 16 for coordinate in updates[0][0])
+    if any(tuple(coordinate // 16 for coordinate in position) != (section_x, section_y, section_z)
+           for position, _state_id in updates):
+        raise ValueError("Chunk Delta Update test entries must share one section")
+    packed_section_position = (
+        ((section_x & 0x3FFFFF) << 42)
+        | ((section_z & 0x3FFFFF) << 20)
+        | (section_y & 0xFFFFF)
+    )
+    body = bytearray(
+        phase1.encode_varint(phase1.CHUNK_DELTA_UPDATE_PACKET_ID)
+        + struct.pack(">Q", packed_section_position)
+        + phase1.encode_varint(len(updates))
+    )
+    for (x, y, z), state_id in updates:
+        local_position = ((x & 0xF) << 8) | ((z & 0xF) << 4) | (y & 0xF)
+        body.extend(encode_varlong((state_id << 12) | local_position))
+    return bytes(body)
+
+
 def packed_container_data(entry_count, bits, values):
     values_per_long = 64 // bits
     longs = [0] * ((entry_count + values_per_long - 1) // values_per_long)
@@ -418,6 +452,58 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual(
             {"packetId": 10, "position": position, "stateId": 1234},
             phase1.decode_block_update(body),
+        )
+
+    def test_chunk_delta_update_decoder_expands_all_cells_and_matches_a_later_target(self):
+        preceding_cell = (-11, 70, 6)
+        target = (-10, 70, 6)
+        body = chunk_delta_update_body([(preceding_cell, 519), (target, 0)])
+
+        self.assertEqual(
+            [
+                {
+                    "packetId": phase1.CHUNK_DELTA_UPDATE_PACKET_ID,
+                    "position": preceding_cell,
+                    "stateId": 519,
+                },
+                {
+                    "packetId": phase1.CHUNK_DELTA_UPDATE_PACKET_ID,
+                    "position": target,
+                    "stateId": 0,
+                },
+            ],
+            phase1.decode_block_updates(body),
+        )
+        self.assertEqual(
+            {"packetId": phase1.CHUNK_DELTA_UPDATE_PACKET_ID, "position": target, "stateId": 0},
+            phase1.decode_block_update(body, target),
+        )
+        self.assertIsNone(phase1.decode_block_update(body, (10, 70, 6)))
+        self.assertEqual([], phase1.decode_block_updates(body + b"\x00"))
+
+    def test_chunk_delta_update_decoder_sign_extends_negative_section_coordinates(self):
+        position = (-513, -64, -1025)
+        body = chunk_delta_update_body([(position, 20935)])
+
+        self.assertEqual(
+            {"packetId": phase1.CHUNK_DELTA_UPDATE_PACKET_ID, "position": position, "stateId": 20935},
+            phase1.decode_block_update(body),
+        )
+
+    def test_chunk_delta_update_decoder_rejects_invalid_counts_and_duplicate_cells(self):
+        position = (0, 64, 0)
+        valid = chunk_delta_update_body([(position, 0)])
+        packet_prefix = (
+            phase1.encode_varint(phase1.CHUNK_DELTA_UPDATE_PACKET_ID)
+            + valid[len(phase1.encode_varint(phase1.CHUNK_DELTA_UPDATE_PACKET_ID)) :
+                    len(phase1.encode_varint(phase1.CHUNK_DELTA_UPDATE_PACKET_ID)) + 8]
+        )
+        self.assertEqual([], phase1.decode_block_updates(packet_prefix + phase1.encode_varint(0)))
+        self.assertEqual(
+            [],
+            phase1.decode_block_updates(
+                chunk_delta_update_body([(position, 0), (position, 1)])
+            ),
         )
 
     def test_m3_player_action_initial_state_can_be_bound_to_the_client_observation(self):
@@ -1766,15 +1852,14 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
     def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
         position = (0, 65, 2)
+        preceding_cell = (0, 65, 3)
         result_state_id = 1729
         response_frames = b"".join(
             phase1.packet(body)
             for body in (
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
-                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
-                + phase1.encoded_block_position(position)
-                + phase1.encode_varint(result_state_id),
+                chunk_delta_update_body([(preceding_cell, 519), (position, result_state_id)]),
             )
         )
 

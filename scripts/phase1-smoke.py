@@ -21,6 +21,7 @@ FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 MAX_PENDING_AUTO_BLOCK_UPDATES = 1024
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
+CHUNK_DELTA_UPDATE_PACKET_ID = 67  # Pinned NetworkState.PLAY clientbound registry.
 FRAGMENTATION_PROFILES = ("one-byte", "uneven")
 FRAGMENTATION_WRITE_DELAY_SECONDS = 0.001
 FRAGMENTATION_UNEVEN_WRITE_SIZES = (1, 2, 5, 3, 8, 1, 13)
@@ -83,6 +84,22 @@ def decode_varint(data, offset=0):
                 value -= 1 << 32
             return value, offset
     raise ValueError("VarInt too long")
+
+
+def decode_varlong(data, offset=0):
+    value = 0
+    for index in range(9):
+        if offset >= len(data):
+            raise EOFError("short VarLong")
+        byte = data[offset]
+        offset += 1
+        payload = byte & 0x7F
+        value |= payload << (index * 7)
+        if not byte & 0x80:
+            if index > 0 and payload == 0:
+                raise ValueError("non-canonical VarLong encoding")
+            return value, offset
+    raise ValueError("VarLong exceeds the non-negative signed 64-bit range")
 
 
 def _skip_nbt_bytes(data, offset, count):
@@ -1195,7 +1212,7 @@ def perform_m3_player_block_break(
                 if end != len(body) or sequence not in (action_sequence_start, duplicate_sequence):
                     raise ValueError("invalid M3 duplicate-start action acknowledgement")
                 action_ack_sequences.add(sequence)
-            elif packet_id == BLOCK_UPDATE_PACKET_ID:
+            elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
                 update = decode_block_update(body, position)
                 if update is not None:
                     target_updates.append(update)
@@ -1475,17 +1492,15 @@ def perform_m3_player_block_break(
             if sequence not in range(action_sequence_start, stop_sequence + 1) or end != len(body):
                 raise ValueError(f"invalid M3 player-action acknowledgement sequence={sequence}")
             action_ack_sequences.add(sequence)
-        elif packet_id == BLOCK_UPDATE_PACKET_ID:
-            any_block_update = decode_block_update(body)
-            if stop_sent and any_block_update is not None:
-                post_stop_block_update_samples.append(any_block_update)
-            update = decode_block_update(body, position)
-            if stop_sent and update is not None:
-                post_stop_block_updates.append(update)
-            for other_position in additional_block_updates:
-                other_update = decode_block_update(body, other_position)
-                if other_update is not None:
-                    additional_block_updates[other_position].append(other_update)
+        elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
+            block_updates = decode_block_updates(body)
+            if stop_sent:
+                post_stop_block_update_samples.extend(block_updates)
+            for update in block_updates:
+                if stop_sent and update["position"] == position:
+                    post_stop_block_updates.append(update)
+                if update["position"] in additional_block_updates:
+                    additional_block_updates[update["position"]].append(update)
         elif expected_inventory_item_id is not None:
             inventory_update = decode_inventory_contents(
                 body,
@@ -1638,30 +1653,78 @@ def encoded_block_position(position):
     return packed.to_bytes(8, "big")
 
 
-def decode_block_update(body, expected_position=None):
-    """Recognizes a Protocol 763 Block Update, optionally at one exact position."""
+def decode_block_updates(body):
+    """Decode single-cell and section-delta block updates from Protocol 763."""
     packet_id, offset = decode_varint(body)
-    if packet_id != BLOCK_UPDATE_PACKET_ID:
-        return None
-    if len(body) - offset < 9:
-        return None
-    packed_position = int.from_bytes(body[offset : offset + 8], "big")
-    x = packed_position >> 38
-    z = (packed_position >> 12) & 0x3FFFFFF
-    y = packed_position & 0xFFF
-    if x & (1 << 25):
-        x -= 1 << 26
-    if z & (1 << 25):
-        z -= 1 << 26
-    if y & (1 << 11):
-        y -= 1 << 12
-    position = (x, y, z)
-    if expected_position is not None and position != expected_position:
-        return None
-    state_id, end = decode_varint(body, offset + 8)
-    if state_id < 0 or end != len(body):
-        return None
-    return {"packetId": packet_id, "position": position, "stateId": state_id}
+    if packet_id == BLOCK_UPDATE_PACKET_ID:
+        if len(body) - offset < 9:
+            return []
+        packed_position = int.from_bytes(body[offset : offset + 8], "big")
+        x = packed_position >> 38
+        z = (packed_position >> 12) & 0x3FFFFFF
+        y = packed_position & 0xFFF
+        if x & (1 << 25):
+            x -= 1 << 26
+        if z & (1 << 25):
+            z -= 1 << 26
+        if y & (1 << 11):
+            y -= 1 << 12
+        state_id, end = decode_varint(body, offset + 8)
+        if state_id < 0 or end != len(body):
+            return []
+        return [{"packetId": packet_id, "position": (x, y, z), "stateId": state_id}]
+    if packet_id != CHUNK_DELTA_UPDATE_PACKET_ID or len(body) - offset < 9:
+        return []
+
+    packed_section_position = int.from_bytes(body[offset : offset + 8], "big")
+    offset += 8
+
+    def signed_coordinate(value, bits):
+        value &= (1 << bits) - 1
+        sign_bit = 1 << (bits - 1)
+        return value - (1 << bits) if value & sign_bit else value
+
+    section_x = signed_coordinate(packed_section_position >> 42, 22)
+    section_y = signed_coordinate(packed_section_position, 20)
+    section_z = signed_coordinate(packed_section_position >> 20, 22)
+    update_count, offset = decode_varint(body, offset)
+    if update_count < 1 or update_count > 4096:
+        return []
+
+    updates = []
+    seen_local_positions = set()
+    for _ in range(update_count):
+        packed_update, offset = decode_varlong(body, offset)
+        local_position = packed_update & 0xFFF
+        state_id = packed_update >> 12
+        if state_id > 0x7FFFFFFF or local_position in seen_local_positions:
+            return []
+        seen_local_positions.add(local_position)
+        local_x = (local_position >> 8) & 0xF
+        local_y = local_position & 0xF
+        local_z = (local_position >> 4) & 0xF
+        updates.append(
+            {
+                "packetId": packet_id,
+                "position": (
+                    (section_x << 4) + local_x,
+                    (section_y << 4) + local_y,
+                    (section_z << 4) + local_z,
+                ),
+                "stateId": state_id,
+            }
+        )
+    if offset != len(body):
+        return []
+    return updates
+
+
+def decode_block_update(body, expected_position=None):
+    """Recognize a Protocol 763 block update, optionally at one exact position."""
+    updates = decode_block_updates(body)
+    if expected_position is None:
+        return updates[0] if updates else None
+    return next((update for update in updates if update["position"] == expected_position), None)
 
 
 def decode_inventory_contents(
@@ -1970,7 +2033,7 @@ def perform_m3_player_block_placement(
                 raise ValueError(
                     "M3 placement crash profile received an InventoryS2CPacket before disconnect"
                 )
-            if packet_id == BLOCK_UPDATE_PACKET_ID:
+            if packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
                 update = decode_block_update(body, target)
                 if update is not None:
                     raise ValueError(
@@ -1984,7 +2047,7 @@ def perform_m3_player_block_placement(
                 raise ValueError("M3 placement acknowledgement contains trailing bytes")
             if acknowledged_sequence == sequence:
                 acknowledgements.add(acknowledged_sequence)
-        elif packet_id == BLOCK_UPDATE_PACKET_ID:
+        elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
             update = decode_block_update(body, target)
             if update is not None:
                 block_updates.append(update)
@@ -2422,8 +2485,7 @@ def verify_login_and_chunks(
                     max_response_packet_count,
                 )
                 if expect_block_update_from_spawn:
-                    update = decode_block_update(body)
-                    if update is not None:
+                    for update in decode_block_updates(body):
                         if len(pending_auto_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
                             raise ValueError(
                                 "automatic Block Update target discovery exceeded its bounded pre-spawn buffer"
@@ -2458,21 +2520,20 @@ def verify_login_and_chunks(
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
                 if auto_player_action_target:
-                    action_update = decode_block_update(body)
-                    if action_update is not None:
+                    for action_update in decode_block_updates(body):
                         remember_auto_player_action_observation("block-update", action_update)
                 elif break_second_same_block:
-                    action_update = decode_block_update(body)
+                    action_update = decode_block_update(body, action_target_position)
                     if action_update is not None and action_update["position"] == action_target_position:
                         player_action_block_updates.append(action_update)
                         player_action_second_block_updates.append(action_update)
                 elif break_second_block:
-                    action_update = decode_block_update(body)
+                    action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
-                        if action_update["position"] == action_target_position:
-                            player_action_block_updates.append(action_update)
-                        elif action_update["position"] == second_break_block_position:
-                            player_action_second_block_updates.append(action_update)
+                        player_action_block_updates.append(action_update)
+                    second_action_update = decode_block_update(body, second_break_block_position)
+                    if second_action_update is not None:
+                        player_action_second_block_updates.append(second_action_update)
                 elif isinstance(action_target_position, tuple):
                     action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
