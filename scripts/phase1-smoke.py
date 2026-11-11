@@ -728,6 +728,62 @@ def player_view_ray_block_intersection_distance(
     return max(0.0, entry)
 
 
+def player_view_ray_adjacent_block_after_target(position, rotation, block_position):
+    """Return the unique adjacent cell reached when the server view ray exits a block."""
+    if len(position) != 3 or len(rotation) != 2 or len(block_position) != 3:
+        raise ValueError("M3 adjacent block selection requires a position, rotation, and block position")
+    if not all(math.isfinite(value) for value in (*position, *rotation)):
+        raise ValueError("M3 adjacent block selection contains a non-finite position or angle")
+    if any(not isinstance(value, int) or isinstance(value, bool) for value in block_position):
+        raise ValueError("M3 adjacent block selection requires integer block coordinates")
+
+    yaw = math.radians(rotation[0])
+    pitch = math.radians(rotation[1])
+    origins = (position[0], position[1] + 1.62, position[2])
+    directions = (
+        -math.sin(yaw) * math.cos(pitch),
+        -math.sin(pitch),
+        math.cos(yaw) * math.cos(pitch),
+    )
+    entries = []
+    exits = []
+    steps = []
+    for origin, direction, coordinate in zip(origins, directions, block_position):
+        minimum = coordinate
+        maximum = coordinate + 1
+        if abs(direction) < 1e-12:
+            if not minimum < origin < maximum:
+                raise ValueError("M3 server view ray does not pass through the target block interior")
+            entries.append(float("-inf"))
+            exits.append(float("inf"))
+            steps.append(0)
+            continue
+        first = (minimum - origin) / direction
+        second = (maximum - origin) / direction
+        entries.append(min(first, second))
+        exits.append(max(first, second))
+        steps.append(1 if direction > 0.0 else -1)
+
+    ray_entry = max(entries)
+    ray_exit = min(exits)
+    if ray_entry < 0.0 or not math.isfinite(ray_exit) or ray_exit <= ray_entry + 1e-9:
+        raise ValueError("M3 server view ray does not enter the target block from outside")
+    exit_axes = [
+        axis
+        for axis, distance in enumerate(exits)
+        if math.isclose(distance, ray_exit, rel_tol=0.0, abs_tol=1e-9)
+    ]
+    if len(exit_axes) != 1:
+        raise ValueError("M3 server view ray exits the target block through an ambiguous edge")
+
+    adjacent = list(block_position)
+    exiting_axis = exit_axes[0]
+    if steps[exiting_axis] == 0:
+        raise ValueError("M3 server view ray has no unique adjacent block")
+    adjacent[exiting_axis] += steps[exiting_axis]
+    return tuple(adjacent)
+
+
 def select_m3_player_action_target_from_server_updates(observations, position, rotation):
     """Choose the nearest updated non-Air block on the server-authoritative view ray."""
     latest_by_position = {}
@@ -2211,10 +2267,10 @@ def verify_login_and_chunks(
         inventory_observation_deadline = login_started_at + 2 * timeout
         inventory_observation_started = False
 
-        def discover_auto_java_fallback_target():
+        def discover_auto_sequential_action_targets():
             nonlocal action_target_position, break_block_position, second_break_block_position
             if (
-                not break_second_same_block
+                not (break_second_same_block or break_second_block)
                 or action_target_position != "auto"
                 or spawn_position is None
                 or spawn_rotation is None
@@ -2229,7 +2285,15 @@ def verify_login_and_chunks(
                 return False
             action_target_position = selected["position"]
             break_block_position = selected["position"]
-            second_break_block_position = selected["position"]
+            second_break_block_position = (
+                selected["position"]
+                if break_second_same_block
+                else player_view_ray_adjacent_block_after_target(
+                    spawn_position,
+                    spawn_rotation,
+                    selected["position"],
+                )
+            )
             player_action_block_updates.clear()
             player_action_second_block_updates.clear()
             for kind, observation in pending_player_action_observations:
@@ -2238,7 +2302,15 @@ def verify_login_and_chunks(
                 )
                 if update is not None:
                     player_action_block_updates.append(update)
-                    player_action_second_block_updates.append(update)
+                if second_break_block_position == action_target_position:
+                    if update is not None:
+                        player_action_second_block_updates.append(update)
+                else:
+                    update = decode_auto_player_action_observation(
+                        kind, observation, second_break_block_position
+                    )
+                    if update is not None:
+                        player_action_second_block_updates.append(update)
             print(
                 "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
                 f"position={action_target_position} state_id={selected['stateId']} "
@@ -2269,7 +2341,7 @@ def verify_login_and_chunks(
                 )
                 if update is not None:
                     player_action_second_block_updates.append(update)
-            discover_auto_java_fallback_target()
+            discover_auto_sequential_action_targets()
 
         while time.monotonic() < idle_deadline:
             try:
@@ -2452,8 +2524,8 @@ def verify_login_and_chunks(
                         ]
                     if auto_player_action_target:
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
-                        if break_second_same_block:
-                            discover_auto_java_fallback_target()
+                        if break_second_same_block or break_second_block:
+                            discover_auto_sequential_action_targets()
                         else:
                             action_target_position = player_action_target_from_view(
                                 spawn_position,
@@ -2624,9 +2696,12 @@ def verify_login_and_chunks(
                     "no exact empty player inventory packet reached the Protocol 763 client; "
                     f"packet_id={expect_empty_inventory_packet_id} packet_counts={dict(packet_counts)}"
                 )
-        if break_second_same_block and action_target_position == "auto":
+        if (
+            (break_second_same_block or (break_second_block and auto_player_action_target))
+            and action_target_position == "auto"
+        ):
             raise AssertionError(
-                "the Java-fallback M3 client did not receive a non-Air server Block Update "
+                "the sequential M3 client did not receive a non-Air server Block Update "
                 "on its authoritative view ray"
             )
         if action_target_position is not None and not any(
