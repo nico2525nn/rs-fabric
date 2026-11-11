@@ -376,7 +376,7 @@ def player_break_callback_fallback_evidence():
 def late_callback_write_fence_evidence():
     x, y, z = POSITION
     target = (x + 2, y, z)
-    action_key = "b28f3d73-8a87-4817-b06d-6f377aab9891"
+    action_key = ACTION_IDEMPOTENCY_KEY
     runtime_lines = [
         f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
         "marker_prepared=false marker_registered=false owner=java",
@@ -393,11 +393,17 @@ def late_callback_write_fence_evidence():
     runtime_lines.extend((
         authorization,
         authorization.replace("phase=start packet_sequence=2", "phase=stop packet_sequence=3", 1),
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=373 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={action_key} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass "
+        "before_state_id=519 after=minecraft:air after_state_id=0 revision_authority=rust "
+        "participant_readback=true file_force=true directory_force=true "
+        f"chunk_save_held_until_ack=true before_vanilla_write=true digest={'c' * 64}",
         "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
         "pending_player_action_start=false pending_rust_mutation=true player_break_scope=true",
         "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED "
         f"action={x},{y},{z} target={target[0]},{target[1]},{target[2]} "
-        "tracked_cell=false registered_at_try_break_head=true",
+        "target_tracked_cell=false pending_rust_mutation=true registered_at_try_break_head=true",
         "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=1 "
         f"position={target[0]},{target[1]},{target[2]} current=minecraft:air requested=minecraft:gold_block "
         "pending_rust_mutation=true tracked_cell=false player_break_scope=true "
@@ -4603,6 +4609,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
 
         self.assertEqual(0, action["acceptedReceiptCount"])
+        self.assertTrue(action["durableIntentPersisted"])
         self.assertFalse(action["worldMutationReceiptIssued"])
         self.assertTrue(action["callbackWriteTargetWasUntracked"])
         self.assertTrue(action["callbackSetterRejectedWithoutMutation"])
@@ -4628,7 +4635,19 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
             smoke.verify_late_callback_write_fence_action(
-                runtime_output + "\n" + smoke.PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS[0],
+                runtime_output + "\n" + smoke.PLAYER_ACTION_DURABLE_RECEIPT_MARKERS[0],
+                client_output,
+                client_report,
+            )
+
+        mismatched_intent = runtime_output.replace(
+            f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY}",
+            f"action_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY}",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
+            smoke.verify_late_callback_write_fence_action(
+                mismatched_intent,
                 client_output,
                 client_report,
             )

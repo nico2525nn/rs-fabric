@@ -148,7 +148,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 || actionPosition == null
                 || !world.getServer().isOnThread()
                 || !world.getBlockState(actionPosition).isOf(Blocks.GLASS)
-                || !M3PlayerBreakFenceTestAccess.isRustTrackedCell(world.getServer(), actionPosition)) {
+                || !M3PlayerSessionBridge.pendingRustWorldMutation(world.getServer())) {
             throw new IllegalStateException(
                     "late callback registration probe did not reach its exact admitted Glass break");
         }
@@ -163,7 +163,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         lateCallbackWriteRegistered = true;
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED action=%d,%d,%d target=%d,%d,%d "
-                        + "tracked_cell=false registered_at_try_break_head=true%n",
+                        + "target_tracked_cell=false pending_rust_mutation=true "
+                        + "registered_at_try_break_head=true%n",
                 actionPosition.getX(),
                 actionPosition.getY(),
                 actionPosition.getZ(),
