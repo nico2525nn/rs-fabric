@@ -1,19 +1,24 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-11T14:49:10Z",
+  "capturedAtUtc": "2026-11-11T14:54:34Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "pullRequest": {
     "number": 369,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/369",
     "repositoryVisibility": "private",
-    "state": "OPEN",
-    "draft": true,
+    "state": "MERGED",
+    "draft": false,
     "branch": "goal/m3-java-domain-boundary",
     "baseCommit": "02eb6bb867b77d27d45f4e8de9d42e4a015eec5e",
     "verifiedHead": "495796ffb7acb7bb738bf92874589ac0ae5b47f9",
     "verifiedTree": "9020afc43406287ceb1e77d8662a6a7ce6303e2e",
-    "runtimeMatrixHead": "a6e9c548c73494f20ad41f2142467ff0055e4378"
+    "runtimeMatrixHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
+    "reviewedHead": "3c4f942bc83f7d23370afe01fe7a306f6eba2a20",
+    "reviewedTree": "c1f81e4f374d23fda9964e9c16935bca6c31fb3d",
+    "mergeCommit": "3c36e163d337673e7d28defd04dbfde25945f861",
+    "mergeTree": "c1f81e4f374d23fda9964e9c16935bca6c31fb3d",
+    "mergedAtUtc": "2026-11-11T14:52:57Z"
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -176,13 +181,13 @@
   },
   "scopeAndOpenWork": {
     "independentExactHeadReview": {
-      "head": "699a574be907fa2868732f4afc6fb59abfb72cf1",
-      "tree": "dbe8888e4e0427c12f02d9b9c1423621e931ab2f",
+      "head": "3c4f942bc83f7d23370afe01fe7a306f6eba2a20",
+      "tree": "c1f81e4f374d23fda9964e9c16935bca6c31fb3d",
       "scoreOutOf10": 9,
       "actionableFindings": 0,
       "result": "approved for the bounded fail-closed/recovery scope; general Java fallback and broad Mod compatibility remain open"
     },
-    "prReadyOrMerged": false,
+    "prReadyOrMerged": true,
     "knownLimitation": "The verified callback failure modes fail closed and recover; this slice does not provide Java fallback for every runtime callback registration.",
     "javaRemainsPhysicalWorldWriter": true,
     "m3ExitComplete": false,
