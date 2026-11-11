@@ -1,4 +1,46 @@
 <a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+<a id="m3-pr368-cross-cell-write-fail-closed-2026-11-11"></a>
+## M3 tracked cross-cell write rejection and same-world recovery — private PR #368 — 2026-11-11
+
+### Source and architecture
+
+Private [PR #368](https://github.com/nico2525nn/rs-fabric/pull/368) is OPEN / Draft on dedicated branch `goal/m3-cross-cell-write-fail-closed`, based on `origin/main` `76f966fdc8c768c3b1d6e5103b01198c5f8ef712`. The tested source head is `f67e056e1c363c379a316fafba7b37cc2c218685` / tree `3c7a1ca042b7dd0a3c601d068d59987b32e72274`; it was pushed before the source-bound live run and the worktree was clean at run start. Root `main` received no direct change. `PLAN.md` remains unchanged and authoritative (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+The tested follow-ups make the sequential synthetic player search for a safe loaded-air corridor before targeting adjacent cells, update Rust's pinned M3 frontend JAR digest to the exact reviewed build (`c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a`), and verify persisted state via Chunk Data instead of requiring a live update for the restored Air cell. The Java runtime still owns physical Minecraft world writes; this PR adds no ordinary startup selector or general authority-transfer path.
+
+### Local build and tests
+
+All gates ran locally with persistent `TMPDIR`, Cargo target, Gradle home, and Python cache under `/home/nico/dev/rs-fabric-cache`; no large output was written under `/tmp` or external storage.
+
+| Gate | Result |
+|---|---|
+| Gradle, host JDK 25 / Java 17 code toolchain | `./gradlew --no-daemon --rerun-tasks test` passed; **42 tasks executed, 498 tests in 63 reports, zero failures/errors/skips**. The JUnit archive is 47,973 bytes, SHA-256 `68b13e2eabbb073ed14219830faee340f6f5a887c0af28f1c93a744dca1bfd9b`. |
+| Rust formatting | `cargo fmt --all -- --check` passed. |
+| Rust `jvm-callback` | Complete serial and subsequent default-parallel reruns each passed: **431 library tests (1 existing ignored), 54 binary tests, 1 integration test, 1 doctest**. One intervening parallel run failed once in the unrelated `installed_observer_report_temp_is_kept_until_its_launch_releases_the_reservation` assertion; the focused test and both complete reruns passed. The cause was not established, so the failure transcript is retained and remains subject to independent review. |
+| Python Phase 1 | **88/88 passed.** |
+| Python installed-player harness | **123/123 passed.** |
+| Diff validation | `git diff --check` passed. |
+
+Rust test, Gradle, Python, cleanup transcripts and their hashes are listed in [the evidence manifest](evidence/m3-pr368-cross-cell-write-fail-closed-2026-11-11.json). After verification, `cargo clean` removed 5,066 files and 4.0 GiB from the task Cargo target. A Gradle-created zero-byte `fabric-frontend/logs/latest.log` was inspected and removed. No Prism process was running; the active PR worktree remains until review.
+
+### Headless installed Minecraft result
+
+On exact source head `f67e056e`, the local installed-server harness passed against Minecraft 1.20.1 / Fabric Loader 0.19.5 with one offline loopback player using a headless Protocol 763 client. The initial runtime returned exit code 1 **as the injected fail-closed condition requires**; the overall harness returned 0 after same-world recovery. Fabric's observer captured 4,120 classes and 644 Mixin method observations, complete, with the probe marker present.
+
+The safe view targeted adjacent cells `(-66,66,41)` and `(-66,66,42)`. The first Glass break committed with operation sequence 1, durable sequence 377, revision 1, and Air/state ID 0. While action 2 was waiting for its Rust mutation, the separately loaded Fabric Mod attempted Gold at `(-66,66,41)`. The setter was denied, returned false, and left the tracked cell Air. Only one receipt was accepted; action 2 received no receipt, and the tick stopped fail-closed at sequence 413. The first client saw Air at the committed cell and Glass/state ID 519 at the adjacent cell.
+
+A fresh runtime then reopened the **same world** for the **same player UUID** `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`, restored checkpoint revision 1 with one cell, and read Air/state 0 for `(-66,66,41)` plus Glass/state 519 for `(-66,66,42)` from Protocol 763 Chunk Data. Recovery runtime exit code was 0. The runner emitted `M3_INSTALLED_PLAYER_SESSION_OK`; structured result SHA-256 is `d44ddc1ac73b7ba0238aa384e513413d30c2d09a22004223d9dc958d1f152b12`.
+
+Raw evidence is under `/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a`. The action runtime log (53,399 bytes) hashes to `16bffed5f5cc35397578f857af7370aad9445da875aaa7f762909a32c4a179de`; the client report (20,014 bytes) hashes to `9f250f9547d2901c93e84a5d5c9c31a864313cde5136f032588f768343647f4c`; the reload runtime log (26,885 bytes) hashes to `28106f238325464c727ed4877b76e37f7fe523f336ea4efb7b4f0b597349544d`; and the reload client log (372 bytes) hashes to `42a456b94fc8b0af8cb781b3df0f0c53173029e64932c5f16943ce3af654af98`.
+
+### Scope and review state
+
+This proves one tracked cross-cell write rejection and same-world recovery cut only. It does not establish arbitrary Fabric/Mixin/Create compatibility, physical power-loss recovery, broad online authentication, a complete production World Authority, M3 Exit, or M4–M12 completion. Java remains the physical writer. The user reports severe Prism foreground-focus theft; this run unset display, Wayland, and D-Bus variables and launched no Prism or Minecraft GUI. Host focus behavior was not tested; treat GUI focus acceptance as unverified.
+
+No Actions workflow was manually dispatched, and GitHub reported zero Actions runs for the tested source commit. PR #368 remains Draft and unmerged pending independent strict review of its final exact head. Do not merge while the one-off Rust test failure remains unexplained or if the reviewer reports any actionable finding. The Goal remains active.
+
+---
+
 <a id="m3-pr361-postmerge-current-main-2026-11-11"></a>
 ## M3 post-merge durable two-session verification on current main — 2026-11-11
 

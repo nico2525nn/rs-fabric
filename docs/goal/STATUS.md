@@ -1,3 +1,15 @@
+<a id="m3-pr368-cross-cell-write-fail-closed-2026-11-11"></a>
+## Latest status — M3 tracked cross-cell write rejection verified — 2026-11-11
+
+The M0–M12 Goal remains **active**. Private [PR #368](https://github.com/nico2525nn/rs-fabric/pull/368) is OPEN / Draft on dedicated branch `goal/m3-cross-cell-write-fail-closed`, based on `origin/main` `76f966fdc8c768c3b1d6e5103b01198c5f8ef712`. Tested implementation head `f67e056e1c363c379a316fafba7b37cc2c218685` / tree `3c7a1ca042b7dd0a3c601d068d59987b32e72274` is pushed and clean. The root `main` worktree was not changed. `PLAN.md` remains the architecture source with SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+The follow-up selects a safe loaded-air corridor for the synthetic sequential player, pins the resulting reviewed frontend JAR in the M3 trust boundary, and checks rejected-state recovery from exact Protocol 763 Chunk Data. On real headless Minecraft 1.20.1 / Fabric Loader 0.19.5, the first Glass break committed at revision 1. During the adjacent second action's pending Rust mutation, a separately loaded Fabric Mod's Gold write to the first Rust-tracked Air cell was denied; `setBlockState` returned false, the cell stayed Air, no second receipt was accepted, and the tick stopped fail-closed at sequence 413. The smoke harness exited 0 after a fresh same-world restart restored the one-cell checkpoint and read Air for the committed cell and Glass (state 519) for the uncommitted cell with the same player identity.
+
+Local validation: Gradle reran all 42 tasks and passed **498 tests / 63 reports** with zero failures, errors, or skips; Rust `jvm-callback` passed 431 library tests (1 existing ignored), 54 binary tests, 1 integration test, and 1 doctest; `cargo fmt --check`, Phase 1 Python (88), and M3 Python (123) passed. One intervening parallel Rust run failed a single existing observer-report temporary-file cleanup assertion. The focused test, a complete serial suite, and the next complete parallel suite passed; the one-off failure's cause is not established and remains visible in the verification manifest for independent review. The 4.0 GiB Cargo target was removed after capturing logs and JUnit reports.
+
+No GitHub Actions workflow was manually dispatched; GitHub reports zero runs for the tested source commit. The user reports Prism steals foreground focus. All live commands were headless with display, Wayland, and D-Bus variables unset; no Prism or Minecraft GUI was launched, and desktop focus was not tested. B-M3 remains Critical/Open, Java remains the physical world writer, the rest of the M3 Exit matrix remains open, and M4–M12 are not complete. Keep PR #368 Draft and unmerged until an independent strict review of the final PR head finds no actionable issue. Details: [verification](VERIFICATION.md#m3-pr368-cross-cell-write-fail-closed-2026-11-11), [evidence manifest](evidence/m3-pr368-cross-cell-write-fail-closed-2026-11-11.json).
+---
+
 <a id="m3-pr361-postmerge-current-main-2026-11-11"></a>
 ## Latest status — PR #361 durable-action scenario revalidated on current main — 2026-11-11
 

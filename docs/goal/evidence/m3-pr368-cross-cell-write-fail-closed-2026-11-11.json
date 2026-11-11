@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "pull_request": {
+    "number": 368,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/368",
+    "state_at_capture": "OPEN",
+    "draft": true,
+    "merge_allowed": false,
+    "review_status": "pending independent strict review of final PR head"
+  },
+  "source": {
+    "branch": "goal/m3-cross-cell-write-fail-closed",
+    "tested_commit": "f67e056e1c363c379a316fafba7b37cc2c218685",
+    "tested_tree": "3c7a1ca042b7dd0a3c601d068d59987b32e72274",
+    "base": "76f966fdc8c768c3b1d6e5103b01198c5f8ef712",
+    "working_tree_clean_before_live_run": true,
+    "root_main_modified": false,
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "changes": [
+    "Select a safe loaded-air corridor and exact cardinal player view for the synthetic sequential cross-cell fixture; refuse to overwrite natural terrain.",
+    "Pin the reviewed frontend artifact SHA-256 c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a in the M3 installed-profile trust boundary and regression test.",
+    "Verify the failed cross-cell recovery state from Protocol 763 Chunk Data without requiring an impossible live Block Update for the already-persisted Air cell."
+  ],
+  "verification": {
+    "gradle": {
+      "command": "./gradlew --no-daemon --rerun-tasks test",
+      "host_jdk": 25,
+      "code_toolchain_jdk": 17,
+      "result": "passed",
+      "tasks_executed": 42,
+      "junit_reports": 63,
+      "tests": 498,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/gradle-tests.log",
+        "bytes": 6312,
+        "sha256": "51c5d65b3d03ce05beaea9444a3347ba0ac93ed4b05845806508d447d411332b"
+      },
+      "junit_archive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/gradle-junit-reports.zip",
+        "bytes": 47973,
+        "sha256": "68b13e2eabbb073ed14219830faee340f6f5a887c0af28f1c93a744dca1bfd9b"
+      },
+      "frontend_jar": {
+        "bytes": 496709,
+        "sha256": "c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a"
+      }
+    },
+    "rust": {
+      "format": "cargo fmt --all -- --check passed",
+      "feature": "jvm-callback",
+      "passing_full_runs": [
+        {
+          "mode": "serial",
+          "library_tests_passed": 431,
+          "library_tests_ignored": 1,
+          "binary_tests_passed": 54,
+          "integration_tests_passed": 1,
+          "doctests_passed": 1,
+          "transcript": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-serial.log",
+            "bytes": 52871,
+            "sha256": "2c68fdb18af96d026db635d52c1844133eee5165e2ad4bf33accc26ff485e730"
+          }
+        },
+        {
+          "mode": "default parallel",
+          "library_tests_passed": 431,
+          "library_tests_ignored": 1,
+          "binary_tests_passed": 54,
+          "integration_tests_passed": 1,
+          "doctests_passed": 1,
+          "transcript": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-rerun.log",
+            "bytes": 52871,
+            "sha256": "033e8c83ada1579e054767e4bda3d8dea4388a384461929a618fc327e2040e04"
+          }
+        }
+      ],
+      "intermediate_test_observation": {
+        "result": "one run failed one unrelated observer-report temp cleanup assertion; the focused test, full serial suite, and subsequent full parallel suite passed",
+        "unresolved_root_cause": true,
+        "transcript": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests.log",
+          "bytes": 52871,
+          "sha256": "31fd69fc95f69fc09f6d5f743b83c312b117e9b7d52cbe9444c8cbac31a38bf3"
+        }
+      },
+      "cargo_target_cleanup": {
+        "result": "passed",
+        "files_removed": 5066,
+        "size_reported_removed": "4.0 GiB",
+        "transcript": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-clean.log",
+          "bytes": 38,
+          "sha256": "ffc9e3a0d2fb8feaa91f9bbd2b5e87a0f217956613726dae7616bdeb006f9a89"
+        }
+      }
+    },
+    "python": {
+      "phase1_tests_passed": 88,
+      "phase1_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-phase1-tests.log",
+        "bytes": 2991,
+        "sha256": "3d6b0e6cef2efdd8fe3509539d6349967e307ffdcf73d65164cd4e8ae86d796e"
+      },
+      "m3_tests_passed": 123,
+      "m3_transcript": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-tests.log",
+        "bytes": 223,
+        "sha256": "cd7b18b682b54a1493125b31837c0162b5ba5d979f94d420e120863351b8884e"
+      }
+    },
+    "installed_headless_minecraft": {
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-tracked-cross-cell-write-reject-and-reload",
+      "source_commit": "f67e056e1c363c379a316fafba7b37cc2c218685",
+      "overall_exit_code": 0,
+      "success_marker": "M3_INSTALLED_PLAYER_SESSION_OK",
+      "server": "Minecraft 1.20.1, Fabric Loader 0.19.5, offline loopback listener",
+      "client": "headless Protocol 763",
+      "prism_or_minecraft_gui_launched": false,
+      "world": "rs-fabric-m3-54ff2db0d270445dba0044323ca3455a",
+      "world_id": "c4d635c5-c8b1-468f-b105-fcb24b4d1bb8",
+      "player_uuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "positions": {
+        "committed_first_cell": [-66, 66, 41],
+        "rejected_second_cell": [-66, 66, 42],
+        "blocked_mod_write_target": [-66, 66, 41]
+      },
+      "first_durable_receipt": {
+        "operation_sequence": 1,
+        "durable_sequence": 377,
+        "revision": 1,
+        "after_state_id": 0
+      },
+      "cross_cell_failure": {
+        "pending_action_count": 2,
+        "accepted_receipt_count": 1,
+        "blocked_setter_returned_false": true,
+        "tracked_cell_remained_air": true,
+        "second_action_received_no_receipt": true,
+        "tick_stopped_fail_closed": true,
+        "stopped_sequence": 413,
+        "runtime_exit_code": 1
+      },
+      "same_world_recovery": {
+        "runtime_exit_code": 0,
+        "same_world": true,
+        "same_player_identity": true,
+        "checkpoint_revision": 1,
+        "checkpoint_cells": 1,
+        "first_cell_chunk_state_id": 0,
+        "second_cell_chunk_state_id": 519,
+        "same_client_identity_saw_air_and_glass": true
+      },
+      "fabric_observer": {
+        "captured_classes": 4120,
+        "mixin_method_observations": 644,
+        "complete": true,
+        "probe_marker_observed": true
+      },
+      "result_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/result.json",
+        "bytes": 11321,
+        "sha256": "d44ddc1ac73b7ba0238aa384e513413d30c2d09a22004223d9dc958d1f152b12"
+      },
+      "runtime_log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-runtime.log",
+        "bytes": 53399,
+        "sha256": "16bffed5f5cc35397578f857af7370aad9445da875aaa7f762909a32c4a179de"
+      },
+      "client_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-client-report.json",
+        "bytes": 20014,
+        "sha256": "9f250f9547d2901c93e84a5d5c9c31a864313cde5136f032588f768343647f4c"
+      },
+      "reload_runtime_log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-runtime.log",
+        "bytes": 26885,
+        "sha256": "28106f238325464c727ed4877b76e37f7fe523f336ea4efb7b4f0b597349544d"
+      },
+      "reload_client_log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-client.log",
+        "bytes": 372,
+        "sha256": "42a456b94fc8b0af8cb781b3df0f0c53173029e64932c5f16943ce3af654af98"
+      }
+    },
+    "github_actions": {
+      "manual_workflow_dispatch": false,
+      "runs_for_tested_source_commit": 0
+    },
+    "desktop": {
+      "display_wayland_and_dbus_unset_for_live_run": true,
+      "prism_processes_present_after_run": false,
+      "host_focus_behavior_tested": false,
+      "focus_acceptance": "unverified; user reports Prism steals foreground focus"
+    },
+    "diff_check": "git diff --check passed"
+  },
+  "scope": {
+    "proven": [
+      "one offline synthetic Protocol 763 player's first adjacent Glass break durably commits",
+      "a separately loaded Fabric Mod cannot change the Rust-tracked Air cell to Gold while the next cross-cell mutation is pending",
+      "the denied setter returns false, no mutation occurs, no second receipt is accepted, and the tick fails closed",
+      "a same-world restart restores the one-cell Rust checkpoint and reads Air plus Glass through Protocol 763 Chunk Data for the same player identity"
+    ],
+    "not_proven": [
+      "arbitrary Fabric/Mixin/Create compatibility or unknown Mod behavior",
+      "physical power-loss recovery, broad production online authentication, or M3 Exit",
+      "ordinary Rust Only/Hybrid selection, a complete shared World Authority, performance, soak, public release, or M4-M12 acceptance"
+    ]
+  }
+}
