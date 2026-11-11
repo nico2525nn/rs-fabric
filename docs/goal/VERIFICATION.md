@@ -49,11 +49,17 @@ The independent review of head `66b553f1` found that the raw `reload-client-repo
 
 The final correction used clean source commit `a508ca5f84afecb90f4442abc9250242c5fbf514` / tree `b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9` and run `6a561504bedc428a9f28ebbcef565cf0`. The headless runtime again emitted `M3_INSTALLED_PLAYER_SESSION_OK`; the injected action exited 1 as required, and the same-world reload exited 0 with `--m3-player-action-glass-durable-recovery-smoke-reload`. The same synthetic player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` reloaded Air/state 0 at `(118,65,103)` and Glass/state 519 at `(118,65,104)`. `result.json` records `reload-client-report.json` as **15,205 bytes**, SHA-256 `3cf5aef8446261cc305bba9172e24b0e301c3864f517ffdf77ffc840a28dad7b`; those values match the retained raw file. The structured result is 11,508 bytes, SHA-256 `c9c8325d4c158aa79d19efbbf9273592d12ab619e8aa9a6e744510338e746643`. The remediation manifest lists all retained artifact hashes.
 
+### Independent strict review
+
+Independent strict review covered exact PR tip `54ba374a9260bee68a6e3717d32234b731e080b5` / tree `04fcbf9a85b612612f420a6b476f4a83720c4baa`, based on `76f966fdc8c768c3b1d6e5103b01198c5f8ef712`. It scored **9/10** with no actionable P0–P3 findings and recommended marking the PR ready and merging. The review verified the cumulative implementation diff, synchronized PR description and ledger, all prior fixes, the retained raw reload-report checksum, and consistency of the claimed test totals. It noted the original fork-race failure's PID/timing were not captured; that limitation remains explicit.
+
+The reviewed implementation source remains `a508ca5f84afecb90f4442abc9250242c5fbf514` / tree `b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9`; tip `54ba374a` only updates documentation/evidence. A new ledger commit records this review and must preserve that source tree. No tests were rerun for the review itself.
+
 ### Scope and review state
 
 This proves one tracked cross-cell write rejection and same-world recovery cut only. It does not establish arbitrary Fabric/Mixin/Create compatibility, physical power-loss recovery, broad online authentication, a complete production World Authority, M3 Exit, or M4–M12 completion. Java remains the physical writer. The user reports severe Prism foreground-focus theft; both installed-server runs unset display, Wayland, and D-Bus variables and launched no Prism or Minecraft GUI. The current GNOME setting is `focus-new-windows=smart`, and Prism's documented CLI options do not provide a minimize/no-focus switch. Host focus acceptance remains failed by user report; no GUI was launched to test it.
 
-No Actions workflow was manually dispatched. PR #368 remains Draft and unmerged pending independent strict re-review of the current remote branch head. Findings from the prior 8/10 reviews are addressed in commits `05f5d03a`, `43a584d0`, and `a508ca5f`, with the progress ledger pushed afterward. Keep the remaining M3/M4–M12 blockers open and the Goal active.
+No Actions workflow was manually dispatched. PR #368's implementation diff passed independent strict review at tip `54ba374a` with 9/10 and zero actionable findings. Findings from the prior 8/10 reviews are addressed in commits `05f5d03a`, `43a584d0`, and `a508ca5f`; a documentation-only ledger update records this review before merge. Keep the remaining M3/M4–M12 blockers open and the Goal active.
 
 ---
 

@@ -8,7 +8,7 @@
     "previous_review_head": "66b553f1ad0c7a47ccd24e8e312e6bacff087fa0",
     "previous_review_score": 8,
     "previous_actionable_findings": 1,
-    "final_review_status": "pending independent strict re-review after the raw reload Chunk Data report was hash-bound",
+    "final_review_status": "Independent strict review of tip 54ba374a9260bee68a6e3717d32234b731e080b5 scored 9/10 with zero actionable P0-P3 findings and recommended merge; a documentation-only ledger update records the result before merge.",
     "review_history": [
       {
         "head": "9c3677fc57cc62130d05dc6b427a674ece6bbd83",
@@ -19,8 +19,33 @@
         "head": "66b553f1ad0c7a47ccd24e8e312e6bacff087fa0",
         "score": 8,
         "actionable_findings": 1
+      },
+      {
+        "head": "54ba374a9260bee68a6e3717d32234b731e080b5",
+        "tree": "04fcbf9a85b612612f420a6b476f4a83720c4baa",
+        "score": 9,
+        "actionable_findings": 0,
+        "recommendation": "mark ready and merge"
       }
-    ]
+    ],
+    "latest_independent_review": {
+      "head": "54ba374a9260bee68a6e3717d32234b731e080b5",
+      "tree": "04fcbf9a85b612612f420a6b476f4a83720c4baa",
+      "base": "76f966fdc8c768c3b1d6e5103b01198c5f8ef712",
+      "score": 9,
+      "actionable_findings": 0,
+      "recommendation": "mark ready and merge",
+      "scope": [
+        "cumulative implementation diff",
+        "updated PR body and evidence ledger",
+        "previous review fixes",
+        "raw reload-client-report byte count and SHA-256 against retained file",
+        "recorded test counts and artifact hashes"
+      ],
+      "implementation_source_head": "a508ca5f84afecb90f4442abc9250242c5fbf514",
+      "implementation_source_tree": "b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9",
+      "reviewer_reported_limitation": "The original fork-race failure PID and timing were not captured; this limitation remains explicitly recorded."
+    }
   },
   "source": {
     "branch": "goal/m3-cross-cell-write-fail-closed",
