@@ -295,6 +295,9 @@ public final class M3PlayerSessionBridge {
     private static boolean pendingJavaFallbackAction;
     private static boolean pendingRustPlayerActionMutationBaseline;
     private static boolean pendingRustPlayerActionMutationActive;
+    private record FabricPlayerBlockBreakCallbackScope(MinecraftServer server, int depth) {}
+    private static final ThreadLocal<FabricPlayerBlockBreakCallbackScope> FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE =
+            new ThreadLocal<>();
     private record PendingActionAbortAcknowledgement(long generation, long operationSequence, UUID idempotencyKey) {}
     private static final ThreadLocal<PendingActionAbortAcknowledgement> ACTION_ABORT_ACK_AFTER_HANDLER =
             new ThreadLocal<>();
@@ -2868,6 +2871,45 @@ public final class M3PlayerSessionBridge {
         return pendingRustWorldMutation(server) && transaction != null
                 ? transaction.operationSequence()
                 : 0;
+    }
+
+    public static void enterFabricPlayerBlockBreakCallback(World candidateWorld) {
+        if (!(candidateWorld instanceof ServerWorld serverWorld)
+                || !serverWorld.getServer().isOnThread()) {
+            throw new IllegalStateException(
+                    "Fabric player block-break callbacks must run on their exact Minecraft server thread");
+        }
+        MinecraftServer server = serverWorld.getServer();
+        FabricPlayerBlockBreakCallbackScope previous = FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.get();
+        if (previous != null && previous.server() != server) {
+            throw new IllegalStateException("nested Fabric block-break callbacks crossed Minecraft servers");
+        }
+        FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.set(
+                new FabricPlayerBlockBreakCallbackScope(server, previous == null ? 1 : previous.depth() + 1));
+    }
+
+    public static void exitFabricPlayerBlockBreakCallback(World candidateWorld) {
+        if (!(candidateWorld instanceof ServerWorld serverWorld)
+                || !serverWorld.getServer().isOnThread()) {
+            throw new IllegalStateException(
+                    "Fabric player block-break callbacks must exit on their exact Minecraft server thread");
+        }
+        MinecraftServer server = serverWorld.getServer();
+        FabricPlayerBlockBreakCallbackScope current = FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.get();
+        if (current == null || current.server() != server || current.depth() < 1) {
+            throw new IllegalStateException("Fabric player block-break callback scope is unbalanced");
+        }
+        if (current.depth() == 1) {
+            FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.remove();
+        } else {
+            FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.set(
+                    new FabricPlayerBlockBreakCallbackScope(server, current.depth() - 1));
+        }
+    }
+
+    static boolean isInFabricPlayerBlockBreakCallback(MinecraftServer server) {
+        FabricPlayerBlockBreakCallbackScope scope = FABRIC_PLAYER_BLOCK_BREAK_CALLBACK_SCOPE.get();
+        return server != null && scope != null && scope.server() == server && scope.depth() > 0;
     }
 
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {

@@ -27,6 +27,7 @@
     "M3PlayerActionProbeMixin",
     "M3VanillaPlayerDataBackupCrashProbeMixin",
     "M3PlayerActionWorldWriteIntentMixin",
+    "M3FabricPlayerBlockBreakCallbackScopeMixin",
     "M3ServerPropertiesSnapshotMixin",
     "M3UnloadedChunkMapProbeMixin",
     "BlockEntityOwnershipProbeMixin",
