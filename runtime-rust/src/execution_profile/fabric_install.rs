@@ -49,7 +49,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // mutation fence for all Java world-cell writes; the bridge digest binds the generation-scoped
 // bounded mailboxes used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "da8dd1e8afa2d075189e17fb336f8599038f19d2ae4db56682a81c40dd1daef2";
+    "a4ec8b21d59e91cfeb9d0542565532584178405fbf4eb4f20c1930a1ff5d21d0";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -853,7 +853,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "da8dd1e8afa2d075189e17fb336f8599038f19d2ae4db56682a81c40dd1daef2"
+            "a4ec8b21d59e91cfeb9d0542565532584178405fbf4eb4f20c1930a1ff5d21d0"
         );
     }
 
