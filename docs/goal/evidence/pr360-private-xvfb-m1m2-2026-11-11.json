@@ -11,7 +11,9 @@
     "testedImplementationCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
     "testedImplementationTree": "2f735161681d270112d3713df71500858a0bd749",
     "reviewFixCommit": "f898458244744821fdc19d24c747741d4009fd1b",
-    "reviewFixTree": "bc55edf006c101ae68099b3f8ac8d6e78032f88a"
+    "reviewFixTree": "bc55edf006c101ae68099b3f8ac8d6e78032f88a",
+    "sandboxHardeningCommit": "013c193f044207688e6f403be32e3ffce868f9ad",
+    "sandboxHardeningTree": "cd36f1968b5dc2836e5cccdb9068ce1dcb2f9116"
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -33,11 +35,11 @@
     "command": "PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix test_m2_visual_review",
     "passed": 96,
     "failed": 0,
-    "durationSeconds": 6.688,
-    "sourceCommit": "f898458244744821fdc19d24c747741d4009fd1b",
-    "sourceTree": "bc55edf006c101ae68099b3f8ac8d6e78032f88a",
-    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-focused-python-tests-f8984582.log",
-    "logSha256": "7ae1ba54d2e8563ed0636dfbe150eaa5fd463f60930ddd31035bffa151354486"
+    "durationSeconds": 6.569,
+    "sourceCommit": "013c193f044207688e6f403be32e3ffce868f9ad",
+    "sourceTree": "cd36f1968b5dc2836e5cccdb9068ce1dcb2f9116",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-focused-python-tests-013c193f.log",
+    "logSha256": "ba5c1ede10b12f085bc39e77df8bff9f48c68117f1dafee54b0cb42818edf3c1"
   },
   "m1InstalledClient": {
     "result": "PASS",
@@ -46,6 +48,8 @@
     "protocol": 763,
     "javaAuthentication": "offline loopback fixture",
     "cycles": 3,
+    "runSourceCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
+    "flatpakNodeviceAllApplied": false,
     "checks": {
       "prismClientLogin": true,
       "fabricAndMixinObservedEachCycle": true,
@@ -72,6 +76,8 @@
     "realPrismClientConnection": true,
     "realPrismClientWorldLoad": true,
     "authentication": "offline loopback fixture; Java online authentication not exercised",
+    "matrixRunSourceCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
+    "matrixReRunAfterNodeviceHardening": false,
     "nestedReviewCopiesSynchronized": true,
     "reviewReconciliation": {
       "command": "python3 -B scripts/m2-record-visual-review.py --report <persistent M2 matrix report> --confirm-world-loaded",
@@ -93,8 +99,19 @@
       "The Rust candidate does not persist Minecraft world or playerdata.",
       "Terrain and block-state parity are unproven.",
       "Fragmentation records application write calls, not TCP segments or server recv boundaries.",
-      "Online authentication, gameplay packet parity, registries, and unprobed Mod behavior are outside this matrix."
+      "Online authentication, gameplay packet parity, registries, and unprobed Mod behavior are outside this matrix.",
+      "The installed Flatpak context has devices=all. This real-client matrix predates the wrapper's --nodevice=all hardening and has not been repeated with that override."
     ]
+  },
+  "flatpakSandboxProbe": {
+    "flatpakVersion": "1.16.6",
+    "installedDevicePermissionContext": "devices=all",
+    "wrapperOverride": "--nodevice=all",
+    "command": "flatpak run --command=sh --nodevice=all --nosocket=pulseaudio --no-session-bus --no-a11y-bus --no-documents-portal org.prismlauncher.PrismLauncher -c <device-path assertions>",
+    "result": "PASS; /dev/snd, /dev/audio, /dev/dsp, /dev/dri, /dev/input, /dev/bus/usb, and /dev/kvm were absent",
+    "prismGuiLaunched": false,
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-flatpak-nodevice-all-probe-013c193f.log",
+    "logSha256": "3a4833e2882ac1407cf6256aae17db98347633af957e33a8d2465d6788a7187a"
   },
   "focusAndAudioIsolation": {
     "testCallerDisplay": "unset",
@@ -103,9 +120,9 @@
     "hostXauthority": "unset in app processes",
     "hostWayland": "unavailable to app processes",
     "sessionBus": "unavailable to app processes",
-    "audio": "PulseAudio socket denied; OpenAL null and SDL dummy requested; no playback measurement",
-    "flatpakDevicePermissionContext": "devices=all retained; raw host device access is not denied",
-    "audioSilenceAcceptance": "unproven",
+    "audio": "Captured real-client run denied PulseAudio and requested OpenAL null / SDL dummy, but retained devices=all; playback was not measured",
+    "flatpakDevicePermissionContext": "installed devices=all is now overridden by --nodevice=all for future wrapper runs; a Flatpak shell probe confirmed device paths were absent",
+    "audioSilenceAcceptance": "not verified by a real client under the new device-denied wrapper",
     "desktopFocusAcceptance": "failed/unresolved; user's latest report says the observed Prism launch still steals focus",
     "noDesktopPrismLaunchedDuringReviewFix": true,
     "claim": "These process-environment results do not override the user's reported focus theft and do not establish desktop focus safety or total audio silence."
