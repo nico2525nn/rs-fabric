@@ -1132,6 +1132,37 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertIsNone(bridge_close)
 
+    def test_player_close_deferred_only_matches_the_exact_unresolved_durable_gate(self):
+        marker = (
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=1 terminal=false error="
+            + smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR
+        )
+        match = smoke_module.m3_rust_player_session_close_deferred_match(
+            marker,
+            smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+        )
+        self.assertIsNotNone(match)
+        self.assertEqual(("1", "false"), match.groups()[:2])
+
+        self.assertIsNone(
+            smoke_module.m3_rust_player_session_close_deferred_match(
+                marker.replace("terminal=false", "terminal=true"),
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+        self.assertIsNone(
+            smoke_module.m3_rust_player_session_close_deferred_match(
+                marker.replace("unresolved durable world gate", "other reason"),
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+        self.assertIsNone(
+            smoke_module.m3_rust_player_session_close_deferred_match(
+                marker + "\n" + marker,
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+
     def test_cross_target_storage_marker_is_not_expected_in_the_players_spawn_view(self):
         for phase in (
             "cross-target-queued-crash",
