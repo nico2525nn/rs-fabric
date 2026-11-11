@@ -4152,7 +4152,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return true;
         }
         boolean trackedCell = participant.hasWorldAuthorityCell(server, position);
-        if (M3PlayerSessionBridge.pendingRustWorldMutation(server) && trackedCell) {
+        boolean playerBlockBreak = M3PlayerSessionBridge.isInPlayerBlockBreak(server);
+        if (M3PlayerSessionBridge.pendingRustWorldMutation(server)
+                && (trackedCell || playerBlockBreak)) {
             long operationSequence = M3PlayerSessionBridge.pendingRustWorldMutationOperationSequence(server);
             Long lastLoggedOperation = PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS.put(
                     server, operationSequence);
@@ -4161,13 +4163,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=%d "
                                 + "position=%d,%d,%d "
                                 + "current=%s requested=%s pending_rust_mutation=true "
+                                + "tracked_cell=%s player_break_scope=%s "
                                 + "reason=world-write-would-race-rust-commit%n",
                         operationSequence,
                         position.getX(),
                         position.getY(),
                         position.getZ(),
                         Registries.BLOCK.getId(currentState.getBlock()),
-                        Registries.BLOCK.getId(nextState.getBlock()));
+                        Registries.BLOCK.getId(nextState.getBlock()),
+                        trackedCell,
+                        playerBlockBreak);
             }
             return false;
         }
