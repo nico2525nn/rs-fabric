@@ -4,7 +4,7 @@
 
 ### Source and architecture
 
-Private [PR #368](https://github.com/nico2525nn/rs-fabric/pull/368) is OPEN / Draft on dedicated branch `goal/m3-cross-cell-write-fail-closed`, based on `origin/main` `76f966fdc8c768c3b1d6e5103b01198c5f8ef712`. The implementation/test head is `43a584d0428d1ef4a567a7f7794e9774adff7255` / tree `7e686692327c248def53aafc217073e8644a1c38`; a subsequent pushed docs commit records this review update. The original live run used clean source head `f67e056e1c363c379a316fafba7b37cc2c218685`; the corrected live run used clean head `05f5d03a09c0b367624c4416f3cfc17cb68b8d64` / tree `d16cbc9f4c6d46a00521a6684795b26626ee3182`. Rust test synchronization was added in `43a584d0`. Root `main` received no direct change. `PLAN.md` remains unchanged and authoritative (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+Private [PR #368](https://github.com/nico2525nn/rs-fabric/pull/368) is OPEN / Draft on dedicated branch `goal/m3-cross-cell-write-fail-closed`, based on `origin/main` `76f966fdc8c768c3b1d6e5103b01198c5f8ef712`. The implementation/test head is `a508ca5f84afecb90f4442abc9250242c5fbf514` / tree `b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9`; a subsequent pushed docs commit records this review update. The original live run used clean source head `f67e056e1c363c379a316fafba7b37cc2c218685`; the corrected runtime-option run used clean head `05f5d03a09c0b367624c4416f3cfc17cb68b8d64`; the corrected report-hash run used clean head `a508ca5f`. Rust test synchronization was added in `43a584d0`; the final source addition in `a508ca5f` is limited to Python evidence generation and its regression. Root `main` received no direct change. `PLAN.md` remains unchanged and authoritative (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
 The tested follow-ups make the sequential synthetic player search for a safe loaded-air corridor before targeting adjacent cells, update Rust's pinned M3 frontend JAR digest to the exact reviewed build (`c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a`), and verify persisted state via Chunk Data instead of requiring a live update for the restored Air cell. The Java runtime still owns physical Minecraft world writes; this PR adds no ordinary startup selector or general authority-transfer path.
 
@@ -18,7 +18,7 @@ All gates ran locally with persistent `TMPDIR`, Cargo target, Gradle home, and P
 | Rust formatting | `cargo fmt --all -- --check` passed. |
 | Rust `jvm-callback` | Six full default-parallel runs on the final Rust test code each passed: **431 library tests (1 existing ignored), 54 binary tests, 1 integration test, 1 doctest**. The earlier full serial run also passed. One initial parallel run failed at an immediate temporary-report cleanup assertion; the diagnosis and test correction are recorded below. The failing transcript remains retained. |
 | Python Phase 1 | **88/88 passed.** |
-| Python installed-player harness | **123/123 passed.** |
+| Python installed-player harness | **124/124 passed** after adding the raw reload-report hash-bound regression. |
 | Diff validation | `git diff --check` passed. |
 
 ### Review remediation and revalidation
@@ -43,11 +43,17 @@ Raw evidence is under `/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-f
 
 After the reporting fix, clean source commit `05f5d03a` reran the same headless installed-player scenario as run `d72de0e655984017a7dfbcb28036a908`. The overall marker was `M3_INSTALLED_PLAYER_SESSION_OK`; the injected action runtime exited 1 as required, and the fresh same-world reload exited 0. Its result now names the actual launched option `--m3-player-action-glass-durable-recovery-smoke-reload`. The synthetic player UUID was `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`; the committed cell `(-6,95,-7)` reloaded as Air/state 0, and the rolled-back cell `(-6,95,-6)` reloaded as Glass/state 519 from Chunk Data. The Fabric observer recorded 3,992 classes and 639 complete Mixin method observations with the probe marker. Result JSON is 11,298 bytes, SHA-256 `23d3d31fe5cbb117a0f1d0104582aab8738d5f882396c65ef016dac02ab2907d`. Full per-file hashes are in the review-remediation manifest.
 
+### Reload Chunk Data report hash binding
+
+The independent review of head `66b553f1` found that the raw `reload-client-report.json` was used to derive Chunk Data recovery fields but was missing from `savedWorldReload.logs` and the evidence manifest. The harness now derives that log entry from the actual report path, records the raw file's byte count and SHA-256 whenever the path is present, and errors if an expected report file is missing. The M3 Python suite passed **124/124**, including tests for no report, missing report, and exact metadata for a present report.
+
+The final correction used clean source commit `a508ca5f84afecb90f4442abc9250242c5fbf514` / tree `b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9` and run `6a561504bedc428a9f28ebbcef565cf0`. The headless runtime again emitted `M3_INSTALLED_PLAYER_SESSION_OK`; the injected action exited 1 as required, and the same-world reload exited 0 with `--m3-player-action-glass-durable-recovery-smoke-reload`. The same synthetic player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` reloaded Air/state 0 at `(118,65,103)` and Glass/state 519 at `(118,65,104)`. `result.json` records `reload-client-report.json` as **15,205 bytes**, SHA-256 `3cf5aef8446261cc305bba9172e24b0e301c3864f517ffdf77ffc840a28dad7b`; those values match the retained raw file. The structured result is 11,508 bytes, SHA-256 `c9c8325d4c158aa79d19efbbf9273592d12ab619e8aa9a6e744510338e746643`. The remediation manifest lists all retained artifact hashes.
+
 ### Scope and review state
 
 This proves one tracked cross-cell write rejection and same-world recovery cut only. It does not establish arbitrary Fabric/Mixin/Create compatibility, physical power-loss recovery, broad online authentication, a complete production World Authority, M3 Exit, or M4–M12 completion. Java remains the physical writer. The user reports severe Prism foreground-focus theft; both installed-server runs unset display, Wayland, and D-Bus variables and launched no Prism or Minecraft GUI. The current GNOME setting is `focus-new-windows=smart`, and Prism's documented CLI options do not provide a minimize/no-focus switch. Host focus acceptance remains failed by user report; no GUI was launched to test it.
 
-No Actions workflow was manually dispatched. PR #368 remains Draft and unmerged pending independent strict re-review of the current remote branch head. The prior 8/10 review's findings are addressed in implementation/test commits `05f5d03a` and `43a584d0`, with the progress ledger pushed afterward. Keep the remaining M3/M4–M12 blockers open and the Goal active.
+No Actions workflow was manually dispatched. PR #368 remains Draft and unmerged pending independent strict re-review of the current remote branch head. Findings from the prior 8/10 reviews are addressed in commits `05f5d03a`, `43a584d0`, and `a508ca5f`, with the progress ledger pushed afterward. Keep the remaining M3/M4–M12 blockers open and the Goal active.
 
 ---
 

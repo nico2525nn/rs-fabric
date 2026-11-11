@@ -5,23 +5,36 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/368",
     "state_at_capture": "OPEN",
     "draft": true,
-    "previous_review_head": "9c3677fc57cc62130d05dc6b427a674ece6bbd83",
+    "previous_review_head": "66b553f1ad0c7a47ccd24e8e312e6bacff087fa0",
     "previous_review_score": 8,
-    "previous_actionable_findings": 3,
-    "final_review_status": "pending independent strict re-review of the current remote branch head after the evidence-ledger commit"
+    "previous_actionable_findings": 1,
+    "final_review_status": "pending independent strict re-review after the raw reload Chunk Data report was hash-bound",
+    "review_history": [
+      {
+        "head": "9c3677fc57cc62130d05dc6b427a674ece6bbd83",
+        "score": 8,
+        "actionable_findings": 3
+      },
+      {
+        "head": "66b553f1ad0c7a47ccd24e8e312e6bacff087fa0",
+        "score": 8,
+        "actionable_findings": 1
+      }
+    ]
   },
   "source": {
     "branch": "goal/m3-cross-cell-write-fail-closed",
     "base": "76f966fdc8c768c3b1d6e5103b01198c5f8ef712",
-    "implementation_test_head": "43a584d0428d1ef4a567a7f7794e9774adff7255",
-    "implementation_test_tree": "7e686692327c248def53aafc217073e8644a1c38",
+    "implementation_test_head": "a508ca5f84afecb90f4442abc9250242c5fbf514",
+    "implementation_test_tree": "b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9",
     "evidence_ledger_commit_follows_implementation_test_head": true,
     "review_fix_commits": [
       "05f5d03a09c0b367624c4416f3cfc17cb68b8d64",
-      "43a584d0428d1ef4a567a7f7794e9774adff7255"
+      "43a584d0428d1ef4a567a7f7794e9774adff7255",
+      "a508ca5f84afecb90f4442abc9250242c5fbf514"
     ],
-    "live_run_commit": "05f5d03a09c0b367624c4416f3cfc17cb68b8d64",
-    "live_run_tree": "d16cbc9f4c6d46a00521a6684795b26626ee3182",
+    "live_run_commit": "a508ca5f84afecb90f4442abc9250242c5fbf514",
+    "live_run_tree": "b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9",
     "live_run_working_tree_clean": true,
     "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
   },
@@ -44,16 +57,21 @@
       "verification": "One full default-parallel suite on the final code commit plus five consecutive full default-parallel reruns passed. The earlier failing transcript is retained. Its exact original child PID and timing were not captured.",
       "unresolved_root_cause": false,
       "original_attempt_process_trace_available": false
+    },
+    {
+      "finding": "The corrected reload Chunk Data client report was absent from result.json and the evidence manifest.",
+      "change": "Reload log metadata is now derived from the actual reload_client_report path. A present report is required to exist and is always recorded with its path, byte size, and SHA-256, independent of profile flag lists. Added tests for absent, missing, and present/hash-bound report cases.",
+      "validation": "Run 6a561504 reloaded the committed Air and rolled-back Glass via Protocol 763 Chunk Data; savedWorldReload.logs.clientChunkReport exactly matches the retained reload-client-report.json size and SHA-256."
     }
   ],
   "verification": {
     "python_m3": {
-      "tests_passed": 123,
+      "tests_passed": 124,
       "result": "passed",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-final.log",
-        "bytes": 223,
-        "sha256": "fe3482c639307853a63acb82edb1d4a05b3f601b6b5e6bd0537caaa292e4cd73"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-report-hash.log",
+        "bytes": 224,
+        "sha256": "0f646b30df902646f259e925cd3193b13afd27f9d8c670c30c94acd0243581b9"
       }
     },
     "rust": {
@@ -104,6 +122,141 @@
       }
     },
     "live_minecraft": {
+      "run_id": "6a561504bedc428a9f28ebbcef565cf0",
+      "overall_result": "M3_INSTALLED_PLAYER_SESSION_OK",
+      "source_commit": "a508ca5f84afecb90f4442abc9250242c5fbf514",
+      "source_tree": "b999a8c29fbdf5bbacbbe1d993fdc4b6556dd4f9",
+      "runtime": "Minecraft 1.20.1 / Fabric Loader 0.19.5 / offline loopback / Protocol 763",
+      "minecraft_gui_launched": false,
+      "action_exit_code": 1,
+      "action_exit_code_expected": true,
+      "reload_exit_code": 0,
+      "reload_runtime_command": "--m3-player-action-glass-durable-recovery-smoke-reload",
+      "same_player_uuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "committed_cell": {
+        "position": [
+          118,
+          65,
+          103
+        ],
+        "reloaded_state_id": 0
+      },
+      "rolled_back_cell": {
+        "position": [
+          118,
+          65,
+          104
+        ],
+        "reloaded_state_id": 519
+      },
+      "accepted_receipt_count": 1,
+      "rejected_mod_write_left_tracked_cell_unchanged": true,
+      "observer": {
+        "captured_classes": 4058,
+        "mixin_method_observations": 639,
+        "complete": true,
+        "probe_marker_observed": true
+      },
+      "result": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/result.json",
+        "bytes": 11508,
+        "sha256": "c9c8325d4c158aa79d19efbbf9273592d12ab619e8aa9a6e744510338e746643"
+      },
+      "action_runtime_log": {
+        "bytes": 53389,
+        "sha256": "b0f2ee62a3e06e9df1433b0e3bfdbd5b26c502f10e660379af6b51c9309677c4"
+      },
+      "action_client_log": {
+        "bytes": 1070,
+        "sha256": "ccefa007a7b9195d69ad2946098493d7a5b3f2479590b2cbdafbcf745bf9b56d"
+      },
+      "action_client_report": {
+        "bytes": 19893,
+        "sha256": "92bd67d5b3de9b7d6a7bce74b69365586c0f494af74584d52b517877f5b47508"
+      },
+      "observer_report": {
+        "bytes": 1414438,
+        "sha256": "3dafcc8a2a6b8247f8a9342faf8540a76770a3ac4f8028ee6aa82be6b9f8a117"
+      },
+      "reload_runtime_log": {
+        "bytes": 26771,
+        "sha256": "1d972b13b8f56a890875a4e48711782be3c35c099a3fe26a4ed06fc2c100afc8"
+      },
+      "reload_client_log": {
+        "bytes": 373,
+        "sha256": "331dc7c4547d9b8c31dd208138508924f5c863940b8ea362b6df68d636c22656"
+      },
+      "reload_observer_report": {
+        "bytes": 1412911,
+        "sha256": "87d7732b4585d26536effc3843c2f66b5d492fe748801346ceba758d4876f211"
+      },
+      "reload_client_chunk_report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/reload-client-report.json",
+        "bytes": 15205,
+        "sha256": "3cf5aef8446261cc305bba9172e24b0e301c3864f517ffdf77ffc840a28dad7b",
+        "result_entry_matches_file": true
+      },
+      "gradle_build_log": {
+        "bytes": 1873,
+        "sha256": "8f301b1d10cb5b74438e12383c3b12ea4c3a2f51d58d73c779c43e4b59b581e4"
+      },
+      "cargo_build_log": {
+        "bytes": 10874,
+        "sha256": "bd184aa9c7ddab1b75918485237832f733da419d1b489969b6b4bd47da580191"
+      },
+      "runtime_artifacts": {
+        "rust_runtime": {
+          "bytes": 290385640,
+          "sha256": "97ab4c68809e17774ab12c7d27a517db18055aff846744cbd19c4d17f3306e74"
+        },
+        "frontend_jar": {
+          "bytes": 496709,
+          "sha256": "c54c5f813d79e241b1da4acf6e97ba3d16ffb96e922231be7f718f00ee6fe31a"
+        },
+        "bridge_jar": {
+          "bytes": 113498,
+          "sha256": "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8"
+        }
+      }
+    },
+    "prism_focus": {
+      "user_report": "Prism Launcher aggressively steals foreground focus",
+      "gnome_focus_new_windows": "smart",
+      "official_cli_documented_background_or_minimize_option": false,
+      "prism_or_minecraft_gui_launched_during_remediation": false,
+      "host_focus_acceptance": "failed by user report; not verified by this headless run"
+    },
+    "github_actions": {
+      "manually_dispatched": false,
+      "automatic_pull_request_runs": [
+        {
+          "commit": "43a584d0428d1ef4a567a7f7794e9774adff7255",
+          "run_id": 42966424162,
+          "workflow": "world-authority-platform",
+          "conclusion": "success"
+        },
+        {
+          "commit": "ad86c3a882d0d257169cceefc5c63c0eeccc0d1a",
+          "run_id": 42967082547,
+          "workflow": "world-authority-platform",
+          "conclusion": "success"
+        },
+        {
+          "commit": "66b553f1ad0c7a47ccd24e8e312e6bacff087fa0",
+          "run_id": 42967345620,
+          "workflow": "world-authority-platform",
+          "conclusion": "success"
+        },
+        {
+          "commit": "a508ca5f84afecb90f4442abc9250242c5fbf514",
+          "run_id": 42968730803,
+          "workflow": "world-authority-platform",
+          "conclusion": "success"
+        }
+      ],
+      "progress_ledger_commit_skips_ci": true
+    },
+    "superseded_live_minecraft_run": {
       "run_id": "d72de0e655984017a7dfbcb28036a908",
       "overall_result": "M3_INSTALLED_PLAYER_SESSION_OK",
       "source_commit": "05f5d03a09c0b367624c4416f3cfc17cb68b8d64",
@@ -115,11 +268,19 @@
       "reload_runtime_command": "--m3-player-action-glass-durable-recovery-smoke-reload",
       "same_player_uuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
       "committed_cell": {
-        "position": [-6, 95, -7],
+        "position": [
+          -6,
+          95,
+          -7
+        ],
         "reloaded_state_id": 0
       },
       "rolled_back_cell": {
-        "position": [-6, 95, -6],
+        "position": [
+          -6,
+          95,
+          -6
+        ],
         "reloaded_state_id": 519
       },
       "accepted_receipt_count": 1,
@@ -142,17 +303,8 @@
       "reload_runtime_log": {
         "bytes": 26821,
         "sha256": "a6d17aa46313de648ea19b906d812bbca15cfe4aed0715e22060e3555e2b995d"
-      }
-    },
-    "prism_focus": {
-      "user_report": "Prism Launcher aggressively steals foreground focus",
-      "gnome_focus_new_windows": "smart",
-      "official_cli_documented_background_or_minimize_option": false,
-      "prism_or_minecraft_gui_launched_during_remediation": false,
-      "host_focus_acceptance": "failed by user report; not verified by this headless run"
-    },
-    "github_actions": {
-      "manually_dispatched": false
+      },
+      "superseded_reason": "Superseded because its raw reload-client-report.json lacked an entry in savedWorldReload.logs; corrected run 6a561504 records and hashes that report."
     }
   },
   "references": {
@@ -160,5 +312,5 @@
     "gnome_focus_prevention": "https://blogs.gnome.org/shell-dev/2024/09/20/understanding-gnome-shells-focus-stealing-prevention/",
     "linux_fork": "https://man7.org/linux/man-pages/man2/fork.2.html"
   },
-  "scope": "This closes only the three findings from review of PR #368 head 9c3677fc. It does not complete M3 Exit, prove general Fabric/Mixin/Create compatibility, or complete any M4-M12 acceptance condition. Keep the PR Draft and unmerged until final independent strict re-review has no actionable findings."
+  "scope": "This follow-up addresses review findings across PR #368 heads 9c3677fc and 66b553f1. It does not complete M3 Exit, prove general Fabric/Mixin/Create compatibility, or complete any M4-M12 acceptance condition. Keep the PR Draft and unmerged until final independent strict re-review has no actionable findings."
 }
