@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-11",
+  "goal": "RS-Fabric M0-M12",
+  "pullRequest": {
+    "number": 360,
+    "repositoryVisibility": "private",
+    "title": "M1/M2: isolate Prism smoke launches on private Xvfb",
+    "draft": true,
+    "baseCommit": "a53b4abbee3f9fc4c9cbcaff66ffe3d9046496b3",
+    "testedImplementationCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
+    "testedImplementationTree": "2f735161681d270112d3713df71500858a0bd749"
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "planChanged": false,
+    "normalLaunchSelectorChanged": false,
+    "worldAuthorityChanged": false,
+    "normalDesktopPrismStartupClaimed": false
+  },
+  "localBuild": {
+    "gradleCommand": "./gradlew --no-daemon --console=plain --warning-mode=all bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+    "gradleExitCode": 0,
+    "cargoCommand": "cargo build --offline --locked --manifest-path runtime-rust/Cargo.toml --release -p rs-fabric-runtime",
+    "cargoExitCode": 0,
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-exact-head-build.log",
+    "logSha256": "db07635b774528cbd05725b5fd0eaaa41b03535400a2fa38d9c98696c1d8c44c",
+    "notes": "Build completed locally on the tested implementation commit. Rust emitted existing dead-code warnings for disabled execution-profile code; both Gradle and Cargo exited successfully."
+  },
+  "focusedTests": {
+    "command": "PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix",
+    "passed": 90,
+    "failed": 0,
+    "durationSeconds": 6.555,
+    "sourceCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
+    "sourceTree": "2f735161681d270112d3713df71500858a0bd749",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-focused-python-tests-cycle-reap-head-6660ffdf.log",
+    "logSha256": "0bcfc8b2335a5c5062a125e71cab04de0ffa664223b0078a0f12877020e6ef81"
+  },
+  "m1InstalledClient": {
+    "result": "PASS",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "javaAuthentication": "offline loopback fixture",
+    "cycles": 3,
+    "checks": {
+      "prismClientLogin": true,
+      "fabricAndMixinObservedEachCycle": true,
+      "clientChatAndWorldCommandsEachCycle": true,
+      "diamondBlockPersistedAcrossRestarts": true,
+      "playerInventorySeededAndReloadedAfterRestarts": true,
+      "explicitEulaPreservedByteForByte": true
+    },
+    "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/reports/m1-playerdata-reapfix/m1-prism-three-cycle-playerdata.json",
+    "reportSha256": "075db8e1baaf9a309025a1988b340152de2d193ab5aa97ed79a61903d887fff2",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/m1-prism-three-cycle-playerdata.log",
+    "logSha256": "1ce8d625ef89050443b43985326422392b6a955490b50376e508a1c2bc8d9fb1",
+    "implementationFix": "A first real-client run exposed a second-cycle Minecraft PID mapping failure. The M1 runner now terminates and reaps each completed Prism process group before starting the next Flatpak PID namespace. The new regression proves handed-off children are reaped and completed launchers are removed from the live-cycle registry. The fresh three-cycle run and inventory reload then passed."
+  },
+  "m2VanillaMatrix": {
+    "result": "PASS",
+    "rustCandidateCycles": 3,
+    "javaFabricBaselineCycles": 3,
+    "protocol": 763,
+    "sameProtocolVersion": true,
+    "protocolProbes": "PASS_JAVA and PASS_NATIVE",
+    "invalidPacketProbes": "PASS_JAVA and PASS_NATIVE",
+    "fragmentationProbes": "PASS_JAVA and PASS_NATIVE",
+    "realPrismClientConnection": true,
+    "realPrismClientWorldLoad": true,
+    "visualReview": {
+      "status": "PASS",
+      "method": "manual inspection of the exact XWD screenshot bound to the report",
+      "observation": "Minecraft 1.20.1 rendered in-world terrain with the survival HUD and hotbar.",
+      "screenshotSha256": "7e4d717353bdd90ba0d3bcf67675e531d1f250b47368f8ba89e7a62e6cda0407",
+      "reviewedAtUtc": "2026-11-11T00:35:24.599550+00:00"
+    },
+    "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/reports/m2-vanilla-matrix-reapfix/m2-matrix.json",
+    "reportSha256": "701249df5c4224c248d965b7c378716a5eec7838ef50ababa3562922bef0d2de",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/m2-vanilla-matrix-real-prism.log",
+    "logSha256": "46301ae77adc0516e729c1e918ecd842aa104019745735643bedf9db37782009",
+    "limitations": [
+      "The Rust candidate does not persist Minecraft world or playerdata.",
+      "Terrain and block-state parity are unproven.",
+      "Fragmentation records application write calls, not TCP segments or server recv boundaries.",
+      "Online authentication, gameplay packet parity, registries, and unprobed Mod behavior are outside this matrix."
+    ]
+  },
+  "focusAndAudioIsolation": {
+    "testCallerDisplay": "unset",
+    "testCallerWaylandDisplay": "unset",
+    "actualPrismAndMinecraftDisplay": ":2 (task-owned Xvfb)",
+    "hostXauthority": "unset in app processes",
+    "hostWayland": "unavailable to app processes",
+    "sessionBus": "unavailable to app processes",
+    "audio": "OpenAL null driver and SDL dummy driver; host audio endpoints unset",
+    "claim": "These M1/M2 test launches cannot raise a window on the host desktop. Ordinary host-display Prism startup was not tested or accepted."
+  },
+  "postCleanup": {
+    "m1PrismAndMinecraftProcesses": [],
+    "m2PrismAndMinecraftProcesses": [],
+    "m2RegisteredActiveProcessGroups": [],
+    "testOwnedXvfbProcesses": [],
+    "preexistingUnchangedXvfb": ":99",
+    "scanLogPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-postcleanup-process-scan.log",
+    "scanLogSha256": "d421ad90a63cafc1703b9d449d03f1d176e11b9f69d8046f1227a91deecec6d2"
+  },
+  "automation": {
+    "githubActionsDispatched": false,
+    "commitsUseSkipCi": true,
+    "temporaryAndBuildStorage": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11",
+    "largeArtifactsInTmp": false,
+    "externalDiskUsed": false
+  },
+  "overallGoal": {
+    "status": "active",
+    "complete": false,
+    "remaining": "M1/M2 compatibility coverage beyond these fixtures, full M3-M12 implementation, and M12 real-Minecraft, benchmark, failure-injection, soak, and release acceptance."
+  }
+}
