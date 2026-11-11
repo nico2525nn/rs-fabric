@@ -8,13 +8,14 @@
     "previous_review_head": "9c3677fc57cc62130d05dc6b427a674ece6bbd83",
     "previous_review_score": 8,
     "previous_actionable_findings": 3,
-    "final_review_status": "pending independent strict re-review of head 43a584d0428d1ef4a567a7f7794e9774adff7255"
+    "final_review_status": "pending independent strict re-review of the current remote branch head after the evidence-ledger commit"
   },
   "source": {
     "branch": "goal/m3-cross-cell-write-fail-closed",
     "base": "76f966fdc8c768c3b1d6e5103b01198c5f8ef712",
-    "latest_head": "43a584d0428d1ef4a567a7f7794e9774adff7255",
-    "latest_tree": "7e686692327c248def53aafc217073e8644a1c38",
+    "implementation_test_head": "43a584d0428d1ef4a567a7f7794e9774adff7255",
+    "implementation_test_tree": "7e686692327c248def53aafc217073e8644a1c38",
+    "evidence_ledger_commit_follows_implementation_test_head": true,
     "review_fix_commits": [
       "05f5d03a09c0b367624c4416f3cfc17cb68b8d64",
       "43a584d0428d1ef4a567a7f7794e9774adff7255"
