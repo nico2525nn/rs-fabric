@@ -263,10 +263,10 @@ def tracked_cross_cell_write_reject_evidence():
             "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_PROBE_MOD_LOADED enabled=true",
             f"RS_FABRIC_M3_TRACKED_CROSS_CELL_BASELINE position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             f"player_uuid={PLAYER_UUID} block=minecraft:air",
-            f"RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED operation_sequence=2 "
+            f"RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=2 "
             f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} current=minecraft:air "
             "requested=minecraft:gold_block pending_rust_mutation=true "
-            "reason=authority-transfer-would-race-commit",
+            "reason=world-write-would-race-rust-commit",
             f"RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_RESULT "
             f"position={second_position[0]},{second_position[1]},{second_position[2]} "
             f"target={POSITION[0]},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
@@ -275,11 +275,12 @@ def tracked_cross_cell_write_reject_evidence():
             f"RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT "
             f"action={second_position[0]},{second_position[1]},{second_position[2]} "
             f"target={POSITION[0] + 1},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
-            "before=minecraft:air setter_result=true after=minecraft:gold_block after_state_id=2091 "
-            "accepted=true same_callback_as_pending_tracked_denial=true",
+            "before=minecraft:air setter_result=false after=minecraft:air after_state_id=0 "
+            "accepted=false rejected_without_mutation=true "
+            "same_callback_as_pending_tracked_denial=true",
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 "
             "error=java.lang.IllegalStateException mailboxFailure=durable player-action outbound gate rejected: "
-            "tracked-rust-cell-java-write-could-not-be-transferred",
+            "java-world-cell-write-could-not-be-admitted",
             "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=411",
         )
     )
@@ -4504,11 +4505,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             {
                 "position": [POSITION[0] + 1, POSITION[1], POSITION[2]],
-                "blockId": "minecraft:gold_block",
-                "stateId": 2091,
-                "acceptedInSameCallbackAfterTrackedDenial": True,
+                "requestedBlockId": "minecraft:gold_block",
+                "rejectedWithoutMutation": True,
             },
-            action["javaOwnedDomainWrite"],
+            action["untrackedJavaOwnedWrite"],
         )
         self.assertEqual([[2, 3], [5]], action["clientDisconnect"]["acknowledgedSequences"])
         self.assertIn(
@@ -4543,11 +4543,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             )
 
         wrong_java_owned_write = runtime_output.replace(
-            "setter_result=true after=minecraft:gold_block after_state_id=2091 accepted=true",
-            "setter_result=false after=minecraft:air after_state_id=0 accepted=false",
+            "setter_result=false after=minecraft:air after_state_id=0 "
+            "accepted=false rejected_without_mutation=true",
+            "setter_result=true after=minecraft:gold_block after_state_id=2091 "
+            "accepted=true rejected_without_mutation=false",
             1,
         )
-        with self.assertRaisesRegex(RuntimeError, "cross-cell failure requires|exact server and Protocol 763 evidence|Java-owned callback write"):
+        with self.assertRaisesRegex(RuntimeError, "cross-cell failure requires|exact server and Protocol 763 evidence|untracked Java callback write"):
             smoke.verify_tracked_cross_cell_write_reject(
                 wrong_java_owned_write,
                 client_output,
@@ -4584,29 +4586,29 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         first_state = {"position": list(POSITION), "stateId": 0}
         second_state = {"position": second, "stateId": 519}
-        java_owned_state = {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 2091}
+        untracked_state = {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 0}
 
         result = smoke.verify_tracked_cross_cell_write_recovery(
             recovery_output,
             action_evidence=action,
             first_chunk_state=first_state,
             second_chunk_state=second_state,
-            java_owned_chunk_state=java_owned_state,
+            untracked_chunk_state=untracked_state,
             same_world=True,
             same_player_identity=True,
         )
 
         self.assertEqual(1, result["restoredCheckpointCellCount"])
         self.assertTrue(result["javaCallbackWriteWasNotPublishedToTrackedCell"])
-        self.assertTrue(result["javaOwnedCallbackWritePersisted"])
-        self.assertEqual(java_owned_state, result["javaOwnedCell"])
+        self.assertTrue(result["javaOwnedCallbackWriteRejectedAndUnchanged"])
+        self.assertEqual(untracked_state, result["untrackedJavaCell"])
         with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
             smoke.verify_tracked_cross_cell_write_recovery(
                 recovery_output,
                 action_evidence=action,
                 first_chunk_state={"position": list(POSITION), "stateId": 2091},
                 second_chunk_state=second_state,
-                java_owned_chunk_state=java_owned_state,
+                untracked_chunk_state=untracked_state,
                 same_world=True,
                 same_player_identity=True,
             )
@@ -4616,7 +4618,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 action_evidence=action,
                 first_chunk_state=first_state,
                 second_chunk_state=second_state,
-                java_owned_chunk_state={"position": java_owned_state["position"], "stateId": 0},
+                untracked_chunk_state={"position": untracked_state["position"], "stateId": 2091},
                 same_world=True,
                 same_player_identity=True,
             )
@@ -5838,7 +5840,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"tick_sequence=805 operation_sequence=1 generation=1 "
                 f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
                 "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED "
-                f"sequence={sequence} reason=tracked-rust-cell-java-write-could-not-be-transferred",
+                f"sequence={sequence} reason=java-world-cell-write-could-not-be-admitted",
                 "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected "
                 f"sequence={sequence}",
                 f"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence={sequence}",

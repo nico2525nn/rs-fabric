@@ -2175,8 +2175,8 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "durable-player-action-disabled-during-active-write");
                 return false;
             }
-            if (!prepareTrackedRustCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
-                rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-write-could-not-be-transferred");
+            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
+                rejectPlayerActionWriteIntent(server, "java-world-cell-write-could-not-be-admitted");
                 return false;
             }
             return true;
@@ -2221,8 +2221,8 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "block-write-does-not-match-exact-java-fallback-intent");
                 return false;
             }
-            if (!prepareTrackedRustCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
-                rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-fallback-transfer-failed");
+            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
+                rejectPlayerActionWriteIntent(server, "java-fallback-world-cell-write-could-not-be-admitted");
                 return false;
             }
             writeIntent.consumeVanillaWrite();
@@ -2243,8 +2243,8 @@ public final class M3PlayerSessionBridge {
                 || writeIntent == null
                 || server == null
                 || writeRoute == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
-            if (!prepareTrackedRustCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
-                rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-write-could-not-be-transferred");
+            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
+                rejectPlayerActionWriteIntent(server, "java-world-cell-write-could-not-be-admitted");
                 return false;
             }
             return true;
@@ -2450,7 +2450,7 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
-    private static boolean prepareTrackedRustCellForJavaOwnedWrite(
+    private static boolean prepareWorldCellForJavaOwnedWrite(
             MinecraftServer server, World candidateWorld, BlockPos position, BlockState nextState) {
         if (server == null) {
             return !(candidateWorld instanceof ServerWorld)
@@ -2463,10 +2463,11 @@ public final class M3PlayerSessionBridge {
             return false;
         }
         try {
-            if (!M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)) {
+            if (!M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)
+                    && !pendingRustWorldMutation(server)) {
                 return true;
             }
-            return M3WorldCommitPersistentState.prepareTrackedCellForJavaOwnedWrite(server, position, nextState);
+            return M3WorldCommitPersistentState.prepareWorldCellForJavaOwnedWrite(server, position, nextState);
         } catch (RuntimeException | LinkageError error) {
             System.err.printf(
                     "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position=%d,%d,%d cause=%s%n",

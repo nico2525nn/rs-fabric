@@ -2090,6 +2090,7 @@ def verify_login_and_chunks(
     break_second_same_block=False,
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
+    expect_additional_blocks_in_chunk=None,
     reject_duplicate_start=False,
     break_ready_file=None,
     break_release_file=None,
@@ -2166,11 +2167,21 @@ def verify_login_and_chunks(
         raise ValueError("M3 duplicate START rejection cannot be combined with another action fault profile")
     if expect_second_block_in_chunk is not None and expect_block_in_chunk is None:
         raise ValueError("a second chunk-state expectation requires the first chunk-state expectation")
-    if (
-        expect_second_block_in_chunk is not None
-        and expect_second_block_in_chunk[:3] == expect_block_in_chunk[:3]
-    ):
-        raise ValueError("the two chunk-state expectations must identify distinct block positions")
+    additional_chunk_expectations = tuple(expect_additional_blocks_in_chunk or ())
+    if additional_chunk_expectations and expect_block_in_chunk is None:
+        raise ValueError("additional chunk-state expectations require the first chunk-state expectation")
+    expected_chunk_blocks = tuple(
+        block
+        for block in (
+            expect_block_in_chunk,
+            expect_second_block_in_chunk,
+            *additional_chunk_expectations,
+        )
+        if block is not None
+    )
+    expected_chunk_positions = [block[:3] for block in expected_chunk_blocks]
+    if len(set(expected_chunk_positions)) != len(expected_chunk_positions):
+        raise ValueError("chunk-state expectations must identify distinct block positions")
     if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
         raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
     if allow_fallback_second_action_abrupt_disconnect and (
@@ -2493,13 +2504,8 @@ def verify_login_and_chunks(
                     )
                     if auto_player_action_target:
                         remember_auto_player_action_observation("chunk-data", (coordinates, body))
-                    if expect_block_in_chunk is not None:
-                        for expected_block in (
-                            expect_block_in_chunk,
-                            expect_second_block_in_chunk,
-                        ):
-                            if expected_block is None:
-                                continue
+                    if expected_chunk_blocks:
+                        for expected_block in expected_chunk_blocks:
                             target_position = expected_block[:3]
                             target_chunk = (target_position[0] // 16, target_position[2] // 16)
                             if coordinates != target_chunk:
@@ -2620,9 +2626,8 @@ def verify_login_and_chunks(
                 and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
                 and (
-                    expect_block_in_chunk is None
-                    or len(chunk_block_states)
-                    == 1 + (expect_second_block_in_chunk is not None)
+                    not expected_chunk_blocks
+                    or len(chunk_block_states) == len(expected_chunk_blocks)
                 )
                 and packet_counts[35]
                 and compression_ready
@@ -2667,10 +2672,7 @@ def verify_login_and_chunks(
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
-        if expect_block_in_chunk is not None:
-            expected_chunk_positions = [expect_block_in_chunk[:3]]
-            if expect_second_block_in_chunk is not None:
-                expected_chunk_positions.append(expect_second_block_in_chunk[:3])
+        if expected_chunk_blocks:
             observed_by_position = {}
             duplicate_positions = []
             for entry in chunk_block_states:
@@ -3091,6 +3093,12 @@ def main():
         help="also require a second exact x,y,z:state-ID value, including a separate chunk if needed",
     )
     parser.add_argument(
+        "--expect-additional-block-in-chunk",
+        action="append",
+        default=[],
+        help="also require another exact x,y,z:state-ID value in received Protocol 763 Chunk Data",
+    )
+    parser.add_argument(
         "--expect-second-block-update",
         help="also require a live Block Update packet for a second x,y,z position in a persisted M3 fixture",
     )
@@ -3322,6 +3330,18 @@ def main():
         if expected_block_in_chunk is None:
             raise SystemExit("--expect-second-block-in-chunk requires --expect-block-in-chunk")
         expected_second_block_in_chunk = tuple(int(value) for value in match.groups())
+    expected_additional_blocks_in_chunk = []
+    for value in args.expect_additional_block_in_chunk:
+        match = re.fullmatch(r"(-?\d+),(-?\d+),(-?\d+):(\d+)", value)
+        if match is None:
+            raise SystemExit(
+                "--expect-additional-block-in-chunk must be an x,y,z:state-ID value"
+            )
+        if expected_block_in_chunk is None:
+            raise SystemExit(
+                "--expect-additional-block-in-chunk requires --expect-block-in-chunk"
+            )
+        expected_additional_blocks_in_chunk.append(tuple(int(component) for component in match.groups()))
 
     break_block_position = None
     break_block_state_id = args.m3_break_block_state_id
@@ -3599,6 +3619,7 @@ def main():
             break_second_same_block=args.m3_break_same_block_after_java_update,
             expect_block_in_chunk=expected_block_in_chunk,
             expect_second_block_in_chunk=expected_second_block_in_chunk,
+            expect_additional_blocks_in_chunk=expected_additional_blocks_in_chunk,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:
