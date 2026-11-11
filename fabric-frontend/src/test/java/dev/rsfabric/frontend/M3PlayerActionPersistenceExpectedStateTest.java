@@ -130,6 +130,19 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     }
 
     @Test
+    void crossTargetMayCrossAnMcaRegionBoundaryWhenTheAdjacentChunkIsLoaded() {
+        BlockPos primary = new BlockPos(511, 68, 80);
+        BlockPos secondary = M3TickTransactionApplier.playerActionForwardTarget(
+                primary,
+                new Vec3d(510.5, 68.62, 80.5),
+                new Vec3d(1.0, 0.0, 0.0));
+
+        assertEquals(new BlockPos(512, 68, 80), secondary);
+        assertNotEquals(primary.getX() >> 4, secondary.getX() >> 4);
+        assertNotEquals(primary.getX() >> 9, secondary.getX() >> 9);
+    }
+
+    @Test
     void crossTargetUsesThePrimaryBlockExitEvenWhenThePlayerIsMoreThanOneBlockAway() {
         assertEquals(
                 new BlockPos(4, 96, -3),

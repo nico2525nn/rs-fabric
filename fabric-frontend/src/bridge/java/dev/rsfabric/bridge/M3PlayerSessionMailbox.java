@@ -281,7 +281,8 @@ final class M3PlayerSessionMailbox {
                 MAX_ACTIVE_SESSIONS * MAX_OUTBOUND_QUEUED_FRAMES,
                 maxTotalOutboundQueuedBytes)) {
             fail(session, "Java-to-Rust player-session queue capacity exceeded queued_frames=" + session.outbound.size()
-                    + " queued_bytes=" + session.outboundBytes + " incoming_frame_bytes=" + frame.length);
+                    + " queued_bytes=" + session.outboundBytes + " incoming_frame_bytes=" + frame.length
+                    + " packet_id_counts=" + outboundPacketIdCounts(session.outbound));
             return false;
         }
         byte[] copy = frame.clone();
@@ -293,6 +294,17 @@ final class M3PlayerSessionMailbox {
         totalOutboundFrames++;
         traceBlockUpdate("mailbox-enqueued", generation, session, packet);
         return true;
+    }
+
+    private static Map<Integer, Integer> outboundPacketIdCounts(ArrayDeque<OutboundPacket> packets) {
+        Map<Integer, Integer> counts = new java.util.TreeMap<>();
+        for (OutboundPacket packet : packets) {
+            int[] frameLength = readVarInt(packet.frame, 0);
+            int[] packetId = frameLength == null ? null : readVarInt(packet.frame, frameLength[1]);
+            int id = packetId == null ? -1 : packetId[0];
+            counts.merge(id, 1, Integer::sum);
+        }
+        return counts;
     }
 
     /** Holds world output from every player session behind one exact durable world receipt. */

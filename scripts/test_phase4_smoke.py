@@ -178,6 +178,7 @@ m3_player_action_initial_java_fallback_durable_state = (
 m3_player_action_durable_baseline_evidence = smoke_module.m3_player_action_durable_baseline_evidence
 m3_java_owner_world_commit_baseline_evidence = smoke_module.m3_java_owner_world_commit_baseline_evidence
 m3_player_action_cross_target_evidence = smoke_module.m3_player_action_cross_target_evidence
+m3_player_action_targets_are_adjacent = smoke_module.m3_player_action_targets_are_adjacent
 m3_player_action_runtime_disable_handoff_evidence = (
     smoke_module.m3_player_action_runtime_disable_handoff_evidence
 )
@@ -195,6 +196,7 @@ m3_player_action_client_sequence_summary_matches = (
     smoke_module.m3_player_action_client_sequence_summary_matches
 )
 m3_player_action_expected_cross_target_block = smoke_module.m3_player_action_expected_cross_target_block
+m3_player_action_prepare_target_expectation = smoke_module.m3_player_action_prepare_target_expectation
 m3_player_action_reject_unrequested_runtime_handoff = (
     smoke_module.m3_player_action_reject_unrequested_runtime_handoff
 )
@@ -1639,6 +1641,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 m3_rust_player_action_durable_cross_target_commit=True,
                 m3_rust_player_action_durable_crash_recovery=True,
             )
+
+    def test_fixed_player_action_prepare_target_uses_an_exact_client_expectation(self):
+        self.assertEqual("auto", m3_player_action_prepare_target_expectation(None))
+        self.assertEqual("511,80,511", m3_player_action_prepare_target_expectation((511, 80, 511)))
 
     def test_ungated_startup_authority_uses_the_dedicated_runtime_profile(self):
         modes = selected_smoke_modes(m3_rust_player_action_durable_cross_target_commit=True)
@@ -3710,7 +3716,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid data"):
             validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:gold_block")
 
-    def test_cross_target_durable_manifest_allows_adjacent_chunk_but_requires_same_region(self):
+    def test_cross_target_durable_manifest_allows_adjacent_chunk_and_mca_region_boundary(self):
         manifest = {
             "schema": 3,
             "position": [-17, 80, 388],
@@ -3739,15 +3745,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
             [0, 320, 0],
         ):
             invalid = dict(manifest, cross_target_position=position)
-            with self.subTest(position=position), self.assertRaisesRegex(ValueError, "cross-target position"):
+            with self.subTest(position=position), self.assertRaises(ValueError):
                 validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:air")
         crosses_region = dict(
             manifest,
+            schema=5,
             position=[-513, 80, 388],
             cross_target_position=[-512, 80, 388],
+            region_file="r.-2.0.mca",
+            cross_target_region_file="r.-1.0.mca",
+            cross_target_region_sha256="1" * 64,
+            cross_target_region_chunk_sha256="2" * 64,
         )
-        with self.assertRaisesRegex(ValueError, "cross-target position"):
-            validate_m3_player_action_persistence_manifest(crosses_region, expected_block="minecraft:air")
+        self.assertIs(
+            crosses_region,
+            validate_m3_player_action_persistence_manifest(crosses_region, expected_block="minecraft:air"),
+        )
+        for key, value in (
+            ("cross_target_region_file", "r.-2.0.mca"),
+            ("cross_target_region_sha256", "not-a-digest"),
+            ("cross_target_region_chunk_sha256", "not-a-digest"),
+        ):
+            invalid = dict(crosses_region, **{key: value})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "invalid data"):
+                validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:air")
 
     def test_cross_target_reload_baseline_matches_the_latest_secondary_receipt(self):
         manifest = {
@@ -3841,6 +3862,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(AssertionError, "exact Java fixture observation"):
             m3_player_action_cross_target_evidence([prepared, prepared], "seed")
+
+    def test_cross_target_adjacency_allows_positive_and_negative_mca_boundaries(self):
+        self.assertTrue(m3_player_action_targets_are_adjacent((511, 80, 511), (511, 80, 512)))
+        self.assertTrue(m3_player_action_targets_are_adjacent((-1, 80, 0), (0, 80, 0)))
+        self.assertTrue(m3_player_action_targets_are_adjacent((12, 80, 12), (13, 80, 12)))
+        self.assertFalse(m3_player_action_targets_are_adjacent((511, 80, 511), (512, 81, 511)))
+        self.assertFalse(m3_player_action_targets_are_adjacent((511, 80, 511), (511, 80, 511)))
+        self.assertFalse(m3_player_action_targets_are_adjacent((511, 80, 511), (513, 80, 511)))
+        self.assertFalse(m3_player_action_targets_are_adjacent((True, 80, 511), (511, 80, 512)))
 
     def test_distinct_session_target_is_the_exact_pre_action_pair_of_glass_cells(self):
         player_uuid = "123e4567-e89b-12d3-a456-426614174000"
