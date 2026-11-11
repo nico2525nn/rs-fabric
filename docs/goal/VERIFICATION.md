@@ -1,3 +1,52 @@
+<a id="m3-cross-region-durable-player-actions-2026-11-12"></a>
+## M3 adjacent durable player actions across MCA regions — private PR #373 — 2026-11-12
+
+### Source and architecture
+
+Private [PR #373](https://github.com/nico2525nn/rs-fabric/pull/373) is open as Draft on `goal/m3-cross-region-authority`, based on `origin/main` `619422ebed1b263f90009af2ddbbd7d784132512`. Focused build/tests and the live run below were rerun on exact PR head `7c61cdf3d36ebf67f276ffabeb7fa357f3c9d7cc` / tree `c789e0158165ce16aa7734b26964b69c44a51fdb`; the live transcript records this head and a clean worktree. This tested tree contains source commit `bf794e52c2a28c7bc21c0fb285ee376d9342be64` / tree `6f583b2884bdd9ba18c8b0cdc888edc6bf3b240a`, followed by the ledger commit. Final independent exact-head review is pending. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). The dedicated feature branch/worktree was used and no change was committed directly to root `main`.
+
+The M3 transaction applier no longer rejects an otherwise valid exact adjacent target solely because it belongs to a neighboring MCA region. It still validates the loaded target, world build bounds, and world border, and keeps the Java `RegionFile` path as the physical writer. The test-only region-write fault probe is keyed by both the exact `RegionFile` directory and exact chunk coordinates. This prevents an `entities` directory or another dimension with matching coordinates from satisfying the delayed write. The player fixture refreshes chunk tracking after a teleport. Cross-region recovery records both region files and exact chunk payload hashes and checks the resulting states after same-world restart.
+
+### Local build and tests
+
+Generated outputs were placed under persistent internal `/home/nico/dev` storage. No GUI was launched and no GitHub Actions workflow was manually dispatched.
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Focused Gradle tests | **14 passed**: 12 `M3PlayerActionPersistenceExpectedStateTest`, 2 `M3RegionWriteFaultProbeTest`; zero failures, errors, or skips. | `/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/gradle-focused-pr373-final.log` (6,654 bytes; SHA-256 `f605ffe13a00f45d961575956155d8d320922d9e13aaf768e1e1cbda9e8b5779`); [JUnit XML archive](/home/nico/dev/rs-fabric-cache/m3-cross-region/evidence/gradle-focused-pr373-junit.zip) (1,440 bytes; SHA-256 `bc12ac124f2b7c3fc7c30a5acf43ed721b3026b56d2a6842053b5cb2369a05a5`). |
+| Phase 4 Python suite | **208/208 passed**. | `/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/python-phase4-pr373-final.log` (1,070 bytes; SHA-256 `9cb56766c9a85603ef0eb36e4d073e7e1f3506f423402c4ef61a5c23433a7754`). |
+| Rust `jvm-callback` profile | **432 library passed** (1 existing ignored), **54 binary**, **1 integration**, **1 doc test** passed. | Included in the real-run transcript below; test result lines 744–824. |
+| Rust default profile | **341 library passed** (1 existing ignored), **31 binary**, **1 feature-gate integration**, **1 doc test** passed. | Included in the real-run transcript below; test result lines 1478–1535. |
+| End-to-end real Minecraft | **Passed** on exact tested PR head: Fabric Minecraft 1.20.1 / Protocol 763. Exact 52-second RegionFile delay, both live sessions' KeepAlive responses, durable receipts, same-world cross-region recovery, source head/tree, clean worktree, and PLAN hash are recorded. | `/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/m3-cross-region-pr373-final-headless.log` (462,386 bytes; SHA-256 `a61a1abc6423495454b3d66b77b220f132eb3a5b295e9f909f0d5427f64856d3`). |
+
+The exact focused Gradle command, run from `fabric-frontend`, was:
+
+```sh
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:$PATH \
+TMPDIR=/home/nico/dev/rs-fabric-cache/m3-cross-region/tmp \
+PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m3-cross-region/pycache \
+./gradlew --no-daemon \
+  -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 \
+  test --rerun-tasks \
+  --tests dev.rsfabric.frontend.M3RegionWriteFaultProbeTest \
+  --tests dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest
+```
+
+The Python command was `PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m3-cross-region/pycache python3 -B scripts/test_phase4_smoke.py`.
+
+### Real-world durability result
+
+The runner used a dedicated headless server and Python Protocol 763 clients. During the exact Overworld `RegionFile.writeChunk` delay of 52,000 ms, session Alpha and session Beta each returned three KeepAlive responses while the durability gate was closed (`M3_DISTINCT_SESSION_DURABILITY_KEEPALIVE_OK`). The action at `(511,80,511)` in `r.0.0.mca` and its adjacent target `(511,80,512)` in `r.0.1.mca` each produced a durable receipt in world `2ec13a78-cfbd-4675-81dc-2b24744f2383` (sequences 375/revision 1 and 412/revision 2). Before restart, the captured run manifest recorded primary region SHA-256 `64dc4f459d8218494e3c18dd9c3f1a67560d1bb1ba2fb0c52d22ad354a6b7961` and primary chunk payload SHA-256 `c08b343915d4721ecef456c6ec9bc130c008dfe60efdd5145fe90f55278faa39`; secondary `r.0.1.mca` SHA-256 `18a76b1bd2a93d197c9f7d09a86df656e7f0b89b51d30a9706d86fb340ace03a` and exact chunk payload SHA-256 `6dd42cb54cd5650dfe6c018cff112193fef86298cc3541f4ff0d2629c7817b36`. The same world restarted, then the client read Air at both positions from chunk data; terminal marker: `M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK`. The inner run manifest was copied and validated before the harness deleted its generated world directory; it is retained at `/home/nico/dev/rs-fabric-cache/m3-cross-region/evidence/m3-cross-region-pr373-run-manifest.json` (1,092 bytes; SHA-256 `fe833eea5769a28cb14681fb2fe25682bdadd65c3c8dab62df7fd01d76f14fc2`).
+
+### Focus, review, and limits
+
+The run used no Prism Launcher or Minecraft GUI/audio client. A process scan after verification found no Prism or Minecraft client process. The user's focus-theft report remains authoritative; this is not evidence of focus-safe GUI operation. The source commit includes `[skip ci]`; no GitHub Actions workflow was manually dispatched. After hash-verifying the retained logs and manifest, cleanup removed the 3.8 GB Cargo target, 518 MB task Gradle cache, 123 MB generated world fixtures, and frontend build outputs. The task cache now holds 488 KB of logs and evidence on internal storage; the dedicated worktree is retained until the open PR merges. PR #373 remains open as Draft until independent strict review is complete.
+
+This is bounded evidence for an adjacent player action crossing one MCA boundary under the tested restart path. It does not prove power-loss behavior, general Fabric/Mixin/Create compatibility, simultaneous world commits, M3 Exit, or M4–M12 completion. Java remains the physical Minecraft region writer and B-M3 remains Critical/Open.
+
+---
+
 <a id="m3-pr371-callback-fallback-replan-2026-11-12"></a>
 ## M3 callback registration during START/STOP replanned before world commit — private PR #371 merged — 2026-11-12
 
