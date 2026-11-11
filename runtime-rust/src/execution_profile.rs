@@ -6195,10 +6195,21 @@ mod tests {
         );
 
         drop(reservation);
-        reap_installed_observer_reports(directory.path()).unwrap();
+        // Other tests run child processes concurrently. A forked child may
+        // briefly inherit this CLOEXEC reservation descriptor before exec
+        // closes it, so the flock remains active until that child crosses
+        // exec or exits. Reap until those transient inherited descriptors
+        // have closed instead of assuming drop() is the only live reference.
+        let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+        while temporary.exists() && Instant::now() < cleanup_deadline {
+            reap_installed_observer_reports(directory.path()).unwrap();
+            if temporary.exists() {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
         assert!(
             !temporary.exists(),
-            "an abandoned temporary report is reclaimed"
+            "an abandoned temporary report is reclaimed after inherited reservation descriptors close"
         );
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
