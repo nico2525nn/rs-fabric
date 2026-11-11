@@ -103,10 +103,12 @@
     "hostXauthority": "unset in app processes",
     "hostWayland": "unavailable to app processes",
     "sessionBus": "unavailable to app processes",
-    "audio": "OpenAL null driver and SDL dummy driver; host audio endpoints unset",
-    "desktopFocusAcceptance": "failed/unresolved from the user's report; ordinary desktop startup is not accepted",
+    "audio": "PulseAudio socket denied; OpenAL null and SDL dummy requested; no playback measurement",
+    "flatpakDevicePermissionContext": "devices=all retained; raw host device access is not denied",
+    "audioSilenceAcceptance": "unproven",
+    "desktopFocusAcceptance": "failed/unresolved; user's latest report says the observed Prism launch still steals focus",
     "noDesktopPrismLaunchedDuringReviewFix": true,
-    "claim": "These results describe only the task-owned Xvfb test route and do not establish that an ordinary host-display Prism launch is focus-safe."
+    "claim": "These process-environment results do not override the user's reported focus theft and do not establish desktop focus safety or total audio silence."
   },
   "postCleanup": {
     "m1PrismAndMinecraftProcesses": [],
