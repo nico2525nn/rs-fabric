@@ -14382,7 +14382,11 @@ def main():
                 "--allow-uncompressed",
                 "--fabric-server-budget",
             ]
-            if not offline_durable_receipt_failure_profile and not offline_durable_java_fallback_profile:
+            if (
+                not offline_durable_receipt_failure_profile
+                and not offline_durable_java_fallback_profile
+                and not tracked_cross_cell_write_reject_profile
+            ):
                 reload_client_command.extend(("--expect-block-update", "auto"))
             if reload_client_report is not None:
                 reload_client_command.extend((
