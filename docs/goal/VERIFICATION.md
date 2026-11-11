@@ -1,3 +1,50 @@
+<a id="m3-installed-stone-placement-2026-11-12"></a>
+## M3 installed Vanilla Stone placement and pre-region playerdata crash recovery — 2026-11-12
+
+### Source and architecture
+
+The verification ran on the dedicated branch `goal/m3-world-authority-domain`, based on `origin/main` `d2f06a697838a043ae2872fd4616e2b75e655fc7`. Tested implementation head `b541268546a2d4b279ce5c76aa5170734b2fa275` / tree `237926bbc8db8ce8bb2e643a0609a1f1ad9006f1` was clean. It updates only the reviewed frontend/bridge SHA pins, the bounded Protocol 763 pre-Spawn discovery buffer and its regression test, and the installed-player smoke verifier's intent-marker parser and regression test. Root `main` was not changed. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+The initial integration attempt caught stale expected frontend and bridge digests after PR #373. A clean Gradle rebuild reproduced the new hashes, so Rust's strict exact-artifact checks and matching unit assertions were updated; verification was not weakened. The first headless run then exceeded a 1,024-entry pre-Spawn client buffer while valid Fabric block deltas arrived before the Spawn Position packet. The buffer now remains bounded at 16,384 updates, with its separate M3 action-observation budget unchanged at 1,536. The live intent line then revealed that three verifier sites still parsed obsolete `target=` while the runtime emits `position=`; those call sites now share one parser and a unit regression rejects the obsolete form.
+
+### Local build and tests
+
+No GitHub Actions workflow was run. All generated builds, Rust target output, Gradle user data, and temporary files were kept under persistent internal `/home/nico/dev/rs-fabric-cache` storage. No Prism Launcher or Minecraft GUI/audio client was launched.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Gradle full test/build | **506 tests across 66 XML reports**, zero failures/errors/skips; `test remapJar bridgeJar` succeeded (53 actionable tasks). | [JUnit XML archive](evidence/m3-installed-stone-placement-gradle-junit-2026-11-12.zip), 49,676 bytes, SHA-256 `eebc3b9a471fbae8bacf1a1acc5571dae2fe90c471ff0a63a22d20eda2e67d5c`. |
+| Runtime artifacts | Frontend Mod **505,714 bytes**, SHA-256 `6b686e816ce482ea53759d5d84f859d5587289277e364fc695439ddb99894f18`; authorization bridge **114,013 bytes**, SHA-256 `ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce`. Clean rebuild hashes matched the pre-clean artifacts. Rust runtime **290,487,248 bytes**, SHA-256 `7034a6511e082089227bdd57910eec18a7e54945253fdc32f62f3ead190cde12`. | Both result reports include all runtime artifact sizes and SHA-256 values; the Rust pin tests are part of its full suite. |
+| Rust formatting and `jvm-callback` | `cargo fmt --all -- --check` passed. **432 library passed** (1 existing ignored), **54 binary**, **1 integration**, and **1 doc test** passed. `cargo build --locked --features jvm-callback -p rs-fabric-runtime` succeeded on the tested head. | Full command and counts recorded here; executable SHA-256 is included in both result reports. |
+| Phase 1 Protocol 763 Python | **94/94 passed**, including a pre-Spawn burst beyond the old 1,024-update cap. | `python3 -B scripts/test_phase1_smoke.py`. |
+| Installed M3 player-session Python | **134/134 passed**, including the exact `phase=place position=x,y,z` parser regression. | `python3 -B scripts/test_m3_installed_player_session_smoke.py`. |
+| Fixture cleanup Python | **3/3 passed**. | `python3 -B scripts/test_m3_installed_fixture_cleanup.py`. |
+
+The local Gradle command, run from `fabric-frontend`, was:
+
+```sh
+TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-world-authority-domain/tmp \
+GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home \
+./gradlew --no-daemon --console=plain \
+  -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 \
+  -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  test remapJar bridgeJar
+```
+
+The Rust test command was `cargo test --locked -p rs-fabric-runtime --features jvm-callback` with `CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home` and `CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-world-authority-domain/cargo-target`.
+
+### Headless live results
+
+The normal installed-player report is [m3-installed-stone-placement-2026-11-12.json](evidence/m3-installed-stone-placement-2026-11-12.json) (7,932 bytes; SHA-256 `46d7b6f0a5de1461a9334f4801ab1c6f440b8c995190a16724c81a9cf72bf25f`). With player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91`, the player placed exactly one Stone at `(-3,70,2)` in world `6681cfa7-9c91-40d5-87d1-9b1b89624329`. Rust accepted the exact world action and inventory callback receipt, forced and read back playerdata, forced the participant and region artifacts, and only then released the outbound packet gate. A fresh installed Rust/Fabric runtime opened the same world, read Stone at the target without another write, and verified the same player's inventory was empty.
+
+The injected crash/recovery report is [m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json](evidence/m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json) (8,883 bytes; SHA-256 `0de7af6ba20fb52663cab5e1923db42ab272b4000c10ba655236aa68c416c50f`). In world `3e8c4afc-390f-46ce-8e52-c0226044c26a`, the player placed Stone at `(82,66,168)`. The runtime stopped immediately after forcing and reading back that player's `.dat` file and directory, before region force, durable world receipt, or packet-gate release. On restart, the playerdata WAL restored Stone x1 to the same UUID; the world WAL discarded the uncommitted Air-to-Stone intent and forced the original Air state. The Protocol 763 client read Air from both Chunk Data and a live Block Update and read Stone x1 in inventory slot zero. This proves this one named failure boundary.
+
+### Scope and limitations
+
+Both runs used a dedicated headless Fabric 1.20.1 server and headless Protocol 763 clients, with no desktop UI or audio. The tests cover bounded Vanilla Stone placement only; they do not prove arbitrary Mod/Create placement callbacks, M3 Exit, all crash boundaries, physical power-loss behavior, or a Rust physical Minecraft world writer. B-M3 remains Critical/Open, Java remains the physical world writer, and M4–M12 remain incomplete. The PR is pending independent exact-head review; this verification does not authorize merge.
+
+---
+
 <a id="m3-cross-region-durable-player-actions-2026-11-12"></a>
 ## M3 adjacent durable player actions across MCA regions — private PR #373 — 2026-11-12
 

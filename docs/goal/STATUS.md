@@ -1,3 +1,16 @@
+<a id="m3-installed-stone-placement-2026-11-12"></a>
+## Latest status — M3 installed Stone action and pre-region crash recovery — PR pending — 2026-11-12
+
+The M0–M12 Goal remains **active**. The dedicated branch `goal/m3-world-authority-domain` is based on `origin/main` `d2f06a697838a043ae2872fd4616e2b75e655fc7`; tested source head `b541268546a2d4b279ce5c76aa5170734b2fa275` / tree `237926bbc8db8ce8bb2e643a0609a1f1ad9006f1` contains three focused commits. Root `main` and its untracked plan files were not changed. `PLAN.md` remains the architecture source with SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. A private PR is pending creation after this verification ledger is committed.
+
+The live installed-player run exposed three integration defects and each was fixed before acceptance: M3's exact frontend/bridge JAR pins had not followed merged PR #373; the Protocol 763 client's pre-Spawn block-update buffer was too small for the real fixture; and the smoke verifier expected `target=` although the Rust intent marker emits `position=`. The SHA guard remains strict. The general login buffer now holds at most 16,384 updates while preserving the separate 1,536-entry M3 action-observation cap. A regression test covers a burst above the previous 1,024-entry limit; a shared intent parser accepts the runtime's exact field and rejects the obsolete schema.
+
+Local gates passed: Gradle **506 tests / 66 XML reports** with zero failures, errors, or skips; Rust `jvm-callback` **432 library tests** (1 existing ignored), **54 binary**, **1 integration**, and **1 doc test**; `cargo fmt --check`; Phase 1 Protocol 763 Python **94/94**; M3 installed-player Python **134/134**; fixture-cleanup Python **3/3**. Headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 passed both normal Vanilla Stone placement with same-world reload and the named playerdata-force-before-region crash/recovery boundary. Results, hashes, caveats, and the compact JUnit archive are in [VERIFICATION](VERIFICATION.md#m3-installed-stone-placement-2026-11-12) and the [normal](evidence/m3-installed-stone-placement-2026-11-12.json) and [crash-recovery](evidence/m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json) reports.
+
+This is only one bounded Vanilla placement path and one injected crash boundary. It does not close B-M3, move the physical world writer from Java, prove arbitrary Mod/Create behavior, or satisfy M3 Exit or M4–M12. No Prism/Minecraft GUI or GitHub Actions run was used; the user's focus-theft report remains authoritative.
+
+---
+
 <a id="m3-cross-region-durable-player-actions-2026-11-12"></a>
 ## Latest status — M3 adjacent durable player actions across MCA regions — private PR #373 merged — 2026-11-12
 
