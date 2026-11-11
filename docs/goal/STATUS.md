@@ -1,3 +1,18 @@
+<a id="m3-cross-region-durable-player-actions-2026-11-12"></a>
+## Latest status — M3 adjacent durable player actions across MCA regions — private PR #373 open — 2026-11-12
+
+The M0–M12 Goal remains **active**. Private [PR #373](https://github.com/nico2525nn/rs-fabric/pull/373) is open as Draft on the dedicated branch `goal/m3-cross-region-authority`, based on `origin/main` `619422ebed1b263f90009af2ddbbd7d784132512`. Its tested source head is `bf794e52c2a28c7bc21c0fb285ee376d9342be64` / tree `6f583b2884bdd9ba18c8b0cdc888edc6bf3b240a`; exact-head independent review is pending. Root `main` was not edited. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+This bounded slice permits a valid adjacent player action to cross an MCA region boundary while preserving the Java physical writer and the existing durable transaction path. The fault probe now requires both the exact `RegionFile` directory and exact chunk coordinates, preventing a same-coordinate write in another dimension or the `entities` store from releasing the gate. The manifest verifies both MCA files and exact chunk payloads; same-world restart reads back both Air states. The player's chunk position is refreshed after fixture teleports so the target chunks remain tracked.
+
+On the exact source head, the focused Java tests passed **14/14** (12 transaction-target tests and 2 exact-region probe tests), the Phase 4 Python suite passed **208/208**, Rust `jvm-callback` passed **432 library tests** (1 existing ignored), **54 binary**, **1 integration**, and **1 doc test**, and Rust default passed **341 library tests** (1 existing ignored), **31 binary**, **1 feature-gate integration**, and **1 doc test**. The headless Fabric 1.20.1 / Protocol 763 integration held the exact Overworld region write for 52 seconds; Alpha and Beta each returned three KeepAlive responses while the durability gate remained closed. It then received durable receipts for positions `(511,80,511)` and `(511,80,512)` in distinct MCA regions and verified both as Air after restarting the same world. The primary transcript and its hash are recorded in [verification](VERIFICATION.md#m3-cross-region-durable-player-actions-2026-11-12) and [the evidence manifest](evidence/m3-cross-region-durable-player-actions-2026-11-12.json).
+
+Minecraft ran only as a dedicated headless server with protocol clients. No Prism Launcher or Minecraft GUI process was running for the final verification; the user's focus-theft report remains authoritative, and focus-safe GUI operation is unproven. GitHub Actions were not manually dispatched; the source commit uses `[skip ci]` and verification was local. The task-local build cache is retained on internal `/home/nico/dev` storage pending final review and cleanup; no external disk or large `/tmp` output was used.
+
+PR #373 is not merged. B-M3 remains Critical/Open, Java remains the physical Minecraft world writer, and this result does not establish power-loss safety, general Fabric/Mixin/Create compatibility, M3 Exit, or M4–M12 completion.
+
+---
+
 <a id="m3-pr371-callback-fallback-replan-2026-11-12"></a>
 ## Latest status — M3 callback registration race uses pre-commit Java fallback — PR #371 merged — 2026-11-12
 

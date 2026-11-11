@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-11T19:34:39Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "pullRequest": {
+    "number": 373,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/373",
+    "repositoryVisibility": "private",
+    "stateAtCapture": "OPEN_DRAFT_REVIEW_PENDING",
+    "branch": "goal/m3-cross-region-authority",
+    "baseCommit": "619422ebed1b263f90009af2ddbbd7d784132512",
+    "verifiedSourceHead": "bf794e52c2a28c7bc21c0fb285ee376d9342be64",
+    "verifiedSourceTree": "6f583b2884bdd9ba18c8b0cdc888edc6bf3b240a",
+    "independentReview": "pending",
+    "merged": false
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "changed": false,
+    "rootMainDirectlyModified": false,
+    "physicalRegionWriter": "Java RegionFile",
+    "scope": "allow an exact adjacent durable player action to cross an MCA region boundary; bind the fault probe to exact region directory and chunk coordinates"
+  },
+  "verification": {
+    "gradle": {
+      "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --rerun-tasks --tests dev.rsfabric.frontend.M3RegionWriteFaultProbeTest --tests dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/gradle-focused-final.log",
+      "logBytes": 6194,
+      "logSha256": "6ee88e44897a22bfa5b833323309161765d13f8d67c9a16bf644e6400313b401",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/m3-cross-region/evidence/gradle-focused-junit.zip",
+      "junitArchiveBytes": 1436,
+      "junitArchiveSha256": "ec6d85d3bbdac12c7b92f7c8df374c5f49888f2aa48c1ceb7b5035f10d5e06f8"
+    },
+    "python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "tests": 208,
+      "failures": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/python-phase4-final.log",
+      "logBytes": 800,
+      "logSha256": "c122e7410ebef6c16399084627fa2243d0919bb6259b618c4643c7dd90742780"
+    },
+    "rust": {
+      "transcript": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/m3-cross-region-adjacency-fixed.log",
+      "transcriptBytes": 455980,
+      "transcriptSha256": "b3e649bad54c46443642eaac6cba55a0b309f2f95af7cf383e0215a05218fe03",
+      "jvmCallback": {
+        "libraryPassed": 432,
+        "ignoredLibraryTests": 1,
+        "binaryPassed": 54,
+        "integrationPassed": 1,
+        "docPassed": 1
+      },
+      "default": {
+        "libraryPassed": 341,
+        "ignoredLibraryTests": 1,
+        "binaryPassed": 31,
+        "integrationPassed": 1,
+        "docPassed": 1
+      }
+    },
+    "realMinecraft": {
+      "minecraftVersion": "1.20.1",
+      "protocol": 763,
+      "worldId": "9a8f60fa-3853-4998-8720-018fb40f25bb",
+      "runtimeExitCode": 0,
+      "exactRegionWriteDelayMs": 52000,
+      "sessionsDuringDelay": {
+        "alphaKeepAliveResponses": 3,
+        "betaKeepAliveResponses": 3,
+        "durabilityGateHeld": true
+      },
+      "durableActions": [
+        {
+          "position": [511, 80, 511],
+          "regionFile": "r.0.0.mca",
+          "after": "minecraft:air",
+          "durable": true
+        },
+        {
+          "position": [511, 80, 512],
+          "regionFile": "r.0.1.mca",
+          "after": "minecraft:air",
+          "durable": true
+        }
+      ],
+      "sameWorldRestartReadback": [
+        {"position": [511, 80, 511], "state": "minecraft:air"},
+        {"position": [511, 80, 512], "state": "minecraft:air"}
+      ],
+      "terminalMarker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
+      "headlessOnly": true,
+      "prismOrMinecraftGuiLaunched": false
+    },
+    "githubActions": {
+      "manuallyDispatched": false,
+      "commitSkipCi": true
+    },
+    "focusSafeGuiOperation": "unproven; user reports focus theft; do not launch GUI during verification"
+  },
+  "limitations": [
+    "This proves only the exercised adjacent player-action path across one MCA region boundary and same-world restart.",
+    "Java remains the physical Minecraft region writer.",
+    "Physical power-loss behavior, simultaneous world commits, general Fabric/Mixin/Create compatibility, M3 Exit, and M4-M12 acceptance are not proven."
+  ]
+}
