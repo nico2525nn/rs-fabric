@@ -2094,6 +2094,7 @@ def verify_login_and_chunks(
     reject_duplicate_start=False,
     break_ready_file=None,
     break_release_file=None,
+    break_second_action_wait_file=None,
     acknowledged_abort_handoff=False,
 ):
     validate_probe_timeout(timeout)
@@ -2109,6 +2110,8 @@ def verify_login_and_chunks(
     placement_action = place_block_position is not None
     if (break_ready_file is None) != (break_release_file is None):
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if break_second_action_wait_file is not None and not break_second_block:
+        raise ValueError("M3 second-action barrier requires a sequential adjacent block break")
     if break_ready_file is not None and (
         break_block_position is None
         or placement_action
@@ -2848,6 +2851,29 @@ def verify_login_and_chunks(
                     second_updates,
                     expected_initial_state_id,
                 )
+            if break_second_action_wait_file is not None:
+                second_action_ready_path = Path(break_second_action_wait_file)
+                deadline = time.monotonic() + timeout
+                while not second_action_ready_path.exists():
+                    if second_action_ready_path.is_symlink():
+                        raise ValueError("M3 second-action barrier cannot be a symlink")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            "M3 second-action callback-registration barrier was not released within "
+                            f"{timeout:g}s: {second_action_ready_path}"
+                        )
+                    time.sleep(0.01)
+                if (
+                    second_action_ready_path.is_symlink()
+                    or not second_action_ready_path.is_file()
+                    or second_action_ready_path.stat().st_size != 0
+                ):
+                    raise ValueError("M3 second-action barrier must be an empty regular file")
+                print(
+                    "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+                    "callback_registered_after_first_rust_action=true",
+                    flush=True,
+                )
             second_action = perform_m3_player_block_break(
                 sock,
                 second_break_block_position,
@@ -3199,6 +3225,14 @@ def main():
         help="break the immediately adjacent block along the same server-authoritative view ray after the first block",
     )
     parser.add_argument(
+        "--m3-break-second-action-wait-file",
+        type=Path,
+        help=(
+            "wait for this empty file after the first adjacent break before sending the second; "
+            "used to synchronize dynamic callback registration"
+        ),
+    )
+    parser.add_argument(
         "--m3-break-same-block-after-java-update",
         action="store_true",
         help=(
@@ -3490,6 +3524,8 @@ def main():
             raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
+    if args.m3_break_second_action_wait_file is not None and not args.m3_break_second_block_forward:
+        raise SystemExit("--m3-break-second-action-wait-file requires --m3-break-second-block-forward")
     if args.m3_break_same_block_after_java_update and break_block_position != "auto":
         raise SystemExit("--m3-break-same-block-after-java-update requires --m3-break-block auto")
     if args.m3_break_block_forward and break_block_position != "auto":
@@ -3599,6 +3635,7 @@ def main():
             break_block_forward=args.m3_break_block_forward,
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
+            break_second_action_wait_file=args.m3_break_second_action_wait_file,
             acknowledged_abort_handoff=args.m3_break_acknowledged_abort_handoff,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,

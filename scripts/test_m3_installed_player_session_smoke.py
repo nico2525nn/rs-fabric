@@ -274,6 +274,8 @@ def player_break_callback_fallback_evidence():
         "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
         f"position={first_position[0]},{first_position[1]},{first_position[2]} "
         f"player_uuid={PLAYER_UUID} snapshot_present=true pending_rust_mutation=false listener_registered=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true listener_registered=true ready_file_created=true",
     ]
     lines[first_release + 1 : first_release + 1] = interest_logs
 
@@ -314,6 +316,13 @@ def player_break_callback_fallback_evidence():
     ]
     lines[second_gate + 1 : second_gate + 1] = fallback_write_logs
     lines.insert(0, "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=true delayed_registration=true")
+    client_output = client_output.replace(
+        "M3_PLAYER_BLOCK_BREAK_OK position=(" + ", ".join(map(str, second_position)) + ")",
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "callback_registered_after_first_rust_action=true\n"
+        "M3_PLAYER_BLOCK_BREAK_OK position=(" + ", ".join(map(str, second_position)) + ")",
+        1,
+    )
     completion = next(
         index for index, line in enumerate(lines) if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE ")
     )

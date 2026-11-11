@@ -7690,6 +7690,11 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         r"fallback_before_action_start=true",
         one("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED "),
     )
+    barrier_release = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED "
+        r"first_action_rust_committed=true listener_registered=true ready_file_created=true",
+        one("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED "),
+    )
     registered = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
         r"position=(-?\d+),(-?\d+),(-?\d+) player_uuid=([0-9a-fA-F-]{36}) "
@@ -7737,6 +7742,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         raise RuntimeError("the independent callback probe did not load with delayed registration enabled")
     if (
         interest is None
+        or barrier_release is None
         or registered is None
         or fallback is None
         or callback_write is None
@@ -7765,6 +7771,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
 
     registration_offset = runtime_output.index(registered.group(0))
     interest_offset = runtime_output.index(interest.group(0))
+    barrier_release_offset = runtime_output.index(barrier_release.group(0))
     action_authorization_offsets = [
         runtime_output.index(item.group(0)) for item in action_authorizations
     ]
@@ -7773,10 +7780,15 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
     first_durable_release = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
     if (
         len(first_durable_release) != 2
+        or client_output.count(
+            "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+            "callback_registered_after_first_rust_action=true"
+        ) != 1
         or runtime_output.index(first_durable_release[0]) >= interest_offset
         or not (
             interest_offset
             < registration_offset
+            < barrier_release_offset
             < action_authorization_offsets[1]
             < fallback_offset
             < write_authorization_offset
@@ -12688,6 +12700,11 @@ def main():
         or duplicate_start_failure_profile
         else None
     )
+    callback_fallback_ready_file = (
+        evidence / "callback-fallback-ready"
+        if player_break_callback_fallback_profile
+        else None
+    )
     gradle_log = evidence / "gradle.log"
     cargo_log = evidence / "cargo.log"
 
@@ -12869,6 +12886,11 @@ def main():
             environment.pop("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION", None)
         if player_break_callback_fallback_profile:
             environment["RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK"] = "1"
+            environment["RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE"] = str(
+                callback_fallback_ready_file
+            )
+        else:
+            environment.pop("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE", None)
         if offline_durable_java_fallback_profile:
             environment["RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE"] = "1"
         if online_unknown_callback_handoff or offline_durable_java_fallback_profile:
@@ -13574,6 +13596,13 @@ def main():
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
             if offline_durable_sequential_cross_target_profile:
                 client_command.append("--m3-break-second-block-forward")
+            if player_break_callback_fallback_profile:
+                if callback_fallback_ready_file is None:
+                    raise RuntimeError("callback fallback did not reserve its second-action barrier")
+                client_command.extend((
+                    "--m3-break-second-action-wait-file",
+                    str(callback_fallback_ready_file),
+                ))
             if player_break_callback_fallback_profile:
                 if action_client_report is None:
                     raise RuntimeError("callback fallback profile did not reserve its Protocol 763 report")

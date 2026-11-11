@@ -20,6 +20,9 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -37,6 +40,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE";
     private static final String TRACKED_CROSS_CELL_WRITE_FALLBACK_ENV =
             "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK";
+    private static final String TRACKED_CROSS_CELL_READY_FILE_ENV =
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE";
     private static final String UNKNOWN_WORLD_WRITE_CALLBACK_ID =
             "rsfabric_m3_inventory_probe:unknown_server_tick_world_write";
     private static final String HANDOFF_FAILURE_INJECTION_PROPERTY =
@@ -46,6 +51,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static boolean unknownWorldWriteEnabled;
     private static boolean trackedCrossCellWriteFallbackEnabled;
     private static boolean trackedCrossCellFallbackListenerRegistered;
+    private static Path trackedCrossCellReadyFile;
     private static String unknownWorldWriteFailure;
     private static BlockPos unknownWorldWriteTarget;
     private static ServerWorld unknownWorldWriteWorld;
@@ -63,6 +69,18 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         unknownWorldWriteEnabled = "1".equals(System.getenv(UNKNOWN_WORLD_WRITE_ENABLED_ENV));
         trackedCrossCellWriteFallbackEnabled =
                 "1".equals(System.getenv(TRACKED_CROSS_CELL_WRITE_FALLBACK_ENV));
+        if (trackedCrossCellWriteFallbackEnabled) {
+            String readyFile = System.getenv(TRACKED_CROSS_CELL_READY_FILE_ENV);
+            if (readyFile == null || readyFile.isBlank()) {
+                throw new IllegalStateException(
+                        "M3 callback-interest probe requires its second-action ready-file barrier");
+            }
+            trackedCrossCellReadyFile = Path.of(readyFile).toAbsolutePath().normalize();
+            if (Files.exists(trackedCrossCellReadyFile)) {
+                throw new IllegalStateException(
+                        "M3 callback-interest probe ready-file barrier must start absent");
+            }
+        }
         unknownWorldWriteFailure = System.getenv(UNKNOWN_WORLD_WRITE_FAILURE_ENV);
         if (unknownWorldWriteFailure != null
                 && !"participant-readback-mismatch".equals(unknownWorldWriteFailure)) {
@@ -147,6 +165,15 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 committedAction.getY(),
                 committedAction.getZ(),
                 firstTrackedCrossCellPlayer);
+        try {
+            Files.createFile(trackedCrossCellReadyFile);
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "M3 callback-interest probe could not release its second-action barrier", error);
+        }
+        System.out.println(
+                "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED "
+                        + "first_action_rust_committed=true listener_registered=true ready_file_created=true");
     }
 
     private static void writeTrackedCrossCellFromJavaFallback(
