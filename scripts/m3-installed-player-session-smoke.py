@@ -79,6 +79,9 @@ PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS = (
     PLAYER_ACTION_DURABILITY_GATE_RELEASED,
     PLAYER_ACTION_RECEIPTS_ACCEPTED,
 )
+# A forced intent precedes the Java mutation and is expected on fail-closed
+# paths. These markers represent later action acceptance or durable receipt.
+PLAYER_ACTION_DURABLE_RECEIPT_MARKERS = PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS[1:]
 INVENTORY_CALLBACK_MOD_LOADED = "RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED "
 INVENTORY_CALLBACK_COMMITTED = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED "
 INVENTORY_CALLBACK_SUMMARY = "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY "
@@ -4678,9 +4681,21 @@ def verify_late_callback_write_fence_action(output, client_output, client_report
     registered_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED ")
     registered = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED action=(-?\d+),(-?\d+),(-?\d+) "
-        r"target=(-?\d+),(-?\d+),(-?\d+) tracked_cell=false registered_at_try_break_head=true",
+        r"target=(-?\d+),(-?\d+),(-?\d+) target_tracked_cell=false "
+        r"pending_rust_mutation=true registered_at_try_break_head=true",
         registered_rows[0] if len(registered_rows) == 1 else "",
     )
+    intent_rows = _marker_lines(output, PLAYER_ACTION_DURABLE_INTENT)
+    intent_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=(\d+) revision=(\d+) "
+        r"operation_sequence=(\d+) action_idempotency_key=([0-9a-fA-F-]{36}) "
+        r"tick_idempotency_key=([0-9a-fA-F-]{36}) dimension=minecraft:overworld "
+        r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass before_state_id=519 "
+        r"after=minecraft:air after_state_id=0 revision_authority=rust participant_readback=true "
+        r"file_force=true directory_force=true chunk_save_held_until_ack=true "
+        r"before_vanilla_write=true digest=([0-9a-f]{64})"
+    )
+    intent = intent_pattern.fullmatch(intent_rows[0] if len(intent_rows) == 1 else "")
     write_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_WRITE_RESULT ")
     write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_WRITE_RESULT action=(-?\d+),(-?\d+),(-?\d+) "
@@ -4727,12 +4742,18 @@ def verify_late_callback_write_fence_action(output, client_output, client_report
     denied_target = tuple(map(int, denied.groups()[1:4])) if denied is not None else None
     order_rows = (
         "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ",
+        PLAYER_ACTION_DURABLE_INTENT,
         "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED ",
         "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED ",
         "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED ",
         "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_WRITE_RESULT ",
     )
     first_indexes = [output.find(marker) for marker in order_rows]
+    authorization_indexes = [
+        output.find(line) for line in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+    ]
+    intent_index = output.find(intent_rows[0]) if len(intent_rows) == 1 else -1
+    interest_index = output.find(interest_rows[0]) if len(interest_rows) == 1 else -1
     report_status = client_report_data.get("status") if isinstance(client_report_data, dict) else None
     report_login = client_report_data.get("login") if isinstance(client_report_data, dict) else None
     report_action = report_login.get("playerAction") if isinstance(report_login, dict) else None
@@ -4749,8 +4770,16 @@ def verify_late_callback_write_fence_action(output, client_output, client_report
         or mod is None
         or len(authorizations) != 2
         or any(item is None for item in authorizations)
+        or intent is None
+        or int(intent.group(3)) != 1
+        or intent.group(4).lower() != authorizations[0].group(4).lower()
+        or tuple(map(int, intent.groups()[5:8])) != action_position
         or any(index < 0 for index in first_indexes)
         or first_indexes != sorted(first_indexes)
+        or len(authorization_indexes) != 2
+        or any(index < 0 for index in authorization_indexes)
+        or intent_index <= max(authorization_indexes, default=-1)
+        or interest_index <= intent_index
         or registered_action != action_position
         or written_action != action_position
         or written_target != registered_target
@@ -4768,7 +4797,7 @@ def verify_late_callback_write_fence_action(output, client_output, client_report
         or len({item.group(6).lower() for item in authorizations}) != 1
         or len({int(item.group(3)) for item in authorizations}) != 1
         or int(authorizations[0].group(3)) != 1
-        or any(marker in output for marker in PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS)
+        or any(marker in output for marker in PLAYER_ACTION_DURABLE_RECEIPT_MARKERS)
         or any(marker in output for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"))
         or not isinstance(report_status, dict)
         or not isinstance(report_status.get("version"), dict)
@@ -4811,6 +4840,7 @@ def verify_late_callback_write_fence_action(output, client_output, client_report
         "completedSessions": 0,
         "position": list(action_position),
         "initialGlassStateId": 519,
+        "durableIntentPersisted": True,
         "callbackWriteTarget": list(registered_target),
         "callbackWriteTargetWasUntracked": True,
         "callbackSetterRejectedWithoutMutation": True,
@@ -14013,9 +14043,8 @@ def main():
                     environment[name] = original_value
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
-        if fail_closed_action_profile:
-            if duplicate_start_failure_profile:
-                verify_duplicate_start_fail_closed_action(output, client_output)
+        if duplicate_start_failure_profile:
+            verify_duplicate_start_fail_closed_action(output, client_output)
             if any(
                 marker in output
                 for marker in (
@@ -14026,6 +14055,10 @@ def main():
                 )
             ):
                 raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
+        elif late_callback_write_fence_profile:
+            # The detailed late-callback verifier below distinguishes a forced
+            # pre-write intent from an accepted durable receipt.
+            pass
         elif player_break_callback_fallback_profile:
             if _marker_lines(output, "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED "):
                 raise RuntimeError("callback fallback still rejected a Java-owned world write")
