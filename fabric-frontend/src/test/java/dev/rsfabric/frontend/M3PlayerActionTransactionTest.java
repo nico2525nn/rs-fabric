@@ -60,6 +60,26 @@ final class M3PlayerActionTransactionTest {
     }
 
     @Test
+    void callbackInterestAllowsOnlyTheExactExpectedGlassBaselineToUseJavaFallback() {
+        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
+                encoded("stop", 2), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, false));
+
+        assertTrue(transaction.matchesJavaFallbackBaseline(
+                "minecraft:glass",
+                21,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK));
+        assertFalse(transaction.matchesJavaFallbackBaseline(
+                "minecraft:gold_block",
+                34,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK));
+        assertFalse(transaction.matchesJavaFallbackBaseline("minecraft:glass", 21));
+        assertFalse(transaction.matchesJavaFallbackBaseline(
+                "minecraft:air",
+                0,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK));
+    }
+
+    @Test
     void keepsTheTwoSecondDeadlineWhenRustDoesNotRequireAWorldReceipt() {
         M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
                 encoded("start", 1).replace("|2000|30000", "|2000|2000"),

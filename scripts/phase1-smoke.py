@@ -21,6 +21,7 @@ FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 MAX_PENDING_AUTO_BLOCK_UPDATES = 1024
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
+CHUNK_DELTA_UPDATE_PACKET_ID = 67  # Pinned NetworkState.PLAY clientbound registry.
 FRAGMENTATION_PROFILES = ("one-byte", "uneven")
 FRAGMENTATION_WRITE_DELAY_SECONDS = 0.001
 FRAGMENTATION_UNEVEN_WRITE_SIZES = (1, 2, 5, 3, 8, 1, 13)
@@ -83,6 +84,22 @@ def decode_varint(data, offset=0):
                 value -= 1 << 32
             return value, offset
     raise ValueError("VarInt too long")
+
+
+def decode_varlong(data, offset=0):
+    value = 0
+    for index in range(9):
+        if offset >= len(data):
+            raise EOFError("short VarLong")
+        byte = data[offset]
+        offset += 1
+        payload = byte & 0x7F
+        value |= payload << (index * 7)
+        if not byte & 0x80:
+            if index > 0 and payload == 0:
+                raise ValueError("non-canonical VarLong encoding")
+            return value, offset
+    raise ValueError("VarLong exceeds the non-negative signed 64-bit range")
 
 
 def _skip_nbt_bytes(data, offset, count):
@@ -1195,7 +1212,7 @@ def perform_m3_player_block_break(
                 if end != len(body) or sequence not in (action_sequence_start, duplicate_sequence):
                     raise ValueError("invalid M3 duplicate-start action acknowledgement")
                 action_ack_sequences.add(sequence)
-            elif packet_id == BLOCK_UPDATE_PACKET_ID:
+            elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
                 update = decode_block_update(body, position)
                 if update is not None:
                     target_updates.append(update)
@@ -1475,17 +1492,15 @@ def perform_m3_player_block_break(
             if sequence not in range(action_sequence_start, stop_sequence + 1) or end != len(body):
                 raise ValueError(f"invalid M3 player-action acknowledgement sequence={sequence}")
             action_ack_sequences.add(sequence)
-        elif packet_id == BLOCK_UPDATE_PACKET_ID:
-            any_block_update = decode_block_update(body)
-            if stop_sent and any_block_update is not None:
-                post_stop_block_update_samples.append(any_block_update)
-            update = decode_block_update(body, position)
-            if stop_sent and update is not None:
-                post_stop_block_updates.append(update)
-            for other_position in additional_block_updates:
-                other_update = decode_block_update(body, other_position)
-                if other_update is not None:
-                    additional_block_updates[other_position].append(other_update)
+        elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
+            block_updates = decode_block_updates(body)
+            if stop_sent:
+                post_stop_block_update_samples.extend(block_updates)
+            for update in block_updates:
+                if stop_sent and update["position"] == position:
+                    post_stop_block_updates.append(update)
+                if update["position"] in additional_block_updates:
+                    additional_block_updates[update["position"]].append(update)
         elif expected_inventory_item_id is not None:
             inventory_update = decode_inventory_contents(
                 body,
@@ -1638,30 +1653,78 @@ def encoded_block_position(position):
     return packed.to_bytes(8, "big")
 
 
-def decode_block_update(body, expected_position=None):
-    """Recognizes a Protocol 763 Block Update, optionally at one exact position."""
+def decode_block_updates(body):
+    """Decode single-cell and section-delta block updates from Protocol 763."""
     packet_id, offset = decode_varint(body)
-    if packet_id != BLOCK_UPDATE_PACKET_ID:
-        return None
-    if len(body) - offset < 9:
-        return None
-    packed_position = int.from_bytes(body[offset : offset + 8], "big")
-    x = packed_position >> 38
-    z = (packed_position >> 12) & 0x3FFFFFF
-    y = packed_position & 0xFFF
-    if x & (1 << 25):
-        x -= 1 << 26
-    if z & (1 << 25):
-        z -= 1 << 26
-    if y & (1 << 11):
-        y -= 1 << 12
-    position = (x, y, z)
-    if expected_position is not None and position != expected_position:
-        return None
-    state_id, end = decode_varint(body, offset + 8)
-    if state_id < 0 or end != len(body):
-        return None
-    return {"packetId": packet_id, "position": position, "stateId": state_id}
+    if packet_id == BLOCK_UPDATE_PACKET_ID:
+        if len(body) - offset < 9:
+            return []
+        packed_position = int.from_bytes(body[offset : offset + 8], "big")
+        x = packed_position >> 38
+        z = (packed_position >> 12) & 0x3FFFFFF
+        y = packed_position & 0xFFF
+        if x & (1 << 25):
+            x -= 1 << 26
+        if z & (1 << 25):
+            z -= 1 << 26
+        if y & (1 << 11):
+            y -= 1 << 12
+        state_id, end = decode_varint(body, offset + 8)
+        if state_id < 0 or end != len(body):
+            return []
+        return [{"packetId": packet_id, "position": (x, y, z), "stateId": state_id}]
+    if packet_id != CHUNK_DELTA_UPDATE_PACKET_ID or len(body) - offset < 9:
+        return []
+
+    packed_section_position = int.from_bytes(body[offset : offset + 8], "big")
+    offset += 8
+
+    def signed_coordinate(value, bits):
+        value &= (1 << bits) - 1
+        sign_bit = 1 << (bits - 1)
+        return value - (1 << bits) if value & sign_bit else value
+
+    section_x = signed_coordinate(packed_section_position >> 42, 22)
+    section_y = signed_coordinate(packed_section_position, 20)
+    section_z = signed_coordinate(packed_section_position >> 20, 22)
+    update_count, offset = decode_varint(body, offset)
+    if update_count < 1 or update_count > 4096:
+        return []
+
+    updates = []
+    seen_local_positions = set()
+    for _ in range(update_count):
+        packed_update, offset = decode_varlong(body, offset)
+        local_position = packed_update & 0xFFF
+        state_id = packed_update >> 12
+        if state_id > 0x7FFFFFFF or local_position in seen_local_positions:
+            return []
+        seen_local_positions.add(local_position)
+        local_x = (local_position >> 8) & 0xF
+        local_y = local_position & 0xF
+        local_z = (local_position >> 4) & 0xF
+        updates.append(
+            {
+                "packetId": packet_id,
+                "position": (
+                    (section_x << 4) + local_x,
+                    (section_y << 4) + local_y,
+                    (section_z << 4) + local_z,
+                ),
+                "stateId": state_id,
+            }
+        )
+    if offset != len(body):
+        return []
+    return updates
+
+
+def decode_block_update(body, expected_position=None):
+    """Recognize a Protocol 763 block update, optionally at one exact position."""
+    updates = decode_block_updates(body)
+    if expected_position is None:
+        return updates[0] if updates else None
+    return next((update for update in updates if update["position"] == expected_position), None)
 
 
 def decode_inventory_contents(
@@ -1970,7 +2033,7 @@ def perform_m3_player_block_placement(
                 raise ValueError(
                     "M3 placement crash profile received an InventoryS2CPacket before disconnect"
                 )
-            if packet_id == BLOCK_UPDATE_PACKET_ID:
+            if packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
                 update = decode_block_update(body, target)
                 if update is not None:
                     raise ValueError(
@@ -1984,7 +2047,7 @@ def perform_m3_player_block_placement(
                 raise ValueError("M3 placement acknowledgement contains trailing bytes")
             if acknowledged_sequence == sequence:
                 acknowledgements.add(acknowledged_sequence)
-        elif packet_id == BLOCK_UPDATE_PACKET_ID:
+        elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
             update = decode_block_update(body, target)
             if update is not None:
                 block_updates.append(update)
@@ -2090,9 +2153,11 @@ def verify_login_and_chunks(
     break_second_same_block=False,
     expect_block_in_chunk=None,
     expect_second_block_in_chunk=None,
+    expect_additional_blocks_in_chunk=None,
     reject_duplicate_start=False,
     break_ready_file=None,
     break_release_file=None,
+    break_second_action_wait_file=None,
     acknowledged_abort_handoff=False,
 ):
     validate_probe_timeout(timeout)
@@ -2108,6 +2173,8 @@ def verify_login_and_chunks(
     placement_action = place_block_position is not None
     if (break_ready_file is None) != (break_release_file is None):
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if break_second_action_wait_file is not None and not break_second_block:
+        raise ValueError("M3 second-action barrier requires a sequential adjacent block break")
     if break_ready_file is not None and (
         break_block_position is None
         or placement_action
@@ -2166,11 +2233,21 @@ def verify_login_and_chunks(
         raise ValueError("M3 duplicate START rejection cannot be combined with another action fault profile")
     if expect_second_block_in_chunk is not None and expect_block_in_chunk is None:
         raise ValueError("a second chunk-state expectation requires the first chunk-state expectation")
-    if (
-        expect_second_block_in_chunk is not None
-        and expect_second_block_in_chunk[:3] == expect_block_in_chunk[:3]
-    ):
-        raise ValueError("the two chunk-state expectations must identify distinct block positions")
+    additional_chunk_expectations = tuple(expect_additional_blocks_in_chunk or ())
+    if additional_chunk_expectations and expect_block_in_chunk is None:
+        raise ValueError("additional chunk-state expectations require the first chunk-state expectation")
+    expected_chunk_blocks = tuple(
+        block
+        for block in (
+            expect_block_in_chunk,
+            expect_second_block_in_chunk,
+            *additional_chunk_expectations,
+        )
+        if block is not None
+    )
+    expected_chunk_positions = [block[:3] for block in expected_chunk_blocks]
+    if len(set(expected_chunk_positions)) != len(expected_chunk_positions):
+        raise ValueError("chunk-state expectations must identify distinct block positions")
     if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
         raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
     if allow_fallback_second_action_abrupt_disconnect and (
@@ -2348,6 +2425,15 @@ def verify_login_and_chunks(
 
         def remember_auto_player_action_observation(kind, observation):
             nonlocal pending_player_action_chunk_data_bytes
+            if kind == "block-update" and spawn_position is not None and spawn_rotation is not None:
+                maximum_distance = 6.0 if break_second_block else M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE
+                if player_view_ray_block_intersection_distance(
+                    spawn_position,
+                    spawn_rotation,
+                    observation["position"],
+                    maximum_distance=maximum_distance,
+                ) is None:
+                    return
             if len(pending_player_action_observations) >= MAX_PENDING_AUTO_ACTION_OBSERVATIONS:
                 raise ValueError("automatic M3 action observation buffer exceeded its packet bound")
             if kind == "chunk-data":
@@ -2408,8 +2494,7 @@ def verify_login_and_chunks(
                     max_response_packet_count,
                 )
                 if expect_block_update_from_spawn:
-                    update = decode_block_update(body)
-                    if update is not None:
+                    for update in decode_block_updates(body):
                         if len(pending_auto_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
                             raise ValueError(
                                 "automatic Block Update target discovery exceeded its bounded pre-spawn buffer"
@@ -2444,21 +2529,20 @@ def verify_login_and_chunks(
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
                 if auto_player_action_target:
-                    action_update = decode_block_update(body)
-                    if action_update is not None:
+                    for action_update in decode_block_updates(body):
                         remember_auto_player_action_observation("block-update", action_update)
                 elif break_second_same_block:
-                    action_update = decode_block_update(body)
+                    action_update = decode_block_update(body, action_target_position)
                     if action_update is not None and action_update["position"] == action_target_position:
                         player_action_block_updates.append(action_update)
                         player_action_second_block_updates.append(action_update)
                 elif break_second_block:
-                    action_update = decode_block_update(body)
+                    action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
-                        if action_update["position"] == action_target_position:
-                            player_action_block_updates.append(action_update)
-                        elif action_update["position"] == second_break_block_position:
-                            player_action_second_block_updates.append(action_update)
+                        player_action_block_updates.append(action_update)
+                    second_action_update = decode_block_update(body, second_break_block_position)
+                    if second_action_update is not None:
+                        player_action_second_block_updates.append(second_action_update)
                 elif isinstance(action_target_position, tuple):
                     action_update = decode_block_update(body, action_target_position)
                     if action_update is not None:
@@ -2493,13 +2577,8 @@ def verify_login_and_chunks(
                     )
                     if auto_player_action_target:
                         remember_auto_player_action_observation("chunk-data", (coordinates, body))
-                    if expect_block_in_chunk is not None:
-                        for expected_block in (
-                            expect_block_in_chunk,
-                            expect_second_block_in_chunk,
-                        ):
-                            if expected_block is None:
-                                continue
+                    if expected_chunk_blocks:
+                        for expected_block in expected_chunk_blocks:
                             target_position = expected_block[:3]
                             target_chunk = (target_position[0] // 16, target_position[2] // 16)
                             if coordinates != target_chunk:
@@ -2620,9 +2699,8 @@ def verify_login_and_chunks(
                 and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
                 and (
-                    expect_block_in_chunk is None
-                    or len(chunk_block_states)
-                    == 1 + (expect_second_block_in_chunk is not None)
+                    not expected_chunk_blocks
+                    or len(chunk_block_states) == len(expected_chunk_blocks)
                 )
                 and packet_counts[35]
                 and compression_ready
@@ -2667,10 +2745,7 @@ def verify_login_and_chunks(
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
-        if expect_block_in_chunk is not None:
-            expected_chunk_positions = [expect_block_in_chunk[:3]]
-            if expect_second_block_in_chunk is not None:
-                expected_chunk_positions.append(expect_second_block_in_chunk[:3])
+        if expected_chunk_blocks:
             observed_by_position = {}
             duplicate_positions = []
             for entry in chunk_block_states:
@@ -2845,6 +2920,29 @@ def verify_login_and_chunks(
                     break_block_state_id,
                     second_updates,
                     expected_initial_state_id,
+                )
+            if break_second_action_wait_file is not None:
+                second_action_ready_path = Path(break_second_action_wait_file)
+                deadline = time.monotonic() + timeout
+                while not second_action_ready_path.exists():
+                    if second_action_ready_path.is_symlink():
+                        raise ValueError("M3 second-action barrier cannot be a symlink")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            "M3 second-action callback-registration barrier was not released within "
+                            f"{timeout:g}s: {second_action_ready_path}"
+                        )
+                    time.sleep(0.01)
+                if (
+                    second_action_ready_path.is_symlink()
+                    or not second_action_ready_path.is_file()
+                    or second_action_ready_path.stat().st_size != 0
+                ):
+                    raise ValueError("M3 second-action barrier must be an empty regular file")
+                print(
+                    "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+                    "callback_registered_after_first_rust_action=true",
+                    flush=True,
                 )
             second_action = perform_m3_player_block_break(
                 sock,
@@ -3091,6 +3189,12 @@ def main():
         help="also require a second exact x,y,z:state-ID value, including a separate chunk if needed",
     )
     parser.add_argument(
+        "--expect-additional-block-in-chunk",
+        action="append",
+        default=[],
+        help="also require another exact x,y,z:state-ID value in received Protocol 763 Chunk Data",
+    )
+    parser.add_argument(
         "--expect-second-block-update",
         help="also require a live Block Update packet for a second x,y,z position in a persisted M3 fixture",
     )
@@ -3189,6 +3293,14 @@ def main():
         "--m3-break-second-block-forward",
         action="store_true",
         help="break the immediately adjacent block along the same server-authoritative view ray after the first block",
+    )
+    parser.add_argument(
+        "--m3-break-second-action-wait-file",
+        type=Path,
+        help=(
+            "wait for this empty file after the first adjacent break before sending the second; "
+            "used to synchronize dynamic callback registration"
+        ),
     )
     parser.add_argument(
         "--m3-break-same-block-after-java-update",
@@ -3322,6 +3434,18 @@ def main():
         if expected_block_in_chunk is None:
             raise SystemExit("--expect-second-block-in-chunk requires --expect-block-in-chunk")
         expected_second_block_in_chunk = tuple(int(value) for value in match.groups())
+    expected_additional_blocks_in_chunk = []
+    for value in args.expect_additional_block_in_chunk:
+        match = re.fullmatch(r"(-?\d+),(-?\d+),(-?\d+):(\d+)", value)
+        if match is None:
+            raise SystemExit(
+                "--expect-additional-block-in-chunk must be an x,y,z:state-ID value"
+            )
+        if expected_block_in_chunk is None:
+            raise SystemExit(
+                "--expect-additional-block-in-chunk requires --expect-block-in-chunk"
+            )
+        expected_additional_blocks_in_chunk.append(tuple(int(component) for component in match.groups()))
 
     break_block_position = None
     break_block_state_id = args.m3_break_block_state_id
@@ -3470,6 +3594,8 @@ def main():
             raise SystemExit("client disconnect after STOP requires one isolated M3 block-break action")
     if args.m3_break_second_block_forward and break_block_position != "auto":
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
+    if args.m3_break_second_action_wait_file is not None and not args.m3_break_second_block_forward:
+        raise SystemExit("--m3-break-second-action-wait-file requires --m3-break-second-block-forward")
     if args.m3_break_same_block_after_java_update and break_block_position != "auto":
         raise SystemExit("--m3-break-same-block-after-java-update requires --m3-break-block auto")
     if args.m3_break_block_forward and break_block_position != "auto":
@@ -3579,6 +3705,7 @@ def main():
             break_block_forward=args.m3_break_block_forward,
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
+            break_second_action_wait_file=args.m3_break_second_action_wait_file,
             acknowledged_abort_handoff=args.m3_break_acknowledged_abort_handoff,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             disconnect_after_stop_ms=args.m3_break_disconnect_after_stop_ms,
@@ -3599,6 +3726,7 @@ def main():
             break_second_same_block=args.m3_break_same_block_after_java_update,
             expect_block_in_chunk=expected_block_in_chunk,
             expect_second_block_in_chunk=expected_second_block_in_chunk,
+            expect_additional_blocks_in_chunk=expected_additional_blocks_in_chunk,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:

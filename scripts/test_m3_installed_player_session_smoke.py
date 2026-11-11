@@ -101,6 +101,7 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
         f"glass_update=True initial_state_id=519 unpaired_abort_sent=True "
+        f"acknowledged_abort_handoff=False "
         f"start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
         f"ack_sequences={client_ack_sequences} air_update=True final_state_id=0 packets=122\n"
         + (
@@ -217,7 +218,8 @@ def sequential_durable_action_evidence():
         x, y, z = position
         client_lines.append(
             f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True "
-            f"initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            f"initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False "
+            f"start_ack=True stop_ack=True "
             f"sequence_start={start} sequence_end={end} ack_sequences={first_ack},{stop_ack} "
             "air_update=True final_state_id=0 packets=122"
         )
@@ -234,108 +236,203 @@ def sequential_durable_action_evidence():
     return "\n".join(runtime_lines), "\n".join(client_lines)
 
 
-def tracked_cross_cell_write_reject_evidence():
-    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+def player_break_callback_fallback_evidence():
     runtime_output, client_output = sequential_durable_action_evidence()
-    runtime_lines = []
-    for line in runtime_output.splitlines():
-        if (
-            line.startswith((smoke.WORLD_DURABLE_RECEIPT_SCOPE, smoke.WORLD_DURABLE_RECEIPT))
-            and "sequence=375 " in line
-        ) or (
-            line.startswith(smoke.WORLD_COMMIT_DURABLE_ACCEPTED)
-            and "sequence=375 " in line
-        ) or (
-            line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-            and "tick_sequence=375 " in line
-        ) or line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_IDENTITY tick_sequence=375 "):
-            continue
-        if line.startswith((
-            "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED ",
-            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
-            "RS_FABRIC_M3_TICK_GATE_COMPLETE ",
-            smoke.SESSION_COMPLETE,
-        )):
-            continue
-        runtime_lines.append(line)
-    runtime_lines.extend(
-        (
-            "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_PROBE_MOD_LOADED enabled=true",
-            f"RS_FABRIC_M3_TRACKED_CROSS_CELL_BASELINE position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
-            f"player_uuid={PLAYER_UUID} block=minecraft:air",
-            f"RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED operation_sequence=2 "
-            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} current=minecraft:air "
-            "requested=minecraft:gold_block pending_rust_mutation=true "
-            "reason=authority-transfer-would-race-commit",
-            f"RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_RESULT "
-            f"position={second_position[0]},{second_position[1]},{second_position[2]} "
-            f"target={POSITION[0]},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
-            "before=minecraft:air setter_result=false after=minecraft:air "
-            "rejected_without_mutation=true pending_rust_action=true",
-            "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 "
-            "error=java.lang.IllegalStateException mailboxFailure=durable player-action outbound gate rejected: "
-            "tracked-rust-cell-java-write-could-not-be-transferred",
-            "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=411",
-        )
+    first_position = POSITION
+    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+    java_owned_position = (POSITION[0], POSITION[1], POSITION[2] + 1)
+    second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
+    lines = runtime_output.splitlines()
+    second_snapshot = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_WORLD_SNAPSHOT) and "sequence=376 " in line
     )
+    lines[second_snapshot] = lines[second_snapshot].replace("action_receipt=v1:2:", "action_receipt=v4:2:", 1)
 
-    client_lines = [
-        line
-        for line in client_output.splitlines()
-        if not line.startswith(f"M3_PLAYER_BLOCK_BREAK_OK position={second_position} ")
-    ]
-    client_lines = [
-        line.replace(
-            "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=false",
-            "final_state_ids=0 second_final_state_id=None second_handoff_failure_disconnect=true",
-        )
-        if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
-        else line
-        for line in client_lines
-    ]
-    client_lines.insert(
-        1,
-        f"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
-        f"position=({second_position[0]}, {second_position[1]}, {second_position[2]}) "
-        "initial_state_id=519 start_sent=True stop_sent=True start_ack=True stop_ack=False "
-        "final_state_update_observed=False packets=5",
+    first_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT) and "operation_sequence=1 " in line
     )
+    first_start_authorization = (
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+        f"generation=1 uuid={PLAYER_UUID} phase=start packet_sequence=2 "
+        f"position=BlockPos{{x={first_position[0]}, y={first_position[1]}, z={first_position[2]}}} "
+        "expected=minecraft:glass vanilla_handler=true"
+    )
+    first_stop_authorization = first_start_authorization.replace(
+        "phase=start packet_sequence=2",
+        "phase=stop packet_sequence=3",
+        1,
+    )
+    lines.insert(first_intent, first_start_authorization)
+    first_commit = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        and "operation_sequence=1 " in line
+    )
+    lines.insert(first_commit, first_stop_authorization)
+
+    first_release = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        and "tick_sequence=374 " in line
+    )
+    interest_logs = [
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
+        "pending_player_action_start=false pending_rust_mutation=false player_break_scope=false",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
+        f"position={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} snapshot_present=true pending_rust_mutation=false listener_registered=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true listener_registered=true ready_file_created=true",
+    ]
+    lines[first_release + 1 : first_release + 1] = interest_logs
+
+    second_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT) and "operation_sequence=2 " in line
+    )
+    fallback_start_logs = [
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=2 idempotency_key={second_action_key} "
+        f"generation=1 uuid={PLAYER_UUID} phase=start packet_sequence=5 "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "expected=minecraft:glass vanilla_handler=true",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "before=minecraft:glass before_state_id=519 durable_handoff_required=true",
+    ]
+    lines[second_intent:second_intent] = fallback_start_logs
+    second_commit = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        and "operation_sequence=2 " in line
+    )
+    lines.insert(
+        second_commit,
+        fallback_start_logs[0].replace(
+            "phase=start packet_sequence=5",
+            "phase=stop packet_sequence=6",
+            1,
+        ),
+    )
+    second_gate = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED) and "operation_sequence=2 " in line
+    )
+    fallback_write_logs = [
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 "
+        f"operation_sequence=2 idempotency_key={second_action_key} dimension=minecraft:overworld "
+        f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
+        "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
+        "ownership_handoff_before_write=true vanilla_writer=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_WRITE_RESULT "
+        f"action={second_position[0]},{second_position[1]},{second_position[2]} "
+        f"tracked={first_position[0]},{first_position[1]},{first_position[2]} "
+        "tracked_setter_result=true tracked_after=minecraft:gold_block tracked_state_id=2091 "
+        f"java_owned={java_owned_position[0]},{java_owned_position[1]},{java_owned_position[2]} "
+        "java_owned_setter_result=true java_owned_after=minecraft:gold_block "
+        "java_owned_state_id=2091 pending_rust_mutation=false",
+    ]
+    lines[second_gate + 1 : second_gate + 1] = fallback_write_logs
+    lines.insert(
+        0,
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=true "
+        "delayed_registration=true late_registration_write_probe=false",
+    )
+    client_output = client_output.replace(
+        "M3_PLAYER_BLOCK_BREAK_OK position=(" + ", ".join(map(str, second_position)) + ")",
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "callback_registered_after_first_rust_action=true\n"
+        "M3_PLAYER_BLOCK_BREAK_OK position=(" + ", ".join(map(str, second_position)) + ")",
+        1,
+    )
+    completion = next(
+        index for index, line in enumerate(lines) if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE ")
+    )
+    lines.insert(completion, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED")
     client_report = {
-        "status": {"version": {"protocol": 763}},
+        "status": {"version": {"name": "1.20.1", "protocol": 763}},
         "login": {
             "loginSuccessPackets": 1,
             "gameJoinPackets": 1,
             "playerActions": [
-                {
-                    "position": list(POSITION),
-                    "expectedInitialStateId": 519,
-                    "startSequence": 2,
-                    "stopSequence": 3,
-                    "acknowledgedSequences": [2, 3],
-                    "finalStateId": 0,
-                    "initialBlockUpdates": [
-                        {"position": list(POSITION), "stateId": 519},
-                    ],
-                    "additionalBlockUpdates": [
-                        {"position": list(second_position), "updates": []},
-                    ],
-                },
-                {
-                    "position": list(second_position),
-                    "expectedInitialStateId": 519,
-                    "startSequence": 5,
-                    "stopSequence": 6,
-                    "acknowledgedSequences": [5],
-                    "finalStateId": None,
-                    "handoffFailureDisconnect": True,
-                    "initialBlockUpdates": [
-                        {"position": list(second_position), "stateId": 519},
-                    ],
-                },
-            ],
+                {"position": list(first_position), "finalStateId": 0},
+                {"position": list(second_position), "finalStateId": 0},
+            ]
         },
     }
-    return "\n".join(runtime_lines), "\n".join(client_lines), client_report
+    return "\n".join(lines), client_output, client_report
+
+
+def late_callback_write_fence_evidence():
+    x, y, z = POSITION
+    target = (x + 2, y, z)
+    action_key = ACTION_IDEMPOTENCY_KEY
+    runtime_lines = [
+        f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
+        "marker_prepared=false marker_registered=false owner=java",
+        f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=false "
+        "delayed_registration=true late_registration_write_probe=true",
+    ]
+    authorization = (
+        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+        f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={action_key} "
+        f"generation=1 uuid={PLAYER_UUID} phase=start packet_sequence=2 "
+        f"position=BlockPos{{x={x}, y={y}, z={z}}} expected=minecraft:glass vanilla_handler=true"
+    )
+    runtime_lines.extend((
+        authorization,
+        authorization.replace("phase=start packet_sequence=2", "phase=stop packet_sequence=3", 1),
+        f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=373 revision=1 operation_sequence=1 "
+        f"action_idempotency_key={action_key} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
+        f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass "
+        "before_state_id=519 after=minecraft:air after_state_id=0 revision_authority=rust "
+        "participant_readback=true file_force=true directory_force=true "
+        f"chunk_save_held_until_ack=true before_vanilla_write=true digest={'c' * 64}",
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
+        "pending_player_action_start=false pending_rust_mutation=true player_break_scope=true",
+        "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_REGISTERED "
+        f"action={x},{y},{z} target={target[0]},{target[1]},{target[2]} "
+        "target_tracked_cell=false pending_rust_mutation=true registered_at_try_break_head=true",
+        "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=1 "
+        f"position={target[0]},{target[1]},{target[2]} current=minecraft:air requested=minecraft:gold_block "
+        "pending_rust_mutation=true tracked_cell=false player_break_scope=true "
+        "reason=world-write-would-race-rust-commit",
+        "RS_FABRIC_M3_PLAYER_BREAK_LATE_CALLBACK_WRITE_RESULT "
+        f"action={x},{y},{z} target={target[0]},{target[1]},{target[2]} "
+        "pending_rust_mutation=true setter_result=false after=minecraft:air after_state_id=0",
+    ))
+    client_output = "\n".join((
+        "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77",
+        f"M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT position=({x}, {y}, {z}) "
+        "glass_update=True initial_state_id=519 unpaired_abort_sent=True "
+        "start_sent=True stop_sent=True start_ack=False stop_ack=False packets=23",
+    ))
+    client_report = {
+        "status": {"version": {"name": "1.20.1", "protocol": 763}},
+        "login": {
+            "loginSuccessPackets": 1,
+            "gameJoinPackets": 1,
+            "playerAction": {
+                "position": list(POSITION),
+                "abruptDisconnect": True,
+                "expectedInitialStateId": 519,
+                "glassUpdateObserved": True,
+                "initialBlockUpdates": [{"position": list(POSITION), "stateId": 519}],
+            },
+        },
+    }
+    return "\n".join(runtime_lines), client_output, client_report
 
 
 def java_fallback_after_write_crash_evidence():
@@ -461,7 +558,8 @@ def java_fallback_after_write_crash_evidence():
             "state_id=519 ray_entry_distance=1.25 candidate_update_count=2",
             "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true",
             f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True initial_state_id=519 "
-            "unpaired_abort_sent=True start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
+            "unpaired_abort_sent=True acknowledged_abort_handoff=False "
+            "start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
             "ack_sequences=2,3 air_update=True final_state_id=0 packets=122",
             f"M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED position=({x}, {y}, {z}) "
             f"previous_state_id=519 state_id={gold_state} packets=3",
@@ -1926,6 +2024,10 @@ def rust_time_world_ownership_evidence(ticks=5):
         (
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=m3-domain-owner-test "
             "marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 native_time_dimensions=minecraft:overworld",
             f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={ticks} "
             f"domain_world_ticks={ticks * 3} domain_server_ticks={ticks} "
             "all_other_domain_masks=java marker_block_writes=0 "
@@ -1943,6 +2045,27 @@ def rust_time_world_ownership_evidence(ticks=5):
             f"rust_grants={ticks} java_acks={ticks} failure=None driver=rust-tick-permit-scheduler",
         )
     )
+
+
+def interrupted_rust_time_world_ownership_evidence(ticks=373):
+    lines = rust_time_world_ownership_evidence(ticks).splitlines()
+    lines = [
+        line for line in lines
+        if not line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE ")
+    ]
+    summary_index = next(
+        index for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ")
+    )
+    lines[summary_index:summary_index] = [
+        f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
+        "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 error=java.lang.IllegalStateException "
+        "message=Rust rejected a Java player-session outbound frame "
+        "mailboxFailure=durable player-action outbound gate rejected: java-world-cell-write-could-not-be-admitted",
+        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+        "world_change=false action_transaction_committed=false",
+    ]
+    return "\n".join(lines)
 
 
 def smoke_test_move_marker_after(output, marker, after_marker):
@@ -1976,6 +2099,46 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "RS_FABRIC_M3_SAVE_TIMING_PROBE": "1",
             },
             enabled,
+        )
+
+    def test_late_callback_recovery_environment_strips_probe_settings_without_mutating_parent(
+        self,
+    ):
+        parent_environment = {
+            "PATH": "/usr/bin",
+            "JAVA_HOME": "/opt/jdk",
+            "TMPDIR": "/persistent/task/tmp",
+            "RS_FABRIC_BIND": "127.0.0.1:25565",
+            "RS_FABRIC_OFFLINE_AUTH": "1",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE": "1",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION": "1,70,2",
+            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS": "5000",
+            "RS_FABRIC_PHASE4_MODE": "tick",
+            "RS_FABRIC_PHASE4_PROTOCOL_GATE": "/persistent/task/phase4-gate",
+            "RS_FABRIC_EMBEDDED_RUNTIME_CONFIG": "/persistent/task/runtime-config",
+            "RS_FABRIC_JVM_CALLBACK_JAR": "/persistent/task/callback.jar",
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK": "1",
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE": "/persistent/task/ready",
+            "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE": "callback-rejected",
+        }
+        original_environment = parent_environment.copy()
+
+        reload_environment = smoke.installed_m3_player_action_reload_environment(
+            parent_environment, bind="127.0.0.1:25566"
+        )
+
+        self.assertEqual(parent_environment, original_environment)
+        self.assertEqual(
+            {
+                "PATH": "/usr/bin",
+                "JAVA_HOME": "/opt/jdk",
+                "TMPDIR": "/persistent/task/tmp",
+                "RS_FABRIC_BIND": "127.0.0.1:25566",
+                "RS_FABRIC_OFFLINE_AUTH": "1",
+            },
+            reload_environment,
         )
 
     def test_java_fallback_probe_environment_is_removed_before_saved_world_reload(self):
@@ -2012,6 +2175,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             "--m3-player-action-glass-durable-recovery-smoke-reload",
             smoke.installed_player_reload_runtime_option(durable_receipt_failure=True),
+        )
+        self.assertEqual(
+            "--m3-player-action-smoke-reload-glass",
+            smoke.installed_player_reload_runtime_option(duplicate_start_failure=True),
+        )
+        self.assertEqual(
+            "--m3-player-action-smoke-reload-glass-readback",
+            smoke.installed_player_reload_runtime_option(late_callback_write_fence=True),
         )
 
     def test_reload_client_chunk_report_is_hash_bound_when_present(self):
@@ -2416,6 +2587,34 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             result["owners"],
         )
 
+    def test_interrupted_late_callback_tick_retains_exact_java_world_and_rust_time_owners(self):
+        evidence = interrupted_rust_time_world_ownership_evidence()
+
+        result = smoke.verify_m3_world_domain_ownership(
+            evidence,
+            label="late callback failure fixture",
+            interrupted_action_failure=True,
+        )
+
+        self.assertEqual("java-per-domain", result["worldAuthority"])
+        self.assertEqual("rust-overworld-java-other-dimensions", result["worldTimeAuthority"])
+        self.assertEqual(373, result["ticks"])
+        self.assertEqual(1119, result["worldTicks"])
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
+            smoke.verify_m3_world_domain_ownership(
+                evidence.replace("native_time_dimensions=minecraft:overworld", "native_time_dimensions=minecraft:the_end"),
+                label="wrong interrupted time owner",
+                interrupted_action_failure=True,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
+            smoke.verify_m3_world_domain_ownership(
+                evidence + "\n" + "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=373 java_acks=373 failure=None",
+                label="interrupted profile that completed unexpectedly",
+                interrupted_action_failure=True,
+            )
+
     def test_rust_overworld_time_ownership_rejects_incomplete_or_divergent_receipts(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
         lines = evidence.splitlines()
@@ -2428,8 +2627,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             (
                 "wrong Overworld owner mask",
                 evidence.replace(
-                    "dimension=minecraft:overworld rust_mask=4 java_mask=2043",
-                    "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=0 java_mask=2047",
                     1,
                 ),
                 "diverged",
@@ -4438,6 +4637,21 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 expected_action_count=2,
             )
 
+    def test_sequential_action_identity_requires_the_reported_abort_handoff_state(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        malformed_client_output = client_output.replace(
+            "acknowledged_abort_handoff=False ",
+            "",
+            1,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "malformed snapshot, commit, or client record"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                malformed_client_output,
+                expected_action_count=2,
+            )
+
     def test_sequential_durable_recovery_requires_exact_two_cell_checkpoint_and_client_chunk_data(self):
         runtime_output, client_output = sequential_durable_action_evidence()
         action = smoke.verify_player_action_identity(
@@ -4483,99 +4697,195 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
             smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
 
-    def test_tracked_cross_cell_write_is_denied_during_second_action_and_only_first_receipt_releases(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
 
-        action = smoke.verify_tracked_cross_cell_write_reject(
+
+
+    def test_late_callback_registration_fails_closed_before_untracked_world_write(self):
+        runtime_output, client_output, client_report = late_callback_write_fence_evidence()
+
+        action = smoke.verify_late_callback_write_fence_action(
             runtime_output,
             client_output,
             client_report,
         )
 
-        self.assertEqual([list(POSITION), [POSITION[0] + 1, POSITION[1], POSITION[2]]], action["positions"])
-        self.assertEqual(1, action["acceptedReceiptCount"])
-        self.assertEqual(2, action["pendingActionCount"])
-        self.assertTrue(action["callbackWriteRejectedWithoutMutation"])
-        self.assertEqual([[2, 3], [5]], action["clientDisconnect"]["acknowledgedSequences"])
-        self.assertIn(
-            {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 519},
-            action["clientDisconnect"]["secondBlockGlassBaselineObserved"],
+        self.assertEqual(0, action["acceptedReceiptCount"])
+        self.assertTrue(action["durableIntentPersisted"])
+        self.assertFalse(action["worldMutationReceiptIssued"])
+        self.assertTrue(action["callbackWriteTargetWasUntracked"])
+        self.assertTrue(action["callbackSetterRejectedWithoutMutation"])
+        self.assertTrue(action["playerBreakScopeDeniedWrite"])
+        self.assertEqual(
+            [POSITION[0] + 2, POSITION[1], POSITION[2]],
+            action["callbackWriteTarget"],
         )
 
-    def test_tracked_cross_cell_verifier_rejects_mutation_wrong_sequence_and_wrong_protocol(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
-        mutated_write = runtime_output.replace(
-            "setter_result=false after=minecraft:air",
-            "setter_result=true after=minecraft:gold_block",
-            1,
-        )
-        with self.assertRaisesRegex(RuntimeError, "exact server and Protocol 763 evidence"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                mutated_write,
+    def test_late_callback_write_fence_rejects_wrong_scope_receipt_or_protocol(self):
+        runtime_output, client_output, client_report = late_callback_write_fence_evidence()
+
+        with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
+            smoke.verify_late_callback_write_fence_action(
+                runtime_output.replace(
+                    "tracked_cell=false player_break_scope=true",
+                    "tracked_cell=false player_break_scope=false",
+                    1,
+                ),
                 client_output,
                 client_report,
             )
 
-        wrong_sequence = runtime_output.replace(
-            "DENIED operation_sequence=2",
-            "DENIED operation_sequence=1",
+        with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
+            smoke.verify_late_callback_write_fence_action(
+                runtime_output + "\n" + smoke.PLAYER_ACTION_DURABLE_RECEIPT_MARKERS[0],
+                client_output,
+                client_report,
+            )
+
+        mismatched_intent = runtime_output.replace(
+            f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY}",
+            f"action_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY}",
             1,
         )
-        with self.assertRaisesRegex(RuntimeError, "wrong cell or committed"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                wrong_sequence,
+        with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
+            smoke.verify_late_callback_write_fence_action(
+                mismatched_intent,
                 client_output,
                 client_report,
             )
 
         wrong_protocol = json.loads(json.dumps(client_report))
-        wrong_protocol["status"]["version"]["protocol"] = 764
-        with self.assertRaisesRegex(RuntimeError, "exact server and Protocol 763 evidence"):
-            smoke.verify_tracked_cross_cell_write_reject(
-                runtime_output,
-                client_output,
-                wrong_protocol,
-            )
+        wrong_protocol["status"]["version"]["protocol"] = 762
+        with self.assertRaisesRegex(RuntimeError, "late callback registration did not prove"):
+            smoke.verify_late_callback_write_fence_action(runtime_output, client_output, wrong_protocol)
 
-    def test_tracked_cross_cell_same_world_recovery_preserves_first_and_rolls_back_second(self):
-        runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()
-        action = smoke.verify_tracked_cross_cell_write_reject(
+    def test_player_break_callback_interest_routes_second_action_through_version_four_java_fallback(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+
+        action = smoke.verify_player_break_callback_fallback(
             runtime_output,
             client_output,
             client_report,
         )
-        second = action["positions"][1]
+
+        self.assertEqual("player-block-break-callback-interest", action["javaFallbackReason"])
+        self.assertEqual(["v1:", "v4:"], [receipt[:3] for receipt in action["worldReceipts"]])
+        self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
+        self.assertTrue(action["callbackInterest"]["selectedBeforeSecondActionStart"])
+        self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertEqual(
+            [POSITION[0], POSITION[1], POSITION[2] + 1],
+            action["callbackWorldWrites"]["javaOwnedCell"]["position"],
+        )
+        self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_fallback_rejects_late_interest_failed_writes_and_client_failure(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+        late_registration = runtime_output.splitlines()
+        interest_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER ")
+        )
+        interest_log = late_registration.pop(interest_index)
+        registration_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION ")
+        )
+        registration_log = late_registration.pop(registration_index)
+        second_authorization_index = next(
+            index
+            for index, line in enumerate(late_registration)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ") and "operation_sequence=2 " in line
+        )
+        late_registration[second_authorization_index + 1 : second_authorization_index + 1] = [
+            interest_log,
+            registration_log,
+        ]
+
+        with self.assertRaisesRegex(RuntimeError, "Fabric callback interest was not observed after the first receipt"):
+            smoke.verify_player_break_callback_fallback(
+                "\n".join(late_registration),
+                client_output,
+                client_report,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "did not match its exact action and callback receipt identities"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output.replace("tracked_setter_result=true", "tracked_setter_result=false", 1),
+                client_output,
+                client_report,
+            )
+
+        failed_client = json.loads(json.dumps(client_report))
+        failed_client["login"]["playerActions"][1]["handoffFailureDisconnect"] = True
+        with self.assertRaisesRegex(RuntimeError, "two successful same-connection block breaks"):
+            smoke.verify_player_break_callback_fallback(runtime_output, client_output, failed_client)
+
+        wrong_protocol_client = json.loads(json.dumps(client_report))
+        wrong_protocol_client["status"]["version"]["protocol"] = 762
+        with self.assertRaisesRegex(RuntimeError, "two successful same-connection block breaks"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                wrong_protocol_client,
+            )
+
+    def test_player_break_callback_fallback_recovery_preserves_rust_and_java_owned_callback_writes(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+        action = smoke.verify_player_break_callback_fallback(runtime_output, client_output, client_report)
+        first, second = action["positions"]
+        java_owned = action["callbackWorldWrites"]["javaOwnedCell"]["position"]
         recovery_output = "\n".join(
             (
                 f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
                 "marker_prepared=false marker_registered=false owner=java",
-                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=1 cells=1 bytes=128 complete=true",
+                f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed "
+                "rust_packets_to_java=80 java_packets_to_rust=40 java_outbound_bytes=1600 "
+                "rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+                "revision_baseline_restored=true rust_cells_restored=false "
+                "rust_map_invalidated=true live_receipt_match_required=false",
+                "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED "
+                f"world_id={WORLD_ID} sequence=375 revision=2 dimension=minecraft:overworld "
+                f"position={second[0]},{second[1]},{second[2]} after=minecraft:air after_state_id=0 "
+                "checkpoint_present=false baseline_route=java-owner-revision digest=" + "2" * 64,
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
                 f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
-                f"block=minecraft:glass state_id=519 loaded=true write=false view_match=true "
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=false "
                 f"exact_player=true player_uuid={PLAYER_UUID}",
+                "All dimensions are saved",
             )
         )
-        first_state = {"position": list(POSITION), "stateId": 0}
-        second_state = {"position": second, "stateId": 519}
+        chunk_states = [
+            {"position": second, "stateId": 0},
+            {"position": java_owned, "stateId": 2091},
+            {"position": first, "stateId": 2091},
+        ]
 
-        result = smoke.verify_tracked_cross_cell_write_recovery(
+        result = smoke.verify_player_break_callback_fallback_recovery(
             recovery_output,
             action_evidence=action,
-            first_chunk_state=first_state,
-            second_chunk_state=second_state,
+            chunk_states=chunk_states,
             same_world=True,
             same_player_identity=True,
         )
 
-        self.assertEqual(1, result["restoredCheckpointCellCount"])
-        self.assertTrue(result["javaCallbackWriteWasNotPublished"])
-        with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
-            smoke.verify_tracked_cross_cell_write_recovery(
+        self.assertTrue(result["callbackWritesSurvivedReload"])
+        self.assertTrue(result["rustCheckpointEmpty"])
+        self.assertEqual(
+            {tuple(first), tuple(second), tuple(java_owned)},
+            {tuple(item["position"]) for item in result["protocol763ChunkDataReadback"]},
+        )
+        wrong_chunk_states = [
+            {**item, "stateId": 0} if item["position"] == java_owned else item
+            for item in chunk_states
+        ]
+        with self.assertRaisesRegex(RuntimeError, "did not retain the Rust-owned and Java-owned callback writes"):
+            smoke.verify_player_break_callback_fallback_recovery(
                 recovery_output,
                 action_evidence=action,
-                first_chunk_state={"position": list(POSITION), "stateId": 2091},
-                second_chunk_state=second_state,
+                chunk_states=wrong_chunk_states,
                 same_world=True,
                 same_player_identity=True,
             )
@@ -4753,7 +5063,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_extracts_exactly_one_player_action_position_from_client_evidence(self):
         output = (
             f"M3_PLAYER_BLOCK_BREAK_OK position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
-            "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            "glass_update=True initial_state_id=519 unpaired_abort_sent=True "
+            "acknowledged_abort_handoff=False start_ack=True stop_ack=True "
             "sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=4\n"
         )
 
@@ -4896,15 +5207,62 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     client_output,
                 )
 
-    def test_duplicate_start_reload_rejects_durable_receipts_and_stale_checkpoint(self):
-        valid = smoke.verify_duplicate_start_no_mutation_reload(
+    def test_fail_closed_reload_rejects_durable_receipts_and_stale_checkpoint(self):
+        valid = smoke.verify_fail_closed_no_mutation_reload(
             "",
             saved_glass_readback=True,
             same_world=True,
             same_player_identity=True,
         )
-        self.assertEqual("duplicate-start-no-mutation-recovery", valid["mode"])
+        self.assertEqual("fail-closed-no-mutation-recovery", valid["mode"])
         self.assertFalse(valid["staleWorldCheckpointPresent"])
+
+        callback_position = [POSITION[0] + 2, POSITION[1], POSITION[2]]
+        callback_readback = {"position": callback_position, "stateId": 0}
+        callback_valid = smoke.verify_fail_closed_no_mutation_reload(
+            "",
+            saved_glass_readback=True,
+            same_world=True,
+            same_player_identity=True,
+            callback_target_position=callback_position,
+            callback_target_chunk_state=callback_readback,
+        )
+        self.assertEqual(callback_readback, callback_valid["unchangedCallbackTargetChunkDataReadback"])
+        recovery_only_profile = smoke.verify_fail_closed_no_mutation_reload(
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+            "java_policy_enabled=false recovery_only=true",
+            saved_glass_readback=True,
+            same_world=True,
+            same_player_identity=True,
+            startup_recovery_required=True,
+        )
+        self.assertTrue(recovery_only_profile["startupRecoveryRequired"])
+        self.assertTrue(recovery_only_profile["startupRecoveryProfileEnabled"])
+        with self.assertRaisesRegex(RuntimeError, "does not match the selected readback profile"):
+            smoke.verify_fail_closed_no_mutation_reload(
+                "",
+                saved_glass_readback=True,
+                same_world=True,
+                same_player_identity=True,
+                startup_recovery_required=True,
+            )
+        with self.assertRaisesRegex(RuntimeError, "preserve Air at its exact target"):
+            smoke.verify_fail_closed_no_mutation_reload(
+                "",
+                saved_glass_readback=True,
+                same_world=True,
+                same_player_identity=True,
+                callback_target_position=callback_position,
+                callback_target_chunk_state={"position": callback_position, "stateId": 41},
+            )
+        with self.assertRaisesRegex(RuntimeError, "omitted its paired exact chunk-data target"):
+            smoke.verify_fail_closed_no_mutation_reload(
+                "",
+                saved_glass_readback=True,
+                same_world=True,
+                same_player_identity=True,
+                callback_target_position=callback_position,
+            )
 
         forbidden_markers = tuple(dict.fromkeys((
             *smoke.PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
@@ -4914,7 +5272,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             with self.subTest(reload_marker=marker.strip()), self.assertRaisesRegex(
                 RuntimeError, "replayed a world mutation, receipt, or stale checkpoint"
             ):
-                smoke.verify_duplicate_start_no_mutation_reload(
+                smoke.verify_fail_closed_no_mutation_reload(
                     marker + "forged=true",
                     saved_glass_readback=True,
                     same_world=True,
@@ -5797,7 +6155,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"tick_sequence=805 operation_sequence=1 generation=1 "
                 f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} durable_receipt=true",
                 "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED "
-                f"sequence={sequence} reason=tracked-rust-cell-java-write-could-not-be-transferred",
+                f"sequence={sequence} reason=java-world-cell-write-could-not-be-admitted",
                 "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected "
                 f"sequence={sequence}",
                 f"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence={sequence}",

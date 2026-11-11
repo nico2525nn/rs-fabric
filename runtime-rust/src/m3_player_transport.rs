@@ -1196,14 +1196,10 @@ fn run_on_app_profile(
                             "M3 world snapshot arrived without an active Rust player session"
                                 .to_string()
                         })?;
-                    let java_fallback_receipt = snapshot
-                        .player_action_receipt()
-                        .is_some_and(|receipt| {
-                            expected_world_snapshot
-                                == Some(M3WorldSnapshotExpectation::Air)
-                                &&
-                            receipt.version()
-                                == crate::m3_world_snapshot::M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION
+                    let java_fallback_receipt =
+                        snapshot.player_action_receipt().is_some_and(|receipt| {
+                            expected_world_snapshot == Some(M3WorldSnapshotExpectation::Air)
+                                && receipt.is_block_break_java_fallback()
                         });
                     if snapshot.session_generation() != active.generation
                         || snapshot.player_uuid() != active.profile.uuid

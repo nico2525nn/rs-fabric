@@ -24,6 +24,7 @@ public final class Phase4NativeEventBridge {
     private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
     private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
     private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
+    private static final int M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION = 4;
     /** JNI returns 0 for a valid non-durable commit path and a negative value for rejection. */
     private static final long M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED = -1L;
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY =
@@ -1134,10 +1135,15 @@ public final class Phase4NativeEventBridge {
                     && "minecraft:air".equals(beforeBlockId)
                     && beforeBlockStateId == 0;
         }
-        return version == 3
+        if (version == 3) {
+            return completionPacketSequence > startPacketSequence
+                    && !"minecraft:air".equals(beforeBlockId)
+                    && !"minecraft:glass".equals(beforeBlockId)
+                    && beforeBlockStateId > 0;
+        }
+        return version == M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION
                 && completionPacketSequence > startPacketSequence
-                && !"minecraft:air".equals(beforeBlockId)
-                && !"minecraft:glass".equals(beforeBlockId)
+                && "minecraft:glass".equals(beforeBlockId)
                 && beforeBlockStateId > 0;
     }
 
@@ -1179,7 +1185,9 @@ public final class Phase4NativeEventBridge {
         return actionReceiptVersion == 0 && inventoryReceiptVersion == 0
                 || actionReceiptVersion == 1 && (inventoryReceiptVersion == 0 || inventoryReceiptVersion == 1)
                 || actionReceiptVersion == 2 && inventoryReceiptVersion == 2
-                || actionReceiptVersion == 3 && inventoryReceiptVersion == 0;
+                || actionReceiptVersion == 3 && inventoryReceiptVersion == 0
+                || actionReceiptVersion == M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION
+                        && inventoryReceiptVersion == 0;
     }
 
     /** Records the exact live-world result of one Rust-issued M3 world commit. */

@@ -1,4 +1,135 @@
-<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
+<a id="m3-pr369-durable-callback-recovery-2026-11-11"></a>
+## M3 durable Fabric callback failure and recovery matrix — private PR #369 — 2026-11-11
+
+### Source and architecture
+
+Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. Independent strict review of PR head `699a574be907fa2868732f4afc6fb59abfb72cf1` / tree `dbe8888e4e0427c12f02d9b9c1423621e931ab2f` scored **9/10 with zero actionable P0–P3 findings** and approved this bounded slice for merge. The latest tested verifier/source head is `495796ffb7acb7bb738bf92874589ac0ae5b47f9` / tree `9020afc43406287ceb1e77d8662a6a7ce6303e2e`. The 15-mode Minecraft sequence ran at source head `a6e9c548c73494f20ad41f2142467ff0055e4378` / tree `1706f9bf4bc74cdafdddf00570a26cc7e09eafd2`; the later source change only tightens verifier assertions and their tests, without changing runtime code. Java and Rust files remain unchanged from product source head `d2174849d8a126935a5c38ab753c0f3d42da3aae`, so the clean Gradle and Rust gates below still cover the product code. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Root `main` received no direct changes.
+
+### Local build and tests
+
+Generated files and test output were placed on internal `/home/nico/dev` storage. The full Gradle run was made at `d2174849`, whose Java/Rust product sources are identical to `a6e9c548`:
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Gradle clean test/build, bridge JAR, callback-probe JAR | **502 tests / 65 JUnit reports**, 0 failures, errors, or skips; **59 actionable tasks** executed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-d2174849.log` (SHA-256 `5b19716bce80d815904595d68df56458a57e8c67efff314f23e9ecaeaf6bc709`); JUnit archive SHA-256 `d8bc6e352b0dc5bd2e4f9f7faf2de194ec35ea4aa8e760b659ad7057c27f31aa` |
+| Rust formatting | `cargo fmt --all -- --check` passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/rustfmt-d2174849.log` (empty output on success) |
+| Rust `jvm-callback` tests | **432 library passed** (1 existing ignored), **54 binary**, **1 integration**, **1 doctest** passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-d2174849.log` (SHA-256 `6c066489e0b1c2edfc5bbe7dde76cd989003e4aceddb51fbf18e45c395858db3`) |
+| Rust `jvm-callback` workspace build | passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-build-jvm-callback-d2174849.log` (SHA-256 `2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a`) |
+| Phase 4 Python tests on exact verifier head `495796ff` | **206/206 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-phase4-close-lifecycle-strict.log` (SHA-256 `0614391951b83e1f0999e3ba5041e2fc2f552832de80f67da6951194bad93b56`) |
+| Full Python suite on exact verifier head `495796ff` | **639/639 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log` (SHA-256 `26af406460cd13c9a7bad1d1e76e49fd155a36ec32b9ba1647b1eeced4bb64f5`) |
+| Final verifier replay against the actual Minecraft failure transcript | exact nonterminal close → tick stop/action summary → terminal retry → shutdown completion; no successful player-close marker | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-close-lifecycle-real-runtime-replay.log` (SHA-256 `6c33d14121eda023f5c432abbd215ee540bd73cb0fd43414747372ecadd3a8f4`) |
+
+#### Reproducible close-lifecycle transcript replay
+
+Run this from the repository root on verifier head `495796ff`. It verifies the retained 688,547-byte Minecraft transcript against its manifest digest, extracts the callback setter pre-mutation failure through shutdown completion, and invokes the same close-lifecycle matcher used by the Phase 4 smoke validator:
+
+```sh
+python3 -B -u - <<'PY'
+import hashlib
+import json
+import runpy
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+manifest = json.loads(Path("docs/goal/evidence/m3-pr369-durable-callback-recovery-2026-11-11.json").read_text())
+evidence = manifest["verification"]["realMinecraft"]
+raw = Path(evidence["log"]).read_bytes()
+actual_sha256 = hashlib.sha256(raw).hexdigest()
+if len(raw) != evidence["logBytes"] or actual_sha256 != evidence["logSha256"]:
+    raise SystemExit(f"runtime transcript evidence mismatch: bytes={len(raw)} sha256={actual_sha256}")
+lines = raw.decode("utf-8", errors="replace").splitlines()
+start = next(i for i, line in enumerate(lines) if "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED " in line and "live_mutation=absent" in line)
+end = next(i for i in range(start, len(lines)) if "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true shutdown=saved-and-stopped " in lines[i])
+scenario = "\n".join(lines[start:end + 1])
+smoke = runpy.run_path("scripts/phase4-smoke.py")
+matches = smoke["m3_rust_player_session_close_deferred_matches"](
+    scenario, smoke["M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR"]
+)
+if len(matches) != 2:
+    raise SystemExit(f"expected exact deferred-close pair, got {len(matches)}")
+print(
+    "ACTUAL_RUNTIME_DEFERRED_CLOSE_SEQUENCE_OK "
+    f"generation={matches[0].group(1)} terminal=false_then_true markers={len(matches)} "
+    f"closed_marker={str('RS_FABRIC_M3_RUST_PLAYER_CLOSED ' in scenario).lower()}"
+)
+PY
+```
+
+The replay output is `ACTUAL_RUNTIME_DEFERRED_CLOSE_SEQUENCE_OK generation=1 terminal=false_then_true markers=2 closed_marker=false`.
+
+### Real Fabric/Minecraft fault-injection run
+
+The headless run at `a6e9c548` used Minecraft 1.20.1, Fabric Loader 0.19.5, one loopback Protocol 763 client, and deterministic target `(-73,70,138)`. The command was:
+
+```sh
+python3 -B -u scripts/phase4-smoke.py \
+  --m3-rust-player-action-durable-fabric-mod-commit \
+  --m3-player-action-persistence-prepare-position=-73,70,138 \
+  --m3-player-action-persistence-prepare-seed=-2601013356324841465
+```
+
+It passed all 15 modes and ended with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. The same position and deterministic player were used across the scenario sequence. After the final verifier-only update at `495796ff`, the existing real-server writer-failure transcript was replayed through the updated exact-order verifier; the replay passed. No Minecraft process was relaunched for this Python-only assertion change.
+
+1. The baseline Glass was changed to Gold through the admitted Rust player action; the forced region and participant artifacts were read back, and the same-world reload returned Gold/state 2091.
+2. The callback setter failure at `World.setBlockState.head` reported `live_mutation=absent`. The server stopped fail-closed while the durable gate remained unresolved. The Rust player-session lifecycle emitted exactly one `terminal=false` close deferral followed by one `terminal=true` server-stop retry, both with the same durable-gate reason. Restarting the same world discarded the pending WAL and returned Glass/state 519.
+3. Clearing the commit property after Rust accepted the action did not bypass the projection guard. The Java setter body count remained zero, the server quarantined the world-time persistence, and same-world recovery returned Glass.
+4. A hard halt after the callback setter returned (`exit=84`, no region force and no durable receipt) restarted from the same world as Glass/state 519; the pending intent was discarded.
+5. A region-write crash after region force but before participant commit (`exit=76`) restarted with the region's Gold promoted to a durable Gold/state 2091 result.
+
+The combined transcript is `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-close-pair.log` (688,547 bytes; SHA-256 `92a776cb02a0f39624f0d6dfb104934e45f6017b519ab8366a87d550461a37a4`). The final observer report is retained at `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/callback-region-reload-observer-report.json` (SHA-256 `c096ad3d929b53666c28d62c17bb393d1063a8e47d7e44574fdcab0e712d4012`). A machine-readable summary is in [the evidence manifest](evidence/m3-pr369-durable-callback-recovery-2026-11-11.json).
+
+### Corrected attempts, focus, and limits
+
+The first attempt using automatic target discovery stopped before callback injection because it exceeded its bounded pre-spawn buffer; the next fixed-target command initially exposed an input-selector conflict, fixed in commit `5f8fa39b`. The following run completed the callback failure scenario but its verifier rejected the expected two-stage close because it allowed only one marker. Commit `a6e9c548` required the exact ordered pair (`terminal=false`, then `terminal=true`) for one generation and one exact error reason. A further independent review caught that the verifier did not explicitly reject a successful close marker or tie the second attempt to the tick-stop/action-summary/shutdown order. Commit `495796ff` adds those checks and regressions for missing, duplicated, reordered, mismatched, or successful-close evidence. The actual saved server transcript passes the updated verifier. Both failed attempts remain retained as superseded diagnostics with hashes in the manifest.
+
+No Prism or Minecraft GUI or audio process was launched. `DISPLAY`, Wayland, D-Bus, and audio routes were unset. A post-run process scan found no Prism or Minecraft process; the only matching X server was unrelated Blender `Xvfb :99`. This run does not establish a focus-safe Prism launch. No GitHub Actions workflow ran; the commits use `[skip ci]` because local verification was requested.
+
+### Generated-artifact cleanup
+
+After retaining the logs, observer report, and compressed JUnit XML, `cargo clean` removed **8,839 files / 5.9 GiB** from the dedicated task target. Gradle's first clean attempt used the default Java 21 runtime and failed because Fabric Loom requires Java 25; the retry with `-Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64` passed. The generated `fabric-frontend/build`, worktree-local `.gradle`, task `gradle-home`, `fixtures`, `phase4-runs`, Python caches, and task temporary directories were removed. The retained logs and evidence total approximately **35 MB** on internal storage; `/home/nico/dev` had 93 GB free after cleanup. No generated output was placed on `/tmp` or external storage. Cleanup transcripts are retained at `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-clean-a6e9c548.log` (SHA-256 `d2c2bc0851bf87c16190e024b779f94c98a74388b294fbd3ce314fd9958c6f18`), `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-a6e9c548.log` (the failed default-JDK attempt; SHA-256 `33ba35ccb704dd1f34ee9e68018d5dd2c28e9f5a32cea79b46447d4ac13616ad`), and `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-a6e9c548-java25.log` (successful retry; SHA-256 `4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd`).
+
+Independent exact-head strict review of head `699a574be907fa2868732f4afc6fb59abfb72cf1` scored 9/10 with zero actionable P0–P3 findings and approved this bounded slice for merge. Its reviewer explicitly left Java fallback for general callback registrations, broad Fabric/Mixin/Create compatibility, the M3 World Authority, M3 Exit, and M4–M12 unresolved. This documentation-only follow-up records that disposition; re-review the final pushed tip before marking PR #369 Ready and merging. The M0–M12 Goal remains active.
+
+---
+
+<a id="m3-pr369-player-block-break-scope-2026-11-11"></a>
+## M3 player block-break write fence and same-world recovery — private PR #369 — 2026-11-11
+
+### Source and architecture
+
+Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) remains OPEN / Draft on dedicated branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. Exact tested source head is `f40591c4f5d3664aebbc05cff1b1e86daf035a76` / tree `5b89a70511ad717cc4aec2b1aa9417280ca5b3c0`. `PLAN.md` remains the architecture source, unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+The first integration attempt confirmed the write-fence gap: the Fabric callback could write Gold to an untracked Java-owned cell while a Rust player-action commit was pending, then the unreceipted action failure prevented that world write from surviving reload. A broad pending-mutation fence was also tested and rejected because it denied an unrelated vanilla grass random tick. The next attempt used a Redirect on `tryBreakBlock`, but Fabric API 0.6.6+13a40c6677 invokes `PlayerBlockBreakEvents.AFTER` from its own injected `ServerPlayerInteractionManagerMixin` handler, so the Redirect saw zero targets. Raising its priority did not fix that injection point.
+
+The current implementation wraps the full `ServerPlayerInteractionManager.tryBreakBlock` execution with MixinExtras `@WrapMethod` at priority 999, after Fabric API's default priority 1000. A server-bound, nested thread-local scope opens and closes in `try/finally`. During a pending Rust player-action mutation, Java writes to tracked cells remain rejected, and Java writes within the player-break execution are rejected before mutation. This keeps unrelated world tick callbacks outside the new scope. The Mixin is installed only with the existing M3 player-action write guard.
+
+### Local build and tests
+
+All output used persistent internal storage under `/home/nico/dev/rs-fabric-cache`; no build output was placed in `/tmp` or on external storage.
+
+| Gate | Result |
+|---|---|
+| Gradle clean test/build | **499 tests / 64 JUnit reports**, zero failures, errors, or skips; 59 tasks executed, including bridge and M3 callback-probe JARs. |
+| Rust formatting | `cargo fmt --all -- --check` passed. |
+| Rust `jvm-callback` | **431 library tests** (1 existing ignored), **54 binary tests**, **1 integration test**, and **1 doctest** passed; workspace build passed. |
+| M3 Python harness suite | **124/124 passed.** |
+| Diff validation | `git diff --check` passed before the exact tested source commit. |
+
+### Installed-server result
+
+The exact source head passed run `a0b3cbe8ab6745c084d4ed2a4ec72bc1` against Minecraft 1.20.1 / Fabric Loader 0.19.5 with the offline headless Protocol 763 test client. The first player action produced one durable receipt. The fixture deliberately failed the second action after a separately loaded Fabric Mod attempted to write Gold at `(2,96,-7)` during the pending Rust mutation; the setter was rejected without changing the Java-owned cell. The unreceipted action stopped, and the wrapper reported `M3_INSTALLED_PLAYER_SESSION_OK`.
+
+Reloading the same world and player recovered the committed first cell as Air/state 0 at `(1,96,-7)`, the unreceipted second cell as Glass/state 519 at `(1,96,-6)`, and the Java-owned callback target as Air/state 0 at `(2,96,-7)`. The Protocol 763 Chunk Data report contained all three exact states. The initial action runtime's exit code 1 is expected for this injected rejected-action scenario; the recovery runtime exited 0. Structured evidence and artifact hashes are in [the PR #369 manifest](evidence/m3-pr369-player-block-break-scope-2026-11-11.json); raw run artifacts remain under `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a0b3cbe8ab6745c084d4ed2a4ec72bc1`.
+
+### Review and limits
+
+The earlier Redirect attempt's exact runtime failure remains retained at `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/10179c452d764cebb3c7f8c360451745/action-runtime.log` (SHA-256 `022d3e9fbb6e409c661576d0762e7d234b0d568138e3e17cd67a8fa4ee560683`); the successful `@WrapMethod` run supersedes that attempt. Independent exact-head review is still pending; keep PR #369 Draft and unmerged until review finds no actionable issue and any findings are addressed on a newly verified head.
+
+This verifies one fail-closed player-break path and its same-world recovery behavior. It intentionally rejects the tested Java-owned callback write during a pending Rust action and does not yet provide a Java fallback for that callback. It does not close general Fabric/Mixin/Create callback compatibility, the complete M3 World Authority, or the M3 failure matrix. Java remains the physical Minecraft world writer. The user reports that Prism takes foreground focus; no Prism or Minecraft GUI was launched for this run, and focus acceptance remains failed. M4–M12 remain open.
+
+---
+
 <a id="m3-pr368-cross-cell-write-fail-closed-2026-11-11"></a>
 ## M3 tracked cross-cell write rejection and same-world recovery — private PR #368 — 2026-11-11
 
