@@ -391,7 +391,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
 
     private static void writeTrackedCrossCellFromJavaFallback(
             World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {
-        if (!trackedCrossCellWriteFallbackEnabled || !previousState.isOf(Blocks.GLASS)) {
+        if ((!trackedCrossCellWriteFallbackEnabled && !trackedCrossCellCallbackReplanEnabled)
+                || !previousState.isOf(Blocks.GLASS)) {
             return;
         }
         if (!trackedCrossCellFallbackListenerRegistered
