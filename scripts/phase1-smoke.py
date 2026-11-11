@@ -784,8 +784,15 @@ def player_view_ray_adjacent_block_after_target(position, rotation, block_positi
     return tuple(adjacent)
 
 
-def select_m3_player_action_target_from_server_updates(observations, position, rotation):
+def select_m3_player_action_target_from_server_updates(
+    observations,
+    position,
+    rotation,
+    *,
+    require_adjacent_pair=False,
+):
     """Choose the nearest updated non-Air block on the server-authoritative view ray."""
+    maximum_distance = 6.0 if require_adjacent_pair else M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE
     latest_by_position = {}
     for observation_index, (kind, observation) in enumerate(observations):
         if kind != "block-update":
@@ -806,6 +813,7 @@ def select_m3_player_action_target_from_server_updates(observations, position, r
             position,
             rotation,
             block_position,
+            maximum_distance=maximum_distance,
         )
         if ray_entry_distance is not None:
             latest_by_position[block_position] = {
@@ -831,6 +839,23 @@ def select_m3_player_action_target_from_server_updates(observations, position, r
     if len(nearest) != 1:
         return None
     selected = nearest[0]
+    if require_adjacent_pair:
+        secondary_position = player_view_ray_adjacent_block_after_target(
+            position,
+            rotation,
+            selected["position"],
+        )
+        secondary = latest_by_position.get(secondary_position)
+        if secondary is None or secondary["stateId"] <= 0:
+            return None
+        secondary_distance = player_view_ray_block_intersection_distance(
+            position,
+            rotation,
+            secondary_position,
+            maximum_distance=maximum_distance,
+        )
+        if secondary_distance is None or secondary_distance <= selected["rayEntryDistance"]:
+            return None
     return {
         "position": selected["position"],
         "stateId": selected["stateId"],
@@ -2280,6 +2305,7 @@ def verify_login_and_chunks(
                 pending_player_action_observations,
                 spawn_position,
                 spawn_rotation,
+                require_adjacent_pair=break_second_block,
             )
             if selected is None:
                 return False

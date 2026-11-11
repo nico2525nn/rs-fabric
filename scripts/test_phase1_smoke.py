@@ -661,6 +661,31 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 observations, spawn, (0.0, 0.0)
             ),
         )
+        self.assertIsNone(
+            phase1.select_m3_player_action_target_from_server_updates(
+                [("block-update", {"position": (0, 65, 4), "stateId": 519})],
+                spawn,
+                (0.0, 0.0),
+                require_adjacent_pair=True,
+            )
+        )
+        self.assertEqual(
+            {
+                "position": (0, 65, 3),
+                "stateId": 519,
+                "rayEntryDistance": 2.5,
+                "candidateUpdateCount": 2,
+            },
+            phase1.select_m3_player_action_target_from_server_updates(
+                [
+                    ("block-update", {"position": (0, 65, 4), "stateId": 519}),
+                    ("block-update", {"position": (0, 65, 3), "stateId": 519}),
+                ],
+                spawn,
+                (0.0, 0.0),
+                require_adjacent_pair=True,
+            ),
+        )
         self.assertEqual(
             (0, 65, 5),
             phase1.player_view_ray_adjacent_block_after_target(
@@ -833,8 +858,8 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             base_frames[-2],
             base_frames[-1],
             block_update(off_ray_decoy, 519),
-            block_update(primary, 519),
             block_update(secondary, 519),
+            block_update(primary, 519),
         ]
         fake_socket = mock.Mock()
         fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
