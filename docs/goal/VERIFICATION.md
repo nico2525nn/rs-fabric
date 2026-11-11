@@ -3,7 +3,7 @@
 
 ### Source and architecture
 
-Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. The verified source head is `a6e9c548c73494f20ad41f2142467ff0055e4378` / tree `1706f9bf4bc74cdafdddf00570a26cc7e09eafd2`. The only changes since product source head `d2174849d8a126935a5c38ab753c0f3d42da3aae` are `scripts/phase4-smoke.py` and `scripts/test_phase4_smoke.py`; Java and Rust files are unchanged, so the clean Gradle and Rust gates below still cover the product code in this verified head. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Root `main` received no direct changes.
+Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. The latest tested verifier/source head is `495796ffb7acb7bb738bf92874589ac0ae5b47f9` / tree `9020afc43406287ceb1e77d8662a6a7ce6303e2e`. The 15-mode Minecraft sequence ran at source head `a6e9c548c73494f20ad41f2142467ff0055e4378` / tree `1706f9bf4bc74cdafdddf00570a26cc7e09eafd2`; the later source change only tightens verifier assertions and their tests, without changing runtime code. Java and Rust files remain unchanged from product source head `d2174849d8a126935a5c38ab753c0f3d42da3aae`, so the clean Gradle and Rust gates below still cover the product code. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Root `main` received no direct changes.
 
 ### Local build and tests
 
@@ -15,12 +15,52 @@ Generated files and test output were placed on internal `/home/nico/dev` storage
 | Rust formatting | `cargo fmt --all -- --check` passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/rustfmt-d2174849.log` (empty output on success) |
 | Rust `jvm-callback` tests | **432 library passed** (1 existing ignored), **54 binary**, **1 integration**, **1 doctest** passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-d2174849.log` (SHA-256 `6c066489e0b1c2edfc5bbe7dde76cd989003e4aceddb51fbf18e45c395858db3`) |
 | Rust `jvm-callback` workspace build | passed | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-build-jvm-callback-d2174849.log` (SHA-256 `2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a`) |
-| Phase 4 Python tests | **206/206 passed** after the deferred-close verifier change | Targeted run was repeated before the exact-head full suite. |
-| Full Python suite on exact head `a6e9c548` | **639/639 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-close-pair.log` (SHA-256 `33161ca12b9408240d743b8c5179f0f25e3225c30eb01b0b2bdae0a2bd92a0a1`) |
+| Phase 4 Python tests on exact verifier head `495796ff` | **206/206 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-phase4-close-lifecycle-strict.log` (SHA-256 `0614391951b83e1f0999e3ba5041e2fc2f552832de80f67da6951194bad93b56`) |
+| Full Python suite on exact verifier head `495796ff` | **639/639 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log` (SHA-256 `26af406460cd13c9a7bad1d1e76e49fd155a36ec32b9ba1647b1eeced4bb64f5`) |
+| Final verifier replay against the actual Minecraft failure transcript | exact nonterminal close → tick stop/action summary → terminal retry → shutdown completion; no successful player-close marker | `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-close-lifecycle-real-runtime-replay.log` (SHA-256 `6c33d14121eda023f5c432abbd215ee540bd73cb0fd43414747372ecadd3a8f4`) |
+
+#### Reproducible close-lifecycle transcript replay
+
+Run this from the repository root on verifier head `495796ff`. It verifies the retained 688,547-byte Minecraft transcript against its manifest digest, extracts the callback setter pre-mutation failure through shutdown completion, and invokes the same close-lifecycle matcher used by the Phase 4 smoke validator:
+
+```sh
+python3 -B -u - <<'PY'
+import hashlib
+import json
+import runpy
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+manifest = json.loads(Path("docs/goal/evidence/m3-pr369-durable-callback-recovery-2026-11-11.json").read_text())
+evidence = manifest["verification"]["realMinecraft"]
+raw = Path(evidence["log"]).read_bytes()
+actual_sha256 = hashlib.sha256(raw).hexdigest()
+if len(raw) != evidence["logBytes"] or actual_sha256 != evidence["logSha256"]:
+    raise SystemExit(f"runtime transcript evidence mismatch: bytes={len(raw)} sha256={actual_sha256}")
+lines = raw.decode("utf-8", errors="replace").splitlines()
+start = next(i for i, line in enumerate(lines) if "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED " in line and "live_mutation=absent" in line)
+end = next(i for i in range(start, len(lines)) if "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true shutdown=saved-and-stopped " in lines[i])
+scenario = "\n".join(lines[start:end + 1])
+smoke = runpy.run_path("scripts/phase4-smoke.py")
+matches = smoke["m3_rust_player_session_close_deferred_matches"](
+    scenario, smoke["M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR"]
+)
+if len(matches) != 2:
+    raise SystemExit(f"expected exact deferred-close pair, got {len(matches)}")
+print(
+    "ACTUAL_RUNTIME_DEFERRED_CLOSE_SEQUENCE_OK "
+    f"generation={matches[0].group(1)} terminal=false_then_true markers={len(matches)} "
+    f"closed_marker={str('RS_FABRIC_M3_RUST_PLAYER_CLOSED ' in scenario).lower()}"
+)
+PY
+```
+
+The replay output is `ACTUAL_RUNTIME_DEFERRED_CLOSE_SEQUENCE_OK generation=1 terminal=false_then_true markers=2 closed_marker=false`.
 
 ### Real Fabric/Minecraft fault-injection run
 
-The exact-head headless run used Minecraft 1.20.1, Fabric Loader 0.19.5, one loopback Protocol 763 client, and deterministic target `(-73,70,138)`. The command was:
+The headless run at `a6e9c548` used Minecraft 1.20.1, Fabric Loader 0.19.5, one loopback Protocol 763 client, and deterministic target `(-73,70,138)`. The command was:
 
 ```sh
 python3 -B -u scripts/phase4-smoke.py \
@@ -29,7 +69,7 @@ python3 -B -u scripts/phase4-smoke.py \
   --m3-player-action-persistence-prepare-seed=-2601013356324841465
 ```
 
-It passed all 15 modes and ended with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. The same position and deterministic player were used across the scenario sequence.
+It passed all 15 modes and ended with `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. The same position and deterministic player were used across the scenario sequence. After the final verifier-only update at `495796ff`, the existing real-server writer-failure transcript was replayed through the updated exact-order verifier; the replay passed. No Minecraft process was relaunched for this Python-only assertion change.
 
 1. The baseline Glass was changed to Gold through the admitted Rust player action; the forced region and participant artifacts were read back, and the same-world reload returned Gold/state 2091.
 2. The callback setter failure at `World.setBlockState.head` reported `live_mutation=absent`. The server stopped fail-closed while the durable gate remained unresolved. The Rust player-session lifecycle emitted exactly one `terminal=false` close deferral followed by one `terminal=true` server-stop retry, both with the same durable-gate reason. Restarting the same world discarded the pending WAL and returned Glass/state 519.
@@ -41,7 +81,7 @@ The combined transcript is `/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-b
 
 ### Corrected attempts, focus, and limits
 
-The first attempt using automatic target discovery stopped before callback injection because it exceeded its bounded pre-spawn buffer; the next fixed-target command initially exposed an input-selector conflict, fixed in commit `5f8fa39b`. That run then completed the callback failure scenario but its verifier rejected the expected two-stage close because it allowed only one marker. Commit `a6e9c548` now accepts only the exact ordered pair (`terminal=false`, then `terminal=true`) for one generation and one exact error reason; tests reject missing, duplicated, reordered, or mismatched markers. The final 15-mode run passed. Both earlier transcripts remain retained as superseded diagnostics with hashes in the manifest.
+The first attempt using automatic target discovery stopped before callback injection because it exceeded its bounded pre-spawn buffer; the next fixed-target command initially exposed an input-selector conflict, fixed in commit `5f8fa39b`. The following run completed the callback failure scenario but its verifier rejected the expected two-stage close because it allowed only one marker. Commit `a6e9c548` required the exact ordered pair (`terminal=false`, then `terminal=true`) for one generation and one exact error reason. A further independent review caught that the verifier did not explicitly reject a successful close marker or tie the second attempt to the tick-stop/action-summary/shutdown order. Commit `495796ff` adds those checks and regressions for missing, duplicated, reordered, mismatched, or successful-close evidence. The actual saved server transcript passes the updated verifier. Both failed attempts remain retained as superseded diagnostics with hashes in the manifest.
 
 No Prism or Minecraft GUI or audio process was launched. `DISPLAY`, Wayland, D-Bus, and audio routes were unset. A post-run process scan found no Prism or Minecraft process; the only matching X server was unrelated Blender `Xvfb :99`. This run does not establish a focus-safe Prism launch. No GitHub Actions workflow ran; the commits use `[skip ci]` because local verification was requested.
 
@@ -53,7 +93,6 @@ Independent exact-head strict review is pending; keep PR #369 Draft and unmerged
 
 ---
 
-<a id="m3-serialized-durable-player-actions-2026-11-11"></a>
 <a id="m3-pr369-player-block-break-scope-2026-11-11"></a>
 ## M3 player block-break write fence and same-world recovery — private PR #369 — 2026-11-11
 

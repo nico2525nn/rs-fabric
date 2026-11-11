@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-11T14:19:07Z",
+  "capturedAtUtc": "2026-11-11T14:38:56Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "pullRequest": {
@@ -11,8 +11,9 @@
     "draft": true,
     "branch": "goal/m3-java-domain-boundary",
     "baseCommit": "02eb6bb867b77d27d45f4e8de9d42e4a015eec5e",
-    "verifiedHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
-    "verifiedTree": "1706f9bf4bc74cdafdddf00570a26cc7e09eafd2"
+    "verifiedHead": "495796ffb7acb7bb738bf92874589ac0ae5b47f9",
+    "verifiedTree": "9020afc43406287ceb1e77d8662a6a7ce6303e2e",
+    "runtimeMatrixHead": "a6e9c548c73494f20ad41f2142467ff0055e4378"
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -54,15 +55,17 @@
       "buildLogSha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
     },
     "python": {
-      "exactHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
+      "exactHead": "495796ffb7acb7bb738bf92874589ac0ae5b47f9",
       "command": "python3 -B -m unittest discover -s scripts",
       "tests": 639,
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-close-pair.log",
-      "logBytes": 4411,
-      "logSha256": "33161ca12b9408240d743b8c5179f0f25e3225c30eb01b0b2bdae0a2bd92a0a1",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log",
+      "logBytes": 4445,
+      "logSha256": "26af406460cd13c9a7bad1d1e76e49fd155a36ec32b9ba1647b1eeced4bb64f5",
       "phase4FocusedTests": 206,
-      "phase4FocusedTestsResult": "passed"
+      "phase4FocusedTestsResult": "passed",
+      "phase4FocusedTestsLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-phase4-close-lifecycle-strict.log",
+      "phase4FocusedTestsLogSha256": "0614391951b83e1f0999e3ba5041e2fc2f552832de80f67da6951194bad93b56"
     },
     "realMinecraft": {
       "exactHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
@@ -75,7 +78,11 @@
       "protocolVersion": 763,
       "client": "offline loopback Protocol 763 test client",
       "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
-      "target": [-73, 70, 138],
+      "target": [
+        -73,
+        70,
+        138
+      ],
       "observedBoundaries": {
         "durableGlassToGoldAndReload": true,
         "callbackSetterFailureBeforeMutation": {
@@ -112,7 +119,11 @@
       "logBytes": 688547,
       "logSha256": "92a776cb02a0f39624f0d6dfb104934e45f6017b519ab8366a87d550461a37a4",
       "finalObserverReport": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/callback-region-reload-observer-report.json",
-      "finalObserverReportSha256": "c096ad3d929b53666c28d62c17bb393d1063a8e47d7e44574fdcab0e712d4012"
+      "finalObserverReportSha256": "c096ad3d929b53666c28d62c17bb393d1063a8e47d7e44574fdcab0e712d4012",
+      "closeLifecycleVerifierReplayHead": "495796ffb7acb7bb738bf92874589ac0ae5b47f9",
+      "closeLifecycleVerifierReplay": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-close-lifecycle-real-runtime-replay.log",
+      "closeLifecycleVerifierReplaySha256": "6c33d14121eda023f5c432abbd215ee540bd73cb0fd43414747372ecadd3a8f4",
+      "closeLifecycleVerifierReplayCommand": "python3 -B -u - <<'PY' (complete, copy-pasteable command in docs/goal/VERIFICATION.md#reproducible-close-lifecycle-transcript-replay)"
     }
   },
   "supersededAttempts": [
@@ -124,7 +135,7 @@
     {
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-5f8fa39b.log",
       "sha256": "09cc922d49d13e04377274ec44c073cf744ce0ae70f2fbb0171149523730b3d6",
-      "result": "runtime reached the expected writer failure, but an old verifier rejected the correct pair of terminal=false and terminal=true close deferrals; exact ordered pair validation was added before the final successful run"
+      "result": "runtime reached the expected writer failure, but the earlier verifier rejected the correct pair of terminal=false and terminal=true close deferrals; the ordered-pair verifier was then tightened to assert lifecycle order and absence of any successful close, and the exact runtime transcript passed the replay"
     }
   ],
   "focusAndStorage": {
