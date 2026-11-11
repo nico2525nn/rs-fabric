@@ -2326,16 +2326,74 @@ public final class M3TickTransactionApplier {
     }
 
     static BlockPos playerActionForwardTarget(BlockPos primaryTarget, Vec3d eyePosition, Vec3d look) {
-        BlockPos target = BlockPos.ofFloored(eyePosition.add(look.multiply(1.7)));
-        int manhattanDistance = Math.abs(target.getX() - primaryTarget.getX())
-                + Math.abs(target.getY() - primaryTarget.getY())
-                + Math.abs(target.getZ() - primaryTarget.getZ());
-        if (manhattanDistance != 1 || target.equals(primaryTarget)) {
+        if (primaryTarget == null
+                || eyePosition == null
+                || look == null
+                || !Double.isFinite(eyePosition.x)
+                || !Double.isFinite(eyePosition.y)
+                || !Double.isFinite(eyePosition.z)
+                || !Double.isFinite(look.x)
+                || !Double.isFinite(look.y)
+                || !Double.isFinite(look.z)
+                || look.lengthSquared() < 1.0e-12) {
             throw new IllegalStateException(
-                    "M3 cross-target view ray does not enter the immediately adjacent block: primary="
-                            + primaryTarget + " secondary=" + target);
+                    "M3 cross-target view ray is invalid for its primary block: primary=" + primaryTarget);
         }
-        return target;
+
+        double[] origins = {eyePosition.x, eyePosition.y, eyePosition.z};
+        double[] directions = {look.x, look.y, look.z};
+        int[] coordinates = {primaryTarget.getX(), primaryTarget.getY(), primaryTarget.getZ()};
+        double[] entries = new double[3];
+        double[] exits = new double[3];
+        int[] steps = new int[3];
+        for (int axis = 0; axis < 3; axis++) {
+            double minimum = coordinates[axis];
+            double maximum = minimum + 1.0;
+            double origin = origins[axis];
+            double direction = directions[axis];
+            if (Math.abs(direction) < 1.0e-12) {
+                if (origin <= minimum || origin >= maximum) {
+                    throw new IllegalStateException(
+                            "M3 cross-target view ray does not pass through the primary block interior: primary="
+                                    + primaryTarget);
+                }
+                entries[axis] = Double.NEGATIVE_INFINITY;
+                exits[axis] = Double.POSITIVE_INFINITY;
+                continue;
+            }
+            double minimumIntersection = (minimum - origin) / direction;
+            double maximumIntersection = (maximum - origin) / direction;
+            entries[axis] = Math.min(minimumIntersection, maximumIntersection);
+            exits[axis] = Math.max(minimumIntersection, maximumIntersection);
+            steps[axis] = direction > 0.0 ? 1 : -1;
+        }
+
+        double rayEntry = Math.max(entries[0], Math.max(entries[1], entries[2]));
+        double rayExit = Math.min(exits[0], Math.min(exits[1], exits[2]));
+        if (rayEntry < 0.0 || !Double.isFinite(rayExit) || rayExit <= rayEntry + 1.0e-9) {
+            throw new IllegalStateException(
+                    "M3 cross-target view ray does not enter the primary block from outside: primary="
+                            + primaryTarget);
+        }
+
+        int exitingAxis = -1;
+        for (int axis = 0; axis < exits.length; axis++) {
+            if (Math.abs(exits[axis] - rayExit) <= 1.0e-9) {
+                if (exitingAxis >= 0) {
+                    throw new IllegalStateException(
+                            "M3 cross-target view ray exits the primary block through an ambiguous edge: primary="
+                                    + primaryTarget);
+                }
+                exitingAxis = axis;
+            }
+        }
+        if (exitingAxis < 0 || steps[exitingAxis] == 0) {
+            throw new IllegalStateException(
+                    "M3 cross-target view ray has no unique adjacent block: primary=" + primaryTarget);
+        }
+        int[] target = coordinates.clone();
+        target[exitingAxis] += steps[exitingAxis];
+        return new BlockPos(target[0], target[1], target[2]);
     }
 
     public static boolean stage(

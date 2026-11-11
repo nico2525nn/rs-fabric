@@ -130,12 +130,32 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     }
 
     @Test
-    void crossTargetRejectsAViewRayThatSkipsTheNextCell() {
+    void crossTargetUsesThePrimaryBlockExitEvenWhenThePlayerIsMoreThanOneBlockAway() {
+        assertEquals(
+                new BlockPos(4, 96, -3),
+                M3TickTransactionApplier.playerActionForwardTarget(
+                        new BlockPos(4, 96, -4),
+                        new Vec3d(4.5, 96.62, -5.5),
+                        new Vec3d(0.0, 0.0, 1.0)));
+    }
+
+    @Test
+    void crossTargetRejectsAViewRayThatStartsInsideThePrimaryBlock() {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3TickTransactionApplier.playerActionForwardTarget(
                         new BlockPos(0, 65, 2),
                         new Vec3d(0.5, 65.62, 0.5),
                         new Vec3d(1.0, 0.0, 0.0)));
+    }
+
+    @Test
+    void crossTargetRejectsAnAmbiguousCornerExit() {
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3TickTransactionApplier.playerActionForwardTarget(
+                        new BlockPos(0, 64, 0),
+                        new Vec3d(-0.5, 64.5, -0.5),
+                        new Vec3d(1.0, 0.0, 1.0)));
     }
 }
