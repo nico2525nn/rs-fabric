@@ -1994,6 +1994,90 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             output.getvalue().index("M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED "),
         )
 
+    def test_overlapping_action_probe_withholds_stop_and_requires_unchanged_target_on_close(self):
+        position = (0, 65, 2)
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.sent = []
+
+            def recv(self, _count):
+                return b""
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            ready_path = Path(directory) / "target-ready"
+            release_path = Path(directory) / "start-release"
+            original_exists = Path.exists
+
+            def release_after_target_is_ready(path):
+                if (
+                    path == release_path
+                    and original_exists(ready_path)
+                    and not original_exists(release_path)
+                ):
+                    release_path.write_text("release\n", encoding="ascii")
+                return original_exists(path)
+
+            sock = ScriptedSocket()
+            output = io.StringIO()
+            with mock.patch.object(
+                phase1.Path, "exists", release_after_target_is_ready
+            ), redirect_stdout(output):
+                result = phase1.perform_m3_player_block_break(
+                    sock,
+                    position,
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[
+                        {"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}
+                    ],
+                    ready_file=ready_path,
+                    release_file=release_path,
+                    expect_disconnect_before_stop=True,
+                )
+
+        self.assertTrue(result["startSent"])
+        self.assertFalse(result["stopSent"])
+        self.assertTrue(result["serverClosed"])
+        self.assertTrue(result["targetUnchanged"])
+        self.assertIn("M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP ", output.getvalue())
+        self.assertEqual(2, len(sock.sent), "the client sends its unmatched ABORT and one START only")
+
+        sent_actions = []
+        for frame in sock.sent:
+            frame_length, body_offset = phase1.decode_varint(frame)
+            self.assertEqual(len(frame) - body_offset, frame_length)
+            packet_id, payload_offset = phase1.decode_varint(frame, body_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            action, payload_offset = phase1.decode_varint(frame, payload_offset)
+            payload_offset += 8
+            _, payload_offset = phase1.decode_varint(frame, payload_offset)
+            sequence, end = phase1.decode_varint(frame, payload_offset)
+            self.assertEqual(len(frame), end)
+            sent_actions.append((action, sequence))
+        self.assertEqual([(1, 1), (0, 2)], sent_actions)
+
+    def test_overlapping_action_probe_requires_synchronized_isolated_break(self):
+        with self.assertRaisesRegex(ValueError, "requires one synchronized isolated block-break START"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position="auto",
+                break_block_state_id="auto",
+                break_expect_disconnect_before_stop=True,
+            )
+
     def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
         position = (0, 65, 2)
         preceding_cell = (0, 65, 3)

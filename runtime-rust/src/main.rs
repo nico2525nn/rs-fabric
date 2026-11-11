@@ -58,6 +58,9 @@ const M3_ACTION_SMOKE_FIXTURE_MARKER: &str = ".rs-fabric-m3-installed-fixture";
 #[cfg(feature = "jvm-callback")]
 const M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT: &str =
     "created by scripts/m3-installed-player-session-smoke.py\n";
+#[cfg(feature = "jvm-callback")]
+const M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV: &str =
+    "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
 
 fn main() {
     let command = selected_runtime_command().unwrap_or_else(|error| {
@@ -561,6 +564,12 @@ fn validate_m3_test_probe_environment(
             cross_target_probe_configured = true;
             continue;
         }
+        if name == M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV
+            && mode == M3InstalledPlayerSessionMode::GlassBreak
+            && value == "1"
+        {
+            continue;
+        }
         if name == SAME_CELL_JAVA_FALLBACK_ENVIRONMENT
             && same_cell_java_fallback_profile
             && value == "1"
@@ -637,20 +646,29 @@ fn validate_m3_test_probe_environment(
     Ok(())
 }
 
-fn required_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> u64 {
+fn required_sessions_for_m3_player_session(
+    mode: M3InstalledPlayerSessionMode,
+    concurrent_action_start_overlap: bool,
+) -> u64 {
     if matches!(
         mode,
         M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
-    ) {
+    ) || (concurrent_action_start_overlap && mode == M3InstalledPlayerSessionMode::GlassBreak)
+    {
         2
     } else {
         1
     }
 }
 
-fn max_active_sessions_for_m3_player_session(mode: M3InstalledPlayerSessionMode) -> usize {
-    if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly) {
+fn max_active_sessions_for_m3_player_session(
+    mode: M3InstalledPlayerSessionMode,
+    concurrent_action_start_overlap: bool,
+) -> usize {
+    if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly)
+        || (concurrent_action_start_overlap && mode == M3InstalledPlayerSessionMode::GlassBreak)
+    {
         2
     } else {
         1
@@ -3375,6 +3393,8 @@ fn preflight_m3_player_session(
                 )
             }),
         )?;
+        let concurrent_action_start_overlap =
+            env::var(M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV).as_deref() == Ok("1");
         let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
             "installed M3 player-session profiles require an explicit loopback RS_FABRIC_BIND"
                 .to_string()
@@ -3535,8 +3555,14 @@ fn preflight_m3_player_session(
         return Ok(Some(M3PlayerSessionConfig {
             network,
             failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
-            required_sessions: required_sessions_for_m3_player_session(*mode),
-            max_active_sessions: max_active_sessions_for_m3_player_session(*mode),
+            required_sessions: required_sessions_for_m3_player_session(
+                *mode,
+                concurrent_action_start_overlap,
+            ),
+            max_active_sessions: max_active_sessions_for_m3_player_session(
+                *mode,
+                concurrent_action_start_overlap,
+            ),
             pause_packet_drain_after_player_action: false,
             action_observation,
         }));
@@ -4059,6 +4085,30 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn installed_m3_concurrent_action_overlap_probe_is_exactly_scoped() {
+        let environment = "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
+        let action = M3InstalledPlayerSessionMode::GlassBreak;
+        let exact_probe = [(environment.to_string(), "1".to_string())];
+
+        assert!(validate_m3_test_probe_environment(action, exact_probe.clone()).is_ok());
+        assert!(validate_m3_test_probe_environment(
+            action,
+            [(environment.to_string(), "true".to_string())]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::TransportOnly,
+            exact_probe.clone()
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            exact_probe
+        )
+        .is_err());
     }
 
     #[test]
@@ -4787,49 +4837,71 @@ mod tests {
 
         assert_eq!(
             super::required_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::GlassBreak
+                super::M3InstalledPlayerSessionMode::GlassBreak,
+                false,
             ),
             1
         );
         assert_eq!(
             super::required_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+                super::M3InstalledPlayerSessionMode::GlassBreak,
+                true,
             ),
             2
         );
         assert_eq!(
             super::max_active_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
-            ),
-            1
-        );
-        assert_eq!(
-            super::required_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
-            ),
-            2
-        );
-        assert_eq!(
-            super::max_active_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly
+                super::M3InstalledPlayerSessionMode::GlassBreak,
+                true,
             ),
             2
         );
         assert_eq!(
             super::required_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::TransportOnly
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect,
+                false,
             ),
-            1
+            2
         );
         assert_eq!(
             super::max_active_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::TransportOnly
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect,
+                false,
             ),
             1
         );
         assert_eq!(
             super::required_sessions_for_m3_player_session(
-                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect
+                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly,
+                false,
+            ),
+            2
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::ConcurrentTransportOnly,
+                false,
+            ),
+            2
+        );
+        assert_eq!(
+            super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::TransportOnly,
+                false,
+            ),
+            1
+        );
+        assert_eq!(
+            super::max_active_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::TransportOnly,
+                false,
+            ),
+            1
+        );
+        assert_eq!(
+            super::required_sessions_for_m3_player_session(
+                super::M3InstalledPlayerSessionMode::GlassBreakThenReconnect,
+                false,
             ),
             2
         );
