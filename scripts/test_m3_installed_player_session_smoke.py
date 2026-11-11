@@ -5228,6 +5228,24 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             callback_target_chunk_state=callback_readback,
         )
         self.assertEqual(callback_readback, callback_valid["unchangedCallbackTargetChunkDataReadback"])
+        recovery_only_profile = smoke.verify_fail_closed_no_mutation_reload(
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+            "java_policy_enabled=false recovery_only=true",
+            saved_glass_readback=True,
+            same_world=True,
+            same_player_identity=True,
+            startup_recovery_required=True,
+        )
+        self.assertTrue(recovery_only_profile["startupRecoveryRequired"])
+        self.assertTrue(recovery_only_profile["startupRecoveryProfileEnabled"])
+        with self.assertRaisesRegex(RuntimeError, "does not match the selected readback profile"):
+            smoke.verify_fail_closed_no_mutation_reload(
+                "",
+                saved_glass_readback=True,
+                same_world=True,
+                same_player_identity=True,
+                startup_recovery_required=True,
+            )
         with self.assertRaisesRegex(RuntimeError, "preserve Air at its exact target"):
             smoke.verify_fail_closed_no_mutation_reload(
                 "",

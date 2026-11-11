@@ -5146,6 +5146,7 @@ def verify_fail_closed_no_mutation_reload(
     saved_glass_readback,
     same_world,
     same_player_identity,
+    startup_recovery_required=False,
     callback_target_position=None,
     callback_target_chunk_state=None,
 ):
@@ -5155,6 +5156,12 @@ def verify_fail_closed_no_mutation_reload(
         raise RuntimeError("fail-closed action reload replayed a world mutation, receipt, or stale checkpoint")
     if not saved_glass_readback or not same_world or not same_player_identity:
         raise RuntimeError("fail-closed action reload did not verify saved Glass for the same world and player")
+    recovery_marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+        "java_policy_enabled=false recovery_only=true"
+    )
+    if output.count(recovery_marker) != int(startup_recovery_required):
+        raise RuntimeError("fail-closed recovery mode does not match the selected readback profile")
     if (callback_target_position is None) != (callback_target_chunk_state is None):
         raise RuntimeError("fail-closed callback recovery omitted its paired exact chunk-data target")
     if callback_target_position is not None and (
@@ -5165,7 +5172,8 @@ def verify_fail_closed_no_mutation_reload(
         raise RuntimeError("fail-closed callback recovery did not preserve Air at its exact target in Chunk Data")
     evidence = {
         "mode": "fail-closed-no-mutation-recovery",
-        "startupRecoveryRequired": False,
+        "startupRecoveryRequired": startup_recovery_required,
+        "startupRecoveryProfileEnabled": startup_recovery_required,
         "staleWorldCheckpointPresent": False,
         "savedGlassReadback": True,
         "sameWorld": True,
@@ -14999,6 +15007,7 @@ def main():
                     saved_glass_readback=reload_glass_readback,
                     same_world=reload_world_id == action_world_id,
                     same_player_identity=reload_uuid == action_uuid,
+                    startup_recovery_required=late_callback_write_fence_profile,
                     callback_target_position=reload_callback_target_position,
                     callback_target_chunk_state=reload_callback_target_chunk_state,
                 )
