@@ -175,6 +175,39 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             throw new IllegalStateException(
                     "M3 Java callback changed a different Rust-owned cell during a pending Rust commit");
         }
+
+        BlockPos javaOwnedPosition = trackedPosition.add(1, 0, 0);
+        if (javaOwnedPosition.equals(position) || !serverWorld.isChunkLoaded(javaOwnedPosition)) {
+            throw new IllegalStateException("M3 Java-owned boundary probe cell is not a distinct loaded cell");
+        }
+        BlockState javaOwnedBefore = serverWorld.getBlockState(javaOwnedPosition);
+        if (!javaOwnedBefore.isAir()) {
+            throw new IllegalStateException("M3 Java-owned boundary probe cell is not empty");
+        }
+        BlockState javaOwnedGold = Blocks.GOLD_BLOCK.getDefaultState();
+        boolean javaOwnedSetterResult =
+                serverWorld.setBlockState(javaOwnedPosition, javaOwnedGold, Block.NOTIFY_ALL);
+        BlockState javaOwnedAfter = serverWorld.getBlockState(javaOwnedPosition);
+        boolean javaOwnedAccepted = javaOwnedSetterResult && javaOwnedAfter.equals(javaOwnedGold);
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT action=%d,%d,%d target=%d,%d,%d "
+                        + "player_uuid=%s before=minecraft:air setter_result=%s after=%s after_state_id=%d "
+                        + "accepted=%s same_callback_as_pending_tracked_denial=true%n",
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                javaOwnedPosition.getX(),
+                javaOwnedPosition.getY(),
+                javaOwnedPosition.getZ(),
+                serverPlayer.getUuid(),
+                javaOwnedSetterResult,
+                net.minecraft.registry.Registries.BLOCK.getId(javaOwnedAfter.getBlock()),
+                Block.STATE_IDS.getRawId(javaOwnedAfter),
+                javaOwnedAccepted);
+        if (!javaOwnedAccepted) {
+            throw new IllegalStateException(
+                    "M3 Java-owned cell write was not accepted after the tracked Rust-cell denial");
+        }
     }
 
     private static void afterBlockBreak(

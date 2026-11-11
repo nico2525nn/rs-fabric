@@ -272,6 +272,11 @@ def tracked_cross_cell_write_reject_evidence():
             f"target={POSITION[0]},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
             "before=minecraft:air setter_result=false after=minecraft:air "
             "rejected_without_mutation=true pending_rust_action=true",
+            f"RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT "
+            f"action={second_position[0]},{second_position[1]},{second_position[2]} "
+            f"target={POSITION[0] + 1},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
+            "before=minecraft:air setter_result=true after=minecraft:gold_block after_state_id=2091 "
+            "accepted=true same_callback_as_pending_tracked_denial=true",
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 "
             "error=java.lang.IllegalStateException mailboxFailure=durable player-action outbound gate rejected: "
             "tracked-rust-cell-java-write-could-not-be-transferred",
@@ -4496,6 +4501,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, action["acceptedReceiptCount"])
         self.assertEqual(2, action["pendingActionCount"])
         self.assertTrue(action["callbackWriteRejectedWithoutMutation"])
+        self.assertEqual(
+            {
+                "position": [POSITION[0] + 1, POSITION[1], POSITION[2]],
+                "blockId": "minecraft:gold_block",
+                "stateId": 2091,
+                "acceptedInSameCallbackAfterTrackedDenial": True,
+            },
+            action["javaOwnedDomainWrite"],
+        )
         self.assertEqual([[2, 3], [5]], action["clientDisconnect"]["acknowledgedSequences"])
         self.assertIn(
             {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 519},
@@ -4524,6 +4538,18 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "wrong cell or committed"):
             smoke.verify_tracked_cross_cell_write_reject(
                 wrong_sequence,
+                client_output,
+                client_report,
+            )
+
+        wrong_java_owned_write = runtime_output.replace(
+            "setter_result=true after=minecraft:gold_block after_state_id=2091 accepted=true",
+            "setter_result=false after=minecraft:air after_state_id=0 accepted=false",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "cross-cell failure requires|exact server and Protocol 763 evidence|Java-owned callback write"):
+            smoke.verify_tracked_cross_cell_write_reject(
+                wrong_java_owned_write,
                 client_output,
                 client_report,
             )
@@ -4558,24 +4584,39 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         first_state = {"position": list(POSITION), "stateId": 0}
         second_state = {"position": second, "stateId": 519}
+        java_owned_state = {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 2091}
 
         result = smoke.verify_tracked_cross_cell_write_recovery(
             recovery_output,
             action_evidence=action,
             first_chunk_state=first_state,
             second_chunk_state=second_state,
+            java_owned_chunk_state=java_owned_state,
             same_world=True,
             same_player_identity=True,
         )
 
         self.assertEqual(1, result["restoredCheckpointCellCount"])
-        self.assertTrue(result["javaCallbackWriteWasNotPublished"])
+        self.assertTrue(result["javaCallbackWriteWasNotPublishedToTrackedCell"])
+        self.assertTrue(result["javaOwnedCallbackWritePersisted"])
+        self.assertEqual(java_owned_state, result["javaOwnedCell"])
         with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
             smoke.verify_tracked_cross_cell_write_recovery(
                 recovery_output,
                 action_evidence=action,
                 first_chunk_state={"position": list(POSITION), "stateId": 2091},
                 second_chunk_state=second_state,
+                java_owned_chunk_state=java_owned_state,
+                same_world=True,
+                same_player_identity=True,
+            )
+        with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
+            smoke.verify_tracked_cross_cell_write_recovery(
+                recovery_output,
+                action_evidence=action,
+                first_chunk_state=first_state,
+                second_chunk_state=second_state,
+                java_owned_chunk_state={"position": java_owned_state["position"], "stateId": 0},
                 same_world=True,
                 same_player_identity=True,
             )
