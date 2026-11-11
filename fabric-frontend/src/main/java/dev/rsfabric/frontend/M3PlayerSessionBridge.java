@@ -298,6 +298,8 @@ public final class M3PlayerSessionBridge {
     private static boolean pendingRustPlayerActionMutationBaseline;
     private static boolean pendingRustPlayerActionMutationActive;
     private static volatile boolean playerBlockBreakCallbackInterest;
+    private record PlayerBlockBreakScope(MinecraftServer server, int depth) {}
+    private static final ThreadLocal<PlayerBlockBreakScope> PLAYER_BLOCK_BREAK_SCOPE = new ThreadLocal<>();
     private record PendingActionAbortAcknowledgement(long generation, long operationSequence, UUID idempotencyKey) {}
     private static final ThreadLocal<PendingActionAbortAcknowledgement> ACTION_ABORT_ACK_AFTER_HANDLER =
             new ThreadLocal<>();
@@ -2895,6 +2897,44 @@ public final class M3PlayerSessionBridge {
                 : 0;
     }
 
+    public static void enterPlayerBlockBreak(World candidateWorld) {
+        if (!(candidateWorld instanceof ServerWorld serverWorld)
+                || !serverWorld.getServer().isOnThread()) {
+            throw new IllegalStateException(
+                    "player block-break execution must run on its exact Minecraft server thread");
+        }
+        MinecraftServer server = serverWorld.getServer();
+        PlayerBlockBreakScope previous = PLAYER_BLOCK_BREAK_SCOPE.get();
+        if (previous != null && previous.server() != server) {
+            throw new IllegalStateException("nested player block breaks crossed Minecraft servers");
+        }
+        PLAYER_BLOCK_BREAK_SCOPE.set(
+                new PlayerBlockBreakScope(server, previous == null ? 1 : previous.depth() + 1));
+    }
+
+    public static void exitPlayerBlockBreak(World candidateWorld) {
+        if (!(candidateWorld instanceof ServerWorld serverWorld)
+                || !serverWorld.getServer().isOnThread()) {
+            throw new IllegalStateException(
+                    "player block-break execution must exit on its exact Minecraft server thread");
+        }
+        MinecraftServer server = serverWorld.getServer();
+        PlayerBlockBreakScope current = PLAYER_BLOCK_BREAK_SCOPE.get();
+        if (current == null || current.server() != server || current.depth() < 1) {
+            throw new IllegalStateException("player block-break scope is unbalanced");
+        }
+        if (current.depth() == 1) {
+            PLAYER_BLOCK_BREAK_SCOPE.remove();
+        } else {
+            PLAYER_BLOCK_BREAK_SCOPE.set(new PlayerBlockBreakScope(server, current.depth() - 1));
+        }
+    }
+
+    static boolean isInPlayerBlockBreak(MinecraftServer server) {
+        PlayerBlockBreakScope scope = PLAYER_BLOCK_BREAK_SCOPE.get();
+        return server != null && scope != null && scope.server() == server && scope.depth() > 0;
+    }
+
     /** Called after Fabric publishes a listener for a break phase that can run on a successful break. */
     public static void notePlayerBlockBreakCallbackRegistration(Object event) {
         String eventName = playerBlockBreakCallbackEventName(event);
@@ -2902,10 +2942,15 @@ public final class M3PlayerSessionBridge {
             return;
         }
         playerBlockBreakCallbackInterest = true;
+        MinecraftServer server = boundServer;
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=%s "
-                        + "fallback_before_action_start=true%n",
-                eventName);
+                        + "pending_player_action_start=%s pending_rust_mutation=%s "
+                        + "player_break_scope=%s%n",
+                eventName,
+                pendingActionStart != null,
+                pendingRustWorldMutation(server),
+                isInPlayerBlockBreak(server));
     }
 
     static String playerBlockBreakCallbackEventName(Object event) {

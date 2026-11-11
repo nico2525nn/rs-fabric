@@ -5,6 +5,9 @@
   "name": "RS-Fabric M3 Inventory Callback Probe",
   "description": "Separate test Mod that exercises one identity-bound Java player inventory callback.",
   "environment": "server",
+  "mixins": [
+    "rs-fabric-m3-inventory-probe.mixins.json"
+  ],
   "entrypoints": {
     "main": [
       "dev.rsfabric.m3inventory.M3InventoryCallbackProbeMod"
