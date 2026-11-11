@@ -7637,7 +7637,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         or "tracked-rust-cell-java-write-could-not-be-transferred" not in failed_sessions[0]
         or len(stopped_ticks) != 1
         or re.fullmatch(
-            r"RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=(\d+) sequence=(\d+)",
+            r"RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=(\d+)",
             stopped_ticks[0],
         ) is None
         or len(sequences) != 1
