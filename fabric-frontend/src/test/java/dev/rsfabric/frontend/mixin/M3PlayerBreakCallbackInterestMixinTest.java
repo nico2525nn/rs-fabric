@@ -15,7 +15,7 @@ final class M3PlayerBreakCallbackInterestMixinTest {
                 "rsfabric$afterDefaultPhaseRegistration", Object.class,
                 org.spongepowered.asm.mixin.injection.callback.CallbackInfo.class);
         Method namedPhase = M3PlayerBreakCallbackInterestMixin.class.getDeclaredMethod(
-                "rsfabric$afterNamedPhaseRegistration", Object.class, Object.class,
+                "rsfabric$afterNamedPhaseRegistration", net.minecraft.util.Identifier.class, Object.class,
                 org.spongepowered.asm.mixin.injection.callback.CallbackInfo.class);
         Inject defaultInjection = defaultPhase.getAnnotation(Inject.class);
         Inject namedInjection = namedPhase.getAnnotation(Inject.class);

@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,7 +20,7 @@ public abstract class M3PlayerBreakCallbackInterestMixin {
             at = @At("TAIL"),
             require = 1)
     private void rsfabric$afterNamedPhaseRegistration(
-            Object phaseIdentifier, Object listener, CallbackInfo callbackInfo) {
+            Identifier phaseIdentifier, Object listener, CallbackInfo callbackInfo) {
         M3PlayerSessionBridge.notePlayerBlockBreakCallbackRegistration(this);
     }
 }
