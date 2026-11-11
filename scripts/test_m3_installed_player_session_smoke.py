@@ -2024,6 +2024,10 @@ def rust_time_world_ownership_evidence(ticks=5):
         (
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=m3-domain-owner-test "
             "marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 native_time_dimensions=minecraft:overworld",
             f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={ticks} "
             f"domain_world_ticks={ticks * 3} domain_server_ticks={ticks} "
             "all_other_domain_masks=java marker_block_writes=0 "
@@ -2041,6 +2045,27 @@ def rust_time_world_ownership_evidence(ticks=5):
             f"rust_grants={ticks} java_acks={ticks} failure=None driver=rust-tick-permit-scheduler",
         )
     )
+
+
+def interrupted_rust_time_world_ownership_evidence(ticks=373):
+    lines = rust_time_world_ownership_evidence(ticks).splitlines()
+    lines = [
+        line for line in lines
+        if not line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE ")
+    ]
+    summary_index = next(
+        index for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ")
+    )
+    lines[summary_index:summary_index] = [
+        f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
+        "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 error=java.lang.IllegalStateException "
+        "message=Rust rejected a Java player-session outbound frame "
+        "mailboxFailure=durable player-action outbound gate rejected: java-world-cell-write-could-not-be-admitted",
+        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+        "world_change=false action_transaction_committed=false",
+    ]
+    return "\n".join(lines)
 
 
 def smoke_test_move_marker_after(output, marker, after_marker):
@@ -2514,6 +2539,34 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             result["owners"],
         )
 
+    def test_interrupted_late_callback_tick_retains_exact_java_world_and_rust_time_owners(self):
+        evidence = interrupted_rust_time_world_ownership_evidence()
+
+        result = smoke.verify_m3_world_domain_ownership(
+            evidence,
+            label="late callback failure fixture",
+            interrupted_action_failure=True,
+        )
+
+        self.assertEqual("java-per-domain", result["worldAuthority"])
+        self.assertEqual("rust-overworld-java-other-dimensions", result["worldTimeAuthority"])
+        self.assertEqual(373, result["ticks"])
+        self.assertEqual(1119, result["worldTicks"])
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
+            smoke.verify_m3_world_domain_ownership(
+                evidence.replace("native_time_dimensions=minecraft:overworld", "native_time_dimensions=minecraft:the_end"),
+                label="wrong interrupted time owner",
+                interrupted_action_failure=True,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
+            smoke.verify_m3_world_domain_ownership(
+                evidence + "\n" + "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=373 java_acks=373 failure=None",
+                label="interrupted profile that completed unexpectedly",
+                interrupted_action_failure=True,
+            )
+
     def test_rust_overworld_time_ownership_rejects_incomplete_or_divergent_receipts(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
         lines = evidence.splitlines()
@@ -2526,8 +2579,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             (
                 "wrong Overworld owner mask",
                 evidence.replace(
-                    "dimension=minecraft:overworld rust_mask=4 java_mask=2043",
-                    "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=0 java_mask=2047",
                     1,
                 ),
                 "diverged",
