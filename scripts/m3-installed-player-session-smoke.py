@@ -9790,7 +9790,7 @@ def m3_java_server_listener_evidence(*, bind, properties_sha256, online_mode):
     }
 
 
-def verify_m3_world_domain_ownership(output, *, label):
+def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failure=False):
     """Correlate the configured Rust/Java time owner with the emitted per-domain map."""
     ready_rows = _marker_lines(
         output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
@@ -9809,9 +9809,70 @@ def verify_m3_world_domain_ownership(output, *, label):
         r"rust_grants=(\d+) java_acks=(\d+) failure=None(?: .*)?",
         tick_rows[0] if len(tick_rows) == 1 else "",
     )
-    if ready is None or tick is None or tick.group(1) != tick.group(2):
-        raise RuntimeError(f"{label} lacks an exact world-time authority or matching tick-gate receipt")
-    expected_ticks = int(tick.group(1))
+    expected_owners = {
+        "minecraft:overworld": (4, 2043),
+        "minecraft:the_end": (0, 2047),
+        "minecraft:the_nether": (0, 2047),
+    }
+    if ready is None:
+        raise RuntimeError(f"{label} lacks an exact world-time authority assignment")
+    if interrupted_action_failure:
+        summary_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ")
+        summary = re.fullmatch(
+            r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(\d+) "
+            r"domain_world_ticks=(\d+) domain_server_ticks=(\d+) "
+            r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=([^ ]+)",
+            summary_rows[0] if len(summary_rows) == 1 else "",
+        )
+        failure_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED ")
+        action_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ")
+        action_summary = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            r"world_change=false action_transaction_committed=false",
+            action_rows[0] if len(action_rows) == 1 else "",
+        )
+        assignment_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT ")
+        assignments = {}
+        assignment_sequences = set()
+        for row in assignment_rows:
+            match = re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=(\d+) dimension=([^ ]+) "
+                r"rust_mask=(\d+) java_mask=(\d+)",
+                row,
+            )
+            if match is None or match.group(2) in assignments:
+                raise RuntimeError(f"{label} emitted a malformed or duplicate initial domain owner assignment")
+            assignment_sequences.add(int(match.group(1)))
+            assignments[match.group(2)] = (int(match.group(3)), int(match.group(4)))
+        admitted_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED ")
+        admitted = re.fullmatch(
+            r"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=(\d+) dimensions=3 "
+            r"native_time_dimensions=minecraft:overworld",
+            admitted_rows[0] if len(admitted_rows) == 1 else "",
+        )
+        if (
+            ready.group(3) != "rust"
+            or tick_rows
+            or len(assignment_rows) != 3
+            or assignments != expected_owners
+            or len(assignment_sequences) != 1
+            or admitted is None
+            or int(admitted.group(1)) not in assignment_sequences
+            or summary is None
+            or summary.group(1) != summary.group(3)
+            or len(failure_rows) != 1
+            or "java-world-cell-write-could-not-be-admitted" not in failure_rows[0]
+            or action_summary is None
+            or any(marker in output for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"))
+        ):
+            raise RuntimeError(
+                f"{label} interrupted Rust-owned world time without preserving its exact Java/Rust owner map"
+            )
+        expected_ticks = int(summary.group(1))
+    else:
+        if tick is None or tick.group(1) != tick.group(2):
+            raise RuntimeError(f"{label} lacks an exact world-time authority or matching tick-gate receipt")
+        expected_ticks = int(tick.group(1))
     if expected_ticks <= 0:
         raise RuntimeError(f"{label} world-time ownership summary has no acknowledged ticks")
 
@@ -9844,11 +9905,6 @@ def verify_m3_world_domain_ownership(output, *, label):
         r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=([^ ]+)",
         summary_rows[0] if len(summary_rows) == 1 else "",
     )
-    expected_owners = {
-        "minecraft:overworld": (4, 2043),
-        "minecraft:the_end": (0, 2047),
-        "minecraft:the_nether": (0, 2047),
-    }
     owner_rows = _marker_lines(output, "RS_FABRIC_M3_WORLD_OWNER_FINAL ")
     parsed_owners = {}
     for row in owner_rows:
@@ -14222,12 +14278,24 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        if fail_closed_action_profile:
+        if duplicate_start_failure_profile:
             fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                 output,
-                label="fail-closed player action",
+                label="duplicate-START fail-closed action",
             )
             world_domain_ownership = fail_closed_world_identity["ownership"]
+        elif late_callback_write_fence_profile:
+            failed_world_id, failed_world_name = installed_world_identity(output, "late-callback failure")
+            world_domain_ownership = verify_m3_world_domain_ownership(
+                output,
+                label="late-callback interrupted world tick",
+                interrupted_action_failure=True,
+            )
+            fail_closed_world_identity = {
+                "worldId": failed_world_id,
+                "worldName": failed_world_name,
+                "ownership": world_domain_ownership,
+            }
         elif (
             offline_durable_receipt_failure_profile
             or offline_durable_java_fallback_after_write_crash_profile
@@ -14494,7 +14562,7 @@ def main():
                 or fail_closed_world_identity["worldName"] != action_level
             ):
                 raise RuntimeError(
-                    "fail-closed Java-only world owner map belongs to a different runtime world identity"
+                    "fail-closed world-domain owner map belongs to a different runtime world identity"
                 )
 
             if observer_report_source.exists():
@@ -14678,13 +14746,18 @@ def main():
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
             reload_fail_closed_world_identity = None
-            if fail_closed_action_profile:
+            if duplicate_start_failure_profile:
                 reload_fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                     reload_output,
-                    label="fail-closed same-world reload",
+                    label="duplicate-START same-world reload",
                     require_action_start=False,
                 )
                 reload_world_domain_ownership = reload_fail_closed_world_identity["ownership"]
+            elif late_callback_write_fence_profile:
+                reload_world_domain_ownership = verify_m3_world_domain_ownership(
+                    reload_output,
+                    label="late-callback same-world reload",
+                )
             else:
                 reload_world_domain_ownership = verify_m3_world_domain_ownership(
                     reload_output,
@@ -14761,13 +14834,17 @@ def main():
                     reload_chunk_states = [reload_chunk_state, reload_callback_target_chunk_state]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
-            if fail_closed_action_profile and (
+            if duplicate_start_failure_profile and (
                 reload_fail_closed_world_identity["worldId"] != reload_world_id
                 or reload_fail_closed_world_identity["worldName"] != reload_level
             ):
                 raise RuntimeError(
-                    "same-world reload owner map belongs to a different runtime world identity"
+                    "duplicate-START reload owner map belongs to a different runtime world identity"
                 )
+            if late_callback_write_fence_profile and (
+                reload_world_id != action_world_id or reload_level != action_level
+            ):
+                raise RuntimeError("late-callback recovery did not reload the same world identity")
             reload_completed_sessions = [
                 line for line in reload_output.splitlines() if line.startswith(SESSION_COMPLETE)
             ]
