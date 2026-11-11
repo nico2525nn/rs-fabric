@@ -1035,6 +1035,7 @@ def perform_m3_player_block_break(
     release_file=None,
     stop_ready_file=None,
     stop_release_file=None,
+    expect_disconnect_before_stop=False,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -1064,6 +1065,18 @@ def perform_m3_player_block_break(
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
     if (stop_ready_file is None) != (stop_release_file is None):
         raise ValueError("M3 START/STOP barrier requires both ready and release file paths")
+    if expect_disconnect_before_stop and (
+        ready_file is None
+        or reject_duplicate_start
+        or acknowledged_abort_handoff
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or additional_positions
+        or expected_inventory_item_id is not None
+    ):
+        raise ValueError(
+            "overlapping player-action fail-closed probe requires one synchronized isolated START and no STOP"
+        )
     if stop_ready_file is not None and (
         Path(stop_ready_file) == Path(stop_release_file)
         or any(Path(path).exists() or Path(path).is_symlink() for path in (stop_ready_file, stop_release_file))
@@ -1330,6 +1343,7 @@ def perform_m3_player_block_break(
     action_ack_sequences = set()
     keep_alive_response_monotonic_ns = []
     keep_alive_responses = []
+    pre_stop_block_updates = []
     post_stop_block_updates = []
     inventory_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
@@ -1421,7 +1435,11 @@ def perform_m3_player_block_break(
         return result
 
     while time.monotonic() < deadline:
-        if not stop_sent and time.monotonic() - start_sent_at >= stop_delay_seconds:
+        if (
+            not expect_disconnect_before_stop
+            and not stop_sent
+            and time.monotonic() - start_sent_at >= stop_delay_seconds
+        ):
             if stop_release_file is None:
                 stop_barrier_release_observed = True
             else:
@@ -1465,6 +1483,40 @@ def perform_m3_player_block_break(
                 sock, compression_enabled, allow_set_compression=False
             )
         except (ConnectionResetError, EOFError):
+            if expect_disconnect_before_stop and not stop_sent:
+                changed_target_updates = [
+                    update
+                    for update in pre_stop_block_updates
+                    if update["position"] == position
+                    and update["stateId"] != expected_initial_state_id
+                ]
+                if changed_target_updates:
+                    raise ValueError(
+                        "overlapping M3 START changed its target before STOP: "
+                        f"updates={changed_target_updates[-8:]}"
+                    )
+                result = {
+                    "position": list(position),
+                    "startSequence": start_sequence,
+                    "stopSequence": stop_sequence,
+                    "startSent": True,
+                    "stopSent": False,
+                    "serverClosed": True,
+                    "acknowledgedSequences": sorted(action_ack_sequences),
+                    "initialBlockUpdates": initial_block_updates,
+                    "preStopBlockUpdates": pre_stop_block_updates,
+                    "targetUnchanged": True,
+                    "expectedInitialStateId": expected_initial_state_id,
+                    "packetsObserved": packet_count,
+                }
+                print(
+                    "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
+                    f"position={position} start_sequence={start_sequence} stop_sent=false "
+                    f"initial_state_id={expected_initial_state_id} changed_target_updates=0 "
+                    f"server_closed=true packets={packet_count}",
+                    flush=True,
+                )
+                return result
             if allow_handoff_failure_disconnect and stop_sent:
                 return handoff_failure_disconnect_result()
             if not allow_abrupt_disconnect or not stop_sent:
@@ -1548,6 +1600,8 @@ def perform_m3_player_block_break(
             block_updates = decode_block_updates(body)
             if stop_sent:
                 post_stop_block_update_samples.extend(block_updates)
+            else:
+                pre_stop_block_updates.extend(block_updates)
             for update in block_updates:
                 if stop_sent and update["position"] == position:
                     post_stop_block_updates.append(update)
@@ -2210,6 +2264,7 @@ def verify_login_and_chunks(
     reject_duplicate_start=False,
     break_ready_file=None,
     break_release_file=None,
+    break_expect_disconnect_before_stop=False,
     break_second_action_wait_file=None,
     break_second_action_wait_for_replan=False,
     break_second_action_stop_ready_file=None,
@@ -2229,6 +2284,21 @@ def verify_login_and_chunks(
     placement_action = place_block_position is not None
     if (break_ready_file is None) != (break_release_file is None):
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if break_expect_disconnect_before_stop and (
+        break_block_position is None
+        or break_ready_file is None
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_second_action_handoff_failure_disconnect
+        or allow_fallback_second_action_abrupt_disconnect
+        or place_block_position is not None
+    ):
+        raise ValueError(
+            "overlapping player-action fail-closed probe requires one synchronized isolated block-break START"
+        )
     if break_second_action_wait_file is not None and not break_second_block:
         raise ValueError("M3 second-action barrier requires a sequential adjacent block break")
     if break_second_action_wait_for_replan and break_second_action_wait_file is None:
@@ -2914,6 +2984,7 @@ def verify_login_and_chunks(
                 allow_java_fallback_state=break_second_same_block,
                 ready_file=break_ready_file,
                 release_file=break_release_file,
+                expect_disconnect_before_stop=break_expect_disconnect_before_stop,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
         elif placement_action:
@@ -3316,6 +3387,11 @@ def main():
         help="release a real block-break sequence after another smoke client is ready",
     )
     parser.add_argument(
+        "--m3-break-expect-disconnect-before-stop",
+        action="store_true",
+        help="send one synchronized START, withhold STOP, and require fail-closed server disconnect without a target change",
+    )
+    parser.add_argument(
         "--m3-break-block-forward",
         action="store_true",
         help="target the immediately forward block along the server-authoritative view ray instead of the primary cell",
@@ -3592,6 +3668,22 @@ def main():
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
     if (args.m3_break_ready_file is None) != (args.m3_break_release_file is None):
         raise SystemExit("--m3-break-ready-file and --m3-break-release-file must be provided together")
+    if args.m3_break_expect_disconnect_before_stop and (
+        break_block_position is None
+        or args.m3_break_ready_file is None
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_acknowledged_abort_handoff
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or args.m3_break_fallback_second_action_allow_abrupt_disconnect
+        or place_block_position is not None
+    ):
+        raise SystemExit(
+            "--m3-break-expect-disconnect-before-stop requires one synchronized isolated block-break START"
+        )
     if args.m3_break_ready_file is not None and (
         break_block_position is None
         or args.m3_break_second_block_forward
@@ -3806,6 +3898,7 @@ def main():
             break_block_forward=args.m3_break_block_forward,
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
+            break_expect_disconnect_before_stop=args.m3_break_expect_disconnect_before_stop,
             break_second_action_wait_file=args.m3_break_second_action_wait_file,
             break_second_action_wait_for_replan=args.m3_break_second_action_wait_for_replan,
             break_second_action_stop_ready_file=args.m3_break_second_action_stop_ready_file,

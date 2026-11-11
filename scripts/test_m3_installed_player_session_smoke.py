@@ -5476,6 +5476,109 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     client_output,
                 )
 
+    def test_two_concurrent_action_starts_fail_closed_before_world_write_and_reload(self):
+        first_uuid = "11111111-2222-3333-4444-555555555555"
+        second_uuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        x, y, z = POSITION
+        runtime_output = "\n".join(
+            (
+                f"{smoke.WORLD_READY} world_id={WORLD_ID} level=world "
+                "marker_prepared=false marker_registered=false owner=java",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 "
+                "ids=minecraft:overworld|minecraft:the_nether|minecraft:the_end rust_mask=0 java_mask=2047",
+                "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=20 "
+                "rust_owned_domain_mask=0 java_owned_domain_mask=2047",
+                f"{smoke.RUST_AUTHENTICATED}generation=1 uuid={first_uuid} username=M3OverlapA remote=127.0.0.1:50001",
+                f"{smoke.RUST_AUTHENTICATED}generation=2 uuid={second_uuid} username=M3OverlapB remote=127.0.0.1:50002",
+                f"{smoke.RUST_PLAYER_OPENED}generation=1 uuid={first_uuid} username=M3OverlapA",
+                f"{smoke.RUST_PLAYER_OPENED}generation=2 uuid={second_uuid} username=M3OverlapB",
+                f"{smoke.RUST_PLAYER_BOUND}generation=1 uuid={first_uuid} username=M3OverlapA "
+                "players=1 remote=127.0.0.1:50001 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"{smoke.RUST_PLAYER_BOUND}generation=2 uuid={second_uuid} username=M3OverlapB "
+                "players=2 remote=127.0.0.1:50002 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+                f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
+                f"uuid={first_uuid} phase=start position={x},{y},{z} packet_sequence=1",
+                f"M3 Rust player-action transaction rejected generation=2 uuid={second_uuid}: "
+                "M3 player-action START arrived before the prior action completed and was read back",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=2",
+            )
+        )
+        client_rows = []
+        clients = {}
+        for username in ("M3OverlapA", "M3OverlapB"):
+            client_rows.extend(
+                (
+                    f"===== {username} =====",
+                    "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=7",
+                    "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
+                    f"position=({x}, {y}, {z}) start_sequence=1 stop_sent=false "
+                    "initial_state_id=519 changed_target_updates=0 server_closed=true packets=18",
+                )
+            )
+            clients[username] = {
+                "action": {
+                    "position": list(POSITION),
+                    "startSequence": 1,
+                    "startSent": True,
+                    "stopSent": False,
+                    "serverClosed": True,
+                    "targetUnchanged": True,
+                    "expectedInitialStateId": 519,
+                }
+            }
+        pair_evidence = {
+            "players": clients,
+            "sharedTarget": list(POSITION),
+            "initialStateId": 519,
+            "readyBarriers": {
+                username: {
+                    "path": f"{username.lower()}-target.ready",
+                    "bytes": len(b"ready\n"),
+                    "sha256": hashlib.sha256(b"ready\n").hexdigest(),
+                }
+                for username in clients
+            },
+            "sharedRelease": {
+                "path": "concurrent-action-start.release",
+                "bytes": len(b"release\n"),
+                "sha256": hashlib.sha256(b"release\n").hexdigest(),
+            },
+        }
+
+        result = smoke.verify_concurrent_action_start_fail_closed(
+            runtime_output,
+            "\n".join(client_rows),
+            pair_evidence,
+        )
+
+        self.assertEqual(WORLD_ID, result["worldId"])
+        self.assertEqual(first_uuid, result["playerUuid"])
+        self.assertEqual("M3OverlapA", result["username"])
+        self.assertEqual([1, 2], result["sessionGenerations"])
+        self.assertEqual(2, len(result["sessionIdentities"]))
+        self.assertEqual("M3OverlapB", result["rejectedStart"]["username"])
+        self.assertFalse(result["worldMutationReceiptIssued"])
+        self.assertEqual(0, result["acceptedReceiptCount"])
+        ownership = smoke.verify_m3_fail_closed_java_world_authority(
+            runtime_output,
+            label="concurrent START unit fixture",
+            expected_sessions=2,
+            expected_action_intents=1,
+        )
+        self.assertEqual(WORLD_ID, ownership["worldId"])
+
+        with self.assertRaisesRegex(RuntimeError, "world mutation"):
+            smoke.verify_concurrent_action_start_fail_closed(
+                runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT}forged=true",
+                "\n".join(client_rows),
+                pair_evidence,
+            )
+
     def test_fail_closed_reload_rejects_durable_receipts_and_stale_checkpoint(self):
         valid = smoke.verify_fail_closed_no_mutation_reload(
             "",

@@ -2617,7 +2617,7 @@ mod tests {
         world_authority::{prepare_world_root, WorldAuthorityLease},
     };
 
-    use super::M3TickGate;
+    use super::{lock_state, M3TickGate};
     use valence::protocol::{
         packets::play::PlayerInteractBlockC2s,
         packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
@@ -4541,6 +4541,67 @@ mod tests {
         );
         assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
         assert_eq!(gate.acknowledged_ticks(), 0);
+    }
+
+    #[test]
+    fn overlapping_player_action_starts_fail_closed_before_a_world_write_or_revision() {
+        let directory = TestDirectory::new("m3-tick-gate-overlapping-player-action-starts-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-tick-gate-overlapping-player-action-starts")
+                .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (first_expectation, first_player, first_position) = player_action_expectation(&gate);
+        gate.register_player_action_world_expectation(first_expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+
+        gate.observe_player_action_start(
+            sequence,
+            M3PlayerActionStartObservation {
+                world_id: gate.world_id(),
+                epoch: gate.epoch().unwrap(),
+                operation_sequence: first_expectation.operation_sequence(),
+                idempotency_key: first_expectation.idempotency_key(),
+                session_generation: 7,
+                player_uuid: first_player,
+                dimension: "minecraft:overworld".into(),
+                position: first_position,
+                start_packet_sequence: first_expectation.start_packet_sequence(),
+                result_block_id: "minecraft:air".into(),
+                block_id: "minecraft:glass".into(),
+                block_state_id: 21,
+            },
+        )
+        .unwrap();
+
+        let second_start = M3PlayerActionStartObservation {
+            world_id: gate.world_id(),
+            epoch: gate.epoch().unwrap(),
+            operation_sequence: first_expectation.operation_sequence() + 1,
+            idempotency_key: Uuid::from_u128(0x5ec0_000d),
+            session_generation: 8,
+            player_uuid: Uuid::from_u128(8),
+            dimension: "minecraft:overworld".into(),
+            position: (-15, 70, 32),
+            start_packet_sequence: 41,
+            result_block_id: "minecraft:air".into(),
+            block_id: "minecraft:glass".into(),
+            block_state_id: 21,
+        };
+        assert_eq!(
+            gate.observe_player_action_start(sequence, second_start),
+            Err(TickGateFault::InvalidWorldSnapshot),
+            "the second session must not replace the one admitted Rust-owned action"
+        );
+
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+        assert_eq!(gate.world_revision(), 0);
+        assert_eq!(gate.durable_world_revision(), 0);
+        assert_eq!(gate.acknowledged_ticks(), 0);
+        let state = lock_state(&gate.state);
+        assert!(state.world_block_authority.current().is_none());
+        assert!(state.pending_world_commit_revision.is_none());
     }
 
     #[test]
