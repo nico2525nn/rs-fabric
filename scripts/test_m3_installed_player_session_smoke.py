@@ -2177,8 +2177,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.installed_player_reload_runtime_option(durable_receipt_failure=True),
         )
         self.assertEqual(
-            "--m3-player-action-smoke-reload-glass-readback",
+            "--m3-player-action-smoke-reload-glass",
             smoke.installed_player_reload_runtime_option(duplicate_start_failure=True),
+        )
+        self.assertEqual(
+            "--m3-player-action-smoke-reload-glass-readback",
+            smoke.installed_player_reload_runtime_option(late_callback_write_fence=True),
         )
 
     def test_reload_client_chunk_report_is_hash_bound_when_present(self):
