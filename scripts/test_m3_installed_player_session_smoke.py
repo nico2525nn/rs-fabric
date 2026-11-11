@@ -2101,6 +2101,46 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             enabled,
         )
 
+    def test_late_callback_recovery_environment_strips_probe_settings_without_mutating_parent(
+        self,
+    ):
+        parent_environment = {
+            "PATH": "/usr/bin",
+            "JAVA_HOME": "/opt/jdk",
+            "TMPDIR": "/persistent/task/tmp",
+            "RS_FABRIC_BIND": "127.0.0.1:25565",
+            "RS_FABRIC_OFFLINE_AUTH": "1",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE": "1",
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION": "1,70,2",
+            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS": "5000",
+            "RS_FABRIC_PHASE4_MODE": "tick",
+            "RS_FABRIC_PHASE4_PROTOCOL_GATE": "/persistent/task/phase4-gate",
+            "RS_FABRIC_EMBEDDED_RUNTIME_CONFIG": "/persistent/task/runtime-config",
+            "RS_FABRIC_JVM_CALLBACK_JAR": "/persistent/task/callback.jar",
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK": "1",
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE": "/persistent/task/ready",
+            "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE": "1",
+            "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE": "callback-rejected",
+        }
+        original_environment = parent_environment.copy()
+
+        reload_environment = smoke.installed_m3_player_action_reload_environment(
+            parent_environment, bind="127.0.0.1:25566"
+        )
+
+        self.assertEqual(parent_environment, original_environment)
+        self.assertEqual(
+            {
+                "PATH": "/usr/bin",
+                "JAVA_HOME": "/opt/jdk",
+                "TMPDIR": "/persistent/task/tmp",
+                "RS_FABRIC_BIND": "127.0.0.1:25566",
+                "RS_FABRIC_OFFLINE_AUTH": "1",
+            },
+            reload_environment,
+        )
+
     def test_java_fallback_probe_environment_is_removed_before_saved_world_reload(self):
         environment = {
             "RS_FABRIC_BIND": "127.0.0.1:25565",
