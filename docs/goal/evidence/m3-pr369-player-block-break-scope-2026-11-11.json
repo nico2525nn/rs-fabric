@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-11T07:58:00Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "pullRequest": {
+    "number": 369,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/369",
+    "state": "OPEN",
+    "draft": true,
+    "branch": "goal/m3-java-domain-boundary",
+    "baseCommit": "02eb6bb867b77d27d45f4e8de9d42e4a015eec5e",
+    "testedHead": "f40591c4f5d3664aebbc05cff1b1e86daf035a76",
+    "testedTree": "5b89a70511ad717cc4aec2b1aa9417280ca5b3c0"
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "worldAuthorityStatus": "Java remains the physical Minecraft world writer; M3 is incomplete"
+  },
+  "rootCauseAndChange": {
+    "rootCause": "Fabric API 0.6.6+13a40c6677 injects PlayerBlockBreakEvents.AFTER from its ServerPlayerInteractionManagerMixin handler. A Redirect targeting an invocation directly in the untransformed tryBreakBlock body therefore finds no target.",
+    "failedPriorityAttempt": "Raising the Redirect mixin priority to 1001 did not expose the injected handler call; the live mixin check still found zero targets.",
+    "fix": "Wrap ServerPlayerInteractionManager.tryBreakBlock with MixinExtras WrapMethod at priority 999, after Fabric API's default 1000 priority. Enter and exit a nested, server-bound thread-local scope in try/finally.",
+    "fence": "While a Rust player-action mutation is pending, reject changed Java writes to tracked Rust cells and changed Java writes occurring during a player block-break execution. Unrelated vanilla writes outside that execution keep their existing path.",
+    "frontendJarSha256": "277a613e179db6bf641da2764d9a1e99a5a2b585ae91df53053244e65c989b83",
+    "bridgeJarSha256": "22c969b16462ba3c5e9aaa7ef7b0fd91e06f038847b8e26dd07009bcf7b8f8e8"
+  },
+  "verification": {
+    "gradle": {
+      "command": "./gradlew --no-daemon clean test build bridgeJar m3InventoryCallbackProbeModJar",
+      "result": "passed",
+      "tasksExecuted": 59,
+      "junitTests": 499,
+      "junitReports": 64,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-player-break-wrap.log",
+      "logSha256": "b24091a7be45397e12db1c80e073e9fe78ed6e0127ca618599e46f17b90bf533"
+    },
+    "rust": {
+      "format": "cargo fmt --all -- --check passed",
+      "testCommand": "cargo test --offline --locked --features jvm-callback --workspace",
+      "libraryTests": 431,
+      "ignoredLibraryTests": 1,
+      "binaryTests": 54,
+      "integrationTests": 1,
+      "docTests": 1,
+      "buildCommand": "cargo build --offline --locked --features jvm-callback --workspace",
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-player-break-wrap.log",
+      "testLogSha256": "b15488f6c163d46054b8d2341e2f16bc7b00e13a0527c89eee6feb894a5308a2",
+      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-build-player-break-wrap.log",
+      "buildLogSha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710"
+    },
+    "m3Python": {
+      "command": "PYTHONPATH=scripts python3 -B -m unittest scripts.test_m3_installed_player_session_smoke -v",
+      "tests": 124,
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-m3-player-break-wrap.log",
+      "logSha256": "f3643efb7518ab3de4c6b46abac6a1641b7e1ad4c3be3b8d091fd25417a20553"
+    },
+    "installedMinecraft": {
+      "runId": "a0b3cbe8ab6745c084d4ed2a4ec72bc1",
+      "result": "M3_INSTALLED_PLAYER_SESSION_OK",
+      "wrapperExitCode": 0,
+      "firstActionDurableReceiptCount": 1,
+      "secondActionWasRejectedWithoutReceipt": true,
+      "callbackWriteRejectedWithoutMutation": true,
+      "rejectedJavaOwnedCallbackWrite": {
+        "position": [2, 96, -7],
+        "requestedBlockId": "minecraft:gold_block",
+        "setterRejectedWithoutMutation": true
+      },
+      "sameWorldReload": {
+        "sameWorld": true,
+        "samePlayerIdentity": true,
+        "committedFirstCellStateId": 0,
+        "rolledBackSecondCellStateId": 519,
+        "untrackedJavaCellStateId": 0,
+        "allThreeStatesReadFromChunkData": true,
+        "runtimeExitCode": 0
+      },
+      "actionRuntimeExitCode": 1,
+      "actionRuntimeExitExplanation": "The fixture intentionally rejects the second player action after the Java callback write attempt; the harness expects this unreceipted action to abort and verifies reload recovery.",
+      "result": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a0b3cbe8ab6745c084d4ed2a4ec72bc1/result.json",
+      "resultSha256": "ea5789d9a1dcee7a0b62143707695f1fbb53e6ed477b9b51cd1b7f4592c7b497",
+      "actionRuntimeLogSha256": "2ced8f40b25ff81bafc4fd4ce6eb001d1f958761c4e2fbccec896c497b76af59",
+      "clientProtocolReportSha256": "de8eadcfa505e5ce30e75bbdfbf273cdd5f6dff234fd379380caa5b3731f2c04",
+      "reloadRuntimeLogSha256": "bf9851ce6109bf3a5133689008c8dc3d33463a683ea844516e2fd1369d86f51e",
+      "reloadClientChunkReportSha256": "d8ea4b8b30d7073e96a1519143193c00781305a66010a64eef19ab3efb6fd17f"
+    }
+  },
+  "focusAndCleanup": {
+    "userReportsPrismTakesForegroundFocus": true,
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "clientType": "headless Protocol 763 test client",
+    "displayWaylandDbusAndAudioVariablesUnset": true,
+    "taskProcessesRemain": false,
+    "temporaryBuildAndCargoStorage": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary"
+  },
+  "scopeAndOpenWork": {
+    "independentExactHeadReview": "pending",
+    "prReadyOrMerged": false,
+    "knownLimitation": "This fail-closed slice rejects the tested Java-owned callback write during a pending Rust action; it does not implement a Java fallback for that rejected callback.",
+    "notProven": [
+      "general Fabric/Mixin/Create callback compatibility",
+      "runtime Java fallback for rejected callbacks",
+      "the complete M3 World Authority and failure matrix",
+      "M4-M12 acceptance"
+    ]
+  }
+}
