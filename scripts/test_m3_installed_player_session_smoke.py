@@ -101,6 +101,7 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
         f"glass_update=True initial_state_id=519 unpaired_abort_sent=True "
+        f"acknowledged_abort_handoff=False "
         f"start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
         f"ack_sequences={client_ack_sequences} air_update=True final_state_id=0 packets=122\n"
         + (
@@ -217,7 +218,8 @@ def sequential_durable_action_evidence():
         x, y, z = position
         client_lines.append(
             f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True "
-            f"initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            f"initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False "
+            f"start_ack=True stop_ack=True "
             f"sequence_start={start} sequence_end={end} ack_sequences={first_ack},{stop_ack} "
             "air_update=True final_state_id=0 packets=122"
         )
@@ -253,14 +255,26 @@ def player_break_callback_fallback_evidence():
         for index, line in enumerate(lines)
         if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT) and "operation_sequence=1 " in line
     )
-    first_authorization = (
+    first_start_authorization = (
         "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
         f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} "
-        f"generation=1 uuid={PLAYER_UUID} phase=break packet_sequence=1 "
+        f"generation=1 uuid={PLAYER_UUID} phase=start packet_sequence=2 "
         f"position=BlockPos{{x={first_position[0]}, y={first_position[1]}, z={first_position[2]}}} "
         "expected=minecraft:glass vanilla_handler=true"
     )
-    lines.insert(first_intent, first_authorization)
+    first_stop_authorization = first_start_authorization.replace(
+        "phase=start packet_sequence=2",
+        "phase=stop packet_sequence=3",
+        1,
+    )
+    lines.insert(first_intent, first_start_authorization)
+    first_commit = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        and "operation_sequence=1 " in line
+    )
+    lines.insert(first_commit, first_stop_authorization)
 
     first_release = next(
         index
@@ -287,7 +301,7 @@ def player_break_callback_fallback_evidence():
     fallback_start_logs = [
         "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
         f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=2 idempotency_key={second_action_key} "
-        f"generation=1 uuid={PLAYER_UUID} phase=break packet_sequence=4 "
+        f"generation=1 uuid={PLAYER_UUID} phase=start packet_sequence=5 "
         f"position=BlockPos{{x={second_position[0]}, y={second_position[1]}, z={second_position[2]}}} "
         "expected=minecraft:glass vanilla_handler=true",
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
@@ -295,6 +309,20 @@ def player_break_callback_fallback_evidence():
         "before=minecraft:glass before_state_id=519 durable_handoff_required=true",
     ]
     lines[second_intent:second_intent] = fallback_start_logs
+    second_commit = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        and "operation_sequence=2 " in line
+    )
+    lines.insert(
+        second_commit,
+        fallback_start_logs[0].replace(
+            "phase=start packet_sequence=5",
+            "phase=stop packet_sequence=6",
+            1,
+        ),
+    )
     second_gate = next(
         index
         for index, line in enumerate(lines)
@@ -328,8 +356,10 @@ def player_break_callback_fallback_evidence():
     )
     lines.insert(completion, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED")
     client_report = {
-        "status": 0,
+        "status": {"version": {"name": "1.20.1", "protocol": 763}},
         "login": {
+            "loginSuccessPackets": 1,
+            "gameJoinPackets": 1,
             "playerActions": [
                 {"position": list(first_position), "finalStateId": 0},
                 {"position": list(second_position), "finalStateId": 0},
@@ -462,7 +492,8 @@ def java_fallback_after_write_crash_evidence():
             "state_id=519 ray_entry_distance=1.25 candidate_update_count=2",
             "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true",
             f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True initial_state_id=519 "
-            "unpaired_abort_sent=True start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
+            "unpaired_abort_sent=True acknowledged_abort_handoff=False "
+            "start_ack=True stop_ack=True sequence_start=1 sequence_end=3 "
             "ack_sequences=2,3 air_update=True final_state_id=0 packets=122",
             f"M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED position=({x}, {y}, {z}) "
             f"previous_state_id=519 state_id={gold_state} packets=3",
@@ -4439,6 +4470,21 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 expected_action_count=2,
             )
 
+    def test_sequential_action_identity_requires_the_reported_abort_handoff_state(self):
+        runtime_output, client_output = sequential_durable_action_evidence()
+        malformed_client_output = client_output.replace(
+            "acknowledged_abort_handoff=False ",
+            "",
+            1,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "malformed snapshot, commit, or client record"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                malformed_client_output,
+                expected_action_count=2,
+            )
+
     def test_sequential_durable_recovery_requires_exact_two_cell_checkpoint_and_client_chunk_data(self):
         runtime_output, client_output = sequential_durable_action_evidence()
         action = smoke.verify_player_action_identity(
@@ -4550,6 +4596,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         failed_client["login"]["playerActions"][1]["handoffFailureDisconnect"] = True
         with self.assertRaisesRegex(RuntimeError, "two successful same-connection block breaks"):
             smoke.verify_player_break_callback_fallback(runtime_output, client_output, failed_client)
+
+        wrong_protocol_client = json.loads(json.dumps(client_report))
+        wrong_protocol_client["status"]["version"]["protocol"] = 762
+        with self.assertRaisesRegex(RuntimeError, "two successful same-connection block breaks"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                wrong_protocol_client,
+            )
 
     def test_player_break_callback_fallback_recovery_preserves_rust_and_java_owned_callback_writes(self):
         runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
@@ -4783,7 +4838,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_extracts_exactly_one_player_action_position_from_client_evidence(self):
         output = (
             f"M3_PLAYER_BLOCK_BREAK_OK position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
-            "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            "glass_update=True initial_state_id=519 unpaired_abort_sent=True "
+            "acknowledged_abort_handoff=False start_ack=True stop_ack=True "
             "sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=4\n"
         )
 

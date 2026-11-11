@@ -4411,6 +4411,7 @@ def verify_player_action_identity(
     client_action = re.fullmatch(
         r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
         r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        r"acknowledged_abort_handoff=False "
         r"start_ack=True stop_ack=True sequence_start=\d+ sequence_end=\d+ "
         r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=\d+",
         client_actions[0],
@@ -4708,7 +4709,8 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
     client_pattern = re.compile(
         r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
         r"(?:glass_update|baseline_update)=True initial_state_id=(\d+) "
-        r"unpaired_abort_sent=True start_ack=True stop_ack=True "
+        r"unpaired_abort_sent=True acknowledged_abort_handoff=False "
+        r"start_ack=True stop_ack=True "
         r"sequence_start=(\d+) sequence_end=(\d+) ack_sequences=(\d+),(\d+) "
         r"air_update=(True|False) final_state_id=(\d+) packets=\d+"
     )
@@ -5061,6 +5063,7 @@ def verify_sequential_player_action_identity(
     client_pattern = re.compile(
         r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
         r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        r"acknowledged_abort_handoff=False "
         r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
         r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=\d+"
     )
@@ -5190,6 +5193,17 @@ def verify_sequential_player_action_identity(
         "completedSessions": expected_completed_sessions,
         "position": list(positions[0]),
         "positions": [list(position) for position in positions],
+        "clientActions": [
+            {
+                "position": list(map(int, client.groups()[0:3])),
+                "initialStateId": int(client.group(4)),
+                "sequenceStart": int(client.group(5)),
+                "sequenceEnd": int(client.group(6)),
+                "startAcknowledgedSequence": int(client.group(7)),
+                "stopAcknowledgedSequence": int(client.group(8)),
+            }
+            for client in clients
+        ],
         "snapshotIdempotencyKeys": snapshot_idempotency_keys,
         "worldReceipt": world_receipts[0],
         "worldReceipts": world_receipts,
@@ -7658,12 +7672,18 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         action_evidence,
         callback_fallback=True,
     )
+    status = client_report.get("status") if isinstance(client_report, dict) else None
     login = client_report.get("login") if isinstance(client_report, dict) else None
     client_actions = login.get("playerActions") if isinstance(login, dict) else None
     expected_positions = action_evidence["positions"]
     if (
         not isinstance(client_report, dict)
-        or client_report.get("status") != 0
+        or not isinstance(status, dict)
+        or not isinstance(status.get("version"), dict)
+        or status["version"].get("protocol") != 763
+        or not isinstance(login, dict)
+        or login.get("loginSuccessPackets") != 1
+        or login.get("gameJoinPackets") != 1
         or not isinstance(client_actions, list)
         or len(client_actions) != 2
         or [action.get("position") for action in client_actions if isinstance(action, dict)]
@@ -7740,6 +7760,27 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         "enabled=true delayed_registration=true"
     ):
         raise RuntimeError("the independent callback probe did not load with delayed registration enabled")
+    expected_authorizations = []
+    for operation_sequence, (position, client_action) in enumerate(
+        zip(expected_positions, action_evidence["clientActions"]),
+        start=1,
+    ):
+        expected_authorizations.extend(
+            (
+                (
+                    operation_sequence,
+                    "start",
+                    client_action["startAcknowledgedSequence"],
+                    tuple(position),
+                ),
+                (
+                    operation_sequence,
+                    "stop",
+                    client_action["stopAcknowledgedSequence"],
+                    tuple(position),
+                ),
+            )
+        )
     if (
         interest is None
         or barrier_release is None
@@ -7747,7 +7788,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         or fallback is None
         or callback_write is None
         or authorized is None
-        or len(action_authorizations) != 2
+        or len(action_authorizations) != 4
         or any(item is None for item in action_authorizations)
         or tuple(map(int, registered.groups()[:3])) != first
         or registered.group(4).lower() != action_evidence["playerUuid"].lower()
@@ -7759,8 +7800,19 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         or int(authorized.group(4)) != int(fallback.group(4))
         or int(callback_write.group(7)) <= 0
         or int(callback_write.group(11)) <= 0
-        or [int(item.group(3)) for item in action_authorizations] != [1, 2]
-        or [tuple(map(int, item.groups()[8:11])) for item in action_authorizations] != [first, second]
+        or [
+            (int(item.group(3)), item.group(7), int(item.group(8)), tuple(map(int, item.groups()[8:11])))
+            for item in action_authorizations
+        ] != expected_authorizations
+        or any(
+            action_authorizations[index].group(4) != action_authorizations[index + 1].group(4)
+            for index in (0, 2)
+        )
+        or action_authorizations[0].group(4) == action_authorizations[2].group(4)
+        or any(
+            item.group(2) != action_evidence["epoch"]
+            for item in action_authorizations
+        )
         or any(
             item.group(1).lower() != action_evidence["worldId"].lower()
             or item.group(6).lower() != action_evidence["playerUuid"].lower()
@@ -7789,7 +7841,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
             interest_offset
             < registration_offset
             < barrier_release_offset
-            < action_authorization_offsets[1]
+            < action_authorization_offsets[2]
             < fallback_offset
             < write_authorization_offset
         )
@@ -8310,6 +8362,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     client = re.fullmatch(
         r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
         + r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        + r"acknowledged_abort_handoff=False "
         + r"start_ack=True stop_ack=True sequence_start=(\d+) sequence_end=(\d+) "
         + r"ack_sequences=(\d+),(\d+) air_update=(True|False) final_state_id=(\d+) packets=\d+",
         client_actions[0],
