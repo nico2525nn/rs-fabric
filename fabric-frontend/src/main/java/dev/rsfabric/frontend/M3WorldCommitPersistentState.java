@@ -4082,9 +4082,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    static boolean prepareTrackedCellForJavaOwnedWrite(
+    static boolean prepareWorldCellForJavaOwnedWrite(
             MinecraftServer server, BlockPos position, BlockState nextState) {
-        requireServerThread(server, "prepare a Java-owned write to an M3 tracked cell");
+        requireServerThread(server, "prepare a Java-owned M3 world-cell write");
         M3WorldCommitPersistentState participant = state(server);
         if (position == null || nextState == null || server.getOverworld() == null) {
             return false;
@@ -4096,18 +4096,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (currentState.equals(nextState)) {
             return true;
         }
-        if (!participant.hasWorldAuthorityCell(server, position)) {
-            return true;
-        }
         if (M3PlayerSessionBridge.pendingRustWorldMutation(server)) {
             long operationSequence = M3PlayerSessionBridge.pendingRustWorldMutationOperationSequence(server);
             Long lastLoggedOperation = PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS.put(
                     server, operationSequence);
             if (operationSequence > 0 && !Long.valueOf(operationSequence).equals(lastLoggedOperation)) {
                 System.err.printf(
-                        "RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED operation_sequence=%d position=%d,%d,%d "
+                        "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=%d "
+                                + "position=%d,%d,%d "
                                 + "current=%s requested=%s pending_rust_mutation=true "
-                                + "reason=authority-transfer-would-race-commit%n",
+                                + "reason=world-write-would-race-rust-commit%n",
                         operationSequence,
                         position.getX(),
                         position.getY(),
@@ -4116,6 +4114,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         Registries.BLOCK.getId(nextState.getBlock()));
             }
             return false;
+        }
+        if (!participant.hasWorldAuthorityCell(server, position)) {
+            return true;
         }
         participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");
         return true;

@@ -350,7 +350,7 @@ def verify_online_authenticated_player_session(
         marker_patterns = (
             (
                 r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
-                r"reason=tracked-rust-cell-java-write-could-not-be-transferred"
+                r"reason=java-world-cell-write-could-not-be-admitted"
             ),
             (r"RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=(\d+)"),
             (r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence=(\d+)"),
@@ -4954,7 +4954,7 @@ def verify_tracked_cross_cell_write_recovery(
     action_evidence,
     first_chunk_state,
     second_chunk_state,
-    java_owned_chunk_state,
+    untracked_chunk_state,
     same_world,
     same_player_identity,
 ):
@@ -4974,6 +4974,7 @@ def verify_tracked_cross_cell_write_recovery(
         persisted[0] if len(persisted) == 1 else "",
     )
     positions = [tuple(position) for position in action_evidence["positions"]]
+    untracked_position = action_evidence["untrackedJavaOwnedWrite"]["position"]
     if (
         checkpoint is None
         or int(checkpoint.group(1)) > 44 * 1024
@@ -4984,9 +4985,9 @@ def verify_tracked_cross_cell_write_recovery(
         or first_chunk_state.get("stateId") != 0
         or second_chunk_state.get("position") != list(positions[1])
         or second_chunk_state.get("stateId") != action_evidence["initialGlassStateId"]
-        or not isinstance(java_owned_chunk_state, dict)
-        or java_owned_chunk_state.get("position") != action_evidence["javaOwnedDomainWrite"]["position"]
-        or java_owned_chunk_state.get("stateId") != action_evidence["javaOwnedDomainWrite"]["stateId"]
+        or not isinstance(untracked_chunk_state, dict)
+        or untracked_chunk_state.get("position") != untracked_position
+        or untracked_chunk_state.get("stateId") != 0
         or not same_world
         or not same_player_identity
     ):
@@ -5002,8 +5003,8 @@ def verify_tracked_cross_cell_write_recovery(
         "restoredCheckpointBytes": int(checkpoint.group(1)),
         "committedFirstCell": first_chunk_state,
         "rolledBackSecondCell": second_chunk_state,
-        "javaOwnedCell": java_owned_chunk_state,
-        "javaOwnedCallbackWritePersisted": True,
+        "untrackedJavaCell": untracked_chunk_state,
+        "javaOwnedCallbackWriteRejectedAndUnchanged": True,
         "javaCallbackWriteWasNotPublishedToTrackedCell": True,
     }
 
@@ -7629,7 +7630,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
     java_owned_probe_result = _marker_lines(
         runtime_output, "RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT "
     )
-    denied = _marker_lines(runtime_output, "RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED ")
+    denied = _marker_lines(runtime_output, "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED ")
     intents = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_INTENT)
     armed = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_ARMED)
     snapshots = _marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)
@@ -7658,7 +7659,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         or len(accepted) != 1
         or len(released) != 1
         or len(failed_sessions) != 1
-        or "tracked-rust-cell-java-write-could-not-be-transferred" not in failed_sessions[0]
+        or "java-world-cell-write-could-not-be-admitted" not in failed_sessions[0]
         or len(stopped_ticks) != 1
         or re.fullmatch(
             r"RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=(\d+)",
@@ -7672,7 +7673,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         )
     ):
         raise RuntimeError(
-            "cross-cell failure requires two pending intents, one receipt, a denied tracked write, and an accepted Java-owned write"
+            "cross-cell failure requires two pending intents, one receipt, and denied tracked and untracked Java writes"
         )
 
     baseline_match = re.fullmatch(
@@ -7690,15 +7691,15 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
     java_owned_result = re.fullmatch(
         r"RS_FABRIC_M3_JAVA_OWNED_CROSS_CELL_WRITE_RESULT action=(-?\d+),(-?\d+),(-?\d+) "
         r"target=(-?\d+),(-?\d+),(-?\d+) player_uuid=([^ ]+) "
-        r"before=minecraft:air setter_result=true after=minecraft:gold_block after_state_id=(\d+) "
-        r"accepted=true same_callback_as_pending_tracked_denial=true",
+        r"before=minecraft:air setter_result=false after=minecraft:air after_state_id=0 "
+        r"accepted=false rejected_without_mutation=true same_callback_as_pending_tracked_denial=true",
         java_owned_probe_result[0],
     )
     denied_match = re.fullmatch(
-        r"RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED operation_sequence=(\d+) "
+        r"RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=(\d+) "
         r"position=(-?\d+),(-?\d+),(-?\d+) "
         r"current=minecraft:air requested=minecraft:gold_block pending_rust_mutation=true "
-        r"reason=authority-transfer-would-race-commit",
+        r"reason=world-write-would-race-rust-commit",
         denied[0],
     )
     intent_pattern = re.compile(
@@ -7796,13 +7797,11 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
 
     first = tuple(map(int, sequence_match.groups()[:3]))
     second = tuple(map(int, sequence_match.groups()[3:]))
-    java_owned_position = tuple(map(int, java_owned_result.groups()[3:6]))
-    java_owned_state_id = int(java_owned_result.group(8))
+    untracked_java_position = tuple(map(int, java_owned_result.groups()[3:6]))
     if (
         tuple(map(int, java_owned_result.groups()[:3])) != second
-        or java_owned_position != (first[0] + 1, first[1], first[2])
+        or untracked_java_position != (first[0] + 1, first[1], first[2])
         or java_owned_result.group(7).lower() != baseline_match.group(4).lower()
-        or java_owned_state_id <= 0
         or not (
             runtime_output.index(intents[1])
             < runtime_output.index(denied[0])
@@ -7810,7 +7809,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
             < runtime_output.index(java_owned_probe_result[0])
         )
     ):
-        raise RuntimeError("Java-owned callback write was not correlated to the pending tracked-cell denial")
+        raise RuntimeError("untracked Java callback write was not rejected during the pending Rust mutation")
     denied_target = tuple(map(int, result.groups()[3:6]))
     first_receipt_target = tuple(map(int, receipt_match.groups()[3:6]))
     first_intent = intent_matches[0]
@@ -7953,11 +7952,10 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         "rejectedCallbackTarget": list(first),
         "rejectedActionTarget": list(second),
         "callbackWriteRejectedWithoutMutation": True,
-        "javaOwnedDomainWrite": {
-            "position": list(java_owned_position),
-            "blockId": "minecraft:gold_block",
-            "stateId": java_owned_state_id,
-            "acceptedInSameCallbackAfterTrackedDenial": True,
+        "untrackedJavaOwnedWrite": {
+            "position": list(untracked_java_position),
+            "requestedBlockId": "minecraft:gold_block",
+            "rejectedWithoutMutation": True,
         },
         "pendingRustMutationWasProtected": True,
         "rejectedActionAbortedUnacknowledgedTick": True,
@@ -13898,7 +13896,7 @@ def main():
             ):
                 raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
         elif tracked_cross_cell_write_reject_profile:
-            if len(_marker_lines(output, "RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED ")) != 1:
+            if len(_marker_lines(output, "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED ")) != 1:
                 raise RuntimeError("tracked cross-cell callback did not hit the Rust ownership guard")
             if any(
                 marker in output
@@ -14356,7 +14354,7 @@ def main():
             reload_chunk_state = None
             reload_chunk_states = None
             reload_chunk_second_state = None
-            reload_java_owned_chunk_state = None
+            reload_untracked_chunk_state = None
             environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
             environment.pop("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS", None)
             reload_target_position = (
@@ -14467,10 +14465,13 @@ def main():
                     ))
                 elif tracked_cross_cell_write_reject_profile:
                     second_position = action_evidence["positions"][1]
+                    untracked_position = action_evidence["untrackedJavaOwnedWrite"]["position"]
                     reload_client_command.extend((
                         "--expect-second-block-in-chunk",
                         f"{second_position[0]},{second_position[1]},{second_position[2]}:"
                         f"{action_evidence['initialGlassStateId']}",
+                        "--expect-additional-block-in-chunk",
+                        f"{untracked_position[0]},{untracked_position[1]},{untracked_position[2]}:0",
                     ))
             if inventory_callback_profile or offline_after_image_force_failure_profile:
                 reload_client_command.extend((
@@ -14559,16 +14560,16 @@ def main():
                         action_evidence["initialGlassStateId"],
                         "unreceipted second cell rollback",
                     )
-                    reload_java_owned_chunk_state = target_chunk_block_state(
+                    reload_untracked_chunk_state = target_chunk_block_state(
                         reload_report,
-                        action_evidence["javaOwnedDomainWrite"]["position"],
-                        action_evidence["javaOwnedDomainWrite"]["stateId"],
-                        "Java-owned callback cell recovery",
+                        action_evidence["untrackedJavaOwnedWrite"]["position"],
+                        0,
+                        "untracked Java-owned callback cell recovery",
                     )
                     reload_chunk_states = [
                         reload_chunk_state,
                         reload_chunk_second_state,
-                        reload_java_owned_chunk_state,
+                        reload_untracked_chunk_state,
                     ]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
@@ -14705,7 +14706,7 @@ def main():
                     action_evidence=action_evidence,
                     first_chunk_state=reload_chunk_state,
                     second_chunk_state=reload_chunk_second_state,
-                    java_owned_chunk_state=reload_java_owned_chunk_state,
+                    untracked_chunk_state=reload_untracked_chunk_state,
                     same_world=reload_world_id == action_world_id,
                     same_player_identity=reload_uuid == action_uuid,
                 )
@@ -14767,7 +14768,7 @@ def main():
                     and (
                         reload_chunk_state is None
                         or reload_chunk_second_state is None
-                        or reload_java_owned_chunk_state is None
+                        or reload_untracked_chunk_state is None
                     )
                 )
                 or (
