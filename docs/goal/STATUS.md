@@ -9,7 +9,7 @@ Local verification passed: Gradle **503 tests / 65 reports**, zero failures/erro
 
 The run used a dedicated server and headless Protocol client with `DISPLAY`, Wayland, D-Bus, PulseAudio/PipeWire endpoint, and ambient JVM-override variables unset. It launched no Prism or Minecraft GUI and does not prove a focus-safe GUI launch; the user's focus-theft report remains authoritative. No GitHub Actions workflow was manually dispatched.
 
-After retaining and hash-verifying the runtime binary and JARs under the run evidence, cleanup removed **5,705 Rust build files / 3.6 GiB** and cleaned the 11 MB frontend build directory. The task cache now holds **287 MB** of logs, reports, and retained artifacts. The merged PR's dedicated worktree plus local and remote branches were removed. A worktree audit found no stale registrations; other Phase 8 worktrees contain uncommitted changes and remain intact, as do the root `main` worktree's two untracked plan files. No external disk or large `/tmp` output was used.
+After retaining and hash-verifying the runtime binary and JARs under the run evidence, cleanup removed **5,705 Rust build files / 3.6 GiB** and cleaned the frontend build directory. The task cache now holds **287 MB** of logs, reports, and retained artifacts. The merged PR's dedicated worktree plus local and remote branches were removed. A worktree audit found no stale registrations; other Phase 8 worktrees contain uncommitted changes and remain intact, as do the root `main` worktree's two untracked plan files. No external disk or large `/tmp` output was used.
 
 This result does not close B-M3, complete M3 Exit, establish arbitrary Fabric/Mixin/Create compatibility, or satisfy M0–M12.
 ---
