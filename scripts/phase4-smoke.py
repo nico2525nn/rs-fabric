@@ -1381,6 +1381,22 @@ def m3_rust_player_session_close_deferred_matches(text, expected_error):
         or terminal_retry.group(3) != expected_error
     ):
         return ()
+    normalized = "\n".join(m3_normalize_marker_lines(text.splitlines()))
+    if (
+        not markers_are_ordered(
+            normalized,
+            (
+                deferred.group(0),
+                "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=",
+                "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY ",
+                terminal_retry.group(0),
+                "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+                "shutdown=saved-and-stopped ",
+            ),
+        )
+        or "RS_FABRIC_M3_RUST_PLAYER_CLOSED " in normalized
+    ):
+        return ()
     return deferred, terminal_retry
 
 
@@ -16605,6 +16621,7 @@ def launch_scenario(
                         or close_deferred.group(1) != bound.group(1)
                         or len(close_deferred_matches) != 2
                         or closed is not None
+                        or "RS_FABRIC_M3_RUST_PLAYER_CLOSED " in combined
                         or not failure
                         or failure.group(1) != failure.group(2)
                         or not shutdown_lines
