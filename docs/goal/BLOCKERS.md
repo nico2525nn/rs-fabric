@@ -2,6 +2,8 @@
 
 On tested head `b541268546a2d4b279ce5c76aa5170734b2fa275`, the exact installed frontend/bridge hashes passed startup preflight. A headless Protocol 763 player placed one Vanilla Stone; Rust's durable world receipt and exact playerdata force/readback completed before the packet gate released. Same-world restart read back Stone and an empty inventory. A separate injected stop after the exact playerdata file and directory force/readback, before region force, recovered by discarding the uncommitted Air-to-Stone world intent and restoring Stone x1 to the same player's slot zero; the client read Air plus Stone inventory after restart. Local Gradle, Rust, Python, formatting, and fixture-cleanup gates passed. See [verification](VERIFICATION.md#m3-installed-stone-placement-2026-11-12) and both retained [normal](evidence/m3-installed-stone-placement-2026-11-12.json) and [crash-recovery](evidence/m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json) results.
 
+After preserving and hash-checking the committed reports, cleanup removed 4,028 Cargo target files / 3.4 GiB and the frontend build output; this task cache is 9.8 MB on internal `/home/nico/dev`. The PR worktree remains until PR #375 is reviewed and integrated.
+
 B-M3 remains **Critical/Open**: Java is still the physical world writer. This does not establish power-loss behavior, every persistence/fallback failure boundary, arbitrary Mod/Create compatibility, or a single World Authority. M3 Exit and M4–M12 remain open. The user reports severe Prism focus theft; this verification used no GUI and does not claim focus-safe GUI behavior.
 
 ---

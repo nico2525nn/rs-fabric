@@ -7,6 +7,8 @@ The live installed-player run exposed three integration defects and each was fix
 
 Local gates passed: Gradle **506 tests / 66 XML reports** with zero failures, errors, or skips; Rust `jvm-callback` **432 library tests** (1 existing ignored), **54 binary**, **1 integration**, and **1 doc test**; `cargo fmt --check`; Phase 1 Protocol 763 Python **94/94**; M3 installed-player Python **134/134**; fixture-cleanup Python **3/3**. Headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 passed both normal Vanilla Stone placement with same-world reload and the named playerdata-force-before-region crash/recovery boundary. Results, hashes, caveats, and the compact JUnit archive are in [VERIFICATION](VERIFICATION.md#m3-installed-stone-placement-2026-11-12) and the [normal](evidence/m3-installed-stone-placement-2026-11-12.json) and [crash-recovery](evidence/m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json) reports.
 
+After retaining and hash-checking the committed test evidence, `cargo clean` removed 4,028 generated files / 3.4 GiB from this task's Cargo target and Gradle `clean` removed frontend build output. The task cache is 9.8 MB on internal `/home/nico/dev`; shared caches and unrelated worktrees were preserved. The dedicated PR worktree remains while #375 is open.
+
 This is only one bounded Vanilla placement path and one injected crash boundary. It does not close B-M3, move the physical world writer from Java, prove arbitrary Mod/Create behavior, or satisfy M3 Exit or M4–M12. No Prism/Minecraft GUI or GitHub Actions run was used; the user's focus-theft report remains authoritative.
 
 ---
