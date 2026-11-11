@@ -379,6 +379,12 @@ def player_break_callback_fallback_replan_evidence():
     second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
     second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
     lines = runtime_output.splitlines()
+    lines = [
+        line.replace("enabled=true", "enabled=false", 1)
+        if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED ")
+        else line
+        for line in lines
+    ]
     lines.insert(
         1,
         "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_PROBE_MOD_LOADED "
@@ -4944,6 +4950,19 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "did not match its exact action and callback receipt identities"):
             smoke.verify_player_break_callback_fallback(
                 mismatched_start,
+                client_output,
+                client_report,
+                replanned=True,
+            )
+
+        legacy_fallback_enabled_early = runtime_output.replace(
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=false",
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=true",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "wrong registration mode"):
+            smoke.verify_player_break_callback_fallback(
+                legacy_fallback_enabled_early,
                 client_output,
                 client_report,
                 replanned=True,

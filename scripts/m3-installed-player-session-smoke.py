@@ -8156,11 +8156,13 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         if fallback is not None
         else 0
     )
+    expected_fallback_probe_enabled = "false" if replanned else "true"
     if mod != (
         "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED "
-        "enabled=true delayed_registration=true late_registration_write_probe=false"
+        f"enabled={expected_fallback_probe_enabled} "
+        "delayed_registration=true late_registration_write_probe=false"
     ):
-        raise RuntimeError("the independent callback probe did not load with delayed registration enabled")
+        raise RuntimeError("the independent callback probe loaded with the wrong registration mode")
     if replanned and _marker_lines(
         runtime_output, "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_PROBE_MOD_LOADED "
     ) != [
