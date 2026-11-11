@@ -2202,6 +2202,26 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_stone_placement_intent_parser_matches_runtime_position_field(self):
+        intent = (
+            f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+            f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
+            f"uuid={PLAYER_UUID} phase=place position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+            "packet_sequence=4"
+        )
+
+        match = smoke._player_action_intent_match(intent, phase="place")
+
+        self.assertIsNotNone(match)
+        self.assertEqual(tuple(map(str, POSITION)), match.groups()[6:9])
+        self.assertEqual("4", match.group(10))
+        self.assertIsNone(
+            smoke._player_action_intent_match(
+                intent.replace(" position=", " target="),
+                phase="place",
+            )
+        )
+
     def test_callback_replan_start_wait_matches_named_and_intermediary_block_position_logs(self):
         process = SimpleNamespace(poll=lambda: None)
         identity = (

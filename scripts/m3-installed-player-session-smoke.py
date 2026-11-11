@@ -518,6 +518,17 @@ def _marker_lines(runtime_output, marker):
     ]
 
 
+def _player_action_intent_match(line, *, phase):
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    return re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
+        + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
+        + rf"uuid=({uuid_pattern}) phase={re.escape(phase)} position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"packet_sequence=(\d+)",
+        line,
+    )
+
+
 def _verify_no_inventory_callback_evidence(runtime_output):
     callback_markers = (
         INVENTORY_CALLBACK_COMMITTED,
@@ -11578,11 +11589,9 @@ def verify_offline_durable_stone_placement(
     ):
         raise RuntimeError("forced support, player UUID, exact placement target, or live registry IDs diverged")
 
-    player_intent = re.fullmatch(
-        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
-        + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
-        + rf"uuid=({uuid_pattern}) phase=place target=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)",
+    player_intent = _player_action_intent_match(
         one("RS_FABRIC_M3_PLAYER_ACTION_INTENT ", "Rust placement intent"),
+        phase="place",
     )
     authorized = re.fullmatch(
         rf"RS_FABRIC_M3_PLAYER_BLOCK_PLACEMENT_AUTHORIZED world_id=({uuid_pattern}) "
@@ -12289,11 +12298,9 @@ def run_offline_stone_placement_profile(
                 line for line in crash_output.splitlines()
                 if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
             ]
-            intent = re.fullmatch(
-                rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
-                rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
-                rf"uuid=({uuid_pattern}) phase=place target=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)",
+            intent = _player_action_intent_match(
                 intent_rows[0] if len(intent_rows) == 1 else "",
+                phase="place",
             )
             readback_rows = [
                 line for line in crash_output.splitlines()
@@ -12569,11 +12576,9 @@ def run_offline_stone_placement_profile(
         if action_line is None or f"target={target}" not in action_line or f"stone_state_id={placement_registry['stoneStateId']}" not in action_line:
             raise RuntimeError("headless client did not confirm the exact single Stone placement result")
         intent_rows = [line for line in action["runtimeOutput"].splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
-        intent = re.fullmatch(
-            rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
-            rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
-            rf"uuid=({uuid_pattern}) phase=place target=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)",
+        intent = _player_action_intent_match(
             intent_rows[0] if len(intent_rows) == 1 else "",
+            phase="place",
         )
         if intent is None or intent.group(6) != action["playerUuid"] or tuple(map(int, intent.groups()[6:9])) != target:
             raise RuntimeError("Rust placement intent was missing or mismatched with the live player target")

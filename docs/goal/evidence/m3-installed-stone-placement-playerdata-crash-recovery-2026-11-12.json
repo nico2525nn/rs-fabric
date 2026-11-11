@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": {
+    "commit": "b541268546a2d4b279ce5c76aa5170734b2fa275",
+    "tree": "237926bbc8db8ce8bb2e643a0609a1f1ad9006f1",
+    "workingTreeClean": true
+  },
+  "profile": "offline-durable-stone-placement-playerdata-force-before-region-crash-recovery",
+  "fixtureWorld": "rs-fabric-m3-525f431325db490a870b38e965cb84d0",
+  "serverPropertiesSha256": "0023b2a64c4879c5ecccc9d2c0847da6ab120a5828a61f5b1dbbdc257e028a38",
+  "runtimeArtifacts": {
+    "rustRuntime": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-authority-domain/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 290487248,
+      "sha256": "7034a6511e082089227bdd57910eec18a7e54945253fdc32f62f3ead190cde12"
+    },
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-world-authority/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 505714,
+      "sha256": "6b686e816ce482ea53759d5d84f859d5587289277e364fc695439ddb99894f18"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-world-authority/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 114013,
+      "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-world-authority/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-m3-world-authority/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    }
+  },
+  "baseline": {
+    "worldId": "3e8c4afc-390f-46ce-8e52-c0226044c26a",
+    "worldName": "rs-fabric-m3-525f431325db490a870b38e965cb84d0",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "support": [
+      82,
+      65,
+      168
+    ],
+    "glassStateId": 519,
+    "runtimeLog": {
+      "path": "placement-baseline-runtime.log",
+      "bytes": 23741,
+      "sha256": "dff7eb2c4a5571beff90a8d8731eb8ed65230a336b3405c31a2466db51283392"
+    },
+    "clientLog": {
+      "path": "placement-baseline-client.log",
+      "bytes": 418,
+      "sha256": "55cb91c1ef94811fe973b675be19b23185231bde74c57a7dd553063f3c3992fc"
+    },
+    "observer": {
+      "path": "placement-baseline-observer-report.json",
+      "sha256": "235dbfa3f2c461b4a2796d16dc86de7d506bc37dc356910ab905f0adaa0b5596",
+      "capturedClassCount": 4047,
+      "observedMixinMethodCount": 637,
+      "mixinMethodObservationsComplete": true
+    }
+  },
+  "crashBoundary": {
+    "runtimeExitCode": 86,
+    "worldId": "3e8c4afc-390f-46ce-8e52-c0226044c26a",
+    "worldName": "rs-fabric-m3-525f431325db490a870b38e965cb84d0",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "support": [
+      82,
+      65,
+      168
+    ],
+    "position": [
+      82,
+      66,
+      168
+    ],
+    "operationSequence": 1,
+    "forcedPlayerdataReadback": "RS_FABRIC_M3_PLAYER_INVENTORY_PLAYERDATA_READBACK world_id=3e8c4afc-390f-46ce-8e52-c0226044c26a epoch=4a19bb75-c173-4294-975c-5b9427bbd701 operation_sequence=1 idempotency_key=bb355eaf-434d-4a32-a17a-6f38a6eb2532 generation=1 uuid=39cb45fa-4e1c-3a4a-af8b-f1ae57570e91 callback_id=minecraft:vanilla_block_placement slot=0 before=minecraft:stone:1 after=minecraft:air:0 entries=0 playerdata_uuid_match=true normal_save_readback=true file_force=true directory_force=true rust_receipt_accepted=true sequence=339 file_bytes=901 sha256=6c059df8704a08185885d4a808fd9534ec718913475cae0bc1c8a4d4cf6a3062",
+    "crashInjection": "RS_FABRIC_M3_PLAYERDATA_FORCE_BEFORE_REGION_CRASH_INJECTED sequence=339 operation_sequence=1 file_force=true directory_force=true rust_receipt_accepted=true",
+    "durableWorldReceiptWritten": false,
+    "durablePacketGateReleased": false,
+    "clientObservedActionAcknowledgement": false,
+    "clientObservedTargetBlockUpdate": false,
+    "clientObservedPostActionInventoryUpdate": false,
+    "clientObservedInitialAirFromChunkData": {
+      "position": [
+        82,
+        66,
+        168
+      ],
+      "chunk": [
+        5,
+        10
+      ],
+      "stateId": 0,
+      "observations": 1,
+      "allObservationsMatched": true
+    },
+    "forcedPlayerdataFile": {
+      "path": "rs-fabric-m3-525f431325db490a870b38e965cb84d0/playerdata/39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+      "bytes": 901,
+      "sha256": "6c059df8704a08185885d4a808fd9534ec718913475cae0bc1c8a4d4cf6a3062"
+    },
+    "runtimeLog": {
+      "path": "stone-placement-playerdata-force-crash-runtime.log",
+      "bytes": 28488,
+      "sha256": "ebcdcef4969b6230c876e7d3e56a154318c3e07ff1f34da901d12aff3b081910"
+    },
+    "clientLog": {
+      "path": "stone-placement-playerdata-force-crash-client.log",
+      "bytes": 790,
+      "sha256": "69d11d28e8a739a0a2d94d18919702cd3916c86310cbcd1b98724c9ee18b5288"
+    },
+    "clientReport": {
+      "path": "placement-crash-client-report.json",
+      "bytes": 16134,
+      "sha256": "38935682acbdc1cdd46502c043042eb958ce8625fc6b489cddc4a09a8e955a47"
+    }
+  },
+  "sameWorldRecovery": {
+    "runtimeExitCode": 0,
+    "worldId": "3e8c4afc-390f-46ce-8e52-c0226044c26a",
+    "worldName": "rs-fabric-m3-525f431325db490a870b38e965cb84d0",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [
+      82,
+      66,
+      168
+    ],
+    "serverReadSavedAirWithoutWrite": true,
+    "serverReadExactlyOneStoneForSamePlayer": true,
+    "discardedWorldIntent": "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=1 live_matches=initial-before world_id=3e8c4afc-390f-46ce-8e52-c0226044c26a sequence=339 dimension=minecraft:overworld position=82,66,168 before=minecraft:air before_state_id=0 after=minecraft:stone after_state_id=1 digest=745be0177e7f9b5c2bd4828884255e23c12b78a2c4fd2df4e879eab477c768d5",
+    "restoredPlayerdataWal": "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=3e8c4afc-390f-46ce-8e52-c0226044c26a sequence=339 revision=1 operation_sequence=1 player_uuid=39cb45fa-4e1c-3a4a-af8b-f1ae57570e91 outcome=discarded inventory_state=minecraft:stonex1 file_force=true directory_force=true exact_readback=true",
+    "chunkStateFromChunkData": {
+      "position": [
+        82,
+        66,
+        168
+      ],
+      "chunk": [
+        5,
+        10
+      ],
+      "stateId": 0,
+      "observations": 1,
+      "allObservationsMatched": true
+    },
+    "clientObservedAirBlockUpdate": true,
+    "clientObservedOneStoneInSlotZero": true,
+    "clientStoneInventorySyncs": {
+      "packetCount": 2,
+      "stonePacketCount": 2,
+      "emptyPacketCount": 0,
+      "latestRevision": 2,
+      "latestStoneRevision": 2,
+      "screenSlot": 36,
+      "itemId": 1,
+      "itemCount": 1,
+      "allObservedSyncsExact": true
+    },
+    "worldWalResolution": {
+      "outcome": "discarded",
+      "revision": 1,
+      "worldId": "3e8c4afc-390f-46ce-8e52-c0226044c26a",
+      "worldSequence": 339,
+      "position": [
+        82,
+        66,
+        168
+      ],
+      "beforeBlock": "minecraft:air",
+      "afterBlock": "minecraft:stone",
+      "stoneStateId": 1,
+      "digest": "745be0177e7f9b5c2bd4828884255e23c12b78a2c4fd2df4e879eab477c768d5",
+      "regionFileForce": true,
+      "regionDirectoryForce": true,
+      "participantReadback": true,
+      "participantFileForce": true,
+      "participantDirectoryForce": true,
+      "checkpointRestored": false
+    },
+    "runtimeLog": {
+      "path": "stone-placement-playerdata-force-crash-recovery-runtime.log",
+      "bytes": 35807,
+      "sha256": "13850c84b131358fa092fb8b094d5e87652cd4003d7d8eb84ab8200a1d39fa29"
+    },
+    "clientLog": {
+      "path": "stone-placement-playerdata-force-crash-recovery-client.log",
+      "bytes": 622,
+      "sha256": "87ba17e6381a38c6433fb49dbf945c76c1fb9cd65940fb559df70a355a477242"
+    },
+    "clientReport": {
+      "path": "placement-crash-recovery-client-report.json",
+      "bytes": 15520,
+      "sha256": "881f27546726eb97ff55e976ddd5867f9700c9a47504071f52ed6c0e70735970"
+    },
+    "observer": {
+      "path": "stone-placement-playerdata-force-crash-recovery-observer-report.json",
+      "sha256": "cee1cedb80e6c873c235be0afd84c8873ad059d7bb35a9c0d1255522e04fad35",
+      "capturedClassCount": 3975,
+      "observedMixinMethodCount": 635,
+      "mixinMethodObservationsComplete": true
+    }
+  },
+  "buildLogs": null,
+  "scope": "One headless Protocol 763 client exercised the exact Vanilla Stone placement boundary. The Java process halted after forcing and reading back the consumed playerdata but before the durable region receipt or packet-gate release. A fresh Rust/Fabric runtime recovered the same world and player, retained Air in the target chunk, and restored exactly one Stone to inventory slot zero. This proves this named crash boundary only."
+}
