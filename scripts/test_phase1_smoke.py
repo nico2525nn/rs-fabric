@@ -819,15 +819,16 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             )
             for coordinates in phase1.expected_chunks_around(spawn)
         ]
+        off_ray_updates = [
+            block_update((100 + index, 65, 2), 519)
+            for index in range(phase1.MAX_PENDING_AUTO_ACTION_OBSERVATIONS + 1)
+        ]
         frames = (
             base_frames[:3]
             + chunk_frames
-            + [
-                spawn_frame,
-                keep_alive_frame,
-                block_update(off_ray_decoy, 519),
-                block_update(target, 519),
-            ]
+            + [spawn_frame, keep_alive_frame]
+            + off_ray_updates
+            + [block_update(off_ray_decoy, 519), block_update(target, 519)]
         )
         fake_socket = mock.Mock()
         fake_socket.__enter__ = mock.Mock(return_value=fake_socket)

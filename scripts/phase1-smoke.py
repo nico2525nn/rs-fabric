@@ -2425,6 +2425,15 @@ def verify_login_and_chunks(
 
         def remember_auto_player_action_observation(kind, observation):
             nonlocal pending_player_action_chunk_data_bytes
+            if kind == "block-update" and spawn_position is not None and spawn_rotation is not None:
+                maximum_distance = 6.0 if break_second_block else M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE
+                if player_view_ray_block_intersection_distance(
+                    spawn_position,
+                    spawn_rotation,
+                    observation["position"],
+                    maximum_distance=maximum_distance,
+                ) is None:
+                    return
             if len(pending_player_action_observations) >= MAX_PENDING_AUTO_ACTION_OBSERVATIONS:
                 raise ValueError("automatic M3 action observation buffer exceeded its packet bound")
             if kind == "chunk-data":
