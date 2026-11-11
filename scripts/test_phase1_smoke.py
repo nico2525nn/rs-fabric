@@ -629,6 +629,50 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
         self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 1) packet_id=10 state_id=95", output.getvalue())
 
+    def test_auto_block_update_discovery_handles_more_than_its_previous_pre_spawn_limit(self):
+        target = (0, 65, 1)
+
+        def compressed_block_update(position, state_id):
+            body = (
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(state_id)
+            )
+            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+        frames = valid_login_response_frames()
+        preceding_updates = [
+            compressed_block_update((100 + index, 65, 100), 1)
+            for index in range(1024)
+        ]
+        updates = preceding_updates + [compressed_block_update(target, 95)]
+        frames = frames[:-2] + updates + frames[-2:]
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sendall.side_effect = lambda _data: None
+        fake_socket.recv.side_effect = lambda count: self._recv_bytes(fake_socket, count)
+        fake_socket.settimeout = mock.Mock()
+
+        with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_block_update="auto",
+            )
+
+        self.assertEqual(target, tuple(result["expectedBlockUpdate"]))
+        self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
+
+    @staticmethod
+    def _recv_bytes(fake_socket, count):
+        data = bytes(fake_socket.incoming[:count])
+        del fake_socket.incoming[:count]
+        return data
+
     def test_auto_player_action_reads_exact_target_state_from_spawn_chunk_data(self):
         spawn = (0.5, 64.0, 0.5)
         target = phase1.player_action_target_from_view(spawn, (0.0, 0.0))
