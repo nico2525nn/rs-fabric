@@ -1,21 +1,36 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-11T19:59:47Z",
+  "capturedAtUtc": "2026-11-11T20:14:05Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "pullRequest": {
     "number": 373,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/373",
     "repositoryVisibility": "private",
-    "stateAtCapture": "OPEN_DRAFT_REVIEW_PENDING",
+    "stateAtCapture": "MERGED",
     "branch": "goal/m3-cross-region-authority",
     "baseCommit": "619422ebed1b263f90009af2ddbbd7d784132512",
     "implementationCommit": "bf794e52c2a28c7bc21c0fb285ee376d9342be64",
     "implementationTree": "6f583b2884bdd9ba18c8b0cdc888edc6bf3b240a",
     "verifiedHead": "7c61cdf3d36ebf67f276ffabeb7fa357f3c9d7cc",
     "verifiedTree": "c789e0158165ce16aa7734b26964b69c44a51fdb",
-    "independentReview": "pending",
-    "merged": false
+    "independentReview": "passed-9-of-10-zero-actionable-p0-p3",
+    "reviewedHead": "064708a420a4fab0aa94abe5a29e437d8cff203f",
+    "reviewedTree": "734c2eef482a635d7dad6b3e7ea968ca778beefd",
+    "reviewedBase": "619422ebed1b263f90009af2ddbbd7d784132512",
+    "reviewScore": 9,
+    "actionableFindings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "merged": true,
+    "mergedAt": "2026-11-11T20:10:43Z",
+    "mergeCommit": "f54c1d5de0cc0e6f08556145216442b622eab578",
+    "mergeTree": "734c2eef482a635d7dad6b3e7ea968ca778beefd",
+    "mergeMethod": "squash",
+    "mergeTreeMatchesReviewedTree": true
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
