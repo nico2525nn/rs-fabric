@@ -15,6 +15,18 @@
     "sandboxHardeningCommit": "013c193f044207688e6f403be32e3ffce868f9ad",
     "sandboxHardeningTree": "cd36f1968b5dc2836e5cccdb9068ce1dcb2f9116"
   },
+  "strictReview": {
+    "reviewedHead": "2cec625fbe455e02154be13bd92d9338d1077cbe",
+    "reviewedTree": "848a6bc11a831aee4757b5aeebc9692cd3aab41e",
+    "scoreOutOf10": 5,
+    "recommendation": "do not merge",
+    "independent": true,
+    "findings": [
+      "P1: current Prism launch path still fails user-reported focus acceptance.",
+      "P2: actual M1/M2 Minecraft compatibility under --nodevice=all is unverified.",
+      "P2: audio silence was not measured under the device-denied client configuration."
+    ]
+  },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
     "planChanged": false,
