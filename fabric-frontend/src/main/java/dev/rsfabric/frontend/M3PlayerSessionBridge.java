@@ -1954,10 +1954,23 @@ public final class M3PlayerSessionBridge {
                                 + observedTargetStateId + " stop=" + targetStateId);
             }
             if (transactionProbe) {
-                if (javaFallbackReason != pendingJavaFallbackReason) {
+                boolean callbackFallbackReplan = !pendingJavaFallbackAction
+                        && transaction.canReplanPlayerBreakCallbackFallbackFrom(
+                                pendingActionStart,
+                                pendingRustPlayerActionMutationBaseline,
+                                pendingJavaFallbackAction,
+                                pendingJavaFallbackReason,
+                                javaFallbackReason,
+                                targetBlockId,
+                                targetStateId);
+                if (javaFallbackReason != pendingJavaFallbackReason && !callbackFallbackReplan) {
                     rejectPlayerActionWriteIntent(server, "player-break-callback-interest-changed-after-start");
                     throw new IllegalStateException(
                             "M3 player-break callback interest changed after Rust admitted the action START");
+                }
+                if (callbackFallbackReplan) {
+                    pendingJavaFallbackAction = true;
+                    pendingJavaFallbackReason = javaFallbackReason;
                 }
                 if (pendingJavaFallbackAction
                         && (!isEligibleJavaFallbackPlayerAction(player, transaction)
@@ -1985,6 +1998,26 @@ public final class M3PlayerSessionBridge {
                 if (pendingRustPlayerActionMutationBaseline && !rustMutation) {
                     cancelRustPlayerActionStart(server, transaction);
                     pendingRustPlayerActionMutationBaseline = false;
+                    if (callbackFallbackReplan) {
+                        System.out.printf(
+                                "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_REPLANNED "
+                                        + "reason=player-block-break-callback-interest "
+                                        + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
+                                        + "position=%d,%d,%d start_packet_sequence=%d stop_packet_sequence=%d "
+                                        + "before=%s before_state_id=%d "
+                                        + "rust_start_cancelled=true before_world_commit=true%n",
+                                transaction.operationSequence(),
+                                transaction.idempotencyKey(),
+                                transaction.sessionGeneration(),
+                                transaction.playerUuid(),
+                                transaction.x(),
+                                transaction.y(),
+                                transaction.z(),
+                                transaction.startPacketSequence(),
+                                transaction.packetSequence(),
+                                targetBlockId,
+                                targetStateId);
+                    }
                 }
                 pendingActionCommit = transaction;
                 pendingActionStart = null;

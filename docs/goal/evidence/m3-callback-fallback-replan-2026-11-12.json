@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-11T16:51:05Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "pullRequest": {
+    "number": 371,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/371",
+    "repositoryVisibility": "private",
+    "stateAtCapture": "OPEN_DRAFT",
+    "branch": "goal/m3-callback-java-fallback",
+    "baseCommit": "92c4052c14c5bace6211e87b788d4150ba2af085",
+    "verifiedSourceHead": "6f78a425e96c33eaab91965fd77b72db63f15e04",
+    "verifiedSourceTree": "d8d6da00b5118b5fdbe413b122e1e7f9bba183e9",
+    "independentReview": "pending",
+    "merged": false
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "changed": false,
+    "rootMainDirectlyModified": false,
+    "handoff": "cancel the exact authorized Rust START before world commit, then transfer that action to the existing Java fallback"
+  },
+  "verification": {
+    "gradle": {
+      "productSourceHead": "4a6f9ad944964de0d25efff8cc1dd624a7922d29",
+      "finalSourceJavaAndModCodeUnchanged": true,
+      "command": "clean test build m3InventoryCallbackProbeModJar",
+      "actionableTasks": 59,
+      "junitTests": 503,
+      "junitReports": 65,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-after-callback-guard.log",
+      "logBytes": 7184,
+      "logSha256": "78ffa48e8be8f7684fd457757cfacd72cda9fb237e10aff72b4e5ef230abc2f4",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/f07d05e4b99f4b4b921003455c6c8bf6/gradle-junit-reports.zip",
+      "junitArchiveBytes": 49121,
+      "junitArchiveSha256": "480356736ca1794036b04fe2ab74837288231e1ec69669c8d2652b6c2eea6bb5"
+    },
+    "rust": {
+      "testSourceHead": "2245725fcd2979fc94a969753895ae736aeb5347",
+      "runtimeRustUnchangedAtVerifiedSourceHead": true,
+      "command": "cargo test --offline --locked --features jvm-callback --workspace",
+      "libraryPassed": 432,
+      "ignoredLibraryTests": 1,
+      "binaryPassed": 54,
+      "integrationPassed": 1,
+      "docPassed": 1,
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-pin-update-test.log",
+      "testLogBytes": 53065,
+      "testLogSha256": "31e9bd4c9f7545385e754db4b4075a2702f5879f23be877748c3744d1d2f3629",
+      "formatCommand": "cargo fmt --all -- --check",
+      "formatResult": "passed",
+      "formatLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-fmt-final.log"
+    },
+    "python": {
+      "m3Command": "python3 -B -m unittest discover -s scripts -p test_m3_installed_player_session_smoke.py",
+      "m3Passed": 133,
+      "m3Log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-m3-after-live-callback-evidence.log",
+      "m3LogBytes": 233,
+      "m3LogSha256": "547ac92134ee3a7cdb0999f3e523c0c88f0899f6d717f6e977d98e61884ab2f2",
+      "fullCommand": "python3 -B -m unittest discover -s scripts -p test_*.py",
+      "fullPassed": 645,
+      "fullLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-full-after-live-callback-evidence.log",
+      "fullLogBytes": 4417,
+      "fullLogSha256": "fdb09b99aa7b74e97ad3a57d098a11484aef0b4d43673637ba714102eec2245b"
+    },
+    "realMinecraft": {
+      "runId": "023016b50b1c4291a655814e847a9b0a",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocol": 763,
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "worldId": "0e08469b-72ff-4514-b2d1-eeb55cfd8f13",
+      "runtimeExitCode": 0,
+      "rustGrants": 542,
+      "javaAcknowledgements": 542,
+      "firstAction": {
+        "position": [
+          139,
+          67,
+          351
+        ],
+        "durableSequence": 376,
+        "revision": 1,
+        "result": "minecraft:air",
+        "receipt": "v1:1:ac80b3c1-21a8-4948-9f5f-52cd3a80a41d:2:3:minecraft:glass:519"
+      },
+      "replannedAction": {
+        "position": [
+          140,
+          67,
+          351
+        ],
+        "operationSequence": 2,
+        "startPacketSequence": 5,
+        "stopPacketSequence": 6,
+        "rustStartCancelledBeforeWorldCommit": true,
+        "durableSequence": 413,
+        "revision": 2,
+        "result": "minecraft:air",
+        "receipt": "v4:2:417edba0-1863-464a-86aa-bb17f658ba62:5:6:minecraft:glass:519"
+      },
+      "callbackWrites": [
+        {
+          "position": [
+            139,
+            67,
+            351
+          ],
+          "result": "minecraft:gold_block",
+          "stateId": 2091,
+          "liveProtocol763Updates": [
+            {
+              "packetId": 67,
+              "position": [
+                139,
+                67,
+                351
+              ],
+              "stateId": 2091
+            }
+          ]
+        },
+        {
+          "position": [
+            138,
+            67,
+            351
+          ],
+          "result": "minecraft:gold_block",
+          "stateId": 2091,
+          "liveProtocol763Updates": [
+            {
+              "packetId": 67,
+              "position": [
+                138,
+                67,
+                351
+              ],
+              "stateId": 2091
+            }
+          ]
+        }
+      ],
+      "sameWorldProtocol763ChunkDataAfterRestart": [
+        {
+          "position": [
+            139,
+            67,
+            351
+          ],
+          "stateId": 2091
+        },
+        {
+          "position": [
+            140,
+            67,
+            351
+          ],
+          "stateId": 0
+        },
+        {
+          "position": [
+            138,
+            67,
+            351
+          ],
+          "stateId": 2091
+        }
+      ],
+      "durableStartupRecovery": {
+        "sameWorld": true,
+        "samePlayerIdentity": true,
+        "rustCheckpointEmpty": true,
+        "callbackWritesSurvivedReload": true
+      },
+      "summaryLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/headless-live-callback-integration.log",
+      "summaryLogBytes": 265,
+      "summaryLogSha256": "5ce26a16adac25e58d4e69c6f7c88204e04936202b72bb8cf5f38a3d704721e0",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/result.json",
+      "resultJsonBytes": 18372,
+      "resultJsonSha256": "56fbf4be4b5ea88d9e03fd8466bbb0faf9daf6abbbe6492d02953cdcf5981cd3",
+      "actionRuntimeLogSha256": "f6c165550a3abcfbb75156811e227e09c2d2ab5689d5e0a325b099446bbb1254",
+      "actionClientReportSha256": "50dd2b1022d828a45df07c790a36eb7dcb353e398cbcb7100a72a834789f8b42",
+      "reloadRuntimeLogSha256": "76c5216b166342b826ecb1db0e90aa652900df079a385ac35f666dc5ae835b40",
+      "reloadClientChunkReportSha256": "61ecd58e674aa89791e5ee899dc3e8c90260c0d79f33cc43d4bcff7a49f18b87",
+      "sameConnectionLiveCallbackUpdates": true,
+      "retainedProbeMod": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 15707,
+        "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+      }
+    },
+    "actions": {
+      "manualWorkflowDispatched": false,
+      "allCommitsUseSkipCi": true,
+      "headlessMinecraftGuiOrPrismLaunched": false
+    },
+    "focusIsolation": {
+      "prismLaunched": false,
+      "minecraftGuiLaunched": false,
+      "displayWaylandDbusPulsePipewireEndpointsUnset": true,
+      "javaToolOptionsUnset": true,
+      "focusSafeGuiAcceptance": "not established; user reports severe foreground-focus theft"
+    }
+  },
+  "scopeLimits": [
+    "one bounded PlayerBlockBreakEvents.AFTER registration race",
+    "offline loopback player only",
+    "no arbitrary Fabric, Mixin, or Create compatibility proof",
+    "no physical power-loss proof",
+    "Java remains the physical Minecraft world writer",
+    "M3 Exit and M4-M12 remain incomplete"
+  ]
+}

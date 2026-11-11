@@ -1,3 +1,63 @@
+<a id="m3-pr371-callback-fallback-replan-2026-11-12"></a>
+## M3 callback registration during START/STOP replanned before world commit — private PR #371 Draft — 2026-11-12
+
+### Source and architecture
+
+Private [PR #371](https://github.com/nico2525nn/rs-fabric/pull/371) is open as Draft on `goal/m3-callback-java-fallback`, based on `origin/main` `92c4052c14c5bace6211e87b788d4150ba2af085`. The real-server run used clean source head `6f78a425e96c33eaab91965fd77b72db63f15e04` / tree `d8d6da00b5118b5fdbe413b122e1e7f9bba183e9`. The latest commit adds bounded same-connection Block Update capture and retained runtime-artifact evidence; Java and Rust product sources remain unchanged. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`), and root `main` was not directly edited.
+
+The bridge accepts only one callback-interest transition: the exact player/operation has an authorized Glass START with no Java fallback selected, and its matching STOP observes `PlayerBlockBreakEvents.AFTER` interest. It cancels that uncommitted Rust START before world commit, then hands the exact action to the existing Java fallback. The Mod's gated test path registers its real AFTER listener during that interval. Registrations that arrive after `tryBreakBlock` has entered still fail closed. The Rust installed-artifact digest is pinned to the frontend JAR used by the run.
+
+Earlier runs exposed and corrected integration defects: the runner matched only named `BlockPos` logs although this Fabric runtime emits intermediary `class_2338`, and the callback body was gated only by the earlier pre-registration mode. The verifier distinguishes the intentionally disabled early-registration mode from the enabled START/STOP-replan mode. The strict review then identified two evidence gaps: the fixture's installed probe JAR was deleted after the run, and the live client report did not prove it received either callback-written cell before disconnect. The runner now copies and hashes the exact installed JAR into the retained evidence directory; its post-STOP action report records a bounded set of decoded block updates, and the verifier correlates both dynamically logged callback positions to their final Gold state IDs. Regression tests reject missing and wrong-state live updates.
+
+### Local build and tests
+
+All generated files were written to persistent internal `/home/nico/dev` storage. No output was placed in `/tmp` or external storage.
+
+| Gate | Result | Retained evidence |
+|---|---|---|
+| Gradle `clean test build m3InventoryCallbackProbeModJar` | **503 tests / 65 JUnit reports**, zero failures, errors, or skips; 59 tasks succeeded. Product changes were tested at `4a6f9ad9`; the later `edaef27c` changes only Python verifier/tests. | `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-after-callback-guard.log` (7,184 bytes; SHA-256 `78ffa48e8be8f7684fd457757cfacd72cda9fb237e10aff72b4e5ef230abc2f4`); [compressed JUnit reports](/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/f07d05e4b99f4b4b921003455c6c8bf6/gradle-junit-reports.zip) (49,121 bytes; SHA-256 `480356736ca1794036b04fe2ab74837288231e1ec69669c8d2652b6c2eea6bb5). |
+| Rust format | `cargo fmt --all -- --check` passed on final source. | `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-fmt-final.log` (empty; SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`). |
+| Rust `jvm-callback` workspace tests | **432 library passed** (1 existing ignored), **54 binary**, **1 integration**, **1 doc test** passed. `runtime-rust` is unchanged after the tested artifact-pin commit `2245725fcd2979fc94a969753895ae736aeb5347`. | `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-pin-update-test.log` (53,065 bytes; SHA-256 `31e9bd4c9f7545385e754db4b4075a2702f5879f23be877748c3744d1d2f3629`). |
+| M3 installed-player Python tests | **133/133 passed**. | `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-m3-after-live-callback-evidence.log` (233 bytes; SHA-256 `547ac92134ee3a7cdb0999f3e523c0c88f0899f6d717f6e977d98e61884ab2f2`). |
+| Full Python discovery | **645/645 passed**. | `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-full-after-live-callback-evidence.log` (4,417 bytes; SHA-256 `fdb09b99aa7b74e97ad3a57d098a11484aef0b4d43673637ba714102eec2245b`). |
+| Exact-head runtime build during integration | Gradle packaged the frontend, bridge, observer agent, native agent, and callback probe Mod; Cargo rebuilt the Rust runtime. | Run logs: [Gradle](</home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/gradle.log>) and [Cargo](</home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/cargo.log>). The resulting runtime artifact digests are recorded in `result.json` and the evidence manifest. |
+
+### Real Fabric/Minecraft result
+
+Run `023016b50b1c4291a655814e847a9b0a` used Minecraft 1.20.1, Fabric Loader 0.19.5, one offline loopback Protocol 763 player, and the real separately loaded callback probe Mod. The clean run exited 0 and ended with `M3_INSTALLED_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN_AND_RECOVERY_OK`. The synthetic world ID was `0e08469b-72ff-4514-b2d1-eeb55cfd8f13`; the same synthetic player UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` was used before and after restart.
+
+The first action changed Glass→Air at `(139,67,351)` with durable sequence 376 / revision 1. Its receipt was `v1:1:ac80b3c1-21a8-4948-9f5f-52cd3a80a41d:2:3:minecraft:glass:519`. After that receipt, but before action 2 began, the independent probe confirmed no AFTER interest and opened the second-action barrier. The headless client sent START sequence 5 for Glass at `(140,67,351)` and held STOP. During that exact interval, the Mod registered its real AFTER callback. The matching STOP sequence 6 logged `rust_start_cancelled=true before_world_commit=true` for operation 2. The callback changed the already Rust-tracked cell `(139,67,351)` and a separate Java-owned cell `(138,67,351)` to Gold; the callback log confirms `pending_rust_mutation=false` for both setters. Before disconnect, the same Protocol 763 connection decoded Block Update packet 67 / state 2091 for both callback positions. The Java fallback then broke the second Glass cell to Air under durable sequence 413 / revision 2 with receipt `v4:2:417edba0-1863-464a-86aa-bb17f658ba62:5:6:minecraft:glass:519`.
+
+The same world restarted with the Java world owner restored and an empty Rust cell checkpoint. Server readback and a second Protocol 763 client confirmed the first cell as Gold/state 2091, the second as Air/state 0, and the Java-owned cell as Gold/state 2091. Each Chunk Data observation matched; recovery used the same world and player identity. The run recorded 542 Rust grants and 542 Java acknowledgements. This establishes this exact registration race and recovery cut only; it is not general Mod/Create compatibility or physical power-loss proof.
+
+Exact command:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR \
+  -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+  -u JAVA_TOOL_OPTIONS \
+  TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/python-cache \
+  PYTHONDONTWRITEBYTECODE=1 \
+  python3 -B scripts/m3-installed-player-session-smoke.py \
+    --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+    --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan \
+    --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+    --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+    --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+    --player-durable-player-break-callback-fallback-replan-and-reload
+```
+
+The primary transcript is `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/headless-live-callback-integration.log` (265 bytes; SHA-256 `5ce26a16adac25e58d4e69c6f7c88204e04936202b72bb8cf5f38a3d704721e0`). Its structured `result.json` is 18,372 bytes (SHA-256 `56fbf4be4b5ea88d9e03fd8466bbb0faf9daf6abbbe6492d02953cdcf5981cd3`). The exact installed callback probe Mod is retained at `/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar` (15,707 bytes; SHA-256 `103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9`), matching both its build output and fixture installation. The result records the runtime and Mod artifact hashes, raw action/reload logs and client reports, live callback Block Updates, and same-world readback. The detailed machine-readable record is [the evidence manifest](evidence/m3-callback-fallback-replan-2026-11-12.json).
+
+### GUI focus, review state, and limits
+
+The run launched only the dedicated embedded server and Python Protocol 763 client. `DISPLAY`, Wayland, D-Bus, PulseAudio/PipeWire endpoint variables, and ambient `JAVA_TOOL_OPTIONS` were unset. No Prism Launcher or Minecraft GUI/audio client was started. The user's report of severe focus theft remains authoritative; this run does not demonstrate that a Prism GUI can be started without stealing focus.
+
+Private PR #371 is still Draft. Its exact final head requires an independent strict review with no actionable findings before merge. No GitHub Actions workflow was manually dispatched. Java remains the physical Minecraft world writer; B-M3 remains Critical/Open, M3 Exit and M4–M12 remain incomplete.
+
+---
+
 <a id="m3-pr369-durable-callback-recovery-2026-11-11"></a>
 ## M3 durable Fabric callback failure and recovery matrix — private PR #369 — 2026-11-11
 

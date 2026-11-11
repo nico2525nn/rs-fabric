@@ -6,6 +6,7 @@ import importlib.util
 import io
 from pathlib import Path
 import struct
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -1850,6 +1851,104 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             self.assertEqual(len(frame), end)
             sent_sequences.append(sequence)
         self.assertEqual([4, 5, 6], sent_sequences)
+
+    def test_callback_replan_requires_both_barrier_stages(self):
+        with self.assertRaisesRegex(ValueError, "requires the first-action barrier file"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position="auto",
+                break_block_state_id="auto",
+                break_second_block=True,
+                break_second_action_wait_for_replan=True,
+                break_second_action_stop_ready_file=Path("start-ready"),
+                break_second_action_stop_release_file=Path("stop-release"),
+            )
+        with self.assertRaisesRegex(ValueError, "requires the second-action START/STOP barrier files"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                break_block_position="auto",
+                break_block_state_id="auto",
+                break_second_block=True,
+                break_second_action_wait_file=Path("first-action-ready"),
+                break_second_action_wait_for_replan=True,
+            )
+
+    def test_second_action_start_stop_barrier_waits_for_release_before_sending_stop(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(5),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(6),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            ready_path = Path(directory) / "start-ready"
+            release_path = Path(directory) / "stop-release"
+            original_exists = Path.exists
+
+            def release_after_start_is_visible(path):
+                if (
+                    path == release_path
+                    and original_exists(ready_path)
+                    and not original_exists(release_path)
+                ):
+                    release_path.write_text("release\n", encoding="ascii")
+                return original_exists(path)
+
+            sock = ScriptedSocket()
+            output = io.StringIO()
+            with mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0), mock.patch.object(
+                phase1.Path, "exists", release_after_start_is_visible
+            ), redirect_stdout(output):
+                result = phase1.perform_m3_player_block_break(
+                    sock,
+                    position,
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                    action_sequence_start=4,
+                    stop_ready_file=ready_path,
+                    stop_release_file=release_path,
+                )
+            self.assertTrue(ready_path.is_file())
+            self.assertEqual("release\n", release_path.read_text(encoding="ascii"))
+
+        self.assertEqual([5, 6], result["acknowledgedSequences"])
+        self.assertEqual(5, result["startSequence"])
+        self.assertEqual(6, result["stopSequence"])
+        self.assertLess(
+            output.getvalue().index("M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY "),
+            output.getvalue().index("M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED "),
+        )
 
     def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
         position = (0, 65, 2)
