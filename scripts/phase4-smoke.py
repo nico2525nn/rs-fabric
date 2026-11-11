@@ -2818,7 +2818,7 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
     if expected_block not in ("minecraft:glass", "minecraft:air", "minecraft:gold_block", "minecraft:stone"):
         raise ValueError("M3 player-action persistence manifest has an unsupported expected block")
     is_object = isinstance(manifest, dict)
-    durable_rollback = is_object and expected_block == "minecraft:glass" and manifest.get("schema") == 4
+    durable_rollback = is_object and expected_block == "minecraft:glass" and "recovery_source" in manifest
     stable_chunk_digest = is_object and "region_chunk_stable_sha256" in manifest
     expected_keys = {
         "schema", "position", "block", "state_id", "world_identity_sha256", "region_file",
@@ -2831,10 +2831,44 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         and is_object
         and "commit_sequence" in manifest
     )
-    durable_commit_identity = durable_commit and manifest.get("schema") == 4 if is_object else False
+    durable_commit_identity = durable_commit and "commit_world_id" in manifest if is_object else False
     cross_target = is_object and "cross_target_position" in manifest
+    primary_position = manifest.get("position") if is_object else None
+    cross_position = manifest.get("cross_target_position") if cross_target else None
+    valid_primary_position = (
+        isinstance(primary_position, list)
+        and len(primary_position) == 3
+        and all(type(value) is int for value in primary_position)
+        and abs(primary_position[0]) <= 30_000_000
+        and -64 <= primary_position[1] <= 319
+        and abs(primary_position[2]) <= 30_000_000
+    )
+    valid_cross_position = (
+        isinstance(cross_position, list)
+        and len(cross_position) == 3
+        and all(type(value) is int for value in cross_position)
+        and abs(cross_position[0]) <= 30_000_000
+        and -64 <= cross_position[1] <= 319
+        and abs(cross_position[2]) <= 30_000_000
+    )
+    cross_region = (
+        cross_target
+        and valid_primary_position
+        and valid_cross_position
+        and sum(abs(cross_position[index] - primary_position[index]) for index in range(3)) == 1
+        and (
+            (cross_position[0] >> 9) != (primary_position[0] >> 9)
+            or (cross_position[2] >> 9) != (primary_position[2] >> 9)
+        )
+    )
     if cross_target:
         expected_keys.add("cross_target_position")
+    if cross_region:
+        expected_keys |= {
+            "cross_target_region_file",
+            "cross_target_region_sha256",
+            "cross_target_region_chunk_sha256",
+        }
     if durable_commit:
         expected_keys |= {
             "commit_sequence", "commit_revision", "commit_digest", "participant_sha256",
@@ -2850,7 +2884,9 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         raise ValueError("M3 player-action persistence manifest has an unexpected schema")
     position = manifest["position"]
     expected_schema = (
-        4 if durable_rollback or durable_commit_identity
+        6 if cross_region and (durable_rollback or durable_commit_identity)
+        else 5 if cross_region
+        else 4 if durable_rollback or durable_commit_identity
         else 3 if durable_commit
         else 2
     )
@@ -2887,6 +2923,16 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         or not isinstance(manifest["playerdata_sha256"], str)
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["playerdata_sha256"])
         or (cross_target and not durable_commit)
+        or (cross_region and (
+            not isinstance(manifest["cross_target_region_file"], str)
+            or manifest["cross_target_region_file"]
+            != f"r.{cross_position[0] // 512}.{cross_position[2] // 512}.mca"
+            or manifest["cross_target_region_file"] == manifest["region_file"]
+            or not isinstance(manifest["cross_target_region_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest["cross_target_region_sha256"])
+            or not isinstance(manifest["cross_target_region_chunk_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest["cross_target_region_chunk_sha256"])
+        ))
         or (durable_commit and (
             not isinstance(manifest["commit_sequence"], int)
             or isinstance(manifest["commit_sequence"], bool)
@@ -2912,10 +2958,8 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
             or abs(cross_position[2]) > 30_000_000
             or tuple(cross_position) == tuple(position)
             or sum(abs(cross_position[index] - position[index]) for index in range(3)) != 1
-            or (cross_position[0] >> 9) != (position[0] >> 9)
-            or (cross_position[2] >> 9) != (position[2] >> 9)
         ):
-            raise ValueError("M3 player-action persistence cross-target position is outside its adjacent region")
+            raise ValueError("M3 player-action persistence cross-target position is not an adjacent block")
     try:
         canonical_uuid = str(uuid.UUID(manifest["player_uuid"]))
     except ValueError as error:
@@ -3941,6 +3985,19 @@ def m3_player_action_cross_target_evidence(lines, phase, expected_reload_block="
     return position, observed_state_id, player_uuid
 
 
+def m3_player_action_targets_are_adjacent(primary, secondary):
+    """Require the exact next block while allowing it to cross an MCA region boundary."""
+    if (
+        not isinstance(primary, (tuple, list))
+        or not isinstance(secondary, (tuple, list))
+        or len(primary) != 3
+        or len(secondary) != 3
+        or any(type(value) is not int for value in (*primary, *secondary))
+    ):
+        return False
+    return sum(abs(primary[index] - secondary[index]) for index in range(3)) == 1
+
+
 def m3_player_action_exact_write_completion_index(lines, position, durable_ack_index):
     normalized = m3_normalize_marker_lines(lines)
     completion_pattern = re.compile(
@@ -4411,6 +4468,11 @@ def m3_ungated_authority_startup_completion_evidence(lines, client_output):
         int(client_login[0].group(2)),
         update.group(8),
     )
+
+
+def m3_player_action_prepare_target_expectation(position):
+    """Use an exact position when supplied; otherwise infer the target from the server view."""
+    return "auto" if position is None else ",".join(map(str, position))
 
 
 def m3_player_action_expected_cross_target_block(
@@ -10545,6 +10607,28 @@ def launch_scenario(
             raise RuntimeError(
                 "M3 action-persistence region file changed, lacks the exact target chunk, or is missing"
             )
+        cross_target_position = action_persistence_manifest_data.get("cross_target_position")
+        if cross_target_position is not None:
+            cross_region_file = m3_persistence_region_file(
+                run_directory,
+                tuple(cross_target_position),
+            )
+            if cross_region_file != region_file:
+                reject_symlink_path(cache_root, cross_region_file)
+                if (
+                    action_persistence_manifest_data.get("cross_target_region_file")
+                    != cross_region_file.name
+                    or not cross_region_file.is_file()
+                    or sha256_file(cross_region_file)
+                    != action_persistence_manifest_data.get("cross_target_region_sha256")
+                    or not m3_region_file_contains_chunk(cross_region_file, tuple(cross_target_position))
+                    or m3_region_chunk_payload_sha256(cross_region_file, tuple(cross_target_position))
+                    != action_persistence_manifest_data.get("cross_target_region_chunk_sha256")
+                ):
+                    raise RuntimeError(
+                        "M3 cross-region action target changed or is missing before same-world restart: "
+                        f"position={tuple(cross_target_position)} file={cross_region_file}"
+                    )
         if m3_player_action_durable_crash_phase in (
             "world-write-failure", "callback-world-write-failure"
         ):
@@ -12698,8 +12782,8 @@ def launch_scenario(
                                         "--m3-break-second-block-allow-handoff-failure-disconnect"
                                     )
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
-                            # The server puts the baseline at the exact near-view cell selected
-                            # for the bound player; require the protocol client to observe it.
+                            # A fixed target is already exact, so avoid buffering unrelated
+                            # updates while its teleport causes the target chunks to stream first.
                             command.extend(
                                 [
                                     "--timeout", "60",
@@ -12707,7 +12791,9 @@ def launch_scenario(
                                     "--fabric-server-budget",
                                     "--allow-uncompressed",
                                     "--expect-block-update",
-                                    "auto",
+                                    m3_player_action_prepare_target_expectation(
+                                        m3_player_action_persistence_prepare_position
+                                    ),
                                 ]
                             )
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
@@ -13099,9 +13185,20 @@ def launch_scenario(
                             if not m3_durable_distinct_session_keepalive_matches(
                                 "".join(seen), keepalive_client_outputs
                             ):
+                                keepalive_bypass_evidence = [
+                                    line for line in seen if "RS_FABRIC_M3_KEEPALIVE_BYPASS_FORWARDED " in line
+                                ]
+                                durability_gate_evidence = [
+                                    line for line in seen
+                                    if "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_" in line
+                                ]
                                 raise AssertionError(
                                     "the delayed durable world commit did not keep both real Protocol 763 sessions "
                                     "alive through owner and peer KeepAlive replies: "
+                                    f"keepalive_bypass={keepalive_bypass_evidence} "
+                                    f"gates={durability_gate_evidence[-8:]} "
+                                    f"alpha_keepalive={[line for line in first_output.splitlines() if 'KEEPALIVE' in line]} "
+                                    f"beta_keepalive={[line for line in second_output.splitlines() if 'KEEPALIVE' in line]} "
                                     f"server={''.join(seen)[-8000:]} "
                                     f"alpha={first_output[-2000:]} beta={second_output[-2000:]}"
                                 )
@@ -16795,15 +16892,21 @@ def launch_scenario(
                         secondary_target, secondary_state_id, secondary_player_uuid = (
                             m3_player_action_cross_target_evidence(seen, "seed")
                         )
+                        expected_cross_target_player_uuid = (
+                            distinct_bound[0][1]
+                            if m3_rust_player_action_durable_distinct_sessions
+                            else bound.group(2)
+                        )
                         if (
                             secondary_state_id != expected_initial_state_id
-                            or secondary_player_uuid != bound.group(2)
-                            or secondary_target[0] >> 9 != target[0] >> 9
-                            or secondary_target[2] >> 9 != target[2] >> 9
+                            or secondary_player_uuid != expected_cross_target_player_uuid
+                            or not m3_player_action_targets_are_adjacent(target, secondary_target)
                         ):
                             raise AssertionError(
-                                "M3 cross-target fixture is not exact Glass for the bound player in the primary MCA region: "
-                                f"primary={target} secondary={(secondary_target, secondary_state_id, secondary_player_uuid)}"
+                                "M3 cross-target fixture is not exact adjacent Glass for its owning player: "
+                                f"primary={target} expected_state_id={expected_initial_state_id} "
+                                f"expected_player_uuid={expected_cross_target_player_uuid} "
+                                f"secondary={(secondary_target, secondary_state_id, secondary_player_uuid)}"
                             )
                         if not m3_rust_player_action_durable_distinct_sessions:
                             m3_player_action_cross_target_session_evidence(
@@ -18055,6 +18158,7 @@ def launch_scenario(
                 f"position={observed_action_persistence_position} file={region_file}"
             )
         cross_target_position = None
+        cross_target_region_file = None
         if (
             cross_target_transport_probe_enabled
             and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
@@ -18076,6 +18180,11 @@ def launch_scenario(
                     else "minecraft:stone"
                 ),
             )
+            cross_target_region_file = m3_persistence_region_file(
+                run_directory,
+                cross_target_position,
+            )
+            reject_symlink_path(cache_root, cross_target_region_file)
             if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
                 if m3_rust_player_action_runtime_disable_handoff_failure is not None:
                     m3_player_action_runtime_disable_handoff_failure_evidence(
@@ -18141,15 +18250,23 @@ def launch_scenario(
                     abs(cross_target_position[index] - observed_action_persistence_position[index])
                     for index in range(3)
                 ) != 1
-                or (cross_target_position[0] >> 9) != (observed_action_persistence_position[0] >> 9)
-                or (cross_target_position[2] >> 9) != (observed_action_persistence_position[2] >> 9)
-                or not m3_region_file_contains_chunk(region_file, cross_target_position)
+                or not cross_target_region_file.is_file()
+                or not m3_region_file_contains_chunk(cross_target_region_file, cross_target_position)
+                or (
+                    mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+                    and cross_target_region_file != region_file
+                    and (
+                        action_persistence_manifest_data.get("cross_target_region_file")
+                        != cross_target_region_file.name
+                    )
+                )
             ):
                 raise AssertionError(
                     "M3 cross-target save/reload did not preserve the exact adjacent player target in its MCA region: "
                     f"primary={observed_action_persistence_position} "
                     f"cross={(cross_target_position, cross_state_id, cross_player_uuid)} "
-                    f"expected={(expected_cross_target, expected_cross_state_id)}"
+                    f"expected={(expected_cross_target, expected_cross_state_id)} "
+                    f"primary_region={region_file.name} cross_region={cross_target_region_file.name}"
                 )
             expected_cross_block = m3_player_action_expected_cross_target_block(
                 mode,
@@ -18163,7 +18280,7 @@ def launch_scenario(
                 distinct_session_actions=m3_rust_player_action_durable_distinct_sessions,
                 durable_fabric_mod_commit=m3_rust_player_action_durable_fabric_mod_commit,
             )
-            persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
+            persisted_cross_block = m3_region_chunk_block_name(cross_target_region_file, cross_target_position)
             if persisted_cross_block != expected_cross_block:
                 raise AssertionError(
                     "M3 cross-target persisted MCA state differs from the exact expected secondary block: "
@@ -18343,6 +18460,27 @@ def launch_scenario(
                 )
             if cross_target_position is not None:
                 manifest["cross_target_position"] = list(cross_target_position)
+                cross_target_region_file = m3_persistence_region_file(
+                    run_directory,
+                    cross_target_position,
+                )
+                if cross_target_region_file != region_file:
+                    reject_symlink_path(cache_root, cross_target_region_file)
+                    if (
+                        not cross_target_region_file.is_file()
+                        or not m3_region_file_contains_chunk(cross_target_region_file, cross_target_position)
+                    ):
+                        raise AssertionError(
+                            "M3 cross-region target has no exact saved MCA chunk: "
+                            f"position={cross_target_position} file={cross_target_region_file}"
+                        )
+                    manifest["schema"] = 5
+                    manifest["cross_target_region_file"] = cross_target_region_file.name
+                    manifest["cross_target_region_sha256"] = sha256_file(cross_target_region_file)
+                    manifest["cross_target_region_chunk_sha256"] = m3_region_chunk_payload_sha256(
+                        cross_target_region_file,
+                        cross_target_position,
+                    )
             if (m3_rust_player_action_durable_commit or m3_rust_player_action_durable_fabric_mod_commit) and not is_baseline:
                 manifest.update({
                     "commit_sequence": commit_sequence,
@@ -18368,7 +18506,14 @@ def launch_scenario(
                     f"chunk_sha256={region_chunk_digest}"
                 )
             if cross_target_position is not None:
-                persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
+                cross_target_region_file = m3_persistence_region_file(
+                    run_directory,
+                    cross_target_position,
+                )
+                persisted_cross_block = m3_region_chunk_block_name(
+                    cross_target_region_file,
+                    cross_target_position,
+                )
                 expected_cross_block = m3_player_action_expected_cross_target_block(
                     mode,
                     saved_block=saved_block,
@@ -18395,7 +18540,9 @@ def launch_scenario(
                     raise AssertionError(
                         "M3 cross-target stopped world does not contain its exact expected secondary state: "
                         f"position={cross_target_position} expected={expected_cross_block} "
-                        f"persisted={persisted_cross_block} region_sha256={region_digest}"
+                        f"persisted={persisted_cross_block} primary_region_sha256={region_digest} "
+                        f"cross_region={cross_target_region_file.name} "
+                        f"cross_region_sha256={sha256_file(cross_target_region_file)}"
                     )
             temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
             temporary_manifest.replace(manifest_path)
@@ -18480,7 +18627,7 @@ def launch_scenario(
                 f"commit_digest={commit_digest} participant_sha256={participant_digest} "
                 f"cross_target_position={cross_target_position} "
                 f"cross_target_persisted_block="
-                f"{m3_region_chunk_block_name(region_file, cross_target_position) if cross_target_position is not None else 'not-applicable'}",
+                f"{m3_region_chunk_block_name(m3_persistence_region_file(run_directory, cross_target_position), cross_target_position) if cross_target_position is not None else 'not-applicable'}",
                 flush=True,
             )
         else:

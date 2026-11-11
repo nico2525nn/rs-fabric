@@ -924,7 +924,7 @@ public final class M3TickTransactionApplier {
                     repositionDistinctSessionForFabricMutation(
                             world, player, primary, secondary, firstSessionView);
                 } else {
-                    restoreDistinctSessionView(player, primary, firstSessionView);
+                    restoreDistinctSessionView(world, player, primary, firstSessionView);
                 }
                 BlockState primaryState = world.getBlockState(primary);
                 if (!world.isChunkLoaded(primary)
@@ -1766,6 +1766,7 @@ public final class M3TickTransactionApplier {
                     yaw,
                     0.0F);
             setPlayerActionViewRotation(player, yaw);
+            world.getChunkManager().updatePosition(player);
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED position=%s target=%s yaw=%.1f pitch=0.0 "
                             + "safe_loaded_cell=true primary_ray_target=true fixed_target=true exact_player=true%n",
@@ -2114,6 +2115,7 @@ public final class M3TickTransactionApplier {
     }
 
     private static void restoreDistinctSessionView(
+            ServerWorld world,
             ServerPlayerEntity player,
             BlockPos primary,
             DistinctSessionPlayerView firstSessionView) {
@@ -2130,6 +2132,7 @@ public final class M3TickTransactionApplier {
         player.setBodyYaw(firstSessionView.bodyYaw());
         player.prevHeadYaw = firstSessionView.headYaw();
         player.prevBodyYaw = firstSessionView.bodyYaw();
+        world.getChunkManager().updatePosition(player);
         Vec3d restoredEye = player.getEyePos();
         Vec3d restoredLook = player.getRotationVec(1.0F);
         Vec3d restoredSample = restoredEye.add(restoredLook.multiply(0.7));
@@ -2220,6 +2223,7 @@ public final class M3TickTransactionApplier {
             player.setBodyYaw(yaw);
             player.prevHeadYaw = yaw;
             player.prevBodyYaw = yaw;
+            world.getChunkManager().updatePosition(player);
             Vec3d actualEye = player.getEyePos();
             Vec3d actualLook = player.getRotationVec(1.0F);
             BlockPos actualSample = BlockPos.ofFloored(actualEye.add(actualLook.multiply(1.7)));
@@ -2325,13 +2329,11 @@ public final class M3TickTransactionApplier {
                 primaryTarget,
                 player.getEyePos(),
                 player.getRotationVec(1.0F));
-        if ((target.getX() >> 9) != (primaryTarget.getX() >> 9)
-                || (target.getZ() >> 9) != (primaryTarget.getZ() >> 9)
-                || !world.isChunkLoaded(target)
+        if (!world.isChunkLoaded(target)
                 || !world.isInBuildLimit(target)
                 || !world.getWorldBorder().contains(target)) {
             throw new IllegalStateException(
-                    "M3 cross-target fixture requires the immediately adjacent forward block in the same loaded MCA region: "
+                    "M3 cross-target fixture requires the immediately adjacent forward block in a loaded MCA region: "
                             + "primary=" + primaryTarget + " secondary=" + target);
         }
         return target;

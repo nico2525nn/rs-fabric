@@ -42,7 +42,9 @@ public final class M3RegionWriteFaultProbe {
         Path region = worldRoot.resolve("region")
                 .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
                 .normalize();
-        armExactChunkWrite(worldRoot, region, position);
+        if (!armExactChunkWrite(worldRoot, region, position)) {
+            return;
+        }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=%d chunk_z=%d region=%s%n",
                 position.x,
@@ -87,7 +89,10 @@ public final class M3RegionWriteFaultProbe {
         Path region = worldRoot.resolve("region")
                 .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
                 .normalize();
-        armExactChunkWrite(worldRoot, region, position);
+        if (!armExactChunkWrite(worldRoot, region, position)) {
+            throw new IllegalStateException(
+                    "M3 shutdown region-write delay probe target was superseded by another chunk");
+        }
         System.out.printf(
                 "RS_FABRIC_M3_SHUTDOWN_REGION_CHUNK_SAVE_REQUESTED sequence=%d revision=%d "
                         + "position=%d,%d,%d chunk_x=%d chunk_z=%d block=minecraft:air "
@@ -113,7 +118,7 @@ public final class M3RegionWriteFaultProbe {
                 region);
     }
 
-    private static void armExactChunkWrite(Path worldRoot, Path region, ChunkPos position) {
+    private static boolean armExactChunkWrite(Path worldRoot, Path region, ChunkPos position) {
         String armFileValue = System.getenv(ARM_FILE_ENV);
         if (armFileValue == null || armFileValue.isBlank()) {
             throw new IllegalStateException("M3 region-write fault simulation has no owned arm file");
@@ -129,10 +134,25 @@ public final class M3RegionWriteFaultProbe {
         String target = region + System.lineSeparator() + position.x + "," + position.z + System.lineSeparator();
         try {
             if (Files.exists(armFile, LinkOption.NOFOLLOW_LINKS)) {
-                if (!Files.isRegularFile(armFile, LinkOption.NOFOLLOW_LINKS)
-                        || !Files.readString(armFile).equals(target)) {
-                    throw new IOException("M3 region-write arm file already names another target");
+                if (!Files.isRegularFile(armFile, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("M3 region-write arm file is not a regular file");
                 }
+                String armedTarget = Files.readString(armFile);
+                if (armedTarget.equals(target)) {
+                    return true;
+                }
+                if (Boolean.getBoolean(JAVA_WORKER_DELAY_PROPERTY)
+                        && isValidArmTargetForWorld(worldRoot, armedTarget)) {
+                    System.out.printf(
+                            "RS_FABRIC_M3_REGION_WRITE_FAULT_NON_TARGET_SKIPPED chunk_x=%d chunk_z=%d "
+                                    + "region=%s armed_target=%s%n",
+                            position.x,
+                            position.z,
+                            region,
+                            armedTarget.lines().findFirst().orElse("invalid"));
+                    return false;
+                }
+                throw new IOException("M3 region-write arm file already names another target");
             } else {
                 Files.writeString(
                         armFile,
@@ -140,13 +160,46 @@ public final class M3RegionWriteFaultProbe {
                         StandardOpenOption.CREATE_NEW,
                         StandardOpenOption.WRITE);
             }
+            return true;
         } catch (IOException error) {
             throw new IllegalStateException("could not arm the exact M3 region-write fault simulation", error);
         }
     }
 
-    public static void activateExactChunkWrite(ChunkPos position) {
-        if (!enabled() || position == null) {
+    static boolean isValidArmTargetForWorld(Path worldRoot, String encodedTarget) {
+        String[] lines = encodedTarget.split("\\R", -1);
+        if (lines.length != 3 || !lines[2].isEmpty()) {
+            return false;
+        }
+        String[] coordinates = lines[1].split(",", -1);
+        if (coordinates.length != 2) {
+            return false;
+        }
+        try {
+            ChunkPos position = new ChunkPos(Integer.parseInt(coordinates[0]), Integer.parseInt(coordinates[1]));
+            Path recordedRegion = Path.of(lines[0]).toAbsolutePath().normalize();
+            Path expectedRegion = worldRoot.resolve("region")
+                    .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
+                    .normalize();
+            return recordedRegion.equals(expectedRegion);
+        } catch (IllegalArgumentException invalidTarget) {
+            return false;
+        }
+    }
+
+    static boolean isExactRegionTarget(Path expectedRegion, Path actualRegionDirectory, ChunkPos position) {
+        if (expectedRegion == null || actualRegionDirectory == null || position == null) {
+            return false;
+        }
+        Path expected = expectedRegion.toAbsolutePath().normalize();
+        Path actual = actualRegionDirectory.toAbsolutePath().normalize()
+                .resolve("r." + (position.x >> 5) + "." + (position.z >> 5) + ".mca")
+                .normalize();
+        return expected.equals(actual);
+    }
+
+    public static void activateExactChunkWrite(ChunkPos position, Path regionDirectory) {
+        if (!enabled() || position == null || regionDirectory == null) {
             return;
         }
         String armFileValue = System.getenv(ARM_FILE_ENV);
@@ -170,6 +223,17 @@ public final class M3RegionWriteFaultProbe {
             String[] target = Files.readString(armFile).split("\\R", -1);
             String expectedChunk = position.x + "," + position.z;
             if (target.length != 3 || !expectedChunk.equals(target[1]) || !Path.of(target[0]).isAbsolute()) {
+                return;
+            }
+            Path expectedRegion = Path.of(target[0]).toAbsolutePath().normalize();
+            if (!isExactRegionTarget(expectedRegion, regionDirectory, position)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_REGION_WRITE_FAULT_NON_TARGET_SKIPPED chunk_x=%d chunk_z=%d "
+                                + "actual_region_directory=%s armed_target=%s%n",
+                        position.x,
+                        position.z,
+                        regionDirectory.toAbsolutePath().normalize(),
+                        expectedRegion);
                 return;
             }
             String activeTarget = target[0] + System.lineSeparator();
