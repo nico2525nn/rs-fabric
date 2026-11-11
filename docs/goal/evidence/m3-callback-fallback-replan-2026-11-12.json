@@ -1,19 +1,34 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-11T16:51:05Z",
+  "capturedAtUtc": "2026-11-11T17:09:22Z",
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "pullRequest": {
     "number": 371,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/371",
     "repositoryVisibility": "private",
-    "stateAtCapture": "OPEN_DRAFT",
+    "stateAtCapture": "MERGED",
     "branch": "goal/m3-callback-java-fallback",
     "baseCommit": "92c4052c14c5bace6211e87b788d4150ba2af085",
     "verifiedSourceHead": "6f78a425e96c33eaab91965fd77b72db63f15e04",
     "verifiedSourceTree": "d8d6da00b5118b5fdbe413b122e1e7f9bba183e9",
-    "independentReview": "pending",
-    "merged": false
+    "independentReview": "passed-9-of-10-zero-actionable-p0-p3",
+    "merged": true,
+    "reviewedHead": "a9e9b6172b5f6396c081fe17de619d7cacba8d97",
+    "reviewedTree": "1af9df1fda75133b1133411a82c44aa29b98010a",
+    "reviewedBase": "92c4052c14c5bace6211e87b788d4150ba2af085",
+    "reviewScore": 9,
+    "actionableFindings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "mergedAt": "2026-11-11T17:06:06Z",
+    "mergeCommit": "e11ce1d3ac0efb25e986267b1a2b5d522a60a5c4",
+    "mergeTree": "1af9df1fda75133b1133411a82c44aa29b98010a",
+    "mergeMethod": "squash",
+    "mergeTreeMatchesReviewedTree": true
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -193,12 +208,45 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+      },
+      "retainedRuntimeArtifacts": {
+        "rustRuntime": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-runtime",
+          "bytes": 290398048,
+          "sha256": "33148d20fc001d189a503e4dc604a574ddd6e0357f8467beb27e5c75ee8d296e"
+        },
+        "frontendJar": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
+          "bytes": 504711,
+          "sha256": "7d7d6afe8ea559fbad1bfdd1cd3f51f49f2f38fc93f03271d10419f1f4ecddfe"
+        },
+        "bridgeJar": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-bridge.jar",
+          "bytes": 113581,
+          "sha256": "52ff41811627126c91459b85e4999578ef73cb2c45dcc7b856d6b7434edca511"
+        },
+        "observerAgentJar": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-agent.jar",
+          "bytes": 314087,
+          "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+        },
+        "worldAuthorityNativeAgent": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/librs-fabric-world-authority.so",
+          "bytes": 48328,
+          "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+        },
+        "probeMod": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "bytes": 15707,
+          "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+        }
       }
     },
     "actions": {
       "manualWorkflowDispatched": false,
       "allCommitsUseSkipCi": true,
-      "headlessMinecraftGuiOrPrismLaunched": false
+      "headlessMinecraftGuiOrPrismLaunched": false,
+      "pr371WorktreeAndBranchesRemovedAfterMerge": true
     },
     "focusIsolation": {
       "prismLaunched": false,
@@ -206,6 +254,29 @@
       "displayWaylandDbusPulsePipewireEndpointsUnset": true,
       "javaToolOptionsUnset": true,
       "focusSafeGuiAcceptance": "not established; user reports severe foreground-focus theft"
+    },
+    "workspaceCleanup": {
+      "cargoTarget": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/cargo-target",
+        "filesRemoved": 5705,
+        "bytesRemovedDisplay": "3.6 GiB",
+        "retainedRuntimeBinaryVerified": true,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-clean-after-m3-pr371.log",
+        "logBytes": 38,
+        "logSha256": "e09c8ac9e039d24163e7ded709f02cc18c02ec82436ec2c92d9e889e72d63ead"
+      },
+      "frontendBuild": {
+        "cleaned": true,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-clean-after-m3-pr371.log",
+        "logBytes": 529,
+        "logSha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd"
+      },
+      "taskCacheAfterCleanupDisplay": "287 MB",
+      "worktreeCountAfterCleanup": 15,
+      "staleWorktreeRegistrations": 0,
+      "dirtyUnrelatedWorktreesPreserved": true,
+      "rootMainUntrackedFilesPreserved": true,
+      "externalStorageUsed": false
     }
   },
   "scopeLimits": [
