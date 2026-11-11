@@ -41,7 +41,7 @@ The injected crash/recovery report is [m3-installed-stone-placement-playerdata-c
 
 ### Scope and limitations
 
-Both runs used a dedicated headless Fabric 1.20.1 server and headless Protocol 763 clients, with no desktop UI or audio. The tests cover bounded Vanilla Stone placement only; they do not prove arbitrary Mod/Create placement callbacks, M3 Exit, all crash boundaries, physical power-loss behavior, or a Rust physical Minecraft world writer. B-M3 remains Critical/Open, Java remains the physical world writer, and M4–M12 remain incomplete. The PR is pending independent exact-head review; this verification does not authorize merge.
+Both runs used a dedicated headless Fabric 1.20.1 server and headless Protocol 763 clients, with no desktop UI or audio. The tests cover bounded Vanilla Stone placement only; they do not prove arbitrary Mod/Create placement callbacks, M3 Exit, all crash boundaries, physical power-loss behavior, or a Rust physical Minecraft world writer. B-M3 remains Critical/Open, Java remains the physical world writer, and M4–M12 remain incomplete. Private [Draft PR #375](https://github.com/nico2525nn/rs-fabric/pull/375) is pending independent exact-head review; this verification does not authorize merge.
 
 ---
 
