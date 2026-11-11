@@ -14751,8 +14751,16 @@ def main():
                         or duplicate_start_failure_profile
                     )
                 ),
-                "serverReadGoldFromSavedWorld": reload_gold_readback,
-                "serverReadSavedGlassWithoutWrite": reload_glass_readback,
+                "serverReadGoldFromSavedWorld": (
+                    reload_gold_readback
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else None
+                ),
+                "serverReadSavedGlassWithoutWrite": (
+                    reload_glass_readback
+                    if offline_durable_receipt_failure_profile or duplicate_start_failure_profile
+                    else None
+                ),
                 "sameClientIdentitySawAir": (
                     offline_after_image_force_failure_profile
                     or not (
@@ -14761,7 +14769,13 @@ def main():
                         or duplicate_start_failure_profile
                     )
                 ),
-                "sameClientIdentitySawGold": reload_gold_readback,
+                "sameClientIdentitySawGold": (
+                    durable_reload_evidence.get("callbackWritesSurvivedReload") is True
+                    if player_break_callback_fallback_profile and durable_reload_evidence is not None
+                    else reload_gold_readback
+                    if offline_durable_java_fallback_after_write_crash_profile
+                    else None
+                ),
                 "sameClientIdentitySawEmptyInventory": (
                     reload_inventory_readback
                     if offline_durable_receipt_failure_profile and not offline_after_image_force_failure_profile
