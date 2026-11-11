@@ -35,6 +35,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
+    private static final String M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN =
+            "M3PlayerBreakCallbackInterestMixin";
+    private static final String M3_PLAYER_BLOCK_BREAK_SCOPE_MIXIN = "M3PlayerBlockBreakScopeMixin";
     private static final String M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe";
     private static final String M3_REGION_WRITE_FAULT_MIXIN = "M3RegionFileWriteFailureMixin";
     private static final String M3_SHUTDOWN_REGION_WRITE_DELAY_PROPERTY =
@@ -99,6 +102,12 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
                     || Boolean.getBoolean(M3_PLAYER_PLACEMENT_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_PLAYER_ACTION_WORLD_WRITE_MIXIN)) {
+            return m3PlayerActionWorldWriteGuardInstalled;
+        }
+        if (mixinClassName.endsWith(M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN)) {
+            return m3PlayerActionWorldWriteGuardInstalled;
+        }
+        if (mixinClassName.endsWith(M3_PLAYER_BLOCK_BREAK_SCOPE_MIXIN)) {
             return m3PlayerActionWorldWriteGuardInstalled;
         }
         if (mixinClassName.endsWith(M3_REGION_WRITE_FAULT_MIXIN)) {

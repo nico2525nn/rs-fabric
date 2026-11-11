@@ -1620,6 +1620,7 @@ public final class M3TickTransactionApplier {
                     playerPosition.getZ() + 0.5,
                     yaw,
                     0.0F);
+            setPlayerActionViewRotation(player, yaw);
             interactionPosition = target;
             interactionPrimaryPosition = target;
             interactionCrossTargetPosition = null;
@@ -1764,6 +1765,7 @@ public final class M3TickTransactionApplier {
                     playerPosition.getZ() + 0.5,
                     yaw,
                     0.0F);
+            setPlayerActionViewRotation(player, yaw);
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED position=%s target=%s yaw=%.1f pitch=0.0 "
                             + "safe_loaded_cell=true primary_ray_target=true fixed_target=true exact_player=true%n",
@@ -1825,6 +1827,7 @@ public final class M3TickTransactionApplier {
                                 continue;
                             }
                             player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
+                            setPlayerActionViewRotation(player, yaw);
                             System.out.printf(
                                     "RS_FABRIC_M3_PLAYER_ACTION_VIEW_SELECTED yaw=%.1f pitch=0.0 "
                                             + "player_position=%.1f,%.1f,%.1f primary=%s secondary=%s "
@@ -1844,6 +1847,14 @@ public final class M3TickTransactionApplier {
         throw new IllegalStateException(
                 "M3 player-action fixture found no safe standing position with an unobstructed loaded view corridor "
                         + "within 64 blocks of the Rust-bound player; no world blocks were changed");
+    }
+
+    private static void setPlayerActionViewRotation(ServerPlayerEntity player, float yaw) {
+        // requestTeleport sets the base yaw, but server raycasts use the separate headYaw field.
+        player.setHeadYaw(yaw);
+        player.setBodyYaw(yaw);
+        player.prevHeadYaw = yaw;
+        player.prevBodyYaw = yaw;
     }
 
     private static BlockPos prepareFixedPlayerActionStand(

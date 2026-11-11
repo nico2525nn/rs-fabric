@@ -1132,6 +1132,73 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertIsNone(bridge_close)
 
+    def test_player_close_deferred_only_matches_the_exact_unresolved_durable_gate(self):
+        deferred_marker = (
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=1 terminal=false error="
+            + smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR
+        )
+        terminal_retry_marker = deferred_marker.replace("terminal=false", "terminal=true")
+        tick_stopped = "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=370"
+        action_summary = (
+            "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            "world_change=false action_transaction_committed=false"
+        )
+        shutdown_complete = (
+            "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=true "
+            "shutdown=saved-and-stopped acknowledged_ticks=Some(369) "
+            "stop_error=None observation_error=None"
+        )
+        lifecycle = "\n".join(
+            (deferred_marker, tick_stopped, action_summary, terminal_retry_marker, shutdown_complete)
+        )
+        matches = smoke_module.m3_rust_player_session_close_deferred_matches(
+            lifecycle,
+            smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+        )
+        self.assertEqual(2, len(matches))
+        self.assertEqual(("1", "false"), matches[0].groups()[:2])
+        self.assertEqual(("1", "true"), matches[1].groups()[:2])
+
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                deferred_marker,
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                lifecycle.replace(
+                    "unresolved durable world gate", "other reason"
+                ),
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                deferred_marker + "\n" + deferred_marker,
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            )
+        )
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                "\n".join(
+                    (deferred_marker, terminal_retry_marker, tick_stopped, action_summary, shutdown_complete)
+                ),
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            ),
+        )
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                lifecycle + "\nRS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Minecraft_server_stopped",
+                smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+            ),
+        )
+
     def test_cross_target_storage_marker_is_not_expected_in_the_players_spawn_view(self):
         for phase in (
             "cross-target-queued-crash",
@@ -3168,6 +3235,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(
             smoke_module.M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
             fabric_modes,
+        )
+        fixed_target_callback_modes = selected_smoke_modes(
+            m3_rust_player_action_durable_commit=True,
+            m3_rust_player_action_durable_fabric_mod_commit=True,
+        )
+        self.assertEqual(
+            smoke_module.M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
+            fixed_target_callback_modes,
         )
         self.assertTrue(smoke_module.m3_rust_world_time_mode_sequence_supported(fabric_modes))
         self.assertTrue(smoke_module.m3_java_world_authority_mode_sequence_supported(fabric_modes))

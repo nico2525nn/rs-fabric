@@ -2,9 +2,11 @@ package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
@@ -47,5 +49,13 @@ final class M3PlayerSessionBridgeTest {
         }
         assertFalse(M3PlayerSessionBridge.shouldAcknowledgeAbortConsumption(false, true));
         assertFalse(M3PlayerSessionBridge.shouldAcknowledgeAbortConsumption(true, false));
+    }
+
+    @Test
+    void callbackInterestTracksOnlyPhasesThatCanRunDuringASuccessfulBreak() {
+        assertEquals("BEFORE", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.BEFORE));
+        assertEquals("AFTER", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.AFTER));
+        assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.CANCELED));
+        assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(new Object()));
     }
 }

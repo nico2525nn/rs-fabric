@@ -44,6 +44,14 @@ final class Phase4NativeEventBridgeTest {
                 3, 1, idempotencyKey, 5, 6, "minecraft:glass", 519));
         assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
                 3, 1, idempotencyKey, 5, 6, "minecraft:air", 0));
+        assertTrue(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                4, 2, idempotencyKey, 7, 8, "minecraft:glass", 519));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                4, 2, idempotencyKey, 7, 7, "minecraft:glass", 519));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                4, 2, idempotencyKey, 7, 8, "minecraft:stone", 1));
+        assertFalse(Phase4NativeEventBridge.validM3PlayerActionReceipt(
+                4, 2, idempotencyKey, 7, 8, "minecraft:air", 0));
 
         assertTrue(Phase4NativeEventBridge.validM3PlayerInventoryCallbackReceipt(
                 0, "", "", 0, "", 0, "", 0));
@@ -80,12 +88,14 @@ final class Phase4NativeEventBridgeTest {
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 1));
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 2));
         assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 0));
+        assertTrue(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(4, 0));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(0, 2));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(1, 2));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 0));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(2, 1));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 1));
         assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(3, 2));
+        assertFalse(Phase4NativeEventBridge.validM3ActionInventoryReceiptPair(4, 1));
     }
 
     @Test
