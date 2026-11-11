@@ -2895,13 +2895,9 @@ public final class M3PlayerSessionBridge {
                 : 0;
     }
 
-    /** Called after Fabric publishes a listener for one of the three player block-break events. */
+    /** Called after Fabric publishes a listener for a break phase that can run on a successful break. */
     public static void notePlayerBlockBreakCallbackRegistration(Object event) {
-        String eventName = event == PlayerBlockBreakEvents.BEFORE
-                ? "BEFORE"
-                : event == PlayerBlockBreakEvents.AFTER
-                        ? "AFTER"
-                        : event == PlayerBlockBreakEvents.CANCELED ? "CANCELED" : null;
+        String eventName = playerBlockBreakCallbackEventName(event);
         if (eventName == null || playerBlockBreakCallbackInterest) {
             return;
         }
@@ -2910,6 +2906,14 @@ public final class M3PlayerSessionBridge {
                 "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=%s "
                         + "fallback_before_action_start=true%n",
                 eventName);
+    }
+
+    static String playerBlockBreakCallbackEventName(Object event) {
+        return event == PlayerBlockBreakEvents.BEFORE
+                ? "BEFORE"
+                : event == PlayerBlockBreakEvents.AFTER
+                        ? "AFTER"
+                        : null;
     }
 
     public static boolean hasPlayerBlockBreakCallbackInterest() {
