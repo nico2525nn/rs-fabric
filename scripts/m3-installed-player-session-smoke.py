@@ -3670,7 +3670,7 @@ def installed_player_reload_runtime_option(
     if sequential_break:
         return "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
     if duplicate_start_failure:
-        return "--m3-player-action-smoke-reload-glass"
+        return "--m3-player-action-smoke-reload-glass-readback"
     if after_image_force_failure:
         return "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
     if durable_receipt_failure:
