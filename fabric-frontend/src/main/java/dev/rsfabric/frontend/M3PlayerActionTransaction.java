@@ -254,6 +254,29 @@ record M3PlayerActionTransaction(
                 && worldReceiptMaxAgeMillis == other.worldReceiptMaxAgeMillis;
     }
 
+    boolean canReplanPlayerBreakCallbackFallbackFrom(
+            M3PlayerActionTransaction start,
+            boolean rustStartObserved,
+            boolean javaFallbackSelectedAtStart,
+            JavaFallbackReason fallbackReasonAtStart,
+            JavaFallbackReason fallbackReasonAtStop,
+            String observedBlockId,
+            int observedBlockStateId) {
+        return start != null
+                && "start".equals(start.phase())
+                && "stop".equals(phase())
+                && start.sameOperation(this)
+                && rustStartObserved
+                && !javaFallbackSelectedAtStart
+                && fallbackReasonAtStart == null
+                && fallbackReasonAtStop == JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK
+                && supportsJavaFallbackBreak()
+                && matchesJavaFallbackBaseline(
+                        observedBlockId,
+                        observedBlockStateId,
+                        JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK);
+    }
+
     boolean supportsJavaFallbackBreak() {
         return "minecraft:glass".equals(expectedBlock)
                 && "minecraft:air".equals(resultBlock)

@@ -80,6 +80,81 @@ final class M3PlayerActionTransactionTest {
     }
 
     @Test
+    void replansOnlyTheExactRustStartStopPairToCallbackFallbackForGlass() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                encoded("start", 1), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true));
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                encoded("stop", 2), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, false));
+
+        assertTrue(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start,
+                true,
+                false,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start,
+                false,
+                false,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start,
+                true,
+                true,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start,
+                true,
+                false,
+                M3PlayerActionTransaction.JavaFallbackReason.UNSUPPORTED_BLOCK_BASELINE,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start,
+                true,
+                false,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:gold_block",
+                34));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                start, true, false, null, null, "minecraft:glass", 21));
+
+        M3PlayerActionTransaction differentStart = M3PlayerActionTransaction.decode(
+                encoded("start", 1).replace(IDEMPOTENCY, "a3dc97a6-00bb-49b6-a8b2-30c723400005"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(1, true));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                differentStart,
+                true,
+                false,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+        assertFalse(stop.canReplanPlayerBreakCallbackFallbackFrom(
+                stop,
+                true,
+                false,
+                null,
+                M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK,
+                "minecraft:glass",
+                21));
+    }
+
+    @Test
     void keepsTheTwoSecondDeadlineWhenRustDoesNotRequireAWorldReceipt() {
         M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
                 encoded("start", 1).replace("|2000|30000", "|2000|2000"),

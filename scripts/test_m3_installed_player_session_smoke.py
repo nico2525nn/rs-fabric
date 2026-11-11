@@ -365,11 +365,132 @@ def player_break_callback_fallback_evidence():
             "loginSuccessPackets": 1,
             "gameJoinPackets": 1,
             "playerActions": [
-                {"position": list(first_position), "finalStateId": 0},
-                {"position": list(second_position), "finalStateId": 0},
+                {
+                    "position": list(first_position),
+                    "finalStateId": 0,
+                    "postStopObservedBlockUpdates": [],
+                },
+                {
+                    "position": list(second_position),
+                    "finalStateId": 0,
+                    "postStopObservedBlockUpdates": [
+                        {"packetId": 10, "position": list(first_position), "stateId": 2091},
+                        {"packetId": 10, "position": list(java_owned_position), "stateId": 2091},
+                        {"packetId": 10, "position": list(second_position), "stateId": 0},
+                    ],
+                },
             ]
         },
     }
+    return "\n".join(lines), client_output, client_report
+
+
+def player_break_callback_fallback_replan_evidence():
+    runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+    first_position = POSITION
+    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+    second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
+    lines = runtime_output.splitlines()
+    lines = [
+        line.replace("enabled=true", "enabled=false", 1)
+        if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED ")
+        else line
+        for line in lines
+    ]
+    lines.insert(
+        1,
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_PROBE_MOD_LOADED "
+        "enabled=true exact_second_action=true registration_request_required=true",
+    )
+
+    first_action_marker = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_FIRST_ACTION_COMMITTED "
+        f"position={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} snapshot_present=true pending_rust_mutation=false "
+        "listener_registered=false ready_file_created=true"
+    )
+    lines = [
+        first_action_marker
+        if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED ")
+        else line
+        for line in lines
+        if not line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED ")
+        and not line.startswith(
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
+        )
+    ]
+
+    second_start_authorization = next(
+        line
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        and "operation_sequence=2 " in line
+        and " phase=start " in line
+    )
+    second_stop_authorization = next(
+        line
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        and "operation_sequence=2 " in line
+        and " phase=stop " in line
+    )
+    callback_interest = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
+        "pending_player_action_start=true pending_rust_mutation=false player_break_scope=false"
+    )
+    callback_registration = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_TEST_REGISTERED "
+        f"first_action={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} request_file=true listener_registered=true"
+    )
+    replan_marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_REPLANNED "
+        "reason=player-block-break-callback-interest operation_sequence=2 "
+        f"idempotency_key={second_action_key} generation=1 uuid={PLAYER_UUID} "
+        f"position={second_position[0]},{second_position[1]},{second_position[2]} "
+        "start_packet_sequence=5 stop_packet_sequence=6 before=minecraft:glass "
+        "before_state_id=519 rust_start_cancelled=true before_world_commit=true"
+    )
+    lines = [
+        line
+        for line in lines
+        if line not in (second_start_authorization, second_stop_authorization)
+        and not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK ")
+    ]
+    second_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT)
+        and "operation_sequence=2 " in line
+    )
+    lines[second_intent:second_intent] = [
+        second_start_authorization,
+        callback_interest,
+        callback_registration,
+        second_stop_authorization,
+        replan_marker,
+    ]
+
+    client_output = client_output.replace(
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "callback_registered_after_first_rust_action=true",
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true callback_registered=false",
+        1,
+    )
+    second_action_barrier = (
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true callback_registered=false\n"
+    )
+    if second_action_barrier not in client_output:
+        raise AssertionError("replan client fixture lost the first-action barrier release")
+    client_output = client_output.replace(
+        second_action_barrier,
+        second_action_barrier
+        + "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=second start_sequence=5 stop_sequence=6\n"
+        + "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=second start_sequence=5 stop_sequence=6\n",
+        1,
+    )
     return "\n".join(lines), client_output, client_report
 
 
@@ -2081,6 +2202,24 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_callback_replan_start_wait_matches_named_and_intermediary_block_position_logs(self):
+        process = SimpleNamespace(poll=lambda: None)
+        identity = (
+            f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=2 "
+            f"idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
+            "phase=start packet_sequence=5"
+        )
+        for position_type in ("BlockPos", "class_2338"):
+            with self.subTest(position_type=position_type):
+                line = (
+                    "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+                    f"{identity} position={position_type}{{x=50, y=83, z=73}} "
+                    "expected=minecraft:glass vanilla_handler=true"
+                )
+                with mock.patch.object(smoke, "read_recent", return_value=line):
+                    match = smoke.wait_for_second_action_start(process, "runtime.log", 0.1)
+                self.assertEqual(("50", "83", "73"), match.groups()[-3:])
+
     def test_save_timing_probe_is_forwarded_only_as_an_explicit_safe_profile_option(self):
         parent_environment = {
             "RS_FABRIC_M3_TEST_UNRELATED": "1",
@@ -2989,7 +3128,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
             self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
 
-    def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
+    def test_inventory_probe_mod_report_retains_exact_installed_fixture_artifact(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             build_artifact = root / "rs-fabric-m3-inventory-callback-probe-mod.jar"
@@ -3002,13 +3141,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             fingerprints = smoke.inventory_probe_mod_artifacts(
                 build_artifact,
                 fixture_mods.parent,
+                root / "evidence",
             )
 
             expected_sha256 = hashlib.sha256(build_artifact.read_bytes()).hexdigest()
             self.assertEqual(expected_sha256, fingerprints["buildArtifact"]["sha256"])
-            self.assertEqual(expected_sha256, fingerprints["fixtureCopy"]["sha256"])
             self.assertEqual(str(build_artifact.resolve()), fingerprints["buildArtifact"]["path"])
-            self.assertEqual(str(fixture_copy.resolve()), fingerprints["fixtureCopy"]["path"])
+            self.assertEqual(str(fixture_copy.resolve()), fingerprints["fixtureInstallation"]["sourcePath"])
+            self.assertFalse(fingerprints["fixtureInstallation"]["retained"])
+            retained = Path(fingerprints["retainedFixtureCopy"]["path"])
+            self.assertTrue(retained.is_file())
+            self.assertEqual(expected_sha256, fingerprints["retainedFixtureCopy"]["sha256"])
+
+            fixture_copy.unlink()
+            fixture_mods.rmdir()
+            fixture_mods.parent.rmdir()
+            self.assertTrue(retained.is_file())
+            self.assertEqual(expected_sha256, hashlib.sha256(retained.read_bytes()).hexdigest())
 
     def test_inventory_probe_mod_report_rejects_a_changed_fixture_copy(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -3020,7 +3169,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             (fixture_mods / build_artifact.name).write_bytes(b"different callback mod")
 
             with self.assertRaisesRegex(RuntimeError, "differs from its verified build artifact"):
-                smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent)
+                smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent, root / "evidence")
 
     def test_verified_source_revision_records_clean_commit_and_rejects_untracked_changes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -3079,6 +3228,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_durable_sequential_player_break_callback_fallback_and_reload",
+            "player_durable_player_break_callback_fallback_replan_and_reload",
             "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
             "player_durable_stone_placement_and_reload",
@@ -4772,11 +4923,109 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
         self.assertTrue(action["callbackInterest"]["selectedBeforeSecondActionStart"])
         self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertTrue(action["callbackWorldWrites"]["sameConnectionLiveClientObserved"])
+        self.assertEqual(
+            2091,
+            action["callbackWorldWrites"]["previouslyRustOwnedCell"]["liveProtocol763Updates"][-1]["stateId"],
+        )
+        self.assertEqual(
+            2091,
+            action["callbackWorldWrites"]["javaOwnedCell"]["liveProtocol763Updates"][-1]["stateId"],
+        )
         self.assertEqual(
             [POSITION[0], POSITION[1], POSITION[2] + 1],
             action["callbackWorldWrites"]["javaOwnedCell"]["position"],
         )
         self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_registered_between_start_and_stop_cancels_exact_rust_start(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+
+        action = smoke.verify_player_break_callback_fallback(
+            runtime_output,
+            client_output,
+            client_report,
+            replanned=True,
+        )
+
+        self.assertEqual("player-block-break-callback-interest", action["javaFallbackReason"])
+        self.assertEqual(["v1:", "v4:"], [receipt[:3] for receipt in action["worldReceipts"]])
+        self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
+        self.assertFalse(action["callbackInterest"]["selectedBeforeSecondActionStart"])
+        self.assertTrue(action["callbackInterest"]["registeredDuringSecondActionStartStop"])
+        self.assertTrue(action["callbackInterest"]["rustStartCancelledBeforeWorldCommit"])
+        self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertTrue(action["callbackWorldWrites"]["sameConnectionLiveClientObserved"])
+        self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_fallback_requires_live_client_observation_of_both_callback_writes(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+
+        missing_callback_update = json.loads(json.dumps(client_report))
+        missing_callback_update["login"]["playerActions"][1]["postStopObservedBlockUpdates"] = [
+            update
+            for update in missing_callback_update["login"]["playerActions"][1]["postStopObservedBlockUpdates"]
+            if update["position"] != list(POSITION)
+        ]
+        with self.assertRaisesRegex(RuntimeError, "same-connection Protocol 763 client did not observe"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                missing_callback_update,
+                replanned=True,
+            )
+
+        wrong_callback_state = json.loads(json.dumps(client_report))
+        wrong_callback_state["login"]["playerActions"][1]["postStopObservedBlockUpdates"][0]["stateId"] = 0
+        with self.assertRaisesRegex(RuntimeError, "same-connection Protocol 763 client did not observe"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                wrong_callback_state,
+                replanned=True,
+            )
+
+    def test_player_break_callback_replan_rejects_registration_outside_start_stop_window(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+        registration_before_start = move_marker_after(
+            runtime_output,
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_TEST_REGISTERED ",
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_FIRST_ACTION_COMMITTED ",
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "not registered during the exact pending START/STOP window"):
+            smoke.verify_player_break_callback_fallback(
+                registration_before_start,
+                client_output,
+                client_report,
+                replanned=True,
+            )
+
+        mismatched_start = runtime_output.replace(
+            "start_packet_sequence=5 stop_packet_sequence=6",
+            "start_packet_sequence=4 stop_packet_sequence=6",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not match its exact action and callback receipt identities"):
+            smoke.verify_player_break_callback_fallback(
+                mismatched_start,
+                client_output,
+                client_report,
+                replanned=True,
+            )
+
+        legacy_fallback_enabled_early = runtime_output.replace(
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=false",
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_FALLBACK_PROBE_MOD_LOADED enabled=true",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "wrong registration mode"):
+            smoke.verify_player_break_callback_fallback(
+                legacy_fallback_enabled_early,
+                client_output,
+                client_report,
+                replanned=True,
+            )
 
     def test_player_break_callback_fallback_rejects_late_interest_failed_writes_and_client_failure(self):
         runtime_output, client_output, client_report = player_break_callback_fallback_evidence()

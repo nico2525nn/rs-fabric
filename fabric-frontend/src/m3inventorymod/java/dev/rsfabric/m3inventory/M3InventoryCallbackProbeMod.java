@@ -43,6 +43,10 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK";
     private static final String TRACKED_CROSS_CELL_READY_FILE_ENV =
             "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE";
+    private static final String TRACKED_CROSS_CELL_REPLAN_ENV =
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN";
+    private static final String TRACKED_CROSS_CELL_REPLAN_REQUEST_FILE_ENV =
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN_REQUEST_FILE";
     private static final String LATE_CALLBACK_WRITE_PROBE_ENV =
             "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE";
     private static final String UNKNOWN_WORLD_WRITE_CALLBACK_ID =
@@ -53,6 +57,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
 
     private static boolean unknownWorldWriteEnabled;
     private static boolean trackedCrossCellWriteFallbackEnabled;
+    private static boolean trackedCrossCellCallbackReplanEnabled;
     private static boolean lateCallbackWriteProbeEnabled;
     private static boolean lateCallbackWriteRegistered;
     private static boolean lateCallbackWriteAttempted;
@@ -61,6 +66,7 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static BlockPos lateCallbackWriteTargetPosition;
     private static boolean trackedCrossCellFallbackListenerRegistered;
     private static Path trackedCrossCellReadyFile;
+    private static Path trackedCrossCellReplanRequestFile;
     private static String unknownWorldWriteFailure;
     private static BlockPos unknownWorldWriteTarget;
     private static ServerWorld unknownWorldWriteWorld;
@@ -78,8 +84,10 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         unknownWorldWriteEnabled = "1".equals(System.getenv(UNKNOWN_WORLD_WRITE_ENABLED_ENV));
         trackedCrossCellWriteFallbackEnabled =
                 "1".equals(System.getenv(TRACKED_CROSS_CELL_WRITE_FALLBACK_ENV));
+        trackedCrossCellCallbackReplanEnabled =
+                "1".equals(System.getenv(TRACKED_CROSS_CELL_REPLAN_ENV));
         lateCallbackWriteProbeEnabled = "1".equals(System.getenv(LATE_CALLBACK_WRITE_PROBE_ENV));
-        if (trackedCrossCellWriteFallbackEnabled) {
+        if (trackedCrossCellWriteFallbackEnabled || trackedCrossCellCallbackReplanEnabled) {
             String readyFile = System.getenv(TRACKED_CROSS_CELL_READY_FILE_ENV);
             if (readyFile == null || readyFile.isBlank()) {
                 throw new IllegalStateException(
@@ -90,6 +98,22 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 throw new IllegalStateException(
                         "M3 callback-interest probe ready-file barrier must start absent");
             }
+        }
+        String replanRequestFile = System.getenv(TRACKED_CROSS_CELL_REPLAN_REQUEST_FILE_ENV);
+        if (trackedCrossCellCallbackReplanEnabled) {
+            if (replanRequestFile == null || replanRequestFile.isBlank()) {
+                throw new IllegalStateException(
+                        "M3 callback replan probe requires its START/STOP registration request file");
+            }
+            trackedCrossCellReplanRequestFile = Path.of(replanRequestFile).toAbsolutePath().normalize();
+            if (Files.exists(trackedCrossCellReplanRequestFile)
+                    || Files.isSymbolicLink(trackedCrossCellReplanRequestFile)) {
+                throw new IllegalStateException(
+                        "M3 callback replan request file must start absent and cannot be a symlink");
+            }
+        } else if (replanRequestFile != null) {
+            throw new IllegalStateException(
+                    "M3 callback replan request file requires the callback replan profile");
         }
         unknownWorldWriteFailure = System.getenv(UNKNOWN_WORLD_WRITE_FAILURE_ENV);
         if (unknownWorldWriteFailure != null
@@ -124,6 +148,13 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         if (trackedCrossCellWriteFallbackEnabled) {
             ServerTickEvents.END_SERVER_TICK.register(
                     M3InventoryCallbackProbeMod::registerCrossCellFallbackAfterRustAction);
+        }
+        if (trackedCrossCellCallbackReplanEnabled) {
+            ServerTickEvents.END_SERVER_TICK.register(
+                    M3InventoryCallbackProbeMod::captureAndReplanCrossCellFallbackAfterStart);
+            System.out.println(
+                    "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_PROBE_MOD_LOADED "
+                            + "enabled=true exact_second_action=true registration_request_required=true");
         }
         System.out.printf(
                 "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=%s callback_id=%s "
@@ -239,6 +270,77 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 "late callback registration probe found no loaded same-chunk Java-owned Air cell");
     }
 
+    private static void captureAndReplanCrossCellFallbackAfterStart(MinecraftServer server) {
+        if (!trackedCrossCellCallbackReplanEnabled || server == null || !server.isOnThread()) {
+            return;
+        }
+        if (firstTrackedCrossCellAction == null) {
+            if (!M3WorldCommitPersistentState.hasSnapshot(server)
+                    || M3PlayerSessionBridge.pendingRustWorldMutation(server)) {
+                return;
+            }
+            ServerWorld serverWorld = server.getOverworld();
+            BlockPos committedAction = M3TickTransactionApplier.interactionPosition();
+            if (serverWorld == null
+                    || committedAction == null
+                    || !serverWorld.isChunkLoaded(committedAction)
+                    || !serverWorld.getBlockState(committedAction).isAir()) {
+                throw new IllegalStateException(
+                        "M3 callback replan probe did not observe the first committed Rust Glass break");
+            }
+            var players = server.getPlayerManager().getPlayerList();
+            if (players.size() != 1) {
+                throw new IllegalStateException(
+                        "M3 callback replan probe requires one exact player session before its second action");
+            }
+            firstTrackedCrossCellAction = committedAction.toImmutable();
+            firstTrackedCrossCellWorld = serverWorld;
+            firstTrackedCrossCellPlayer = players.get(0).getUuid();
+            try {
+                Files.createFile(trackedCrossCellReadyFile);
+            } catch (IOException error) {
+                throw new IllegalStateException(
+                        "M3 callback replan probe could not release its second-action barrier", error);
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_FIRST_ACTION_COMMITTED "
+                            + "position=%d,%d,%d player_uuid=%s snapshot_present=true "
+                            + "pending_rust_mutation=false listener_registered=false ready_file_created=true%n",
+                    committedAction.getX(),
+                    committedAction.getY(),
+                    committedAction.getZ(),
+                    firstTrackedCrossCellPlayer);
+            return;
+        }
+        if (trackedCrossCellFallbackListenerRegistered
+                || !Files.exists(trackedCrossCellReplanRequestFile)
+                || Files.isSymbolicLink(trackedCrossCellReplanRequestFile)) {
+            return;
+        }
+        try {
+            if (!Files.isRegularFile(trackedCrossCellReplanRequestFile)
+                    || !"register\n".equals(Files.readString(trackedCrossCellReplanRequestFile))) {
+                throw new IllegalStateException(
+                        "M3 callback replan request must be a regular file containing exactly 'register\\n'");
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 callback replan request could not be read", error);
+        }
+        if (M3PlayerSessionBridge.hasPlayerBlockBreakCallbackInterest()) {
+            throw new IllegalStateException(
+                    "M3 callback replan probe found event interest before the pending second START");
+        }
+        PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::writeTrackedCrossCellFromJavaFallback);
+        trackedCrossCellFallbackListenerRegistered = true;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_TEST_REGISTERED "
+                        + "first_action=%d,%d,%d player_uuid=%s request_file=true listener_registered=true%n",
+                firstTrackedCrossCellAction.getX(),
+                firstTrackedCrossCellAction.getY(),
+                firstTrackedCrossCellAction.getZ(),
+                firstTrackedCrossCellPlayer);
+    }
+
     private static void registerCrossCellFallbackAfterRustAction(MinecraftServer server) {
         if (!trackedCrossCellWriteFallbackEnabled || trackedCrossCellFallbackListenerRegistered) {
             return;
@@ -289,7 +391,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
 
     private static void writeTrackedCrossCellFromJavaFallback(
             World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {
-        if (!trackedCrossCellWriteFallbackEnabled || !previousState.isOf(Blocks.GLASS)) {
+        if ((!trackedCrossCellWriteFallbackEnabled && !trackedCrossCellCallbackReplanEnabled)
+                || !previousState.isOf(Blocks.GLASS)) {
             return;
         }
         if (!trackedCrossCellFallbackListenerRegistered
