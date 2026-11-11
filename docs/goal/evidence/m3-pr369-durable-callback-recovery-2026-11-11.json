@@ -60,7 +60,7 @@
       "tests": 639,
       "result": "passed",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log",
-      "logBytes": 4445,
+      "logBytes": 4412,
       "logSha256": "26af406460cd13c9a7bad1d1e76e49fd155a36ec32b9ba1647b1eeced4bb64f5",
       "phase4FocusedTests": 206,
       "phase4FocusedTestsResult": "passed",
