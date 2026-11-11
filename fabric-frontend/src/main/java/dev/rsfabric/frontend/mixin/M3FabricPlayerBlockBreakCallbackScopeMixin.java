@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Marks Java world writes made from Fabric's player block-break callback dispatch. */
-@Mixin(ServerPlayerInteractionManager.class)
+@Mixin(value = ServerPlayerInteractionManager.class, priority = 1001)
 public abstract class M3FabricPlayerBlockBreakCallbackScopeMixin {
     @Redirect(
             method = "tryBreakBlock(Lnet/minecraft/util/math/BlockPos;)Z",
