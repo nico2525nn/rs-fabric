@@ -2014,6 +2014,29 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             smoke.installed_player_reload_runtime_option(durable_receipt_failure=True),
         )
 
+    def test_reload_client_chunk_report_is_hash_bound_when_present(self):
+        self.assertEqual({}, smoke.reload_client_report_log_metadata(None))
+        with tempfile.TemporaryDirectory(prefix="m3-reload-client-report-missing-") as directory:
+            missing_report = Path(directory) / "reload-client-report.json"
+            with self.assertRaisesRegex(RuntimeError, "client report is missing"):
+                smoke.reload_client_report_log_metadata(missing_report)
+
+        payload = b'{"chunkStates":[{"stateId":0},{"stateId":519}]}\n'
+        with tempfile.TemporaryDirectory(prefix="m3-reload-client-report-") as directory:
+            report = Path(directory) / "reload-client-report.json"
+            report.write_bytes(payload)
+
+            self.assertEqual(
+                {
+                    "clientChunkReport": {
+                        "path": "reload-client-report.json",
+                        "bytes": len(payload),
+                        "sha256": hashlib.sha256(payload).hexdigest(),
+                    }
+                },
+                smoke.reload_client_report_log_metadata(report),
+            )
+
     def test_java_fallback_recovery_accepts_view_mismatch_only_with_exact_chunk_readback(self):
         x, y, z = POSITION
         digest = "a" * 64

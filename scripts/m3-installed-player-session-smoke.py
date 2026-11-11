@@ -3474,6 +3474,20 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def reload_client_report_log_metadata(report_path):
+    if report_path is None:
+        return {}
+    if not report_path.is_file():
+        raise RuntimeError(f"saved-world reload client report is missing: {report_path}")
+    return {
+        "clientChunkReport": {
+            "path": report_path.name,
+            "bytes": report_path.stat().st_size,
+            "sha256": sha256(report_path),
+        }
+    }
+
+
 def inject_incomplete_vanilla_playerdata_temporary(fixture, world_level, action_evidence):
     callback = action_evidence.get("inventoryCallback") if isinstance(action_evidence, dict) else None
     player_uuid_value = callback.get("playerUuid") if isinstance(callback, dict) else None
@@ -14795,19 +14809,7 @@ def main():
                     "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
                     "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
                     "observerReport": {"path": reload_observer_report.name, "bytes": reload_observer_report.stat().st_size, "sha256": sha256(reload_observer_report)},
-                    **(
-                        {
-                            "clientChunkReport": {
-                                "path": reload_client_report.name,
-                                "bytes": reload_client_report.stat().st_size,
-                                "sha256": sha256(reload_client_report),
-                            }
-                        }
-                        if offline_durable_receipt_failure_profile
-                        or offline_durable_sequential_break_profile
-                        or offline_durable_java_fallback_profile
-                        else {}
-                    ),
+                    **reload_client_report_log_metadata(reload_client_report),
                 },
             }
 
