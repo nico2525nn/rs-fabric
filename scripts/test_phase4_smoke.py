@@ -1133,32 +1133,39 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertIsNone(bridge_close)
 
     def test_player_close_deferred_only_matches_the_exact_unresolved_durable_gate(self):
-        marker = (
+        deferred_marker = (
             "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=1 terminal=false error="
             + smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR
         )
-        match = smoke_module.m3_rust_player_session_close_deferred_match(
-            marker,
+        terminal_retry_marker = deferred_marker.replace("terminal=false", "terminal=true")
+        matches = smoke_module.m3_rust_player_session_close_deferred_matches(
+            deferred_marker + "\n" + terminal_retry_marker,
             smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
         )
-        self.assertIsNotNone(match)
-        self.assertEqual(("1", "false"), match.groups()[:2])
+        self.assertEqual(2, len(matches))
+        self.assertEqual(("1", "false"), matches[0].groups()[:2])
+        self.assertEqual(("1", "true"), matches[1].groups()[:2])
 
-        self.assertIsNone(
-            smoke_module.m3_rust_player_session_close_deferred_match(
-                marker.replace("terminal=false", "terminal=true"),
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                deferred_marker,
                 smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
             )
         )
-        self.assertIsNone(
-            smoke_module.m3_rust_player_session_close_deferred_match(
-                marker.replace("unresolved durable world gate", "other reason"),
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                (deferred_marker + "\n" + terminal_retry_marker).replace(
+                    "unresolved durable world gate", "other reason"
+                ),
                 smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
             )
         )
-        self.assertIsNone(
-            smoke_module.m3_rust_player_session_close_deferred_match(
-                marker + "\n" + marker,
+        self.assertEqual(
+            (),
+            smoke_module.m3_rust_player_session_close_deferred_matches(
+                deferred_marker + "\n" + deferred_marker,
                 smoke_module.M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
             )
         )

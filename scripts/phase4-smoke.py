@@ -1365,15 +1365,23 @@ def m3_rust_player_session_closed_match(text, expected_reason):
     return next((match for match in matches if match.group(3) == expected_reason), None)
 
 
-def m3_rust_player_session_close_deferred_match(text, expected_error):
+def m3_rust_player_session_close_deferred_matches(text, expected_error):
     matches = list(re.finditer(
         r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=(\d+) terminal=(true|false) error=(.+)",
         text,
     ))
-    if len(matches) != 1:
-        return None
-    match = matches[0]
-    return match if match.group(2) == "false" and match.group(3) == expected_error else None
+    if len(matches) != 2:
+        return ()
+    deferred, terminal_retry = matches
+    if (
+        deferred.group(1) != terminal_retry.group(1)
+        or deferred.group(2) != "false"
+        or terminal_retry.group(2) != "true"
+        or deferred.group(3) != expected_error
+        or terminal_retry.group(3) != expected_error
+    ):
+        return ()
+    return deferred, terminal_retry
 
 
 def m3_queued_crash_evidence_matches(text, exit_code, required_ticks=2):
@@ -16528,14 +16536,15 @@ def launch_scenario(
                         else "Rust_transport_closed",
                     )
                 )
-                close_deferred = (
-                    m3_rust_player_session_close_deferred_match(
+                close_deferred_matches = (
+                    m3_rust_player_session_close_deferred_matches(
                         combined,
                         M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
                     )
                     if expected_player_action_writer_failure_mode
-                    else None
+                    else ()
                 )
+                close_deferred = close_deferred_matches[0] if close_deferred_matches else None
                 deferred_player_removal = re.search(
                     r"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
                     r"uuid=([0-9a-f-]+) mounted=\S+ vehicle=\S+",
@@ -16594,6 +16603,7 @@ def launch_scenario(
                         or int(bound.group(4)) != 1
                         or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
                         or close_deferred.group(1) != bound.group(1)
+                        or len(close_deferred_matches) != 2
                         or closed is not None
                         or not failure
                         or failure.group(1) != failure.group(2)
