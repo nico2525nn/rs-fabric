@@ -317,10 +317,7 @@ def tracked_cross_cell_write_reject_evidence():
                         {"position": list(POSITION), "stateId": 519},
                     ],
                     "additionalBlockUpdates": [
-                        {
-                            "position": list(second_position),
-                            "updates": [{"position": list(second_position), "stateId": 519}],
-                        },
+                        {"position": list(second_position), "updates": []},
                     ],
                 },
                 {
@@ -4473,6 +4470,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(2, action["pendingActionCount"])
         self.assertTrue(action["callbackWriteRejectedWithoutMutation"])
         self.assertEqual([[2, 3], [5]], action["clientDisconnect"]["acknowledgedSequences"])
+        self.assertIn(
+            {"position": [POSITION[0] + 1, POSITION[1], POSITION[2]], "stateId": 519},
+            action["clientDisconnect"]["secondBlockGlassBaselineObserved"],
+        )
 
     def test_tracked_cross_cell_verifier_rejects_mutation_wrong_sequence_and_wrong_protocol(self):
         runtime_output, client_output, client_report = tracked_cross_cell_write_reject_evidence()

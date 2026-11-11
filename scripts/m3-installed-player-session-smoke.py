@@ -7772,6 +7772,8 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
     first_commit = commit_matches[0]
     first_action, second_action = actions
     first_updates = first_action.get("additionalBlockUpdates")
+    first_action_updates = first_action.get("initialBlockUpdates")
+    second_action_updates = second_action.get("initialBlockUpdates")
     second_target_baseline = (
         next(
             (
@@ -7784,8 +7786,13 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         if isinstance(first_updates, list)
         else None
     )
-    first_action_updates = first_action.get("initialBlockUpdates")
-    second_action_updates = second_action.get("initialBlockUpdates")
+    if not isinstance(second_target_baseline, list) or not any(
+        isinstance(update, dict)
+        and update.get("position") == list(second)
+        and update.get("stateId") == int(second_intent.group(9))
+        for update in second_target_baseline
+    ):
+        second_target_baseline = second_action_updates
     first_action_acks = first_action.get("acknowledgedSequences")
     second_action_acks = second_action.get("acknowledgedSequences")
     expected_positions = [first, second][:len(snapshot_matches)]
