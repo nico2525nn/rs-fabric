@@ -272,6 +272,10 @@ def tracked_cross_cell_write_reject_evidence():
             f"target={POSITION[0]},{POSITION[1]},{POSITION[2]} player_uuid={PLAYER_UUID} "
             "before=minecraft:air setter_result=false after=minecraft:air "
             "rejected_without_mutation=true pending_rust_action=true",
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=1 "
+            "error=java.lang.IllegalStateException mailboxFailure=durable player-action outbound gate rejected: "
+            "tracked-rust-cell-java-write-could-not-be-transferred",
+            "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=411 sequence=411",
         )
     )
 

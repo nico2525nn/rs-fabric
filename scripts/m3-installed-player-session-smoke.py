@@ -7614,6 +7614,8 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
     commits = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
     accepted = _marker_lines(runtime_output, WORLD_COMMIT_DURABLE_ACCEPTED)
     released = _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+    failed_sessions = _marker_lines(runtime_output, "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED ")
+    stopped_ticks = _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ")
     sequences = _marker_lines(client_output, "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
     disconnects = _marker_lines(
         client_output, "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
@@ -7631,6 +7633,13 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         or len(receipts) != 1
         or len(accepted) != 1
         or len(released) != 1
+        or len(failed_sessions) != 1
+        or "tracked-rust-cell-java-write-could-not-be-transferred" not in failed_sessions[0]
+        or len(stopped_ticks) != 1
+        or re.fullmatch(
+            r"RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=(\d+) sequence=(\d+)",
+            stopped_ticks[0],
+        ) is None
         or len(sequences) != 1
         or len(disconnects) != 1
         or any(
@@ -7891,6 +7900,7 @@ def verify_tracked_cross_cell_write_reject(runtime_output, client_output, client
         "rejectedActionTarget": list(second),
         "callbackWriteRejectedWithoutMutation": True,
         "pendingRustMutationWasProtected": True,
+        "rejectedActionAbortedUnacknowledgedTick": True,
         "durableCommit": {
             "durableActions": [
                 {
@@ -13797,7 +13807,7 @@ def main():
         if not terminate_profile_runtime_group(process):
             raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
         expected_status = (
-            1 if duplicate_start_failure_profile
+            1 if duplicate_start_failure_profile or tracked_cross_cell_write_reject_profile
             else 89 if offline_durable_java_fallback_after_write_crash_profile
             else 86 if offline_durable_inventory_callback_after_playerdata_force_crash
             else 0
