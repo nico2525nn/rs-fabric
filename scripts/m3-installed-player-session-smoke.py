@@ -3568,7 +3568,7 @@ def artifact_fingerprint(path):
     }
 
 
-def inventory_probe_mod_artifacts(build_artifact, fixture_directory):
+def inventory_probe_mod_artifacts(build_artifact, fixture_directory, evidence_directory):
     build_fingerprint = artifact_fingerprint(build_artifact)
     fixture_copy = Path(fixture_directory) / "mods" / Path(build_artifact).name
     fixture_fingerprint = artifact_fingerprint(fixture_copy)
@@ -3579,9 +3579,27 @@ def inventory_probe_mod_artifacts(build_artifact, fixture_directory):
         raise RuntimeError(
             "installed M3 inventory callback probe Mod differs from its verified build artifact"
         )
+    retained_directory = Path(evidence_directory) / "runtime-artifacts"
+    retained_directory.mkdir(parents=True, exist_ok=True)
+    retained_fixture_copy = retained_directory / Path(build_artifact).name
+    if retained_fixture_copy.exists() or retained_fixture_copy.is_symlink():
+        raise RuntimeError("retained M3 callback probe Mod evidence path must be new")
+    shutil.copy2(fixture_copy, retained_fixture_copy)
+    retained_fingerprint = artifact_fingerprint(retained_fixture_copy)
+    if (
+        retained_fingerprint["bytes"] != fixture_fingerprint["bytes"]
+        or retained_fingerprint["sha256"] != fixture_fingerprint["sha256"]
+    ):
+        raise RuntimeError("retained M3 callback probe Mod does not match the installed fixture copy")
     return {
         "buildArtifact": build_fingerprint,
-        "fixtureCopy": fixture_fingerprint,
+        "fixtureInstallation": {
+            "sourcePath": fixture_fingerprint["path"],
+            "bytes": fixture_fingerprint["bytes"],
+            "sha256": fixture_fingerprint["sha256"],
+            "retained": False,
+        },
+        "retainedFixtureCopy": retained_fingerprint,
     }
 
 
@@ -8301,6 +8319,30 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
         )
 
     java_owned_position = tuple(map(int, callback_write.groups()[7:10]))
+    callback_positions = {
+        first: int(callback_write.group(7)),
+        java_owned_position: int(callback_write.group(11)),
+    }
+    second_client_action = client_actions[1]
+    post_stop_client_updates = second_client_action.get("postStopObservedBlockUpdates")
+    if not isinstance(post_stop_client_updates, list):
+        raise RuntimeError(
+            "Protocol 763 client report omitted bounded post-STOP Block Update observations"
+        )
+    live_callback_updates = {}
+    for callback_position, expected_state_id in callback_positions.items():
+        observed = [
+            update
+            for update in post_stop_client_updates
+            if isinstance(update, dict)
+            and update.get("position") == list(callback_position)
+        ]
+        if not observed or observed[-1].get("stateId") != expected_state_id:
+            raise RuntimeError(
+                "same-connection Protocol 763 client did not observe the callback-written Gold block "
+                f"after STOP at {callback_position}: expected_state_id={expected_state_id} updates={observed}"
+            )
+        live_callback_updates[callback_position] = observed
     if (
         java_owned_position in (first, second)
         or sum(abs(left - right) for left, right in zip(first, java_owned_position)) != 1
@@ -8328,13 +8370,16 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
             "setterResult": True,
             "block": "minecraft:gold_block",
             "stateId": int(callback_write.group(7)),
+            "liveProtocol763Updates": live_callback_updates[first],
         },
         "javaOwnedCell": {
             "position": list(java_owned_position),
             "setterResult": True,
             "block": "minecraft:gold_block",
             "stateId": int(callback_write.group(11)),
+            "liveProtocol763Updates": live_callback_updates[java_owned_position],
         },
+        "sameConnectionLiveClientObserved": True,
         "bothWritesOutsidePendingRustMutation": True,
     }
     return action_evidence
@@ -13466,6 +13511,7 @@ def main():
             runtime_artifacts["inventoryCallbackProbeMod"] = inventory_probe_mod_artifacts(
                 inventory_probe_mod,
                 fixture,
+                evidence,
             )
         elif (
             online_unknown_callback_handoff
@@ -13476,6 +13522,7 @@ def main():
             runtime_artifacts["unknownCallbackProbeMod"] = inventory_probe_mod_artifacts(
                 inventory_probe_mod,
                 fixture,
+                evidence,
             )
         java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(

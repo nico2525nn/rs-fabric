@@ -365,8 +365,20 @@ def player_break_callback_fallback_evidence():
             "loginSuccessPackets": 1,
             "gameJoinPackets": 1,
             "playerActions": [
-                {"position": list(first_position), "finalStateId": 0},
-                {"position": list(second_position), "finalStateId": 0},
+                {
+                    "position": list(first_position),
+                    "finalStateId": 0,
+                    "postStopObservedBlockUpdates": [],
+                },
+                {
+                    "position": list(second_position),
+                    "finalStateId": 0,
+                    "postStopObservedBlockUpdates": [
+                        {"packetId": 10, "position": list(first_position), "stateId": 2091},
+                        {"packetId": 10, "position": list(java_owned_position), "stateId": 2091},
+                        {"packetId": 10, "position": list(second_position), "stateId": 0},
+                    ],
+                },
             ]
         },
     }
@@ -3116,7 +3128,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             self.assertEqual(artifact.stat().st_size, fingerprint["bytes"])
             self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), fingerprint["sha256"])
 
-    def test_inventory_probe_mod_report_pins_build_and_verified_fixture_copy(self):
+    def test_inventory_probe_mod_report_retains_exact_installed_fixture_artifact(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             build_artifact = root / "rs-fabric-m3-inventory-callback-probe-mod.jar"
@@ -3129,13 +3141,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             fingerprints = smoke.inventory_probe_mod_artifacts(
                 build_artifact,
                 fixture_mods.parent,
+                root / "evidence",
             )
 
             expected_sha256 = hashlib.sha256(build_artifact.read_bytes()).hexdigest()
             self.assertEqual(expected_sha256, fingerprints["buildArtifact"]["sha256"])
-            self.assertEqual(expected_sha256, fingerprints["fixtureCopy"]["sha256"])
             self.assertEqual(str(build_artifact.resolve()), fingerprints["buildArtifact"]["path"])
-            self.assertEqual(str(fixture_copy.resolve()), fingerprints["fixtureCopy"]["path"])
+            self.assertEqual(str(fixture_copy.resolve()), fingerprints["fixtureInstallation"]["sourcePath"])
+            self.assertFalse(fingerprints["fixtureInstallation"]["retained"])
+            retained = Path(fingerprints["retainedFixtureCopy"]["path"])
+            self.assertTrue(retained.is_file())
+            self.assertEqual(expected_sha256, fingerprints["retainedFixtureCopy"]["sha256"])
+
+            fixture_copy.unlink()
+            fixture_mods.rmdir()
+            fixture_mods.parent.rmdir()
+            self.assertTrue(retained.is_file())
+            self.assertEqual(expected_sha256, hashlib.sha256(retained.read_bytes()).hexdigest())
 
     def test_inventory_probe_mod_report_rejects_a_changed_fixture_copy(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -3147,7 +3169,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             (fixture_mods / build_artifact.name).write_bytes(b"different callback mod")
 
             with self.assertRaisesRegex(RuntimeError, "differs from its verified build artifact"):
-                smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent)
+                smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent, root / "evidence")
 
     def test_verified_source_revision_records_clean_commit_and_rejects_untracked_changes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -4901,6 +4923,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
         self.assertTrue(action["callbackInterest"]["selectedBeforeSecondActionStart"])
         self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertTrue(action["callbackWorldWrites"]["sameConnectionLiveClientObserved"])
+        self.assertEqual(
+            2091,
+            action["callbackWorldWrites"]["previouslyRustOwnedCell"]["liveProtocol763Updates"][-1]["stateId"],
+        )
+        self.assertEqual(
+            2091,
+            action["callbackWorldWrites"]["javaOwnedCell"]["liveProtocol763Updates"][-1]["stateId"],
+        )
         self.assertEqual(
             [POSITION[0], POSITION[1], POSITION[2] + 1],
             action["callbackWorldWrites"]["javaOwnedCell"]["position"],
@@ -4924,7 +4955,35 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(action["callbackInterest"]["registeredDuringSecondActionStartStop"])
         self.assertTrue(action["callbackInterest"]["rustStartCancelledBeforeWorldCommit"])
         self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertTrue(action["callbackWorldWrites"]["sameConnectionLiveClientObserved"])
         self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_fallback_requires_live_client_observation_of_both_callback_writes(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+
+        missing_callback_update = json.loads(json.dumps(client_report))
+        missing_callback_update["login"]["playerActions"][1]["postStopObservedBlockUpdates"] = [
+            update
+            for update in missing_callback_update["login"]["playerActions"][1]["postStopObservedBlockUpdates"]
+            if update["position"] != list(POSITION)
+        ]
+        with self.assertRaisesRegex(RuntimeError, "same-connection Protocol 763 client did not observe"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                missing_callback_update,
+                replanned=True,
+            )
+
+        wrong_callback_state = json.loads(json.dumps(client_report))
+        wrong_callback_state["login"]["playerActions"][1]["postStopObservedBlockUpdates"][0]["stateId"] = 0
+        with self.assertRaisesRegex(RuntimeError, "same-connection Protocol 763 client did not observe"):
+            smoke.verify_player_break_callback_fallback(
+                runtime_output,
+                client_output,
+                wrong_callback_state,
+                replanned=True,
+            )
 
     def test_player_break_callback_replan_rejects_registration_outside_start_stop_window(self):
         runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
