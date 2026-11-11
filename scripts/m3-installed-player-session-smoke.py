@@ -4397,7 +4397,7 @@ def wait_for_second_action_start(process, log_path, timeout):
         r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
         r"operation_sequence=2 idempotency_key=([0-9a-fA-F-]{36}) generation=(\d+) "
         r"uuid=([0-9a-fA-F-]{36}) phase=start packet_sequence=(\d+) "
-        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         r"expected=minecraft:glass vanilla_handler=true"
     )
     deadline = time.monotonic() + timeout

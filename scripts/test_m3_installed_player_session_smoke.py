@@ -2184,6 +2184,24 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_callback_replan_start_wait_matches_named_and_intermediary_block_position_logs(self):
+        process = SimpleNamespace(poll=lambda: None)
+        identity = (
+            f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=2 "
+            f"idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 uuid={PLAYER_UUID} "
+            "phase=start packet_sequence=5"
+        )
+        for position_type in ("BlockPos", "class_2338"):
+            with self.subTest(position_type=position_type):
+                line = (
+                    "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+                    f"{identity} position={position_type}{{x=50, y=83, z=73}} "
+                    "expected=minecraft:glass vanilla_handler=true"
+                )
+                with mock.patch.object(smoke, "read_recent", return_value=line):
+                    match = smoke.wait_for_second_action_start(process, "runtime.log", 0.1)
+                self.assertEqual(("50", "83", "73"), match.groups()[-3:])
+
     def test_save_timing_probe_is_forwarded_only_as_an_explicit_safe_profile_option(self):
         parent_environment = {
             "RS_FABRIC_M3_TEST_UNRELATED": "1",
