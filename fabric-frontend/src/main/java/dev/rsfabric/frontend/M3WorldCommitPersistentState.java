@@ -84,6 +84,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, M3WorldCommitPersistentState> ACTIVE_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, Long> PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<SerializerUnloadedMapProbe> SERIALIZER_UNLOADED_MAP_PROBE = new ThreadLocal<>();
     private static final String SERIALIZER_UNLOADED_MAP_PROBE_PROPERTY =
             "rsfabric.m3.testSerializerChunkUnloadedMap";
@@ -4098,6 +4100,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return true;
         }
         if (M3PlayerSessionBridge.pendingRustWorldMutation(server)) {
+            long operationSequence = M3PlayerSessionBridge.pendingRustWorldMutationOperationSequence(server);
+            Long lastLoggedOperation = PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS.put(
+                    server, operationSequence);
+            if (operationSequence > 0 && !Long.valueOf(operationSequence).equals(lastLoggedOperation)) {
+                System.err.printf(
+                        "RS_FABRIC_M3_TRACKED_CELL_WRITE_DENIED operation_sequence=%d position=%d,%d,%d "
+                                + "current=%s requested=%s pending_rust_mutation=true "
+                                + "reason=authority-transfer-would-race-commit%n",
+                        operationSequence,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ(),
+                        Registries.BLOCK.getId(currentState.getBlock()),
+                        Registries.BLOCK.getId(nextState.getBlock()));
+            }
             return false;
         }
         participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");

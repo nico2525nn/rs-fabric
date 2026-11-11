@@ -2862,6 +2862,13 @@ public final class M3PlayerSessionBridge {
         return server != null && server == boundServer && pendingRustPlayerActionMutationActive;
     }
 
+    static long pendingRustWorldMutationOperationSequence(MinecraftServer server) {
+        M3PlayerActionTransaction transaction = pendingActionCommit;
+        return pendingRustWorldMutation(server) && transaction != null
+                ? transaction.operationSequence()
+                : 0;
+    }
+
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         if (writeIntent != null) {
