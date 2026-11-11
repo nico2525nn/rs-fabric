@@ -3658,6 +3658,7 @@ def installed_player_reload_runtime_option(
     java_owner_gold_after_write_crash=False,
     sequential_break=False,
     duplicate_start_failure=False,
+    late_callback_write_fence=False,
     after_image_force_failure=False,
     durable_receipt_failure=False,
     durable_inventory_callback=False,
@@ -3669,8 +3670,10 @@ def installed_player_reload_runtime_option(
         return "--m3-player-action-smoke-reload-air-readback"
     if sequential_break:
         return "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
-    if duplicate_start_failure:
+    if late_callback_write_fence:
         return "--m3-player-action-smoke-reload-glass-readback"
+    if duplicate_start_failure:
+        return "--m3-player-action-smoke-reload-glass"
     if after_image_force_failure:
         return "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
     if durable_receipt_failure:
@@ -14634,7 +14637,8 @@ def main():
                 ),
                 java_fallback=(offline_durable_java_fallback_profile or player_break_callback_fallback_profile),
                 sequential_break=offline_durable_sequential_break_profile,
-                duplicate_start_failure=fail_closed_action_profile,
+                duplicate_start_failure=duplicate_start_failure_profile,
+                late_callback_write_fence=late_callback_write_fence_profile,
                 after_image_force_failure=offline_after_image_force_failure_profile,
                 durable_receipt_failure=offline_durable_receipt_failure_profile,
                 durable_inventory_callback=offline_durable_inventory_callback_and_reload,
@@ -14902,7 +14906,8 @@ def main():
                 )
                 and not offline_after_image_force_failure_profile
                 and f"block=minecraft:glass state_id={action_evidence['initialGlassStateId']} "
-                "loaded=true write=false view_match=true exact_player=true"
+                "loaded=true write=false view_match="
+                f"{'false' if late_callback_write_fence_profile else 'true'} exact_player=true"
                 in reload_output
             )
             reload_gold_readback = (
