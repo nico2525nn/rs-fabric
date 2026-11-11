@@ -3621,6 +3621,26 @@ def installed_m3_phase_environment(environment, *, save_timing_probe=False):
     return phase_environment
 
 
+def installed_m3_player_action_reload_environment(environment, *, bind):
+    reload_environment = installed_m3_phase_environment(environment)
+    for variable in tuple(reload_environment):
+        if variable.startswith("RS_FABRIC_PHASE4_"):
+            reload_environment.pop(variable)
+    for variable in (
+        "RS_FABRIC_PHASE4_MODE",
+        "RS_FABRIC_EMBEDDED_RUNTIME_CONFIG",
+        "RS_FABRIC_JVM_CALLBACK_JAR",
+        "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK",
+        "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE",
+        "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE",
+        "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE",
+        "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE",
+    ):
+        reload_environment.pop(variable, None)
+    reload_environment["RS_FABRIC_BIND"] = bind
+    return reload_environment
+
+
 def clear_m3_java_fallback_probe_environment(environment):
     for variable in (
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE",
@@ -14626,11 +14646,17 @@ def main():
                 str(fixture),
                 ",".join(map(str, reload_target_position)),
             ]
+            reload_environment = environment
+            if late_callback_write_fence_profile:
+                reload_environment = installed_m3_player_action_reload_environment(
+                    environment,
+                    bind=f"127.0.0.1:{reload_rust_port}",
+                )
             with reload_runtime_log.open("wb") as log:
                 process = subprocess.Popen(
                     reload_runtime_command,
                     cwd=fixture,
-                    env=environment,
+                    env=reload_environment,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -14734,7 +14760,7 @@ def main():
                 subprocess.run(
                     reload_client_command,
                     cwd=REPOSITORY,
-                    env=environment,
+                    env=reload_environment,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     check=True,
