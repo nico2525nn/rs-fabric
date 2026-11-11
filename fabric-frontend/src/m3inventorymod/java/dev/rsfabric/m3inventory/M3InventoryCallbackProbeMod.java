@@ -20,6 +20,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** A separately loaded test Mod exercising M3 inventory and unrecognized world callbacks. */
@@ -34,6 +35,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE";
     private static final String UNKNOWN_WORLD_WRITE_FAILURE_ENV =
             "RS_FABRIC_UNKNOWN_CALLBACK_HANDOFF_FAILURE";
+    private static final String TRACKED_CROSS_CELL_WRITE_REJECT_ENV =
+            "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_REJECT";
     private static final String UNKNOWN_WORLD_WRITE_CALLBACK_ID =
             "rsfabric_m3_inventory_probe:unknown_server_tick_world_write";
     private static final String HANDOFF_FAILURE_INJECTION_PROPERTY =
@@ -41,17 +44,24 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static final int UNKNOWN_WORLD_WRITE_DELAY_TICKS = 12;
 
     private static boolean unknownWorldWriteEnabled;
+    private static boolean trackedCrossCellWriteRejectEnabled;
     private static String unknownWorldWriteFailure;
     private static BlockPos unknownWorldWriteTarget;
     private static ServerWorld unknownWorldWriteWorld;
     private static ServerPlayerEntity unknownWorldWritePlayer;
     private static int unknownWorldWriteDelay;
     private static boolean unknownWorldWriteAttempted;
+    private static BlockPos firstTrackedCrossCellAction;
+    private static ServerWorld firstTrackedCrossCellWorld;
+    private static UUID firstTrackedCrossCellPlayer;
+    private static boolean trackedCrossCellWriteAttempted;
 
     @Override
     public void onInitialize() {
         boolean enabled = Boolean.getBoolean(ENABLED_PROPERTY);
         unknownWorldWriteEnabled = "1".equals(System.getenv(UNKNOWN_WORLD_WRITE_ENABLED_ENV));
+        trackedCrossCellWriteRejectEnabled =
+                "1".equals(System.getenv(TRACKED_CROSS_CELL_WRITE_REJECT_ENV));
         unknownWorldWriteFailure = System.getenv(UNKNOWN_WORLD_WRITE_FAILURE_ENV);
         if (unknownWorldWriteFailure != null
                 && !"participant-readback-mismatch".equals(unknownWorldWriteFailure)) {
@@ -82,6 +92,9 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::captureUnknownWorldWriteTarget);
             ServerTickEvents.END_SERVER_TICK.register(M3InventoryCallbackProbeMod::afterActionWorldWrite);
         }
+        if (trackedCrossCellWriteRejectEnabled) {
+            PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::rejectTrackedCrossCellWrite);
+        }
         System.out.printf(
                 "RS_FABRIC_M3_UNKNOWN_WORLD_CALLBACK_PROBE_MOD_LOADED enabled=%s callback_id=%s "
                         + "handoff_failure=%s deferred_ticks=%d%n",
@@ -89,6 +102,79 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 UNKNOWN_WORLD_WRITE_CALLBACK_ID,
                 unknownWorldWriteFailure == null ? "none" : unknownWorldWriteFailure,
                 UNKNOWN_WORLD_WRITE_DELAY_TICKS);
+        System.out.printf(
+                "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_PROBE_MOD_LOADED enabled=%s%n",
+                trackedCrossCellWriteRejectEnabled);
+    }
+
+    private static void rejectTrackedCrossCellWrite(
+            World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {
+        if (!trackedCrossCellWriteRejectEnabled || !previousState.isOf(Blocks.GLASS)) {
+            return;
+        }
+        if (!(world instanceof ServerWorld serverWorld)
+                || !(player instanceof ServerPlayerEntity serverPlayer)
+                || !serverWorld.getServer().isOnThread()
+                || !serverWorld.isChunkLoaded(position)) {
+            throw new IllegalStateException(
+                    "M3 tracked cross-cell callback did not run on the loaded Minecraft server thread");
+        }
+        if (firstTrackedCrossCellAction == null) {
+            firstTrackedCrossCellAction = position.toImmutable();
+            firstTrackedCrossCellWorld = serverWorld;
+            firstTrackedCrossCellPlayer = serverPlayer.getUuid();
+            if (!serverWorld.getBlockState(position).isAir()) {
+                throw new IllegalStateException("M3 first cross-cell action did not settle at Air");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_TRACKED_CROSS_CELL_BASELINE position=%d,%d,%d "
+                            + "player_uuid=%s block=minecraft:air%n",
+                    position.getX(),
+                    position.getY(),
+                    position.getZ(),
+                    firstTrackedCrossCellPlayer);
+            return;
+        }
+        int manhattanDistance = Math.abs(firstTrackedCrossCellAction.getX() - position.getX())
+                + Math.abs(firstTrackedCrossCellAction.getY() - position.getY())
+                + Math.abs(firstTrackedCrossCellAction.getZ() - position.getZ());
+        if (trackedCrossCellWriteAttempted
+                || serverWorld != firstTrackedCrossCellWorld
+                || !serverPlayer.getUuid().equals(firstTrackedCrossCellPlayer)
+                || firstTrackedCrossCellAction.equals(position)
+                || manhattanDistance != 1
+                || !serverWorld.isChunkLoaded(firstTrackedCrossCellAction)
+                || !serverWorld.getBlockState(firstTrackedCrossCellAction).isAir()
+                || !serverWorld.getBlockState(position).isAir()) {
+            throw new IllegalStateException("M3 second callback did not match the exact cross-cell conflict fixture");
+        }
+
+        trackedCrossCellWriteAttempted = true;
+        BlockPos trackedPosition = firstTrackedCrossCellAction;
+        BlockState before = serverWorld.getBlockState(trackedPosition);
+        boolean setterResult = serverWorld.setBlockState(
+                trackedPosition, Blocks.GOLD_BLOCK.getDefaultState(), Block.NOTIFY_ALL);
+        BlockState after = serverWorld.getBlockState(trackedPosition);
+        boolean rejectedWithoutMutation = !setterResult && after.equals(before);
+        System.out.printf(
+                "RS_FABRIC_M3_TRACKED_CROSS_CELL_WRITE_RESULT position=%d,%d,%d target=%d,%d,%d "
+                        + "player_uuid=%s before=%s setter_result=%s after=%s "
+                        + "rejected_without_mutation=%s pending_rust_action=true%n",
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                trackedPosition.getX(),
+                trackedPosition.getY(),
+                trackedPosition.getZ(),
+                serverPlayer.getUuid(),
+                net.minecraft.registry.Registries.BLOCK.getId(before.getBlock()),
+                setterResult,
+                net.minecraft.registry.Registries.BLOCK.getId(after.getBlock()),
+                rejectedWithoutMutation);
+        if (!rejectedWithoutMutation) {
+            throw new IllegalStateException(
+                    "M3 Java callback changed a different Rust-owned cell during a pending Rust commit");
+        }
     }
 
     private static void afterBlockBreak(
