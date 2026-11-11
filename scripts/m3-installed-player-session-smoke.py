@@ -13942,6 +13942,7 @@ def main():
                 not offline_durable_receipt_failure_profile
                 and not offline_durable_java_fallback_after_write_crash_profile
                 and not duplicate_start_failure_profile
+                and not tracked_cross_cell_write_reject_profile
                 and (
                 (
                     "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
