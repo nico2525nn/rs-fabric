@@ -986,7 +986,8 @@ public final class M3TickTransactionApplier {
         interactionPrimaryPosition = null;
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
-        boolean prepareSafePlayerActionView = persistenceMode.equals("prepare");
+        boolean prepareSafePlayerActionView = persistenceMode.equals("prepare")
+                || (sequentialActionProbe && crossTargetProbe);
         BlockPos preparedViewTarget = null;
         if (prepareSafePlayerActionView) {
             preparedViewTarget = prepareAirPlayerActionView(world, player, configuredPreparePosition);
@@ -997,7 +998,7 @@ public final class M3TickTransactionApplier {
                     player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
         }
         Vec3d eye = player.getEyePos();
-        // The preparation fixture has just applied an absolute cardinal server teleport. Use
+        // The safe action fixture has just applied an absolute cardinal server teleport. Use
         // that selected cardinal explicitly instead of the player's pre-teleport view.
         Vec3d look = prepareSafePlayerActionView ? cardinalLook(player.getYaw()) : player.getRotationVec(1.0F);
         BlockPos viewTarget;
