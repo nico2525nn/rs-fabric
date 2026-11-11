@@ -237,6 +237,31 @@ class LauncherExitDetectionTest(unittest.TestCase):
             if script_module.process_group_members(process_group_id):
                 script_module.stop_launcher_processes([process])
 
+    def test_cycle_cleanup_reaps_handed_off_child_and_removes_completed_launcher(self):
+        sleeper = "import time; time.sleep(30)"
+        parent = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable, '-c', {sleeper!r}]); "
+            "time.sleep(0.2)"
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-c", parent],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        process_group_id = process.pid
+        launchers = [process]
+        try:
+            self.assertEqual(0, process.wait(timeout=10))
+            self.assertTrue(script_module.process_group_members(process_group_id))
+            script_module.stop_launcher_process(process, launchers)
+            self.assertEqual([], launchers)
+            self.assertEqual([], script_module.process_group_members(process_group_id))
+        finally:
+            if script_module.process_group_members(process_group_id):
+                script_module.stop_launcher_processes([process])
+
     def test_prism_process_is_verified_after_flatpak_wrapper_execs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             pid_file = Path(temporary_directory) / "prism.pid"
