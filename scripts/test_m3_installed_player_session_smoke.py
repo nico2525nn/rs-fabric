@@ -373,6 +373,109 @@ def player_break_callback_fallback_evidence():
     return "\n".join(lines), client_output, client_report
 
 
+def player_break_callback_fallback_replan_evidence():
+    runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
+    first_position = POSITION
+    second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
+    second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
+    lines = runtime_output.splitlines()
+    lines.insert(
+        1,
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_PROBE_MOD_LOADED "
+        "enabled=true exact_second_action=true registration_request_required=true",
+    )
+
+    first_action_marker = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_FIRST_ACTION_COMMITTED "
+        f"position={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} snapshot_present=true pending_rust_mutation=false "
+        "listener_registered=false ready_file_created=true"
+    )
+    lines = [
+        first_action_marker
+        if line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_SECOND_ACTION_BARRIER_RELEASED ")
+        else line
+        for line in lines
+        if not line.startswith("RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED ")
+        and not line.startswith(
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_TEST_REGISTERED_AFTER_RUST_ACTION "
+        )
+    ]
+
+    second_start_authorization = next(
+        line
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        and "operation_sequence=2 " in line
+        and " phase=start " in line
+    )
+    second_stop_authorization = next(
+        line
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        and "operation_sequence=2 " in line
+        and " phase=stop " in line
+    )
+    callback_interest = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_INTEREST_REGISTERED event=AFTER "
+        "pending_player_action_start=true pending_rust_mutation=false player_break_scope=false"
+    )
+    callback_registration = (
+        "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_TEST_REGISTERED "
+        f"first_action={first_position[0]},{first_position[1]},{first_position[2]} "
+        f"player_uuid={PLAYER_UUID} request_file=true listener_registered=true"
+    )
+    replan_marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_REPLANNED "
+        "reason=player-block-break-callback-interest operation_sequence=2 "
+        f"idempotency_key={second_action_key} generation=1 uuid={PLAYER_UUID} "
+        f"position={second_position[0]},{second_position[1]},{second_position[2]} "
+        "start_packet_sequence=5 stop_packet_sequence=6 before=minecraft:glass "
+        "before_state_id=519 rust_start_cancelled=true before_world_commit=true"
+    )
+    lines = [
+        line
+        for line in lines
+        if line not in (second_start_authorization, second_stop_authorization)
+        and not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK ")
+    ]
+    second_intent = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith(smoke.PLAYER_ACTION_DURABLE_INTENT)
+        and "operation_sequence=2 " in line
+    )
+    lines[second_intent:second_intent] = [
+        second_start_authorization,
+        callback_interest,
+        callback_registration,
+        second_stop_authorization,
+        replan_marker,
+    ]
+
+    client_output = client_output.replace(
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "callback_registered_after_first_rust_action=true",
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true callback_registered=false",
+        1,
+    )
+    second_action_barrier = (
+        "M3_PLAYER_BREAK_SECOND_ACTION_BARRIER_RELEASED "
+        "first_action_rust_committed=true callback_registered=false\n"
+    )
+    if second_action_barrier not in client_output:
+        raise AssertionError("replan client fixture lost the first-action barrier release")
+    client_output = client_output.replace(
+        second_action_barrier,
+        second_action_barrier
+        + "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=second start_sequence=5 stop_sequence=6\n"
+        + "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=second start_sequence=5 stop_sequence=6\n",
+        1,
+    )
+    return "\n".join(lines), client_output, client_report
+
+
 def late_callback_write_fence_evidence():
     x, y, z = POSITION
     target = (x + 2, y, z)
@@ -3079,6 +3182,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_durable_sequential_player_break_callback_fallback_and_reload",
+            "player_durable_player_break_callback_fallback_replan_and_reload",
             "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
             "player_durable_stone_placement_and_reload",
@@ -4777,6 +4882,54 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             action["callbackWorldWrites"]["javaOwnedCell"]["position"],
         )
         self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_registered_between_start_and_stop_cancels_exact_rust_start(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+
+        action = smoke.verify_player_break_callback_fallback(
+            runtime_output,
+            client_output,
+            client_report,
+            replanned=True,
+        )
+
+        self.assertEqual("player-block-break-callback-interest", action["javaFallbackReason"])
+        self.assertEqual(["v1:", "v4:"], [receipt[:3] for receipt in action["worldReceipts"]])
+        self.assertTrue(action["callbackInterest"]["registeredAfterFirstRustAction"])
+        self.assertFalse(action["callbackInterest"]["selectedBeforeSecondActionStart"])
+        self.assertTrue(action["callbackInterest"]["registeredDuringSecondActionStartStop"])
+        self.assertTrue(action["callbackInterest"]["rustStartCancelledBeforeWorldCommit"])
+        self.assertTrue(action["callbackWorldWrites"]["bothWritesOutsidePendingRustMutation"])
+        self.assertTrue(action["durableCommit"]["javaFallbackTransferredWorldToJava"])
+
+    def test_player_break_callback_replan_rejects_registration_outside_start_stop_window(self):
+        runtime_output, client_output, client_report = player_break_callback_fallback_replan_evidence()
+        registration_before_start = move_marker_after(
+            runtime_output,
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_TEST_REGISTERED ",
+            "RS_FABRIC_M3_PLAYER_BREAK_CALLBACK_REPLAN_FIRST_ACTION_COMMITTED ",
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "not registered during the exact pending START/STOP window"):
+            smoke.verify_player_break_callback_fallback(
+                registration_before_start,
+                client_output,
+                client_report,
+                replanned=True,
+            )
+
+        mismatched_start = runtime_output.replace(
+            "start_packet_sequence=5 stop_packet_sequence=6",
+            "start_packet_sequence=4 stop_packet_sequence=6",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "did not match its exact action and callback receipt identities"):
+            smoke.verify_player_break_callback_fallback(
+                mismatched_start,
+                client_output,
+                client_report,
+                replanned=True,
+            )
 
     def test_player_break_callback_fallback_rejects_late_interest_failed_writes_and_client_failure(self):
         runtime_output, client_output, client_report = player_break_callback_fallback_evidence()
