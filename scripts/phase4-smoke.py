@@ -38,6 +38,10 @@ M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE = "m3-player-action-persistence-prepare"
 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE = "m3-player-action-persistence-seed"
 M3_PLAYER_ACTION_PERSISTENCE_DIAGNOSTIC_LEVEL_SEED = -2601013356324841465
+M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR = (
+    "M3 player-session cleanup failed during finish player-session generation; "
+    "cause=IllegalStateException:Rust player-session close is deferred by an unresolved durable world gate"
+)
 M3_DEFAULT_WORLD_BORDER_MIN_BLOCK = -29_999_984
 M3_DEFAULT_WORLD_BORDER_MAX_BLOCK = 29_999_983
 M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE = "m3-player-action-persistence-reload"
@@ -1359,6 +1363,17 @@ def m3_rust_player_session_closed_match(text, expected_reason):
         text,
     ))
     return next((match for match in matches if match.group(3) == expected_reason), None)
+
+
+def m3_rust_player_session_close_deferred_match(text, expected_error):
+    matches = list(re.finditer(
+        r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=(\d+) terminal=(true|false) error=(.+)",
+        text,
+    ))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    return match if match.group(2) == "false" and match.group(3) == expected_error else None
 
 
 def m3_queued_crash_evidence_matches(text, exit_code, required_ticks=2):
@@ -16479,7 +16494,9 @@ def launch_scenario(
                     "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED",
                     "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED",
                     "RS_FABRIC_M3_RUST_PLAYER_BOUND",
-                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED",
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED"
+                    if expected_player_action_writer_failure_mode
+                    else "RS_FABRIC_M3_RUST_PLAYER_CLOSED",
                 )
                 if not player_session_terminal_halt:
                     required_session_markers += ("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED",)
@@ -16501,13 +16518,23 @@ def launch_scenario(
                     r"uuid=([0-9a-f-]+) username=(\S+)",
                     combined,
                 )
-                closed = m3_rust_player_session_closed_match(
-                    combined,
-                    "Rust_player-session_bridge_failed"
+                closed = (
+                    None
                     if expected_player_action_writer_failure_mode
-                    else "Minecraft_server_stopped"
-                    if terminal_unknown_callback_failure is not None
-                    else "Rust_transport_closed",
+                    else m3_rust_player_session_closed_match(
+                        combined,
+                        "Minecraft_server_stopped"
+                        if terminal_unknown_callback_failure is not None
+                        else "Rust_transport_closed",
+                    )
+                )
+                close_deferred = (
+                    m3_rust_player_session_close_deferred_match(
+                        combined,
+                        M3_PLAYER_SESSION_DEFERRED_DURABLE_GATE_ERROR,
+                    )
+                    if expected_player_action_writer_failure_mode
+                    else None
                 )
                 deferred_player_removal = re.search(
                     r"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
@@ -16561,15 +16588,13 @@ def launch_scenario(
                         not authenticated
                         or not opened
                         or not bound
-                        or not closed
+                        or not close_deferred
                         or authenticated.groups() != opened.groups()
                         or authenticated.groups() != bound.groups()[:3]
                         or int(bound.group(4)) != 1
                         or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
-                        or closed.group(1) != bound.group(1)
-                        or closed.group(2) != "0"
-                        or closed.group(3) != "Rust_player-session_bridge_failed"
-                        or not cleanup_complete
+                        or close_deferred.group(1) != bound.group(1)
+                        or closed is not None
                         or not failure
                         or failure.group(1) != failure.group(2)
                         or not shutdown_lines
@@ -16578,13 +16603,15 @@ def launch_scenario(
                         or len(action_summaries) != 1
                         or action_summaries[0] != (bound.group(1), "1", "1", "false", "false")
                         or "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED" in combined
+                        or "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED" in combined
                         or "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE" in combined
                     ):
                         raise AssertionError(
-                            "M3 world-writer failure did not close the exact authenticated Java player "
-                            "through the failed bridge and saved-and-stopped path: "
+                            "M3 world-writer failure did not keep the player session deferred behind its "
+                            "unresolved durable gate and finish the saved-and-stopped recovery boundary: "
                             f"authenticated={authenticated and authenticated.groups()} "
                             f"opened={opened and opened.groups()} bound={bound and bound.groups()} "
+                            f"close_deferred={close_deferred and close_deferred.groups()} "
                             f"closed={closed and closed.groups()} failure={failure and failure.groups()} "
                             f"shutdown={shutdown_lines} action_summaries={action_summaries}"
                         )
