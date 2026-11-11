@@ -8,6 +8,7 @@ const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 pub const M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION: u32 = 1;
 pub const M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION: u32 = 2;
 pub const M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION: u32 = 3;
+pub const M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION: u32 = 4;
 pub const M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION: u32 = 1;
 pub const M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION: u32 = 2;
 pub const M3_PLAYER_INVENTORY_CALLBACK_ID: &str =
@@ -210,6 +211,7 @@ impl M3PlayerActionWorldReceipt {
             M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION
                 | M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION
                 | M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION
+                | M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION
         ) {
             return Err("M3 player-action world receipt has an unsupported version".into());
         }
@@ -224,6 +226,12 @@ impl M3PlayerActionWorldReceipt {
                 completion_packet_sequence > start_packet_sequence
                     && before_block_id != "minecraft:air"
                     && before_block_id != "minecraft:glass"
+                    && before_block_state_id > 0
+                    && inventory_callback_receipt.is_none()
+            }
+            M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION => {
+                completion_packet_sequence > start_packet_sequence
+                    && before_block_id == "minecraft:glass"
                     && before_block_state_id > 0
                     && inventory_callback_receipt.is_none()
             }
@@ -288,6 +296,28 @@ impl M3PlayerActionWorldReceipt {
 
     pub fn before_block_state_id(&self) -> i32 {
         self.before_block_state_id
+    }
+
+    pub fn is_block_break_java_fallback(&self) -> bool {
+        matches!(
+            self.version,
+            M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION
+                | M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION
+        )
+    }
+
+    pub fn has_valid_block_break_java_fallback_baseline(&self) -> bool {
+        match self.version {
+            M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION => {
+                self.before_block_id != "minecraft:air"
+                    && self.before_block_id != "minecraft:glass"
+                    && self.before_block_state_id > 0
+            }
+            M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION => {
+                self.before_block_id == "minecraft:glass" && self.before_block_state_id > 0
+            }
+            _ => false,
+        }
     }
 
     pub fn inventory_callback_receipt(&self) -> Option<&M3PlayerInventoryCallbackReceipt> {
@@ -481,6 +511,7 @@ mod tests {
     use super::{
         M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
         M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION, M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION,
+        M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION,
         M3_PLAYER_BLOCK_PLACEMENT_RECEIPT_VERSION, M3_PLAYER_INVENTORY_CALLBACK_ID,
         M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_DOMAIN_ID,
         M3_PLAYER_INVENTORY_PLACEMENT_ID, M3_PLAYER_INVENTORY_PLACEMENT_RECEIPT_VERSION,
@@ -548,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn java_fallback_receipt_requires_a_non_air_non_glass_baseline_and_no_inventory_callback() {
+    fn java_fallback_receipt_requires_its_reason_specific_baseline_and_no_inventory_callback() {
         let receipt = M3PlayerActionWorldReceipt::new(
             M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
             12,
@@ -585,6 +616,55 @@ mod tests {
         )
         .unwrap()
         .is_some());
+
+        let callback_fallback = M3PlayerActionWorldReceipt::new(
+            M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION,
+            13,
+            Uuid::from_u128(8),
+            35,
+            36,
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(callback_fallback.is_block_break_java_fallback());
+        assert!(callback_fallback.has_valid_block_break_java_fallback_baseline());
+        for (block_id, state_id) in [("minecraft:air", 0), ("minecraft:gold_block", 34)] {
+            assert!(M3PlayerActionWorldReceipt::new(
+                M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION,
+                13,
+                Uuid::from_u128(8),
+                35,
+                36,
+                block_id.into(),
+                state_id,
+            )
+            .is_err());
+        }
+        assert!(M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION,
+            13,
+            Uuid::from_u128(8),
+            35,
+            36,
+            "minecraft:glass".into(),
+            21,
+            Some(
+                M3PlayerInventoryCallbackReceipt::new(
+                    M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+                    M3_PLAYER_INVENTORY_CALLBACK_ID.into(),
+                    M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+                    0,
+                    "minecraft:air".into(),
+                    0,
+                    "minecraft:diamond".into(),
+                    1,
+                )
+                .unwrap()
+            ),
+        )
+        .is_err());
     }
 
     #[test]

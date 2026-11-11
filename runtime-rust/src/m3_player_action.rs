@@ -6,8 +6,7 @@
 use std::time::{Duration, Instant};
 
 use crate::m3_world_snapshot::{
-    M3WorldSnapshot, M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
-    M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_DOMAIN_ID,
+    M3WorldSnapshot, M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_DOMAIN_ID,
     M3_PLAYER_INVENTORY_PLACEMENT_ID,
 };
 use uuid::Uuid;
@@ -169,7 +168,7 @@ impl M3PlayerActionWorldExpectation {
             return false;
         };
         let placement = self.result == M3PlayerActionResult::Stone;
-        let java_fallback = receipt.version() == M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION;
+        let java_fallback = receipt.is_block_break_java_fallback();
         snapshot.world_id() == self.world_id
             && snapshot.epoch() == self.epoch
             && receipt.operation_sequence() == self.operation_sequence
@@ -187,9 +186,7 @@ impl M3PlayerActionWorldExpectation {
             && (if placement {
                 receipt.before_block_id() == "minecraft:air"
             } else if java_fallback {
-                receipt.before_block_id() != "minecraft:air"
-                    && receipt.before_block_id() != "minecraft:glass"
-                    && receipt.before_block_state_id() > 0
+                receipt.has_valid_block_break_java_fallback_baseline()
             } else {
                 receipt.before_block_id() == "minecraft:glass"
             })
@@ -697,7 +694,7 @@ impl M3PlayerActionTracker {
             return Err("M3 player-action world snapshot omitted its versioned receipt".into());
         };
         let placement = self.placement_only;
-        let java_fallback = receipt.version() == M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION;
+        let java_fallback = receipt.is_block_break_java_fallback();
         let matches = snapshot.world_id() == self.world_id
             && snapshot.epoch() == self.epoch
             && receipt.operation_sequence() == pending.operation_sequence
@@ -715,9 +712,7 @@ impl M3PlayerActionTracker {
             && (if placement {
                 receipt.before_block_id() == "minecraft:air"
             } else if java_fallback {
-                receipt.before_block_id() != "minecraft:air"
-                    && receipt.before_block_id() != "minecraft:glass"
-                    && receipt.before_block_state_id() > 0
+                receipt.has_valid_block_break_java_fallback_baseline()
             } else {
                 receipt.before_block_id() == "minecraft:glass"
             })
@@ -830,7 +825,8 @@ mod tests {
     };
     use crate::m3_world_snapshot::{
         M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
-        M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_CALLBACK_ID,
+        M3_PLAYER_ACTION_JAVA_FALLBACK_RECEIPT_VERSION,
+        M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_CALLBACK_ID,
         M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION, M3_PLAYER_INVENTORY_DOMAIN_ID,
     };
     use std::time::{Duration, Instant};
@@ -1458,6 +1454,69 @@ mod tests {
             inventory_callback_required: false,
         };
         assert!(!wrong_result.matches_snapshot(&snapshot));
+        tracker.confirm_world_snapshot(&snapshot).unwrap();
+        assert_eq!(tracker.accepted_world_receipts(), 1);
+    }
+
+    #[test]
+    fn accepts_callback_interest_java_fallback_receipt_for_the_exact_glass_baseline() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        let start = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 33),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 34),
+                now + Duration::from_millis(100),
+            )
+            .unwrap()
+            .unwrap();
+        let receipt = M3PlayerActionWorldReceipt::new(
+            M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            start.packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap()
+        .unwrap();
+        let snapshot = M3WorldSnapshot::new(
+            world_id,
+            epoch,
+            Uuid::from_u128(99),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            Some(receipt),
+        )
+        .unwrap();
         tracker.confirm_world_snapshot(&snapshot).unwrap();
         assert_eq!(tracker.accepted_world_receipts(), 1);
     }

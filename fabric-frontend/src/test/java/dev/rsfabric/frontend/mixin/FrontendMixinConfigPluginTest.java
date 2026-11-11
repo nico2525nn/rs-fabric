@@ -201,20 +201,20 @@ final class FrontendMixinConfigPluginTest {
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
-        String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
+        String callbackInterestMixin =
+                "dev.rsfabric.frontend.mixin.M3PlayerBreakCallbackInterestMixin";
 
         try {
             System.clearProperty(durableProperty);
             System.clearProperty(tickGateProperty);
             plugin.onLoad("dev.rsfabric.frontend.mixin");
             assertFalse(plugin.shouldApplyMixin(target, guardMixin));
-            assertFalse(plugin.shouldApplyMixin(target, callbackScopeMixin));
+            assertFalse(plugin.shouldApplyMixin(target, callbackInterestMixin));
             assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
 
             System.setProperty(durableProperty, "true");
             assertFalse(plugin.shouldApplyMixin(target, guardMixin));
-            assertFalse(plugin.shouldApplyMixin(target, callbackScopeMixin));
+            assertFalse(plugin.shouldApplyMixin(target, callbackInterestMixin));
             assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
         } finally {
             if (previousDurableValue == null) {
@@ -240,8 +240,8 @@ final class FrontendMixinConfigPluginTest {
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
-        String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
+        String callbackInterestMixin =
+                "dev.rsfabric.frontend.mixin.M3PlayerBreakCallbackInterestMixin";
 
         try {
             System.clearProperty(durableProperty);
@@ -249,7 +249,7 @@ final class FrontendMixinConfigPluginTest {
             plugin.onLoad("dev.rsfabric.frontend.mixin");
 
             assertTrue(plugin.shouldApplyMixin(target, guardMixin));
-            assertTrue(plugin.shouldApplyMixin(target, callbackScopeMixin));
+            assertTrue(plugin.shouldApplyMixin(target, callbackInterestMixin));
             assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
         } finally {
             if (previousDurableValue == null) {
@@ -273,19 +273,19 @@ final class FrontendMixinConfigPluginTest {
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
-        String callbackScopeMixin =
-                "dev.rsfabric.frontend.mixin.M3PlayerBlockBreakScopeMixin";
+        String callbackInterestMixin =
+                "dev.rsfabric.frontend.mixin.M3PlayerBreakCallbackInterestMixin";
 
         try {
             System.setProperty(property, "true");
             plugin.onLoad("dev.rsfabric.frontend.mixin");
             assertTrue(plugin.shouldApplyMixin(target, guardMixin));
-            assertTrue(plugin.shouldApplyMixin(target, callbackScopeMixin));
+            assertTrue(plugin.shouldApplyMixin(target, callbackInterestMixin));
             assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
 
             System.clearProperty(property);
             assertTrue(plugin.shouldApplyMixin(target, guardMixin));
-            assertTrue(plugin.shouldApplyMixin(target, callbackScopeMixin));
+            assertTrue(plugin.shouldApplyMixin(target, callbackInterestMixin));
             assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
         } finally {
             if (previousValue == null) {
