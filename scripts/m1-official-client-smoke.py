@@ -332,6 +332,12 @@ def stop_launcher_processes(processes):
         ) from error
 
 
+def stop_launcher_process(process, processes):
+    """Reap one completed cycle before another Flatpak PID namespace starts."""
+    stop_launcher_processes([process])
+    processes.remove(process)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True)
@@ -640,6 +646,10 @@ def main():
             log_text = server.stop()
             active_server = None
             close_minecraft_window(display)
+            # Prism can outlive its Minecraft window. Reap this cycle before
+            # launching another Flatpak sandbox, or Prism may forward the next
+            # request to a client whose PID namespace belongs to the prior run.
+            stop_launcher_process(launcher, launcher_processes)
             if eula_path.read_bytes() != eula_before:
                 raise RuntimeError("RS-Fabric changed the explicitly accepted eula.txt")
             observer_report_path, observer_report = smoke.verify_mixin_observer_report(log_text)
