@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-11T14:19:07Z",
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "pullRequest": {
+    "number": 369,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/369",
+    "repositoryVisibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "branch": "goal/m3-java-domain-boundary",
+    "baseCommit": "02eb6bb867b77d27d45f4e8de9d42e4a015eec5e",
+    "verifiedHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
+    "verifiedTree": "1706f9bf4bc74cdafdddf00570a26cc7e09eafd2"
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "changed": false,
+    "rootMainDirectlyModified": false,
+    "javaAndRustUnchangedSinceProductVerificationHead": "d2174849d8a126935a5c38ab753c0f3d42da3aae"
+  },
+  "verification": {
+    "gradle": {
+      "sourceHead": "d2174849d8a126935a5c38ab753c0f3d42da3aae",
+      "result": "passed",
+      "actionableTasks": 59,
+      "junitTests": 502,
+      "junitReports": 65,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-d2174849.log",
+      "logSha256": "5b19716bce80d815904595d68df56458a57e8c67efff314f23e9ecaeaf6bc709",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/gradle-junit-reports-d2174849.zip",
+      "junitArchiveBytes": 80097,
+      "junitArchiveSha256": "d8bc6e352b0dc5bd2e4f9f7faf2de194ec35ea4aa8e760b659ad7057c27f31aa"
+    },
+    "rust": {
+      "sourceHead": "d2174849d8a126935a5c38ab753c0f3d42da3aae",
+      "format": "cargo fmt --all -- --check passed",
+      "testCommand": "cargo test --offline --locked --features jvm-callback --workspace",
+      "libraryPassed": 432,
+      "ignoredLibraryTests": 1,
+      "binaryPassed": 54,
+      "integrationPassed": 1,
+      "docPassed": 1,
+      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-d2174849.log",
+      "testLogSha256": "6c066489e0b1c2edfc5bbe7dde76cd989003e4aceddb51fbf18e45c395858db3",
+      "buildCommand": "cargo build --offline --locked --features jvm-callback --workspace",
+      "buildResult": "passed",
+      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-build-jvm-callback-d2174849.log",
+      "buildLogSha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
+    },
+    "python": {
+      "exactHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
+      "command": "python3 -B -m unittest discover -s scripts",
+      "tests": 639,
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-close-pair.log",
+      "logBytes": 4411,
+      "logSha256": "33161ca12b9408240d743b8c5179f0f25e3225c30eb01b0b2bdae0a2bd92a0a1",
+      "phase4FocusedTests": 206,
+      "phase4FocusedTestsResult": "passed"
+    },
+    "realMinecraft": {
+      "exactHead": "a6e9c548c73494f20ad41f2142467ff0055e4378",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465",
+      "exitCode": 0,
+      "terminalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "modesPassed": 15,
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "protocolVersion": 763,
+      "client": "offline loopback Protocol 763 test client",
+      "playerUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "target": [-73, 70, 138],
+      "observedBoundaries": {
+        "durableGlassToGoldAndReload": true,
+        "callbackSetterFailureBeforeMutation": {
+          "liveMutation": "absent",
+          "setterReportedResult": false,
+          "sameWorldReloadBlock": "minecraft:glass",
+          "participantResolution": "discarded"
+        },
+        "deferredCloseLifecycle": [
+          "terminal=false, exact unresolved durable gate reason",
+          "terminal=true, same generation and exact unresolved durable gate reason"
+        ],
+        "projectionPropertyDisabledAfterRustCommit": {
+          "guardInstalled": true,
+          "setterBodyCount": 0,
+          "sameWorldReloadBlock": "minecraft:glass"
+        },
+        "callbackSetterReturnCrash": {
+          "exitCode": 84,
+          "regionFileForced": false,
+          "durableReceipt": false,
+          "sameWorldReloadBlock": "minecraft:glass",
+          "participantResolution": "discarded"
+        },
+        "callbackRegionWriteCrash": {
+          "exitCode": 76,
+          "regionWriteForced": true,
+          "participantCommitRecordedBeforeCrash": false,
+          "sameWorldReloadBlock": "minecraft:gold_block",
+          "participantResolution": "promoted"
+        }
+      },
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-close-pair.log",
+      "logBytes": 688547,
+      "logSha256": "92a776cb02a0f39624f0d6dfb104934e45f6017b519ab8366a87d550461a37a4",
+      "finalObserverReport": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/callback-region-reload-observer-report.json",
+      "finalObserverReportSha256": "c096ad3d929b53666c28d62c17bb393d1063a8e47d7e44574fdcab0e712d4012"
+    }
+  },
+  "supersededAttempts": [
+    {
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-17a608d3.log",
+      "sha256": "ae3205dc54555369d3850c5fac9e43894ecf5db8abe36ed83fbb690306434135",
+      "result": "failed before callback injection: automatic target discovery exceeded the bounded pre-spawn buffer; deterministic target and seed were then used"
+    },
+    {
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-5f8fa39b.log",
+      "sha256": "09cc922d49d13e04377274ec44c073cf744ce0ae70f2fbb0171149523730b3d6",
+      "result": "runtime reached the expected writer failure, but an old verifier rejected the correct pair of terminal=false and terminal=true close deferrals; exact ordered pair validation was added before the final successful run"
+    }
+  ],
+  "focusAndStorage": {
+    "userReportsPrismTakesForegroundFocus": true,
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "audioClientLaunched": false,
+    "displayWaylandDbusAndAudioEnvironmentUnset": true,
+    "postRunProcessScanFoundNoPrismOrMinecraft": true,
+    "unrelatedXvfb": "Xvfb :99 owned by Blender MCP",
+    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
+    "externalStorageUsed": false,
+    "cleanup": {
+      "cargoCleanResult": "passed",
+      "cargoFilesRemoved": 8839,
+      "cargoStorageRemoved": "5.9 GiB",
+      "cargoCleanLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-clean-a6e9c548.log",
+      "cargoCleanLogSha256": "d2c2bc0851bf87c16190e024b779f94c98a74388b294fbd3ce314fd9958c6f18",
+      "gradleCleanDefaultJavaAttempt": "failed because default Java 21 is below Fabric Loom's Java 25 runtime requirement",
+      "gradleCleanDefaultJavaLogSha256": "33ba35ccb704dd1f34ee9e68018d5dd2c28e9f5a32cea79b46447d4ac13616ad",
+      "gradleCleanJava25Retry": "passed",
+      "gradleCleanJava25LogSha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd",
+      "removedGeneratedDirectories": [
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/cargo-target",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/gradle-home",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/fixtures",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/phase4-runs",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/pycache",
+        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
+        "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/build",
+        "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/.gradle"
+      ],
+      "retainedEvidenceCacheApproximateSize": "38 MB",
+      "internalFilesystemFreeAfterCleanup": "93 GB"
+    }
+  },
+  "scopeAndOpenWork": {
+    "independentExactHeadReview": "pending",
+    "prReadyOrMerged": false,
+    "knownLimitation": "The verified callback failure modes fail closed and recover; this slice does not provide Java fallback for every runtime callback registration.",
+    "javaRemainsPhysicalWorldWriter": true,
+    "m3ExitComplete": false,
+    "m4ThroughM12Complete": false,
+    "goalComplete": false
+  }
+}

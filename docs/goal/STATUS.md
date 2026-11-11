@@ -1,5 +1,21 @@
+<a id="m3-pr369-durable-callback-recovery-2026-11-11"></a>
+## Latest status — M3 durable Fabric callback failure and recovery matrix — 2026-11-11
+
+The M0–M12 Goal remains **active**. Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on dedicated branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. The verified head is `a6e9c548c73494f20ad41f2142467ff0055e4378` / tree `1706f9bf4bc74cdafdddf00570a26cc7e09eafd2`. Since the product verification at `d2174849d8a126935a5c38ab753c0f3d42da3aae`, this head changes only the Python Phase 4 harness and its tests; Rust and Java sources are unchanged. `PLAN.md` remains authoritative and unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). Root `main` was not changed.
+
+The exact-head local Python suite passed **639/639**. The clean Gradle test/build at the same Rust/Java product tree (`d2174849`) passed **502 tests in 65 reports**, with zero failures, errors, or skips; all 59 actionable tasks completed. Rust formatting, `jvm-callback` tests (432 library passed, 1 existing ignored; 54 binary; 1 integration; 1 doctest), and the workspace build passed at that product tree.
+
+The headless real Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 callback durability sequence passed all 15 modes. It verified a durable Glass→Gold commit and same-world Gold readback; a pre-mutation callback writer failure followed by same-world Glass recovery; a disabled projection property being denied before setter mutation; a setter-return crash recovered as Glass; and a region-write crash whose forced region state was promoted to Gold on reload. The terminal marker is `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`. Exact logs, hashes, the final observer report, and the JUnit archive are linked in [verification](VERIFICATION.md#m3-pr369-durable-callback-recovery-2026-11-11) and [the evidence manifest](evidence/m3-pr369-durable-callback-recovery-2026-11-11.json).
+
+Two earlier attempts exposed harness issues and are retained as superseded evidence: random target discovery exceeded its bounded buffer, then a verifier required one close-failure marker although runtime correctly recorded the exact nonterminal deferral followed by one terminal retry. The fixed-target selector and strict two-marker matcher were covered by regression tests; the final 15-mode run passed. No GitHub Actions workflow ran. No Prism or Minecraft GUI or audio process was launched; the runtime had display, Wayland, D-Bus, and audio environment variables unset. The observed `Xvfb :99` belongs to unrelated Blender work. This does not establish a focus-safe Prism launch.
+
+After archiving test evidence, `cargo clean` removed **8,839 files / 5.9 GiB**. A Gradle clean first hit the default Java 21/Loom Java 25 requirement, then succeeded with Java 25 explicitly set. Task-local Gradle caches, run fixtures, Python cache, temporary storage, and frontend build output were removed. The remaining task cache is about **38 MB** of logs and evidence on internal storage; no `/tmp` or external storage was used.
+
+PR #369 remains Draft pending independent strict review of this exact head. The tested callback failures fail closed and recover safely; this slice still does not supply Java fallback for every newly registered callback or prove general Fabric/Mixin/Create compatibility. B-M3 remains Critical/Open, Java remains the physical Minecraft world writer, M3 Exit and M4–M12 remain incomplete. The user reports severe Prism focus theft; do not launch Prism or Minecraft GUI during verification.
+---
+
 <a id="m3-pr369-player-block-break-scope-2026-11-11"></a>
-## Latest status — M3 player block-break fail-closed fence and recovery — 2026-11-11
+## Prior status — M3 player block-break fail-closed fence and recovery — 2026-11-11
 
 The M0–M12 Goal remains **active**. Private [PR #369](https://github.com/nico2525nn/rs-fabric/pull/369) is OPEN / Draft on dedicated branch `goal/m3-java-domain-boundary`, based on `origin/main` `02eb6bb867b77d27d45f4e8de9d42e4a015eec5e`. The exact tested head is `f40591c4f5d3664aebbc05cff1b1e86daf035a76` / tree `5b89a70511ad717cc4aec2b1aa9417280ca5b3c0`. Root `main` was not changed. `PLAN.md` remains authoritative and unchanged.
 
