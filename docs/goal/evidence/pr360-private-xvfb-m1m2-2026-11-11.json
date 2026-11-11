@@ -9,7 +9,9 @@
     "draft": true,
     "baseCommit": "a53b4abbee3f9fc4c9cbcaff66ffe3d9046496b3",
     "testedImplementationCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
-    "testedImplementationTree": "2f735161681d270112d3713df71500858a0bd749"
+    "testedImplementationTree": "2f735161681d270112d3713df71500858a0bd749",
+    "reviewFixCommit": "f898458244744821fdc19d24c747741d4009fd1b",
+    "reviewFixTree": "bc55edf006c101ae68099b3f8ac8d6e78032f88a"
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -28,14 +30,14 @@
     "notes": "Build completed locally on the tested implementation commit. Rust emitted existing dead-code warnings for disabled execution-profile code; both Gradle and Cargo exited successfully."
   },
   "focusedTests": {
-    "command": "PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix",
-    "passed": 90,
+    "command": "PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix test_m2_visual_review",
+    "passed": 96,
     "failed": 0,
-    "durationSeconds": 6.555,
-    "sourceCommit": "6660ffdfc5d3368aaba98a7954dfba25881a504a",
-    "sourceTree": "2f735161681d270112d3713df71500858a0bd749",
-    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-focused-python-tests-cycle-reap-head-6660ffdf.log",
-    "logSha256": "0bcfc8b2335a5c5062a125e71cab04de0ffa664223b0078a0f12877020e6ef81"
+    "durationSeconds": 6.688,
+    "sourceCommit": "f898458244744821fdc19d24c747741d4009fd1b",
+    "sourceTree": "bc55edf006c101ae68099b3f8ac8d6e78032f88a",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-focused-python-tests-f8984582.log",
+    "logSha256": "7ae1ba54d2e8563ed0636dfbe150eaa5fd463f60930ddd31035bffa151354486"
   },
   "m1InstalledClient": {
     "result": "PASS",
@@ -69,15 +71,22 @@
     "fragmentationProbes": "PASS_JAVA and PASS_NATIVE",
     "realPrismClientConnection": true,
     "realPrismClientWorldLoad": true,
+    "authentication": "offline loopback fixture; Java online authentication not exercised",
+    "nestedReviewCopiesSynchronized": true,
+    "reviewReconciliation": {
+      "command": "python3 -B scripts/m2-record-visual-review.py --report <persistent M2 matrix report> --confirm-world-loaded",
+      "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/pr360-m2-nested-review-reconcile-f8984582.log",
+      "logSha256": "b2b7cd901b18e6ba1b54e9ccedacef7b9ea9f3f7410f4d3e7b3ee8835990983a"
+    },
     "visualReview": {
       "status": "PASS",
       "method": "manual inspection of the exact XWD screenshot bound to the report",
       "observation": "Minecraft 1.20.1 rendered in-world terrain with the survival HUD and hotbar.",
       "screenshotSha256": "7e4d717353bdd90ba0d3bcf67675e531d1f250b47368f8ba89e7a62e6cda0407",
-      "reviewedAtUtc": "2026-11-11T00:35:24.599550+00:00"
+      "reviewedAtUtc": "2026-11-11T01:17:20.410061+00:00"
     },
     "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/reports/m2-vanilla-matrix-reapfix/m2-matrix.json",
-    "reportSha256": "701249df5c4224c248d965b7c378716a5eec7838ef50ababa3562922bef0d2de",
+    "reportSha256": "0aad56d80c2fb2ee575ea4f398b6dc3500d0d55e880909a24a049eb56c2d2412",
     "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-2026-11-11/logs/m2-vanilla-matrix-real-prism.log",
     "logSha256": "46301ae77adc0516e729c1e918ecd842aa104019745735643bedf9db37782009",
     "limitations": [
@@ -95,7 +104,9 @@
     "hostWayland": "unavailable to app processes",
     "sessionBus": "unavailable to app processes",
     "audio": "OpenAL null driver and SDL dummy driver; host audio endpoints unset",
-    "claim": "These M1/M2 test launches cannot raise a window on the host desktop. Ordinary host-display Prism startup was not tested or accepted."
+    "desktopFocusAcceptance": "failed/unresolved from the user's report; ordinary desktop startup is not accepted",
+    "noDesktopPrismLaunchedDuringReviewFix": true,
+    "claim": "These results describe only the task-owned Xvfb test route and do not establish that an ordinary host-display Prism launch is focus-safe."
   },
   "postCleanup": {
     "m1PrismAndMinecraftProcesses": [],
