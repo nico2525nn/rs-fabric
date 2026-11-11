@@ -1445,6 +1445,7 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::PrepareSavedGlass
                 | M3InstalledPlayerSessionMode::VerifyEmptyInventory
                 | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
+                | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
