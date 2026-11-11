@@ -3200,6 +3200,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
             smoke_module.M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
             fabric_modes,
         )
+        fixed_target_callback_modes = selected_smoke_modes(
+            m3_rust_player_action_durable_commit=True,
+            m3_rust_player_action_durable_fabric_mod_commit=True,
+        )
+        self.assertEqual(
+            smoke_module.M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
+            fixed_target_callback_modes,
+        )
         self.assertTrue(smoke_module.m3_rust_world_time_mode_sequence_supported(fabric_modes))
         self.assertTrue(smoke_module.m3_java_world_authority_mode_sequence_supported(fabric_modes))
         combined_modes = selected_smoke_modes(

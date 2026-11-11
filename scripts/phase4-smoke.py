@@ -20586,10 +20586,14 @@ def selected_smoke_modes(
             M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
         ):
             raise ValueError("world-time failure reload runs as an isolated M3 scenario")
-        if m3_rust_player_action_durable_commit and tuple(modes) != (
-            M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
-            M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
-            M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+        if (
+            m3_rust_player_action_durable_commit
+            and not m3_rust_player_action_durable_fabric_mod_commit
+            and tuple(modes) != (
+                M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
         ):
             raise ValueError("Rust durable player-action persistence runs as an isolated M3 scenario")
         if m3_rust_player_action_durable_fabric_mod_commit and tuple(modes) != (
