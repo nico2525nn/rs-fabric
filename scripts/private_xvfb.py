@@ -19,6 +19,7 @@ def isolated_flatpak_display_options(display):
         "--socket=x11",
         "--nosocket=wayland",
         "--nosocket=pulseaudio",
+        "--nodevice=all",
         "--no-documents-portal",
         "--env=QT_QPA_PLATFORM=xcb",
         "--env=ALSOFT_DRIVERS=null",

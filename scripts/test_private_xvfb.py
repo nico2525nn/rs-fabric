@@ -125,7 +125,7 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertEqual(source["DISPLAY"], ":0")
         self.assertEqual(source["WAYLAND_DISPLAY"], "wayland-0")
 
-    def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_and_portals(self):
+    def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_devices_and_portals(self):
         self.assertEqual(
             script_module.isolated_flatpak_display_options(":42"),
             (
@@ -134,6 +134,7 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
                 "--socket=x11",
                 "--nosocket=wayland",
                 "--nosocket=pulseaudio",
+                "--nodevice=all",
                 "--no-documents-portal",
                 "--env=QT_QPA_PLATFORM=xcb",
                 "--env=ALSOFT_DRIVERS=null",
