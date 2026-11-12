@@ -678,7 +678,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         target = phase1.player_action_target_from_view(spawn, (0.0, 0.0))
 
         def compressed_chunk(position, state_id):
-            chunk_body = test_chunk_packet(position, state_id, "single")
+            chunk_body = test_chunk_packet(position, state_id, "indirect")
             return phase1.packet(
                 phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
             )
@@ -787,6 +787,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 "stateId": 519,
                 "rayEntryDistance": 3.5,
                 "candidateUpdateCount": 1,
+                "source": "block-update",
             },
             phase1.select_m3_player_action_target_from_server_updates(
                 observations, spawn, (0.0, 0.0)
@@ -806,6 +807,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 "stateId": 519,
                 "rayEntryDistance": 2.5,
                 "candidateUpdateCount": 2,
+                "source": "block-update",
             },
             phase1.select_m3_player_action_target_from_server_updates(
                 [
@@ -828,6 +830,46 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 (0.0, 64.0, 0.0), (-45.0, 0.0), (1, 65, 1)
             )
 
+    def test_action_target_uses_latest_state_after_chunk_refresh_and_requires_direct_update(self):
+        spawn = (0.5, 64.0, 0.5)
+        target = (0, 65, 3)
+        chunk_coordinates = (target[0] // 16, target[2] // 16)
+        direct_update = ("block-update", {"position": target, "stateId": 519})
+        glass_chunk = (
+            "chunk-data",
+            (chunk_coordinates, test_chunk_packet(target, 519, "indirect")),
+        )
+        air_chunk = (
+            "chunk-data",
+            (chunk_coordinates, test_chunk_packet(target, 0, "indirect")),
+        )
+
+        self.assertIsNone(
+            phase1.select_m3_player_action_target_from_server_updates(
+                [glass_chunk], spawn, (0.0, 0.0), require_block_update=True
+            )
+        )
+        self.assertIsNone(
+            phase1.select_m3_player_action_target_from_server_updates(
+                [direct_update, air_chunk], spawn, (0.0, 0.0), require_block_update=True
+            )
+        )
+        self.assertEqual(
+            {
+                "position": target,
+                "stateId": 519,
+                "rayEntryDistance": 2.5,
+                "candidateUpdateCount": 1,
+                "source": "chunk-data",
+            },
+            phase1.select_m3_player_action_target_from_server_updates(
+                [direct_update, glass_chunk],
+                spawn,
+                (0.0, 0.0),
+                require_block_update=True,
+            ),
+        )
+
     def test_java_fallback_action_uses_the_exact_server_block_update_target(self):
         spawn = (0.5, 64.0, 0.5)
         target = (0, 65, 3)
@@ -842,7 +884,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
 
         def compressed_chunk(position, state_id):
-            chunk_body = test_chunk_packet(position, state_id, "single")
+            chunk_body = test_chunk_packet(position, state_id, "indirect")
             return phase1.packet(
                 phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
             )
@@ -1064,14 +1106,122 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         )
         self.assertEqual([primary, secondary], [tuple(action["position"]) for action in result["playerActions"]])
         self.assertEqual([primary, secondary], [tuple(action["position"]) for action in actions])
-        self.assertEqual(
-            [519, 519],
-            [update["stateId"] for update in actions[0]["initialBlockUpdates"]],
+        self.assertTrue(actions[0]["initialBlockUpdates"])
+        self.assertTrue(
+            all(update["stateId"] == 519 for update in actions[0]["initialBlockUpdates"])
         )
         self.assertEqual(
             [0, 519],
             [update["stateId"] for update in actions[1]["initialBlockUpdates"]],
         )
+        self.assertIn(
+            "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+            "position=(0, 65, 3) state_id=519 ray_entry_distance=2.500000 ",
+            output.getvalue(),
+        )
+
+    def test_single_auto_break_uses_nearest_non_air_server_update_on_view_ray(self):
+        spawn = (0.5, 64.0, 0.5)
+        target = (0, 65, 3)
+        farther_target = (0, 65, 4)
+
+        def compressed_packet(packet_id, payload=b""):
+            body = phase1.encode_varint(packet_id) + payload
+            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+        def block_update(position, state_id):
+            return compressed_packet(
+                phase1.BLOCK_UPDATE_PACKET_ID,
+                phase1.encoded_block_position(position) + phase1.encode_varint(state_id),
+            )
+
+        def compressed_chunk(position, state_id):
+            chunk_body = test_chunk_packet(position, state_id, "indirect")
+            return phase1.packet(
+                phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
+            )
+
+        base_frames = valid_login_response_frames()
+        chunk_frames = [
+            compressed_chunk(
+                target if coordinates == (target[0] // 16, target[2] // 16)
+                else (coordinates[0] * 16, 65, coordinates[1] * 16),
+                519 if coordinates == (target[0] // 16, target[2] // 16) else 0,
+            )
+            for coordinates in phase1.expected_chunks_around(spawn)
+        ]
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(
+            b"".join(
+                base_frames[:3]
+                + chunk_frames
+                + [
+                    base_frames[-2],
+                    base_frames[-1],
+                    block_update(farther_target, 519),
+                    block_update(target, 519),
+                ]
+            )
+        )
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+        actions = []
+
+        def capture_action(
+            _sock,
+            position,
+            _spawn_position,
+            expected_initial_state_id,
+            _timeout,
+            _compression_enabled,
+            _compression_threshold,
+            _max_response_packet_count,
+            initial_block_updates,
+            **_kwargs,
+        ):
+            actions.append(
+                {
+                    "position": position,
+                    "initialStateId": expected_initial_state_id,
+                    "initialBlockUpdates": initial_block_updates,
+                }
+            )
+            return {
+                "position": list(position),
+                "initialStateId": expected_initial_state_id,
+                "finalStateId": 0,
+                "inventoryUpdates": [],
+                "additionalBlockUpdates": [],
+            }
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            mock.patch.object(phase1, "perform_m3_player_block_break", side_effect=capture_action),
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                break_block_position="auto",
+                break_block_state_id="auto",
+            )
+
+        self.assertEqual([target], [action["position"] for action in actions])
+        self.assertEqual(519, actions[0]["initialStateId"])
+        self.assertEqual([target], [tuple(action["position"]) for action in result["playerActions"]])
         self.assertIn(
             "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
             "position=(0, 65, 3) state_id=519 ray_entry_distance=2.500000 ",
@@ -2026,9 +2176,11 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
             sock = ScriptedSocket()
             output = io.StringIO()
-            with mock.patch.object(
-                phase1.Path, "exists", release_after_target_is_ready
-            ), redirect_stdout(output):
+            with (
+                mock.patch.object(phase1.Path, "exists", release_after_target_is_ready),
+                mock.patch.object(phase1.select, "select", return_value=([], [], [])),
+                redirect_stdout(output),
+            ):
                 result = phase1.perform_m3_player_block_break(
                     sock,
                     position,
@@ -2066,6 +2218,129 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             self.assertEqual(len(frame), end)
             sent_actions.append((action, sequence))
         self.assertEqual([(1, 1), (0, 2)], sent_actions)
+
+    def test_overlapping_action_start_barrier_answers_keepalive_before_release(self):
+        position = (0, 65, 2)
+        keepalive_id = b"barrier!"
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(
+                    phase1.encode_play_packet(35, keepalive_id, False, None)
+                )
+                self.sent = []
+                self.read_sizes = iter((1, 2, 1, 3, 2, 1))
+
+            def recv(self, count):
+                if not self.incoming:
+                    return b""
+                size = min(count, next(self.read_sizes, count), len(self.incoming))
+                data = bytes(self.incoming[:size])
+                del self.incoming[:size]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            ready_path = Path(directory) / "target-ready"
+            release_path = Path(directory) / "start-release"
+            sock = ScriptedSocket()
+            original_exists = Path.exists
+
+            def release_after_keepalive_ack(path):
+                if path == release_path and sock.sent and not original_exists(path):
+                    release_path.write_text("release\n", encoding="ascii")
+                return original_exists(path)
+
+            def socket_readiness(readers, _writers, _exceptional, _timeout):
+                return ([sock] if sock.incoming else []), [], []
+
+            output = io.StringIO()
+            with mock.patch.object(phase1.Path, "exists", release_after_keepalive_ack), mock.patch.object(
+                phase1.select, "select", socket_readiness
+            ), redirect_stdout(output):
+                result = phase1.perform_m3_player_block_break(
+                    sock,
+                    position,
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[
+                        {"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}
+                    ],
+                    ready_file=ready_path,
+                    release_file=release_path,
+                    expect_disconnect_before_stop=True,
+                )
+            release_contents = release_path.read_text(encoding="ascii")
+
+        self.assertEqual(1, result["startBarrier"]["keepAliveResponses"])
+        self.assertEqual(1, result["startBarrier"]["packetsObserved"])
+        self.assertEqual("release\n", release_contents)
+        self.assertEqual(3, len(sock.sent), "one KeepAlive reply, one ABORT, and one START are sent")
+        reply_length, reply_offset = phase1.decode_varint(sock.sent[0])
+        self.assertEqual(len(sock.sent[0]) - reply_offset, reply_length)
+        reply_id, body_offset = phase1.decode_varint(sock.sent[0], reply_offset)
+        self.assertEqual(18, reply_id)
+        self.assertEqual(keepalive_id, sock.sent[0][body_offset:])
+        self.assertLess(
+            output.getvalue().index("M3_PLAYER_BREAK_BARRIER_READY "),
+            output.getvalue().index("M3_PLAYER_BREAK_BARRIER_RELEASED "),
+        )
+
+    def test_overlapping_start_barrier_checks_ready_target_updates_before_release(self):
+        position = (0, 65, 2)
+        target_update = phase1.encode_play_packet(
+            phase1.BLOCK_UPDATE_PACKET_ID,
+            phase1.encoded_block_position(position) + phase1.encode_varint(0),
+            False,
+            None,
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(target_update)
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        with tempfile.TemporaryDirectory() as directory:
+            release_path = Path(directory) / "start-release"
+            release_path.write_text("release\n", encoding="ascii")
+            sock = ScriptedSocket()
+
+            with mock.patch.object(
+                phase1.select,
+                "select",
+                side_effect=lambda readers, _writers, _exceptional, _timeout: (
+                    ([sock] if sock.incoming else []),
+                    [],
+                    [],
+                ),
+            ):
+                with self.assertRaisesRegex(ValueError, "target changed before the synchronized START barrier"):
+                    phase1.wait_for_player_action_release(
+                        sock,
+                        release_path,
+                        5,
+                        False,
+                        None,
+                        position,
+                        519,
+                        10,
+                    )
 
     def test_overlapping_action_probe_requires_synchronized_isolated_break(self):
         with self.assertRaisesRegex(ValueError, "requires one synchronized isolated block-break START"):

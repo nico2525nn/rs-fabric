@@ -5499,6 +5499,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "players=1 remote=127.0.0.1:50001 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
                 f"{smoke.RUST_PLAYER_BOUND}generation=2 uuid={second_uuid} username=M3OverlapB "
                 "players=2 remote=127.0.0.1:50002 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED "
+                f"first_uuid={first_uuid} second_uuid={second_uuid} position=1.000,2.000,3.000 "
+                f"yaw=0.000 pitch=0.000 exact_target=class_2338{{x={x}, y={y}, z={z}}}",
                 f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
                 f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
                 f"uuid={first_uuid} phase=start position={x},{y},{z} packet_sequence=1",
@@ -5529,6 +5532,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     "serverClosed": True,
                     "targetUnchanged": True,
                     "expectedInitialStateId": 519,
+                    "startBarrier": {"keepAliveResponses": 0, "packetsObserved": 0},
                 }
             }
         pair_evidence = {
