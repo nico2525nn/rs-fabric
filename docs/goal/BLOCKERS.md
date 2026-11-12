@@ -1,3 +1,11 @@
+## B-M3 update — overlapping player action STARTs fail closed before owner backpressure — 2026-11-12
+
+Implementation commit `8a0a57581a21bb507ee8c4958b4985400c883099` adds an ingress check for a second generation's `START_DESTROY_BLOCK` while the prior action still owns the shared world-receipt gate. A real Fabric 1.20.1 server with two synchronized headless Protocol 763 clients accepted one START, rejected the other with generation/UUID-bound diagnostics, closed both sessions before STOP, kept Glass unchanged, and read it from the same world after restart. Both Rust configurations, Gradle/JUnit, and Python gates passed locally. The private PR and exact-head independent strict review are pending; keep unmerged until the review has no actionable findings.
+
+This closes only the known overlapping-START queueing gap. It does not allow or prove concurrent world mutation; Java is still the physical world writer. B-M3's single World Authority transition, concurrent durable actions, complete fault/recovery matrix, performance/soak acceptance, and all remaining M3/M4–M12 requirements stay open. See [verification](VERIFICATION.md#m3-concurrent-action-start-fail-closed-2026-11-12) and [evidence](evidence/m3-concurrent-action-start-fail-closed-2026-11-12.json).
+
+---
+
 ## B-M3 update — installed Stone action and one crash boundary verified — private PR #375 merged — 2026-11-12
 
 On tested head `b541268546a2d4b279ce5c76aa5170734b2fa275`, the exact installed frontend/bridge hashes passed startup preflight. A headless Protocol 763 player placed one Vanilla Stone; Rust's durable world receipt and exact playerdata force/readback completed before the packet gate released. Same-world restart read back Stone and an empty inventory. A separate injected stop after the exact playerdata file and directory force/readback, before region force, recovered by discarding the uncommitted Air-to-Stone world intent and restoring Stone x1 to the same player's slot zero; the client read Air plus Stone inventory after restart. Local Gradle, Rust, Python, formatting, and fixture-cleanup gates passed. See [verification](VERIFICATION.md#m3-installed-stone-placement-2026-11-12) and both retained [normal](evidence/m3-installed-stone-placement-2026-11-12.json) and [crash-recovery](evidence/m3-installed-stone-placement-playerdata-crash-recovery-2026-11-12.json) results.

@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": {
+    "commit": "8a0a57581a21bb507ee8c4958b4985400c883099",
+    "tree": "bbcbbaa457e94de43734bfebfeb39e49d4f86063",
+    "basedOn": "294b9b00426c8c5058e206d0bc5af45c03d6aa14",
+    "branch": "goal/m3-simultaneous-player-actions",
+    "workingTreeClean": true
+  },
+  "profile": "concurrent-player-action-start-fail-closed-and-same-world-recovery",
+  "fixtureWorld": "rs-fabric-m3-d840983f06a24d32bf4399d0360178b6",
+  "worldId": "5a4e6b0d-e6c8-4dd5-a9f6-106c5504c8b4",
+  "minecraftVersion": "1.20.1",
+  "fabricLoaderVersion": "0.19.5",
+  "protocolVersion": 763,
+  "authentication": "offline loopback test only",
+  "clientType": "two headless Protocol 763 clients; Prism Launcher and Minecraft GUI were not launched",
+  "environment": {
+    "displayUnset": true,
+    "waylandUnset": true,
+    "dbusUnset": true,
+    "audioEndpointsUnset": true,
+    "temporaryDirectory": "/home/nico/.cache/rs-fabric-goal-m3/concurrent-action-start-profile/tmp",
+    "externalStorageUsed": false,
+    "githubActionsManuallyDispatched": false
+  },
+  "target": {
+    "position": [36, 77, -29],
+    "block": "minecraft:glass",
+    "stateId": 519
+  },
+  "synchronizedStarts": {
+    "clientNames": ["M3OverlapA", "M3OverlapB"],
+    "sharedTarget": [36, 77, -29],
+    "sharedGlassStateId": 519,
+    "readyBarriers": 2,
+    "singleReleaseBarrier": true,
+    "bothSentStart": true,
+    "bothSentStop": false,
+    "bothSawUnchangedTarget": true,
+    "bothDisconnectedBeforeStop": true,
+    "acceptedStart": {
+      "generation": 1,
+      "username": "M3OverlapB",
+      "uuid": "f9981c45-95c0-332f-b072-db637269ba07",
+      "operationSequence": 1,
+      "packetSequence": 2
+    },
+    "rejectedStart": {
+      "generation": 2,
+      "username": "M3OverlapA",
+      "uuid": "14f5c240-76b0-3445-9404-84b84f4ec50c",
+      "packetSequence": 2
+    },
+    "rejection": "M3 Rust player-action transaction rejected generation=2 uuid=14f5c240-76b0-3445-9404-84b84f4ec50c: M3 player-action START arrived before the prior action completed and was read back",
+    "worldMutationReceiptIssued": false,
+    "acceptedReceiptCount": 0,
+    "runtimeExitCode": 1,
+    "runnerExitCode": 0,
+    "completionMarker": "M3_INSTALLED_CONCURRENT_ACTION_START_FAIL_CLOSED_AND_RECOVERY_OK"
+  },
+  "sameWorldRecovery": {
+    "runtimeExitCode": 0,
+    "sameWorld": true,
+    "sameWorldId": "5a4e6b0d-e6c8-4dd5-a9f6-106c5504c8b4",
+    "samePlayerUuid": "f9981c45-95c0-332f-b072-db637269ba07",
+    "position": [36, 77, -29],
+    "serverReadSavedGlassWithoutWrite": true,
+    "startupRecoveryRequired": false,
+    "staleWorldCheckpointPresent": false
+  },
+  "runtimeArtifacts": {
+    "rustRuntime": {
+      "path": "/home/nico/dev/rs-fabric-m3-simultaneous-player-actions/target/debug/rs-fabric-runtime",
+      "bytes": 290413480,
+      "sha256": "cbd203c80146213ec3b723ab9b391031a7a54105956e9b45750f17927fb5af18"
+    },
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-simultaneous-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 507644,
+      "sha256": "2cafd9c1df2854e738658a141ea464a9bcedd7a42c468282f772ff726ebf7810"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-simultaneous-player-actions/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 114013,
+      "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-simultaneous-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-m3-simultaneous-player-actions/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    }
+  },
+  "localTests": {
+    "rustFmt": "cargo fmt --all -- --check passed",
+    "rustDefault": {
+      "libraryPassed": 342,
+      "libraryIgnored": 1,
+      "binaryPassed": 32,
+      "integrationPassed": 1,
+      "docTestsPassed": 1
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 436,
+      "libraryIgnored": 1,
+      "binaryPassed": 55,
+      "integrationPassed": 1,
+      "docTestsPassed": 1
+    },
+    "gradle": {
+      "tests": 506,
+      "xmlReports": 66,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "tasksExecuted": 42
+    },
+    "phase1Python": 100,
+    "m3InstalledPlayerPython": 135,
+    "liveMinecraft": "headless Fabric server and two synchronized Protocol 763 clients passed same-world readback"
+  },
+  "evidenceRoot": "/home/nico/.cache/rs-fabric-goal-m3/concurrent-action-start-profile/evidence/d840983f06a24d32bf4399d0360178b6",
+  "evidenceFiles": {
+    "result.json": {
+      "bytes": 13916,
+      "sha256": "4a2a1bfe42719941a8d5c340dfca388dcfe313a1452b1e5f8b5ff15e4827148c"
+    },
+    "action-runtime.log": {
+      "bytes": 24205,
+      "sha256": "ba0b116c005124c99027ccba938f3ff69207b2872d8bd1e6d85b91f023488e21"
+    },
+    "action-client.log": {
+      "bytes": 1809,
+      "sha256": "6a31f7d4d9213ff2975d946e6c5cd32339bbc6123782ea7c2196f9be4683d3e4"
+    },
+    "reload-runtime.log": {
+      "bytes": 21859,
+      "sha256": "32a4e4054cbf07689769662adc9e7d1cdde7857a393dd70c5da246b043dfa3bc"
+    },
+    "reload-client.log": {
+      "bytes": 279,
+      "sha256": "2781c17e45cc715e9b331fb7a4a77c7cc2781961403e833bc145a020050e6226"
+    },
+    "observer-report.json": {
+      "bytes": 1395589,
+      "sha256": "ac5e11a8d7d5c8dc4947badeeb9749f36f15da304f45267845cc96391300b5a8"
+    },
+    "reload-observer-report.json": {
+      "bytes": 1365878,
+      "sha256": "9cb279515849f1688eafb4ebb50b8c2e54be48c00b3970506189274cc1e98d8f"
+    },
+    "phase1-python-test.log": {
+      "bytes": 3417,
+      "sha256": "ae69c94245306e9488fc74198c2f144305a8065b3dff7c58daf689a843cc798e"
+    },
+    "m3-python-test.log": {
+      "bytes": 235,
+      "sha256": "0f6aac6aeeea377e54728f156928148206beaa5939c62af44e5130e813075599"
+    },
+    "cargo-default-test.log": {
+      "bytes": 51756,
+      "sha256": "09ae3e709a93d2816412c5363495c9dbe00b33b9eefa3961ef4dd60ccbe85596"
+    },
+    "cargo-jvm-callback-test.log": {
+      "bytes": 53327,
+      "sha256": "e3a6645fe7c6988e3017d7215860e91ad567b55b405250e0de136b4931fae0d9"
+    },
+    "gradle-test.log": {
+      "bytes": 6816,
+      "sha256": "65de9846af211c773924edf83187dc9c21cf831c027f95698befe06a31e72c11"
+    },
+    "frontend-junit-reports.zip": {
+      "bytes": 49630,
+      "sha256": "f1804d1450b1052b28bf3f798ea3f22b390a91d217fe0f513fea7ec673cd6fb0"
+    }
+  },
+  "scopeLimitations": [
+    "This verifies fail-closed handling of two concurrent START packets in one offline loopback fixture; it does not verify concurrent world commits.",
+    "Java remains the physical Minecraft world and playerdata writer; this does not close M3 Exit or B-M3.",
+    "This is not online-authentication, Prism focus-safe launch, arbitrary Fabric/Mixin/Create compatibility, soak, benchmark, or M4-M12 acceptance."
+  ],
+  "review": {
+    "status": "pending independent strict review",
+    "score": null,
+    "actionableFindings": null
+  }
+}

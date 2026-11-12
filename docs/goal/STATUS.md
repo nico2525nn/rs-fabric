@@ -1,3 +1,18 @@
+<a id="m3-concurrent-action-start-fail-closed-2026-11-12"></a>
+## Latest status — M3 concurrent player-action START fail-closed slice — locally verified; independent review pending — 2026-11-12
+
+The M0–M12 Goal remains **active**. Dedicated branch `goal/m3-simultaneous-player-actions` is based on `origin/main` `294b9b00426c8c5058e206d0bc5af45c03d6aa14`; implementation commit `8a0a57581a21bb507ee8c4958b4985400c883099` / tree `bbcbbaa457e94de43734bfebfeb39e49d4f86063` leaves root `main` untouched. No merge is authorized. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+The Rust transport now rejects a second generation's `START_DESTROY_BLOCK` immediately while another action is unresolved under world-receipt backpressure, before the packet enters the deferred owner queue. The single shared tracker rule also rejects if its state is missing; a `START` during an acknowledged Java ABORT-consumption window still keeps the existing generation ordering. The isolated live fixture aligns the second player's view to the first player's real position without changing the target block, then synchronizes both clients' STARTs with one release barrier.
+
+Local gates passed: Gradle **506 tests / 66 XML reports** with zero failures, errors, or skips; Rust default **342 library + 32 binary + 1 integration + 1 doc** passed (one existing ignored library test); Rust `jvm-callback` **436 library + 55 binary + 1 integration + 1 doc** passed (one existing ignored library test); `cargo fmt --check`; Phase 1 Python **100/100**; M3 installed-player Python **135/135**. The headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 run admitted one START and rejected the distinct player's overlapping START, disconnected both before STOP, produced no world mutation receipt, and read the unchanged Glass from the same world and player identity after restart. The intended fail-closed runtime exit status was 1; the end-to-end smoke runner exited 0 with `M3_INSTALLED_CONCURRENT_ACTION_START_FAIL_CLOSED_AND_RECOVERY_OK`.
+
+Prism Launcher and Minecraft GUI were not started; the run also had display, Wayland, D-Bus, and audio endpoints unset. This specifically avoids the known focus-stealing GUI path; it does not claim focus-safe GUI launch. The raw result, exact artifact pins, hashes, and test logs are in [the verification section](VERIFICATION.md#m3-concurrent-action-start-fail-closed-2026-11-12) and [the evidence manifest](evidence/m3-concurrent-action-start-fail-closed-2026-11-12.json). A private PR and independent strict review are the next integration gate.
+
+This proves one fail-closed overlapping-START scenario only. Java remains the physical world and playerdata writer. It does not establish concurrent world commits, M3 Exit, arbitrary Fabric/Mixin/Create compatibility, soak, benchmark, release acceptance, or M4–M12 completion.
+
+---
+
 <a id="m3-installed-stone-placement-2026-11-12"></a>
 ## Latest status — M3 installed Stone action and pre-region crash recovery — private PR #375 merged — 2026-11-12
 
