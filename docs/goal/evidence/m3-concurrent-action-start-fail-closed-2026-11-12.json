@@ -186,17 +186,24 @@
   ],
   "review": {
     "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/377",
-    "status": "first independent review 8/10; P3 PR-description finding fixed; exact-head follow-up pending",
-    "reviewedHead": "6d6f2720a82088ab28e4a9f95b6373879cc32b4d",
-    "score": 8,
-    "actionableFindings": 1,
-    "findings": [
+    "status": "reviewed source and PR description; ledger-only final exact-head check pending",
+    "reviewedHead": "a7eae401fe6784f2821116f2a45d1905704d82ca",
+    "score": 9,
+    "actionableFindings": 0,
+    "reviews": [
       {
-        "severity": "P3",
-        "description": "PR description omitted rollback and explicit PLAN.md alignment context.",
-        "resolution": "Updated PR body with rationale, preconditions, risks, explicit PLAN.md alignment, and revert procedure.",
-        "followUpVerification": "pending independent review"
+        "head": "6d6f2720a82088ab28e4a9f95b6373879cc32b4d",
+        "score": 8,
+        "actionableFindings": 1,
+        "finding": "P3 PR description omitted rollback and explicit PLAN.md alignment context."
+      },
+      {
+        "head": "a7eae401fe6784f2821116f2a45d1905704d82ca",
+        "score": 9,
+        "actionableFindings": 0,
+        "recommendation": "merge after exact-head validation of the ledger-only follow-up"
       }
-    ]
+    ],
+    "remediation": "Added rationale, preconditions, risks, PLAN.md alignment, and rollback to the PR description."
   }
 }
