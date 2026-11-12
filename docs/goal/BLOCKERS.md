@@ -1,3 +1,13 @@
+## B-M3 update — distinct-session START backpressure regression corrected; exact-head review pending — 2026-11-12
+
+On dedicated branch `goal/m3-serialize-deferred-player-actions`, source commit `234b6ba04e27b63368ba3fb31ca5787f5e7749c4` / tree `05e9f8a932a35d9659e2e78bd74ed3bf67452d8a`, a distinct Rust-backed player generation's START is retained in the bounded FIFO while another world action awaits its exact durable receipt. The active owner tracker is not mutated; unavailable tracker state remains fail-closed. The exact-head tests and headless real Fabric run prove queue admission followed by owner-deadline failure, both session closures, no receipt/mutation, and same-world/player Glass state 519 readback.
+
+This resolves the PR #377 overlapping-distinct-START rejection regression for this bounded queue path only. The integration does not prove successful live promotion of a queued second-player action; receipt ordering/promotion is covered by Rust unit tests. Java remains the physical Minecraft world writer. PR creation and independent strict review are pending; do not merge until the exact PR head has zero actionable findings and its local gates remain green. B-M3, M3 Exit, full recovery and compatibility matrices, performance/soak/release, and M4–M12 remain open.
+
+See [the exact-source verification](VERIFICATION.md#m3-concurrent-action-start-timeout-2026-11-12) and [the result manifest](evidence/m3-concurrent-action-start-timeout-2026-11-12.json).
+
+---
+
 ## B-M3 update — overlapping player action STARTs fail closed before owner backpressure — 2026-11-12
 
 Implementation commit `8a0a57581a21bb507ee8c4958b4985400c883099` adds an ingress check for a second generation's `START_DESTROY_BLOCK` while the prior action still owns the shared world-receipt gate. A real Fabric 1.20.1 server with two synchronized headless Protocol 763 clients accepted one START, rejected the other with generation/UUID-bound diagnostics, closed both sessions before STOP, kept Glass unchanged, and read it from the same world after restart. Both Rust configurations, Gradle/JUnit, and Python gates passed locally. Private [PR #377](https://github.com/nico2525nn/rs-fabric/pull/377) was squash-merged as `44cda37a023cf7b1d2157132693617e9ca16adba`; its merge tree matches reviewed head `24cb553ae61690c420c946db8e1a823cf6f7bf36`. Independent strict review scored 9/10 with zero actionable findings. This closes only the overlapping-START queueing gap.

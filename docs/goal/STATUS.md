@@ -1,3 +1,18 @@
+<a id="m3-concurrent-action-start-timeout-2026-11-12"></a>
+## Latest status — M3 distinct-generation START is queued behind the durable owner — local exact-head gates and headless Minecraft pass; PR/review pending — 2026-11-12
+
+The M0–M12 Goal remains **active**. On dedicated branch `goal/m3-serialize-deferred-player-actions`, source commit `234b6ba04e27b63368ba3fb31ca5787f5e7749c4` / tree `05e9f8a932a35d9659e2e78bd74ed3bf67452d8a` is based directly on current `origin/main` `0d107291b5868f030dba2d24222f7c95479982e5`. Root `main` was not changed. `PLAN.md` and the M0–M12 architecture plan were not changed.
+
+This follow-up corrects the merged PR #377 behavior that immediately rejected a valid distinct-session START during an unresolved durable world receipt. The transport now checks that the shared action tracker exists, then keeps the START in the existing bounded FIFO backpressure queue without mutating the active owner. Missing tracker state still fails closed. Existing receipt promotion tests verify that the queued START/STOP frames are emitted in order only after the exact durable receipt is accepted.
+
+On exact source commit/tree above, local gates passed: Gradle clean test **506 tests / 66 XML reports / zero failures, errors, or skips**; Rust default **342 library passed (1 existing ignored), 32 binary, 1 integration, 1 doc**; Rust jvm-callback **436 library passed (1 existing ignored), 55 binary, 1 integration, 1 doc**; M3 Python **136/136**; Phase 1 Python **100/100**; formatting, Python compilation, and diff checks passed. GitHub Actions were not used.
+
+The installed headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 profile ended with `M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK`. Two distinct offline clients were bound to one real Fabric server. Generation 1 owned the first START; generation 2's 13-byte START was deferred. Neither client sent STOP, so the owner deadline expired; both sessions closed before any receipt or world mutation. A fresh runtime for the same world and UUID read saved Glass state 519, and the headless client received state 519 in Chunk Data. The runtime's intended fail-closed exit code was 1; the smoke runner exited 0. The copied [source-bound result](evidence/m3-concurrent-action-start-timeout-2026-11-12.json) records the clean source commit/tree and artifact hashes.
+
+All Minecraft verification was headless with DISPLAY, Wayland, D-Bus, PulseAudio/PipeWire and JVM override variables unset. No Prism or Minecraft GUI/audio process was launched, and no focus-safe GUI claim is made. The accepted scope is only this unmatched-overlap timeout and no-mutation recovery; a successful live queued second-player world action is not proved by this profile. Java remains the physical world/playerdata writer. M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, release, and M4–M12 remain open. The implementation PR and independent exact-head review are pending.
+
+---
+
 <a id="m3-concurrent-action-start-fail-closed-2026-11-12"></a>
 ## Latest status — M3 concurrent player-action START fail-closed slice — private PR #377 merged; 9/10, zero findings — 2026-11-12
 
