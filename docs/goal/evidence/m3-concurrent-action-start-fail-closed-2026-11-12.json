@@ -7,6 +7,16 @@
     "branch": "goal/m3-simultaneous-player-actions",
     "workingTreeClean": true
   },
+  "merge": {
+    "pullRequest": 377,
+    "mergedAt": "2026-11-12T01:01:35Z",
+    "mergeCommit": "44cda37a023cf7b1d2157132693617e9ca16adba",
+    "reviewedHead": "24cb553ae61690c420c946db8e1a823cf6f7bf36",
+    "reviewedTree": "69f409d3691a292b23353cc50d1ea57c0bb6e668",
+    "mergeTree": "69f409d3691a292b23353cc50d1ea57c0bb6e668",
+    "treeMatchesReviewedHead": true,
+    "githubActionsDispatched": false
+  },
   "profile": "concurrent-player-action-start-fail-closed-and-same-world-recovery",
   "fixtureWorld": "rs-fabric-m3-d840983f06a24d32bf4399d0360178b6",
   "worldId": "5a4e6b0d-e6c8-4dd5-a9f6-106c5504c8b4",
@@ -186,8 +196,8 @@
   ],
   "review": {
     "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/377",
-    "status": "reviewed source, PR description, and ledger; final score 9/10 with zero actionable findings",
-    "reviewedHead": "f464d9ca049581d9ca8ac1ae30115f027b538873",
+    "status": "merged after exact-head independent review; final score 9/10 with zero actionable findings",
+    "reviewedHead": "24cb553ae61690c420c946db8e1a823cf6f7bf36",
     "score": 9,
     "actionableFindings": 0,
     "reviews": [
@@ -205,6 +215,12 @@
       },
       {
         "head": "f464d9ca049581d9ca8ac1ae30115f027b538873",
+        "score": 9,
+        "actionableFindings": 0,
+        "recommendation": "merge"
+      },
+      {
+        "head": "24cb553ae61690c420c946db8e1a823cf6f7bf36",
         "score": 9,
         "actionableFindings": 0,
         "recommendation": "merge"
