@@ -4882,6 +4882,11 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
             or action["startSequence"] <= 0
             or type(action.get("expectedInitialStateId")) is not int
             or action["expectedInitialStateId"] <= 0
+            or not isinstance(action.get("startBarrier"), dict)
+            or type(action["startBarrier"].get("keepAliveResponses")) is not int
+            or action["startBarrier"]["keepAliveResponses"] < 0
+            or type(action["startBarrier"].get("packetsObserved")) is not int
+            or action["startBarrier"]["packetsObserved"] < 0
         ):
             raise RuntimeError(f"{username} report does not prove one START and disconnect before STOP")
         expected_client_actions.append(
@@ -4963,6 +4968,26 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
         or opened_identities != bound_identities
     ):
         raise RuntimeError("Rust authentication, opened sessions, and Java bindings disagree on player identities")
+    aligned_view_rows = _marker_lines(output, "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED ")
+    aligned_view_pattern = re.compile(
+        rf"RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED first_uuid=({uuid_pattern}) "
+        rf"second_uuid=({uuid_pattern}) position=(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+) "
+        rf"yaw=(-?\d+\.\d+) pitch=(-?\d+\.\d+) exact_target=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+    )
+    aligned_view = aligned_view_pattern.fullmatch(
+        aligned_view_rows[0] if len(aligned_view_rows) == 1 else ""
+    )
+    exact_player_uuids = {uuid for _generation, uuid in opened_identities.values()}
+    if (
+        aligned_view is None
+        or {aligned_view.group(1).lower(), aligned_view.group(2).lower()} != exact_player_uuids
+        or aligned_view.group(1).lower() == aligned_view.group(2).lower()
+        or tuple(map(int, aligned_view.groups()[7:10])) != position
+    ):
+        raise RuntimeError(
+            "Java did not align the distinct second player's view to the first player's exact shared Glass target"
+        )
     bound_counts = {row.group(3): int(row.group(4)) for row in bound}
     if set(bound_counts.values()) != {1, 2}:
         raise RuntimeError("the second Java binding did not observe both simultaneously connected players")

@@ -20,7 +20,10 @@ use valence::{
     prelude::IntoSystemConfigs,
     protocol::{
         encode::WritePacket,
-        packets::play::{BookUpdateC2s, KeepAliveC2s, PlayerActionC2s, PlayerInteractBlockC2s},
+        packets::play::{
+            player_action_c2s::PlayerAction, BookUpdateC2s, KeepAliveC2s, PlayerActionC2s,
+            PlayerInteractBlockC2s,
+        },
         profile::Property,
         Packet,
     },
@@ -1918,6 +1921,16 @@ fn observe_deferred_action(
     observe_deferred_action_at(state, generation, player_uuid, action, Instant::now())
 }
 
+fn player_action_transaction_rejection(
+    generation: u64,
+    player_uuid: Uuid,
+    error: String,
+) -> String {
+    format!(
+        "M3 Rust player-action transaction rejected generation={generation} uuid={player_uuid}: {error}"
+    )
+}
+
 fn observe_deferred_action_at(
     state: &mut M3PlayerTransportState,
     generation: u64,
@@ -1933,24 +1946,14 @@ fn observe_deferred_action_at(
     };
     let require_action_receipt = state.require_player_action_world_receipt;
     let permit = match action {
-        DeferredAction::BlockAction(action) => tracker.observe(
-            generation,
-            player_uuid,
-            action,
-            observed_at,
-        ),
-        DeferredAction::BlockPlacement(interaction) => tracker.observe_placement(
-            generation,
-            player_uuid,
-            interaction,
-            observed_at,
-        ),
+        DeferredAction::BlockAction(action) => {
+            tracker.observe(generation, player_uuid, action, observed_at)
+        }
+        DeferredAction::BlockPlacement(interaction) => {
+            tracker.observe_placement(generation, player_uuid, interaction, observed_at)
+        }
     }
-    .map_err(|error| {
-        format!(
-            "M3 Rust player-action transaction rejected generation={generation} uuid={player_uuid}: {error}"
-        )
-    })?;
+    .map_err(|error| player_action_transaction_rejection(generation, player_uuid, error))?;
     let Some(permit) = permit else {
         return Ok(None);
     };
@@ -2039,6 +2042,30 @@ fn observe_deferred_action_at(
         world_expectation: expectation,
         abort_acknowledgement,
     }))
+}
+
+fn reject_backpressured_unresolved_start(
+    state: &M3PlayerTransportState,
+    generation: u64,
+    player_uuid: Uuid,
+    action: Option<&DeferredAction>,
+) -> Result<(), String> {
+    let Some(DeferredAction::BlockAction(packet)) = action else {
+        return Ok(());
+    };
+    if packet.action != PlayerAction::StartDestroyBlock {
+        return Ok(());
+    }
+    let Some(tracker) = state.player_action_tracker.as_ref() else {
+        return Err(player_action_transaction_rejection(
+            generation,
+            player_uuid,
+            "M3 player-action tracker is unavailable during world-receipt backpressure".into(),
+        ));
+    };
+    tracker
+        .ensure_start_has_no_unresolved_action()
+        .map_err(|error| player_action_transaction_rejection(generation, player_uuid, error))
 }
 
 fn mark_action_abort_dispatched(
@@ -2589,6 +2616,17 @@ fn collect_player_packets(
                 || (state.action_owner_generation == Some(generation)
                     && state.action_owner_awaiting_receipt))
         {
+            if let Err(error) = reject_backpressured_unresolved_start(
+                &state,
+                generation,
+                player_uuid,
+                action.as_ref(),
+            ) {
+                eprintln!("{error}");
+                state.failure = Some(error);
+                clear_inbound_queues(&mut state);
+                return;
+            }
             if keep_alive {
                 if enqueue_inbound_packet(&mut state, generation, frame, None, None).is_err() {
                     return;
@@ -3495,13 +3533,14 @@ mod tests {
         parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
         promote_deferred_inbound_at, protocol_763_block_update_trace,
-        release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
-        require_player_action_world_receipt, take_next_inbound_keepalive,
-        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
-        AuthenticatedProfile, BlockUpdateTrace, DeferredAction, M3PlayerActionObservation,
-        M3PlayerTransportState, M3WorldCommitReceipt, M3WorldSnapshotExpectation,
-        PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
-        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        reject_backpressured_unresolved_start, release_action_owner_after_dispatch,
+        release_uncommitted_action_owner_after_session_close, require_player_action_world_receipt,
+        take_next_inbound_keepalive, take_outbound_stream_chunk, valid_frame,
+        world_snapshot_expectation, ActiveSession, AuthenticatedProfile, BlockUpdateTrace,
+        DeferredAction, M3PlayerActionObservation, M3PlayerTransportState, M3WorldCommitReceipt,
+        M3WorldSnapshotExpectation, PendingJavaPacket, PlayerActionAbortAcknowledgement,
+        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -3611,6 +3650,95 @@ mod tests {
             direction: Direction::Up,
             sequence: VarInt(sequence),
         }
+    }
+
+    #[test]
+    fn competing_start_fails_closed_before_entering_world_owner_backpressure_queue() {
+        let mut state = receipt_backpressure_state();
+        let first_position = BlockPos::new(2, 70, 2);
+        observe_deferred_action(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                first_position,
+                10,
+            ))),
+        )
+        .unwrap();
+        state.action_owner_awaiting_receipt = true;
+
+        let error = reject_backpressured_unresolved_start(
+            &state,
+            2,
+            Uuid::from_u128(2),
+            Some(&DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                first_position,
+                20,
+            ))),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error,
+            "M3 Rust player-action transaction rejected generation=2 uuid=00000000-0000-0000-0000-000000000002: M3 player-action START arrived before the prior action completed and was read back"
+        );
+        assert_eq!(state.action_owner_generation, Some(1));
+        assert!(state.deferred_inbound.is_empty());
+        assert!(state
+            .player_action_tracker
+            .as_ref()
+            .unwrap()
+            .has_unresolved_action());
+    }
+
+    #[test]
+    fn backpressured_start_fails_closed_when_action_tracker_is_missing() {
+        let mut state = transport_state_with_sessions(2);
+        state.require_player_action_world_receipt = true;
+        state.action_owner_generation = Some(1);
+        state.action_owner_awaiting_receipt = true;
+
+        let error = reject_backpressured_unresolved_start(
+            &state,
+            2,
+            Uuid::from_u128(2),
+            Some(&DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(2, 70, 2),
+                20,
+            ))),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error,
+            "M3 Rust player-action transaction rejected generation=2 uuid=00000000-0000-0000-0000-000000000002: M3 player-action tracker is unavailable during world-receipt backpressure"
+        );
+    }
+
+    #[test]
+    fn start_while_abort_consumption_is_pending_keeps_existing_generation_ordering() {
+        let (state, _) = state_with_pending_abort_acknowledgement();
+        assert!(!state
+            .player_action_tracker
+            .as_ref()
+            .unwrap()
+            .has_unresolved_action());
+
+        reject_backpressured_unresolved_start(
+            &state,
+            2,
+            Uuid::from_u128(2),
+            Some(&DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                BlockPos::new(2, 70, 2),
+                20,
+            ))),
+        )
+        .unwrap();
     }
 
     fn durable_commit_receipt_for_snapshot(

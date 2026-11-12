@@ -564,6 +564,7 @@ fn validate_m3_test_probe_environment(
             cross_target_probe_configured = true;
             continue;
         }
+        #[cfg(feature = "jvm-callback")]
         if name == M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV
             && mode == M3InstalledPlayerSessionMode::GlassBreak
             && value == "1"
@@ -4087,6 +4088,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "jvm-callback")]
     #[test]
     fn installed_m3_concurrent_action_overlap_probe_is_exactly_scoped() {
         let environment = "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
@@ -4109,6 +4111,21 @@ mod tests {
             exact_probe
         )
         .is_err());
+    }
+
+    #[cfg(not(feature = "jvm-callback"))]
+    #[test]
+    fn installed_m3_concurrent_action_overlap_probe_requires_jvm_callback_feature() {
+        let error = validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::GlassBreak,
+            [(
+                "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP".to_string(),
+                "1".to_string(),
+            )],
+        )
+        .unwrap_err();
+
+        assert!(error.contains("cannot be combined with Phase 4 or M3 test-probe"));
     }
 
     #[test]

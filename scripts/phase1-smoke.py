@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import select
 import socket
 import struct
 import time
@@ -307,7 +308,7 @@ def decode_chunk_target_block_state(packet_body, target_position):
 def decode_auto_player_action_observation(kind, observation, target_position):
     """Resolve the exact target state from an ordered Block Update or Chunk Data event."""
     if kind == "block-update":
-        return observation if observation["position"] == target_position else None
+        return {**observation, "source": "block-update"} if observation["position"] == target_position else None
     if kind != "chunk-data":
         raise ValueError(f"unknown automatic M3 action observation kind: {kind}")
     chunk_coordinates, packet_body = observation
@@ -429,8 +430,7 @@ def verify_status(host, port, timeout):
         return status
 
 
-def read_play_packet(sock, compression_enabled, *, allow_set_compression=True):
-    wire = read_exact(sock, read_socket_varint(sock))
+def decode_play_packet_frame(wire, compression_enabled, *, allow_set_compression=True):
     first_id, offset = decode_varint(wire)
     if not compression_enabled and allow_set_compression and first_id == 3:
         threshold, _ = decode_varint(wire, offset)
@@ -450,6 +450,141 @@ def read_play_packet(sock, compression_enabled, *, allow_set_compression=True):
 
     packet_id, _ = decode_varint(body)
     return packet_id, body, None, compressed_frame
+
+
+def read_play_packet(sock, compression_enabled, *, allow_set_compression=True):
+    wire = read_exact(sock, read_socket_varint(sock))
+    return decode_play_packet_frame(
+        wire,
+        compression_enabled,
+        allow_set_compression=allow_set_compression,
+    )
+
+
+def wait_for_player_action_release(
+    sock,
+    release_path,
+    timeout,
+    compression_enabled,
+    compression_threshold,
+    position,
+    expected_initial_state_id,
+    max_response_packet_count,
+):
+    """Wait for the synchronized START barrier while servicing live Play packets."""
+    deadline = time.monotonic() + timeout
+    receive_buffer = bytearray()
+    packet_count = 0
+    total_body_bytes = 0
+    keepalive_responses = 0
+
+    while True:
+        release_ready = release_path.exists()
+        if release_ready and release_path.is_symlink():
+            raise ValueError("M3 player-action barrier release cannot be a symlink")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 and not release_ready:
+            raise TimeoutError(
+                f"M3 player-action barrier was not released within {timeout:g}s: {release_path}"
+            )
+        if release_ready and not receive_buffer:
+            wait_interval = 0
+        else:
+            if remaining <= 0:
+                raise TimeoutError(
+                    "M3 player-action barrier did not finish reading a Protocol 763 frame before timeout"
+                )
+            wait_interval = min(0.05, remaining)
+        try:
+            readable, _, _ = select.select([sock], [], [], wait_interval)
+        except InterruptedError:
+            continue
+        if not readable:
+            if release_ready and not receive_buffer:
+                break
+            continue
+        chunk = sock.recv(65_536)
+        if not chunk:
+            raise ConnectionError("server closed the player session while waiting at the START barrier")
+        receive_buffer.extend(chunk)
+        if len(receive_buffer) > MAX_PROTOCOL_FRAME_BYTES + 65_541:
+            raise ValueError("M3 player-action barrier receive buffer exceeded its frame bound")
+
+        while receive_buffer:
+            try:
+                frame_length, frame_header_bytes = decode_varint(receive_buffer)
+            except EOFError:
+                break
+            if frame_length < 0 or frame_length > MAX_PROTOCOL_FRAME_BYTES:
+                raise ValueError("M3 player-action barrier received an out-of-bounds Protocol 763 frame")
+            frame_end = frame_header_bytes + frame_length
+            if len(receive_buffer) < frame_end:
+                break
+            wire = bytes(receive_buffer[frame_header_bytes:frame_end])
+            del receive_buffer[:frame_end]
+            packet_id, body, threshold, _ = decode_play_packet_frame(
+                wire,
+                compression_enabled,
+                allow_set_compression=False,
+            )
+            if threshold is not None or body is None:
+                raise ValueError("server changed compression while the M3 START barrier was active")
+            packet_count += 1
+            total_body_bytes += len(body)
+            validate_response_budget(packet_count, 0, total_body_bytes, max_response_packet_count)
+
+            if packet_id == 35:
+                _, offset = decode_varint(body)
+                keep_alive_id = body[offset : offset + 8]
+                if len(keep_alive_id) != 8 or offset + 8 != len(body):
+                    raise ValueError("invalid keep-alive packet while waiting at the M3 START barrier")
+                send_play_packet(
+                    sock,
+                    18,
+                    keep_alive_id,
+                    compression_enabled,
+                    compression_threshold,
+                )
+                keepalive_responses += 1
+            elif packet_id == 60:
+                _, offset = decode_varint(body)
+                teleport_id_offset = offset + 33  # Position, rotation, and relative flags.
+                if len(body) <= teleport_id_offset:
+                    raise ValueError("short player-position synchronization at the M3 START barrier")
+                teleport_id, _ = decode_varint(body, teleport_id_offset)
+                send_play_packet(
+                    sock,
+                    0,
+                    encode_varint(teleport_id),
+                    compression_enabled,
+                    compression_threshold,
+                )
+            elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
+                updates = decode_block_updates(body)
+                changed = [
+                    update
+                    for update in updates
+                    if update["position"] == tuple(position)
+                    and update["stateId"] != expected_initial_state_id
+                ]
+                if changed:
+                    raise ValueError(
+                        "M3 target changed before the synchronized START barrier was released: "
+                        f"expected_state_id={expected_initial_state_id} updates={changed[-8:]}"
+                    )
+            elif packet_id == 26:
+                raise ConnectionError("server sent Disconnect while the M3 START barrier was active")
+
+    if (
+        release_path.is_symlink()
+        or not release_path.is_file()
+        or release_path.read_text(encoding="utf-8") != "release\n"
+    ):
+        raise ValueError("M3 player-action barrier release must be a valid regular file")
+    return {
+        "keepAliveResponses": keepalive_responses,
+        "packetsObserved": packet_count,
+    }
 
 
 def wait_for_server_close(sock, timeout, compression_enabled, compression_threshold):
@@ -751,6 +886,46 @@ def player_view_ray_block_intersection_distance(
     return max(0.0, entry)
 
 
+def player_view_ray_block_positions(position, rotation, maximum_distance):
+    """Enumerate bounded voxel candidates crossed by the server-authoritative view ray."""
+    if len(position) != 3 or len(rotation) != 2:
+        raise ValueError("M3 ray candidates require a position triple and yaw/pitch pair")
+    if not all(math.isfinite(value) for value in (*position, *rotation, maximum_distance)):
+        raise ValueError("M3 ray candidates contain a non-finite position, angle, or distance")
+    if not 0.0 < maximum_distance <= 6.0:
+        raise ValueError("M3 ray candidate distance must be between zero and six blocks")
+
+    yaw = math.radians(rotation[0])
+    pitch = math.radians(rotation[1])
+    direction = (
+        -math.sin(yaw) * math.cos(pitch),
+        -math.sin(pitch),
+        math.cos(yaw) * math.cos(pitch),
+    )
+    origin = (position[0], position[1] + 1.62, position[2])
+    sample_count = max(1, math.ceil(maximum_distance * 64))
+    candidates = []
+    seen = set()
+    for sample_index in range(sample_count + 1):
+        distance = maximum_distance * sample_index / sample_count
+        point = tuple(origin[index] + distance * direction[index] for index in range(3))
+        axis_cells = []
+        for coordinate in point:
+            nearest_grid_line = round(coordinate)
+            if math.isclose(coordinate, nearest_grid_line, rel_tol=0.0, abs_tol=1e-9):
+                axis_cells.append((nearest_grid_line - 1, nearest_grid_line))
+            else:
+                axis_cells.append((math.floor(coordinate),))
+        for x in axis_cells[0]:
+            for y in axis_cells[1]:
+                for z in axis_cells[2]:
+                    candidate = (x, y, z)
+                    if candidate not in seen:
+                        seen.add(candidate)
+                        candidates.append(candidate)
+    return candidates
+
+
 def player_view_ray_adjacent_block_after_target(position, rotation, block_position):
     """Return the unique adjacent cell reached when the server view ray exits a block."""
     if len(position) != 3 or len(rotation) != 2 or len(block_position) != 3:
@@ -813,43 +988,63 @@ def select_m3_player_action_target_from_server_updates(
     rotation,
     *,
     require_adjacent_pair=False,
+    require_block_update=False,
 ):
     """Choose the nearest updated non-Air block on the server-authoritative view ray."""
     maximum_distance = 6.0 if require_adjacent_pair else M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE
+    ray_candidates_by_chunk = collections.defaultdict(list)
+    for candidate in player_view_ray_block_positions(position, rotation, maximum_distance):
+        ray_candidates_by_chunk[(candidate[0] // 16, candidate[2] // 16)].append(candidate)
     latest_by_position = {}
+    block_update_positions = set()
     for observation_index, (kind, observation) in enumerate(observations):
-        if kind != "block-update":
-            continue
-        if not isinstance(observation, dict):
-            raise ValueError("M3 server Block Update observation must be an object")
-        block_position = observation.get("position")
-        state_id = observation.get("stateId")
-        if (
-            not isinstance(block_position, tuple)
-            or len(block_position) != 3
-            or not isinstance(state_id, int)
-            or isinstance(state_id, bool)
-            or state_id < 0
-        ):
-            raise ValueError("M3 server Block Update observation has invalid position or state ID")
-        ray_entry_distance = player_view_ray_block_intersection_distance(
-            position,
-            rotation,
-            block_position,
-            maximum_distance=maximum_distance,
-        )
-        if ray_entry_distance is not None:
-            latest_by_position[block_position] = {
-                "position": block_position,
-                "stateId": state_id,
-                "rayEntryDistance": ray_entry_distance,
-                "observationIndex": observation_index,
-            }
+        if kind == "block-update":
+            candidates = (observation,)
+        elif kind == "chunk-data":
+            chunk_coordinates, _packet_body = observation
+            candidates = (
+                decode_auto_player_action_observation("chunk-data", observation, candidate)
+                for candidate in ray_candidates_by_chunk.get(chunk_coordinates, ())
+            )
+        else:
+            raise ValueError(f"unknown automatic M3 action observation kind: {kind}")
+        for candidate in candidates:
+            if candidate is None:
+                continue
+            if not isinstance(candidate, dict):
+                raise ValueError("M3 server Block Update observation must be an object")
+            block_position = candidate.get("position")
+            state_id = candidate.get("stateId")
+            if (
+                not isinstance(block_position, tuple)
+                or len(block_position) != 3
+                or not isinstance(state_id, int)
+                or isinstance(state_id, bool)
+                or state_id < 0
+            ):
+                raise ValueError("M3 server Block Update observation has invalid position or state ID")
+            ray_entry_distance = player_view_ray_block_intersection_distance(
+                position,
+                rotation,
+                block_position,
+                maximum_distance=maximum_distance,
+            )
+            if ray_entry_distance is not None:
+                latest_by_position[block_position] = {
+                    "position": block_position,
+                    "stateId": state_id,
+                    "rayEntryDistance": ray_entry_distance,
+                    "observationIndex": observation_index,
+                    "source": candidate.get("source", kind),
+                }
+                if kind == "block-update":
+                    block_update_positions.add(block_position)
 
     candidates = [
         candidate
         for candidate in latest_by_position.values()
         if candidate["stateId"] > 0
+        and (not require_block_update or candidate["position"] in block_update_positions)
     ]
     if not candidates:
         return None
@@ -884,6 +1079,7 @@ def select_m3_player_action_target_from_server_updates(
         "stateId": selected["stateId"],
         "rayEntryDistance": selected["rayEntryDistance"],
         "candidateUpdateCount": len(candidates),
+        "source": selected["source"],
     }
 
 
@@ -1148,6 +1344,7 @@ def perform_m3_player_block_break(
             flush=True,
         )
 
+    start_barrier = {"keepAliveResponses": 0, "packetsObserved": 0}
     if ready_file is not None:
         ready_path = Path(ready_file)
         release_path = Path(release_file)
@@ -1162,19 +1359,16 @@ def perform_m3_player_block_break(
         ready_temporary_path.write_text("ready\n", encoding="utf-8")
         ready_temporary_path.replace(ready_path)
         print(f"M3_PLAYER_BREAK_BARRIER_READY path={ready_path}", flush=True)
-        deadline = time.monotonic() + timeout
-        while not release_path.exists():
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"M3 player-action barrier was not released within {timeout:g}s: {release_path}"
-                )
-            time.sleep(0.01)
-        if (
-            release_path.is_symlink()
-            or not release_path.is_file()
-            or release_path.read_text(encoding="utf-8") != "release\n"
-        ):
-            raise ValueError("M3 player-action barrier release must be a valid regular file")
+        start_barrier = wait_for_player_action_release(
+            sock,
+            release_path,
+            timeout,
+            compression_enabled,
+            compression_threshold,
+            position,
+            expected_initial_state_id,
+            max_response_packet_count,
+        )
         print(f"M3_PLAYER_BREAK_BARRIER_RELEASED path={release_path}", flush=True)
 
     if reject_duplicate_start:
@@ -1508,6 +1702,7 @@ def perform_m3_player_block_break(
                     "targetUnchanged": True,
                     "expectedInitialStateId": expected_initial_state_id,
                     "packetsObserved": packet_count,
+                    "startBarrier": start_barrier,
                 }
                 print(
                     "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
@@ -2503,10 +2698,10 @@ def verify_login_and_chunks(
         inventory_observation_deadline = login_started_at + 2 * timeout
         inventory_observation_started = False
 
-        def discover_auto_sequential_action_targets():
+        def discover_auto_player_action_target():
             nonlocal action_target_position, break_block_position, second_break_block_position
             if (
-                not (break_second_same_block or break_second_block)
+                break_block_position is None
                 or action_target_position != "auto"
                 or spawn_position is None
                 or spawn_rotation is None
@@ -2517,6 +2712,7 @@ def verify_login_and_chunks(
                 spawn_position,
                 spawn_rotation,
                 require_adjacent_pair=break_second_block,
+                require_block_update=break_expect_disconnect_before_stop,
             )
             if selected is None:
                 return False
@@ -2530,6 +2726,8 @@ def verify_login_and_chunks(
                     spawn_rotation,
                     selected["position"],
                 )
+                if break_second_block
+                else None
             )
             player_action_block_updates.clear()
             player_action_second_block_updates.clear()
@@ -2542,7 +2740,7 @@ def verify_login_and_chunks(
                 if second_break_block_position == action_target_position:
                     if update is not None:
                         player_action_second_block_updates.append(update)
-                else:
+                elif second_break_block_position is not None:
                     update = decode_auto_player_action_observation(
                         kind, observation, second_break_block_position
                     )
@@ -2552,7 +2750,7 @@ def verify_login_and_chunks(
                 "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
                 f"position={action_target_position} state_id={selected['stateId']} "
                 f"ray_entry_distance={selected['rayEntryDistance']:.6f} "
-                f"candidate_update_count={selected['candidateUpdateCount']}",
+                f"candidate_update_count={selected['candidateUpdateCount']} source={selected['source']}",
                 flush=True,
             )
             return True
@@ -2587,7 +2785,7 @@ def verify_login_and_chunks(
                 )
                 if update is not None:
                     player_action_second_block_updates.append(update)
-            discover_auto_sequential_action_targets()
+            discover_auto_player_action_target()
 
         while time.monotonic() < idle_deadline:
             try:
@@ -2749,8 +2947,24 @@ def verify_login_and_chunks(
                     settings_sent = True
                 elif packet_id == 60:
                     _, offset = decode_varint(body)
+                    previous_spawn_position = spawn_position
+                    previous_spawn_rotation = spawn_rotation
                     spawn_position = struct.unpack_from(">ddd", body, offset)
                     spawn_rotation = struct.unpack_from(">ff", body, offset + 24)
+                    if (
+                        auto_player_action_target
+                        and break_block_position is not None
+                        and previous_spawn_position is not None
+                        and (
+                            spawn_position != previous_spawn_position
+                            or spawn_rotation != previous_spawn_rotation
+                        )
+                    ):
+                        action_target_position = "auto"
+                        break_block_position = "auto"
+                        second_break_block_position = None
+                        player_action_block_updates.clear()
+                        player_action_second_block_updates.clear()
                     offset += 32  # Three doubles and two floats precede flags.
                     flags = body[offset]
                     assert not flags & 0b0000_0010, "spawn Y must be absolute"
@@ -2763,8 +2977,8 @@ def verify_login_and_chunks(
                         ]
                     if auto_player_action_target:
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
-                        if break_second_same_block or break_second_block:
-                            discover_auto_sequential_action_targets()
+                        if break_block_position is not None and not break_block_forward:
+                            discover_auto_player_action_target()
                         else:
                             action_target_position = player_action_target_from_view(
                                 spawn_position,
@@ -2858,7 +3072,16 @@ def verify_login_and_chunks(
                 )
                 and (
                     action_target_position is None
-                    or any(update["stateId"] != 0 for update in player_action_block_updates)
+                    or (
+                        any(update["stateId"] != 0 for update in player_action_block_updates)
+                        and (
+                            not break_expect_disconnect_before_stop
+                            or any(
+                                update["stateId"] != 0 and update.get("source") == "block-update"
+                                for update in player_action_block_updates
+                            )
+                        )
+                    )
                 )
                 and (
                     not (break_second_block or break_second_same_block)
