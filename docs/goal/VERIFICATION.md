@@ -50,7 +50,7 @@ The recorded Rust executable was 290,413,480 bytes (SHA-256 `cbd203c80146213ec3b
 
 ### Limits and review gate
 
-This is one bounded fail-closed test using offline loopback identities. It does not establish online authentication, concurrent world commits, a Rust physical writer, arbitrary Fabric/Mixin/Create compatibility, Prism focus-safe launch, M3 Exit, soak/performance, release acceptance, or M4–M12 completion. Java remains the physical world and playerdata writer; B-M3 remains Critical/Open. No GUI/audio endpoint was enabled and no Prism or Minecraft GUI was launched. The private PR must receive an independent strict exact-head review with no actionable findings before merge.
+This is one bounded fail-closed test using offline loopback identities. It does not establish online authentication, concurrent world commits, a Rust physical writer, arbitrary Fabric/Mixin/Create compatibility, Prism focus-safe launch, M3 Exit, soak/performance, release acceptance, or M4–M12 completion. Java remains the physical world and playerdata writer; B-M3 remains Critical/Open. No GUI/audio endpoint was enabled and no Prism or Minecraft GUI was launched. Private [PR #377](https://github.com/nico2525nn/rs-fabric/pull/377) remains Draft pending an independent strict review of its exact head with no actionable findings before merge.
 
 ---
 

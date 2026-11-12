@@ -185,6 +185,7 @@
     "This is not online-authentication, Prism focus-safe launch, arbitrary Fabric/Mixin/Create compatibility, soak, benchmark, or M4-M12 acceptance."
   ],
   "review": {
+    "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/377",
     "status": "pending independent strict review",
     "score": null,
     "actionableFindings": null
