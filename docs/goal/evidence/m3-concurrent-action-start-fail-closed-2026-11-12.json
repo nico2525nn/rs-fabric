@@ -186,8 +186,17 @@
   ],
   "review": {
     "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/377",
-    "status": "pending independent strict review",
-    "score": null,
-    "actionableFindings": null
+    "status": "first independent review 8/10; P3 PR-description finding fixed; exact-head follow-up pending",
+    "reviewedHead": "6d6f2720a82088ab28e4a9f95b6373879cc32b4d",
+    "score": 8,
+    "actionableFindings": 1,
+    "findings": [
+      {
+        "severity": "P3",
+        "description": "PR description omitted rollback and explicit PLAN.md alignment context.",
+        "resolution": "Updated PR body with rationale, preconditions, risks, explicit PLAN.md alignment, and revert procedure.",
+        "followUpVerification": "pending independent review"
+      }
+    ]
   }
 }
