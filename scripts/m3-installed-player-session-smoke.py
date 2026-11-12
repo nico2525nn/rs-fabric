@@ -113,6 +113,7 @@ FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.p
 RUST_AUTHENTICATED = "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED "
 RUST_PLAYER_OPENED = "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED "
 RUST_PLAYER_BOUND = "RS_FABRIC_M3_RUST_PLAYER_BOUND "
+RUST_PLAYER_CLOSE_REQUEST_ACCEPTED = "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED "
 RUST_PLAYER_COMPLETE = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE "
 RUST_PLAYER_RETIRED = "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED "
 ONLINE_AUTH_MODE = "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE "
@@ -4834,6 +4835,282 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
         "trackerFailure": failure_rows[0],
         "worldMutationReceiptIssued": False,
         "acceptedReceiptCount": 0,
+    }
+
+
+def verify_concurrent_action_start_fail_closed(output, client_output, client_pair_evidence):
+    """Bind two synchronized live-player STARTs to one exact fail-closed tracker rejection."""
+    usernames = ("M3OverlapA", "M3OverlapB")
+    clients = client_pair_evidence.get("players") if isinstance(client_pair_evidence, dict) else None
+    if not isinstance(clients, dict) or set(clients) != set(usernames):
+        raise RuntimeError("concurrent action START evidence must contain exactly both named Protocol 763 clients")
+    shared_release = client_pair_evidence.get("sharedRelease")
+    ready_barriers = client_pair_evidence.get("readyBarriers")
+    if (
+        not isinstance(shared_release, dict)
+        or shared_release.get("path") != "concurrent-action-start.release"
+        or shared_release.get("bytes") != len("release\n")
+        or not isinstance(shared_release.get("sha256"), str)
+        or re.fullmatch(r"[0-9a-f]{64}", shared_release["sha256"]) is None
+        or not isinstance(ready_barriers, dict)
+        or set(ready_barriers) != set(usernames)
+        or any(
+            not isinstance(ready_barriers[username], dict)
+            or ready_barriers[username].get("path") != f"{username.lower()}-target.ready"
+            or ready_barriers[username].get("bytes") != len("ready\n")
+            or not isinstance(ready_barriers[username].get("sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", ready_barriers[username]["sha256"]) is None
+            for username in usernames
+        )
+    ):
+        raise RuntimeError("concurrent START evidence lacks the exact shared release and both ready barriers")
+
+    expected_client_actions = []
+    for username in usernames:
+        client = clients[username]
+        action = client.get("action") if isinstance(client, dict) else None
+        if (
+            not isinstance(action, dict)
+            or action.get("startSent") is not True
+            or action.get("stopSent") is not False
+            or action.get("serverClosed") is not True
+            or action.get("targetUnchanged") is not True
+            or not isinstance(action.get("position"), list)
+            or len(action["position"]) != 3
+            or not all(type(value) is int for value in action["position"])
+            or type(action.get("startSequence")) is not int
+            or action["startSequence"] <= 0
+            or type(action.get("expectedInitialStateId")) is not int
+            or action["expectedInitialStateId"] <= 0
+            or not isinstance(action.get("startBarrier"), dict)
+            or type(action["startBarrier"].get("keepAliveResponses")) is not int
+            or action["startBarrier"]["keepAliveResponses"] < 0
+            or type(action["startBarrier"].get("packetsObserved")) is not int
+            or action["startBarrier"]["packetsObserved"] < 0
+        ):
+            raise RuntimeError(f"{username} report does not prove one START and disconnect before STOP")
+        expected_client_actions.append(
+            (tuple(action["position"]), action["startSequence"], action["expectedInitialStateId"])
+        )
+
+    marker_rows = _marker_lines(
+        client_output, "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
+    )
+    marker_pattern = re.compile(
+        r"M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
+        r"position=\((-?\d+), (-?\d+), (-?\d+)\) start_sequence=(\d+) stop_sent=false "
+        r"initial_state_id=(\d+) changed_target_updates=0 server_closed=true packets=(\d+)"
+    )
+    parsed_client_actions = [marker_pattern.fullmatch(row) for row in marker_rows]
+    if len(parsed_client_actions) != 2 or any(row is None for row in parsed_client_actions):
+        raise RuntimeError("both Protocol 763 clients must report exactly one unchanged-target pre-STOP close")
+    observed_client_actions = sorted(
+        (
+            tuple(map(int, row.groups()[:3])),
+            int(row.group(4)),
+            int(row.group(5)),
+        )
+        for row in parsed_client_actions
+    )
+    if observed_client_actions != sorted(expected_client_actions):
+        raise RuntimeError("Protocol 763 marker rows disagree with the two clients' exact START reports")
+    positions = {position for position, _sequence, _state_id in expected_client_actions}
+    initial_states = {state_id for _position, _sequence, state_id in expected_client_actions}
+    if len(positions) != 1 or len(initial_states) != 1:
+        raise RuntimeError("both concurrent STARTs must name the same exact target and initial block state")
+    position = next(iter(positions))
+    initial_state_id = next(iter(initial_states))
+    if (
+        client_pair_evidence.get("sharedTarget") != list(position)
+        or client_pair_evidence.get("initialStateId") != initial_state_id
+    ):
+        raise RuntimeError("shared START barrier evidence does not match both clients' target and initial Glass state")
+
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    identity_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=(\d+) "
+        rf"uuid=({uuid_pattern}) username=(M3OverlapA|M3OverlapB)"
+    )
+    authenticated_rows = _marker_lines(output, RUST_AUTHENTICATED)
+    opened_rows = _marker_lines(output, RUST_PLAYER_OPENED)
+    bound_rows = _marker_lines(output, RUST_PLAYER_BOUND)
+    authenticated_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=(\d+) uuid=({uuid_pattern}) "
+        r"username=(M3OverlapA|M3OverlapB) remote=([^ ]+)"
+    )
+    bound_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=({uuid_pattern}) "
+        r"username=(M3OverlapA|M3OverlapB) players=(\d+) remote=([^ ]+) handler=([^ ]+)"
+    )
+    authenticated = [authenticated_pattern.fullmatch(row) for row in authenticated_rows]
+    opened = [identity_pattern.fullmatch(row) for row in opened_rows]
+    bound = [bound_pattern.fullmatch(row) for row in bound_rows]
+    if (
+        len(authenticated) != 2
+        or len(opened) != 2
+        or len(bound) != 2
+        or any(row is None for row in (*authenticated, *opened, *bound))
+    ):
+        raise RuntimeError("runtime must authenticate, open, and Java-bind exactly two concurrent action sessions")
+
+    authenticated_identities = {
+        row.group(3): (row.group(1), row.group(2).lower()) for row in authenticated
+    }
+    opened_identities = {row.group(3): (row.group(1), row.group(2).lower()) for row in opened}
+    bound_identities = {row.group(3): (row.group(1), row.group(2).lower()) for row in bound}
+    if (
+        set(authenticated_identities) != set(usernames)
+        or set(opened_identities) != set(usernames)
+        or set(bound_identities) != set(usernames)
+        or len({generation for generation, _uuid in opened_identities.values()}) != 2
+        or len({player_uuid for _generation, player_uuid in opened_identities.values()}) != 2
+        or authenticated_identities != opened_identities
+        or opened_identities != bound_identities
+    ):
+        raise RuntimeError("Rust authentication, opened sessions, and Java bindings disagree on player identities")
+    aligned_view_rows = _marker_lines(output, "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED ")
+    aligned_view_pattern = re.compile(
+        rf"RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED first_uuid=({uuid_pattern}) "
+        rf"second_uuid=({uuid_pattern}) position=(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+) "
+        rf"yaw=(-?\d+\.\d+) pitch=(-?\d+\.\d+) exact_target=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+    )
+    aligned_view = aligned_view_pattern.fullmatch(
+        aligned_view_rows[0] if len(aligned_view_rows) == 1 else ""
+    )
+    exact_player_uuids = {uuid for _generation, uuid in opened_identities.values()}
+    if (
+        aligned_view is None
+        or {aligned_view.group(1).lower(), aligned_view.group(2).lower()} != exact_player_uuids
+        or aligned_view.group(1).lower() == aligned_view.group(2).lower()
+        or tuple(map(int, aligned_view.groups()[7:10])) != position
+    ):
+        raise RuntimeError(
+            "Java did not align the distinct second player's view to the first player's exact shared Glass target"
+        )
+    bound_counts = {row.group(3): int(row.group(4)) for row in bound}
+    if set(bound_counts.values()) != {1, 2}:
+        raise RuntimeError("the second Java binding did not observe both simultaneously connected players")
+
+    intent_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+    intent_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
+        rf"uuid=({uuid_pattern}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)"
+    )
+    intent = intent_pattern.fullmatch(intent_rows[0] if len(intent_rows) == 1 else "")
+    failure_rows = [
+        line
+        for line in output.splitlines()
+        if line.startswith("M3 Rust player-action transaction rejected ")
+    ]
+    failure_pattern = re.compile(
+        rf"M3 Rust player-action transaction rejected generation=(\d+) uuid=({uuid_pattern}): "
+        r"M3 player-action START arrived before the prior action completed and was read back"
+    )
+    failure = failure_pattern.fullmatch(failure_rows[0] if len(failure_rows) == 1 else "")
+    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED ")
+    close_generations = [
+        re.fullmatch(r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=(\d+)", row)
+        for row in close_rows
+    ]
+    if (
+        intent is None
+        or failure is None
+        or len(close_generations) != 2
+        or any(row is None for row in close_generations)
+    ):
+        raise RuntimeError("overlapping STARTs must emit one admitted intent, one exact tracker rejection, and two closes")
+
+    accepted_identity = (intent.group(5), intent.group(6).lower())
+    rejected_identity = (failure.group(1), failure.group(2).lower())
+    accepted_usernames = [
+        username for username, identity in opened_identities.items() if identity == accepted_identity
+    ]
+    rejected_usernames = [
+        username for username, identity in opened_identities.items() if identity == rejected_identity
+    ]
+    world_id, world_name = installed_world_identity(output, "concurrent action START failure")
+    if (
+        len(accepted_usernames) != 1
+        or len(rejected_usernames) != 1
+        or accepted_usernames[0] == rejected_usernames[0]
+        or {row.group(1) for row in close_generations}
+        != {generation for generation, _uuid in opened_identities.values()}
+        or int(intent.group(3)) != 1
+        or intent.group(1) != world_id
+        or tuple(map(int, intent.groups()[6:9])) != position
+        or int(intent.group(10)) != clients[accepted_usernames[0]]["action"]["startSequence"]
+        or int(failure.group(1)) != int(opened_identities[rejected_usernames[0]][0])
+    ):
+        raise RuntimeError("accepted and rejected START identities do not map to the two exact client sessions")
+    intent_offset = output.index(intent_rows[0])
+    failure_offset = output.index(failure_rows[0])
+    close_offsets = [output.index(row) for row in close_rows]
+    if (
+        max(output.index(row) for row in bound_rows) >= intent_offset
+        or intent_offset >= failure_offset
+        or min(close_offsets) <= failure_offset
+    ):
+        raise RuntimeError("both Java bindings, first START, exact rejection, and session closes are out of order")
+
+    forbidden_markers = (
+        *PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
+        SESSION_COMPLETE,
+        PROFILE_COMPLETE,
+        "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED",
+        "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ",
+        "RS_FABRIC_M3_WORLD_OWNER_FINAL ",
+    )
+    if any(marker in output for marker in forbidden_markers):
+        raise RuntimeError("overlapping START failed after an action acceptance, world mutation, or graceful completion")
+
+    sessions = [
+        {
+            "generation": int(opened_identities[username][0]),
+            "uuid": opened_identities[username][1],
+            "username": username,
+            "javaPlayerCountAtBind": bound_counts[username],
+        }
+        for username in usernames
+    ]
+    return {
+        "worldId": world_id,
+        "worldName": world_name,
+        "playerUuid": opened_identities[accepted_usernames[0]][1],
+        "username": accepted_usernames[0],
+        "sessionGenerations": [session["generation"] for session in sessions],
+        "completedSessions": 0,
+        "sessionIdentities": sessions,
+        "position": list(position),
+        "initialGlassStateId": initial_state_id,
+        "clientActions": [
+            {
+                "username": username,
+                "startSequence": clients[username]["action"]["startSequence"],
+                "stopSent": False,
+                "targetUnchanged": True,
+                "serverClosed": True,
+            }
+            for username in usernames
+        ],
+        "acceptedStart": {
+            "generation": int(intent.group(5)),
+            "uuid": intent.group(6).lower(),
+            "username": accepted_usernames[0],
+            "operationSequence": int(intent.group(3)),
+            "packetSequence": int(intent.group(10)),
+        },
+        "rejectedStart": {
+            "generation": int(failure.group(1)),
+            "uuid": failure.group(2).lower(),
+            "username": rejected_usernames[0],
+            "packetSequence": clients[rejected_usernames[0]]["action"]["startSequence"],
+        },
+        "trackerFailure": failure_rows[0],
+        "worldMutationReceiptIssued": False,
+        "acceptedReceiptCount": 0,
+        "clientPair": client_pair_evidence,
     }
 
 
@@ -10811,6 +11088,209 @@ def run_concurrent_transport_pair(
                 terminate_profile_runtime_group(process)
 
 
+def run_concurrent_action_start_pair(
+    *, base_command, runtime_process, runtime_log, environment, evidence, combined_log
+):
+    """Synchronize two distinct players' STARTs and retain the pre-STOP fail-closed evidence."""
+    usernames = ("M3OverlapA", "M3OverlapB")
+    release_path = evidence / "concurrent-action-start.release"
+    client_logs = {name: evidence / f"{name.lower()}-client.log" for name in usernames}
+    client_reports = {name: evidence / f"{name.lower()}-client.json" for name in usernames}
+    ready_paths = {name: evidence / f"{name.lower()}-target.ready" for name in usernames}
+    processes = {}
+    handles = {}
+    results = {}
+
+    if release_path.exists() or release_path.is_symlink():
+        raise RuntimeError("concurrent action START release path must be new")
+
+    def start_client(username):
+        command = list(base_command)
+        username_index = command.index("--username")
+        command[username_index + 1] = username
+        command.extend(
+            (
+                "--m3-break-ready-file",
+                str(ready_paths[username]),
+                "--m3-break-release-file",
+                str(release_path),
+                "--m3-break-expect-disconnect-before-stop",
+                "--report",
+                str(client_reports[username]),
+            )
+        )
+        handles[username] = client_logs[username].open("wb")
+        processes[username] = subprocess.Popen(
+            command,
+            cwd=REPOSITORY,
+            env=environment,
+            stdout=handles[username],
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+    try:
+        for username in usernames:
+            start_client(username)
+
+        deadline = time.monotonic() + 120
+        while not all(ready_paths[name].is_file() for name in usernames):
+            if runtime_process.poll() is not None:
+                raise RuntimeError(
+                    "M3 runtime exited before both Protocol 763 clients reached the shared START barrier: "
+                    f"{read_recent(runtime_log)}"
+                )
+            exited = {
+                username: process.returncode
+                for username, process in processes.items()
+                if process.poll() is not None
+            }
+            if exited:
+                raise RuntimeError(
+                    f"Protocol 763 clients exited before both targets were ready: {exited}"
+                )
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    "two concurrent Protocol 763 players did not reach the START barrier within 120 seconds"
+                )
+            time.sleep(0.05)
+
+        for username in usernames:
+            ready_path = ready_paths[username]
+            if (
+                ready_path.is_symlink()
+                or not ready_path.is_file()
+                or ready_path.read_text(encoding="utf-8") != "ready\n"
+            ):
+                raise RuntimeError(f"{username} target barrier is not a valid regular ready file")
+        ready_runtime_output = read_recent(runtime_log)
+        ready_bound_rows = _marker_lines(ready_runtime_output, RUST_PLAYER_BOUND)
+        ready_bound = [
+            re.fullmatch(
+                r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=([^ ]+) "
+                r"username=(M3OverlapA|M3OverlapB) players=(\d+) remote=([^ ]+) handler=([^ ]+)",
+                row,
+            )
+            for row in ready_bound_rows
+        ]
+        if (
+            len(ready_bound) != 2
+            or any(row is None for row in ready_bound)
+            or {row.group(3) for row in ready_bound} != set(usernames)
+            or {int(row.group(4)) for row in ready_bound} != {1, 2}
+        ):
+            raise RuntimeError(
+                "both distinct players must be Java-bound concurrently before releasing their shared START barrier"
+            )
+        release_path.write_text("release\n", encoding="ascii")
+
+        for username in usernames:
+            status = processes[username].wait(timeout=120)
+            handles[username].close()
+            client_output = client_logs[username].read_text(encoding="utf-8", errors="replace")
+            if status != 0:
+                raise RuntimeError(
+                    f"{username} overlap client exited with {status}: {client_output[-6000:]}"
+                )
+            marker = "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP "
+            if client_output.count(marker) != 1 or "LOGIN_AND_CHUNKS_OK" not in client_output:
+                raise RuntimeError(
+                    f"{username} did not prove login, START delivery, and disconnect before STOP: "
+                    f"{client_output[-6000:]}"
+                )
+            report = json.loads(client_reports[username].read_text(encoding="utf-8"))
+            login = report.get("login")
+            status_data = report.get("status")
+            player_action = login.get("playerAction") if isinstance(login, dict) else None
+            if (
+                not isinstance(status_data, dict)
+                or not isinstance(status_data.get("version"), dict)
+                or status_data["version"].get("protocol") != 763
+                or not isinstance(login, dict)
+                or login.get("loginSuccessPackets") != 1
+                or login.get("gameJoinPackets") != 1
+                or login.get("chunkDataPackets", 0) < 1
+                or not isinstance(player_action, dict)
+                or player_action.get("startSent") is not True
+                or player_action.get("stopSent") is not False
+                or player_action.get("targetUnchanged") is not True
+                or player_action.get("serverClosed") is not True
+                or not isinstance(player_action.get("position"), list)
+                or len(player_action["position"]) != 3
+                or not all(type(value) is int for value in player_action["position"])
+                or type(player_action.get("startSequence")) is not int
+                or player_action["startSequence"] <= 0
+                or type(player_action.get("expectedInitialStateId")) is not int
+                or player_action["expectedInitialStateId"] <= 0
+            ):
+                raise RuntimeError(
+                    f"{username} JSON report does not prove a pre-STOP fail-closed close: {report}"
+                )
+            results[username] = {
+                "exitCode": status,
+                "action": player_action,
+                "login": {
+                    "loginSuccessPackets": login["loginSuccessPackets"],
+                    "gameJoinPackets": login["gameJoinPackets"],
+                    "chunkDataPackets": login["chunkDataPackets"],
+                    "keepAliveResponses": login.get("keepAliveResponses", 0),
+                },
+                "log": {
+                    "path": client_logs[username].name,
+                    "bytes": client_logs[username].stat().st_size,
+                    "sha256": sha256(client_logs[username]),
+                },
+                "report": {
+                    "path": client_reports[username].name,
+                    "bytes": client_reports[username].stat().st_size,
+                    "sha256": sha256(client_reports[username]),
+                },
+            }
+
+        positions = {tuple(results[name]["action"]["position"]) for name in usernames}
+        initial_states = {
+            results[name]["action"]["expectedInitialStateId"] for name in usernames
+        }
+        if len(positions) != 1 or len(initial_states) != 1:
+            raise RuntimeError(
+                "both concurrent players must START the same exact block-state baseline: "
+                f"positions={positions} state_ids={initial_states}"
+            )
+        combined_log.write_text(
+            "\n".join(
+                f"===== {username} =====\n"
+                + client_logs[username].read_text(encoding="utf-8", errors="replace")
+                for username in usernames
+            ),
+            encoding="utf-8",
+        )
+        return {
+            "players": results,
+            "sharedTarget": list(next(iter(positions))),
+            "initialStateId": next(iter(initial_states)),
+            "readyBarriers": {
+                username: {
+                    "path": ready_paths[username].name,
+                    "bytes": ready_paths[username].stat().st_size,
+                    "sha256": sha256(ready_paths[username]),
+                }
+                for username in usernames
+            },
+            "sharedRelease": {
+                "path": release_path.name,
+                "bytes": release_path.stat().st_size,
+                "sha256": sha256(release_path),
+            },
+        }
+    finally:
+        for handle in handles.values():
+            if not handle.closed:
+                handle.close()
+        for process in processes.values():
+            if process_group_is_alive(process.pid):
+                terminate_profile_runtime_group(process)
+
+
 def run_off_thread_inventory_fault_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, inventory_probe_mod,
     run_id, gradle_log, cargo_log, keep_fixture, post_ack_replay_fault=False,
@@ -11438,8 +11918,17 @@ def verify_m3_prepare_java_world_domain_ownership(output, *, label):
     }
 
 
-def verify_m3_fail_closed_java_world_authority(output, *, label, require_action_start=True):
+def verify_m3_fail_closed_java_world_authority(
+    output,
+    *,
+    label,
+    require_action_start=True,
+    expected_sessions=1,
+    expected_action_intents=None,
+):
     """Verify the abrupt action-failure run retained the exact Java-only owner map."""
+    if expected_action_intents is None:
+        expected_action_intents = 1 if require_action_start else 0
     ready_rows = _marker_lines(output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY ")
     ready = re.fullmatch(
         r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([^ ]+) level=([^ ]+) "
@@ -11494,20 +11983,29 @@ def verify_m3_fail_closed_java_world_authority(output, *, label, require_action_
         )
     opened_rows = _marker_lines(output, RUST_PLAYER_OPENED)
     action_intent_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
-    if len(opened_rows) != 1 or (require_action_start and len(action_intent_rows) != 1):
-        raise RuntimeError(f"{label} must contain one player session and its expected action START evidence")
-    if not require_action_start and action_intent_rows:
-        raise RuntimeError(f"{label} reload must not contain a player action START")
+    if len(opened_rows) != expected_sessions:
+        raise RuntimeError(
+            f"{label} must contain exactly {expected_sessions} opened player sessions"
+        )
+    if len(action_intent_rows) != expected_action_intents:
+        if not require_action_start and action_intent_rows:
+            raise RuntimeError(f"{label} reload must not contain a player action START")
+        raise RuntimeError(
+            f"{label} must contain exactly {expected_action_intents} exact Rust action START intents"
+        )
     ready_offset = output.index(ready_rows[0])
     assignment_offsets = [output.index(row) for row in assignments]
     admitted_offset = output.index(admitted_rows[0])
-    opened_offset = output.index(opened_rows[0])
+    opened_offsets = [output.index(row) for row in opened_rows]
     owner_precedes_session = (
-        ready_offset < min(assignment_offsets) < max(assignment_offsets) < admitted_offset < opened_offset
+        ready_offset
+        < min(assignment_offsets)
+        < max(assignment_offsets)
+        < admitted_offset
+        < min(opened_offsets)
     )
-    action_follows_session = (
-        not require_action_start
-        or opened_offset < output.index(action_intent_rows[0])
+    action_follows_session = all(
+        max(opened_offsets) < output.index(row) for row in action_intent_rows
     )
     if not (owner_precedes_session and action_follows_session):
         raise RuntimeError(
@@ -12995,6 +13493,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-action-start-fail-closed-and-reload",
+        action="store_true",
+        help=(
+            "synchronize START packets from two distinct headless Protocol 763 players on the same Glass cell, "
+            "require fail-closed disconnect before either STOP or world mutation, and verify same-world reload"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -13116,6 +13622,7 @@ def main():
             args.player_durable_java_fallback_break_and_reload,
             args.player_durable_java_fallback_after_write_crash_and_reload,
             args.player_duplicate_start_fail_closed_and_reload,
+            args.player_concurrent_action_start_fail_closed_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -13179,6 +13686,7 @@ def main():
         or args.player_durable_java_fallback_break_and_reload
         or args.player_durable_java_fallback_after_write_crash_and_reload
         or args.player_duplicate_start_fail_closed_and_reload
+        or args.player_concurrent_action_start_fail_closed_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -13235,7 +13743,14 @@ def main():
         offline_durable_sequential_cross_target_profile or offline_durable_java_fallback_profile
     )
     duplicate_start_failure_profile = args.player_duplicate_start_fail_closed_and_reload
-    fail_closed_action_profile = duplicate_start_failure_profile or late_callback_write_fence_profile
+    concurrent_action_start_fail_closed_profile = (
+        args.player_concurrent_action_start_fail_closed_and_reload
+    )
+    fail_closed_action_profile = (
+        duplicate_start_failure_profile
+        or concurrent_action_start_fail_closed_profile
+        or late_callback_write_fence_profile
+    )
     offline_durable_stone_placement_profile = (
         args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
@@ -13545,6 +14060,9 @@ def main():
         environment.pop("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN", None)
         environment.pop("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN_REQUEST_FILE", None)
         environment.pop("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE", None)
+        environment.pop("RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP", None)
+        if concurrent_action_start_fail_closed_profile:
+            environment["RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP"] = "1"
         if (
             offline_durable_two_action_profile
             or player_break_callback_fallback_any_profile
@@ -13650,7 +14168,7 @@ def main():
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
                         if online_durable_inventory_callback_and_reload
                         else "--m3-player-action-smoke"
-                        if duplicate_start_failure_profile
+                        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
                         else "--m3-player-action-offline-durable-sequential-smoke"
                         if late_callback_write_fence_profile
                         else "--m3-player-action-offline-durable-java-fallback-smoke"
@@ -14269,6 +14787,7 @@ def main():
         ]
         inventory_packet_ids = None
         live_tick_save_delay_run = None
+        concurrent_action_pair_evidence = None
         if inventory_probe_profile:
             mod_loaded = [
                 line for line in read_recent(runtime_log).splitlines()
@@ -14369,7 +14888,16 @@ def main():
                     client_command.extend(("--report", str(action_client_report)))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if live_tick_save_delay_profile:
+        if concurrent_action_start_fail_closed_profile:
+            concurrent_action_pair_evidence = run_concurrent_action_start_pair(
+                base_command=client_command,
+                runtime_process=process,
+                runtime_log=runtime_log,
+                environment=environment,
+                evidence=evidence,
+                combined_log=client_log,
+            )
+        elif live_tick_save_delay_profile:
             live_tick_save_delay_run = run_client_during_live_tick_region_write_delay(
                 client_command,
                 environment,
@@ -14479,8 +15007,15 @@ def main():
                     environment[name] = original_value
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
-        if duplicate_start_failure_profile:
-            verify_duplicate_start_fail_closed_action(output, client_output)
+        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
+            if concurrent_action_start_fail_closed_profile:
+                verify_concurrent_action_start_fail_closed(
+                    output,
+                    client_output,
+                    concurrent_action_pair_evidence,
+                )
+            else:
+                verify_duplicate_start_fail_closed_action(output, client_output)
             if any(
                 marker in output
                 for marker in (
@@ -14490,7 +15025,7 @@ def main():
                     *PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
                 )
             ):
-                raise RuntimeError("rejected duplicate START crossed an action receipt or graceful completion")
+                raise RuntimeError("rejected player-action START crossed an action receipt or graceful completion")
         elif late_callback_write_fence_profile:
             # The detailed late-callback verifier below distinguishes a forced
             # pre-write intent from an accepted durable receipt.
@@ -14576,6 +15111,8 @@ def main():
             expected_client_action_marker = (
                 "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP"
                 if offline_playerdata_close_deferral_profile
+                else "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP"
+                if concurrent_action_start_fail_closed_profile
                 else "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED"
                 if duplicate_start_failure_profile
                 else "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
@@ -14658,10 +15195,16 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        if duplicate_start_failure_profile:
+        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
             fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                 output,
-                label="duplicate-START fail-closed action",
+                label=(
+                    "concurrent START fail-closed action"
+                    if concurrent_action_start_fail_closed_profile
+                    else "duplicate-START fail-closed action"
+                ),
+                expected_sessions=2 if concurrent_action_start_fail_closed_profile else 1,
+                expected_action_intents=1,
             )
             world_domain_ownership = fail_closed_world_identity["ownership"]
         elif late_callback_write_fence_profile:
@@ -14794,7 +15337,13 @@ def main():
         reload_evidence = None
         live_tick_save_delay_evidence = None
         if action_profile:
-            if duplicate_start_failure_profile:
+            if concurrent_action_start_fail_closed_profile:
+                action_evidence = verify_concurrent_action_start_fail_closed(
+                    output,
+                    client_output,
+                    concurrent_action_pair_evidence,
+                )
+            elif duplicate_start_failure_profile:
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("duplicate-start profile did not retain its Protocol 763 client report")
                 client_report_data = json.loads(action_client_report.read_text(encoding="utf-8"))
@@ -14998,7 +15547,9 @@ def main():
                 ),
                 java_fallback=(offline_durable_java_fallback_profile or player_break_callback_fallback_any_profile),
                 sequential_break=offline_durable_sequential_break_profile,
-                duplicate_start_failure=duplicate_start_failure_profile,
+                duplicate_start_failure=(
+                    duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
+                ),
                 late_callback_write_fence=late_callback_write_fence_profile,
                 after_image_force_failure=offline_after_image_force_failure_profile,
                 durable_receipt_failure=offline_durable_receipt_failure_profile,
@@ -15011,6 +15562,7 @@ def main():
                 str(fixture),
                 ",".join(map(str, reload_target_position)),
             ]
+            environment.pop("RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP", None)
             reload_environment = environment
             if late_callback_write_fence_profile:
                 reload_environment = installed_m3_player_action_reload_environment(
@@ -15057,7 +15609,7 @@ def main():
                 "--timeout",
                 "90",
                 "--username",
-                "M3Installed",
+                action_evidence.get("username", "M3Installed"),
                 "--allow-variable-spawn",
                 "--allow-uncompressed",
                 "--fabric-server-budget",
@@ -15137,10 +15689,14 @@ def main():
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
             reload_fail_closed_world_identity = None
-            if duplicate_start_failure_profile:
+            if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
                 reload_fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                     reload_output,
-                    label="duplicate-START same-world reload",
+                    label=(
+                        "concurrent START same-world reload"
+                        if concurrent_action_start_fail_closed_profile
+                        else "duplicate-START same-world reload"
+                    ),
                     require_action_start=False,
                 )
                 reload_world_domain_ownership = reload_fail_closed_world_identity["ownership"]
@@ -15225,12 +15781,12 @@ def main():
                     reload_chunk_states = [reload_chunk_state, reload_callback_target_chunk_state]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
-            if duplicate_start_failure_profile and (
+            if (duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile) and (
                 reload_fail_closed_world_identity["worldId"] != reload_world_id
                 or reload_fail_closed_world_identity["worldName"] != reload_level
             ):
                 raise RuntimeError(
-                    "duplicate-START reload owner map belongs to a different runtime world identity"
+                    "fail-closed reload owner map belongs to a different runtime world identity"
                 )
             if late_callback_write_fence_profile and (
                 reload_world_id != action_world_id or reload_level != action_level
@@ -15558,9 +16114,14 @@ def main():
         report = {
             "schema": 1,
             **({"sourceRevision": source_revision} if source_revision is not None else {}),
+            **(
+                {"clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched"}
+                if concurrent_action_start_fail_closed_profile
+                else {}
+            ),
             "runtimeCommand": (
                 "--m3-player-action-smoke"
-                if duplicate_start_failure_profile
+                if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
                 else "--m3-player-action-offline-durable-sequential-smoke"
                 if late_callback_write_fence_profile
                 else "--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke"
@@ -15623,6 +16184,16 @@ def main():
                         "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT",
                     ]
                     if offline_durable_java_fallback_after_write_crash_profile
+                    else
+                    [
+                        "M3 Rust player-action transaction rejected",
+                        RUST_PLAYER_CLOSE_REQUEST_ACCEPTED,
+                        RUST_PLAYER_OPENED,
+                        RUST_PLAYER_BOUND,
+                        "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                        "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP",
+                    ]
+                    if concurrent_action_start_fail_closed_profile
                     else
                     [
                         "M3 Rust player-action transaction rejected",
@@ -15892,6 +16463,9 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
+                "Two distinct headless Protocol 763 clients synchronized their STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted exactly one START, rejected the other with its pending-action error, requested closure of both sessions before either client sent STOP, and emitted no action receipt or world mutation. A fresh same-world runtime and the admitted player's headless client read back the original Glass state and the same offline UUID. This proves fail-closed safety under this exact overlapping-start fault, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
+                if concurrent_action_start_fail_closed_profile
+                else
                 "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
                 if duplicate_start_failure_profile
                 else "one offline headless Protocol 763 client admitted a Glass break through Rust START/STOP, then a test Mod registered PlayerBlockBreakEvents.AFTER at tryBreakBlock entry and attempted Gold on a separate, verified untracked Air cell. The scoped write fence rejected that setter before mutation, failed the admitted action closed, and a fresh same-world runtime plus Protocol 763 Chunk Data read back Glass at the action cell and Air at the Java-owned callback target for the same player identity. This demonstrates fail-closed safety and same-world recovery for this dynamic-registration race. It does not dynamically hand the admitted action to Java; that behavior remains an explicit compatibility gap, and this is not general Fabric/Mixin/Create compatibility or M3 completion."
@@ -15945,7 +16519,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK"
+            "M3_INSTALLED_CONCURRENT_ACTION_START_FAIL_CLOSED_AND_RECOVERY_OK"
+            if concurrent_action_start_fail_closed_profile
+            else "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK"
             if duplicate_start_failure_profile
             else "M3_INSTALLED_LATE_CALLBACK_WRITE_FENCE_AND_RECOVERY_OK"
             if late_callback_write_fence_profile

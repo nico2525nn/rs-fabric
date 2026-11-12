@@ -1,3 +1,59 @@
+<a id="m3-concurrent-action-start-fail-closed-2026-11-12"></a>
+## M3 concurrent player-action START fail-closed slice — exact local verification — 2026-11-12
+
+### Source and design
+
+Implementation commit `8a0a57581a21bb507ee8c4958b4985400c883099` / tree `bbcbbaa457e94de43734bfebfeb39e49d4f86063` was built on the dedicated `goal/m3-simultaneous-player-actions` branch from `origin/main` `294b9b00426c8c5058e206d0bc5af45c03d6aa14`. Root `main` was not edited. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); no architecture or ownership boundary was changed.
+
+The transport's receipt backpressure already deferred packets from another session. That meant a concurrent START could sit behind the first action without reaching `M3PlayerActionTracker`, so the intended duplicate-action rejection never ran. The transport now checks unresolved tracker state before deferring a competing START, formats the same generation/UUID-specific rejection as the ordinary tracker path, and fails closed if the tracker is unexpectedly absent. STOP, ABORT, placement, KeepAlive, and the Java ABORT-consumption ordering continue through their existing paths. Regression tests cover both an unresolved prior action and the pending ABORT-consumption case.
+
+The first installed run exposed that the backpressure rejection did not include generation/UUID in its diagnostic; runtime closed both sessions, but the strict identity-bound verifier could not prove which START was denied. The logger now uses one shared formatter. A default-feature Rust test also found that the newly introduced test environment constant was referenced outside its `jvm-callback` configuration; the allowlist branch is now feature-gated and the default build has a regression proving it rejects that test-only environment. The START barrier now drains ready Protocol 763 frames before releasing the action and uses the newest state from either block updates or chunk refreshes, avoiding stale target selection.
+
+### Build and local tests
+
+All gates below passed at the exact implementation source:
+
+| Gate | Result |
+|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed |
+| Rust default | 342 library tests passed (one existing ignored), 32 binary tests, 1 feature-gate integration test, and 1 doc test |
+| Rust `jvm-callback` | 436 library tests passed (one existing ignored), 55 binary tests, 1 M3 pre-bind integration test, and 1 doc test |
+| Gradle/JUnit | 506 tests in 66 XML reports; zero failures, errors, or skips; 42 tasks executed under Java 25 with Java 17 toolchain configured |
+| Phase 1 Protocol 763 Python | 100/100 passed, including new regressions for a state-changing block update already ready at the START release boundary and for a later Chunk Data refresh superseding a previous Block Update |
+| M3 installed-player Python | 135/135 passed |
+| Diff validation | `git diff --check` passed |
+
+The Rust tests exposed and verify both branches of the production change. The Gradle suite was run with `--rerun-tasks`, so the 506 JUnit tests were executed rather than counted from an `UP-TO-DATE` result. Cargo used the existing worktree `target`; the runner's cache path pointed at that target, avoiding a duplicate multi-gigabyte Rust build. Full test transcripts and the compact JUnit archive are hash-listed in [the manifest](evidence/m3-concurrent-action-start-fail-closed-2026-11-12.json).
+
+### Installed Minecraft scenario
+
+The exact-source command was:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
+  -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+  PYTHONDONTWRITEBYTECODE=1 CARGO_BUILD_JOBS=2 \
+  python3 -B -u scripts/m3-installed-player-session-smoke.py \
+    --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+    --cache-root /home/nico/.cache/rs-fabric-goal-m3/concurrent-action-start-profile \
+    --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+    --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+    --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+    --player-concurrent-action-start-fail-closed-and-reload
+```
+
+The runner built the current Rust runtime and Fabric artifacts, started Minecraft 1.20.1 / Fabric Loader 0.19.5, and connected two distinct offline loopback Protocol 763 clients. Both reported the same real Glass cell `(36,77,-29)`, state ID `519`, and waited for both ready files before the one release file. Generation 1's START received one action intent; generation 2's START was rejected before it entered the world-owner queue with the exact tracker diagnostic. Both sessions were disconnected without sending STOP. Neither client observed the target change, no world mutation receipt was issued, and the accepted receipt count remained zero.
+
+The action runtime's exit code `1` is the expected fail-closed result; the outer smoke runner exited `0` with `M3_INSTALLED_CONCURRENT_ACTION_START_FAIL_CLOSED_AND_RECOVERY_OK`. The same world ID and player UUID were loaded in a fresh runtime; startup read Glass from the saved world without writing a recovery checkpoint. This verifies the unchanged-world recovery path, not concurrent durable world commits.
+
+The recorded Rust executable was 290,413,480 bytes (SHA-256 `cbd203c80146213ec3b723ab9b391031a7a54105956e9b45750f17927fb5af18`). The exact frontend JAR was 507,644 bytes (SHA-256 `2cafd9c1df2854e738658a141ea464a9bcedd7a42c468282f772ff726ebf7810`), matching Rust's installed-profile pin and fixed-value test. Bridge, observer agent, native agent, runtime logs, observer reports, both client reports, test transcripts, and the final result SHA-256 `4a2a1bfe42719941a8d5c340dfca388dcfe313a1452b1e5f8b5ff15e4827148c` are in [the evidence manifest](evidence/m3-concurrent-action-start-fail-closed-2026-11-12.json). Raw evidence remains under internal storage at `/home/nico/.cache/rs-fabric-goal-m3/concurrent-action-start-profile/evidence/d840983f06a24d32bf4399d0360178b6`.
+
+### Limits and review gate
+
+This is one bounded fail-closed test using offline loopback identities. It does not establish online authentication, concurrent world commits, a Rust physical writer, arbitrary Fabric/Mixin/Create compatibility, Prism focus-safe launch, M3 Exit, soak/performance, release acceptance, or M4–M12 completion. Java remains the physical world and playerdata writer; B-M3 remains Critical/Open. No GUI/audio endpoint was enabled and no Prism or Minecraft GUI was launched. Independent strict review of PR #377 exact head `f464d9ca049581d9ca8ac1ae30115f027b538873` scored 9/10 with zero actionable findings; the first 8/10 review's P3 PR-description finding was fixed by adding rationale, preconditions, risks, explicit PLAN.md alignment, and rollback. This entry records that result, and the PR remains Draft pending merge.
+
+---
+
 <a id="m3-installed-stone-placement-2026-11-12"></a>
 ## M3 installed Vanilla Stone placement and pre-region playerdata crash recovery — 2026-11-12
 

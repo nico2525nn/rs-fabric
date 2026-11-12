@@ -493,11 +493,7 @@ impl M3PlayerActionTracker {
 
         match phase {
             ActionPhase::Start => {
-                if self.pending.is_some() || self.pending_world_receipt.is_some() {
-                    return Err(
-                        "M3 player-action START arrived before the prior action completed and was read back".into(),
-                    );
-                }
+                self.ensure_start_has_no_unresolved_action()?;
                 let operation_sequence = self
                     .next_operation_sequence
                     .ok_or_else(|| "M3 player-action operation sequence exhausted".to_owned())?;
@@ -746,6 +742,18 @@ impl M3PlayerActionTracker {
 
     pub fn accepted_world_receipts(&self) -> u64 {
         self.accepted_world_receipts
+    }
+
+    pub(crate) fn has_unresolved_action(&self) -> bool {
+        self.pending.is_some() || self.pending_world_receipt.is_some()
+    }
+
+    pub(crate) fn ensure_start_has_no_unresolved_action(&self) -> Result<(), String> {
+        if self.has_unresolved_action() {
+            Err("M3 player-action START arrived before the prior action completed and was read back".into())
+        } else {
+            Ok(())
+        }
     }
 
     pub fn expects_single_stone_placement(&self) -> bool {

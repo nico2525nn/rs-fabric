@@ -62,6 +62,8 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
             "rsfabric.m3.playerActionCrossTargetFixtureProbe";
+    private static final String TEST_CONCURRENT_ACTION_START_OVERLAP =
+            "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
     private static final String CROSS_TARGET_MARKER_PROBE = "rsfabric.m3.crossTargetMarkerProbe";
     private static final String CROSS_TARGET_MARKER_POSITION = "rsfabric.m3.crossTargetMarkerPosition";
     private static final String CROSS_TARGET_SEED_BASELINE = "rsfabric.m3.crossTargetSeedBaseline";
@@ -120,6 +122,15 @@ public final class M3TickTransactionApplier {
             float pitch,
             float headYaw,
             float bodyYaw) {}
+    private record ConcurrentActionStartPlayerView(
+            UUID playerUuid,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch,
+            float headYaw,
+            float bodyYaw) {}
     private record InitialCrashRecoveryFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
     private record InitialCrashJavaFallbackFixture(ServerPlayerEntity player, BlockPos target) {}
     private record JavaOwnedNextActionFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
@@ -131,6 +142,8 @@ public final class M3TickTransactionApplier {
     private static final Map<MinecraftServer, InitialPlayerActionBaselineFixture> INITIAL_PLAYER_ACTION_BASELINES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, DistinctSessionPlayerView> DISTINCT_SESSION_PLAYER_VIEWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, ConcurrentActionStartPlayerView> CONCURRENT_ACTION_START_PLAYER_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, JavaOwnedNextActionFixture> JAVA_OWNED_NEXT_ACTION_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -800,6 +813,7 @@ public final class M3TickTransactionApplier {
         boolean sameCellJavaFallbackProbe = Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE);
         boolean crossTargetFixtureProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE);
         boolean distinctSessionProbe = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROBE);
+        boolean concurrentActionStartOverlapProbe = "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP));
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         if (!interactionProbe && persistenceMode.isEmpty()) {
             return;
@@ -970,6 +984,35 @@ public final class M3TickTransactionApplier {
                 throw new IllegalStateException("M3 reconnect target is not a loaded in-bounds world cell");
             }
             BlockState retainedState = world.getBlockState(retainedTarget);
+            if (concurrentActionStartOverlapProbe) {
+                ConcurrentActionStartPlayerView firstView = CONCURRENT_ACTION_START_PLAYER_VIEWS.get(server);
+                if (firstView == null || firstView.playerUuid().equals(player.getUuid())) {
+                    throw new IllegalStateException(
+                            "M3 concurrent-action probe requires one distinct first-player view before the second player joins");
+                }
+                player.networkHandler.requestTeleport(
+                        firstView.x(),
+                        firstView.y(),
+                        firstView.z(),
+                        firstView.yaw(),
+                        firstView.pitch());
+                player.setHeadYaw(firstView.headYaw());
+                player.setBodyYaw(firstView.bodyYaw());
+                player.prevHeadYaw = firstView.headYaw();
+                player.prevBodyYaw = firstView.bodyYaw();
+                world.getChunkManager().updatePosition(player);
+                System.out.printf(
+                        "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED first_uuid=%s second_uuid=%s "
+                                + "position=%.3f,%.3f,%.3f yaw=%.3f pitch=%.3f exact_target=%s%n",
+                        firstView.playerUuid(),
+                        player.getUuid(),
+                        firstView.x(),
+                        firstView.y(),
+                        firstView.z(),
+                        firstView.yaw(),
+                        firstView.pitch(),
+                        retainedTarget);
+            }
             interactionPrimaryPosition = retainedTarget;
             interactionCrossTargetPosition = null;
             interactionCrossTargetStep = 0;
@@ -1366,6 +1409,23 @@ public final class M3TickTransactionApplier {
         }
         int installedStateId = Block.STATE_IDS.getRawId(installedState);
         interactionPosition = target;
+        if (concurrentActionStartOverlapProbe) {
+            ConcurrentActionStartPlayerView firstView = new ConcurrentActionStartPlayerView(
+                    player.getUuid(),
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    player.getYaw(),
+                    player.getPitch(),
+                    player.getHeadYaw(),
+                    player.getBodyYaw());
+            ConcurrentActionStartPlayerView previousView = CONCURRENT_ACTION_START_PLAYER_VIEWS.putIfAbsent(
+                    server, firstView);
+            if (previousView != null) {
+                throw new IllegalStateException(
+                        "M3 concurrent-action probe prepared its shared Glass target more than once");
+            }
+        }
         if (replacedExistingGlass) {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_REPLACED_EXISTING_GLASS position=%s%n",
@@ -1725,6 +1785,7 @@ public final class M3TickTransactionApplier {
             INITIAL_CRASH_RECOVERY_FIXTURES.remove(server);
             INITIAL_CRASH_JAVA_FALLBACK_FIXTURES.remove(server);
             JAVA_OWNED_NEXT_ACTION_FIXTURES.remove(server);
+            CONCURRENT_ACTION_START_PLAYER_VIEWS.remove(server);
         }
     }
 
