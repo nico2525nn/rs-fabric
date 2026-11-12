@@ -186,8 +186,8 @@
   ],
   "review": {
     "pullRequest": "https://github.com/nico2525nn/rs-fabric/pull/377",
-    "status": "reviewed source and PR description; ledger-only final exact-head check pending",
-    "reviewedHead": "a7eae401fe6784f2821116f2a45d1905704d82ca",
+    "status": "reviewed source, PR description, and ledger; final score 9/10 with zero actionable findings",
+    "reviewedHead": "f464d9ca049581d9ca8ac1ae30115f027b538873",
     "score": 9,
     "actionableFindings": 0,
     "reviews": [
@@ -201,7 +201,13 @@
         "head": "a7eae401fe6784f2821116f2a45d1905704d82ca",
         "score": 9,
         "actionableFindings": 0,
-        "recommendation": "merge after exact-head validation of the ledger-only follow-up"
+        "recommendation": "merge"
+      },
+      {
+        "head": "f464d9ca049581d9ca8ac1ae30115f027b538873",
+        "score": 9,
+        "actionableFindings": 0,
+        "recommendation": "merge"
       }
     ],
     "remediation": "Added rationale, preconditions, risks, PLAN.md alignment, and rollback to the PR description."
