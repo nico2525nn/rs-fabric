@@ -3690,6 +3690,7 @@ def installed_player_reload_runtime_option(
     java_owner_gold_after_write_crash=False,
     sequential_break=False,
     duplicate_start_failure=False,
+    concurrent_action_start_timeout=False,
     late_callback_write_fence=False,
     after_image_force_failure=False,
     durable_receipt_failure=False,
@@ -3700,6 +3701,8 @@ def installed_player_reload_runtime_option(
         return "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload"
     if java_fallback:
         return "--m3-player-action-smoke-reload-air-readback"
+    if concurrent_action_start_timeout:
+        return "--m3-player-action-smoke-reload-glass-readback"
     if sequential_break:
         return "--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload"
     if late_callback_write_fence:
@@ -3728,6 +3731,7 @@ def source_revision_for_profile(repository, args):
         "player_durable_java_fallback_break_and_reload",
         "player_durable_java_fallback_after_write_crash_and_reload",
         "player_duplicate_start_fail_closed_and_reload",
+        "player_concurrent_action_start_timeout_and_reload",
         "player_durable_stone_placement_and_reload",
         "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -4838,8 +4842,8 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
     }
 
 
-def verify_concurrent_action_start_fail_closed(output, client_output, client_pair_evidence):
-    """Bind two synchronized live-player STARTs to one exact fail-closed tracker rejection."""
+def verify_concurrent_action_start_timeout_fail_closed(output, client_output, client_pair_evidence):
+    """Bind two unmatched STARTs to bounded queueing and the owner's fail-closed deadline."""
     usernames = ("M3OverlapA", "M3OverlapB")
     clients = client_pair_evidence.get("players") if isinstance(client_pair_evidence, dict) else None
     if not isinstance(clients, dict) or set(clients) != set(usernames):
@@ -4999,16 +5003,16 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
         rf"uuid=({uuid_pattern}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)"
     )
     intent = intent_pattern.fullmatch(intent_rows[0] if len(intent_rows) == 1 else "")
+    deferred_rows = _marker_lines(output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED ")
+    deferred_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=(\d+) owner=(\d+) frame_bytes=(\d+)"
+    )
+    deferred = deferred_pattern.fullmatch(deferred_rows[0] if len(deferred_rows) == 1 else "")
     failure_rows = [
         line
         for line in output.splitlines()
-        if line.startswith("M3 Rust player-action transaction rejected ")
+        if "M3 player-action START expired before a matching completion packet" in line
     ]
-    failure_pattern = re.compile(
-        rf"M3 Rust player-action transaction rejected generation=(\d+) uuid=({uuid_pattern}): "
-        r"M3 player-action START arrived before the prior action completed and was read back"
-    )
-    failure = failure_pattern.fullmatch(failure_rows[0] if len(failure_rows) == 1 else "")
     close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED ")
     close_generations = [
         re.fullmatch(r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=(\d+)", row)
@@ -5016,43 +5020,54 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
     ]
     if (
         intent is None
-        or failure is None
+        or deferred is None
+        or len(failure_rows) != 1
         or len(close_generations) != 2
         or any(row is None for row in close_generations)
     ):
-        raise RuntimeError("overlapping STARTs must emit one admitted intent, one exact tracker rejection, and two closes")
+        raise RuntimeError(
+            "overlapping unmatched STARTs must emit one owner intent, defer the other generation, expire, and close both sessions"
+        )
 
-    accepted_identity = (intent.group(5), intent.group(6).lower())
-    rejected_identity = (failure.group(1), failure.group(2).lower())
-    accepted_usernames = [
-        username for username, identity in opened_identities.items() if identity == accepted_identity
+    owner_generation = int(intent.group(5))
+    deferred_generation = int(deferred.group(1))
+    deferred_owner_generation = int(deferred.group(2))
+    owner_usernames = [
+        username for username, identity in opened_identities.items() if int(identity[0]) == owner_generation
     ]
-    rejected_usernames = [
-        username for username, identity in opened_identities.items() if identity == rejected_identity
+    deferred_usernames = [
+        username for username, identity in opened_identities.items() if int(identity[0]) == deferred_generation
     ]
-    world_id, world_name = installed_world_identity(output, "concurrent action START failure")
+    world_id, world_name = installed_world_identity(output, "concurrent action START timeout")
     if (
-        len(accepted_usernames) != 1
-        or len(rejected_usernames) != 1
-        or accepted_usernames[0] == rejected_usernames[0]
+        len(owner_usernames) != 1
+        or len(deferred_usernames) != 1
+        or owner_usernames[0] == deferred_usernames[0]
+        or deferred_generation == owner_generation
+        or deferred_owner_generation != owner_generation
+        or int(deferred.group(3)) <= 0
         or {row.group(1) for row in close_generations}
         != {generation for generation, _uuid in opened_identities.values()}
         or int(intent.group(3)) != 1
         or intent.group(1) != world_id
         or tuple(map(int, intent.groups()[6:9])) != position
-        or int(intent.group(10)) != clients[accepted_usernames[0]]["action"]["startSequence"]
-        or int(failure.group(1)) != int(opened_identities[rejected_usernames[0]][0])
+        or int(intent.group(10)) != clients[owner_usernames[0]]["action"]["startSequence"]
+        or int(deferred_generation) != int(opened_identities[deferred_usernames[0]][0])
     ):
-        raise RuntimeError("accepted and rejected START identities do not map to the two exact client sessions")
+        raise RuntimeError("owner and queued START identities do not map to the two exact client sessions")
     intent_offset = output.index(intent_rows[0])
+    deferred_offset = output.index(deferred_rows[0])
     failure_offset = output.index(failure_rows[0])
     close_offsets = [output.index(row) for row in close_rows]
     if (
         max(output.index(row) for row in bound_rows) >= intent_offset
-        or intent_offset >= failure_offset
-        or min(close_offsets) <= failure_offset
+        or intent_offset >= deferred_offset
+        or deferred_offset >= min(close_offsets)
+        or max(close_offsets) >= failure_offset
     ):
-        raise RuntimeError("both Java bindings, first START, exact rejection, and session closes are out of order")
+        raise RuntimeError(
+            "Java binds, owner START, deferred START, accepted session closes, and exact deadline failure summary are out of order"
+        )
 
     forbidden_markers = (
         *PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS,
@@ -5063,7 +5078,7 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
         "RS_FABRIC_M3_WORLD_OWNER_FINAL ",
     )
     if any(marker in output for marker in forbidden_markers):
-        raise RuntimeError("overlapping START failed after an action acceptance, world mutation, or graceful completion")
+        raise RuntimeError("unmatched START timeout crossed an action acceptance, world mutation, or graceful completion")
 
     sessions = [
         {
@@ -5075,10 +5090,11 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
         for username in usernames
     ]
     return {
+        "mode": "concurrent-unmatched-start-timeout-fail-closed",
         "worldId": world_id,
         "worldName": world_name,
-        "playerUuid": opened_identities[accepted_usernames[0]][1],
-        "username": accepted_usernames[0],
+        "playerUuid": opened_identities[owner_usernames[0]][1],
+        "username": owner_usernames[0],
         "sessionGenerations": [session["generation"] for session in sessions],
         "completedSessions": 0,
         "sessionIdentities": sessions,
@@ -5094,20 +5110,21 @@ def verify_concurrent_action_start_fail_closed(output, client_output, client_pai
             }
             for username in usernames
         ],
-        "acceptedStart": {
+        "ownerStart": {
             "generation": int(intent.group(5)),
             "uuid": intent.group(6).lower(),
-            "username": accepted_usernames[0],
+            "username": owner_usernames[0],
             "operationSequence": int(intent.group(3)),
             "packetSequence": int(intent.group(10)),
         },
-        "rejectedStart": {
-            "generation": int(failure.group(1)),
-            "uuid": failure.group(2).lower(),
-            "username": rejected_usernames[0],
-            "packetSequence": clients[rejected_usernames[0]]["action"]["startSequence"],
+        "deferredStart": {
+            "generation": deferred_generation,
+            "uuid": opened_identities[deferred_usernames[0]][1],
+            "username": deferred_usernames[0],
+            "packetSequence": clients[deferred_usernames[0]]["action"]["startSequence"],
+            "frameBytes": int(deferred.group(3)),
         },
-        "trackerFailure": failure_rows[0],
+        "deadlineFailure": failure_rows[0],
         "worldMutationReceiptIssued": False,
         "acceptedReceiptCount": 0,
         "clientPair": client_pair_evidence,
@@ -5568,7 +5585,7 @@ def verify_fail_closed_no_mutation_reload(
     saved_glass_readback,
     same_world,
     same_player_identity,
-    startup_recovery_required=False,
+    expected_recovery_only_profile=False,
     callback_target_position=None,
     callback_target_chunk_state=None,
 ):
@@ -5582,7 +5599,7 @@ def verify_fail_closed_no_mutation_reload(
         "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
         "java_policy_enabled=false recovery_only=true"
     )
-    if output.count(recovery_marker) != int(startup_recovery_required):
+    if output.count(recovery_marker) != int(expected_recovery_only_profile):
         raise RuntimeError("fail-closed recovery mode does not match the selected readback profile")
     if (callback_target_position is None) != (callback_target_chunk_state is None):
         raise RuntimeError("fail-closed callback recovery omitted its paired exact chunk-data target")
@@ -5594,8 +5611,7 @@ def verify_fail_closed_no_mutation_reload(
         raise RuntimeError("fail-closed callback recovery did not preserve Air at its exact target in Chunk Data")
     evidence = {
         "mode": "fail-closed-no-mutation-recovery",
-        "startupRecoveryRequired": startup_recovery_required,
-        "startupRecoveryProfileEnabled": startup_recovery_required,
+        "recoveryOnlyProfileEnabled": expected_recovery_only_profile,
         "staleWorldCheckpointPresent": False,
         "savedGlassReadback": True,
         "sameWorld": True,
@@ -5604,6 +5620,25 @@ def verify_fail_closed_no_mutation_reload(
     if callback_target_position is not None:
         evidence["unchangedCallbackTargetChunkDataReadback"] = callback_target_chunk_state
     return evidence
+
+
+def saved_glass_readback_matches(
+    runtime_output,
+    state_id,
+    *,
+    concurrent_action_start_timeout=False,
+    late_callback_write_fence=False,
+):
+    """Require the exact Glass readback fields expected from this reload profile."""
+    view_match = not (concurrent_action_start_timeout or late_callback_write_fence)
+    expected = (
+        f"block=minecraft:glass state_id={state_id} loaded=true write=false "
+        f"view_match={'true' if view_match else 'false'} exact_player=true"
+    )
+    return any(
+        line.startswith(PLAYER_ACTION_PERSISTENCE_RELOADED) and expected in line
+        for line in runtime_output.splitlines()
+    )
 
 
 
@@ -10874,6 +10909,162 @@ def make_protocol_client_command(port, *extra_arguments, username="M3Installed")
     ]
 
 
+def prepare_concurrent_action_start_baseline(
+    *, runtime, fixture, environment, evidence, java_port, properties_sha256
+):
+    """Durably seed the exact Glass cell and player view before injecting unmatched STARTs."""
+    rust_port = reserve_port()
+    while rust_port == java_port:
+        rust_port = reserve_port()
+    runtime_log = evidence / "concurrent-action-baseline-runtime.log"
+    client_log = evidence / "concurrent-action-baseline-client.log"
+    properties_path = fixture / "server.properties"
+    if properties_path.is_symlink() or not properties_path.is_file():
+        raise RuntimeError("concurrent-action baseline requires a regular server.properties template")
+    properties_template = properties_path.read_bytes()
+    if sha256(properties_path) != properties_sha256:
+        raise RuntimeError("concurrent-action baseline started from a different server.properties snapshot")
+    phase_environment = installed_m3_phase_environment(environment)
+    phase_environment.update(
+        {
+            "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+            "RS_FABRIC_OFFLINE_AUTH": "1",
+        }
+    )
+    process = None
+    try:
+        with runtime_log.open("wb") as log:
+            process = subprocess.Popen(
+                [runtime, "--m3-player-action-smoke-prepare-glass", str(fixture)],
+                cwd=fixture,
+                env=phase_environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        wait_for_markers(
+            process,
+            runtime_log,
+            [WORLD_READY, SERVER_PROPERTIES_SNAPSHOT_APPLIED, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+            timeout=900,
+        )
+        with client_log.open("wb") as log:
+            subprocess.run(
+                make_protocol_client_command(
+                    rust_port,
+                    "--expect-block-update",
+                    "auto",
+                    "--hold-open-seconds",
+                    "1",
+                    username="M3OverlapA",
+                ),
+                cwd=REPOSITORY,
+                env=phase_environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=True,
+                timeout=120,
+            )
+        status = process.wait(timeout=300)
+        if not terminate_profile_runtime_group(process):
+            raise TimeoutError("M3 concurrent-action baseline server did not stop after its clean session")
+        if properties_path.is_symlink() or not properties_path.is_file():
+            raise RuntimeError("concurrent-action baseline replaced its regular server.properties file")
+        properties_path.write_bytes(properties_template)
+        if sha256(properties_path) != properties_sha256:
+            raise RuntimeError("concurrent-action baseline did not restore the exact server.properties template")
+        output = runtime_log.read_text(encoding="utf-8", errors="replace")
+        client_output = client_log.read_text(encoding="utf-8", errors="replace")
+        if status != 0:
+            raise RuntimeError(f"M3 concurrent-action baseline exited with {status}:\n{output[-12000:]}")
+        world_id, world_name = installed_world_identity(output, "concurrent-action Glass baseline")
+        verify_m3_java_listener(
+            output,
+            properties_sha256=properties_sha256,
+            java_port=java_port,
+            online_mode=False,
+        )
+        prepared_rows = _marker_lines(
+            output, "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED "
+        )
+        uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+        prepared = re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED "
+            rf"position=(?:BlockPos|class_2338)\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+            rf"block=minecraft:glass state_id=(\d+) loaded=true write=true exact_player=true "
+            rf"player_uuid=({uuid_pattern})",
+            prepared_rows[0] if len(prepared_rows) == 1 else "",
+        )
+        completed_rows = _marker_lines(output, SESSION_COMPLETE)
+        tick_summary = re.search(
+            r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+            r"rust_grants=(\d+) java_acks=(\d+) failure=None",
+            output,
+        )
+        if (
+            prepared is None
+            or int(prepared.group(4)) != 519
+            or len(completed_rows) != 1
+            or f"uuid={prepared.group(5)} username=M3OverlapA" not in completed_rows[0]
+            or "rust_disconnect=true java_close=true" not in completed_rows[0]
+            or tick_summary is None
+            or tick_summary.group(1) != tick_summary.group(2)
+            or "All dimensions are saved" not in output
+            or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output
+            or "LOGIN_AND_CHUNKS_OK" not in client_output
+            or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output
+        ):
+            raise RuntimeError(
+                "baseline must save one exact Glass target and player view for M3OverlapA before the injected failure"
+            )
+        position = tuple(map(int, prepared.groups()[:3]))
+        if not any(
+            line.startswith(f"BLOCK_UPDATE_RECEIVED position={position} ")
+            and f"state_id={prepared.group(4)}" in line
+            for line in client_output.splitlines()
+        ):
+            raise RuntimeError("baseline Protocol 763 client did not observe the exact saved Glass cell")
+        player_uuid = prepared.group(5).lower()
+        player_data_path = fixture / world_name / "playerdata" / f"{player_uuid}.dat"
+        if (
+            not player_data_path.is_file()
+            or player_data_path.is_symlink()
+            or player_data_path.stat().st_size <= 0
+        ):
+            raise RuntimeError("Glass baseline did not retain M3OverlapA's regular saved playerdata file")
+        observer = capture_observer_report(output, evidence, "concurrent-action-baseline")
+        return {
+            "worldId": world_id,
+            "worldName": world_name,
+            "playerUuid": player_uuid,
+            "username": "M3OverlapA",
+            "position": list(position),
+            "block": "minecraft:glass",
+            "stateId": int(prepared.group(4)),
+            "playerData": {
+                "path": str(player_data_path.relative_to(fixture)),
+                "bytes": player_data_path.stat().st_size,
+                "sha256": sha256(player_data_path),
+            },
+            "sameFixtureWorld": True,
+            "normalServerSaveCompleted": True,
+            "runtimeLog": {
+                "path": runtime_log.name,
+                "bytes": runtime_log.stat().st_size,
+                "sha256": sha256(runtime_log),
+            },
+            "clientLog": {
+                "path": client_log.name,
+                "bytes": client_log.stat().st_size,
+                "sha256": sha256(client_log),
+            },
+            "observerReport": observer,
+        }
+    finally:
+        if process is not None and process_group_is_alive(process.pid):
+            terminate_profile_runtime_group(process)
+
+
 def verify_concurrent_transport_sessions(runtime_output):
     expected = [("1", "M3ConcurrentA"), ("2", "M3ConcurrentB")]
     authenticated = re.findall(
@@ -11091,7 +11282,7 @@ def run_concurrent_transport_pair(
 def run_concurrent_action_start_pair(
     *, base_command, runtime_process, runtime_log, environment, evidence, combined_log
 ):
-    """Synchronize two distinct players' STARTs and retain the pre-STOP fail-closed evidence."""
+    """Keep the seeded owner first, then synchronize both players' STARTs before STOP."""
     usernames = ("M3OverlapA", "M3OverlapB")
     release_path = evidence / "concurrent-action-start.release"
     client_logs = {name: evidence / f"{name.lower()}-client.log" for name in usernames}
@@ -11130,8 +11321,38 @@ def run_concurrent_action_start_pair(
         )
 
     try:
-        for username in usernames:
-            start_client(username)
+        deadline = time.monotonic() + 120
+        first_username = usernames[0]
+        start_client(first_username)
+        while not ready_paths[first_username].is_file():
+            if runtime_process.poll() is not None:
+                raise RuntimeError(
+                    "M3 runtime exited before the seeded owner reached the shared START barrier: "
+                    f"{read_recent(runtime_log)}"
+                )
+            if processes[first_username].poll() is not None:
+                raise RuntimeError(f"{first_username} exited before its seeded target was ready")
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"{first_username} did not reach the START barrier within 120 seconds")
+            time.sleep(0.05)
+        first_ready_path = ready_paths[first_username]
+        if (
+            first_ready_path.is_symlink()
+            or not first_ready_path.is_file()
+            or first_ready_path.read_text(encoding="utf-8") != "ready\n"
+        ):
+            raise RuntimeError(f"{first_username} target barrier is not a valid regular ready file")
+        first_bound_rows = _marker_lines(read_recent(runtime_log), RUST_PLAYER_BOUND)
+        if not any(
+            re.fullmatch(
+                rf"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid=[^ ]+ "
+                rf"username={re.escape(first_username)} players=1 remote=[^ ]+ handler=[^ ]+",
+                row,
+            )
+            for row in first_bound_rows
+        ):
+            raise RuntimeError("the seeded M3OverlapA player must bind as generation 1 before its peer joins")
+        start_client(usernames[1])
 
         deadline = time.monotonic() + 120
         while not all(ready_paths[name].is_file() for name in usernames):
@@ -11146,9 +11367,7 @@ def run_concurrent_action_start_pair(
                 if process.poll() is not None
             }
             if exited:
-                raise RuntimeError(
-                    f"Protocol 763 clients exited before both targets were ready: {exited}"
-                )
+                raise RuntimeError(f"Protocol 763 clients exited before both targets were ready: {exited}")
             if time.monotonic() >= deadline:
                 raise TimeoutError(
                     "two concurrent Protocol 763 players did not reach the START barrier within 120 seconds"
@@ -13493,11 +13712,12 @@ def main():
         ),
     )
     parser.add_argument(
-        "--player-concurrent-action-start-fail-closed-and-reload",
+        "--player-concurrent-action-start-timeout-and-reload",
         action="store_true",
         help=(
-            "synchronize START packets from two distinct headless Protocol 763 players on the same Glass cell, "
-            "require fail-closed disconnect before either STOP or world mutation, and verify same-world reload"
+            "synchronize unmatched START packets from two distinct headless Protocol 763 players on the same Glass cell, "
+            "require the second generation to queue behind the single owner and the owner deadline to fail closed, "
+            "then verify same-world reload"
         ),
     )
     parser.add_argument(
@@ -13622,7 +13842,7 @@ def main():
             args.player_durable_java_fallback_break_and_reload,
             args.player_durable_java_fallback_after_write_crash_and_reload,
             args.player_duplicate_start_fail_closed_and_reload,
-            args.player_concurrent_action_start_fail_closed_and_reload,
+            args.player_concurrent_action_start_timeout_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -13686,7 +13906,7 @@ def main():
         or args.player_durable_java_fallback_break_and_reload
         or args.player_durable_java_fallback_after_write_crash_and_reload
         or args.player_duplicate_start_fail_closed_and_reload
-        or args.player_concurrent_action_start_fail_closed_and_reload
+        or args.player_concurrent_action_start_timeout_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -13743,12 +13963,12 @@ def main():
         offline_durable_sequential_cross_target_profile or offline_durable_java_fallback_profile
     )
     duplicate_start_failure_profile = args.player_duplicate_start_fail_closed_and_reload
-    concurrent_action_start_fail_closed_profile = (
-        args.player_concurrent_action_start_fail_closed_and_reload
+    concurrent_action_start_timeout_profile = (
+        args.player_concurrent_action_start_timeout_and_reload
     )
     fail_closed_action_profile = (
         duplicate_start_failure_profile
-        or concurrent_action_start_fail_closed_profile
+        or concurrent_action_start_timeout_profile
         or late_callback_write_fence_profile
     )
     offline_durable_stone_placement_profile = (
@@ -14017,6 +14237,7 @@ def main():
         java_port = reserve_port()
     process = None
     vanilla_playerdata_backup_baseline = None
+    concurrent_action_start_baseline = None
     try:
         install_fixture(
             source,
@@ -14061,7 +14282,7 @@ def main():
         environment.pop("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN_REQUEST_FILE", None)
         environment.pop("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE", None)
         environment.pop("RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP", None)
-        if concurrent_action_start_fail_closed_profile:
+        if concurrent_action_start_timeout_profile:
             environment["RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP"] = "1"
         if (
             offline_durable_two_action_profile
@@ -14117,6 +14338,15 @@ def main():
                 raise RuntimeError(
                     "exact licensed vanilla playerdata baseline changed before the crash-injection session"
                 )
+        if concurrent_action_start_timeout_profile:
+            concurrent_action_start_baseline = prepare_concurrent_action_start_baseline(
+                runtime=runtime,
+                fixture=fixture,
+                environment=environment,
+                evidence=evidence,
+                java_port=java_port,
+                properties_sha256=java_server_properties_sha256,
+            )
         runtime_environment = environment
         if live_tick_save_delay_profile:
             runtime_environment = environment.copy()
@@ -14168,7 +14398,7 @@ def main():
                         else "--m3-player-action-online-durable-inventory-callback-smoke"
                         if online_durable_inventory_callback_and_reload
                         else "--m3-player-action-smoke"
-                        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
+                        if duplicate_start_failure_profile or concurrent_action_start_timeout_profile
                         else "--m3-player-action-offline-durable-sequential-smoke"
                         if late_callback_write_fence_profile
                         else "--m3-player-action-offline-durable-java-fallback-smoke"
@@ -14888,7 +15118,7 @@ def main():
                     client_command.extend(("--report", str(action_client_report)))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if concurrent_action_start_fail_closed_profile:
+        if concurrent_action_start_timeout_profile:
             concurrent_action_pair_evidence = run_concurrent_action_start_pair(
                 base_command=client_command,
                 runtime_process=process,
@@ -15007,9 +15237,9 @@ def main():
                     environment[name] = original_value
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
-        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
-            if concurrent_action_start_fail_closed_profile:
-                verify_concurrent_action_start_fail_closed(
+        if duplicate_start_failure_profile or concurrent_action_start_timeout_profile:
+            if concurrent_action_start_timeout_profile:
+                verify_concurrent_action_start_timeout_fail_closed(
                     output,
                     client_output,
                     concurrent_action_pair_evidence,
@@ -15112,7 +15342,7 @@ def main():
                 "M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP"
                 if offline_playerdata_close_deferral_profile
                 else "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP"
-                if concurrent_action_start_fail_closed_profile
+                if concurrent_action_start_timeout_profile
                 else "M3_PLAYER_BLOCK_BREAK_DUPLICATE_START_REJECTED"
                 if duplicate_start_failure_profile
                 else "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT"
@@ -15195,15 +15425,15 @@ def main():
             java_port=java_port,
             online_mode=online_auth_profile,
         )
-        if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
+        if duplicate_start_failure_profile or concurrent_action_start_timeout_profile:
             fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                 output,
                 label=(
                     "concurrent START fail-closed action"
-                    if concurrent_action_start_fail_closed_profile
+                    if concurrent_action_start_timeout_profile
                     else "duplicate-START fail-closed action"
                 ),
-                expected_sessions=2 if concurrent_action_start_fail_closed_profile else 1,
+                expected_sessions=2 if concurrent_action_start_timeout_profile else 1,
                 expected_action_intents=1,
             )
             world_domain_ownership = fail_closed_world_identity["ownership"]
@@ -15337,8 +15567,8 @@ def main():
         reload_evidence = None
         live_tick_save_delay_evidence = None
         if action_profile:
-            if concurrent_action_start_fail_closed_profile:
-                action_evidence = verify_concurrent_action_start_fail_closed(
+            if concurrent_action_start_timeout_profile:
+                action_evidence = verify_concurrent_action_start_timeout_fail_closed(
                     output,
                     client_output,
                     concurrent_action_pair_evidence,
@@ -15483,6 +15713,22 @@ def main():
                 if reconnect_chunk_state is None or reconnect_chunk_state["position"] != action_evidence["position"]:
                     raise RuntimeError("same-server reconnect Chunk Data did not prove the committed action position")
                 reconnect_evidence["chunkStateFromChunkData"] = reconnect_chunk_state
+            if concurrent_action_start_timeout_profile:
+                if concurrent_action_start_baseline is None:
+                    raise RuntimeError("concurrent START timeout profile has no persisted Glass baseline")
+                if (
+                    concurrent_action_start_baseline["worldId"] != action_evidence["worldId"]
+                    or concurrent_action_start_baseline["worldName"] != action_evidence["worldName"]
+                    or concurrent_action_start_baseline["playerUuid"] != action_evidence["playerUuid"]
+                    or concurrent_action_start_baseline["position"] != action_evidence["position"]
+                    or concurrent_action_start_baseline["stateId"] != action_evidence["initialGlassStateId"]
+                    or action_evidence["username"] != "M3OverlapA"
+                    or action_evidence["deferredStart"]["username"] != "M3OverlapB"
+                ):
+                    raise RuntimeError(
+                        "concurrent START failure did not preserve the exact seeded owner's world, Glass cell, and identity"
+                    )
+                action_evidence["savedGlassBaseline"] = concurrent_action_start_baseline
             action_world_id = action_evidence["worldId"]
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
@@ -15547,9 +15793,8 @@ def main():
                 ),
                 java_fallback=(offline_durable_java_fallback_profile or player_break_callback_fallback_any_profile),
                 sequential_break=offline_durable_sequential_break_profile,
-                duplicate_start_failure=(
-                    duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
-                ),
+                duplicate_start_failure=duplicate_start_failure_profile,
+                concurrent_action_start_timeout=concurrent_action_start_timeout_profile,
                 late_callback_write_fence=late_callback_write_fence_profile,
                 after_image_force_failure=offline_after_image_force_failure_profile,
                 durable_receipt_failure=offline_durable_receipt_failure_profile,
@@ -15689,14 +15934,24 @@ def main():
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
             reload_fail_closed_world_identity = None
-            if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile:
+            if concurrent_action_start_timeout_profile:
+                reload_world_domain_ownership = verify_m3_world_domain_ownership(
+                    reload_output,
+                    label="concurrent START same-world reload",
+                )
+                reload_identity_world_id, reload_identity_world_name = installed_world_identity(
+                    reload_output,
+                    "concurrent START same-world reload",
+                )
+                reload_fail_closed_world_identity = {
+                    "worldId": reload_identity_world_id,
+                    "worldName": reload_identity_world_name,
+                    "ownership": reload_world_domain_ownership,
+                }
+            elif duplicate_start_failure_profile:
                 reload_fail_closed_world_identity = verify_m3_fail_closed_java_world_authority(
                     reload_output,
-                    label=(
-                        "concurrent START same-world reload"
-                        if concurrent_action_start_fail_closed_profile
-                        else "duplicate-START same-world reload"
-                    ),
+                    label="duplicate-START same-world reload",
                     require_action_start=False,
                 )
                 reload_world_domain_ownership = reload_fail_closed_world_identity["ownership"]
@@ -15781,7 +16036,7 @@ def main():
                     reload_chunk_states = [reload_chunk_state, reload_callback_target_chunk_state]
             process = None
             reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
-            if (duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile) and (
+            if (duplicate_start_failure_profile or concurrent_action_start_timeout_profile) and (
                 reload_fail_closed_world_identity["worldId"] != reload_world_id
                 or reload_fail_closed_world_identity["worldName"] != reload_level
             ):
@@ -15822,10 +16077,12 @@ def main():
                     or fail_closed_action_profile
                 )
                 and not offline_after_image_force_failure_profile
-                and f"block=minecraft:glass state_id={action_evidence['initialGlassStateId']} "
-                "loaded=true write=false view_match="
-                f"{'false' if late_callback_write_fence_profile else 'true'} exact_player=true"
-                in reload_output
+                and saved_glass_readback_matches(
+                    reload_output,
+                    action_evidence["initialGlassStateId"],
+                    concurrent_action_start_timeout=concurrent_action_start_timeout_profile,
+                    late_callback_write_fence=late_callback_write_fence_profile,
+                )
             )
             reload_gold_readback = (
                 offline_durable_java_fallback_after_write_crash_profile
@@ -15916,7 +16173,10 @@ def main():
                     saved_glass_readback=reload_glass_readback,
                     same_world=reload_world_id == action_world_id,
                     same_player_identity=reload_uuid == action_uuid,
-                    startup_recovery_required=late_callback_write_fence_profile,
+                    expected_recovery_only_profile=(
+                        concurrent_action_start_timeout_profile
+                        or late_callback_write_fence_profile
+                    ),
                     callback_target_position=reload_callback_target_position,
                     callback_target_chunk_state=reload_callback_target_chunk_state,
                 )
@@ -16116,12 +16376,12 @@ def main():
             **({"sourceRevision": source_revision} if source_revision is not None else {}),
             **(
                 {"clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched"}
-                if concurrent_action_start_fail_closed_profile
+                if concurrent_action_start_timeout_profile
                 else {}
             ),
             "runtimeCommand": (
                 "--m3-player-action-smoke"
-                if duplicate_start_failure_profile or concurrent_action_start_fail_closed_profile
+                if duplicate_start_failure_profile or concurrent_action_start_timeout_profile
                 else "--m3-player-action-offline-durable-sequential-smoke"
                 if late_callback_write_fence_profile
                 else "--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke"
@@ -16186,14 +16446,15 @@ def main():
                     if offline_durable_java_fallback_after_write_crash_profile
                     else
                     [
-                        "M3 Rust player-action transaction rejected",
+                        "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED ",
                         RUST_PLAYER_CLOSE_REQUEST_ACCEPTED,
                         RUST_PLAYER_OPENED,
                         RUST_PLAYER_BOUND,
-                        "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                        "M3 player-action START expired before a matching completion packet",
                         "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP",
                     ]
-                    if concurrent_action_start_fail_closed_profile
+                    if concurrent_action_start_timeout_profile
                     else
                     [
                         "M3 Rust player-action transaction rejected",
@@ -16463,8 +16724,8 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
-                "Two distinct headless Protocol 763 clients synchronized their STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted exactly one START, rejected the other with its pending-action error, requested closure of both sessions before either client sent STOP, and emitted no action receipt or world mutation. A fresh same-world runtime and the admitted player's headless client read back the original Glass state and the same offline UUID. This proves fail-closed safety under this exact overlapping-start fault, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
-                if concurrent_action_start_fail_closed_profile
+                "Two distinct headless Protocol 763 clients synchronized unmatched STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted one START and queued the other generation behind its single world-action owner. Because neither client sent STOP, the admitted action reached its bounded deadline; Rust then closed both sessions without issuing a world receipt or mutation. A fresh same-world runtime and the owner's headless client read back the original Glass state and the same offline UUID. This proves bounded queueing and fail-closed recovery for unmatched overlapping STARTs, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
+                if concurrent_action_start_timeout_profile
                 else
                 "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
                 if duplicate_start_failure_profile
@@ -16519,8 +16780,8 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_CONCURRENT_ACTION_START_FAIL_CLOSED_AND_RECOVERY_OK"
-            if concurrent_action_start_fail_closed_profile
+            "M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK"
+            if concurrent_action_start_timeout_profile
             else "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK"
             if duplicate_start_failure_profile
             else "M3_INSTALLED_LATE_CALLBACK_WRITE_FENCE_AND_RECOVERY_OK"

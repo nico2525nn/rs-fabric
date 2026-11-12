@@ -2341,6 +2341,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             "--m3-player-action-smoke-reload-glass-readback",
+            smoke.installed_player_reload_runtime_option(concurrent_action_start_timeout=True),
+        )
+        self.assertEqual(
+            "--m3-player-action-smoke-reload-glass-readback",
             smoke.installed_player_reload_runtime_option(late_callback_write_fence=True),
         )
 
@@ -3252,6 +3256,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "player_durable_player_break_callback_fallback_replan_and_reload",
             "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
+            "player_concurrent_action_start_timeout_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -5476,7 +5481,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     client_output,
                 )
 
-    def test_two_concurrent_action_starts_fail_closed_before_world_write_and_reload(self):
+    def test_two_concurrent_unmatched_action_starts_queue_then_timeout_without_world_write(self):
         first_uuid = "11111111-2222-3333-4444-555555555555"
         second_uuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         x, y, z = POSITION
@@ -5505,10 +5510,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
                 f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
                 f"uuid={first_uuid} phase=start position={x},{y},{z} packet_sequence=1",
-                f"M3 Rust player-action transaction rejected generation=2 uuid={second_uuid}: "
-                "M3 player-action START arrived before the prior action completed and was read back",
+                f"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=11",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=2",
+                "PHASE4_SMOKE_FAILED M3 player-action START expired before a matching completion packet",
             )
         )
         client_rows = []
@@ -5554,7 +5559,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             },
         }
 
-        result = smoke.verify_concurrent_action_start_fail_closed(
+        result = smoke.verify_concurrent_action_start_timeout_fail_closed(
             runtime_output,
             "\n".join(client_rows),
             pair_evidence,
@@ -5565,7 +5570,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual("M3OverlapA", result["username"])
         self.assertEqual([1, 2], result["sessionGenerations"])
         self.assertEqual(2, len(result["sessionIdentities"]))
-        self.assertEqual("M3OverlapB", result["rejectedStart"]["username"])
+        self.assertEqual("M3OverlapB", result["deferredStart"]["username"])
+        self.assertEqual(11, result["deferredStart"]["frameBytes"])
+        self.assertIn(
+            "M3 player-action START expired before a matching completion packet",
+            result["deadlineFailure"],
+        )
         self.assertFalse(result["worldMutationReceiptIssued"])
         self.assertEqual(0, result["acceptedReceiptCount"])
         ownership = smoke.verify_m3_fail_closed_java_world_authority(
@@ -5577,7 +5587,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(WORLD_ID, ownership["worldId"])
 
         with self.assertRaisesRegex(RuntimeError, "world mutation"):
-            smoke.verify_concurrent_action_start_fail_closed(
+            smoke.verify_concurrent_action_start_timeout_fail_closed(
                 runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT}forged=true",
                 "\n".join(client_rows),
                 pair_evidence,
@@ -5610,17 +5620,16 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             saved_glass_readback=True,
             same_world=True,
             same_player_identity=True,
-            startup_recovery_required=True,
+            expected_recovery_only_profile=True,
         )
-        self.assertTrue(recovery_only_profile["startupRecoveryRequired"])
-        self.assertTrue(recovery_only_profile["startupRecoveryProfileEnabled"])
+        self.assertTrue(recovery_only_profile["recoveryOnlyProfileEnabled"])
         with self.assertRaisesRegex(RuntimeError, "does not match the selected readback profile"):
             smoke.verify_fail_closed_no_mutation_reload(
                 "",
                 saved_glass_readback=True,
                 same_world=True,
                 same_player_identity=True,
-                startup_recovery_required=True,
+                expected_recovery_only_profile=True,
             )
         with self.assertRaisesRegex(RuntimeError, "preserve Air at its exact target"):
             smoke.verify_fail_closed_no_mutation_reload(
@@ -5654,6 +5663,38 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     same_world=True,
                     same_player_identity=True,
                 )
+
+    def test_saved_glass_readback_matches_profile_specific_view_expectation(self):
+        saved_glass = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+            "position=class_2338{x=4, y=72, z=11} block=minecraft:glass "
+            "state_id=519 loaded=true write=false view_match=false exact_player=true "
+            "player_uuid=14f5c240-76b0-3445-9404-84b84f4ec50c"
+        )
+        self.assertTrue(
+            smoke.saved_glass_readback_matches(
+                saved_glass,
+                519,
+                concurrent_action_start_timeout=True,
+            )
+        )
+        self.assertTrue(
+            smoke.saved_glass_readback_matches(
+                saved_glass,
+                519,
+                late_callback_write_fence=True,
+            )
+        )
+        self.assertFalse(
+            smoke.saved_glass_readback_matches(saved_glass, 519)
+        )
+        aimed_readback = saved_glass.replace("view_match=false", "view_match=true")
+        self.assertTrue(
+            smoke.saved_glass_readback_matches(aimed_readback, 519)
+        )
+        self.assertFalse(
+            smoke.saved_glass_readback_matches(aimed_readback, 0)
+        )
 
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)

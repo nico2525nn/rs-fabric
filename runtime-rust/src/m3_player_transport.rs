@@ -2044,7 +2044,7 @@ fn observe_deferred_action_at(
     }))
 }
 
-fn reject_backpressured_unresolved_start(
+fn ensure_backpressured_start_tracker_available(
     state: &M3PlayerTransportState,
     generation: u64,
     player_uuid: Uuid,
@@ -2056,16 +2056,17 @@ fn reject_backpressured_unresolved_start(
     if packet.action != PlayerAction::StartDestroyBlock {
         return Ok(());
     }
-    let Some(tracker) = state.player_action_tracker.as_ref() else {
+    if !state.require_player_action_world_receipt {
+        return Ok(());
+    }
+    let Some(_tracker) = state.player_action_tracker.as_ref() else {
         return Err(player_action_transaction_rejection(
             generation,
             player_uuid,
             "M3 player-action tracker is unavailable during world-receipt backpressure".into(),
         ));
     };
-    tracker
-        .ensure_start_has_no_unresolved_action()
-        .map_err(|error| player_action_transaction_rejection(generation, player_uuid, error))
+    Ok(())
 }
 
 fn mark_action_abort_dispatched(
@@ -2616,7 +2617,7 @@ fn collect_player_packets(
                 || (state.action_owner_generation == Some(generation)
                     && state.action_owner_awaiting_receipt))
         {
-            if let Err(error) = reject_backpressured_unresolved_start(
+            if let Err(error) = ensure_backpressured_start_tracker_available(
                 &state,
                 generation,
                 player_uuid,
@@ -3527,20 +3528,20 @@ mod tests {
     use super::{
         confirm_action_abort_consumed, confirm_player_action_durable_world_receipt,
         confirm_player_action_world_snapshot, decode_nonnegative_varint, defer_inbound_packet,
-        encode_frame, encode_varint, enqueue_inbound_frame, is_serverbound_play_keepalive,
+        encode_frame, encode_varint, enqueue_inbound_frame,
+        ensure_backpressured_start_tracker_available, is_serverbound_play_keepalive,
         live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
         observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
         parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
         promote_deferred_inbound_at, protocol_763_block_update_trace,
-        reject_backpressured_unresolved_start, release_action_owner_after_dispatch,
-        release_uncommitted_action_owner_after_session_close, require_player_action_world_receipt,
-        take_next_inbound_keepalive, take_outbound_stream_chunk, valid_frame,
-        world_snapshot_expectation, ActiveSession, AuthenticatedProfile, BlockUpdateTrace,
-        DeferredAction, M3PlayerActionObservation, M3PlayerTransportState, M3WorldCommitReceipt,
-        M3WorldSnapshotExpectation, PendingJavaPacket, PlayerActionAbortAcknowledgement,
-        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
-        MAX_SESSION_QUEUE_FRAMES,
+        release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
+        require_player_action_world_receipt, take_next_inbound_keepalive,
+        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
+        AuthenticatedProfile, BlockUpdateTrace, DeferredAction, M3PlayerActionObservation,
+        M3PlayerTransportState, M3WorldCommitReceipt, M3WorldSnapshotExpectation,
+        PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
+        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
@@ -3653,7 +3654,7 @@ mod tests {
     }
 
     #[test]
-    fn competing_start_fails_closed_before_entering_world_owner_backpressure_queue() {
+    fn competing_start_is_queued_without_mutating_the_unresolved_owner_tracker() {
         let mut state = receipt_backpressure_state();
         let first_position = BlockPos::new(2, 70, 2);
         observe_deferred_action(
@@ -3669,7 +3670,7 @@ mod tests {
         .unwrap();
         state.action_owner_awaiting_receipt = true;
 
-        let error = reject_backpressured_unresolved_start(
+        ensure_backpressured_start_tracker_available(
             &state,
             2,
             Uuid::from_u128(2),
@@ -3679,14 +3680,24 @@ mod tests {
                 20,
             ))),
         )
-        .unwrap_err();
+        .unwrap();
+        let frame = encode_frame(1, &[0x11]).unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            frame.clone(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                first_position,
+                20,
+            ))),
+            Instant::now(),
+        )
+        .unwrap();
 
-        assert_eq!(
-            error,
-            "M3 Rust player-action transaction rejected generation=2 uuid=00000000-0000-0000-0000-000000000002: M3 player-action START arrived before the prior action completed and was read back"
-        );
         assert_eq!(state.action_owner_generation, Some(1));
-        assert!(state.deferred_inbound.is_empty());
+        assert_eq!(state.deferred_inbound[&2].len(), 1);
+        assert!(state.active[&2].inbound_to_java.is_empty());
         assert!(state
             .player_action_tracker
             .as_ref()
@@ -3701,7 +3712,7 @@ mod tests {
         state.action_owner_generation = Some(1);
         state.action_owner_awaiting_receipt = true;
 
-        let error = reject_backpressured_unresolved_start(
+        let error = ensure_backpressured_start_tracker_available(
             &state,
             2,
             Uuid::from_u128(2),
@@ -3728,7 +3739,7 @@ mod tests {
             .unwrap()
             .has_unresolved_action());
 
-        reject_backpressured_unresolved_start(
+        ensure_backpressured_start_tracker_available(
             &state,
             2,
             Uuid::from_u128(2),
@@ -3791,6 +3802,17 @@ mod tests {
 
         let first_frame = encode_frame(1, &[0x11]).unwrap();
         let second_frame = encode_frame(2, &[0x22]).unwrap();
+        ensure_backpressured_start_tracker_available(
+            &state,
+            2,
+            Uuid::from_u128(2),
+            Some(&DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position_two,
+                20,
+            ))),
+        )
+        .unwrap();
         defer_inbound_packet(
             &mut state,
             2,
