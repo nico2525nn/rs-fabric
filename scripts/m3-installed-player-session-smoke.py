@@ -68,6 +68,10 @@ STONE_PLACEMENT_CRASH_RECOVERY_READY_MARKERS = (
     WORLD_COMMIT_RECOVERY_RESOLVED,
 )
 PLAYER_ACTION_DURABILITY_GATE_RELEASED = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN = re.compile(
+    rf"{re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)}tick_sequence=\d+ "
+    r"operation_sequence=2 generation=2 position=-?\d+,-?\d+,-?\d+ durable_receipt=true"
+)
 PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 PLAYER_ACTION_DURABLE_ACCEPTANCE_MARKERS = (
     PLAYER_ACTION_DURABLE_INTENT,
@@ -12002,11 +12006,7 @@ def run_concurrent_action_start_promotion_pair(
             lambda output: (
                 len(_marker_lines(output, WORLD_DURABLE_RECEIPT)) == 1
                 and any(
-                    re.fullmatch(
-                        r"RS_FABRIC_M3_PLAYER_ACTION_DURABILITY_GATE_RELEASED tick_sequence=\d+ "
-                        r"operation_sequence=2 generation=2 position=-?\d+,-?\d+,-?\d+ durable_receipt=true",
-                        row,
-                    )
+                    PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN.fullmatch(row)
                     for row in _marker_lines(output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
                 )
             ),

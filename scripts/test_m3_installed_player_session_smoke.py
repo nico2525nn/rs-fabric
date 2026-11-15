@@ -2203,6 +2203,20 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_promoted_action_durable_release_matches_the_packet_gate_marker(self):
+        marker = (
+            f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=674 "
+            "operation_sequence=2 generation=2 position=5,71,-8 durable_receipt=true"
+        )
+        self.assertIsNotNone(
+            smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN.fullmatch(marker)
+        )
+        self.assertIsNone(
+            smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN.fullmatch(
+                marker.replace("PACKET_", "", 1)
+            )
+        )
+
     def test_player_action_marker_accepts_named_and_intermediary_block_positions(self):
         pattern = re.compile(
             rf"position={smoke.M3_BLOCK_POSITION_MARKER_PATTERN}"
