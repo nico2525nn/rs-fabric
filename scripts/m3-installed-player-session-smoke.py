@@ -12019,7 +12019,7 @@ def run_concurrent_action_start_promotion_pair(
             or promoted_authorized.group(1) != promoted_intent.group(1)
             or promoted_intent.group(5).lower() != identities["M3OverlapB"]["uuid"]
             or promoted_authorized.group(5).lower() != identities["M3OverlapB"]["uuid"]
-            or tuple(map(int, promoted_intent.groups()[5:8]))
+        or tuple(map(int, promoted_intent.groups()[4:7]))
             != tuple(map(int, owner_intent.groups()[5:8]))
             or tuple(map(int, promoted_authorized.groups()[5:8]))
             != tuple(map(int, owner_intent.groups()[5:8]))
@@ -12374,7 +12374,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         or promoted_authorized.group(2) != promoted_intent.group(2)
         or promoted_authorized.group(3).lower() != promoted_intent.group(3).lower()
         or promoted_authorized.group(4).lower() != identities[promoted]["uuid"]
-        or tuple(map(int, promoted_authorized.groups()[5:8])) != target
+        or tuple(map(int, promoted_authorized.groups()[4:7])) != target
         or promoted_air_action.group(1).lower() != identities[promoted]["uuid"]
         or tuple(map(int, promoted_air_action.groups()[1:4])) != target
         or promoted_stale_start.group(1).lower() != identities[promoted]["uuid"]
