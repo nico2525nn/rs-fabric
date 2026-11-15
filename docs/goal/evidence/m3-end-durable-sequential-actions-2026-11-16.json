@@ -448,10 +448,10 @@
     ],
     "rustBuild": {
       "command": "cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-build.log",
+      "result": "passed; rebuilt after the default-feature test replaced the shared target executable; current binary matches the integration-captured runtime SHA-256 3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
       "bytes": 72,
-      "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a",
-      "result": "passed; runtime SHA-256 3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293"
+      "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
     },
     "m3Python": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
@@ -469,8 +469,8 @@
     },
     "diffCheck": {
       "command": "git diff --check",
-      "result": "passed for the corrected source and updated evidence ledger",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/git-diff-check-evidence-update.log",
+      "result": "passed for the corrected source and final artifact-evidence ledger",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/git-diff-check-post-artifact-revalidation.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -539,6 +539,36 @@
         "resolutionCommit": "96b8884920eb62028d934bc10662c7071923773e",
         "change": "Rust preflight now allows the variable only for OfflineDurableSequentialBlockBreak; a regression assertion rejects the fully configured Java fallback + End combination."
       }
+    },
+    {
+      "head": "457ed126fdc8b387f2faf2b9876254755ae426b1",
+      "tree": "9a31beca58f136c92225dbc9966e789421ef5ece",
+      "reviewerScore": 8,
+      "mergeReady": false,
+      "finding": {
+        "severity": "P3",
+        "summary": "After the successful integration result captured the jvm-callback runtime hash, the later default-feature Cargo test replaced the shared target executable at the same path. The original result digest remained consistent, but the current path no longer matched it.",
+        "resolution": "Rebuilt the jvm-callback runtime at the same source commit and verified its size and SHA-256 exactly match the run result. This is recorded in runtimeArtifactRevalidation."
+      }
     }
-  ]
+  ],
+  "runtimeArtifactRevalidation": {
+    "recordedRunId": "54ed0384e05e428aa60a55c9d939a5a6",
+    "recordedRuntimePath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target/debug/rs-fabric-runtime",
+    "recordedRuntimeBytes": 290442376,
+    "recordedRuntimeSha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
+    "postRunReplacement": {
+      "cause": "The later default-feature cargo test reused the shared Cargo target and replaced the same executable path.",
+      "time": "2026-11-16 04:54:54 +0900",
+      "bytes": 267816912,
+      "sha256": "263bbfae"
+    },
+    "rebuildCommand": "cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback",
+    "rebuildTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
+    "rebuildTranscriptSha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506",
+    "revalidatedAt": "2026-11-16T05:03:44+09:00",
+    "currentArtifactBytes": 290442376,
+    "currentArtifactSha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
+    "matchesRecordedRunArtifact": true
+  }
 }

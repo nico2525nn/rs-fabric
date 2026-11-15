@@ -7,7 +7,9 @@ The corrected implementation source is commit `96b8884920eb62028d934bc10662c7071
 
 ### Strict review correction
 
-The first independent exact-head review of PR #387 head `8e430f84a4680b78c61d380e1d776b7205285703` / tree `d75f41d68c2dffc897b3c963c908c27fd09672e` scored **8/10** and found one actionable **P3**: Rust accepted the new prepare-position environment variable in `OfflineDurableJavaFallbackBlockBreak`, but Java only consumes it in the durable sequential action profile. That fallback combination failed closed at Java startup. It was not a world-mutation safety issue, but the profile allowlist was inconsistent. Commit `96b8884920eb62028d934bc10662c7071923773e` narrows Rust preflight to the exact sequential break mode and adds a negative regression for the complete fallback + End + position combination. The previous candidate was not merge-ready. Review of the corrected exact PR head is pending; no merge has occurred.
+The first independent exact-head review of PR #387 head `8e430f84a4680b78c61d380e1d776b7205285703` / tree `d75f41d68c2dffc897b3c963c908c27fd09672e` scored **8/10** and found one actionable **P3**: Rust accepted the new prepare-position environment variable in `OfflineDurableJavaFallbackBlockBreak`, but Java only consumes it in the durable sequential action profile. That fallback combination failed closed at Java startup. It was not a world-mutation safety issue, but the profile allowlist was inconsistent. Commit `96b8884920eb62028d934bc10662c7071923773e` narrows Rust preflight to the exact sequential break mode and adds a negative regression for the complete fallback + End + position combination. The previous candidate was not merge-ready.
+
+A second independent review of PR head `457ed126fdc8b387f2faf2b9876254755ae426b1` / tree `9a31beca58f136c92225dbc9966e789421ef5ece` scored **8/10** and found a second **P3** evidence issue. The successful End result captured the `jvm-callback` runtime at 290,442,376 bytes / SHA-256 `3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293`. A later default-feature Cargo test reused the same target and replaced that path. The run result was written at 04:48; the default test and replacement binary were written at 04:54. Rebuilding `jvm-callback` at the unchanged implementation source restored an executable whose size and SHA-256 exactly match the captured run artifact. The revalidation transcript and replacement timeline are in the evidence manifest. No source or integration claim changed. A fresh exact-head strict review is pending.
 
 ### Local build and test gates
 
@@ -19,9 +21,9 @@ All verification ran locally on internal `/home/nico/dev` storage. Cargo ran off
 | Rust `jvm-callback` suite | **441 library passed** (one existing ignored), **55 binary**, **1 integration**, **1 doctest**. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix.log`, SHA-256 `1ee63c947c1941e119bde10a00dede8745d6f561245b1c5f42df82ad53dc5c57`. |
 | Rust default-feature suite | **345 library passed** (one existing ignored), **32 binary**, **1 feature-gate integration**, **1 doctest**. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-default.log`, SHA-256 `7152068e4ff298fef0da090ee76eefe3676e17cc88110e70184248545ed9f33a`. |
 | Exact profile allowlist regression | **1/1 passed**, including rejection of the configured Java fallback + End + prepare-position case. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-focused.log`, SHA-256 `b9c48b49fe2ac11f0ab77d69511d47f4679c278ddc60371957d85846283686fa`. |
-| Rust runtime build | `cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback` passed; runtime SHA-256 `3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293`. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-build.log`, SHA-256 `2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a`. |
+| Rust runtime build | `cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback` passed; runtime SHA-256 `3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293`. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log`, SHA-256 `4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506`. |
 | M3 installed-player Python suite | **148/148 passed**. | `/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/python-m3-scope-allowlist-fix.log`, SHA-256 `2c7836e20b72d6ee87bc3dc4a2de11a7464e8e95507cea9b2b3bf7429ed5736b`. |
-| Rust formatting and patch whitespace | `cargo fmt --all -- --check` and `git diff --check origin/main...HEAD` passed. | Both empty successful transcripts are hash-recorded in the [evidence manifest](evidence/m3-end-durable-sequential-actions-2026-11-16.json). |
+| Rust formatting and patch whitespace | `cargo fmt --all -- --check` and `git diff --check` passed. | Both empty successful transcripts are hash-recorded in the [evidence manifest](evidence/m3-end-durable-sequential-actions-2026-11-16.json). |
 
 Full commands, transcript sizes and hashes, and artifact digests are in the [source-bound evidence manifest](evidence/m3-end-durable-sequential-actions-2026-11-16.json).
 
@@ -35,7 +37,7 @@ Three earlier setup attempts remain documented with their log hashes and causes 
 
 ### Pull request and limits
 
-Private PR #386 was merged at `8f823dbbc9b0a26d5c2ca0c6a0431136e36603bc`. Private Draft [PR #387](https://github.com/nico2525nn/rs-fabric/pull/387) carries this End implementation and its source-bound verification. The first candidate failed the strict merge gate due to the P3 finding above; the corrected code is verified, and exact-head independent review remains pending. No Actions run or check rollup is present. This proof is limited to two sequential Vanilla End Glass breaks, durable receipts, and same-world normal restart. It does not prove physical power-loss recovery, arbitrary Fabric/Mixin/Create behavior, M3 Exit, performance improvement, long-duration stability, public release, or M4–M12 acceptance. The M0–M12 Goal remains active.
+Private PR #386 was merged at `8f823dbbc9b0a26d5c2ca0c6a0431136e36603bc`. Private Draft [PR #387](https://github.com/nico2525nn/rs-fabric/pull/387) carries this End implementation and its source-bound verification. The first candidate failed the strict merge gate due to the allowlist P3; the next candidate fixed that issue but exposed the post-run artifact-path P3. The code allowlist and captured runtime artifact hash are now revalidated, and fresh exact-head independent review remains pending. No Actions run or check rollup is present. This proof is limited to two sequential Vanilla End Glass breaks, durable receipts, and same-world normal restart. It does not prove physical power-loss recovery, arbitrary Fabric/Mixin/Create behavior, M3 Exit, performance improvement, long-duration stability, public release, or M4–M12 acceptance. The M0–M12 Goal remains active.
 
 <a id="m3-dimensioned-durable-sequential-actions-2026-11-16"></a>
 ## M3 dimensioned durable sequential actions and same-world recovery — 2026-11-16
@@ -2377,7 +2379,7 @@ The frontend artifact pin in `runtime-rust/src/execution_profile/fabric_install.
 | Gradle frontend test task | **451 tests / 59 suites**, zero failures, errors, or skips. `test remapJar` also passed with 53 actionable tasks (25 executed, 28 up-to-date). |
 | Rust default | **329 library passed, 1 existing ignored; 24 binary; 1 CLI feature-gate; 1 doctest** passed. |
 | Rust `jvm-callback` | **388 library passed, 1 existing ignored; 47 binary; 1 M3 prebind integration; 1 doctest** passed. |
-| Formatting and whitespace | `cargo fmt --all -- --check` and `git diff --check origin/main...HEAD` passed. |
+| Formatting and whitespace | `cargo fmt --all -- --check` and `git diff --check` passed. |
 | Exact frontend/runtime artifacts | Local Gradle `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar` and Cargo `build --locked --features jvm-callback -p rs-fabric-runtime` passed. The generated frontend JAR hash matches the Rust pin. |
 
 The exact commands, retained local log paths, byte counts, and SHA-256 values are in [the structured test manifest](evidence/m3-playerdata-force-async-tests-2026-11-02.json). `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither architecture document changed.
@@ -6452,7 +6454,7 @@ PR creation at `2026-10-21T15:26:32Z` automatically queued workflow runs `396257
 
 The independent exact-head review matched local, remote, and PR API identity at head `f2f38d0e3fbccaee5c836ae1617e60857dec9ec1` / tree `17a92431e9903e05ad54b3212bf0032f25878b70`, based on `main` `f32136ae58bfa7dc5b3b3e0869ba58c7cf7afdd2`. It found zero actionable findings and scored 8/10. The review confirmed the Actions chronology correction, product/test evidence and hashes, and the stated Java-owned/non-durable boundary. The private PR was marked Ready and squash-merged as `e0995d0b475099aa709aa51062dfbce580a390e4`; the merge tree is exactly the reviewed tree. The post-merge PR API reports `MERGED`; `origin/main` is at the merge commit with the same tree. No main-branch Actions run was created, no check was manually started, and the Goal remains active.
 
-Post-merge verification ran against the merged tree (same tree as reviewed `f2f38d0e`), in its dedicated worktree. `cargo fmt --all -- --check` and `git diff --check origin/main...HEAD` passed.
+Post-merge verification ran against the merged tree (same tree as reviewed `f2f38d0e`), in its dedicated worktree. `cargo fmt --all -- --check` and `git diff --check` passed.
 
 | Gate | Same-tree result | Persistent evidence |
 |---|---|---|
