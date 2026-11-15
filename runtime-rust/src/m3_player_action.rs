@@ -1065,6 +1065,57 @@ mod tests {
     }
 
     #[test]
+    fn operation_limit_allows_second_action_after_first_session_aborts() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let position = BlockPos::new(128, 64, 265);
+        let first_player = Uuid::from_u128(3);
+        let second_player = Uuid::from_u128(4);
+        let mut tracker = M3PlayerActionTracker::new_with_inventory_callback_receipt_limit(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            2,
+        )
+        .unwrap();
+
+        let first_start = tracker
+            .observe(
+                1,
+                first_player,
+                packet(PlayerAction::StartDestroyBlock, position, 2),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let first_abort = tracker
+            .observe(
+                1,
+                first_player,
+                packet(PlayerAction::AbortDestroyBlock, position, 3),
+                now + Duration::from_millis(10),
+            )
+            .unwrap()
+            .unwrap();
+        let promoted_start = tracker
+            .observe(
+                2,
+                second_player,
+                packet(PlayerAction::StartDestroyBlock, position, 2),
+                now + Duration::from_millis(20),
+            )
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(first_start.operation_sequence(), 1);
+        assert_eq!(first_abort.operation_sequence(), 1);
+        assert_eq!(promoted_start.operation_sequence(), 2);
+        assert_eq!(promoted_start.session_generation(), 2);
+        assert_eq!(promoted_start.player_uuid(), second_player);
+    }
+
+    #[test]
     fn accepts_a_face_change_while_preserving_each_exact_packet_face() {
         let now = Instant::now();
         let position = BlockPos::new(8, 70, -3);

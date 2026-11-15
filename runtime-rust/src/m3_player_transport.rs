@@ -297,6 +297,7 @@ pub struct M3PlayerActionObservation {
     require_abort_consumption_acknowledgement: bool,
     require_inventory_callback_receipt: bool,
     exact_world_receipt_count: Option<u64>,
+    maximum_operation_count: Option<u64>,
 }
 
 struct M3PlayerTransportRunConfig {
@@ -369,6 +370,7 @@ impl M3PlayerActionObservation {
             require_abort_consumption_acknowledgement: false,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
+            maximum_operation_count: None,
         }
     }
 
@@ -387,6 +389,7 @@ impl M3PlayerActionObservation {
             require_abort_consumption_acknowledgement: require_world_receipt,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: None,
+            maximum_operation_count: None,
         })
     }
 
@@ -403,6 +406,7 @@ impl M3PlayerActionObservation {
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: false,
             exact_world_receipt_count: Some(exact_world_receipt_count),
+            maximum_operation_count: Some(exact_world_receipt_count),
         })
     }
 
@@ -418,6 +422,24 @@ impl M3PlayerActionObservation {
         Ok(observation)
     }
 
+    pub fn with_maximum_operation_count(
+        mut self,
+        maximum_operation_count: u64,
+    ) -> Result<Self, String> {
+        if maximum_operation_count == 0
+            || self
+                .exact_world_receipt_count
+                .is_some_and(|receipt_count| maximum_operation_count < receipt_count)
+        {
+            return Err(
+                "M3 maximum player-action operation count must cover every required world receipt"
+                    .into(),
+            );
+        }
+        self.maximum_operation_count = Some(maximum_operation_count);
+        Ok(self)
+    }
+
     pub fn with_exact_single_stone_placement_receipt_count(
         exact_world_receipt_count: u64,
     ) -> Result<Self, String> {
@@ -430,6 +452,7 @@ impl M3PlayerActionObservation {
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: true,
             exact_world_receipt_count: Some(exact_world_receipt_count),
+            maximum_operation_count: Some(exact_world_receipt_count),
         })
     }
 
@@ -447,6 +470,10 @@ impl M3PlayerActionObservation {
 
     fn exact_world_receipt_count(self) -> Option<u64> {
         self.exact_world_receipt_count
+    }
+
+    fn maximum_operation_count(self) -> Option<u64> {
+        self.maximum_operation_count
     }
 
     fn requires_inventory_callback_receipt(self) -> bool {
@@ -879,6 +906,7 @@ fn run_on_app_profile(
         );
     }
     let required_action_receipts = action_observation.exact_world_receipt_count();
+    let maximum_action_operations = action_observation.maximum_operation_count();
     let require_inventory_callback_receipt =
         action_observation.requires_inventory_callback_receipt();
     let require_world_snapshot = expected_world_snapshot.is_some();
@@ -890,7 +918,7 @@ fn run_on_app_profile(
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
                 M3WorldSnapshotExpectation::Stone => M3PlayerActionResult::Stone,
             };
-            if let Some(maximum_operation_count) = required_action_receipts {
+            if let Some(maximum_operation_count) = maximum_action_operations {
                 if require_inventory_callback_receipt {
                     if result == M3PlayerActionResult::Stone {
                         return M3PlayerActionTracker::new_with_single_stone_placement_receipts(
@@ -5127,6 +5155,7 @@ mod tests {
         assert!(exact_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(!exact_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(exact_receipt_count.exact_world_receipt_count(), Some(1));
+        assert_eq!(exact_receipt_count.maximum_operation_count(), Some(1));
         let inventory_receipt_count =
             M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
                 M3WorldSnapshotExpectation::Air,
@@ -5137,6 +5166,22 @@ mod tests {
         assert!(inventory_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(inventory_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(inventory_receipt_count.exact_world_receipt_count(), Some(1));
+        assert_eq!(inventory_receipt_count.maximum_operation_count(), Some(1));
+        let overlap_probe = inventory_receipt_count
+            .with_maximum_operation_count(2)
+            .unwrap();
+        assert_eq!(overlap_probe.exact_world_receipt_count(), Some(1));
+        assert_eq!(overlap_probe.maximum_operation_count(), Some(2));
+        assert!(inventory_receipt_count
+            .with_maximum_operation_count(0)
+            .is_err());
+        assert!(M3PlayerActionObservation::with_exact_world_receipt_count(
+            M3WorldSnapshotExpectation::Air,
+            2,
+        )
+        .unwrap()
+        .with_maximum_operation_count(1)
+        .is_err());
         let placement_receipt_count =
             M3PlayerActionObservation::with_exact_single_stone_placement_receipt_count(1).unwrap();
         assert_eq!(
@@ -5147,6 +5192,7 @@ mod tests {
         assert!(placement_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(placement_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(placement_receipt_count.exact_world_receipt_count(), Some(1));
+        assert_eq!(placement_receipt_count.maximum_operation_count(), Some(1));
         assert!(M3PlayerActionObservation::from_snapshot_probe(None, true)
             .unwrap_err()
             .contains("require the live world snapshot"));

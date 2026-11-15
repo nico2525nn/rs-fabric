@@ -3541,11 +3541,21 @@ fn preflight_m3_player_session(
                     1,
                 )?
             }
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback => {
+                let observation = rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
+                    rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
+                    1,
+                )?;
+                if concurrent_action_start_overlap {
+                    observation.with_maximum_operation_count(2)?
+                } else {
+                    observation
+                }
+            }
             M3InstalledPlayerSessionMode::OnlineInventoryCallback
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
-            | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash => {
