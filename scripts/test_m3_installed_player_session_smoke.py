@@ -5511,6 +5511,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} generation=1 "
                 f"uuid={first_uuid} phase=start position={x},{y},{z} packet_sequence=1",
                 f"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=11",
+                "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 "
+                "packet_sequence=1 frame_bytes=11",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=2",
                 "PHASE4_SMOKE_FAILED M3 player-action START expired before a matching completion packet",
@@ -5571,6 +5573,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual([1, 2], result["sessionGenerations"])
         self.assertEqual(2, len(result["sessionIdentities"]))
         self.assertEqual("M3OverlapB", result["deferredStart"]["username"])
+        self.assertEqual(1, result["deferredStart"]["packetSequence"])
         self.assertEqual(11, result["deferredStart"]["frameBytes"])
         self.assertIn(
             "M3 player-action START expired before a matching completion packet",
@@ -5585,6 +5588,23 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             expected_action_intents=1,
         )
         self.assertEqual(WORLD_ID, ownership["worldId"])
+
+        start_marker = (
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 "
+            "packet_sequence=1 frame_bytes=11"
+        )
+        with self.assertRaisesRegex(RuntimeError, "defer the other generation"):
+            smoke.verify_concurrent_action_start_timeout_fail_closed(
+                runtime_output.replace(f"\n{start_marker}", ""),
+                "\n".join(client_rows),
+                pair_evidence,
+            )
+        with self.assertRaisesRegex(RuntimeError, "owner and queued START identities"):
+            smoke.verify_concurrent_action_start_timeout_fail_closed(
+                runtime_output.replace(start_marker, start_marker.replace("packet_sequence=1", "packet_sequence=2")),
+                "\n".join(client_rows),
+                pair_evidence,
+            )
 
         with self.assertRaisesRegex(RuntimeError, "world mutation"):
             smoke.verify_concurrent_action_start_timeout_fail_closed(

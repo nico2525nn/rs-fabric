@@ -5008,6 +5008,16 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
         r"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=(\d+) owner=(\d+) frame_bytes=(\d+)"
     )
     deferred = deferred_pattern.fullmatch(deferred_rows[0] if len(deferred_rows) == 1 else "")
+    deferred_start_rows = _marker_lines(
+        output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED "
+    )
+    deferred_start_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=(\d+) owner=(\d+) "
+        r"packet_sequence=(\d+) frame_bytes=(\d+)"
+    )
+    deferred_start = deferred_start_pattern.fullmatch(
+        deferred_start_rows[0] if len(deferred_start_rows) == 1 else ""
+    )
     failure_rows = [
         line
         for line in output.splitlines()
@@ -5021,6 +5031,7 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     if (
         intent is None
         or deferred is None
+        or deferred_start is None
         or len(failure_rows) != 1
         or len(close_generations) != 2
         or any(row is None for row in close_generations)
@@ -5032,6 +5043,8 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     owner_generation = int(intent.group(5))
     deferred_generation = int(deferred.group(1))
     deferred_owner_generation = int(deferred.group(2))
+    deferred_start_generation = int(deferred_start.group(1))
+    deferred_start_owner_generation = int(deferred_start.group(2))
     owner_usernames = [
         username for username, identity in opened_identities.items() if int(identity[0]) == owner_generation
     ]
@@ -5046,23 +5059,30 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
         or deferred_generation == owner_generation
         or deferred_owner_generation != owner_generation
         or int(deferred.group(3)) <= 0
+        or deferred_start_generation != deferred_generation
+        or deferred_start_owner_generation != owner_generation
+        or int(deferred_start.group(4)) <= 0
         or {row.group(1) for row in close_generations}
         != {generation for generation, _uuid in opened_identities.values()}
         or int(intent.group(3)) != 1
         or intent.group(1) != world_id
         or tuple(map(int, intent.groups()[6:9])) != position
         or int(intent.group(10)) != clients[owner_usernames[0]]["action"]["startSequence"]
+        or int(deferred_start.group(3))
+        != clients[deferred_usernames[0]]["action"]["startSequence"]
         or int(deferred_generation) != int(opened_identities[deferred_usernames[0]][0])
     ):
         raise RuntimeError("owner and queued START identities do not map to the two exact client sessions")
     intent_offset = output.index(intent_rows[0])
     deferred_offset = output.index(deferred_rows[0])
+    deferred_start_offset = output.index(deferred_start_rows[0])
     failure_offset = output.index(failure_rows[0])
     close_offsets = [output.index(row) for row in close_rows]
     if (
         max(output.index(row) for row in bound_rows) >= intent_offset
-        or intent_offset >= deferred_offset
-        or deferred_offset >= min(close_offsets)
+        or intent_offset >= deferred_start_offset
+        or deferred_offset >= deferred_start_offset
+        or deferred_start_offset >= min(close_offsets)
         or max(close_offsets) >= failure_offset
     ):
         raise RuntimeError(
@@ -5122,7 +5142,7 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
             "uuid": opened_identities[deferred_usernames[0]][1],
             "username": deferred_usernames[0],
             "packetSequence": clients[deferred_usernames[0]]["action"]["startSequence"],
-            "frameBytes": int(deferred.group(3)),
+            "frameBytes": int(deferred_start.group(4)),
         },
         "deadlineFailure": failure_rows[0],
         "worldMutationReceiptIssued": False,
@@ -11032,6 +11052,17 @@ def prepare_concurrent_action_start_baseline(
             or player_data_path.stat().st_size <= 0
         ):
             raise RuntimeError("Glass baseline did not retain M3OverlapA's regular saved playerdata file")
+        retained_player_data = evidence / "concurrent-action-baseline-playerdata.dat"
+        if retained_player_data.exists() or retained_player_data.is_symlink():
+            raise RuntimeError("concurrent-action baseline playerdata evidence path must be new")
+        shutil.copy2(player_data_path, retained_player_data)
+        if (
+            retained_player_data.is_symlink()
+            or not retained_player_data.is_file()
+            or retained_player_data.stat().st_size != player_data_path.stat().st_size
+            or sha256(retained_player_data) != sha256(player_data_path)
+        ):
+            raise RuntimeError("retained Glass baseline playerdata does not match the saved fixture file")
         observer = capture_observer_report(output, evidence, "concurrent-action-baseline")
         return {
             "worldId": world_id,
@@ -11042,9 +11073,10 @@ def prepare_concurrent_action_start_baseline(
             "block": "minecraft:glass",
             "stateId": int(prepared.group(4)),
             "playerData": {
-                "path": str(player_data_path.relative_to(fixture)),
+                "path": retained_player_data.name,
+                "sourcePath": str(player_data_path.relative_to(fixture)),
                 "bytes": player_data_path.stat().st_size,
-                "sha256": sha256(player_data_path),
+                "sha256": sha256(retained_player_data),
             },
             "sameFixtureWorld": True,
             "normalServerSaveCompleted": True,
@@ -16448,6 +16480,7 @@ def main():
                     [
                         "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
                         RUST_PLAYER_CLOSE_REQUEST_ACCEPTED,
                         RUST_PLAYER_OPENED,
                         RUST_PLAYER_BOUND,

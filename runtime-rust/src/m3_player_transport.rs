@@ -2382,6 +2382,14 @@ fn defer_inbound_packet(
             "invalid deferred Rust-to-Java player-session frame for generation {generation}"
         ));
     }
+    let deferred_start_packet_sequence = match action.as_ref() {
+        Some(DeferredAction::BlockAction(packet))
+            if packet.action == PlayerAction::StartDestroyBlock =>
+        {
+            Some(packet.sequence.0)
+        }
+        _ => None,
+    };
 
     let is_first_deferred_packet = !state.deferred_inbound.contains_key(&generation);
     let queue = state.deferred_inbound.entry(generation).or_default();
@@ -2410,6 +2418,11 @@ fn defer_inbound_packet(
     if is_first_deferred_packet {
         println!(
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation={generation} owner={owner} frame_bytes={frame_bytes}"
+        );
+    }
+    if let Some(packet_sequence) = deferred_start_packet_sequence {
+        println!(
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation={generation} owner={owner} packet_sequence={packet_sequence} frame_bytes={frame_bytes}"
         );
     }
     Ok(())
