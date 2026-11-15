@@ -844,7 +844,7 @@ def verify_online_authenticated_player_action(
             r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) "
             r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
             rf"after={re.escape(expected_result_block)} after_state_id=(\d+) global_flush=false "
-            r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
             r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
             r"participant_directory_force=true region_file_force=true region_directory_force=true "
             r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -854,8 +854,8 @@ def verify_online_authenticated_player_action(
         )
         receipt_scope = re.fullmatch(
             r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-            r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-            r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+            r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
             r"participant_and_region_forced=true playerdata_forced_if_transition=true "
             r"persisted_state_readback=true",
             receipt_scopes[0].strip() if len(receipt_scopes) == 1 else "",
@@ -3247,7 +3247,7 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
         re.escape(WORLD_DURABLE_RECEIPT)
         + r"world_id=([^ ]+) sequence=(\d+) revision=(\d+) dimension=minecraft:overworld "
         + r"position=(-?\d+),(-?\d+),(-?\d+) after=minecraft:air after_state_id=0 "
-        + r"global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"global_flush=false dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true "
         + r"participant_file_force=true participant_directory_force=true region_file_force=true "
         + r"region_directory_force=true receipt_participant_file_force=true "
@@ -3259,8 +3259,8 @@ def verify_unknown_callback_world_handoff(runtime_output, action_evidence, *, fa
     receipt_scope_match = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         receipt_scopes[0] if len(receipt_scopes) == 1 else "",
@@ -4569,6 +4569,7 @@ def verify_player_action_identity(
     fallback_sequence=False,
     expected_session_identities=None,
     expected_action_generation=None,
+    dimension="minecraft:overworld",
 ):
     if expected_action_count == 2:
         if require_inventory_callback:
@@ -4583,6 +4584,7 @@ def verify_player_action_identity(
             output,
             client_output,
             expected_completed_sessions=expected_completed_sessions,
+            dimension=dimension,
         )
     if expected_action_count != 1:
         raise ValueError("installed player-action identity verifier supports one or two exact actions")
@@ -5833,6 +5835,7 @@ def verify_sequential_player_action_identity(
     *,
     expected_completed_sessions=1,
     callback_fallback_second_action=False,
+    dimension="minecraft:overworld",
 ):
     """Bind two real sequential client actions to two Java commits and two Rust receipts."""
     accepted_snapshots = [
@@ -5864,16 +5867,17 @@ def verify_sequential_player_action_identity(
             "and Protocol client actions in the expected completed session"
         )
 
+    dimension_pattern = re.escape(dimension)
     snapshot_pattern = re.compile(
         r"world_id=([^ ]+) epoch=([^ ]+) idempotency_key=([^ ]+) sequence=(\d+) "
-        r"generation=(\d+) player_uuid=([^ ]+) dimension=minecraft:overworld "
+        rf"generation=(\d+) player_uuid=([^ ]+) dimension={dimension_pattern} "
         r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:air state_id=0 "
         r"action_receipt=v([134]):([^ ]+)"
     )
     commit_pattern = re.compile(
         r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
         r"idempotency_key=([^ ]+) generation=(\d+) uuid=([^ ]+) "
-        r"dimension=minecraft:overworld position=(?:BlockPos|class_2338)"
+        rf"dimension={dimension_pattern} position=(?:BlockPos|class_2338)"
         r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         r"expected=minecraft:glass result=minecraft:air state_id=0 "
         r"vanilla_handler=true server_thread=true durable=false"
@@ -5892,6 +5896,31 @@ def verify_sequential_player_action_identity(
         raise RuntimeError("sequential action evidence contains a malformed snapshot, commit, or client record")
 
     world_id, world_name = installed_world_identity(output, "action")
+    if dimension != "minecraft:overworld":
+        dimension_bindings = [
+            line
+            for line in output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND ")
+        ]
+        expected_binding = (
+            f"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension={dimension} "
+            "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true"
+        )
+        if not dimension_bindings or any(line != expected_binding for line in dimension_bindings):
+            raise RuntimeError(
+                "the exact live ServerPlayerEntity was not bound to the requested vanilla dimension"
+            )
+        preload_pattern = re.compile(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED dimension={re.escape(dimension)} "
+            r"chunk=-?\d+,-?\d+ loaded=true exact_player=true test_profile=true"
+        )
+        preload_rows = [
+            line
+            for line in output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED ")
+        ]
+        if not preload_rows or any(preload_pattern.fullmatch(line) is None for line in preload_rows):
+            raise RuntimeError("the exact player's vanilla-dimension fixture chunk was not loaded before view selection")
     session_rows = [
         re.fullmatch(
             r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) uuid=([^ ]+) "
@@ -6005,6 +6034,7 @@ def verify_sequential_player_action_identity(
     return {
         "worldId": world_id,
         "worldName": world_name,
+        "dimension": dimension,
         "epoch": snapshots[0].group(2),
         "playerUuid": player_uuid,
         "sessionGenerations": [int(row.group(1)) for row in session_rows],
@@ -7905,8 +7935,8 @@ def verify_offline_durable_inventory_callback(
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true",
         one(WORLD_DURABLE_RECEIPT_SCOPE, "scoped durability evidence"),
@@ -7916,7 +7946,7 @@ def verify_offline_durable_inventory_callback(
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
         + r"after=minecraft:air after_state_id=0 global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -8163,6 +8193,7 @@ def verify_offline_durable_sequential_break(
     *,
     java_fallback=False,
     callback_fallback=False,
+    dimension="minecraft:overworld",
 ):
     """Bind both sequential block writes to independently forced Rust durable receipts."""
     if java_fallback and callback_fallback:
@@ -8221,6 +8252,31 @@ def verify_offline_durable_sequential_break(
         + rf"pre_mutation=true exact_player=true player_uuid=({uuid_pattern})",
         exact_rows(PLAYER_ACTION_BASELINE_PREPARED, expected_count=1)[0],
     )
+    if dimension != "minecraft:overworld":
+        dimension_baselines = exact_rows(
+            "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND ", expected_count=1
+        )
+        dimension_baseline = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND "
+            + rf"dimension={re.escape(dimension)} position=(-?\d+),(-?\d+),(-?\d+) "
+            + r"region_path=(.+) exact_world=true exact_player=true",
+            dimension_baselines[0],
+        )
+        if dimension_baseline is None:
+            raise RuntimeError("the forced initial Glass baseline was not bound to the exact vanilla dimension")
+        baseline_position = tuple(map(int, dimension_baseline.groups()[:3]))
+        dimension_directory = "DIM-1" if dimension == "minecraft:the_nether" else "DIM1"
+        expected_region_name = f"r.{baseline_position[0] >> 9}.{baseline_position[2] >> 9}.mca"
+        region_path = Path(dimension_baseline.group(4))
+        if (
+            not region_path.is_absolute()
+            or region_path.name != expected_region_name
+            or region_path.parent.name != "region"
+            or region_path.parent.parent.name != dimension_directory
+        ):
+            raise RuntimeError(
+                "the exact dimension baseline did not force its native Minecraft dimension region file"
+            )
     prepared_cross_target = None
     if not java_fallback:
         prepared_cross_target = re.fullmatch(
@@ -8237,7 +8293,7 @@ def verify_offline_durable_sequential_break(
         re.escape(PLAYER_ACTION_DURABLE_INTENT)
         + r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
         + r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
-        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + rf"dimension={re.escape(dimension)} position=(-?\d+),(-?\d+),(-?\d+) "
         + r"before=(minecraft:(?:glass|gold_block)) before_state_id=(\d+) after=minecraft:air after_state_id=0 "
         + r"revision_authority=rust participant_readback=true file_force=true directory_force=true "
         + r"chunk_save_held_until_ack=true before_vanilla_write=true digest=([0-9a-f]{64})"
@@ -8251,7 +8307,7 @@ def verify_offline_durable_sequential_break(
         re.escape(PLAYER_ACTION_DURABLE_COMMIT_STAGED)
         + r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
         + r"action_idempotency_key=([^ ]+) tick_idempotency_key=([^ ]+) "
-        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + rf"dimension={re.escape(dimension)} position=(-?\d+),(-?\d+),(-?\d+) "
         + r"before=(minecraft:(?:glass|gold_block)) before_state_id=(\d+) after=minecraft:air after_state_id=0 "
         + r"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
         + r"durable=false digest=([0-9a-f]{64})"
@@ -8263,17 +8319,17 @@ def verify_offline_durable_sequential_break(
     scope_pattern = re.compile(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_and_region_forced=true playerdata_forced_if_transition=true "
         + r"persisted_state_readback=true"
     )
     durable_receipt_pattern = re.compile(
         re.escape(WORLD_DURABLE_RECEIPT)
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
-        + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + rf"dimension={re.escape(dimension)} position=(-?\d+),(-?\d+),(-?\d+) "
         + r"after=minecraft:air after_state_id=0 global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -8289,7 +8345,7 @@ def verify_offline_durable_sequential_break(
         re.fullmatch(
             rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
             + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
-            + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
+            + rf"generation=(\d+) uuid=({uuid_pattern}) dimension={re.escape(dimension)} "
             + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
             + r"expected=(minecraft:(?:glass|gold_block)) result=minecraft:air state_id=0 "
             + r"vanilla_handler=true server_thread=true durable=false",
@@ -8302,7 +8358,7 @@ def verify_offline_durable_sequential_break(
             re.escape(PLAYER_ACTION_WORLD_SNAPSHOT)
             + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
             + r"sequence=(\d+) generation=(\d+) player_uuid=([^ ]+) "
-            + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            + rf"dimension={re.escape(dimension)} position=(-?\d+),(-?\d+),(-?\d+) "
             + r"block=minecraft:air state_id=0 action_receipt=v([134]):([^ ]+) "
             + r"inventory_callback_receipt=none",
             line,
@@ -8496,6 +8552,7 @@ def verify_offline_durable_sequential_break(
         ),
         "clientPacketsReleasedOnlyAfterTheirOwnDurableReceipt": True,
     }
+    action_evidence["dimension"] = dimension
     return action_evidence
 
 
@@ -9117,7 +9174,8 @@ def verify_offline_durable_sequential_break_recovery(runtime_output, action_evid
     )
     last_receipt = re.fullmatch(
         rf"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=({uuid_pattern}) sequence=(\d+) "
-        + r"revision=(\d+) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + rf"revision=(\d+) dimension={re.escape(action_evidence.get('dimension', 'minecraft:overworld'))} "
+        + r"position=(-?\d+),(-?\d+),(-?\d+) "
         + r"after=minecraft:air after_state_id=0 checkpoint_present=true digest=([0-9a-f]{64})",
         baseline[0] if len(baseline) == 1 else "",
     )
@@ -9143,6 +9201,14 @@ def verify_offline_durable_sequential_break_recovery(runtime_output, action_evid
     }
     expected_world = str(action_evidence["worldId"]).lower()
     expected_player = str(action_evidence["playerUuid"]).lower()
+    dimension = action_evidence.get("dimension", "minecraft:overworld")
+    if dimension != "minecraft:overworld":
+        expected_binding = (
+            f"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension={dimension} "
+            "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true"
+        )
+        if not any(line == expected_binding for line in runtime_output.splitlines()):
+            raise RuntimeError("same-world recovery did not rebind the exact player to its vanilla dimension")
     if (
         len(runtime_profile) != 1
         or "profile=offline-sequential-two-cell-durable-recovery" not in runtime_profile[0]
@@ -9168,6 +9234,7 @@ def verify_offline_durable_sequential_break_recovery(runtime_output, action_evid
         )
     return {
         "sameWorld": True,
+        "dimension": dimension,
         "checkpointRevision": int(last_receipt.group(3)),
         "checkpointCellCount": 2,
         "restoredCheckpointBytes": int(restored.group(1)),
@@ -9419,7 +9486,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
         + r"after=minecraft:air after_state_id=0 global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -9436,8 +9503,8 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_and_region_forced=true playerdata_forced_if_transition=true persisted_state_readback=true",
         scope_rows[0] if len(scope_rows) == 1 else "",
     )
@@ -10560,7 +10627,13 @@ def m3_java_server_listener_evidence(*, bind, properties_sha256, online_mode):
     }
 
 
-def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failure=False):
+def verify_m3_world_domain_ownership(
+    output,
+    *,
+    label,
+    interrupted_action_failure=False,
+    active_player_dimension="minecraft:overworld",
+):
     """Correlate the configured Rust/Java time owner with the emitted per-domain map."""
     ready_rows = _marker_lines(
         output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
@@ -10584,6 +10657,8 @@ def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failur
         "minecraft:the_end": (0, 2047),
         "minecraft:the_nether": (0, 2047),
     }
+    if active_player_dimension not in expected_owners:
+        raise RuntimeError(f"{label} has an unsupported active player dimension")
     if ready is None:
         raise RuntimeError(f"{label} lacks an exact world-time authority assignment")
     if interrupted_action_failure:
@@ -10743,11 +10818,12 @@ def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failur
         "block_entities",
         "entity_management",
     )
-    # Pinned vanilla 1.20.1 skips entity and block-entity calls after 300 idle ticks.
+    # Pinned vanilla 1.20.1 skips entity and block-entity calls in dimensions without an active
+    # player after 300 idle ticks.
     expected_domain_counts = {
         f"{dimension}/{domain_name}": (
             min(expected_ticks, 300)
-            if dimension != "minecraft:overworld" and domain_name in {"entities", "block_entities"}
+            if dimension != active_player_dimension and domain_name in {"entities", "block_entities"}
             else expected_ticks
         )
         for dimension in dimensions
@@ -12240,7 +12316,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         rf"{re.escape(WORLD_DURABLE_RECEIPT)}world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + rf"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
         + r"after=minecraft:air after_state_id=0 global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -13540,8 +13616,8 @@ def verify_offline_durable_stone_placement(
     scope = re.fullmatch(
         re.escape(WORLD_DURABLE_RECEIPT_SCOPE)
         + r"sequence=(\d+) revision=(\d+) receipt_scope=exact_participant_artifacts "
-        + r"completion_scope=overworld_storage_io_barrier whole_world_flush_required=false global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"completion_scope=dimension_storage_io_barrier whole_world_flush_required=false global_flush=false "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_and_region_forced=true playerdata_forced_if_transition=true persisted_state_readback=true",
         one(WORLD_DURABLE_RECEIPT_SCOPE, "scoped durability receipt"),
     )
@@ -13550,7 +13626,7 @@ def verify_offline_durable_stone_placement(
         + rf"world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
         + rf"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
         + rf"after=minecraft:stone after_state_id={registry['stoneStateId']} global_flush=false "
-        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
         + r"participant_directory_force=true region_file_force=true region_directory_force=true "
         + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -14824,6 +14900,12 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-action-dimension",
+        choices=("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"),
+        default="minecraft:overworld",
+        help="run the durable sequential action/recovery profile in one exact vanilla dimension",
+    )
+    parser.add_argument(
         "--player-durable-sequential-player-break-callback-fallback-and-reload",
         action="store_true",
         help=(
@@ -15131,6 +15213,11 @@ def main():
         args.player_durable_late_player_break_callback_write_fence_and_reload
     )
     offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
+    player_action_dimension = args.player_action_dimension
+    if player_action_dimension != "minecraft:overworld" and not offline_durable_sequential_break_profile:
+        raise SystemExit(
+            "--player-action-dimension is restricted to --player-durable-sequential-break-and-reload"
+        )
     offline_durable_sequential_cross_target_profile = (
         offline_durable_sequential_break_profile
         or player_break_callback_fallback_any_profile
@@ -15485,6 +15572,9 @@ def main():
         ):
             environment["RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE"] = "1"
             environment.pop("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION", None)
+        environment.pop("RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION", None)
+        if player_action_dimension != "minecraft:overworld":
+            environment["RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION"] = player_action_dimension
         if player_break_callback_fallback_profile:
             environment["RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK"] = "1"
             environment["RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_READY_FILE"] = str(
@@ -16223,6 +16313,8 @@ def main():
             inventory_packet_ids = (int(mod_match.group(2)), int(mod_match.group(1)))
         if action_profile:
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+            if player_action_dimension != "minecraft:overworld":
+                client_command.extend(("--m3-player-action-dimension", player_action_dimension))
             if offline_durable_sequential_cross_target_profile:
                 client_command.append("--m3-break-second-block-forward")
             if player_break_callback_fallback_profile:
@@ -16687,6 +16779,7 @@ def main():
             world_domain_ownership = verify_m3_world_domain_ownership(
                 output,
                 label="installed runtime",
+                active_player_dimension=player_action_dimension,
             )
         if (
             not offline_durable_receipt_failure_profile
@@ -16903,6 +16996,7 @@ def main():
                         )
                         else None
                     ),
+                    dimension=player_action_dimension,
                 )
             if offline_durable_inventory_callback_and_reload:
                 action_evidence = verify_offline_durable_inventory_callback(
@@ -16918,6 +17012,7 @@ def main():
                 action_evidence = verify_offline_durable_sequential_break(
                     output,
                     action_evidence,
+                    dimension=player_action_dimension,
                 )
             if (
                 offline_durable_java_fallback_profile
@@ -17130,6 +17225,10 @@ def main():
                 "--allow-uncompressed",
                 "--fabric-server-budget",
             ]
+            reload_client_command.extend((
+                "--m3-player-action-dimension",
+                player_action_dimension,
+            ))
             if (
                 not offline_durable_receipt_failure_profile
                 and not offline_durable_java_fallback_profile
@@ -17235,6 +17334,7 @@ def main():
                 reload_world_domain_ownership = verify_m3_world_domain_ownership(
                     reload_output,
                     label="saved-world reload runtime",
+                    active_player_dimension=player_action_dimension,
                 )
             if (
                 reconnect_profile

@@ -245,10 +245,10 @@ final class M3WorldCommitPersistentStateTest {
         BlockPos retainedPosition = new BlockPos(-15, 72, 32);
         String checkpointCells = "minecraft:overworld|-16|72|32|minecraft:air|0\n"
                 + "minecraft:overworld|-15|72|32|minecraft:glass|" + glassStateId;
-        Map<BlockPos, M3WorldCommitPersistentState.LiveBlockState> liveStates = Map.of(
-                receiptPosition,
+        Map<M3WorldDimension.CellKey, M3WorldCommitPersistentState.LiveBlockState> liveStates = Map.of(
+                M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, receiptPosition),
                 new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
-                retainedPosition,
+                M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, retainedPosition),
                 new M3WorldCommitPersistentState.LiveBlockState("minecraft:glass", glassStateId));
 
         assertTrue(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
@@ -258,15 +258,17 @@ final class M3WorldCommitPersistentStateTest {
                 receipt,
                 false,
                 Map.of(
-                        receiptPosition,
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, receiptPosition),
                         new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
-                        retainedPosition,
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, retainedPosition),
                         new M3WorldCommitPersistentState.LiveBlockState("minecraft:stone", 1))));
         assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
                 checkpointCells,
                 receipt,
                 false,
-                Map.of(receiptPosition, new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0))));
+                Map.of(
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, receiptPosition),
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0))));
 
         M3WorldCommitPersistentState.Snapshot oneAheadReceipt = linkedSnapshot(
                 epoch, 3, 3, "minecraft:glass", glassStateId, "minecraft:gold_block", goldStateId);
@@ -277,14 +279,42 @@ final class M3WorldCommitPersistentStateTest {
                 oneAheadReceipt,
                 true,
                 Map.of(
-                        retainedPosition,
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, retainedPosition),
                         new M3WorldCommitPersistentState.LiveBlockState("minecraft:glass", glassStateId))));
         assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
                 oneAheadCheckpointCells,
                 oneAheadReceipt,
                 true,
                 Map.of(
-                        retainedPosition,
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, retainedPosition),
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:stone", 1))));
+    }
+
+    @Test
+    void checkpointLiveStateKeysDoNotAliasEqualCoordinatesAcrossVanillaDimensions() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
+        M3WorldCommitPersistentState.Snapshot receipt = linkedSnapshot(
+                epoch, 2, 2, "minecraft:glass", 519, "minecraft:air", 0);
+        BlockPos position = new BlockPos(-16, 72, 32);
+        String checkpointCells = "minecraft:overworld|-16|72|32|minecraft:air|0\n"
+                + "minecraft:the_nether|-16|72|32|minecraft:glass|519";
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                checkpointCells,
+                receipt,
+                false,
+                Map.of(
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, position),
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
+                        M3WorldDimension.cellKey(M3WorldDimension.NETHER, position),
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:glass", 519))));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointCellsMatchLiveStates(
+                checkpointCells,
+                receipt,
+                false,
+                Map.of(
+                        M3WorldDimension.cellKey(M3WorldDimension.OVERWORLD, position),
+                        new M3WorldCommitPersistentState.LiveBlockState("minecraft:air", 0),
+                        M3WorldDimension.cellKey(M3WorldDimension.NETHER, position),
                         new M3WorldCommitPersistentState.LiveBlockState("minecraft:stone", 1))));
     }
 

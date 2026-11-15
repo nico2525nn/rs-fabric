@@ -35,6 +35,7 @@ use crate::m3_player_action::{
     M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
 };
 use crate::m3_world_commit::M3WorldCommitReceipt;
+use crate::m3_world_mutation::is_supported_m3_dimension;
 use crate::m3_world_snapshot::M3WorldSnapshot;
 use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
@@ -1234,7 +1235,7 @@ fn run_on_app_profile(
                         });
                     if snapshot.session_generation() != active.generation
                         || snapshot.player_uuid() != active.profile.uuid
-                        || snapshot.dimension() != "minecraft:overworld"
+                        || !is_supported_m3_dimension(snapshot.dimension())
                         || !(expected_world_snapshot.is_some_and(|expected| {
                             expected.matches(snapshot.block_id(), snapshot.block_state_id())
                         }) || java_fallback_receipt)

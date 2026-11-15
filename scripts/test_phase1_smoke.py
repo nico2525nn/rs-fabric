@@ -109,12 +109,14 @@ def test_chunk_packet(
     extra_padding=0,
     heightmaps=b"\x0a\x00\x00\x00",
     first_section_non_empty_count=None,
+    dimension="minecraft:overworld",
 ):
-    target_section = (position[1] + 64) // 16
+    dimension_min_y, dimension_height = phase1.MINECRAFT_1_20_1_DIMENSION_BOUNDS[dimension]
+    target_section = (position[1] - dimension_min_y) // 16
     target_index = (position[1] & 15) * 256 + (position[2] & 15) * 16 + (position[0] & 15)
     sections = bytearray()
     single_value_block_state_sections = 0
-    for section_index in range(24):
+    for section_index in range(dimension_height // 16):
         if section_index != target_section:
             block_states = b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0)
             non_empty_count = 0
@@ -324,6 +326,77 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             519,
             phase1.decode_chunk_target_block_state(test_chunk_packet(position, 519, "direct"), position),
         )
+
+    def test_decodes_nether_and_end_chunk_data_with_their_exact_height(self):
+        position = (-7, 129, 2)
+        for dimension in ("minecraft:the_nether", "minecraft:the_end"):
+            with self.subTest(dimension=dimension):
+                packet = test_chunk_packet(
+                    position, 519, "indirect", dimension=dimension
+                )
+                self.assertEqual(
+                    519,
+                    phase1.decode_chunk_target_block_state(packet, position, dimension),
+                )
+
+    def test_non_overworld_dimension_is_valid_for_reload_chunk_state_checks(self):
+        with self.assertRaisesRegex(
+            SystemExit,
+            "--m3-player-action-dimension requires --m3-break-block or --expect-block-in-chunk",
+        ):
+            phase1.validate_player_action_dimension_context(
+                "minecraft:the_nether",
+                break_block_position=None,
+                expected_block_in_chunk=None,
+            )
+
+        self.assertIsNone(
+            phase1.validate_player_action_dimension_context(
+                "minecraft:the_nether",
+                break_block_position=None,
+                expected_block_in_chunk=(-3, 129, 45, 0),
+            )
+        )
+
+    def test_auto_target_selection_decodes_nether_chunk_sections(self):
+        position = (0, 129, 3)
+        chunk = test_chunk_packet(
+            position, 519, "indirect", dimension="minecraft:the_nether"
+        )
+        selected = phase1.select_m3_player_action_target_from_server_updates(
+            [("chunk-data", ((0, 0), chunk))],
+            (0.5, 128.0, 0.5),
+            (0.0, 0.0),
+            dimension="minecraft:the_nether",
+        )
+
+        self.assertEqual(position, selected["position"])
+        self.assertEqual(519, selected["stateId"])
+        self.assertEqual("chunk-data", selected["source"])
+
+    def test_nether_action_tolerates_overworld_chunk_data_queued_before_respawn(self):
+        position = (0, 129, 3)
+        overworld_chunk = test_chunk_packet(
+            position, 0, "single", dimension="minecraft:overworld"
+        )
+        nether_chunk = test_chunk_packet(
+            position, 519, "indirect", dimension="minecraft:the_nether"
+        )
+        selected = phase1.select_m3_player_action_target_from_server_updates(
+            [
+                ("chunk-data", ((0, 0), overworld_chunk)),
+                ("block-update", {"position": position, "stateId": 519}),
+                ("chunk-data", ((0, 0), nether_chunk)),
+            ],
+            (0.5, 128.0, 0.5),
+            (0.0, 0.0),
+            dimension="minecraft:the_nether",
+        )
+
+        self.assertIsNotNone(selected)
+        self.assertEqual(position, selected["position"])
+        self.assertEqual(519, selected["stateId"])
+        self.assertEqual("chunk-data", selected["source"])
 
     def test_rejects_truncated_or_wrong_coordinate_chunk_data(self):
         position = (-7, 98, 2)
