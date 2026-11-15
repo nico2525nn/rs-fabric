@@ -1,0 +1,45 @@
+2026-11-15T22:07:29.889662Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:29.939240Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:30.792139Z  INFO rs_fabric_runtime::tick: runtime basic tick 20
+2026-11-15T22:07:31.795601Z  INFO rs_fabric_runtime::tick: runtime basic tick 40
+2026-11-15T22:07:32.798702Z  INFO rs_fabric_runtime::tick: runtime basic tick 60
+2026-11-15T22:07:33.801297Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
+2026-11-15T22:07:34.803934Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
+2026-11-15T22:07:35.807402Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
+2026-11-15T22:07:36.811174Z  INFO rs_fabric_runtime::tick: runtime basic tick 140
+2026-11-15T22:07:37.813991Z  INFO rs_fabric_runtime::tick: runtime basic tick 160
+2026-11-15T22:07:37.964490Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:38.015593Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:38.815631Z  INFO rs_fabric_runtime::tick: runtime basic tick 180
+2026-11-15T22:07:39.819260Z  INFO rs_fabric_runtime::tick: runtime basic tick 200
+2026-11-15T22:07:40.821300Z  INFO rs_fabric_runtime::tick: runtime basic tick 220
+2026-11-15T22:07:41.824110Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
+2026-11-15T22:07:42.828145Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
+2026-11-15T22:07:43.830293Z  INFO rs_fabric_runtime::tick: runtime basic tick 280
+2026-11-15T22:07:44.833983Z  INFO rs_fabric_runtime::tick: runtime basic tick 300
+2026-11-15T22:07:45.838649Z  INFO rs_fabric_runtime::tick: runtime basic tick 321
+2026-11-15T22:07:46.039562Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:46.089850Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:46.792222Z  INFO rs_fabric_runtime::tick: runtime basic tick 340
+2026-11-15T22:07:47.793870Z  INFO rs_fabric_runtime::tick: runtime basic tick 360
+2026-11-15T22:07:48.797169Z  INFO rs_fabric_runtime::tick: runtime basic tick 380
+2026-11-15T22:07:49.800318Z  INFO rs_fabric_runtime::tick: runtime basic tick 400
+2026-11-15T22:07:50.802930Z  INFO rs_fabric_runtime::tick: runtime basic tick 420
+2026-11-15T22:07:51.805855Z  INFO rs_fabric_runtime::tick: runtime basic tick 440
+2026-11-15T22:07:52.809222Z  INFO rs_fabric_runtime::tick: runtime basic tick 460
+2026-11-15T22:07:53.812262Z  INFO rs_fabric_runtime::tick: runtime basic tick 480
+2026-11-15T22:07:54.064658Z  WARN valence_network::connect: connection ended with error: malformed packet length VarInt
+2026-11-15T22:07:54.064888Z  WARN valence_network::connect: connection ended with error: handling login: packet ID mismatch while decoding 'LoginHelloC2s': expected 0, got 3
+2026-11-15T22:07:54.113994Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:54.157250Z  WARN valence_network::packet_io: error decoding packet frame: decompressed packet length is shorter than expected
+2026-11-15T22:07:54.165021Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:54.263943Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:54.314445Z  WARN pumpkin_world::level: Pumpkin currently only supports Superflat World generation. Use a vanilla ./world folder to play in a normal world.
+2026-11-15T22:07:54.815148Z  INFO rs_fabric_runtime::tick: runtime basic tick 500
+2026-11-15T22:07:55.817066Z  INFO rs_fabric_runtime::tick: runtime basic tick 520
+2026-11-15T22:07:56.819063Z  INFO rs_fabric_runtime::tick: runtime basic tick 540
+2026-11-15T22:07:57.822356Z  INFO rs_fabric_runtime::tick: runtime basic tick 560
+2026-11-15T22:07:58.825605Z  INFO rs_fabric_runtime::tick: runtime basic tick 580
+2026-11-15T22:07:59.829103Z  INFO rs_fabric_runtime::tick: runtime basic tick 600
+2026-11-15T22:08:00.831941Z  INFO rs_fabric_runtime::tick: runtime basic tick 620
+2026-11-15T22:08:01.835848Z  INFO rs_fabric_runtime::tick: runtime basic tick 640
