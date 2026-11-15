@@ -3732,6 +3732,7 @@ def source_revision_for_profile(repository, args):
         "player_durable_java_fallback_after_write_crash_and_reload",
         "player_duplicate_start_fail_closed_and_reload",
         "player_concurrent_action_start_timeout_and_reload",
+        "player_concurrent_action_start_promotion_and_reload",
         "player_durable_stone_placement_and_reload",
         "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -4527,6 +4528,8 @@ def verify_player_action_identity(
     expected_completed_sessions=1,
     expected_action_count=1,
     fallback_sequence=False,
+    expected_session_identities=None,
+    expected_action_generation=None,
 ):
     if expected_action_count == 2:
         if require_inventory_callback:
@@ -4609,19 +4612,74 @@ def verify_player_action_identity(
         )
         for line in completed_sessions
     ]
-    session_generation = re.search(r"generation=(\d+)", completed_sessions[0])
     if (
-        any(value is None for value in (snapshot_generation, committed_generation, session_generation))
+        any(value is None for value in (snapshot_generation, committed_generation))
         or any(row is None for row in session_rows)
     ):
         raise RuntimeError("player-action evidence is missing its Rust session generation")
+    if expected_session_identities is None:
+        if expected_action_generation is not None:
+            raise ValueError("expected action generation requires the exact expected session identities")
+        expected_action_generation = int(session_rows[0].group(1))
+        expected_action_session = next(
+            (row for row in session_rows if int(row.group(1)) == expected_action_generation),
+            None,
+        )
+        session_identity_matches = (
+            [int(row.group(1)) for row in session_rows]
+            == list(range(1, expected_completed_sessions + 1))
+            and all(row.group(2) == snapshot.group(4) and row.group(3) == "M3Installed" for row in session_rows)
+        ) if snapshot is not None else False
+    else:
+        if not isinstance(expected_session_identities, list) or len(expected_session_identities) != expected_completed_sessions:
+            raise ValueError("expected session identities must describe each completed M3 player session")
+        expected_identity_by_generation = {}
+        for identity in expected_session_identities:
+            if (
+                not isinstance(identity, dict)
+                or type(identity.get("generation")) is not int
+                or identity["generation"] <= 0
+                or not isinstance(identity.get("uuid"), str)
+                or re.fullmatch(r"[0-9a-fA-F-]{36}", identity["uuid"]) is None
+                or not isinstance(identity.get("username"), str)
+            ):
+                raise ValueError("expected session identity has malformed generation, UUID, or username")
+            if identity["generation"] in expected_identity_by_generation:
+                raise ValueError("expected session identities repeat a Rust generation")
+            expected_identity_by_generation[identity["generation"]] = identity
+        observed_identity_by_generation = {
+            int(row.group(1)): {"uuid": row.group(2).lower(), "username": row.group(3)}
+            for row in session_rows
+        }
+        if expected_action_generation is None:
+            raise ValueError("distinct player identities require an exact action-owner generation")
+        expected_action_session = next(
+            (row for row in session_rows if int(row.group(1)) == expected_action_generation),
+            None,
+        )
+        session_identity_matches = (
+            set(observed_identity_by_generation) == set(expected_identity_by_generation)
+            and all(
+                observed_identity_by_generation[generation]
+                == {
+                    "uuid": identity["uuid"].lower(),
+                    "username": identity["username"],
+                }
+                for generation, identity in expected_identity_by_generation.items()
+            )
+        )
+    if expected_action_session is None:
+        raise RuntimeError("Rust player-action owner generation has no matching completed Java session")
     action_position = tuple(map(int, snapshot.groups()[4:7]))
     action_receipt = snapshot.group(8)
     receipt = re.fullmatch(
         r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)",
         action_receipt,
     )
-    session_uuid = completed_sessions[0].split("uuid=", 1)[1].split()[0]
+    session_generation = re.search(r"generation=(\d+)", completed_sessions[0])
+    if session_generation is None:
+        raise RuntimeError("player-action evidence is missing its completed Rust session generation")
+    session_uuid = expected_action_session.group(2)
     try:
         snapshot_idempotency_key = str(uuid.UUID(snapshot.group(3)))
         action_idempotency_key = str(uuid.UUID(receipt.group(2))) if receipt is not None else None
@@ -4632,10 +4690,9 @@ def verify_player_action_identity(
         snapshot.group(1) == action_world_id
         and snapshot.group(2) == committed.group(2)
         and session_uuid == action_uuid == committed.group(5)
-        and [int(row.group(1)) for row in session_rows] == list(range(1, expected_completed_sessions + 1))
-        and all(row.group(2) == action_uuid and row.group(3) == "M3Installed" for row in session_rows)
+        and session_identity_matches
         and all("rust_disconnect=true java_close=true" in line for line in completed_sessions)
-        and snapshot_generation.group(1) == committed_generation.group(1) == session_generation.group(1)
+        and snapshot_generation.group(1) == committed_generation.group(1) == expected_action_session.group(1)
         and committed.group(1) == action_world_id
         and tuple(map(int, committed.groups()[5:8])) == action_position
         and receipt is not None
@@ -4732,8 +4789,11 @@ def verify_player_action_identity(
         "snapshotIdempotencyKey": snapshot_idempotency_key,
         "playerUuid": action_uuid,
         "sessionGenerations": [int(row.group(1)) for row in session_rows],
+        "actionGeneration": int(expected_action_session.group(1)),
+        "username": expected_action_session.group(3),
         "completedSessions": expected_completed_sessions,
         "position": list(action_position),
+        "initialGlassStateId": int(client_action.group(4)),
         "worldReceipt": f"v1:{action_receipt}",
         "clientSawAirAfterBreak": True,
         "acceptedReceiptCount": 1,
@@ -7869,8 +7929,13 @@ def verify_offline_durable_inventory_callback(
     parsed = (capability, baseline, intent, armed, callback, action_commit, snapshot, staged,
               accepted, scope, durable_receipt, release, mod, persistence, playerdata, rust_playerdata,
               duplicate_player_save)
+    action_generation = action_evidence.get(
+        "actionGeneration", action_evidence["sessionGenerations"][0]
+    )
+    if type(action_generation) is not int or action_generation <= 0:
+        raise RuntimeError("offline durable callback action has no exact positive Rust session generation")
     if any(item is None for item in parsed) or summaries != [
-        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+        f"RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation={action_generation} start_packets=1 stop_packets=1 "
         "world_change=true action_transaction_committed=true"
     ] or callback_summaries != [
         "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1 receipt_pending=false"
@@ -7897,7 +7962,7 @@ def verify_offline_durable_inventory_callback(
         snapshot.group(1).lower() == action_commit.group(1).lower() == callback.group(1).lower() == expected_world
         and snapshot.group(2).lower() == action_commit.group(2).lower() == callback.group(2).lower()
         and snapshot.group(6).lower() == action_commit.group(6).lower() == callback.group(6).lower() == expected_uuid
-        and int(snapshot.group(5)) == int(action_commit.group(5)) == int(callback.group(5)) == 1
+        and int(snapshot.group(5)) == int(action_commit.group(5)) == int(callback.group(5)) == action_generation
         and expected_coordinates == expected_position
         and tuple(map(int, action_commit.groups()[6:9])) == expected_position
         and int(callback.group(3)) == int(action_commit.group(3))
@@ -9896,7 +9961,10 @@ def verify_offline_durable_inventory_callback_recovery(
     expected_world = str(action_evidence["worldId"]).lower()
     expected_uuid = str(action_evidence["playerUuid"]).lower()
     expected_position = tuple(action_evidence["position"])
-    generation = action_evidence["sessionGenerations"][0]
+    generation = action_evidence.get("reloadSessionGeneration", 1)
+    username = action_evidence.get("username", "M3Installed")
+    if type(generation) is not int or generation <= 0 or not isinstance(username, str):
+        raise RuntimeError("offline durable reload has no exact Rust generation or player username")
     expected_packet = callback.get("clientObservedPacketId", callback.get("expectedInventoryPacketId"))
     expected_item = callback.get("clientObservedItemId", callback.get("expectedInventoryItemId"))
     if (
@@ -9938,7 +10006,7 @@ def verify_offline_durable_inventory_callback_recovery(
         if line.startswith(SESSION_COMPLETE)
     ]
     session = re.fullmatch(
-        rf"{re.escape(SESSION_COMPLETE)}\s+generation=(\d+) uuid=({uuid_pattern}) username=M3Installed "
+        rf"{re.escape(SESSION_COMPLETE)}\s+generation=(\d+) uuid=({uuid_pattern}) username={re.escape(username)} "
         + r"rust_packets_to_java=\d+ java_packets_to_rust=\d+ java_outbound_bytes=\d+ "
         + r"rust_disconnect=true java_close=true",
         session_rows[0] if len(session_rows) == 1 else "",
@@ -11532,6 +11600,522 @@ def run_concurrent_action_start_pair(
                 "bytes": release_path.stat().st_size,
                 "sha256": sha256(release_path),
             },
+        }
+    finally:
+        for handle in handles.values():
+            if not handle.closed:
+                handle.close()
+        for process in processes.values():
+            if process_group_is_alive(process.pid):
+                terminate_profile_runtime_group(process)
+
+
+def run_concurrent_action_start_promotion_pair(
+    *, base_command, runtime_process, runtime_log, environment, evidence, combined_log,
+    expected_inventory_packet_id, expected_inventory_item_id,
+):
+    """Require Java to consume A's ABORT before B's queued START can own the durable Glass break."""
+    usernames = ("M3OverlapA", "M3OverlapB")
+    start_ready = {name: evidence / f"{name.lower()}-start.ready" for name in usernames}
+    start_release = {name: evidence / f"{name.lower()}-start.release" for name in usernames}
+    reports = {name: evidence / f"{name.lower()}-client.json" for name in usernames}
+    logs = {name: evidence / f"{name.lower()}-client.log" for name in usernames}
+    stop_ready = evidence / "m3overlapb-stop.ready"
+    stop_release = evidence / "m3overlapb-stop.release"
+    abort_release = evidence / "m3overlapa-abort.release"
+    abort_consumed = evidence / "m3overlapa-abort.consumed"
+    processes = {}
+    handles = {}
+
+    def client_command(username):
+        command = list(base_command)
+        filtered = []
+        skip_next = False
+        without = {
+            "--report",
+            "--expect-inventory-packet-id",
+            "--expect-inventory-item-id",
+            "--expect-inventory-item-count",
+        }
+        for argument in command:
+            if skip_next:
+                skip_next = False
+                continue
+            if argument in without:
+                skip_next = True
+                continue
+            if argument == "--expect-inventory-after-m3-break":
+                continue
+            filtered.append(argument)
+        command = filtered
+        username_index = command.index("--username")
+        command[username_index + 1] = username
+        command.extend((
+            "--m3-break-ready-file", str(start_ready[username]),
+            "--m3-break-release-file", str(start_release[username]),
+            "--report", str(reports[username]),
+        ))
+        if username == "M3OverlapA":
+            command.extend((
+                "--m3-break-abort-release-file", str(abort_release),
+                "--m3-break-abort-consumed-file", str(abort_consumed),
+            ))
+        else:
+            command.extend((
+                "--expect-inventory-packet-id", str(expected_inventory_packet_id),
+                "--expect-inventory-item-id", str(expected_inventory_item_id),
+                "--expect-inventory-item-count", "1",
+                "--expect-inventory-after-m3-break",
+                "--m3-break-stop-ready-file", str(stop_ready),
+                "--m3-break-stop-release-file", str(stop_release),
+            ))
+        return command
+
+    def start_client(username):
+        handles[username] = logs[username].open("wb")
+        processes[username] = subprocess.Popen(
+            client_command(username),
+            cwd=REPOSITORY,
+            env=environment,
+            stdout=handles[username],
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+    def wait_runtime(predicate, description, timeout=120):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            output = read_recent(runtime_log)
+            if predicate(output):
+                return output
+            if runtime_process.poll() is not None:
+                raise RuntimeError(
+                    f"M3 runtime exited before {description}: {read_recent(runtime_log)}"
+                )
+            exited = {
+                username: process.returncode
+                for username, process in processes.items()
+                if process.poll() is not None
+            }
+            if exited:
+                raise RuntimeError(f"Protocol 763 client exited before {description}: {exited}")
+            time.sleep(0.025)
+        raise TimeoutError(f"M3 runtime did not prove {description} within {timeout} seconds")
+
+    def exact_ready(path, username):
+        if path.is_symlink() or not path.is_file() or path.read_text(encoding="ascii") != "ready\n":
+            raise RuntimeError(f"{username} did not publish an exact regular target-ready barrier")
+
+    try:
+        start_client("M3OverlapA")
+        wait_for_control_file(
+            start_ready["M3OverlapA"], "ready\n", 120,
+            client_process=processes["M3OverlapA"], runtime_log=runtime_log,
+        )
+        exact_ready(start_ready["M3OverlapA"], "M3OverlapA")
+        owner_bound_pattern = re.compile(
+            r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid=([0-9a-fA-F-]{36}) "
+            r"username=M3OverlapA players=1 remote=[^ ]+ handler=[^ ]+"
+        )
+        wait_runtime(
+            lambda output: any(
+                owner_bound_pattern.fullmatch(row)
+                for row in _marker_lines(output, RUST_PLAYER_BOUND)
+            ),
+            "M3OverlapA's generation-1 Java binding",
+        )
+        write_control_file(start_release["M3OverlapA"], "release\n")
+
+        owner_intent_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=1 "
+            r"uuid=([0-9a-fA-F-]{36}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)"
+        )
+        owner_output = wait_runtime(
+            lambda output: any(
+                owner_intent_pattern.fullmatch(row)
+                for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+            ),
+            "M3OverlapA's Rust-owned START intent",
+        )
+        owner_intents = [
+            owner_intent_pattern.fullmatch(row)
+            for row in _marker_lines(owner_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        ]
+        owner_intent = next(row for row in owner_intents if row is not None)
+        if int(owner_intent.group(3)) != 1 or int(owner_intent.group(9)) != 2:
+            raise RuntimeError("M3OverlapA must own the first action at operation 1, client sequence 2")
+
+        start_client("M3OverlapB")
+        wait_for_control_file(
+            start_ready["M3OverlapB"], "ready\n", 120,
+            client_process=processes["M3OverlapB"], runtime_log=runtime_log,
+        )
+        exact_ready(start_ready["M3OverlapB"], "M3OverlapB")
+        bound_pattern = re.compile(
+            r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=([0-9a-fA-F-]{36}) "
+            r"username=(M3OverlapA|M3OverlapB) players=(\d+) remote=[^ ]+ handler=[^ ]+"
+        )
+        overlap_output = wait_runtime(
+            lambda output: (
+                len(_marker_lines(output, "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED ")) == 1
+                and len(_marker_lines(output, RUST_PLAYER_BOUND)) >= 2
+            ),
+            "both Java bindings and B's exact alignment to A's Glass view",
+        )
+        bound_rows = [
+            bound_pattern.fullmatch(row)
+            for row in _marker_lines(overlap_output, RUST_PLAYER_BOUND)
+        ]
+        bound_rows = [row for row in bound_rows if row is not None]
+        identities = {
+            row.group(3): {
+                "generation": int(row.group(1)),
+                "uuid": row.group(2).lower(),
+                "username": row.group(3),
+                "javaPlayerCountAtBind": int(row.group(4)),
+            }
+            for row in bound_rows
+        }
+        if (
+            len(bound_rows) != 2
+            or set(identities) != set(usernames)
+            or identities["M3OverlapA"]["generation"] != 1
+            or identities["M3OverlapB"]["generation"] != 2
+            or identities["M3OverlapA"]["uuid"] == identities["M3OverlapB"]["uuid"]
+            or identities["M3OverlapA"]["javaPlayerCountAtBind"] != 1
+            or identities["M3OverlapB"]["javaPlayerCountAtBind"] != 2
+        ):
+            raise RuntimeError("the concurrent action requires two distinct ordered Java-bound player identities")
+        aligned = re.fullmatch(
+            r"RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED "
+            r"first_uuid=([0-9a-fA-F-]{36}) second_uuid=([0-9a-fA-F-]{36}) "
+            r"position=(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+) "
+            r"yaw=(-?\d+\.\d+) pitch=(-?\d+\.\d+) exact_target=(?:BlockPos|class_2338)"
+            r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}",
+            _marker_lines(overlap_output, "RS_FABRIC_M3_CONCURRENT_ACTION_PLAYER_VIEW_ALIGNED ")[0],
+        )
+        if (
+            aligned is None
+            or aligned.group(1).lower() != identities["M3OverlapA"]["uuid"]
+            or aligned.group(2).lower() != identities["M3OverlapB"]["uuid"]
+        ):
+            raise RuntimeError("Java did not align B's view to the seeded owner A without merging player identities")
+
+        write_control_file(start_release["M3OverlapB"], "release\n")
+        deferred_start_pattern = re.compile(
+            r"RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 "
+            r"packet_sequence=2 frame_bytes=(\d+)"
+        )
+        deferred_output = wait_runtime(
+            lambda output: any(
+                deferred_start_pattern.fullmatch(row)
+                for row in _marker_lines(output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ")
+            ),
+            "B's distinct START being queued behind A at the exact Rust owner boundary",
+        )
+        deferred_rows = [
+            deferred_start_pattern.fullmatch(row)
+            for row in _marker_lines(deferred_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ")
+        ]
+        deferred = next(row for row in deferred_rows if row is not None)
+        if int(deferred.group(1)) <= 0:
+            raise RuntimeError("B's deferred START did not retain a non-empty bounded protocol frame")
+        wait_for_control_file(
+            stop_ready, "ready\n", 120,
+            client_process=processes["M3OverlapB"], runtime_log=runtime_log,
+        )
+
+        write_control_file(abort_release, "release\n")
+        consumed_pattern = re.compile(
+            r"RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=1 operation_sequence=(\d+) "
+            r"idempotency_key=([0-9a-fA-F-]{36})"
+        )
+        release_pattern = re.compile(
+            r"RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=java-abort-consumed"
+        )
+        promoted_intent_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=2 "
+            r"uuid=([0-9a-fA-F-]{36}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=2"
+        )
+        promoted_authorized_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=2 "
+            r"uuid=([0-9a-fA-F-]{36}) phase=start packet_sequence=2 "
+            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"expected=minecraft:glass vanilla_handler=true"
+        )
+        abort_authorized_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
+            r"operation_sequence=1 idempotency_key=([0-9a-fA-F-]{36}) generation=1 "
+            r"uuid=([0-9a-fA-F-]{36}) phase=abort packet_sequence=3 "
+            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"expected=minecraft:glass vanilla_handler=true"
+        )
+        java_abort_consumed_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=1 "
+            r"uuid=([0-9a-fA-F-]{36}) operation_sequence=1 idempotency_key=([0-9a-fA-F-]{36}) "
+            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+        )
+        cleared_start_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED generation=1 "
+            r"operation_sequence=1 start_packets=1 stop_packets=0"
+        )
+
+        def owner_abort_and_promotion_observed(output):
+            consumed_rows = _marker_lines(output, "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ")
+            return (
+                any(consumed_pattern.fullmatch(row) for row in consumed_rows)
+                and any(abort_authorized_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+                ))
+                and any(java_abort_consumed_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED "
+                ))
+                and any(cleared_start_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED "
+                ))
+                and any(release_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
+                ))
+                and any(promoted_intent_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT "
+                ))
+                and any(promoted_authorized_pattern.fullmatch(row) for row in _marker_lines(
+                    output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+                ))
+            )
+
+        promoted_output = wait_runtime(
+            owner_abort_and_promotion_observed,
+            "Java consumption of A's ABORT followed by Rust and Java promotion of B's START",
+        )
+        consumed = next(
+            consumed_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ")
+            if consumed_pattern.fullmatch(row) is not None
+        )
+        promoted_intent = next(
+            promoted_intent_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+            if promoted_intent_pattern.fullmatch(row) is not None
+        )
+        promoted_authorized = next(
+            promoted_authorized_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+            if promoted_authorized_pattern.fullmatch(row) is not None
+        )
+        abort_authorized = next(
+            abort_authorized_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+            if abort_authorized_pattern.fullmatch(row) is not None
+        )
+        java_abort_consumed = next(
+            java_abort_consumed_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ")
+            if java_abort_consumed_pattern.fullmatch(row) is not None
+        )
+        cleared_start = next(
+            cleared_start_pattern.fullmatch(row)
+            for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ")
+            if cleared_start_pattern.fullmatch(row) is not None
+        )
+        owner_release_row = next(
+            row for row in _marker_lines(promoted_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ")
+            if release_pattern.fullmatch(row)
+        )
+        if (
+            int(consumed.group(1)) != 1
+            or abort_authorized.group(1) != owner_intent.group(1)
+            or abort_authorized.group(4).lower() != identities["M3OverlapA"]["uuid"]
+            or java_abort_consumed.group(1).lower() != identities["M3OverlapA"]["uuid"]
+            or tuple(map(int, abort_authorized.groups()[4:7]))
+            != tuple(map(int, owner_intent.groups()[5:8]))
+            or tuple(map(int, java_abort_consumed.groups()[2:5]))
+            != tuple(map(int, owner_intent.groups()[5:8]))
+            or java_abort_consumed.group(2) != consumed.group(2)
+            or promoted_intent.group(1) != owner_intent.group(1)
+            or promoted_authorized.group(1) != promoted_intent.group(1)
+            or promoted_intent.group(5).lower() != identities["M3OverlapB"]["uuid"]
+            or promoted_authorized.group(5).lower() != identities["M3OverlapB"]["uuid"]
+            or tuple(map(int, promoted_intent.groups()[5:8]))
+            != tuple(map(int, owner_intent.groups()[5:8]))
+            or tuple(map(int, promoted_authorized.groups()[5:8]))
+            != tuple(map(int, owner_intent.groups()[5:8]))
+            or int(promoted_intent.group(3)) != 2
+            or int(promoted_authorized.group(3)) != 2
+        ):
+            raise RuntimeError("A's consumed ABORT and B's promoted START do not share the exact world cell and identities")
+        ordered_markers = (
+            _marker_lines(promoted_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ")[0],
+            next(row for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ") if abort_authorized_pattern.fullmatch(row)),
+            next(row for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ") if cleared_start_pattern.fullmatch(row)),
+            next(row for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ") if java_abort_consumed_pattern.fullmatch(row)),
+            owner_release_row,
+            promoted_intent.group(0),
+            consumed.group(0),
+            promoted_authorized.group(0),
+        )
+        marker_offsets = tuple(promoted_output.index(row) for row in ordered_markers)
+        if any(left >= right for left, right in zip(marker_offsets, marker_offsets[1:])):
+            raise RuntimeError("Rust did not consume A's ABORT, release the owner, then promote and dispatch B in order")
+
+        write_control_file(stop_release, "release\n")
+        status_b = processes["M3OverlapB"].wait(timeout=180)
+        handles["M3OverlapB"].close()
+        output_b = logs["M3OverlapB"].read_text(encoding="utf-8", errors="replace")
+        if status_b != 0 or output_b.count("M3_PLAYER_BLOCK_BREAK_OK ") != 1:
+            raise RuntimeError(
+                f"promoted M3OverlapB action failed before its real Java block update: {output_b[-8000:]}"
+            )
+        report_b = json.loads(reports["M3OverlapB"].read_text(encoding="utf-8"))
+        login_b = report_b.get("login")
+        action_b = login_b.get("playerAction") if isinstance(login_b, dict) else None
+        if (
+            report_b.get("status", {}).get("version", {}).get("protocol") != 763
+            or not isinstance(login_b, dict)
+            or login_b.get("loginSuccessPackets") != 1
+            or login_b.get("gameJoinPackets") != 1
+            or login_b.get("chunkDataPackets", 0) < 1
+            or not isinstance(action_b, dict)
+            or action_b.get("position") != list(map(int, owner_intent.groups()[5:8]))
+            or action_b.get("startSequence") != 2
+            or action_b.get("stopSequence") != 3
+            or action_b.get("finalStateId") != 0
+            or action_b.get("expectedInitialStateId") != 519
+            or action_b.get("acknowledgedSequences") != [2, 3]
+            or not isinstance(action_b.get("inventoryUpdates"), list)
+            or len(action_b["inventoryUpdates"]) != 1
+            or action_b["inventoryUpdates"][0].get("packetId") != expected_inventory_packet_id
+            or action_b["inventoryUpdates"][0].get("itemId") != expected_inventory_item_id
+            or action_b["inventoryUpdates"][0].get("itemCount") != 1
+            or action_b["inventoryUpdates"][0].get("screenSlot") != 36
+        ):
+            raise RuntimeError(f"promoted B action report lacks exact Air, receipt-gated ACKs, or Diamond: {report_b}")
+
+        durable_output = wait_runtime(
+            lambda output: (
+                len(_marker_lines(output, WORLD_DURABLE_RECEIPT)) == 1
+                and any(
+                    re.fullmatch(
+                        r"RS_FABRIC_M3_PLAYER_ACTION_DURABILITY_GATE_RELEASED tick_sequence=\d+ "
+                        r"operation_sequence=2 generation=2 position=-?\d+,-?\d+,-?\d+ durable_receipt=true",
+                        row,
+                    )
+                    for row in _marker_lines(output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+                )
+            ),
+            "B's exact durable world receipt and post-receipt action packet release",
+        )
+        if runtime_process.poll() is not None:
+            raise RuntimeError("M3 runtime stopped before A received its ABORT-consumed control signal")
+        write_control_file(abort_consumed, "consumed\n")
+        status_a = processes["M3OverlapA"].wait(timeout=120)
+        handles["M3OverlapA"].close()
+        output_a = logs["M3OverlapA"].read_text(encoding="utf-8", errors="replace")
+        if status_a != 0 or output_a.count("M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED ") != 1:
+            raise RuntimeError(f"M3OverlapA did not observe its consumed ABORT and promoted peer: {output_a[-8000:]}")
+        report_a = json.loads(reports["M3OverlapA"].read_text(encoding="utf-8"))
+        login_a = report_a.get("login")
+        action_a = login_a.get("playerAction") if isinstance(login_a, dict) else None
+        if (
+            report_a.get("status", {}).get("version", {}).get("protocol") != 763
+            or not isinstance(login_a, dict)
+            or login_a.get("loginSuccessPackets") != 1
+            or login_a.get("gameJoinPackets") != 1
+            or login_a.get("chunkDataPackets", 0) < 1
+            or not isinstance(action_a, dict)
+            or action_a.get("position") != action_b.get("position")
+            or action_a.get("startSequence") != 2
+            or action_a.get("abortSequence") != 3
+            or action_a.get("startSent") is not True
+            or action_a.get("stopSent") is not False
+            or action_a.get("abortSent") is not True
+            or action_a.get("abortConsumed") is not True
+            or action_a.get("acknowledgedSequences") != [2, 3]
+            or any(
+                update.get("stateId") != 0
+                for update in action_a.get("postAbortBlockUpdates", [])
+            )
+        ):
+            raise RuntimeError(f"A's action report does not prove an acknowledged non-mutating ABORT: {report_a}")
+
+        all_output = read_recent(runtime_log)
+        action_intent_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=(\d+) "
+            r"uuid=([0-9a-fA-F-]{36}) phase=(start|abort|stop) position=(-?\d+),(-?\d+),(-?\d+) "
+            r"packet_sequence=(\d+)"
+        )
+        action_intents = [
+            action_intent_pattern.fullmatch(row)
+            for row in _marker_lines(all_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        ]
+        action_intents = [row for row in action_intents if row is not None]
+        observed_action_chain = [
+            (int(row.group(5)), row.group(7), int(row.group(3)), int(row.group(11)))
+            for row in action_intents
+        ]
+        if observed_action_chain != [(1, "start", 1, 2), (1, "abort", 1, 3), (2, "start", 2, 2), (2, "stop", 2, 3)]:
+            # The STOP permit is emitted only after B leaves its control barrier.
+            raise RuntimeError(f"runtime action ownership did not follow the exact START/ABORT/promotion/STOP chain: {observed_action_chain}")
+        for username in usernames:
+            if not handles[username].closed:
+                handles[username].close()
+        combined_log.write_text(
+            "\n".join(
+                f"===== {username} =====\n"
+                + logs[username].read_text(encoding="utf-8", errors="replace")
+                for username in usernames
+            ),
+            encoding="utf-8",
+        )
+        barrier_paths = {
+            "aStartReady": start_ready["M3OverlapA"],
+            "aStartRelease": start_release["M3OverlapA"],
+            "bStartReady": start_ready["M3OverlapB"],
+            "bStartRelease": start_release["M3OverlapB"],
+            "bStopReady": stop_ready,
+            "bStopRelease": stop_release,
+            "aAbortRelease": abort_release,
+            "aAbortConsumed": abort_consumed,
+        }
+        return {
+            "mode": "owner-abort-consumed-queued-start-promoted-durable-break",
+            "players": {
+                "M3OverlapA": {
+                    "identity": identities["M3OverlapA"],
+                    "action": action_a,
+                    "log": {"path": logs["M3OverlapA"].name, "bytes": logs["M3OverlapA"].stat().st_size, "sha256": sha256(logs["M3OverlapA"])},
+                    "report": {"path": reports["M3OverlapA"].name, "bytes": reports["M3OverlapA"].stat().st_size, "sha256": sha256(reports["M3OverlapA"])},
+                },
+                "M3OverlapB": {
+                    "identity": identities["M3OverlapB"],
+                    "action": action_b,
+                    "log": {"path": logs["M3OverlapB"].name, "bytes": logs["M3OverlapB"].stat().st_size, "sha256": sha256(logs["M3OverlapB"])},
+                    "report": {"path": reports["M3OverlapB"].name, "bytes": reports["M3OverlapB"].stat().st_size, "sha256": sha256(reports["M3OverlapB"])},
+                },
+            },
+            "sessionIdentities": [identities[name] for name in usernames],
+            "sharedTarget": action_b["position"],
+            "initialStateId": action_b["expectedInitialStateId"],
+            "abortOperationSequence": int(consumed.group(1)),
+            "queuedStartFrameBytes": int(deferred.group(1)),
+            "promotedActionGeneration": 2,
+            "acceptedDurableWorldReceipt": True,
+            "barriers": {
+                key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
+                for key, path in barrier_paths.items()
+            },
+            "runtimeEvidence": {
+                "ownerAbortConsumedByJava": consumed.group(0),
+                "ownerRelease": next(row for row in _marker_lines(durable_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ") if release_pattern.fullmatch(row)),
+                "promotedStartIntent": promoted_intent.group(0),
+                "promotedStartJavaAuthorized": promoted_authorized.group(0),
+                "durableWorldReceipt": _marker_lines(durable_output, WORLD_DURABLE_RECEIPT)[0],
+            },
+            "clientExitCodes": {"M3OverlapA": status_a, "M3OverlapB": status_b},
         }
     finally:
         for handle in handles.values():
@@ -13753,6 +14337,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-action-start-promotion-and-reload",
+        action="store_true",
+        help=(
+            "synchronize two distinct headless Protocol 763 players on one Glass cell, queue B's START behind A, "
+            "consume A's matched ABORT in Java, promote and durably complete B's break, then verify the same-world reload"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -13875,6 +14467,7 @@ def main():
             args.player_durable_java_fallback_after_write_crash_and_reload,
             args.player_duplicate_start_fail_closed_and_reload,
             args.player_concurrent_action_start_timeout_and_reload,
+            args.player_concurrent_action_start_promotion_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -13939,6 +14532,7 @@ def main():
         or args.player_durable_java_fallback_after_write_crash_and_reload
         or args.player_duplicate_start_fail_closed_and_reload
         or args.player_concurrent_action_start_timeout_and_reload
+        or args.player_concurrent_action_start_promotion_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -13966,6 +14560,7 @@ def main():
         args.player_durable_inventory_callback_and_reload
         or args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
         or live_tick_save_delay_profile
+        or args.player_concurrent_action_start_promotion_and_reload
     )
     player_break_callback_fallback_profile = (
         args.player_durable_sequential_player_break_callback_fallback_and_reload
@@ -13997,6 +14592,12 @@ def main():
     duplicate_start_failure_profile = args.player_duplicate_start_fail_closed_and_reload
     concurrent_action_start_timeout_profile = (
         args.player_concurrent_action_start_timeout_and_reload
+    )
+    concurrent_action_start_promotion_profile = (
+        args.player_concurrent_action_start_promotion_and_reload
+    )
+    concurrent_action_start_overlap_profile = (
+        concurrent_action_start_timeout_profile or concurrent_action_start_promotion_profile
     )
     fail_closed_action_profile = (
         duplicate_start_failure_profile
@@ -14314,7 +14915,7 @@ def main():
         environment.pop("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN_REQUEST_FILE", None)
         environment.pop("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE", None)
         environment.pop("RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP", None)
-        if concurrent_action_start_timeout_profile:
+        if concurrent_action_start_overlap_profile:
             environment["RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP"] = "1"
         if (
             offline_durable_two_action_profile
@@ -14370,7 +14971,7 @@ def main():
                 raise RuntimeError(
                     "exact licensed vanilla playerdata baseline changed before the crash-injection session"
                 )
-        if concurrent_action_start_timeout_profile:
+        if concurrent_action_start_overlap_profile:
             concurrent_action_start_baseline = prepare_concurrent_action_start_baseline(
                 runtime=runtime,
                 fixture=fixture,
@@ -15150,7 +15751,18 @@ def main():
                     client_command.extend(("--report", str(action_client_report)))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if concurrent_action_start_timeout_profile:
+        if concurrent_action_start_promotion_profile:
+            concurrent_action_pair_evidence = run_concurrent_action_start_promotion_pair(
+                base_command=client_command,
+                runtime_process=process,
+                runtime_log=runtime_log,
+                environment=environment,
+                evidence=evidence,
+                combined_log=client_log,
+                expected_inventory_packet_id=inventory_packet_ids[0],
+                expected_inventory_item_id=inventory_packet_ids[1],
+            )
+        elif concurrent_action_start_timeout_profile:
             concurrent_action_pair_evidence = run_concurrent_action_start_pair(
                 base_command=client_command,
                 runtime_process=process,
@@ -15542,7 +16154,7 @@ def main():
             or offline_durable_java_fallback_after_write_crash_profile
             or fail_closed_action_profile
             else 2
-            if reconnect_profile
+            if reconnect_profile or concurrent_action_start_promotion_profile
             else 1
         )
         if len(completed_sessions) != expected_completed_sessions or any(
@@ -15703,6 +16315,16 @@ def main():
                     expected_completed_sessions=expected_completed_sessions,
                     expected_action_count=(2 if offline_durable_two_action_profile else 1),
                     fallback_sequence=offline_durable_java_fallback_profile,
+                    expected_session_identities=(
+                        concurrent_action_pair_evidence["sessionIdentities"]
+                        if concurrent_action_start_promotion_profile
+                        else None
+                    ),
+                    expected_action_generation=(
+                        concurrent_action_pair_evidence["players"]["M3OverlapB"]["identity"]["generation"]
+                        if concurrent_action_start_promotion_profile
+                        else None
+                    ),
                 )
             if offline_durable_inventory_callback_and_reload:
                 action_evidence = verify_offline_durable_inventory_callback(
@@ -15761,6 +16383,30 @@ def main():
                         "concurrent START failure did not preserve the exact seeded owner's world, Glass cell, and identity"
                     )
                 action_evidence["savedGlassBaseline"] = concurrent_action_start_baseline
+            if concurrent_action_start_promotion_profile:
+                if concurrent_action_start_baseline is None or concurrent_action_pair_evidence is None:
+                    raise RuntimeError("promoted concurrent START run lacks its durable Glass baseline or pair evidence")
+                owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapA"]["identity"]
+                action_owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapB"]["identity"]
+                if (
+                    concurrent_action_start_baseline["worldId"] != action_evidence["worldId"]
+                    or concurrent_action_start_baseline["worldName"] != action_evidence["worldName"]
+                    or concurrent_action_start_baseline["playerUuid"].lower() != owner_identity["uuid"]
+                    or owner_identity["uuid"] == action_owner_identity["uuid"]
+                    or action_evidence["playerUuid"].lower() != action_owner_identity["uuid"]
+                    or action_evidence["username"] != "M3OverlapB"
+                    or action_evidence["actionGeneration"] != 2
+                    or concurrent_action_start_baseline["position"] != action_evidence["position"]
+                    or concurrent_action_pair_evidence["sharedTarget"] != action_evidence["position"]
+                    or concurrent_action_start_baseline["stateId"] != action_evidence["initialGlassStateId"]
+                    or concurrent_action_pair_evidence["initialStateId"] != action_evidence["initialGlassStateId"]
+                    or action_evidence["acceptedReceiptCount"] != 1
+                ):
+                    raise RuntimeError(
+                        "promoted durable action did not move from distinct owner A to B on the exact saved Glass cell"
+                    )
+                action_evidence["savedGlassBaseline"] = concurrent_action_start_baseline
+                action_evidence["concurrentActionStartPromotion"] = concurrent_action_pair_evidence
             action_world_id = action_evidence["worldId"]
             action_level = action_evidence["worldName"]
             action_uuid = action_evidence["playerUuid"]
@@ -15788,6 +16434,7 @@ def main():
                 if reconnect_profile
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
+                or concurrent_action_start_promotion_profile
                 or offline_durable_sequential_break_profile
                 or offline_durable_java_fallback_profile
                 or fail_closed_action_profile
@@ -16001,6 +16648,7 @@ def main():
                 reconnect_profile
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
+                or concurrent_action_start_promotion_profile
                 or offline_durable_sequential_break_profile
                 or offline_durable_java_fallback_profile
                 or fail_closed_action_profile
@@ -16408,7 +17056,7 @@ def main():
             **({"sourceRevision": source_revision} if source_revision is not None else {}),
             **(
                 {"clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched"}
-                if concurrent_action_start_timeout_profile
+                if concurrent_action_start_overlap_profile
                 else {}
             ),
             "runtimeCommand": (
@@ -16557,6 +17205,22 @@ def main():
                     ]
                     if offline_durable_receipt_failure_profile
                     else [SESSION_COMPLETE, PROFILE_COMPLETE]
+                ),
+                *(
+                    [
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                        "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_DURABILITY_GATE_RELEASED ",
+                        SESSION_COMPLETE,
+                        PROFILE_COMPLETE,
+                    ]
+                    if concurrent_action_start_promotion_profile
+                    else []
                 ),
                 *(
                     [
@@ -16745,6 +17409,7 @@ def main():
                         or offline_durable_sequential_break_profile
                         or player_break_callback_fallback_any_profile
                         or duplicate_start_failure_profile
+                        or concurrent_action_start_promotion_profile
                         or late_callback_write_fence_profile
                     )
                     and reload_client_report is not None
@@ -16757,7 +17422,9 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
-                "Two distinct headless Protocol 763 clients synchronized unmatched STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted one START and queued the other generation behind its single world-action owner. Because neither client sent STOP, the admitted action reached its bounded deadline; Rust then closed both sessions without issuing a world receipt or mutation. A fresh same-world runtime and the owner's headless client read back the original Glass state and the same offline UUID. This proves bounded queueing and fail-closed recovery for unmatched overlapping STARTs, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
+                "Two headless Protocol 763 clients authenticated as distinct offline players and sent START for the same saved Glass cell. Rust admitted A and queued B behind the single world-action owner. A then sent a matching ABORT; Java cleared A's observed START, Rust released the owner only after Java consumed that exact ABORT, and Rust promoted B's queued START. B broke the cell through the installed Fabric server, received the exact Diamond inventory callback, and completed the durable world and playerdata receipts before packets were released. A fresh runtime reloaded the same world and B's identity; the server and Protocol 763 chunk data read back Air and the saved Diamond. This proves this two-session ABORT handoff, promotion, durable callback, and reload path only. It does not establish general Fabric/Mixin/Create compatibility or M3 completion. Prism and the Minecraft GUI were not launched."
+                if concurrent_action_start_promotion_profile
+                else "Two distinct headless Protocol 763 clients synchronized unmatched STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted one START and queued the other generation behind its single world-action owner. Because neither client sent STOP, the admitted action reached its bounded deadline; Rust then closed both sessions without issuing a world receipt or mutation. A fresh same-world runtime and the owner's headless client read back the original Glass state and the same offline UUID. This proves bounded queueing and fail-closed recovery for unmatched overlapping STARTs, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
                 if concurrent_action_start_timeout_profile
                 else
                 "one headless loopback Protocol 763 client sent two same-position START packets in one TCP write without STOP. Rust rejected the second START with its exact pending-action error, closed the session before any Java action receipt or world mutation, and a fresh same-world runtime plus client read back the original Glass state and same offline player UUID. This proves fail-closed handling and no-mutation recovery for this malformed action sequence only; it does not prove broad Mod/Create compatibility, power-loss behavior, or M3 Exit."
@@ -16813,7 +17480,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK"
+            "M3_INSTALLED_CONCURRENT_ACTION_START_PROMOTION_DURABLE_CALLBACK_AND_RELOAD_OK"
+            if concurrent_action_start_promotion_profile
+            else "M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK"
             if concurrent_action_start_timeout_profile
             else "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK"
             if duplicate_start_failure_profile

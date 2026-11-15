@@ -566,7 +566,11 @@ fn validate_m3_test_probe_environment(
         }
         #[cfg(feature = "jvm-callback")]
         if name == M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV
-            && mode == M3InstalledPlayerSessionMode::GlassBreak
+            && matches!(
+                mode,
+                M3InstalledPlayerSessionMode::GlassBreak
+                    | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            )
             && value == "1"
         {
             continue;
@@ -655,7 +659,12 @@ fn required_sessions_for_m3_player_session(
         mode,
         M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             | M3InstalledPlayerSessionMode::GlassBreakThenReconnect
-    ) || (concurrent_action_start_overlap && mode == M3InstalledPlayerSessionMode::GlassBreak)
+    ) || (concurrent_action_start_overlap
+        && matches!(
+            mode,
+            M3InstalledPlayerSessionMode::GlassBreak
+                | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+        ))
     {
         2
     } else {
@@ -668,7 +677,12 @@ fn max_active_sessions_for_m3_player_session(
     concurrent_action_start_overlap: bool,
 ) -> usize {
     if matches!(mode, M3InstalledPlayerSessionMode::ConcurrentTransportOnly)
-        || (concurrent_action_start_overlap && mode == M3InstalledPlayerSessionMode::GlassBreak)
+        || (concurrent_action_start_overlap
+            && matches!(
+                mode,
+                M3InstalledPlayerSessionMode::GlassBreak
+                    | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
+            ))
     {
         2
     } else {
@@ -3699,6 +3713,7 @@ mod tests {
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_startup_authority_rejection_is_expected,
         m3_tick_gate_failure_is_expected, m3_tick_gate_requires_world_commit_receipt,
+        max_active_sessions_for_m3_player_session, required_sessions_for_m3_player_session,
         parse_m3_java_world_authority, parse_m3_rust_world_time,
         parse_m3_rust_world_time_state_divergence, reject_ambient_jvm_option_variables,
         require_m3_action_smoke_fixture, M3FailureRecoveryAction, Phase4SmokeMode,
@@ -4097,6 +4112,11 @@ mod tests {
 
         assert!(validate_m3_test_probe_environment(action, exact_probe.clone()).is_ok());
         assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+            exact_probe.clone()
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
             action,
             [(environment.to_string(), "true".to_string())]
         )
@@ -4108,9 +4128,16 @@ mod tests {
         .is_err());
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
-            exact_probe
+            exact_probe.clone()
         )
         .is_err());
+        for mode in [
+            M3InstalledPlayerSessionMode::GlassBreak,
+            M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+        ] {
+            assert_eq!(required_sessions_for_m3_player_session(mode, true), 2);
+            assert_eq!(max_active_sessions_for_m3_player_session(mode, true), 2);
+        }
     }
 
     #[cfg(not(feature = "jvm-callback"))]

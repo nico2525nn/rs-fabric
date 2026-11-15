@@ -64,6 +64,8 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
     private static final String PLAYER_ACTION_DISTINCT_SESSION_PROPERTY =
             "rsfabric.m3.playerActionDistinctSessionProbe";
+    private static final String TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT =
+            "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String PLAYER_BLOCK_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String INJECT_CLEAR_DURABLE_COMMIT_AFTER_RUST_COMMIT_PROPERTY =
@@ -2103,6 +2105,21 @@ public final class M3PlayerSessionBridge {
             }
         } else if (abort) {
             if (transactionProbe) {
+                boolean cancelsObservedStart = pendingActionStart != null
+                        && pendingActionStart.sameOperation(transaction);
+                if (cancelsObservedStart) {
+                    if (observedStartDestroyPackets != 1 || observedStopDestroyPackets != 0) {
+                        throw new IllegalStateException(
+                                "M3 player-action ABORT did not match one active START without STOP");
+                    }
+                    observedStartDestroyPackets = 0;
+                    observedStopDestroyPackets = 0;
+                    System.out.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED generation=%d "
+                                    + "operation_sequence=%d start_packets=1 stop_packets=0%n",
+                            generation,
+                            transaction.operationSequence());
+                }
                 if (pendingRustPlayerActionMutationBaseline) {
                     cancelRustPlayerActionStart(server, transaction);
                     pendingRustPlayerActionMutationBaseline = false;
@@ -2143,7 +2160,9 @@ public final class M3PlayerSessionBridge {
             return true;
         }
         if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
-            if (!Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
+            boolean distinctSessionAction = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
+                    || "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT));
+            if (!distinctSessionAction
                     || generation != observedPlayerActionGeneration + 1) {
                 throw new IllegalStateException("M3 player actions crossed Rust session generations");
             }
