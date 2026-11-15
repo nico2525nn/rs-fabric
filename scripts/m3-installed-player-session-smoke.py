@@ -12229,6 +12229,10 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         + r"receipt_region_file_force=true receipt_region_directory_force=true "
         + r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true"
     )
+    durable_commit_accepted_pattern = re.compile(
+        re.escape(WORLD_COMMIT_DURABLE_ACCEPTED)
+        + r"sequence=(\d+) revision=(\d+) durable_revision=(\d+)"
+    )
     owner_receipt_accepted_pattern = re.compile(
         rf"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED generation=1 "
         rf"operation_sequence=1 idempotency_key=({uuid_pattern}) world_sequence=(\d+) "
@@ -12270,6 +12274,10 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
             durable_receipt_pattern.fullmatch(row)
             for row in _marker_lines(output, WORLD_DURABLE_RECEIPT)
         ]
+        durable_commits = [
+            durable_commit_accepted_pattern.fullmatch(row)
+            for row in _marker_lines(output, WORLD_COMMIT_DURABLE_ACCEPTED)
+        ]
         accepted = [
             owner_receipt_accepted_pattern.fullmatch(row)
             for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED ")
@@ -12295,7 +12303,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
             for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY ")
         ]
         return (
-            len(receipts) == len(accepted) == len(gates) == 1
+            len(receipts) == len(durable_commits) == len(accepted) == len(gates) == 1
             and len(_marker_lines(output, WORLD_DURABLE_RECEIPT)) == 1
             and any(owner_release_pattern.fullmatch(row) for row in _marker_lines(
                 output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
@@ -12316,6 +12324,11 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         durable_receipt_pattern.fullmatch(row)
         for row in _marker_lines(promoted_output, WORLD_DURABLE_RECEIPT)
         if durable_receipt_pattern.fullmatch(row) is not None
+    )
+    durable_commit_accepted = next(
+        durable_commit_accepted_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, WORLD_COMMIT_DURABLE_ACCEPTED)
+        if durable_commit_accepted_pattern.fullmatch(row) is not None
     )
     owner_receipt_accepted = next(
         owner_receipt_accepted_pattern.fullmatch(row)
@@ -12360,6 +12373,9 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         or durable_receipt.group(1).lower() != owner_intent.group(1).lower()
         or owner_world_sequence != int(durable_receipt.group(2))
         or owner_durable_revision != int(durable_receipt.group(3))
+        or int(durable_commit_accepted.group(1)) != int(durable_receipt.group(2))
+        or int(durable_commit_accepted.group(2)) != int(durable_receipt.group(3))
+        or int(durable_commit_accepted.group(3)) != int(durable_receipt.group(3))
         or tuple(map(int, durable_receipt.groups()[3:6])) != target
         or tuple(map(int, owner_gate_release.groups()[1:4])) != target
         or owner_intent.group(1) != promoted_intent.group(1)
@@ -12479,8 +12495,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
     ordered_rows = (
         next(row for row in _marker_lines(runtime_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ")
              if row.startswith("RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 ")),
-        next(row for row in _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
-             if durable_receipt_pattern.fullmatch(row)),
+        durable_commit_accepted.group(0),
         owner_release_row,
         promoted_intent.group(0),
         promoted_authorized.group(0),
@@ -12638,6 +12653,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
                 if owner_gate_release_pattern.fullmatch(row)
             ),
             "durableOwnerRelease": owner_release_row,
+            "durableWorldCommitAccepted": durable_commit_accepted.group(0),
             "promotedStartIntent": promoted_intent.group(0),
             "promotedStartJavaAuthorized": promoted_authorized.group(0),
             "promotedStaleStartRestrictedToAbort": promoted_stale_start.group(0),
