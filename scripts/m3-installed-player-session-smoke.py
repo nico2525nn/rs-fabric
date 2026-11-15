@@ -12201,6 +12201,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
     target = tuple(map(int, owner_intent.groups()[5:8]))
     if set(usernames) != {owner, promoted}:
         raise RuntimeError("durable-receipt promotion requires the fixed generation-1 A and generation-2 B sessions")
+    write_control_file(stop_release[owner], "release\n")
 
     durable_receipt_pattern = re.compile(
         rf"{re.escape(WORLD_DURABLE_RECEIPT)}world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
