@@ -11644,7 +11644,8 @@ def run_concurrent_action_start_pair(
 
 def run_concurrent_action_start_promotion_pair(
     *, base_command, runtime_process, runtime_log, environment, evidence, combined_log,
-    expected_inventory_packet_id, expected_inventory_item_id, owner_completion="abort",
+    expected_inventory_packet_id, expected_inventory_item_id, expected_initial_state_id,
+    owner_completion="abort",
 ):
     """Prove queued START promotion after Java ABORT or an exact durable receipt."""
     if owner_completion not in ("abort", "durable-receipt"):
@@ -11884,7 +11885,7 @@ def run_concurrent_action_start_promotion_pair(
                 identities=identities,
                 owner_intent=owner_intent,
                 deferred=deferred,
-                expected_initial_state_id=concurrent_action_start_baseline["stateId"],
+                expected_initial_state_id=expected_initial_state_id,
                 expected_inventory_packet_id=expected_inventory_packet_id,
                 expected_inventory_item_id=expected_inventory_item_id,
                 wait_runtime=wait_runtime,
@@ -16284,6 +16285,7 @@ def main():
                 combined_log=client_log,
                 expected_inventory_packet_id=inventory_packet_ids[0],
                 expected_inventory_item_id=inventory_packet_ids[1],
+                expected_initial_state_id=concurrent_action_start_baseline["stateId"],
                 owner_completion=(
                     "durable-receipt"
                     if concurrent_action_durable_receipt_promotion_profile
