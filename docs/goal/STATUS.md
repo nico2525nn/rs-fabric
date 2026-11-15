@@ -1,3 +1,16 @@
+<a id="m3-durable-action-exact-chunk-dirty-2026-11-16"></a>
+## Latest status — M3 durable action explicitly dirties its exact dimension chunk — 2026-11-16
+
+The M0–M12 Goal remains **active**. Work continues on dedicated branch `goal/m3-single-authority-bridge` in `/home/nico/dev/rs-fabric-m3-single-authority-bridge`, based on merged `origin/main` commit `82dad8ba`. The three preceding commits cover vanilla-dimension baseline admission, dimension-aware Protocol 763 chunk decoding, and active-player-dimension entity ticking. Root `main`, its user-owned `PLAN2.md` / `plan.md`, and the architecture source `PLAN.md` were not changed. No hosted Actions ran.
+
+A real headless Nether sequential-action run on the preceding head durably committed revision 1, but revision 2 remained pending without a matching region write; the client then exceeded the bounded Java-to-Rust mailbox. Logs showed the exact Nether block state transition and participant intent were accepted, while no second target-chunk serialization began. The stage path now verifies the exact live chunk in the transaction's vanilla dimension and sets its dirty flag before requesting the normal durability save. This is a bounded correctness change; its live integration outcome is still **unverified**.
+
+Local checks on the implementation candidate passed: Fabric frontend Gradle `test remapJar` (53 tasks, 28 executed), Phase 1 Python **104/104**, Phase 4 Python **208/208**, M3 installed-session Python **145/145**, Rust M3 world-mutation tests **20/20**, Rust formatting, Python compilation, and `git diff --check`. The first attempt to start the follow-up real-Minecraft run stopped before launch because the evidence runner requires a clean Git source tree; the verified implementation and this ledger update are being committed before retrying on the exact clean head. The previous integration failure remains retained as failure evidence and is not counted as a pass.
+
+Prism and Minecraft GUI were not launched. The next gate is a clean-headless installed-server rerun of two sequential Nether actions and same-world reload; only after its exact output is reviewed will this status be advanced. Rust physical world writing, M3 Exit, broad Fabric/Mixin/Create compatibility, the M3 fault/recovery matrix, benchmark, soak, public release, and all M4–M12 acceptance remain open.
+
+---
+
 <a id="m3-durable-receipt-start-promotion-2026-11-16"></a>
 ## Latest status — M3 queued START promoted only after the owner's durable world receipt — PR #384 merged — 2026-11-16
 

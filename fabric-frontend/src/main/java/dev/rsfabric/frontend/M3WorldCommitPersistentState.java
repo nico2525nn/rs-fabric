@@ -1013,6 +1013,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
             throw new IllegalStateException("M3 player-action durable commit does not match its exact live result");
         }
+        Chunk targetChunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        if (!isExactWorldChunk(world, targetChunk)) {
+            throw new IllegalStateException("M3 player-action durable commit lost its exact live target chunk");
+        }
+        boolean targetChunkWasDirty = targetChunk.needsSaving();
+        targetChunk.setNeedsSaving(true);
+        if (!targetChunk.needsSaving()) {
+            throw new IllegalStateException("M3 player-action durable commit could not mark its exact target chunk dirty");
+        }
+        System.out.printf(
+                Locale.ROOT,
+                "RS_FABRIC_M3_PLAYER_ACTION_CHUNK_DIRTY_ENFORCED dimension=%s position=%d,%d,%d "
+                        + "chunk_x=%d chunk_z=%d was_dirty=%s is_dirty=true%n",
+                transaction.dimension(),
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                targetChunk.getPos().x,
+                targetChunk.getPos().z,
+                targetChunkWasDirty);
         String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
         UUID tickKey = parseUuid(tickIdempotencyKey, "active tick idempotency key");
         M3WorldCommitPersistentState participant = state(server);
