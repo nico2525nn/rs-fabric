@@ -1,0 +1,10 @@
+Cargo target cleanup record
+===========================
+
+Command: cargo clean --manifest-path /home/nico/dev/rs-fabric/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target
+Exit status: 0
+Tool stdout:      Removed 6847 files, 5.0GiB total
+
+The command completed before this record was written. The stdout line above is a verbatim transcription of the successful exec result, not output redirected to a file at command time. No cleanup command was rerun to create this record.
+
+Subsequent filesystem checks found the target directory and the task-specific cargo-target symlink absent. The raw Minecraft run evidence and verification logs remained in the internal task cache.
