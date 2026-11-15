@@ -8908,7 +8908,7 @@ The source-bound result is [the structured JSON evidence](evidence/m3-concurrent
 
 ### Scope and remaining M3 blocker
 
-This demonstrates the live ordering where B queues behind A, A completes a successful durable world commit, and only then B is promoted and safely aborts against the now-Air target. It does not transfer physical region writes to Rust; complete the production single-World-Authority contract; prove ordinary Rust Only / Hybrid / Full Java selection; cover the full M3 Exit and failure/recovery matrix; establish general Fabric/Mixin/Create behavior; or satisfy benchmark, soak, release, or M4–M12 acceptance. B-M3 remains Critical/Open. This branch still requires a private PR, independent exact-head review, and merge verification before integration is accepted. No focus-safe GUI behavior is claimed.
+This demonstrates the live ordering where B queues behind A, A completes a successful durable world commit, and only then B is promoted and safely aborts against the now-Air target. It does not transfer physical region writes to Rust; complete the production single-World-Authority contract; prove ordinary Rust Only / Hybrid / Full Java selection; cover the full M3 Exit and failure/recovery matrix; establish general Fabric/Mixin/Create behavior; or satisfy benchmark, soak, release, or M4–M12 acceptance. B-M3 remains Critical/Open. Private [PR #384](https://github.com/nico2525nn/rs-fabric/pull/384) is OPEN / Draft; independent exact-head review is pending. The check rollup is empty and no branch Actions run exists. After preserving the test artifacts, `cargo clean` removed 4,489 files / 3.5 GiB and the dedicated task cache root was removed. No focus-safe GUI behavior is claimed.
 
 ---
 
