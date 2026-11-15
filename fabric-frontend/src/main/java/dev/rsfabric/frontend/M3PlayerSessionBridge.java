@@ -1970,7 +1970,7 @@ public final class M3PlayerSessionBridge {
                             RaycastContext.FluidHandling.NONE,
                             player))
                     .getBlockPos();
-            if (!lookedAt.equals(target)) {
+            if (shouldRejectPlayerActionViewTarget(!lookedAt.equals(target), airTargetAbortOnlyStart)) {
                 throw new IllegalStateException(
                         "M3 player action target is not on the bound player's six-block view ray: " + lookedAt);
             }
@@ -3346,6 +3346,11 @@ public final class M3PlayerSessionBridge {
                 && exactGlassToAirStart
                 && eligibleRustMutation
                 && rustWorldAuthorityAvailable;
+    }
+
+    static boolean shouldRejectPlayerActionViewTarget(
+            boolean lookedAtDifferentTarget, boolean exactAbortOnlyAirStart) {
+        return lookedAtDifferentTarget && !exactAbortOnlyAirStart;
     }
 
     private static boolean durablePlayerActionSnapshotMatches(

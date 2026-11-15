@@ -86,6 +86,13 @@ final class M3PlayerSessionBridgeTest {
     }
 
     @Test
+    void onlyAnExactAbortOnlyAirStartMayMissTheCurrentViewRay() {
+        assertFalse(M3PlayerSessionBridge.shouldRejectPlayerActionViewTarget(false, false));
+        assertTrue(M3PlayerSessionBridge.shouldRejectPlayerActionViewTarget(true, false));
+        assertFalse(M3PlayerSessionBridge.shouldRejectPlayerActionViewTarget(true, true));
+    }
+
+    @Test
     void callbackInterestTracksOnlyPhasesThatCanRunDuringASuccessfulBreak() {
         assertEquals("BEFORE", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.BEFORE));
         assertEquals("AFTER", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.AFTER));
