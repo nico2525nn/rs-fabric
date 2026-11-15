@@ -1,0 +1,675 @@
+{
+  "schema": 1,
+  "sourceRevision": {
+    "commit": "beb153c3b0c45e04cb1053ccb7da2fae79362442",
+    "tree": "dbd74de6c6e779ed654a1aee7be3f6916e2b2896",
+    "workingTreeClean": true
+  },
+  "clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched",
+  "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
+  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03",
+  "world": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03",
+  "minecraftVersion": "1.20.1",
+  "fabricLoaderVersion": "0.19.5",
+  "rustBind": "127.0.0.1:34695",
+  "javaServerBind": "127.0.0.1:35419",
+  "runtimeExitCode": 0,
+  "markers": [
+    "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
+    "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED",
+    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED",
+    "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+    "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
+    "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session",
+    "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ",
+    "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+    "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABILITY_GATE_RELEASED ",
+    "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
+    "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session",
+    "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1",
+    "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED ",
+    "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED ",
+    "inventory_callback_receipt=v1:",
+    "INVENTORY_SYNC_RECEIVED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY ",
+    "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ",
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ",
+    "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
+    "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+    "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
+  ],
+  "javaServerOnlineMode": false,
+  "javaServerListener": {
+    "bind": "127.0.0.1:35419",
+    "serverPropertiesSha256": "fcc98e941d07054ad0c4aa86ca46457e351284758daeaa5919840fc007307918",
+    "verifiedByJavaRuntime": true,
+    "onlineMode": false,
+    "sessionAuthenticationOwner": "loopback-offline-test-only",
+    "rconListener": "disabled",
+    "queryListener": "disabled"
+  },
+  "rustGrants": 674,
+  "javaAcknowledgements": 674,
+  "completedSessions": 2,
+  "worldDomainOwnership": {
+    "worldAuthority": "java-per-domain",
+    "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+    "ticks": 674,
+    "worldTicks": 2022,
+    "owners": {
+      "minecraft:overworld": [
+        4,
+        2043
+      ],
+      "minecraft:the_end": [
+        0,
+        2047
+      ],
+      "minecraft:the_nether": [
+        0,
+        2047
+      ]
+    },
+    "otherDimensionsUseJavaTimeFallback": true,
+    "markerBlockWrites": 0
+  },
+  "playerAction": {
+    "worldId": "eef4e7f9-d520-4a65-a788-8182d45a2292",
+    "worldName": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03",
+    "epoch": "64f72bb9-7541-4446-aae3-34f45c5b4f9d",
+    "snapshotIdempotencyKey": "82a5d5d6-34f9-4cd3-b810-3bcb26a61259",
+    "playerUuid": "f9981c45-95c0-332f-b072-db637269ba07",
+    "sessionGenerations": [
+      2,
+      1
+    ],
+    "sessionIdentities": [
+      {
+        "generation": 2,
+        "uuid": "f9981c45-95c0-332f-b072-db637269ba07",
+        "username": "M3OverlapB"
+      },
+      {
+        "generation": 1,
+        "uuid": "14f5c240-76b0-3445-9404-84b84f4ec50c",
+        "username": "M3OverlapA"
+      }
+    ],
+    "actionGeneration": 2,
+    "username": "M3OverlapB",
+    "completedSessions": 2,
+    "position": [
+      9,
+      79,
+      8
+    ],
+    "initialGlassStateId": 519,
+    "worldReceipt": "v1:2:803f841c-a89f-4899-ac57-4b2dc2be9eb5:2:3:minecraft:glass:519",
+    "clientSawAirAfterBreak": true,
+    "acceptedReceiptCount": 1,
+    "inventoryCallback": {
+      "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+      "domain": "player_inventory",
+      "slot": 0,
+      "before": {
+        "item": "minecraft:air",
+        "count": 0
+      },
+      "after": {
+        "item": "minecraft:diamond",
+        "count": 1
+      },
+      "sameActionIdentity": true,
+      "clientObservedPacketId": 18,
+      "clientObservedItemId": 764,
+      "playerDataFileReadback": {
+        "normalSaveReadback": true,
+        "playerUuidMatch": true,
+        "inventoryEntries": 1,
+        "fileBytes": 876,
+        "sha256": "221161b18f6afc3be69d538a069a88edc177e73d3e3a7b50079760a7514a8991",
+        "fileForce": true,
+        "directoryForce": true,
+        "rustReceiptAccepted": true
+      },
+      "expectedInventoryPacketId": 18,
+      "expectedInventoryItemId": 764
+    },
+    "durableReceipt": true,
+    "durableCommit": {
+      "initialBaselineForcedAndReadBack": true,
+      "durableReceipt": true,
+      "durableRevision": 1,
+      "regionAndParticipantReadback": true,
+      "clientPacketsReleasedAfterDurableReceipt": true,
+      "intentBeforeVanillaMutation": true,
+      "durableIntent": {
+        "sequence": 671,
+        "revision": 1,
+        "operationSequence": 2,
+        "actionIdempotencyKey": "803f841c-a89f-4899-ac57-4b2dc2be9eb5",
+        "tickIdempotencyKey": "82a5d5d6-34f9-4cd3-b810-3bcb26a61259",
+        "dimension": "minecraft:overworld",
+        "position": [
+          9,
+          79,
+          8
+        ],
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "afterBlock": "minecraft:air",
+        "afterStateId": 0,
+        "digest": "2345ae9e14069a55e042fa776b77550ca523be37c216911ae30a82b57b99e607"
+      }
+    },
+    "savedGlassBaseline": {
+      "worldId": "eef4e7f9-d520-4a65-a788-8182d45a2292",
+      "worldName": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03",
+      "playerUuid": "14f5c240-76b0-3445-9404-84b84f4ec50c",
+      "username": "M3OverlapA",
+      "position": [
+        9,
+        79,
+        8
+      ],
+      "block": "minecraft:glass",
+      "stateId": 519,
+      "playerData": {
+        "path": "concurrent-action-baseline-playerdata.dat",
+        "sourcePath": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03/playerdata/14f5c240-76b0-3445-9404-84b84f4ec50c.dat",
+        "bytes": 749,
+        "sha256": "ccf2be30ed59dd165661e0b8d0ad746555315a9d535b617e5a4924b129aa747d"
+      },
+      "sameFixtureWorld": true,
+      "normalServerSaveCompleted": true,
+      "runtimeLog": {
+        "path": "concurrent-action-baseline-runtime.log",
+        "bytes": 24208,
+        "sha256": "7a8bc259a5187e82a84bef077d37e17e3591b1fa982b13bf8359fd628b62fb23"
+      },
+      "clientLog": {
+        "path": "concurrent-action-baseline-client.log",
+        "bytes": 411,
+        "sha256": "2196b9c68bec87e7d184d23164b72af1eb873d3e125894908e468e035411f5b8"
+      },
+      "observerReport": {
+        "path": "concurrent-action-baseline-observer-report.json",
+        "sha256": "a1c426b56397d4d956325bbcc14ca1cedc7df720afcad4ac94a418474312c7e4",
+        "capturedClassCount": 4050,
+        "observedMixinMethodCount": 638,
+        "mixinMethodObservationsComplete": true
+      }
+    },
+    "concurrentActionStartPromotion": {
+      "mode": "owner-abort-consumed-queued-start-promoted-durable-break",
+      "players": {
+        "M3OverlapA": {
+          "identity": {
+            "generation": 1,
+            "uuid": "14f5c240-76b0-3445-9404-84b84f4ec50c",
+            "username": "M3OverlapA",
+            "javaPlayerCountAtBind": 1
+          },
+          "action": {
+            "position": [
+              9,
+              79,
+              8
+            ],
+            "startSequence": 2,
+            "abortSequence": 3,
+            "startSent": true,
+            "stopSent": false,
+            "abortSent": true,
+            "abortConsumed": true,
+            "acknowledgedSequences": [
+              2,
+              3
+            ],
+            "initialBlockUpdates": [
+              {
+                "packetId": 36,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 519,
+                "source": "chunk-data"
+              },
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 519,
+                "source": "block-update"
+              },
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 519,
+                "source": "block-update"
+              }
+            ],
+            "postAbortBlockUpdates": [
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 0
+              }
+            ],
+            "expectedInitialStateId": 519,
+            "packetsObserved": 294
+          },
+          "log": {
+            "path": "m3overlapa-client.log",
+            "bytes": 895,
+            "sha256": "2bf4f21cd5ddea4040f7c18a5e8e49ea3d3bfaf38eb5011b798840d67ed28031"
+          },
+          "report": {
+            "path": "m3overlapa-client.json",
+            "bytes": 17193,
+            "sha256": "20e923a30cc3198426c9a5a80ab0686d4c354cd7afbd12e97491bc8b72a6a523"
+          }
+        },
+        "M3OverlapB": {
+          "identity": {
+            "generation": 2,
+            "uuid": "f9981c45-95c0-332f-b072-db637269ba07",
+            "username": "M3OverlapB",
+            "javaPlayerCountAtBind": 2
+          },
+          "action": {
+            "position": [
+              9,
+              79,
+              8
+            ],
+            "unmatchedAbortSequence": 1,
+            "startSequence": 2,
+            "stopSequence": 3,
+            "unpairedAbortSent": true,
+            "acknowledgedAbortHandoff": false,
+            "canceledStartSequence": null,
+            "canceledAbortSequence": null,
+            "acknowledgedSequences": [
+              2,
+              3
+            ],
+            "initialBlockUpdates": [
+              {
+                "packetId": 36,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 519,
+                "source": "chunk-data"
+              },
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 519,
+                "source": "block-update"
+              }
+            ],
+            "glassUpdateObserved": true,
+            "initialBlockId": "minecraft:glass",
+            "expectedInitialStateId": 519,
+            "expectedFinalStateId": 0,
+            "postStopBlockUpdates": [
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 0
+              }
+            ],
+            "blockUpdates": [
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 0
+              }
+            ],
+            "postStopObservedBlockUpdates": [
+              {
+                "packetId": 10,
+                "position": [
+                  9,
+                  79,
+                  8
+                ],
+                "stateId": 0
+              }
+            ],
+            "finalStateId": 0,
+            "packetsObserved": 244,
+            "keepAliveResponseMonotonicNs": [],
+            "keepAliveResponses": [],
+            "inventoryUpdates": [
+              {
+                "packetId": 18,
+                "windowId": 0,
+                "revision": 2,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": 764,
+                "itemCount": 1
+              }
+            ],
+            "additionalBlockUpdates": []
+          },
+          "log": {
+            "path": "m3overlapb-client.log",
+            "bytes": 1292,
+            "sha256": "87435b131a3f680510a6d9cacfddee9fa53908d6816a01618acd8c1b274e87a0"
+          },
+          "report": {
+            "path": "m3overlapb-client.json",
+            "bytes": 21581,
+            "sha256": "6a328a4a6ba7279990fa6642d9ae9f5c374e98fce1ac7f9ae3716749f7884335"
+          }
+        }
+      },
+      "sessionIdentities": [
+        {
+          "generation": 1,
+          "uuid": "14f5c240-76b0-3445-9404-84b84f4ec50c",
+          "username": "M3OverlapA",
+          "javaPlayerCountAtBind": 1
+        },
+        {
+          "generation": 2,
+          "uuid": "f9981c45-95c0-332f-b072-db637269ba07",
+          "username": "M3OverlapB",
+          "javaPlayerCountAtBind": 2
+        }
+      ],
+      "sharedTarget": [
+        9,
+        79,
+        8
+      ],
+      "initialStateId": 519,
+      "abortOperationSequence": 1,
+      "queuedStartFrameBytes": 13,
+      "promotedActionGeneration": 2,
+      "acceptedDurableWorldReceipt": true,
+      "barriers": {
+        "aStartReady": {
+          "path": "m3overlapa-start.ready",
+          "bytes": 6,
+          "sha256": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+        },
+        "aStartRelease": {
+          "path": "m3overlapa-start.release",
+          "bytes": 8,
+          "sha256": "3933e3274b63dc01fd286d6d939a626867c83a4603fc4347e0f8b8856f1b98fd"
+        },
+        "bStartReady": {
+          "path": "m3overlapb-start.ready",
+          "bytes": 6,
+          "sha256": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+        },
+        "bStartRelease": {
+          "path": "m3overlapb-start.release",
+          "bytes": 8,
+          "sha256": "3933e3274b63dc01fd286d6d939a626867c83a4603fc4347e0f8b8856f1b98fd"
+        },
+        "bStopReady": {
+          "path": "m3overlapb-stop.ready",
+          "bytes": 6,
+          "sha256": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+        },
+        "bStopRelease": {
+          "path": "m3overlapb-stop.release",
+          "bytes": 8,
+          "sha256": "3933e3274b63dc01fd286d6d939a626867c83a4603fc4347e0f8b8856f1b98fd"
+        },
+        "aAbortRelease": {
+          "path": "m3overlapa-abort.release",
+          "bytes": 8,
+          "sha256": "3933e3274b63dc01fd286d6d939a626867c83a4603fc4347e0f8b8856f1b98fd"
+        },
+        "aAbortConsumed": {
+          "path": "m3overlapa-abort.consumed",
+          "bytes": 9,
+          "sha256": "6996692eb1c89d9bcf83ac52ecd63d76df3902b6bb6bc3978a353431fbfef8c8"
+        }
+      },
+      "runtimeEvidence": {
+        "ownerAbortConsumedByJava": "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=1 operation_sequence=1 idempotency_key=6a6113da-b21f-4efa-80bf-b4e9e1ae9793",
+        "ownerRelease": "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=java-abort-consumed",
+        "promotedStartIntent": "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=eef4e7f9-d520-4a65-a788-8182d45a2292 epoch=64f72bb9-7541-4446-aae3-34f45c5b4f9d operation_sequence=2 idempotency_key=803f841c-a89f-4899-ac57-4b2dc2be9eb5 generation=2 uuid=f9981c45-95c0-332f-b072-db637269ba07 phase=start position=9,79,8 packet_sequence=2",
+        "promotedStartJavaAuthorized": "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=eef4e7f9-d520-4a65-a788-8182d45a2292 epoch=64f72bb9-7541-4446-aae3-34f45c5b4f9d operation_sequence=2 idempotency_key=803f841c-a89f-4899-ac57-4b2dc2be9eb5 generation=2 uuid=f9981c45-95c0-332f-b072-db637269ba07 phase=start packet_sequence=2 position=class_2339{x=9, y=79, z=8} expected=minecraft:glass vanilla_handler=true",
+        "durableWorldReceipt": "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=eef4e7f9-d520-4a65-a788-8182d45a2292 sequence=671 revision=1 dimension=minecraft:overworld position=9,79,8 after=minecraft:air after_state_id=0 global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true participant_wal_cleared=true participant_file_force=true participant_directory_force=true region_file_force=true region_directory_force=true receipt_participant_file_force=true receipt_participant_directory_force=true receipt_region_file_force=true receipt_region_directory_force=true chunk_clean_at_region_save=true digest=2345ae9e14069a55e042fa776b77550ca523be37c216911ae30a82b57b99e607 durable=true"
+      },
+      "clientExitCodes": {
+        "M3OverlapA": 0,
+        "M3OverlapB": 0
+      }
+    }
+  },
+  "liveTickSaveDelay": null,
+  "sameServerReconnect": null,
+  "savedWorldReload": {
+    "runtimeCommand": "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload",
+    "runtimeExitCode": 0,
+    "worldId": "eef4e7f9-d520-4a65-a788-8182d45a2292",
+    "worldName": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03",
+    "playerUuid": "f9981c45-95c0-332f-b072-db637269ba07",
+    "worldDomainOwnership": {
+      "worldAuthority": "java-per-domain",
+      "worldTimeAuthority": "rust-overworld-java-other-dimensions",
+      "ticks": 336,
+      "worldTicks": 1008,
+      "owners": {
+        "minecraft:overworld": [
+          4,
+          2043
+        ],
+        "minecraft:the_end": [
+          0,
+          2047
+        ],
+        "minecraft:the_nether": [
+          0,
+          2047
+        ]
+      },
+      "otherDimensionsUseJavaTimeFallback": true,
+      "markerBlockWrites": 0
+    },
+    "rustBind": "127.0.0.1:55037",
+    "sameWorld": true,
+    "position": [
+      9,
+      79,
+      8
+    ],
+    "serverReadAirFromSavedWorld": true,
+    "serverReadGoldFromSavedWorld": null,
+    "serverReadSavedGlassWithoutWrite": null,
+    "sameClientIdentitySawAir": true,
+    "sameClientIdentitySawGold": null,
+    "sameClientIdentitySawEmptyInventory": null,
+    "chunkStateFromChunkData": {
+      "position": [
+        9,
+        79,
+        8
+      ],
+      "chunk": [
+        0,
+        0
+      ],
+      "stateId": 0,
+      "observations": 1,
+      "allObservationsMatched": true
+    },
+    "chunkStatesFromChunkData": null,
+    "callbackTargetChunkDataReadback": null,
+    "serverReadDiamondFromSavedPlayerdata": true,
+    "sameClientIdentitySawDiamond": true,
+    "durableStartupRecovery": {
+      "recoveryOnlyCapability": true,
+      "sameWorld": true,
+      "samePlayerUuid": true,
+      "baselineSequence": 671,
+      "baselineRevision": 1,
+      "worldReadbackWriteFlagFalse": true,
+      "inventoryReadbackMatchesSavedPlayerdata": true,
+      "newM3ActionWriteMarkersAbsent": true,
+      "normalVanillaShutdownSaveCompletedAfterReadback": true,
+      "clientSawAir": true,
+      "clientSawDiamond": true,
+      "inventoryPacketId": 18,
+      "diamondItemId": 764
+    },
+    "javaFallbackRecovery": null,
+    "noMutationRecovery": null,
+    "logs": {
+      "runtime": {
+        "path": "reload-runtime.log",
+        "bytes": 25819,
+        "sha256": "45332477ad80125153232f9cfd3bb8749c2ee482adf3b41f0a71f31710b69c6b"
+      },
+      "client": {
+        "path": "reload-client.log",
+        "bytes": 494,
+        "sha256": "d8b145bc86f55094bd3f4c338c3e9cb875aee019660abcbbf1899065e7b71fdc"
+      },
+      "observerReport": {
+        "path": "reload-observer-report.json",
+        "bytes": 1386232,
+        "sha256": "d73fe075943a74fbc0ddb0f3438e50cc02c1a888c51c425786b7ec1404729dc1"
+      },
+      "clientChunkReport": {
+        "path": "reload-client-report.json",
+        "bytes": 15560,
+        "sha256": "416d176098e03ae48953f98ac5d0f2247785a7112e857ae1d8b34c014cb90e3c"
+      }
+    }
+  },
+  "observer": {
+    "capturedClassCount": 3973,
+    "observedMixinMethodCount": 639,
+    "mixinMethodObservationsComplete": true,
+    "probeMarkerObserved": true
+  },
+  "logs": {
+    "runtime": {
+      "path": "action-runtime.log",
+      "bytes": 48784,
+      "sha256": "399444eeebd9cd2f40873a58d9a2dd83c71b3c02ec1cd5c9eeb56f60cccfcfcd"
+    },
+    "client": {
+      "path": "action-client.log",
+      "bytes": 2234,
+      "sha256": "48b65a161f777e5178675f306c6e1c872fbc3be58c289ace3d9d5bcb4dbfd1c8"
+    },
+    "observerReport": {
+      "path": "observer-report.json",
+      "bytes": 1387385,
+      "sha256": "15c0adb8314b459e8337436b6bced792247504e4b7deaf7d7dee6e4f354d46d5"
+    },
+    "reloadClientChunkReport": {
+      "path": "reload-client-report.json",
+      "bytes": 15560,
+      "sha256": "416d176098e03ae48953f98ac5d0f2247785a7112e857ae1d8b34c014cb90e3c"
+    }
+  },
+  "buildLogs": {
+    "gradle": {
+      "path": "gradle.log",
+      "bytes": 1644,
+      "sha256": "2d482a85836d3d19507642a8f1333eeb539a83f5e8b3aa991d9f91443aff0197"
+    },
+    "cargo": {
+      "path": "cargo.log",
+      "bytes": 72,
+      "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
+    }
+  },
+  "runtimeArtifacts": {
+    "rustRuntime": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/cargo-target/debug/rs-fabric-runtime",
+      "bytes": 290506800,
+      "sha256": "09a1957362ad32bbacd7fcd296365df544d4da7d43b1df835cd0c8f18c0f0f30"
+    },
+    "frontendJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 507877,
+      "sha256": "192223a44650840718e43106f7b90fcde357d1dad6231f7db538b221ab62fa19"
+    },
+    "bridgeJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "bytes": 114013,
+      "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
+    },
+    "observerAgentJar": {
+      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "bytes": 314087,
+      "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+    },
+    "worldAuthorityNativeAgent": {
+      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "inventoryCallbackProbeMod": {
+      "buildArtifact": {
+        "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 15707,
+        "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+      },
+      "fixtureInstallation": {
+        "sourcePath": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 15707,
+        "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9",
+        "retained": false
+      },
+      "retainedFixtureCopy": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/evidence/a6e8ab021ca7456fa54c91ad79776a03/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "bytes": 15707,
+        "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+      }
+    }
+  },
+  "scope": "Two headless Protocol 763 clients authenticated as distinct offline players and sent START for the same saved Glass cell. Rust admitted A and queued B behind the single world-action owner. A then sent a matching ABORT; Java cleared A's observed START, Rust released the owner only after Java consumed that exact ABORT, and Rust promoted B's queued START. B broke the cell through the installed Fabric server, received the exact Diamond inventory callback, and completed the durable world and playerdata receipts before packets were released. A fresh runtime reloaded the same world and B's identity; the server and Protocol 763 chunk data read back Air and the saved Diamond. This proves this two-session ABORT handoff, promotion, durable callback, and reload path only. It does not establish general Fabric/Mixin/Create compatibility or M3 completion. Prism and the Minecraft GUI were not launched."
+}

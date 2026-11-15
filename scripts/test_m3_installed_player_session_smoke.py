@@ -1893,7 +1893,7 @@ def offline_region_force_failure_recovery_evidence(action):
             "java_packets_to_rust=12 java_outbound_bytes=1024 rust_disconnect=true java_close=true",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
-            "block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=false "
             f"exact_player=true player_uuid={player_uuid}",
         )
     )
@@ -2078,6 +2078,7 @@ def offline_durable_inventory_callback_recovery_evidence(action):
     player_uuid = action["playerUuid"]
     position = action["position"]
     callback = action["inventoryCallback"]
+    username = action.get("username", "M3Installed")
     runtime_output = "\n".join(
         (
             f"{smoke.WORLD_READY} world_id={world_id} level={world_name} "
@@ -2092,12 +2093,12 @@ def offline_durable_inventory_callback_recovery_evidence(action):
             f"dimension=minecraft:overworld position={position[0]},{position[1]},{position[2]} "
             "after=minecraft:air after_state_id=0 checkpoint_present=true "
             f"digest={intent['digest']}",
-            f"{smoke.SESSION_COMPLETE} generation=1 uuid={player_uuid} username=M3Installed "
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={player_uuid} username={username} "
             "rust_packets_to_java=20 java_packets_to_rust=12 java_outbound_bytes=1024 "
             "rust_disconnect=true java_close=true",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
-            f"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+            f"block=minecraft:air state_id=0 loaded=true write=false view_match=false "
             f"exact_player=true player_uuid={player_uuid}",
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
             f"uuid={player_uuid} packet_id={callback['clientObservedPacketId']} "
@@ -2202,6 +2203,33 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_promoted_action_durable_release_matches_the_packet_gate_marker(self):
+        marker = (
+            f"{smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED}tick_sequence=674 "
+            "operation_sequence=2 generation=2 position=5,71,-8 durable_receipt=true"
+        )
+        self.assertIsNotNone(
+            smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN.fullmatch(marker)
+        )
+        self.assertIsNone(
+            smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASE_PATTERN.fullmatch(
+                marker.replace("PACKET_", "", 1)
+            )
+        )
+
+    def test_player_action_marker_accepts_named_and_intermediary_block_positions(self):
+        pattern = re.compile(
+            rf"position={smoke.M3_BLOCK_POSITION_MARKER_PATTERN}"
+            r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+        )
+        for position_type in ("BlockPos", "class_2338", "class_2339"):
+            with self.subTest(position_type=position_type):
+                self.assertIsNotNone(
+                    pattern.fullmatch(
+                        f"position={position_type}{{x=7, y=73, z=-31}}"
+                    )
+                )
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
@@ -4850,7 +4878,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "after=minecraft:air after_state_id=0 checkpoint_present=true digest=" + "2" * 64,
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}position=BlockPos{{x={POSITION[0]}, "
                 f"y={POSITION[1]}, z={POSITION[2]}}} block=minecraft:air state_id=0 loaded=true "
-                f"write=false view_match=true exact_player=true player_uuid={PLAYER_UUID}",
+                f"write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
                 "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
                 f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
                 f"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
@@ -4870,6 +4898,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual(2, result["checkpointCellCount"])
         self.assertEqual([list(POSITION), second], [row["position"] for row in result["protocol763ChunkDataReadback"]])
+        wrong_view_match = recovery_output.replace(
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true",
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "read both saved Air states"):
+            smoke.verify_offline_durable_sequential_break_recovery(
+                wrong_view_match,
+                action,
+                chunk_states,
+            )
         with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
             smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
 
@@ -5733,6 +5772,65 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(19, result["inventoryCallback"]["clientObservedPacketId"])
         self.assertEqual(977, result["inventoryCallback"]["clientObservedItemId"])
 
+    def test_promoted_distinct_player_action_owns_durable_callback_and_same_world_reload(self):
+        owner_uuid = "4d414d3e-4543-4b91-9947-7b304fbb3d61"
+        action_uuid = "c7bb1001-5b74-43f3-8ea7-610f76dc3654"
+        runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
+        owner_session = (
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={owner_uuid} username=M3OverlapA "
+            "rust_packets_to_java=40 java_packets_to_rust=20 java_outbound_bytes=800 "
+            "rust_disconnect=true java_close=true"
+        )
+        runtime_output = runtime_output.replace(
+            f"{smoke.SESSION_COMPLETE} generation=1 uuid={PLAYER_UUID} username=M3Installed",
+            f"{smoke.SESSION_COMPLETE} generation=2 uuid={action_uuid} username=M3OverlapB",
+            1,
+        )
+        runtime_output = runtime_output.replace("generation=1", "generation=2")
+        runtime_output = runtime_output.replace(PLAYER_UUID, action_uuid)
+        runtime_output = runtime_output.replace("position=class_2338{", "position=class_2339{", 1)
+        runtime_output = runtime_output.replace(
+            f"{smoke.WORLD_READY} world_id={WORLD_ID} level=",
+            owner_session + f"\n{smoke.WORLD_READY} world_id={WORLD_ID} level=",
+            1,
+        )
+        identities = [
+            {"generation": 1, "uuid": owner_uuid, "username": "M3OverlapA"},
+            {"generation": 2, "uuid": action_uuid, "username": "M3OverlapB"},
+        ]
+
+        action = smoke.verify_player_action_identity(
+            runtime_output,
+            client_output,
+            require_inventory_callback=True,
+            expected_completed_sessions=2,
+            expected_session_identities=identities,
+            expected_action_generation=2,
+        )
+        action = smoke.verify_offline_durable_inventory_callback(runtime_output, action)
+        self.assertEqual("M3OverlapB", action["username"])
+        self.assertEqual(2, action["actionGeneration"])
+
+        reload_output, reload_client_output = offline_durable_inventory_callback_recovery_evidence(action)
+        reloaded = smoke.verify_offline_durable_inventory_callback_recovery(
+            reload_output,
+            reload_client_output,
+            action,
+        )
+        self.assertTrue(reloaded["sameWorld"])
+        self.assertTrue(reloaded["samePlayerUuid"])
+        self.assertTrue(reloaded["inventoryReadbackMatchesSavedPlayerdata"])
+
+        with self.assertRaisesRegex(RuntimeError, "do not share one world/player/action identity"):
+            smoke.verify_player_action_identity(
+                runtime_output,
+                client_output,
+                require_inventory_callback=True,
+                expected_completed_sessions=2,
+                expected_session_identities=identities,
+                expected_action_generation=1,
+            )
+
     def test_offline_durable_inventory_callback_requires_playerdata_and_world_receipt(self):
         runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
         action = smoke.verify_player_action_identity(
@@ -6387,6 +6485,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         valid_summary = f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false"
         invalid_outputs = {
+            "incorrect Air view match": reload_runtime.replace(
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=false",
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=true",
+                1,
+            ),
             "nonzero mutation count": reload_runtime.replace(
                 valid_summary,
                 f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=1 receipt_pending=false",
