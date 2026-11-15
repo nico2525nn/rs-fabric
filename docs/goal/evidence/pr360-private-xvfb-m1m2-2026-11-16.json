@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-11-15T21:43:00Z",
+  "goal": "RS-Fabric M0-M12",
+  "pullRequest": {
+    "number": 360,
+    "repositoryVisibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "baseCommit": "de7e92ccc951ad4fc8a95c8d139cb696be364337",
+    "remoteHeadBeforeUpdate": "83984e4af0318613195acb2014746a861a9d07a9",
+    "localHead": "783b64fd439a99f38eea9239687f6f42d8b436d2",
+    "localTree": "be646a797eaf08f36a58134f580b50975a73a426",
+    "branch": "goal/flatpak-private-display-wrapper-rebased",
+    "worktree": "/home/nico/dev/rs-fabric-prism-display-isolation"
+  },
+  "architecture": {
+    "sourceOfTruth": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "planChanged": false,
+    "normalLaunchSelectorChanged": false,
+    "worldAuthorityChanged": false,
+    "javaRemainsPhysicalMinecraftWorldWriter": true
+  },
+  "implementation": {
+    "commit": "783b64fd439a99f38eea9239687f6f42d8b436d2",
+    "tree": "be646a797eaf08f36a58134f580b50975a73a426",
+    "change": "Refresh the exact current frontend JAR only inside a fixture with the M1 disposable marker; reject symlinks and unexpected frontend versions. Both M1 smoke paths now share the helper.",
+    "rootCause": "The copied marked fixture contained a prior build's frontend JAR, and strict byte matching rejected it before the Java baseline could start.",
+    "reviewBoundary": "The helper checks the marker, mods directory, candidate file types, and exact supported filename before replacing stale bytes."
+  },
+  "localBuild": {
+    "gradleCommand": "./gradlew --no-daemon --offline --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+    "gradleExitCode": 0,
+    "gradleLogPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/gradle-pr360-build.log",
+    "gradleLogSha256": "b8dfff0f78c8f37e5e83a258274b2d40868f688bfc6a72993d1a8c4dc5aa0ca5",
+    "frontendJarSha256": "c6f0f8f972869656d03659b395de8aaed481acd2e3b6a4c34f45b9fcbf192795",
+    "cargoCommand": "cargo build --offline --locked --manifest-path runtime-rust/Cargo.toml --release -p rs-fabric-runtime",
+    "cargoExitCode": 0,
+    "runtimeSha256": "7943fdf807e1180824cc6d406ce9e5f1dda10f557a1ee810fd0eefa744c67da5",
+    "cargoLogPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/cargo-pr360-build.log",
+    "cargoLogSha256": "e3778292bafea3cfdf24c032aed67b2af702cdc3b8a464b228147d25361411df"
+  },
+  "focusedTests": {
+    "command": "env TMPDIR=<persistent-task-tmp> PYTHONPYCACHEPREFIX=<persistent-task-pycache> PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_full_java_smoke test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix test_m2_visual_review",
+    "passed": 107,
+    "failed": 0,
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/pr360-focused-python-tests-final.log",
+    "logSha256": "923c10c29eca54fc3c87c394fd4bca63cf63b2cfa72bb4c9478696664f5fddce",
+    "pythonCompilationPassed": true,
+    "gitDiffCheckPassed": true,
+    "matrixSourceNote": "The M2 server matrix ran before removal of redundant test-only coverage. Its product implementation files equal the committed implementation; the final focused suite was rerun after that test-only cleanup."
+  },
+  "m1InstalledClient": {
+    "result": "PASS_BOUNDED_OFFLINE_LOOPBACK_COMPATIBILITY",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "authentication": "offline loopback fixture",
+    "cycles": 3,
+    "flatpakNodeviceAllApplied": true,
+    "checks": {
+      "prismMinecraftProcessDisplayWasTaskXvfb": true,
+      "fabricAndMixinObservedEachCycle": true,
+      "clientChatAndWorldCommandsEachCycle": true,
+      "sameWorldBlockPersistedAcrossRestarts": true,
+      "playerInventoryReloaded": true,
+      "eulaPreservedByteForByte": true
+    },
+    "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m1-nodevice-all/report.json",
+    "reportSha256": "ee17eeab465e433080fd8fc6d6973ba958345983fd4e46620c927919c0f42b67",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/m1-nodevice-all.log",
+    "logSha256": "d08fe9b8b9513b68ee1795be0c0b3c42ace370f73b94d667c2b6d17ac452b13d",
+    "acceptanceBoundary": "Process DISPLAY=:2 and stripped routes do not prove that the host compositor never focused another window; the user's observed focus theft remains failed/unresolved."
+  },
+  "m2VanillaMatrix": {
+    "result": "PASS_SERVER_ONLY_MATRIX",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "seed": 0,
+    "rustCandidateCycles": 3,
+    "javaFabricBaselineCycles": 3,
+    "javaSavedSeed": 0,
+    "fragmentationProfiles": [
+      "one-byte",
+      "uneven"
+    ],
+    "invalidPacketCases": [
+      "overlong-frame-length-varint",
+      "truncated-frame-after-finite-length",
+      "unknown-login-packet-id-3-before-login-start",
+      "compressed-packet-uncompressed-length-mismatch"
+    ],
+    "postProbeStatusAndLoginHealth": true,
+    "realClient": {
+      "status": "SKIPPED_BY_REQUEST",
+      "launchAttempted": false,
+      "reason": "Keep Prism GUI off the host while focus acceptance is unresolved."
+    },
+    "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only/m2-matrix.json",
+    "reportSha256": "09d6716312d378558dde10e877282a972ab4a1da5965f921f3aa4f722df41d14",
+    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/m2-server-only.log",
+    "logSha256": "de0bedd373853ecdae4f0f37bde612b7266c0482716584b1d999ca5eea9e7be3",
+    "sourceDuringRun": {
+      "commit": "766e6b67010fa74c5d4ac402a890fc1058f35cf3",
+      "trackedDirtyDeltaSha256": "045b5ffcdc560717df6b1462f0b6b535343969a394dd4817ebf03066a3c03d1e",
+      "runtimeProductCodeEqualToFinalImplementationCommit": true
+    },
+    "limitations": [
+      "Rust candidate world and playerdata persistence is unsupported.",
+      "Terrain/world-generation and gameplay parity are unproven.",
+      "Application write boundaries do not prove TCP segment or server recv boundaries.",
+      "Online authentication and real-client rendering were not exercised in this matrix."
+    ]
+  },
+  "focusAndAudio": {
+    "userReportedFocusTheft": true,
+    "desktopFocusAcceptance": "FAILED_UNRESOLVED",
+    "processDisplayEvidence": "The earlier M1 run observed Prism and Minecraft DISPLAY=:2 on task-owned Xvfb; that does not observe host compositor focus.",
+    "hostCompositorObservationAvailable": false,
+    "prismOrMinecraftCurrentlyRunning": false,
+    "audioDeviceAndRouteRestrictionsApplied": true,
+    "audioPlaybackSilenceMeasured": false,
+    "audioSilenceAcceptance": "UNVERIFIED"
+  },
+  "postCleanup": {
+    "testOwnedPrismProcesses": [],
+    "testOwnedMinecraftProcesses": [],
+    "testOwnedXvfbProcesses": [],
+    "preexistingUnchangedXvfb": ":99",
+    "actionsDispatched": false,
+    "buildAndTempStorage": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16",
+    "externalDiskUsed": false,
+    "largeArtifactsWrittenToTmp": false
+  },
+  "mergeGate": {
+    "recommendation": "KEEP_DRAFT_UNMERGED",
+    "knownOpenFindings": [
+      "User-observed Prism desktop focus theft remains unresolved.",
+      "Real M2 Prism client compatibility has not been repeated under --nodevice=all.",
+      "Audio silence was not measured from the running client.",
+      "Fresh independent exact-head review of this updated PR is pending."
+    ]
+  },
+  "overallGoal": {
+    "status": "active",
+    "complete": false,
+    "remaining": "M0-M12 acceptance; this bounded M1/M2 smoke work does not establish general Fabric/Mixin/Create compatibility, terrain parity, online authentication, durable Rust world authority, soak, benchmark, or release acceptance."
+  }
+}
