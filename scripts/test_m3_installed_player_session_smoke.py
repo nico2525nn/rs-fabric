@@ -1893,7 +1893,7 @@ def offline_region_force_failure_recovery_evidence(action):
             "java_packets_to_rust=12 java_outbound_bytes=1024 rust_disconnect=true java_close=true",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
-            "block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=false "
             f"exact_player=true player_uuid={player_uuid}",
         )
     )
@@ -4878,7 +4878,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 "after=minecraft:air after_state_id=0 checkpoint_present=true digest=" + "2" * 64,
                 f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}position=BlockPos{{x={POSITION[0]}, "
                 f"y={POSITION[1]}, z={POSITION[2]}}} block=minecraft:air state_id=0 loaded=true "
-                f"write=false view_match=true exact_player=true player_uuid={PLAYER_UUID}",
+                f"write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
                 "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
                 f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
                 f"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
@@ -4898,6 +4898,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         self.assertEqual(2, result["checkpointCellCount"])
         self.assertEqual([list(POSITION), second], [row["position"] for row in result["protocol763ChunkDataReadback"]])
+        wrong_view_match = recovery_output.replace(
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true",
+            "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "read both saved Air states"):
+            smoke.verify_offline_durable_sequential_break_recovery(
+                wrong_view_match,
+                action,
+                chunk_states,
+            )
         with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
             smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
 

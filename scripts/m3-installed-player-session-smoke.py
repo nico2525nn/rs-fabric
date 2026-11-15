@@ -9097,7 +9097,7 @@ def verify_offline_durable_sequential_break_recovery(runtime_output, action_evid
     primary_match = re.fullmatch(
         re.escape(PLAYER_ACTION_PERSISTENCE_RELOADED)
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
+        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true "
         + rf"player_uuid=({uuid_pattern})",
         primary[0] if len(primary) == 1 else "",
     )
@@ -16810,8 +16810,6 @@ def main():
                 )
                 and (
                     "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true"
-                    if offline_durable_java_fallback_profile or player_break_callback_fallback_any_profile
-                    else "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
                 )
                 in reload_output
             )
@@ -16935,11 +16933,7 @@ def main():
                     else not reload_glass_readback
                     if fail_closed_action_profile
                     else (
-                        (
-                            "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true"
-                            if offline_durable_java_fallback_profile
-                            else "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
-                        )
+                        "block=minecraft:air state_id=0 loaded=true write=false view_match=false exact_player=true"
                         not in reload_output
                         or (
                             not offline_durable_java_fallback_profile
