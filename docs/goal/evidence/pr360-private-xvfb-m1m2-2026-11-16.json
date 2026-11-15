@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAtUtc": "2026-11-15T21:43:00Z",
+  "capturedAtUtc": "2026-11-15T22:19:17Z",
   "goal": "RS-Fabric M0-M12",
   "pullRequest": {
     "number": 360,
@@ -9,8 +9,8 @@
     "draft": true,
     "baseCommit": "de7e92ccc951ad4fc8a95c8d139cb696be364337",
     "remoteHeadBeforeUpdate": "83984e4af0318613195acb2014746a861a9d07a9",
-    "localHead": "783b64fd439a99f38eea9239687f6f42d8b436d2",
-    "localTree": "be646a797eaf08f36a58134f580b50975a73a426",
+    "localHead": "3a5c06363486400cc3122e5ef1ff39f91d12ae61",
+    "localTree": "b2c7b3da49c8f992a032ed963d71e72ae11a98b3",
     "branch": "goal/flatpak-private-display-wrapper-rebased",
     "worktree": "/home/nico/dev/rs-fabric-prism-display-isolation"
   },
@@ -42,14 +42,14 @@
     "cargoLogSha256": "e3778292bafea3cfdf24c032aed67b2af702cdc3b8a464b228147d25361411df"
   },
   "focusedTests": {
-    "command": "env TMPDIR=<persistent-task-tmp> PYTHONPYCACHEPREFIX=<persistent-task-pycache> PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_full_java_smoke test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix test_m2_visual_review",
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE TMPDIR=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/pycache PYTHONPATH=scripts python3 -B -m unittest -v test_private_xvfb test_private_prism test_m1_full_java_smoke test_m1_official_client_smoke test_m2_real_client_smoke test_m2_vanilla_matrix test_m2_visual_review",
     "passed": 107,
     "failed": 0,
-    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/pr360-focused-python-tests-final.log",
-    "logSha256": "923c10c29eca54fc3c87c394fd4bca63cf63b2cfa72bb4c9478696664f5fddce",
+    "logPath": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/focused-python-tests.log",
+    "logSha256": "925836b4c56a9f0f5623002d03a1b16517aa1041ff673ccbf0bc4d7874e6815d",
     "pythonCompilationPassed": true,
     "gitDiffCheckPassed": true,
-    "matrixSourceNote": "The M2 server matrix ran before removal of redundant test-only coverage. Its product implementation files equal the committed implementation; the final focused suite was rerun after that test-only cleanup."
+    "matrixSourceNote": "The M2 server-only matrix was rerun at the exact pushed PR source head with a clean source identity: no tracked delta and no untracked files. The exact report and its raw run artifacts are committed with this evidence manifest."
   },
   "m1InstalledClient": {
     "result": "PASS_BOUNDED_OFFLINE_LOOPBACK_COMPATIBILITY",
@@ -93,35 +93,50 @@
     ],
     "postProbeStatusAndLoginHealth": true,
     "realClient": {
-      "status": "SKIPPED_BY_REQUEST",
       "launchAttempted": false,
-      "reason": "Keep Prism GUI off the host while focus acceptance is unresolved."
+      "reason": "The user confirms severe focus theft; this exact-head run intentionally stayed server-only.",
+      "status": "SKIPPED_BY_REQUEST"
     },
-    "reportPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only/m2-matrix.json",
-    "reportSha256": "09d6716312d378558dde10e877282a972ab4a1da5965f921f3aa4f722df41d14",
-    "logPath": "/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs/m2-server-only.log",
-    "logSha256": "de0bedd373853ecdae4f0f37bde612b7266c0482716584b1d999ca5eea9e7be3",
+    "reportPath": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/m2-matrix-clean-head-rerun.json",
+    "reportSha256": "1266c2650f6c181b5f39e6a979ad81a9ea756d2d811d87a142426557aa49c8d4",
     "sourceDuringRun": {
-      "commit": "766e6b67010fa74c5d4ac402a890fc1058f35cf3",
-      "trackedDirtyDeltaSha256": "045b5ffcdc560717df6b1462f0b6b535343969a394dd4817ebf03066a3c03d1e",
-      "runtimeProductCodeEqualToFinalImplementationCommit": true
+      "changeSetSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "commit": "3a5c06363486400cc3122e5ef1ff39f91d12ae61",
+      "trackedDeltaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "untrackedFiles": [],
+      "workingTreeDirty": false
     },
     "limitations": [
       "Rust candidate world and playerdata persistence is unsupported.",
       "Terrain/world-generation and gameplay parity are unproven.",
       "Application write boundaries do not prove TCP segment or server recv boundaries.",
       "Online authentication and real-client rendering were not exercised in this matrix."
-    ]
+    ],
+    "capturedAtUtc": "2026-11-15T22:12:54.340623+00:00",
+    "commandArtifactPath": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/m2-command.txt",
+    "commandArtifactSha256": "07329ef289934c8ad6d7906ee5e67476001bee76c6267444ec52655b909cae89",
+    "consoleSummaryPath": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/m2-console-summary.txt",
+    "consoleSummarySha256": "d366478a180cf855891b8deeff4e7798cde0c938ea244cd69658fc6a1acd9d07",
+    "javaLevelDat": {
+      "path": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/java-level.dat",
+      "bytes": 1414,
+      "sha256": "266ba943fa102c46c350da1a990cac3aa6969f604164d2e202698f1e1095c5a5",
+      "savedWorldGenSeed": 0
+    },
+    "runArtifactDirectory": "docs/goal/evidence/pr360-m2-clean-head-2026-11-16/m2-run-3f7e6f850db3",
+    "supersedesDirtyHistoricalReport": true
   },
   "focusAndAudio": {
     "userReportedFocusTheft": true,
     "desktopFocusAcceptance": "FAILED_UNRESOLVED",
-    "processDisplayEvidence": "The earlier M1 run observed Prism and Minecraft DISPLAY=:2 on task-owned Xvfb; that does not observe host compositor focus.",
+    "processDisplayEvidence": "The earlier M1 run observed Prism and Minecraft DISPLAY=:2 on task-owned Xvfb with host session/audio routes stripped; that does not observe host compositor focus and does not override the user report.",
     "hostCompositorObservationAvailable": false,
     "prismOrMinecraftCurrentlyRunning": false,
     "audioDeviceAndRouteRestrictionsApplied": true,
     "audioPlaybackSilenceMeasured": false,
-    "audioSilenceAcceptance": "UNVERIFIED"
+    "audioSilenceAcceptance": "UNVERIFIED",
+    "hostCompositorObservationReason": "The active host session is GNOME Wayland; GNOME Shell Eval is disabled in this environment, and no host compositor focus observer is available. A private Xvfb DISPLAY value does not observe host focus.",
+    "userReportedFocusTheftSeverity": "severe"
   },
   "postCleanup": {
     "testOwnedPrismProcesses": [],
@@ -136,11 +151,22 @@
   "mergeGate": {
     "recommendation": "KEEP_DRAFT_UNMERGED",
     "knownOpenFindings": [
-      "User-observed Prism desktop focus theft remains unresolved.",
-      "Real M2 Prism client compatibility has not been repeated under --nodevice=all.",
-      "Audio silence was not measured from the running client.",
-      "Fresh independent exact-head review of this updated PR is pending."
-    ]
+      "The user confirms severe Prism desktop focus theft; host compositor focus acceptance is failed and unresolved.",
+      "Real M2 Prism/client compatibility has not been exercised under --nodevice=all.",
+      "Audio silence was not measured from a running client.",
+      "A fresh independent strict review of the evidence-updated exact PR head is pending."
+    ],
+    "lastIndependentReview": {
+      "reviewedHead": "3a5c06363486400cc3122e5ef1ff39f91d12ae61",
+      "scoreOutOf10": 4,
+      "recommendation": "KEEP_DRAFT_DO_NOT_MERGE",
+      "provenanceFindingAddressedBy": "Exact-head server-only rerun with clean source identity and committed raw evidence.",
+      "remainingFindings": [
+        "focus acceptance",
+        "M2 client compatibility",
+        "audio measurement"
+      ]
+    }
   },
   "overallGoal": {
     "status": "active",
