@@ -2144,14 +2144,14 @@ def offline_durable_inventory_callback_recovery_evidence(action):
     return runtime_output, client_output
 
 
-def rust_time_world_ownership_evidence(ticks=5):
+def rust_time_world_ownership_evidence(ticks=5, active_player_dimension="minecraft:overworld"):
     dimensions = ("minecraft:overworld", "minecraft:the_end", "minecraft:the_nether")
     domains = (
         "world_border", "weather", "time", "block_ticks", "fluid_ticks", "raids",
         "chunk_management", "block_events", "entities", "block_entities", "entity_management",
     )
     domain_counts = "|".join(
-        f"{dimension}/{domain}={min(ticks, 300) if dimension != 'minecraft:overworld' and domain in {'entities', 'block_entities'} else ticks}"
+        f"{dimension}/{domain}={min(ticks, 300) if dimension != active_player_dimension and domain in {'entities', 'block_entities'} else ticks}"
         for dimension in dimensions
         for domain in domains
     )
@@ -2839,6 +2839,27 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             },
             result["owners"],
         )
+
+    def test_nether_player_keeps_nether_entities_active_after_other_dimensions_idle(self):
+        evidence = rust_time_world_ownership_evidence(
+            ticks=550,
+            active_player_dimension="minecraft:the_nether",
+        )
+
+        result = smoke.verify_m3_world_domain_ownership(
+            evidence,
+            label="Nether player fixture",
+            active_player_dimension="minecraft:the_nether",
+        )
+
+        self.assertEqual(550, result["ticks"])
+        domain_summary = next(
+            line for line in evidence.splitlines()
+            if line.startswith("RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY ")
+        )
+        self.assertIn("minecraft:overworld/entities=300", domain_summary)
+        self.assertIn("minecraft:the_end/entities=300", domain_summary)
+        self.assertIn("minecraft:the_nether/entities=550", domain_summary)
 
     def test_interrupted_late_callback_tick_retains_exact_java_world_and_rust_time_owners(self):
         evidence = interrupted_rust_time_world_ownership_evidence()

@@ -10627,7 +10627,13 @@ def m3_java_server_listener_evidence(*, bind, properties_sha256, online_mode):
     }
 
 
-def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failure=False):
+def verify_m3_world_domain_ownership(
+    output,
+    *,
+    label,
+    interrupted_action_failure=False,
+    active_player_dimension="minecraft:overworld",
+):
     """Correlate the configured Rust/Java time owner with the emitted per-domain map."""
     ready_rows = _marker_lines(
         output, "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
@@ -10651,6 +10657,8 @@ def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failur
         "minecraft:the_end": (0, 2047),
         "minecraft:the_nether": (0, 2047),
     }
+    if active_player_dimension not in expected_owners:
+        raise RuntimeError(f"{label} has an unsupported active player dimension")
     if ready is None:
         raise RuntimeError(f"{label} lacks an exact world-time authority assignment")
     if interrupted_action_failure:
@@ -10810,11 +10818,12 @@ def verify_m3_world_domain_ownership(output, *, label, interrupted_action_failur
         "block_entities",
         "entity_management",
     )
-    # Pinned vanilla 1.20.1 skips entity and block-entity calls after 300 idle ticks.
+    # Pinned vanilla 1.20.1 skips entity and block-entity calls in dimensions without an active
+    # player after 300 idle ticks.
     expected_domain_counts = {
         f"{dimension}/{domain_name}": (
             min(expected_ticks, 300)
-            if dimension != "minecraft:overworld" and domain_name in {"entities", "block_entities"}
+            if dimension != active_player_dimension and domain_name in {"entities", "block_entities"}
             else expected_ticks
         )
         for dimension in dimensions
@@ -16770,6 +16779,7 @@ def main():
             world_domain_ownership = verify_m3_world_domain_ownership(
                 output,
                 label="installed runtime",
+                active_player_dimension=player_action_dimension,
             )
         if (
             not offline_durable_receipt_failure_profile
@@ -17320,6 +17330,7 @@ def main():
                 reload_world_domain_ownership = verify_m3_world_domain_ownership(
                     reload_output,
                     label="saved-world reload runtime",
+                    active_player_dimension=player_action_dimension,
                 )
             if (
                 reconnect_profile
