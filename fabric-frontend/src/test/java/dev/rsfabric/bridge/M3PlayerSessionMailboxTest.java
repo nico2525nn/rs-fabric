@@ -186,6 +186,32 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void bindsThePairedRustActionPermitToTheExactSupportedJavaDimension() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String permit = "RSFM|2|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000|30000";
+        assertTrue(mailbox.open(4, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(4, new byte[] {2, 0, 1}, permit));
+        assertArrayEquals(new byte[] {2, 0, 1}, mailbox.pollInbound(4));
+
+        assertEquals(
+                permit.replace("|minecraft:overworld|", "|minecraft:the_nether|"),
+                mailbox.pollActionPermit(4, "minecraft:the_nether"));
+        assertNull(mailbox.pollActionPermit(4, "minecraft:overworld"));
+    }
+
+    @Test
+    void refusesToBindAnActionPermitToAModdedDimension() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String permit = "RSFM|2|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000|30000";
+        assertTrue(mailbox.open(4, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(4, new byte[] {2, 0, 1}, permit));
+        mailbox.pollInbound(4);
+
+        assertThrows(IllegalStateException.class, () -> mailbox.pollActionPermit(4, "example:mod_dimension"));
+        assertNull(mailbox.pollActionPermit(4));
+    }
+
+    @Test
     void abortConsumptionAcknowledgementCarriesExactGenerationAndTransactionIdentity() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         String secondUuid = "223e4567-e89b-12d3-a456-426614174000";

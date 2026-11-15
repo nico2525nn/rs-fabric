@@ -115,7 +115,7 @@ def action_evidence(client_ack_sequences="2,3", before_state_id=519, with_invent
     return runtime_output, client_output
 
 
-def sequential_durable_action_evidence():
+def sequential_durable_action_evidence(dimension="minecraft:overworld"):
     second_position = (POSITION[0] + 1, POSITION[1], POSITION[2])
     second_snapshot_key = "7d8af681-c8e2-4e4c-b550-4d33f154a2d1"
     second_action_key = "4c0bb886-86f2-41d5-a23e-88d3d6e5c744"
@@ -141,6 +141,20 @@ def sequential_durable_action_evidence():
         "rust_packets_to_java=80 java_packets_to_rust=40 java_outbound_bytes=1600 "
         "rust_disconnect=true java_close=true",
     ]
+    if dimension != "minecraft:overworld":
+        dimension_directory = "DIM-1" if dimension == "minecraft:the_nether" else "DIM1"
+        runtime_lines.extend(
+            (
+                f"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension={dimension} "
+                "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true",
+                f"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED dimension={dimension} "
+                "chunk=-4,0 loaded=true exact_player=true test_profile=true",
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND "
+                f"dimension={dimension} position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
+                f"region_path=/fixture/{dimension_directory}/region/r.{POSITION[0] >> 9}.{POSITION[2] >> 9}.mca "
+                "exact_world=true exact_player=true",
+            )
+        )
     actions = (
         (POSITION, ACTION_IDEMPOTENCY_KEY, SNAPSHOT_IDEMPOTENCY_KEY, 1, 2, 3),
         (second_position, second_action_key, second_snapshot_key, 2, 5, 6),
@@ -153,7 +167,7 @@ def sequential_durable_action_evidence():
             (
                 f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence={tick_sequence} revision={index} "
                 f"operation_sequence={operation} action_idempotency_key={action_key} "
-                f"tick_idempotency_key={snapshot_key} dimension=minecraft:overworld position={x},{y},{z} "
+                f"tick_idempotency_key={snapshot_key} dimension={dimension} position={x},{y},{z} "
                 "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
                 "revision_authority=rust participant_readback=true file_force=true directory_force=true "
                 f"chunk_save_held_until_ack=true before_vanilla_write=true digest={digest}",
@@ -162,32 +176,32 @@ def sequential_durable_action_evidence():
                 "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
                 f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence={operation} "
                 f"idempotency_key={action_key} generation=1 uuid={PLAYER_UUID} "
-                f"dimension=minecraft:overworld position=class_2338{{x={x}, y={y}, z={z}}} "
+                f"dimension={dimension} position=class_2338{{x={x}, y={y}, z={z}}} "
                 "expected=minecraft:glass result=minecraft:air state_id=0 "
                 "vanilla_handler=true server_thread=true durable=false",
                 f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}world_id={WORLD_ID} epoch={EPOCH} "
                 f"idempotency_key={snapshot_key} sequence={374 + index} generation=1 "
-                f"player_uuid={PLAYER_UUID} dimension=minecraft:overworld position={x},{y},{z} "
+                f"player_uuid={PLAYER_UUID} dimension={dimension} position={x},{y},{z} "
                 f"block=minecraft:air state_id=0 action_receipt=v1:{operation}:{action_key}:"
                 f"{first_ack}:{stop_ack}:minecraft:glass:519 inventory_callback_receipt=none",
                 f"{smoke.PLAYER_ACTION_DURABLE_COMMIT_STAGED}sequence={tick_sequence} "
                 f"revision={index} operation_sequence={operation} action_idempotency_key={action_key} "
-                f"tick_idempotency_key={snapshot_key} dimension=minecraft:overworld position={x},{y},{z} "
+                f"tick_idempotency_key={snapshot_key} dimension={dimension} position={x},{y},{z} "
                 "before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0 "
                 f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true "
                 f"durable=false digest={digest}",
                 f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence={tick_sequence} "
                 f"revision={index} durable_revision={index}",
                 f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence={tick_sequence} revision={index} "
-                "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+                "receipt_scope=exact_participant_artifacts completion_scope=dimension_storage_io_barrier "
                 "whole_world_flush_required=false global_flush=false "
-                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
                 "participant_and_region_forced=true playerdata_forced_if_transition=true "
                 "persisted_state_readback=true",
                 f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence={tick_sequence} "
-                f"revision={index} dimension=minecraft:overworld position={x},{y},{z} "
+                f"revision={index} dimension={dimension} position={x},{y},{z} "
                 "after=minecraft:air after_state_id=0 global_flush=false "
-                "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+                "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
                 "participant_readback=true participant_wal_cleared=true participant_file_force=true "
                 "participant_directory_force=true region_file_force=true region_directory_force=true "
                 "receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -604,13 +618,13 @@ def java_fallback_after_write_crash_evidence():
         "to=minecraft:air to_state_id=0 same_world=true players=1",
         f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
         f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-        "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
-        "whole_world_flush_required=false global_flush=false overworld_storage_io_barrier_completed=true "
+        "receipt_scope=exact_participant_artifacts completion_scope=dimension_storage_io_barrier "
+        "whole_world_flush_required=false global_flush=false dimension_storage_io_barrier_completed=true "
         "exact_marker_chunk_forced=true participant_and_region_forced=true "
         "playerdata_forced_if_transition=true persisted_state_readback=true",
         f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
         f"dimension=minecraft:overworld position={x},{y},{z} after=minecraft:air after_state_id=0 "
-        "global_flush=false overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        "global_flush=false dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
         "participant_readback=true participant_wal_cleared=true participant_file_force=true "
         "participant_directory_force=true region_file_force=true region_directory_force=true "
         "receipt_participant_file_force=true receipt_participant_directory_force=true "
@@ -797,15 +811,15 @@ def durable_action_evidence():
             f"rust_accepted=true intent_forced_before_mutation=true chunk_save_held_until_ack=true durable=false digest={digest}",
             f"{smoke.WORLD_COMMIT_DURABLE_ACCEPTED}sequence=374 revision=1 durable_revision=1",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "receipt_scope=exact_participant_artifacts completion_scope=dimension_storage_io_barrier "
             "whole_world_flush_required=false global_flush=false "
-            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
             "participant_and_region_forced=true "
             "playerdata_forced_if_transition=true persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "after=minecraft:air after_state_id=0 global_flush=false "
-            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
+            "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
             "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -2130,14 +2144,14 @@ def offline_durable_inventory_callback_recovery_evidence(action):
     return runtime_output, client_output
 
 
-def rust_time_world_ownership_evidence(ticks=5):
+def rust_time_world_ownership_evidence(ticks=5, active_player_dimension="minecraft:overworld"):
     dimensions = ("minecraft:overworld", "minecraft:the_end", "minecraft:the_nether")
     domains = (
         "world_border", "weather", "time", "block_ticks", "fluid_ticks", "raids",
         "chunk_management", "block_events", "entities", "block_entities", "entity_management",
     )
     domain_counts = "|".join(
-        f"{dimension}/{domain}={min(ticks, 300) if dimension != 'minecraft:overworld' and domain in {'entities', 'block_entities'} else ticks}"
+        f"{dimension}/{domain}={min(ticks, 300) if dimension != active_player_dimension and domain in {'entities', 'block_entities'} else ticks}"
         for dimension in dimensions
         for domain in domains
     )
@@ -2826,6 +2840,27 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             result["owners"],
         )
 
+    def test_nether_player_keeps_nether_entities_active_after_other_dimensions_idle(self):
+        evidence = rust_time_world_ownership_evidence(
+            ticks=550,
+            active_player_dimension="minecraft:the_nether",
+        )
+
+        result = smoke.verify_m3_world_domain_ownership(
+            evidence,
+            label="Nether player fixture",
+            active_player_dimension="minecraft:the_nether",
+        )
+
+        self.assertEqual(550, result["ticks"])
+        domain_summary = next(
+            line for line in evidence.splitlines()
+            if line.startswith("RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY ")
+        )
+        self.assertIn("minecraft:overworld/entities=300", domain_summary)
+        self.assertIn("minecraft:the_end/entities=300", domain_summary)
+        self.assertIn("minecraft:the_nether/entities=550", domain_summary)
+
     def test_interrupted_late_callback_tick_retains_exact_java_world_and_rust_time_owners(self):
         evidence = interrupted_rust_time_world_ownership_evidence()
 
@@ -2963,7 +2998,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             runtime_output.replace("whole_world_flush_required=false", "whole_world_flush_required=true", 1),
             runtime_output.replace("global_flush=false", "global_flush=true", 1),
             runtime_output.replace(
-                "completion_scope=overworld_storage_io_barrier",
+                "completion_scope=dimension_storage_io_barrier",
                 "completion_scope=exact_marker_chunk_only",
                 1,
             ),
@@ -2985,15 +3020,15 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
             f"{smoke.WORLD_AUTHORITY_CHECKPOINT_ENCODED}revision=1 cells=1 bytes=162",
             f"{smoke.WORLD_DURABLE_RECEIPT_SCOPE}sequence=374 revision=1 "
-            "receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "
+            "receipt_scope=exact_participant_artifacts completion_scope=dimension_storage_io_barrier "
             "whole_world_flush_required=false global_flush=false "
-            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+            "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
             "participant_and_region_forced=true "
             "playerdata_forced_if_transition=true persisted_state_readback=true",
             f"{smoke.WORLD_DURABLE_RECEIPT}world_id={WORLD_ID} sequence=374 revision=1 "
             f"dimension=minecraft:overworld position={POSITION[0]},{POSITION[1]},{POSITION[2]} "
             "after=minecraft:air after_state_id=0 global_flush=false "
-            "overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
+            "dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true participant_readback=true "
             "participant_wal_cleared=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true receipt_participant_file_force=true "
             "receipt_participant_directory_force=true receipt_region_file_force=true "
@@ -4806,6 +4841,41 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual([1, 2], [row["revision"] for row in action["durableCommit"]["durableActions"]])
         self.assertTrue(all(row["gateReleasedAfterReceipt"] for row in action["durableCommit"]["durableActions"]))
 
+    def test_sequential_durable_actions_bind_nether_and_end_region_paths_exactly(self):
+        for dimension in ("minecraft:the_nether", "minecraft:the_end"):
+            with self.subTest(dimension=dimension):
+                runtime_output, client_output = sequential_durable_action_evidence(dimension)
+                action = smoke.verify_player_action_identity(
+                    runtime_output,
+                    client_output,
+                    expected_action_count=2,
+                    dimension=dimension,
+                )
+                action = smoke.verify_offline_durable_sequential_break(
+                    runtime_output,
+                    action,
+                    dimension=dimension,
+                )
+                self.assertEqual(dimension, action["dimension"])
+                self.assertTrue(action["durableReceipt"])
+
+                wrong_region = runtime_output.replace(
+                    f"/{'DIM-1' if dimension == 'minecraft:the_nether' else 'DIM1'}/region/",
+                    "/region/",
+                    1,
+                )
+                with self.assertRaisesRegex(RuntimeError, "native Minecraft dimension region file"):
+                    smoke.verify_offline_durable_sequential_break(
+                        wrong_region,
+                        smoke.verify_player_action_identity(
+                            runtime_output,
+                            client_output,
+                            expected_action_count=2,
+                            dimension=dimension,
+                        ),
+                        dimension=dimension,
+                    )
+
     def test_sequential_durable_action_rejects_each_gate_release_before_its_receipt(self):
         runtime_output, client_output = sequential_durable_action_evidence()
         action = smoke.verify_player_action_identity(
@@ -4960,6 +5030,71 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(RuntimeError, "both prior durable receipts and both client chunk readbacks"):
             smoke.verify_offline_durable_sequential_break_recovery(recovery_output, action, chunk_states[:1])
+
+    def test_sequential_durable_recovery_restores_the_exact_nether_or_end_cells(self):
+        second = [POSITION[0] + 1, POSITION[1], POSITION[2]]
+        for dimension in ("minecraft:the_nether", "minecraft:the_end"):
+            with self.subTest(dimension=dimension):
+                runtime_output, client_output = sequential_durable_action_evidence(dimension)
+                action = smoke.verify_player_action_identity(
+                    runtime_output,
+                    client_output,
+                    expected_action_count=2,
+                    dimension=dimension,
+                )
+                action = smoke.verify_offline_durable_sequential_break(
+                    runtime_output,
+                    action,
+                    dimension=dimension,
+                )
+                recovery_output = "\n".join(
+                    (
+                        f"{smoke.WORLD_READY} world_id={WORLD_ID} level=action-world "
+                        "marker_prepared=false marker_registered=false owner=java",
+                        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller "
+                        "authority=one-leased-world owner=java transport=Rust "
+                        "profile=offline-sequential-two-cell-durable-recovery",
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+                        "revision=2 cells=2 bytes=128 complete=true",
+                        f"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id={WORLD_ID} "
+                        f"sequence=375 revision=2 dimension={dimension} "
+                        f"position={second[0]},{second[1]},{second[2]} after=minecraft:air "
+                        "after_state_id=0 checkpoint_present=true digest=" + "2" * 64,
+                        f"RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension={dimension} "
+                        "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true",
+                        f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}position=BlockPos{{x={POSITION[0]}, "
+                        f"y={POSITION[1]}, z={POSITION[2]}}} block=minecraft:air state_id=0 loaded=true "
+                        f"write=false view_match=false exact_player=true player_uuid={PLAYER_UUID}",
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+                        f"position=BlockPos{{x={second[0]}, y={second[1]}, z={second[2]}}} "
+                        "block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+                        f"exact_player=true player_uuid={PLAYER_UUID}",
+                    )
+                )
+                result = smoke.verify_offline_durable_sequential_break_recovery(
+                    recovery_output,
+                    action,
+                    [
+                        {"position": second, "stateId": 0},
+                        {"position": list(POSITION), "stateId": 0},
+                    ],
+                )
+                self.assertEqual(dimension, result["dimension"])
+
+                wrong_dimension = recovery_output.replace(
+                    f"dimension={dimension} position={second[0]}",
+                    f"dimension=minecraft:overworld position={second[0]}",
+                    1,
+                )
+                with self.assertRaisesRegex(RuntimeError, "same-world recovery"):
+                    smoke.verify_offline_durable_sequential_break_recovery(
+                        wrong_dimension,
+                        action,
+                        [
+                            {"position": second, "stateId": 0},
+                            {"position": list(POSITION), "stateId": 0},
+                        ],
+                    )
 
 
 

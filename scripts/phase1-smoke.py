@@ -45,8 +45,11 @@ MAX_PENDING_AUTO_ACTION_OBSERVATIONS = (
 )
 M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
-MINECRAFT_1_20_1_OVERWORLD_MIN_Y = -64
-MINECRAFT_1_20_1_OVERWORLD_HEIGHT = 384
+MINECRAFT_1_20_1_DIMENSION_BOUNDS = {
+    "minecraft:overworld": (-64, 384),
+    "minecraft:the_nether": (0, 256),
+    "minecraft:the_end": (0, 256),
+}
 M3_BOOK_UPDATE_MAX_PAGES = 200
 M3_BOOK_UPDATE_MAX_PAGE_CHARS = 8192
 M3_QUEUE_MAX_FRAMES = 128
@@ -232,7 +235,29 @@ def _read_paletted_container(data, offset, entry_count, min_indirect_bits, max_i
     return data_end, state_id
 
 
-def decode_chunk_target_block_state(packet_body, target_position):
+def decode_chunk_target_block_state(packet_body, target_position, dimension="minecraft:overworld"):
+    if dimension == "auto":
+        decoded = []
+        errors = []
+        for candidate_dimension in ("minecraft:overworld", "minecraft:the_nether"):
+            try:
+                decoded.append(
+                    decode_chunk_target_block_state(
+                        packet_body, target_position, candidate_dimension
+                    )
+                )
+            except (ValueError, EOFError, struct.error) as error:
+                errors.append(f"{candidate_dimension}: {error}")
+        distinct_states = set(decoded)
+        if len(distinct_states) == 1:
+            return decoded[0]
+        if len(distinct_states) > 1:
+            raise ValueError(
+                "Chunk Data section layout is ambiguous across supported vanilla dimensions"
+            )
+        raise ValueError(
+            "Chunk Data section layout matches no supported vanilla dimension: " + "; ".join(errors)
+        )
     packet_id, offset = decode_varint(packet_body)
     if packet_id != 36:
         raise ValueError(f"expected Protocol 763 Chunk Data packet 36, received {packet_id}")
@@ -244,22 +269,24 @@ def decode_chunk_target_block_state(packet_body, target_position):
     expected_chunk = (target_x // 16, target_z // 16)
     if (chunk_x, chunk_z) != expected_chunk:
         raise ValueError("Chunk Data packet does not contain the target position")
-    if not MINECRAFT_1_20_1_OVERWORLD_MIN_Y <= target_y < (
-        MINECRAFT_1_20_1_OVERWORLD_MIN_Y + MINECRAFT_1_20_1_OVERWORLD_HEIGHT
-    ):
-        raise ValueError("target Y is outside the Minecraft 1.20.1 Overworld height")
+    dimension_bounds = MINECRAFT_1_20_1_DIMENSION_BOUNDS.get(dimension)
+    if dimension_bounds is None:
+        raise ValueError(f"unsupported Protocol 763 chunk dimension: {dimension!r}")
+    dimension_min_y, dimension_height = dimension_bounds
+    if not dimension_min_y <= target_y < dimension_min_y + dimension_height:
+        raise ValueError(f"target Y is outside the Minecraft 1.20.1 {dimension} height")
     offset = _skip_network_nbt_compound(packet_body, offset)
     data_length, offset = decode_varint(packet_body, offset)
     if data_length < 0 or data_length > MAX_DECOMPRESSED_PACKET_BYTES:
         raise ValueError("Chunk Data section payload exceeds protocol probe bounds")
     data_end = _skip_nbt_bytes(packet_body, offset, data_length)
     section_data = memoryview(packet_body)[offset:data_end]
-    target_section = (target_y - MINECRAFT_1_20_1_OVERWORLD_MIN_Y) // 16
+    target_section = (target_y - dimension_min_y) // 16
     target_local_index = (target_y & 15) * 256 + (target_z & 15) * 16 + (target_x & 15)
     section_offset = 0
     target_state_id = None
     single_value_block_state_sections = 0
-    for section_index in range(MINECRAFT_1_20_1_OVERWORLD_HEIGHT // 16):
+    for section_index in range(dimension_height // 16):
         if section_offset + 2 > len(section_data):
             raise ValueError("short Chunk Data section block count")
         non_empty_block_and_fluid_count = struct.unpack_from(">H", section_data, section_offset)[0]
@@ -290,7 +317,7 @@ def decode_chunk_target_block_state(packet_body, target_position):
         if section_index == target_section:
             target_state_id = block_state_id
     if target_state_id is None:
-        raise ValueError("Chunk Data is missing the target Overworld section")
+        raise ValueError(f"Chunk Data is missing the target {dimension} section")
     trailing = section_data[section_offset:]
     # Minecraft 1.20.1 pre-sizes this byte array with PaletteStorage.getSize()
     # but writes the actual long array. Each zero-bit block-state storage reports
@@ -305,7 +332,9 @@ def decode_chunk_target_block_state(packet_body, target_position):
     return target_state_id
 
 
-def decode_auto_player_action_observation(kind, observation, target_position):
+def decode_auto_player_action_observation(
+    kind, observation, target_position, dimension="minecraft:overworld"
+):
     """Resolve the exact target state from an ordered Block Update or Chunk Data event."""
     if kind == "block-update":
         return {**observation, "source": "block-update"} if observation["position"] == target_position else None
@@ -315,7 +344,11 @@ def decode_auto_player_action_observation(kind, observation, target_position):
     target_chunk = (target_position[0] // 16, target_position[2] // 16)
     if chunk_coordinates != target_chunk:
         return None
-    state_id = decode_chunk_target_block_state(packet_body, target_position)
+    chunk_dimension = "auto" if dimension in (
+        "minecraft:the_nether",
+        "minecraft:the_end",
+    ) else dimension
+    state_id = decode_chunk_target_block_state(packet_body, target_position, chunk_dimension)
     return {
         "packetId": 36,
         "position": target_position,
@@ -989,6 +1022,7 @@ def select_m3_player_action_target_from_server_updates(
     *,
     require_adjacent_pair=False,
     require_block_update=False,
+    dimension="minecraft:overworld",
 ):
     """Choose the nearest updated non-Air block on the server-authoritative view ray."""
     maximum_distance = 6.0 if require_adjacent_pair else M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE
@@ -1003,7 +1037,9 @@ def select_m3_player_action_target_from_server_updates(
         elif kind == "chunk-data":
             chunk_coordinates, _packet_body = observation
             candidates = (
-                decode_auto_player_action_observation("chunk-data", observation, candidate)
+                decode_auto_player_action_observation(
+                    "chunk-data", observation, candidate, dimension
+                )
                 for candidate in ray_candidates_by_chunk.get(chunk_coordinates, ())
             )
         else:
@@ -2526,6 +2562,7 @@ def verify_login_and_chunks(
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
     break_block_forward=False,
+    player_action_dimension="minecraft:overworld",
     allow_abrupt_disconnect=False,
     disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
@@ -2829,6 +2866,7 @@ def verify_login_and_chunks(
                 spawn_rotation,
                 require_adjacent_pair=break_second_block,
                 require_block_update=break_expect_disconnect_before_stop,
+                dimension=player_action_dimension,
             )
             if selected is None:
                 return False
@@ -2849,7 +2887,7 @@ def verify_login_and_chunks(
             player_action_second_block_updates.clear()
             for kind, observation in pending_player_action_observations:
                 update = decode_auto_player_action_observation(
-                    kind, observation, action_target_position
+                    kind, observation, action_target_position, player_action_dimension
                 )
                 if update is not None:
                     player_action_block_updates.append(update)
@@ -2858,7 +2896,7 @@ def verify_login_and_chunks(
                         player_action_second_block_updates.append(update)
                 elif second_break_block_position is not None:
                     update = decode_auto_player_action_observation(
-                        kind, observation, second_break_block_position
+                        kind, observation, second_break_block_position, player_action_dimension
                     )
                     if update is not None:
                         player_action_second_block_updates.append(update)
@@ -2891,13 +2929,13 @@ def verify_login_and_chunks(
             pending_player_action_observations.append((kind, observation))
             if isinstance(action_target_position, tuple):
                 update = decode_auto_player_action_observation(
-                    kind, observation, action_target_position
+                    kind, observation, action_target_position, player_action_dimension
                 )
                 if update is not None:
                     player_action_block_updates.append(update)
             if isinstance(second_break_block_position, tuple):
                 update = decode_auto_player_action_observation(
-                    kind, observation, second_break_block_position
+                    kind, observation, second_break_block_position, player_action_dimension
                 )
                 if update is not None:
                     player_action_second_block_updates.append(update)
@@ -3031,7 +3069,9 @@ def verify_login_and_chunks(
                             target_chunk = (target_position[0] // 16, target_position[2] // 16)
                             if coordinates != target_chunk:
                                 continue
-                            state_id = decode_chunk_target_block_state(body, target_position)
+                            state_id = decode_chunk_target_block_state(
+                                body, target_position, player_action_dimension
+                            )
                             expected_state_id = expected_block[3]
                             if state_id != expected_state_id:
                                 raise ValueError(
@@ -3125,13 +3165,16 @@ def verify_login_and_chunks(
                                     )
                             for kind, observation in pending_player_action_observations:
                                 update = decode_auto_player_action_observation(
-                                    kind, observation, action_target_position
+                                    kind, observation, action_target_position, player_action_dimension
                                 )
                                 if update is not None:
                                     player_action_block_updates.append(update)
                                 if second_break_block_position is not None:
                                     update = decode_auto_player_action_observation(
-                                        kind, observation, second_break_block_position
+                                        kind,
+                                        observation,
+                                        second_break_block_position,
+                                        player_action_dimension,
                                     )
                                     if update is not None:
                                         player_action_second_block_updates.append(update)
@@ -3641,6 +3684,22 @@ def verify_login_and_chunks(
         }
 
 
+def validate_player_action_dimension_context(
+    dimension,
+    *,
+    break_block_position,
+    expected_block_in_chunk,
+):
+    if (
+        dimension != "minecraft:overworld"
+        and break_block_position is None
+        and expected_block_in_chunk is None
+    ):
+        raise SystemExit(
+            "--m3-player-action-dimension requires --m3-break-block or --expect-block-in-chunk"
+        )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
@@ -3718,6 +3777,15 @@ def main():
     parser.add_argument(
         "--m3-break-block",
         help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
+    )
+    parser.add_argument(
+        "--m3-player-action-dimension",
+        choices=tuple(MINECRAFT_1_20_1_DIMENSION_BOUNDS),
+        default="minecraft:overworld",
+        help=(
+            "vanilla dimension used to decode M3 action targets and explicit Chunk Data state checks "
+            "(default: Overworld)"
+        ),
     )
     parser.add_argument(
         "--m3-break-ready-file",
@@ -3998,6 +4066,11 @@ def main():
                 raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple") from error
             if len(place_block_position) != 3:
                 raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple")
+    validate_player_action_dimension_context(
+        args.m3_player_action_dimension,
+        break_block_position=break_block_position,
+        expected_block_in_chunk=expected_block_in_chunk,
+    )
     try:
         if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
             raise ValueError("hold-open duration must be between zero and 30 seconds")
@@ -4288,6 +4361,7 @@ def main():
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             break_block_forward=args.m3_break_block_forward,
+            player_action_dimension=args.m3_player_action_dimension,
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
             break_expect_disconnect_before_stop=args.m3_break_expect_disconnect_before_stop,

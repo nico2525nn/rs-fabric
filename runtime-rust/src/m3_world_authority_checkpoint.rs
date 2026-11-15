@@ -360,6 +360,42 @@ mod tests {
     }
 
     #[test]
+    fn checkpoint_keeps_same_coordinate_cells_distinct_by_dimension() {
+        let world_id = Uuid::from_u128(1);
+        let position = (7, 70, -11);
+        let overworld = cell(
+            world_id,
+            "minecraft:overworld",
+            position,
+            "minecraft:air",
+            0,
+            2,
+        );
+        let nether = cell(
+            world_id,
+            "minecraft:the_nether",
+            position,
+            "minecraft:glass",
+            519,
+            1,
+        );
+        let checkpoint = M3WorldAuthorityCheckpoint::new(
+            world_id,
+            2,
+            true,
+            vec![overworld.clone(), nether.clone()],
+        )
+        .unwrap();
+
+        let decoded =
+            M3WorldAuthorityCheckpoint::decode_persisted(&checkpoint.encode_persisted()).unwrap();
+
+        assert_eq!(decoded.cells().len(), 2);
+        assert!(decoded.cells().contains(&overworld));
+        assert!(decoded.cells().contains(&nether));
+    }
+
+    #[test]
     fn checkpoint_rejects_checksum_duplicate_identity_revision_and_capacity_errors() {
         let world_id = Uuid::from_u128(1);
         let first = cell(

@@ -103,7 +103,8 @@ public final class M3PlayerSessionBridge {
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
     private static final Method TAKE_INBOUND_KEEP_ALIVE =
             bridgeMethod("takeM3PlayerKeepAlivePacket", long.class);
-    private static final Method TAKE_ACTION_PERMIT = bridgeMethod("takeM3PlayerActionPermit", long.class);
+    private static final Method TAKE_ACTION_PERMIT =
+            bridgeMethod("takeM3PlayerActionPermit", long.class, String.class);
     private static final Method ACKNOWLEDGE_ACTION_ABORT = bridgeMethod(
             "acknowledgeM3PlayerActionAbortConsumed", long.class, long.class, String.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
@@ -853,14 +854,14 @@ public final class M3PlayerSessionBridge {
                 && observedFabricModMutationTransaction != null
                 && observedFabricModMutationTransaction.sameOperation(actionTransaction);
         if (world.getServer() != server
-                || world != server.getOverworld()
+                || actionTransaction == null
+                || !M3WorldDimension.matches(world, actionTransaction.dimension())
                 || player != boundPlayer
                 || player.networkHandler == null
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
                 || target == null
                 || !target.equals(position)
                 || !exactActionPackets
-                || actionTransaction == null
                 || !"stop".equals(actionTransaction.phase())
                 || !"minecraft:gold_block".equals(actionTransaction.resultBlock())
                 || actionTransaction.sessionGeneration() != boundGeneration
@@ -870,7 +871,8 @@ public final class M3PlayerSessionBridge {
                 || !world.getBlockState(position).isAir()
                 || mutationAlreadyObserved) {
             throw new IllegalStateException("M3 Fabric Mod callback escaped the admitted player/world break boundary"
-                    + " exactWorld=" + (world == server.getOverworld())
+                    + " exactWorld=" + (actionTransaction != null
+                            && M3WorldDimension.matches(world, actionTransaction.dimension()))
                     + " exactPlayer=" + (player == boundPlayer)
                     + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(player.getUuid()) == player)
                     + " targetMatches=" + (target != null && target.equals(position))
@@ -923,11 +925,12 @@ public final class M3PlayerSessionBridge {
         int resultStateId = Block.STATE_IDS.getRawId(resultState);
         System.out.printf(
                 "RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents.AFTER generation=%d uuid=%s "
-                        + "dimension=minecraft:overworld position=%s from=minecraft:glass from_state_id=%d "
+                        + "dimension=%s position=%s from=minecraft:glass from_state_id=%d "
                         + "to=minecraft:gold_block to_state_id=%d exact_player=true exact_world=true "
                         + "server_thread=true callback_block_entity=%s%n",
                 boundGeneration,
                 player.getUuid(),
+                actionTransaction.dimension(),
                 position,
                 previousStateId,
                 resultStateId,
@@ -970,18 +973,17 @@ public final class M3PlayerSessionBridge {
             if (server == null
                     || !server.isOnThread()
                     || world.getServer() != server
-                    || world != server.getOverworld()
+                    || transaction == null
+                    || !M3WorldDimension.matches(world, transaction.dimension())
                     || player != boundPlayer
                     || player.networkHandler == null
                     || server.getPlayerManager().getPlayer(player.getUuid()) != player
                     || player.getWorld() != world
                     || target == null
                     || !target.equals(position)
-                    || transaction == null
                     || permit == null
                     || !transaction.playerUuid().equals(player.getUuid())
                     || transaction.sessionGeneration() != boundGeneration
-                    || !"minecraft:overworld".equals(transaction.dimension())
                     || !transaction.position().equals(position)
                     || !"minecraft:air".equals(transaction.resultBlock())
                     || !"stop".equals(transaction.phase())
@@ -1005,7 +1007,8 @@ public final class M3PlayerSessionBridge {
                     || !"minecraft:diamond".equals(permit.afterItemId())
                     || permit.afterCount() != 1) {
                 throw new IllegalStateException("M3 inventory callback escaped its exact Rust player/world/action permit"
-                        + " exactWorld=" + (server != null && world == server.getOverworld())
+                        + " exactWorld=" + (transaction != null
+                                && M3WorldDimension.matches(world, transaction.dimension()))
                         + " exactPlayer=" + (player == boundPlayer)
                         + " targetMatches=" + (target != null && target.equals(position))
                         + " transactionPresent=" + (transaction != null)
@@ -1622,17 +1625,20 @@ public final class M3PlayerSessionBridge {
         MinecraftServer server = boundServer;
         ServerPlayerEntity player = boundPlayer;
         long generation = boundGeneration;
+        ServerWorld playerWorld = player != null && player.getWorld() instanceof ServerWorld world ? world : null;
+        String playerDimension = M3WorldDimension.id(playerWorld);
         if (server == null || player == null || generation <= 0
                 || !server.isOnThread()
                 || player.networkHandler != handler
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
-                || player.getWorld() != server.getOverworld()) {
+                || playerWorld == null
+                || !M3WorldDimension.isSupported(playerDimension)) {
             rejectPlayerBlockPlacement(server, "placement-did-not-arrive-on-the-exact-bound-server-player");
         }
 
         String encoded;
         try {
-            encoded = (String) invoke(TAKE_ACTION_PERMIT, generation);
+            encoded = (String) invoke(TAKE_ACTION_PERMIT, generation, playerDimension);
         } catch (ReflectiveOperationException error) {
             rejectPlayerBlockPlacement(server, "rust-placement-permit-could-not-be-consumed");
             return false;
@@ -1645,6 +1651,7 @@ public final class M3PlayerSessionBridge {
                 player.getUuid(),
                 packet);
         if (!"place".equals(transaction.phase())
+                || !playerDimension.equals(transaction.dimension())
                 || !"minecraft:air".equals(transaction.expectedBlock())
                 || !"minecraft:stone".equals(transaction.resultBlock())
                 || transaction.inventoryCallbackPermit() == null
@@ -1667,7 +1674,7 @@ public final class M3PlayerSessionBridge {
         BlockHitResult hit = packet.getBlockHitResult();
         BlockPos support = hit.getBlockPos();
         BlockPos target = support.offset(hit.getSide());
-        ServerWorld world = server.getOverworld();
+        ServerWorld world = playerWorld;
         BlockState supportState = world.getBlockState(support);
         BlockState targetState = world.getBlockState(target);
         if (hit.isInsideBlock()
@@ -1783,6 +1790,8 @@ public final class M3PlayerSessionBridge {
         MinecraftServer server = boundServer;
         ServerPlayerEntity player = boundPlayer;
         long generation = boundGeneration;
+        ServerWorld actionWorld = player != null && player.getWorld() instanceof ServerWorld world ? world : null;
+        String actionDimension = M3WorldDimension.id(actionWorld);
         if (server == null || player == null || generation <= 0) {
             throw new IllegalStateException("M3 player action has no active Rust-bound server session");
         }
@@ -1792,7 +1801,8 @@ public final class M3PlayerSessionBridge {
         }
         if (player.networkHandler != handler
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
-                || player.getWorld() != server.getOverworld()) {
+                || actionWorld == null
+                || !M3WorldDimension.isSupported(actionDimension)) {
             throw new IllegalStateException(
                     "M3 player action did not arrive through the exact Rust-bound Java player/world");
         }
@@ -1800,7 +1810,7 @@ public final class M3PlayerSessionBridge {
         if (transactionProbe) {
             String encoded;
             try {
-                encoded = (String) invoke(TAKE_ACTION_PERMIT, generation);
+                encoded = (String) invoke(TAKE_ACTION_PERMIT, generation, actionDimension);
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("M3 Rust player-action permit could not be consumed", error);
             }
@@ -1826,6 +1836,9 @@ public final class M3PlayerSessionBridge {
                     packet,
                     Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe"));
             validatePlayerActionTransaction(transaction, start, stop, abort);
+            if (!actionDimension.equals(transaction.dimension())) {
+                throw new IllegalStateException("M3 player-action permit changed its exact Java dimension");
+            }
         }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
         boolean sameCellJavaFallbackProbe =
@@ -1839,7 +1852,7 @@ public final class M3PlayerSessionBridge {
                 && currentInteractionTarget != null
                 && currentInteractionTarget.equals(packet.getPos());
         if (allowSameCellJavaFallback) {
-            BlockState fallbackBaseline = server.getOverworld().getBlockState(currentInteractionTarget);
+            BlockState fallbackBaseline = actionWorld.getBlockState(currentInteractionTarget);
             allowSameCellJavaFallback = transaction.matchesJavaFallbackBaseline(
                     Registries.BLOCK.getId(fallbackBaseline.getBlock()).toString(),
                     Block.STATE_IDS.getRawId(fallbackBaseline));
@@ -1850,7 +1863,7 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException(
                     "M3 player action targeted an unexpected block: " + packet.getPos());
         }
-        BlockState targetState = server.getOverworld().getBlockState(target);
+        BlockState targetState = actionWorld.getBlockState(target);
         int targetStateId = Block.STATE_IDS.getRawId(targetState);
         String targetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
         boolean exactGlassToAirStart = transaction != null
@@ -1962,7 +1975,7 @@ public final class M3PlayerSessionBridge {
             }
             Vec3d eye = player.getEyePos();
             Vec3d lookEnd = eye.add(player.getRotationVec(1.0F).multiply(6.0));
-            BlockPos lookedAt = server.getOverworld()
+            BlockPos lookedAt = actionWorld
                     .raycast(new RaycastContext(
                             eye,
                             lookEnd,
@@ -2146,7 +2159,7 @@ public final class M3PlayerSessionBridge {
                     }
                     try {
                         M3PlayerActionBlockWriteIntent writeIntent = new M3PlayerActionBlockWriteIntent(
-                                server.getOverworld(), transaction.position(), fabricCallbackResult, javaFallback);
+                                actionWorld, transaction.position(), fabricCallbackResult, javaFallback);
                         pendingActionBlockWriteIntent = writeIntent;
                         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
                         if (pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
@@ -2312,6 +2325,8 @@ public final class M3PlayerSessionBridge {
         MinecraftServer server = candidateWorld instanceof ServerWorld serverWorld
                 ? serverWorld.getServer()
                 : boundServer;
+        ServerWorld candidateServerWorld = candidateWorld instanceof ServerWorld serverWorld ? serverWorld : null;
+        String candidateDimension = M3WorldDimension.id(candidateServerWorld);
         if (candidateWorld instanceof ServerWorld) {
             if (server == null) {
                 if (writeGuardInstalled) {
@@ -2349,7 +2364,7 @@ public final class M3PlayerSessionBridge {
         if (pendingRustPlayerActionMutationActive
                 && activeMutation != null
                 && (position == null || activeMutation.position().equals(position))
-                && (server == null || candidateWorld == server.getOverworld())
+                && (server == null || M3WorldDimension.matches(candidateServerWorld, activeMutation.dimension()))
                 && (transaction == null || writeIntent == null || server == null)) {
             rejectPlayerActionWriteIntent(server, "rust-owned-write-lost-its-projection-intent");
             return false;
@@ -2362,7 +2377,7 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "java-fallback-write-arrived-before-its-forced-intent");
                 return false;
             }
-            BlockState currentState = server.getOverworld().getBlockState(position);
+            BlockState currentState = candidateWorld.getBlockState(position);
             int currentStateId = Block.STATE_IDS.getRawId(currentState);
             boolean exactFallbackWrite = pendingJavaFallbackAction
                     && !pendingRustPlayerActionMutationActive
@@ -2387,12 +2402,13 @@ public final class M3PlayerSessionBridge {
             writeIntent.consumeVanillaWrite();
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=%d "
-                            + "operation_sequence=%d idempotency_key=%s dimension=minecraft:overworld "
+                            + "operation_sequence=%d idempotency_key=%s dimension=%s "
                             + "position=%s before=%s before_state_id=%d after=minecraft:air "
                             + "after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true%n",
                     boundGeneration,
                     transaction.operationSequence(),
                     transaction.idempotencyKey(),
+                    candidateDimension,
                     position,
                     observedTargetBlockId,
                     observedTargetStateId);
@@ -2416,7 +2432,11 @@ public final class M3PlayerSessionBridge {
             rejectPlayerActionWriteIntent(server, "block-write-arrived-before-intent-force-completed");
             return false;
         }
-        BlockState currentState = server.getOverworld().getBlockState(position);
+        if (!M3WorldDimension.matches(candidateServerWorld, transaction.dimension())) {
+            rejectPlayerActionWriteIntent(server, "player-action-write-crossed-its-exact-dimension");
+            return false;
+        }
+        BlockState currentState = candidateWorld.getBlockState(position);
         int currentStateId = Block.STATE_IDS.getRawId(currentState);
         int nextStateId = Block.STATE_IDS.getRawId(nextState);
         boolean callbackWrite = writeIntent.fabricCallbackWriteArmed();
@@ -2476,7 +2496,7 @@ public final class M3PlayerSessionBridge {
         }
         if (!fabricCallbackWrite && pendingRustPlayerActionMutationActive) {
             long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
-            String dimension = server.getOverworld().getRegistryKey().getValue().toString();
+            String dimension = candidateDimension;
             String beforeBlockId = Registries.BLOCK.getId(currentState.getBlock()).toString();
             String afterBlockId = Registries.BLOCK.getId(nextState.getBlock()).toString();
             boolean authorized;
@@ -2506,7 +2526,7 @@ public final class M3PlayerSessionBridge {
         }
         if (fabricCallbackWrite && pendingRustPlayerActionMutationActive) {
             long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
-            String dimension = server.getOverworld().getRegistryKey().getValue().toString();
+            String dimension = candidateDimension;
             String beforeBlockId = Registries.BLOCK.getId(currentState.getBlock()).toString();
             String afterBlockId = Registries.BLOCK.getId(nextState.getBlock()).toString();
             boolean authorized;
@@ -2553,19 +2573,20 @@ public final class M3PlayerSessionBridge {
         if ((vanillaBreakWrite || vanillaPlacementWrite) && pendingRustPlayerActionMutationActive) {
             try {
                 M3WorldCommitPersistentState.requireWorldAuthorityCheckpointMatchesBeforeProjection(
-                        server, position);
+                        server, candidateDimension, position);
             } catch (RuntimeException | LinkageError error) {
                 rejectPlayerActionWriteIntent(server, "rust-world-authority-live-cell-validation-failed");
                 throw error;
             }
         } else if (vanillaBreakWrite || vanillaPlacementWrite) {
-            M3WorldCommitPersistentState.clearAuthorityCheckpointBeforeJavaOwnedPlayerAction(server, position);
+            M3WorldCommitPersistentState.clearAuthorityCheckpointBeforeJavaOwnedPlayerAction(
+                    server, candidateDimension, position);
         }
         if (fabricCallbackWrite) {
             writeIntent.consumeFabricCallbackWrite();
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=%d operation_sequence=%d "
-                            + "idempotency_key=%s dimension=minecraft:overworld position=%s "
+                            + "idempotency_key=%s dimension=%s position=%s "
                             + "phase=fabric_callback before=minecraft:air before_state_id=%d "
                             + "after=minecraft:gold_block after_state_id=%d single_use=true "
                             + "callback=PlayerBlockBreakEvents.AFTER physical_writer=vanilla-server-world "
@@ -2573,6 +2594,7 @@ public final class M3PlayerSessionBridge {
                     boundGeneration,
                     transaction.operationSequence(),
                     transaction.idempotencyKey(),
+                    candidateDimension,
                     position,
                     currentStateId,
                     nextStateId);
@@ -2580,12 +2602,13 @@ public final class M3PlayerSessionBridge {
             writeIntent.consumeVanillaWrite();
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=%d operation_sequence=%d "
-                            + "idempotency_key=%s dimension=minecraft:overworld position=%s "
+                            + "idempotency_key=%s dimension=%s position=%s "
                             + "phase=%s before=%s before_state_id=%d after=%s after_state_id=%d single_use=true "
                             + "physical_writer=vanilla-server-world wal_forced_before_write=true%n",
                     boundGeneration,
                     transaction.operationSequence(),
                     transaction.idempotencyKey(),
+                    candidateDimension,
                     position,
                     vanillaPlacementWrite ? "vanilla_placement" : "vanilla_break",
                     transaction.expectedBlock(),
@@ -2615,7 +2638,11 @@ public final class M3PlayerSessionBridge {
             return !(candidateWorld instanceof ServerWorld)
                     || !FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled();
         }
-        if (candidateWorld != server.getOverworld() || position == null || nextState == null) {
+        if (!(candidateWorld instanceof ServerWorld world)
+                || world.getServer() != server
+                || !M3WorldDimension.isSupported(M3WorldDimension.id(world))
+                || position == null
+                || nextState == null) {
             return true;
         }
         if (!server.isOnThread()) {
@@ -2626,7 +2653,8 @@ public final class M3PlayerSessionBridge {
                     && !pendingRustWorldMutation(server)) {
                 return true;
             }
-            return M3WorldCommitPersistentState.prepareWorldCellForJavaOwnedWrite(server, position, nextState);
+            return M3WorldCommitPersistentState.prepareWorldCellForJavaOwnedWrite(
+                    server, M3WorldDimension.id(world), position, nextState);
         } catch (RuntimeException | LinkageError error) {
             System.err.printf(
                     "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position=%d,%d,%d cause=%s%n",
@@ -2636,6 +2664,12 @@ public final class M3PlayerSessionBridge {
                     error.getClass().getName());
             return false;
         }
+    }
+
+    private static boolean isExactPlayerActionWorld(World world, M3PlayerActionTransaction transaction) {
+        return transaction != null
+                && world instanceof ServerWorld serverWorld
+                && M3WorldDimension.matches(serverWorld, transaction.dimension());
     }
 
     /**
@@ -2702,13 +2736,14 @@ public final class M3PlayerSessionBridge {
         System.out.printf(
                 "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED world_id=%s epoch=%s "
                         + "sequence=%d operation_sequence=%d idempotency_key=%s "
-                        + "dimension=minecraft:overworld position=%s phase=%s after=%s after_state_id=%d "
+                        + "dimension=%s position=%s phase=%s after=%s after_state_id=%d "
                         + "projection_adapter=true setter_body_count=%d physical_writer=java%n",
                 transaction.worldId(),
                 transaction.epoch(),
                 M3TickTransactionApplier.activeTickSequence(server),
                 transaction.operationSequence(),
                 transaction.idempotencyKey(),
+                transaction.dimension(),
                 position,
                 projection.phase().marker(),
                 Registries.BLOCK.getId(nextState.getBlock()),
@@ -2728,7 +2763,7 @@ public final class M3PlayerSessionBridge {
                 && writeIntent.consumed()
                 && "minecraft:gold_block".equals(transaction.resultBlock())
                 && server != null
-                && candidateWorld == server.getOverworld()
+                && isExactPlayerActionWorld(candidateWorld, transaction)
                 && position != null
                 && transaction.position().equals(position)
                 && currentState != null
@@ -2743,11 +2778,12 @@ public final class M3PlayerSessionBridge {
             System.err.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_COMMIT "
                             + "operation_sequence=%d tick_sequence=%d phase=fabric_callback "
-                            + "dimension=minecraft:overworld position=%d,%d,%d "
+                            + "dimension=%s position=%d,%d,%d "
                             + "before=%s before_state_id=%d after=%s after_state_id=%d "
                             + "property_enabled=false guard_installed=%s%n",
                     transaction == null ? -1 : transaction.operationSequence(),
                     server == null ? 0 : M3TickTransactionApplier.activeTickSequence(server),
+                    transaction == null ? "unknown" : transaction.dimension(),
                     position.getX(),
                     position.getY(),
                     position.getZ(),
@@ -2762,11 +2798,12 @@ public final class M3PlayerSessionBridge {
             System.err.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_PROJECTION_GUARD_REJECTED "
                             + "operation_sequence=%d tick_sequence=%d phase=fabric_callback "
-                            + "dimension=minecraft:overworld position=%d,%d,%d "
+                            + "dimension=%s position=%d,%d,%d "
                             + "before=%s before_state_id=%d after=%s after_state_id=%d "
                             + "property_enabled=%s guard_installed=%s setter_body_count=0%n",
                     transaction == null ? -1 : transaction.operationSequence(),
                     server == null ? 0 : M3TickTransactionApplier.activeTickSequence(server),
+                    transaction == null ? "unknown" : transaction.dimension(),
                     position.getX(),
                     position.getY(),
                     position.getZ(),
@@ -2823,7 +2860,7 @@ public final class M3PlayerSessionBridge {
         boolean fabricCallbackFailure = Boolean.getBoolean(PLAYER_ACTION_WORLD_WRITE_FAILURE_AT_CALLBACK_PROPERTY);
         BlockState currentState = server == null || position == null
                 ? null
-                : server.getOverworld().getBlockState(position);
+                : candidateWorld.getBlockState(position);
         int currentStateId = currentState == null ? -1 : Block.STATE_IDS.getRawId(currentState);
         int nextStateId = nextState == null ? -1 : Block.STATE_IDS.getRawId(nextState);
         String expectedBeforeBlock = fabricCallbackFailure ? "minecraft:air" : "minecraft:glass";
@@ -2841,7 +2878,7 @@ public final class M3PlayerSessionBridge {
                 || boundPlayer == null
                 || !transaction.playerUuid().equals(boundPlayer.getUuid())
                 || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
-                || candidateWorld != server.getOverworld()
+                || !isExactPlayerActionWorld(candidateWorld, transaction)
                 || !transaction.position().equals(position)
                 || currentState == null
                 || nextState == null
@@ -2859,12 +2896,13 @@ public final class M3PlayerSessionBridge {
         M3EntitySaveQuarantineProbe.mutateBeforeWorldWriteFailure(server, tickSequence);
         System.err.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=%d "
-                        + "tick_sequence=%d dimension=minecraft:overworld position=%d,%d,%d "
+                        + "tick_sequence=%d dimension=%s position=%d,%d,%d "
                         + "boundary=World.setBlockState.head live_mutation=absent callback=%s "
                         + "before=%s before_state_id=%d after=%s after_state_id=%d "
                         + "reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true%n",
                 transaction.operationSequence(),
                 tickSequence,
+                transaction.dimension(),
                 position.getX(),
                 position.getY(),
                 position.getZ(),
@@ -2903,7 +2941,7 @@ public final class M3PlayerSessionBridge {
                 || boundPlayer == null
                 || !transaction.playerUuid().equals(boundPlayer.getUuid())
                 || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
-                || candidateWorld != server.getOverworld()
+                || !isExactPlayerActionWorld(candidateWorld, transaction)
                 || position == null
                 || !transaction.position().equals(position)
                 || nextState == null
@@ -2912,7 +2950,7 @@ public final class M3PlayerSessionBridge {
                         != Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState())) {
             return;
         }
-        BlockState liveState = server.getOverworld().getBlockState(position);
+        BlockState liveState = candidateWorld.getBlockState(position);
         if (!liveState.isOf(Blocks.GOLD_BLOCK)
                 || Block.STATE_IDS.getRawId(liveState) != Block.STATE_IDS.getRawId(nextState)) {
             throw new IllegalStateException(
@@ -2923,13 +2961,14 @@ public final class M3PlayerSessionBridge {
         System.out.printf(
                 "RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT exit=84 "
                         + "tick_sequence=%d operation_sequence=%d world_id=%s epoch=%s "
-                        + "dimension=minecraft:overworld position=%d,%d,%d callback=%s "
+                        + "dimension=%s position=%d,%d,%d callback=%s "
                         + "before=minecraft:air before_state_id=0 after=minecraft:gold_block "
                         + "after_state_id=%d setter_return=true region_file_force=false durable_receipt=false%n",
                 tickSequence,
                 transaction.operationSequence(),
                 transaction.worldId(),
                 transaction.epoch(),
+                transaction.dimension(),
                 position.getX(),
                 position.getY(),
                 position.getZ(),
@@ -2968,7 +3007,7 @@ public final class M3PlayerSessionBridge {
                 || boundPlayer == null
                 || !transaction.playerUuid().equals(boundPlayer.getUuid())
                 || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
-                || candidateWorld != server.getOverworld()
+                || !isExactPlayerActionWorld(candidateWorld, transaction)
                 || position == null
                 || !transaction.position().equals(position)
                 || !"minecraft:gold_block".equals(observedTargetBlockId)
@@ -2977,7 +3016,7 @@ public final class M3PlayerSessionBridge {
                 || Block.STATE_IDS.getRawId(nextState) != 0) {
             return;
         }
-        BlockState liveState = server.getOverworld().getBlockState(position);
+        BlockState liveState = candidateWorld.getBlockState(position);
         if (!liveState.isAir() || Block.STATE_IDS.getRawId(liveState) != 0) {
             throw new IllegalStateException(
                     "M3 Java-fallback crash probe did not reach its exact successful Air setter");
@@ -2987,7 +3026,7 @@ public final class M3PlayerSessionBridge {
         System.out.printf(
                 "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 "
                         + "tick_sequence=%d operation_sequence=%d world_id=%s epoch=%s "
-                        + "generation=%d dimension=minecraft:overworld position=%d,%d,%d "
+                        + "generation=%d dimension=%s position=%d,%d,%d "
                         + "before=minecraft:gold_block before_state_id=%d after=minecraft:air "
                         + "after_state_id=0 setter_return=true region_file_force=false "
                         + "durable_receipt=false packet_gate_released=false%n",
@@ -2996,6 +3035,7 @@ public final class M3PlayerSessionBridge {
                 transaction.worldId(),
                 transaction.epoch(),
                 boundGeneration,
+                transaction.dimension(),
                 position.getX(),
                 position.getY(),
                 position.getZ(),
@@ -3715,14 +3755,18 @@ public final class M3PlayerSessionBridge {
         if (!placement && (observedStartDestroyPackets == 0 || observedStopDestroyPackets == 0)) {
             return;
         }
-        if (player.getWorld() != server.getOverworld()
+        ServerWorld actionWorld = player.getWorld() instanceof ServerWorld world ? world : null;
+        String dimension = M3WorldDimension.id(actionWorld);
+        if (actionWorld == null
+                || !M3WorldDimension.isSupported(dimension)
+                || (pendingTransaction != null && !M3WorldDimension.matches(actionWorld, pendingTransaction.dimension()))
                 || player.networkHandler == null
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-authority-changed");
             server.stop(false);
             return;
         }
-        var state = server.getOverworld().getBlockState(target);
+        var state = actionWorld.getBlockState(target);
         if (placement) {
             List<ItemStack> baseline = pendingInventoryCallbackBaseline;
             if (!state.isOf(Blocks.STONE)
@@ -3751,7 +3795,6 @@ public final class M3PlayerSessionBridge {
                         && observedFabricModMutationTransaction.sameOperation(pendingActionCommit))) {
             return;
         }
-        String dimension = server.getOverworld().getRegistryKey().getValue().toString();
         String blockId = Registries.BLOCK.getId(state.getBlock()).toString();
         int blockStateId = Block.STATE_IDS.getRawId(state);
         M3PlayerActionTransaction snapshotTransaction = null;

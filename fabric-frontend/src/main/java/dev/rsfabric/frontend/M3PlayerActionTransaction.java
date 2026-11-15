@@ -111,7 +111,7 @@ record M3PlayerActionTransaction(
                 || !epoch.toString().equals(expectedEpoch)
                 || sessionGeneration != expectedGeneration
                 || !playerUuid.equals(expectedPlayer)
-                || !"minecraft:overworld".equals(fields[9])
+                || !M3WorldDimension.isSupported(fields[9])
                 || x != packetPosition.getX()
                 || y != packetPosition.getY()
                 || z != packetPosition.getZ()
@@ -198,7 +198,7 @@ record M3PlayerActionTransaction(
                 || !epoch.toString().equals(expectedEpoch)
                 || sessionGeneration != expectedGeneration
                 || !playerUuid.equals(expectedPlayer)
-                || !"minecraft:overworld".equals(fields[9])
+                || !M3WorldDimension.isSupported(fields[9])
                 || x != target.getX()
                 || y != target.getY()
                 || z != target.getZ()

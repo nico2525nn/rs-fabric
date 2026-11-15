@@ -449,6 +449,7 @@ fn validate_m3_test_probe_environment(
     const CROSS_TARGET_PROBE_ENVIRONMENT: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
     const CROSS_TARGET_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
+    const PLAYER_ACTION_DIMENSION_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
     const SAME_CELL_JAVA_FALLBACK_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
     const JAVA_FALLBACK_AFTER_WRITE_CRASH_ENVIRONMENT: &str =
@@ -476,6 +477,7 @@ fn validate_m3_test_probe_environment(
     let mut playerdata_receipt_rejection_configured = false;
     let mut cross_target_probe_configured = false;
     let mut cross_target_position_configured = false;
+    let mut player_action_dimension_configured = false;
     let mut same_cell_java_fallback_configured = false;
 
     for (name, value) in environment {
@@ -564,6 +566,17 @@ fn validate_m3_test_probe_environment(
             cross_target_probe_configured = true;
             continue;
         }
+        if name == PLAYER_ACTION_DIMENSION_ENVIRONMENT {
+            if (cross_target_action_profile || cross_target_recovery_profile)
+                && matches!(value.as_str(), "minecraft:the_nether" | "minecraft:the_end")
+            {
+                player_action_dimension_configured = true;
+                continue;
+            }
+            return Err(format!(
+                "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} is restricted to the durable sequential action and recovery profiles and the vanilla Nether or End"
+            ));
+        }
         #[cfg(feature = "jvm-callback")]
         if name == M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV
             && matches!(
@@ -646,6 +659,13 @@ fn validate_m3_test_probe_environment(
     if cross_target_recovery_profile && !cross_target_position_configured {
         return Err(format!(
             "the sequential recovery profile requires {CROSS_TARGET_POSITION_ENVIRONMENT}"
+        ));
+    }
+    if player_action_dimension_configured
+        && !(cross_target_action_profile || cross_target_recovery_profile)
+    {
+        return Err(format!(
+            "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} requires an exact sequential player-action profile"
         ));
     }
     Ok(())
@@ -4000,6 +4020,7 @@ mod tests {
     fn installed_m3_sequential_durable_probe_environment_is_exactly_scoped() {
         const CROSS_TARGET: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
         const CROSS_POSITION: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
+        const ACTION_DIMENSION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
         const SAME_CELL_FALLBACK: &str = "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
         let action = M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak;
         let java_fallback_action =
@@ -4012,6 +4033,39 @@ mod tests {
             [(CROSS_TARGET.to_string(), "1".to_string())]
         )
         .is_ok());
+        for dimension in ["minecraft:the_nether", "minecraft:the_end"] {
+            assert!(validate_m3_test_probe_environment(
+                action,
+                [
+                    (CROSS_TARGET.to_string(), "1".to_string()),
+                    (ACTION_DIMENSION.to_string(), dimension.to_string()),
+                ]
+            )
+            .is_ok());
+            assert!(validate_m3_test_probe_environment(
+                recovery,
+                [
+                    (CROSS_TARGET.to_string(), "1".to_string()),
+                    (CROSS_POSITION.to_string(), "4,70,-8".to_string()),
+                    (ACTION_DIMENSION.to_string(), dimension.to_string()),
+                ]
+            )
+            .is_ok());
+        }
+        for dimension in [
+            "minecraft:overworld",
+            "modded:moon",
+            "minecraft:the_nether/",
+        ] {
+            assert!(validate_m3_test_probe_environment(
+                action,
+                [
+                    (CROSS_TARGET.to_string(), "1".to_string()),
+                    (ACTION_DIMENSION.to_string(), dimension.to_string()),
+                ]
+            )
+            .is_err());
+        }
         assert!(validate_m3_test_probe_environment(action, []).is_err());
         assert!(validate_m3_test_probe_environment(
             java_fallback_action,

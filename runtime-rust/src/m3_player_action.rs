@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::m3_world_mutation::is_supported_m3_dimension;
 use crate::m3_world_snapshot::{
     M3WorldSnapshot, M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_DOMAIN_ID,
     M3_PLAYER_INVENTORY_PLACEMENT_ID,
@@ -177,7 +178,7 @@ impl M3PlayerActionWorldExpectation {
             && receipt.completion_packet_sequence() == self.completion_packet_sequence
             && snapshot.session_generation() == self.session_generation
             && snapshot.player_uuid() == self.player_uuid
-            && snapshot.dimension() == "minecraft:overworld"
+            && is_supported_m3_dimension(snapshot.dimension())
             && snapshot.position() == (self.position.x, self.position.y, self.position.z)
             && (receipt.version() == if placement { 2 } else { 1 }
                 || (java_fallback
@@ -699,7 +700,7 @@ impl M3PlayerActionTracker {
             && Some(receipt.completion_packet_sequence()) == pending.completion_packet_sequence
             && snapshot.session_generation() == pending.session_generation
             && snapshot.player_uuid() == pending.player_uuid
-            && snapshot.dimension() == "minecraft:overworld"
+            && is_supported_m3_dimension(snapshot.dimension())
             && snapshot.position() == (pending.position.x, pending.position.y, pending.position.z)
             && (receipt.version() == if placement { 2 } else { 1 }
                 || (java_fallback
