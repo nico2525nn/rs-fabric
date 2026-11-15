@@ -1,0 +1,39 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.18.3
+
+> Task :compileBridgeJava UP-TO-DATE
+> Task :processBridgeResources UP-TO-DATE
+> Task :bridgeClasses UP-TO-DATE
+> Task :bridgeJar UP-TO-DATE
+> Task :compileAgentJava UP-TO-DATE
+> Task :processAgentResources NO-SOURCE
+> Task :agentClasses UP-TO-DATE
+> Task :observerAgentJar UP-TO-DATE
+> Task :compileWorldAuthorityFdNativeAgent UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileM3InventoryModJava UP-TO-DATE
+> Task :compileNestedModJava UP-TO-DATE
+> Task :compileNoopModJava UP-TO-DATE
+> Task :compilePhase10ModJava UP-TO-DATE
+> Task :processPhase10ModResources UP-TO-DATE
+> Task :phase10ModClasses UP-TO-DATE
+> Task :compilePhase11ModJava UP-TO-DATE
+> Task :compilePhase5ModJava UP-TO-DATE
+> Task :compilePhase9ModJava UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :processIncludeJars UP-TO-DATE
+> Task :remapJar UP-TO-DATE
+> Task :processM3InventoryModResources UP-TO-DATE
+> Task :m3InventoryModClasses UP-TO-DATE
+> Task :m3InventoryCallbackProbeModUnmappedJar UP-TO-DATE
+> Task :m3InventoryCallbackProbeModJar UP-TO-DATE
+
+BUILD SUCCESSFUL in 6s
+23 actionable tasks: 23 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html

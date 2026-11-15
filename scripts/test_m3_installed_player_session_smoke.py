@@ -2230,6 +2230,54 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     )
                 )
 
+    def test_stale_air_start_marker_accepts_java_block_position_rendering(self):
+        pattern = smoke.m3_stale_target_start_abort_only_pattern(
+            uuid_pattern=r"[0-9a-fA-F-]{36}",
+            generation=2,
+            operation_sequence=2,
+        )
+        for position_type in ("BlockPos", "class_2338", "class_2339"):
+            with self.subTest(position_type=position_type):
+                marker = (
+                    "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation=2 "
+                    f"uuid={PLAYER_UUID} operation_sequence=2 "
+                    f"position={position_type}{{x=-183, y=73, z=-204}} "
+                    "observed=minecraft:air state_id=0 commit_allowed=false"
+                )
+                match = pattern.fullmatch(marker)
+                self.assertIsNotNone(match)
+                self.assertEqual(PLAYER_UUID, match.group(1))
+                self.assertEqual(("-183", "73", "-204"), match.groups()[1:4])
+
+    def test_durable_receipt_idempotency_key_belongs_only_to_the_committed_owner(self):
+        self.assertTrue(smoke.m3_receipt_matches_owner_action_only("owner", "OWNER", "promoted"))
+        self.assertFalse(smoke.m3_receipt_matches_owner_action_only("promoted", "owner", "PROMOTED"))
+        self.assertFalse(smoke.m3_receipt_matches_owner_action_only("owner", "owner", "owner"))
+
+    def test_durable_receipt_action_chain_rejects_an_unparseable_extra_intent(self):
+        def intent(generation, operation_sequence, phase, packet_sequence):
+            return (
+                f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+                f"operation_sequence={operation_sequence} idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+                f"generation={generation} uuid={PLAYER_UUID} phase={phase} "
+                f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} packet_sequence={packet_sequence}"
+            )
+
+        valid_chain = "\n".join((
+            intent(1, 1, "start", 2),
+            intent(1, 1, "stop", 3),
+            intent(2, 2, "start", 2),
+            intent(2, 2, "abort", 3),
+        ))
+        self.assertEqual(
+            [(1, "start", 1, 2), (1, "stop", 1, 3), (2, "start", 2, 2), (2, "abort", 2, 3)],
+            smoke._m3_player_action_intent_chain(valid_chain),
+        )
+        with self.assertRaisesRegex(RuntimeError, "malformed M3 player-action intent marker"):
+            smoke._m3_player_action_intent_chain(
+                valid_chain + "\nRS_FABRIC_M3_PLAYER_ACTION_INTENT malformed=unexpected"
+            )
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
@@ -3285,6 +3333,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
             "player_concurrent_action_start_timeout_and_reload",
+            "player_concurrent_action_durable_receipt_promotion_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",

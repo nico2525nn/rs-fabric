@@ -1,0 +1,10 @@
+STATUS_OK version=1.20.1 protocol=763
+M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(11, 65, 15) state_id=519 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
+M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.release
+M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=(11, 65, 15) start_sequence=2 stop_sequence=3
+M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=(11, 65, 15) start_sequence=2 stop_sequence=3
+M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=0
+M3_PLAYER_BLOCK_BREAK_OK position=(11, 65, 15) glass_update=True initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False start_ack=True stop_ack=True sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=265
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=64 spawn=(11.5, 64.0, 14.5) compression=0/compressed_packets=0 keepalive=1
+INVENTORY_SYNC_RECEIVED packet_id=18 window_id=0 revision=2 slot_count=46 slot=36 item_id=764 count=1 observations=1
