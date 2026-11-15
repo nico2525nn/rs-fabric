@@ -27,6 +27,7 @@ WORLD_READY = "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY"
 TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY"
 SESSION_COMPLETE = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE"
 PROFILE_COMPLETE = "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
+M3_BLOCK_POSITION_MARKER_PATTERN = r"(?:BlockPos|class_2338|class_2339)"
 OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
 SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED"
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
@@ -11846,20 +11847,20 @@ def run_concurrent_action_start_promotion_pair(
             r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
             r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=2 "
             r"uuid=([0-9a-fA-F-]{36}) phase=start packet_sequence=2 "
-            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
             r"expected=minecraft:glass vanilla_handler=true"
         )
         abort_authorized_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
             r"operation_sequence=1 idempotency_key=([0-9a-fA-F-]{36}) generation=1 "
             r"uuid=([0-9a-fA-F-]{36}) phase=abort packet_sequence=3 "
-            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
             r"expected=minecraft:glass vanilla_handler=true"
         )
         java_abort_consumed_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=1 "
             r"uuid=([0-9a-fA-F-]{36}) operation_sequence=1 idempotency_key=([0-9a-fA-F-]{36}) "
-            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+            rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}}"
         )
         cleared_start_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED generation=1 "

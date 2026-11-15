@@ -2203,6 +2203,19 @@ def smoke_test_move_marker_after(output, marker, after_marker):
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
+    def test_player_action_marker_accepts_named_and_intermediary_block_positions(self):
+        pattern = re.compile(
+            rf"position={smoke.M3_BLOCK_POSITION_MARKER_PATTERN}"
+            r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+        )
+        for position_type in ("BlockPos", "class_2338", "class_2339"):
+            with self.subTest(position_type=position_type):
+                self.assertIsNotNone(
+                    pattern.fullmatch(
+                        f"position={position_type}{{x=7, y=73, z=-31}}"
+                    )
+                )
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
