@@ -13,7 +13,7 @@ The frontend `test remapJar` build passed with 53 Gradle tasks (28 executed, 25 
 
 Private [PR #386](https://github.com/nico2525nn/rs-fabric/pull/386) was opened at `3e433b1339d9213511e46c4d36dd7ad7d7b332a7`, tree `2c675862d5d724fa53e3edd6bd82a1e89debf8a9`. Independent exact-head review scored **9/10**, found no actionable P0–P3 findings, and marked this bounded slice merge-ready. No merge has occurred.
 
-PR creation automatically started the path-filtered Phase 4 smoke workflow; it passed in 13 seconds. It also started the world-authority three-OS matrix. To honor the request to minimize Actions use, that matrix was canceled before completion and is **not counted as a pass**. No workflow was manually dispatched. The same Rust test commands were run locally on Linux against the same PR source, using the persistent internal Cargo target:
+PR creation automatically started the path-filtered Phase 4 smoke workflow; it passed in 13 seconds. It also started the world-authority three-OS matrix. To honor the request to minimize Actions use, that matrix was canceled before completion and is **not counted as a pass**. Pushing the first ledger-only update unexpectedly started both workflows again because GitHub evaluated the full PR diff; the repeat Phase 4 run and repeat three-OS matrix were both canceled. No workflow was manually dispatched. The same Rust test commands were run locally on Linux against the same PR source, using the persistent internal Cargo target:
 
 | Local command filter | Result | Retained transcript |
 |---|---:|---|
@@ -21,7 +21,7 @@ PR creation automatically started the path-filtered Phase 4 smoke workflow; it p
 | `cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_authority` | **38 library + 1 binary passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-authority-jvm-callback.log`, SHA-256 `58c6dafcbc6ce15e62a120769de336d1060afe52bc81395566d2aebe3643cf90` |
 | `cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_directory_tests` | **6 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-directory-jvm-callback.log`, SHA-256 `66efff27024cfe8160636016c856d12ebf5eca6cbf003ca20ebcdca39f3bebe7` |
 
-These local Linux runs cover the workflow's test filters on this host; they do not claim that the canceled macOS and Windows jobs passed.
+These local Linux runs cover the workflow's test filters on this host; they do not claim that the canceled macOS and Windows jobs passed. The latest PR check rollup shows those canceled runs as failures and `mergeStateStatus=UNSTABLE`; required-check branch protection could not be inspected because GitHub returned HTTP 403 for the private repository's protection endpoint. The final ledger-only commit uses a skip-CI instruction so it does not launch a third duplicate run; the checks above remain transparently canceled, not green.
 
 ### Headless installed Minecraft run
 

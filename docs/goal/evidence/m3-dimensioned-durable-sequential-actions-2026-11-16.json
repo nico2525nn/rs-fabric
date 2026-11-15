@@ -186,13 +186,25 @@
     },
     "pullRequestTriggeredChecks": {
       "phase4SmokeSelection": {
-        "conclusion": "success",
-        "durationSeconds": 13,
-        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503755"
+        "initial": {
+          "conclusion": "success",
+          "durationSeconds": 13,
+          "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503755"
+        },
+        "repeatAfterFirstLedgerCommit": {
+          "conclusion": "cancelled; not counted as pass",
+          "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43747276674"
+        }
       },
       "worldAuthorityPlatform": {
-        "conclusion": "cancelled before completion; not counted as pass",
-        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503734",
+        "initial": {
+          "conclusion": "cancelled before completion; not counted as pass",
+          "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503734"
+        },
+        "repeatAfterFirstLedgerCommit": {
+          "conclusion": "cancelled before completion; not counted as pass",
+          "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43747276627"
+        },
         "reason": "minimize Actions usage after equivalent local Linux filters were run"
       }
     }
