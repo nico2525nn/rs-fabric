@@ -1,5 +1,5 @@
 <a id="m3-concurrent-action-start-timeout-2026-11-15"></a>
-## Latest status — M3 deferred START identity is proven by packet sequence — local exact-head gates and headless Minecraft pass; PR #379 re-review pending — 2026-11-15
+## Latest status — M3 deferred START identity is proven by packet sequence — private PR #379 merged after 9/10 review — 2026-11-15
 
 The M0–M12 Goal remains **active**. On dedicated branch `goal/m3-serialize-deferred-player-actions`, implementation commit `8f5b89324af880117beea9a819b671bf9a2f7416` / tree `344399be39b497348d55db9eb158dcab224d646e` is based on `origin/main` `0d107291b5868f030dba2d24222f7c95479982e5`. Root `main` was not changed. `PLAN.md` and the M0–M12 architecture plan remain unchanged.
 
@@ -11,7 +11,7 @@ The headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 rerun ended 
 
 The matching [retained baseline playerdata](evidence/concurrent-action-baseline-playerdata.dat) and a [66-report JUnit archive](evidence/m3-concurrent-action-start-timeout-junit-2026-11-15.zip) are committed with the result. Logs and temporary files stayed on internal `/home/nico/dev`; the Minecraft run had display, D-Bus, audio, and JVM override variables unset. No Prism or Minecraft GUI was started, and this makes no focus-safe GUI claim.
 
-Private [PR #379](https://github.com/nico2525nn/rs-fabric/pull/379) remains a Draft while the exact updated head receives independent review. The first review scored 7/10 and identified the now-fixed START identity gap; its review does not approve the changed head. The accepted scope remains unmatched-overlap timeout and no-mutation recovery. Successful live promotion/completion of B's action, Rust physical world writing, full M3 Exit, broad Fabric/Mixin/Create compatibility, benchmarks, soak, release, and M4–M12 remain unproven/open.
+Private [PR #379](https://github.com/nico2525nn/rs-fabric/pull/379) was squash-merged at `2026-11-15T09:28:57Z` as `9d46dcf66657ed344561bd7fac30bd55019861b2`. Its exact reviewed head `82e50abdd332ceb2e8ba1d27b8545b91b9119940` / tree `3185aedda1524aff552cee0829d6fca3d2cb65ca` received an independent **9/10 review with zero actionable P0–P3 findings**. The squash merge tree is identical. The initial 7/10 review's P2 START-identity evidence gap and baseline playerdata retention caveat were fixed and verified before merge. No GitHub Actions job ran. The accepted scope remains unmatched-overlap timeout and no-mutation recovery. Successful live promotion/completion of B's action, Rust physical world writing, full M3 Exit, broad Fabric/Mixin/Create compatibility, benchmarks, soak, release, and M4–M12 remain unproven/open.
 
 ---
 
