@@ -4794,6 +4794,14 @@ def verify_player_action_identity(
         "snapshotIdempotencyKey": snapshot_idempotency_key,
         "playerUuid": action_uuid,
         "sessionGenerations": [int(row.group(1)) for row in session_rows],
+        "sessionIdentities": [
+            {
+                "generation": int(row.group(1)),
+                "uuid": row.group(2).lower(),
+                "username": row.group(3),
+            }
+            for row in session_rows
+        ],
         "actionGeneration": int(expected_action_session.group(1)),
         "username": expected_action_session.group(3),
         "completedSessions": expected_completed_sessions,
@@ -7950,6 +7958,24 @@ def verify_offline_durable_inventory_callback(
     expected_uuid = str(action_evidence["playerUuid"]).lower()
     expected_world = str(action_evidence["worldId"]).lower()
     expected_position = tuple(action_evidence["position"])
+    session_identities = action_evidence.get("sessionIdentities")
+    if session_identities is None:
+        session_player_uuids = {expected_uuid}
+    elif not isinstance(session_identities, list) or not session_identities:
+        raise RuntimeError("offline durable callback action lacks exact completed-session identities")
+    else:
+        session_player_uuids = set()
+        for identity in session_identities:
+            if (
+                not isinstance(identity, dict)
+                or type(identity.get("generation")) is not int
+                or identity["generation"] <= 0
+                or not isinstance(identity.get("uuid"), str)
+                or re.fullmatch(uuid_pattern, identity["uuid"]) is None
+                or not isinstance(identity.get("username"), str)
+            ):
+                raise RuntimeError("offline durable callback action contains a malformed session identity")
+            session_player_uuids.add(identity["uuid"].lower())
     action_receipt = re.fullmatch(r"(\d+):([^:]+):(\d+):(\d+):minecraft:glass:(\d+)", snapshot.group(10))
     expected_inventory_receipt = (
         "rsfabric_m3_inventory_probe:player_block_break_after:player_inventory:0:"
@@ -7982,7 +8008,7 @@ def verify_offline_durable_inventory_callback(
         and snapshot.group(11) == expected_inventory_receipt
         and tuple(map(int, intent.groups()[5:8])) == expected_position
         and tuple(map(int, baseline.groups()[:3])) == expected_position
-        and baseline.group(5).lower() == expected_uuid
+        and baseline.group(5).lower() in session_player_uuids
         and int(intent.group(9)) == int(baseline.group(4))
         and int(intent.group(1)) == int(snapshot.group(4)) == int(playerdata.group(7))
         and int(intent.group(3)) == int(action_commit.group(3)) == int(callback.group(3))
