@@ -46,6 +46,14 @@ M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABIL
 M3_REGION_WRITE_DELAY_MS = 52000
 M3_REGION_DURABILITY_DELAY_MS = 20000
 M3_PARTICIPANT_DURABILITY_DELAY_MS = 20000
+M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
+    "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
+)
+M3_PLAYER_ACTION_DIMENSION_PREPARE_POSITIONS = {
+    # The vanilla 1.20.1 End obsidian platform is centered at (100, 48, 0).
+    # Aim at the air cell above it so both durable Glass targets have known support.
+    "minecraft:the_end": (100, 50, 0),
+}
 M3_LIVE_TICK_SAVE_DELAY_CLIENT_TIMEOUT_SECONDS = 120
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
@@ -3687,6 +3695,23 @@ def installed_m3_phase_environment(environment, *, save_timing_probe=False):
     if save_timing_probe:
         phase_environment["RS_FABRIC_M3_SAVE_TIMING_PROBE"] = "1"
     return phase_environment
+
+
+def installed_player_action_prepare_environment(environment, *, dimension):
+    """Give non-Overworld durable action fixtures a safe, dimension-local starting view."""
+    prepare_position = M3_PLAYER_ACTION_DIMENSION_PREPARE_POSITIONS.get(dimension)
+    prepared_environment = environment.copy()
+    if prepare_position is None:
+        return prepared_environment
+
+    property_value = ",".join(map(str, prepare_position))
+    existing_position = prepared_environment.get(M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT)
+    if existing_position is not None and existing_position != property_value:
+        raise RuntimeError(
+            "M3 dimension action fixture has a conflicting fixed player-action prepare position"
+        )
+    prepared_environment[M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT] = property_value
+    return prepared_environment
 
 
 def installed_m3_player_action_reload_environment(environment, *, bind):
@@ -15662,6 +15687,10 @@ def main():
         elif offline_durable_java_fallback_after_write_crash_profile:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_CRASH_AFTER_JAVA_FALLBACK_WRITE"] = "1"
+        runtime_environment = installed_player_action_prepare_environment(
+            runtime_environment,
+            dimension=player_action_dimension,
+        )
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
                 [

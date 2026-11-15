@@ -450,6 +450,8 @@ fn validate_m3_test_probe_environment(
     const CROSS_TARGET_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
     const PLAYER_ACTION_DIMENSION_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+    const PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT: &str =
+        "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
     const SAME_CELL_JAVA_FALLBACK_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
     const JAVA_FALLBACK_AFTER_WRITE_CRASH_ENVIRONMENT: &str =
@@ -478,6 +480,8 @@ fn validate_m3_test_probe_environment(
     let mut cross_target_probe_configured = false;
     let mut cross_target_position_configured = false;
     let mut player_action_dimension_configured = false;
+    let mut player_action_dimension: Option<String> = None;
+    let mut player_action_prepare_position_configured = false;
     let mut same_cell_java_fallback_configured = false;
 
     for (name, value) in environment {
@@ -571,10 +575,22 @@ fn validate_m3_test_probe_environment(
                 && matches!(value.as_str(), "minecraft:the_nether" | "minecraft:the_end")
             {
                 player_action_dimension_configured = true;
+                player_action_dimension = Some(value);
                 continue;
             }
             return Err(format!(
                 "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} is restricted to the durable sequential action and recovery profiles and the vanilla Nether or End"
+            ));
+        }
+        if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
+            if mode == M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+                && value == "100,50,0"
+            {
+                player_action_prepare_position_configured = true;
+                continue;
+            }
+            return Err(format!(
+                "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} is restricted to the fixed vanilla End action fixture position 100,50,0"
             ));
         }
         #[cfg(feature = "jvm-callback")]
@@ -666,6 +682,13 @@ fn validate_m3_test_probe_environment(
     {
         return Err(format!(
             "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} requires an exact sequential player-action profile"
+        ));
+    }
+    if player_action_prepare_position_configured
+        && player_action_dimension.as_deref() != Some("minecraft:the_end")
+    {
+        return Err(format!(
+            "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} requires {PLAYER_ACTION_DIMENSION_ENVIRONMENT}=minecraft:the_end"
         ));
     }
     Ok(())
@@ -4021,6 +4044,7 @@ mod tests {
         const CROSS_TARGET: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
         const CROSS_POSITION: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
         const ACTION_DIMENSION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+        const ACTION_PREPARE_POSITION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
         const SAME_CELL_FALLBACK: &str = "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
         let action = M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak;
         let java_fallback_action =
@@ -4066,6 +4090,55 @@ mod tests {
             )
             .is_err());
         }
+        let end_prepare_position = [
+            (CROSS_TARGET.to_string(), "1".to_string()),
+            (
+                ACTION_DIMENSION.to_string(),
+                "minecraft:the_end".to_string(),
+            ),
+            (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+        ];
+        assert!(validate_m3_test_probe_environment(action, end_prepare_position.clone()).is_ok());
+        assert!(
+            validate_m3_test_probe_environment(recovery, end_prepare_position.clone()).is_err()
+        );
+        assert!(validate_m3_test_probe_environment(
+            action,
+            [
+                (CROSS_TARGET.to_string(), "1".to_string()),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_nether".to_string()
+                ),
+                (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+            ]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            action,
+            [
+                (CROSS_TARGET.to_string(), "1".to_string()),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string()
+                ),
+                (ACTION_PREPARE_POSITION.to_string(), "100,50,1".to_string()),
+            ]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            java_fallback_action,
+            [
+                (CROSS_TARGET.to_string(), "1".to_string()),
+                (SAME_CELL_FALLBACK.to_string(), "1".to_string()),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+            ]
+        )
+        .is_err());
         assert!(validate_m3_test_probe_environment(action, []).is_err());
         assert!(validate_m3_test_probe_environment(
             java_fallback_action,

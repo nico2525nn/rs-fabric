@@ -853,10 +853,6 @@ public final class M3TickTransactionApplier {
         }
         boolean sequentialActionProbe = persistenceMode.isEmpty() && interactionProbe && !sameCellJavaFallbackProbe;
         String configuredPreparePosition = System.getProperty(PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION, "");
-        if (!configuredPreparePosition.isEmpty() && !persistenceMode.equals("prepare")) {
-            throw new IllegalStateException(
-                    "M3 player-action persistence prepare position is valid only in prepare mode");
-        }
         boolean crossTargetReloadProbe =
                 persistenceMode.equals("reload")
                         || persistenceMode.equals("reload-air")
@@ -864,6 +860,17 @@ public final class M3TickTransactionApplier {
         String actionDimension = configuredActionDimension == null
                 ? M3WorldDimension.OVERWORLD
                 : configuredActionDimension;
+        boolean dimensionActionPreparePosition = sequentialActionProbe
+                && crossTargetProbe
+                && M3WorldDimension.END.equals(actionDimension)
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe");
+        if (!configuredPreparePosition.isEmpty()
+                && !persistenceMode.equals("prepare")
+                && !dimensionActionPreparePosition) {
+            throw new IllegalStateException(
+                    "M3 player-action persistence prepare position requires prepare mode or the exact durable End action fixture");
+        }
         if (!M3WorldDimension.isSupported(actionDimension)
                 || (!M3WorldDimension.OVERWORLD.equals(actionDimension)
                         && (!crossTargetProbe
@@ -1842,6 +1849,15 @@ public final class M3TickTransactionApplier {
             if (!world.isChunkLoaded(target)) {
                 throw new IllegalStateException(
                         "M3 fixed player-action target is not a loaded in-bounds world cell: " + target);
+            }
+            String dimension = M3WorldDimension.id(world);
+            if (!M3WorldDimension.OVERWORLD.equals(dimension)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED dimension=%s chunk=%d,%d "
+                                + "loaded=true exact_player=true test_profile=true%n",
+                        dimension,
+                        target.getX() >> 4,
+                        target.getZ() >> 4);
             }
             BlockPos playerPosition = prepareFixedPlayerActionStand(world, player, target);
             if (playerPosition == null) {
