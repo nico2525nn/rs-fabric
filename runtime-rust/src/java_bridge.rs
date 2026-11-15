@@ -9115,18 +9115,18 @@ mod m3_player_action_persistence_probe_tests {
         assert_eq!(
             m3_player_action_prepare_position_jvm_options(
                 Some("minecraft:the_end"),
-                Some("100,50,0")
+                Some("100,200,0")
             )
             .unwrap(),
-            ["-Drsfabric.m3.playerActionPersistencePreparePosition=100,50,0"]
+            ["-Drsfabric.m3.playerActionPersistencePreparePosition=100,200,0"]
         );
         for (dimension, position) in [
-            (None, Some("100,50,0")),
-            (Some("minecraft:the_nether"), Some("100,50,0")),
-            (Some("minecraft:the_end"), Some("+100,50,0")),
-            (Some("minecraft:the_end"), Some("0100,50,0")),
-            (Some("minecraft:the_end"), Some("100,320,0")),
-            (Some("minecraft:the_end"), Some("100,50")),
+            (None, Some("100,200,0")),
+            (Some("minecraft:the_nether"), Some("100,200,0")),
+            (Some("minecraft:the_end"), Some("+100,200,0")),
+            (Some("minecraft:the_end"), Some("0100,200,0")),
+            (Some("minecraft:the_end"), Some("100,400,0")),
+            (Some("minecraft:the_end"), Some("100,200")),
         ] {
             assert!(
                 m3_player_action_prepare_position_jvm_options(dimension, position).is_err(),
