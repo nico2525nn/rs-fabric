@@ -16304,6 +16304,8 @@ def main():
             inventory_packet_ids = (int(mod_match.group(2)), int(mod_match.group(1)))
         if action_profile:
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+            if player_action_dimension != "minecraft:overworld":
+                client_command.extend(("--m3-player-action-dimension", player_action_dimension))
             if offline_durable_sequential_cross_target_profile:
                 client_command.append("--m3-break-second-block-forward")
             if player_break_callback_fallback_profile:
