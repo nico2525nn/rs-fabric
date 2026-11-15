@@ -2254,6 +2254,30 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertFalse(smoke.m3_receipt_matches_owner_action_only("promoted", "owner", "PROMOTED"))
         self.assertFalse(smoke.m3_receipt_matches_owner_action_only("owner", "owner", "owner"))
 
+    def test_durable_receipt_action_chain_rejects_an_unparseable_extra_intent(self):
+        def intent(generation, operation_sequence, phase, packet_sequence):
+            return (
+                f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
+                f"operation_sequence={operation_sequence} idempotency_key={ACTION_IDEMPOTENCY_KEY} "
+                f"generation={generation} uuid={PLAYER_UUID} phase={phase} "
+                f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} packet_sequence={packet_sequence}"
+            )
+
+        valid_chain = "\n".join((
+            intent(1, 1, "start", 2),
+            intent(1, 1, "stop", 3),
+            intent(2, 2, "start", 2),
+            intent(2, 2, "abort", 3),
+        ))
+        self.assertEqual(
+            [(1, "start", 1, 2), (1, "stop", 1, 3), (2, "start", 2, 2), (2, "abort", 2, 3)],
+            smoke._m3_player_action_intent_chain(valid_chain),
+        )
+        with self.assertRaisesRegex(RuntimeError, "malformed M3 player-action intent marker"):
+            smoke._m3_player_action_intent_chain(
+                valid_chain + "\nRS_FABRIC_M3_PLAYER_ACTION_INTENT malformed=unexpected"
+            )
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "

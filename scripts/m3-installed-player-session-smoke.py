@@ -550,6 +550,24 @@ def _player_action_intent_match(line, *, phase):
     )
 
 
+def _m3_player_action_intent_chain(runtime_output):
+    uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+    pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
+        + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
+        + rf"uuid=({uuid_pattern}) phase=(start|abort|stop) position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"packet_sequence=(\d+)"
+    )
+    rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+    matches = [pattern.fullmatch(row) for row in rows]
+    if any(match is None for match in matches):
+        raise RuntimeError("runtime action chain contains a malformed M3 player-action intent marker")
+    return [
+        (int(match.group(5)), match.group(7), int(match.group(3)), int(match.group(11)))
+        for match in matches
+    ]
+
+
 def _verify_no_inventory_callback_evidence(runtime_output):
     callback_markers = (
         INVENTORY_CALLBACK_COMMITTED,
@@ -12577,21 +12595,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
     ):
         raise RuntimeError("A's exact Diamond commit or B's exact post-receipt ABORT report is malformed")
 
-    action_intent_pattern = re.compile(
-        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
-        rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
-        rf"uuid=({uuid_pattern}) phase=(start|abort|stop) position=(-?\d+),(-?\d+),(-?\d+) "
-        r"packet_sequence=(\d+)"
-    )
-    action_intents = [
-        action_intent_pattern.fullmatch(row)
-        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
-    ]
-    observed_action_chain = [
-        (int(row.group(5)), row.group(7), int(row.group(3)), int(row.group(11)))
-        for row in action_intents
-        if row is not None
-    ]
+    observed_action_chain = _m3_player_action_intent_chain(runtime_output)
     if observed_action_chain != [
         (1, "start", 1, 2),
         (1, "stop", 1, 3),
