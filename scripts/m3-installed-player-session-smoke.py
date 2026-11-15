@@ -50,9 +50,9 @@ M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
 )
 M3_PLAYER_ACTION_DIMENSION_PREPARE_POSITIONS = {
-    # The vanilla 1.20.1 End obsidian platform is centered at (100, 48, 0).
-    # Aim at the air cell above it so both durable Glass targets have known support.
-    "minecraft:the_end": (100, 50, 0),
+    # Keep the fixture above all vanilla End terrain and pillars; the disposable smoke
+    # world creates its own safe stand so a random seed cannot occupy the second target.
+    "minecraft:the_end": (100, 200, 0),
 }
 M3_LIVE_TICK_SAVE_DELAY_CLIENT_TIMEOUT_SECONDS = 120
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "

@@ -2350,7 +2350,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             enabled,
         )
 
-    def test_end_action_prepare_uses_the_dimension_local_spawn_platform_without_mutating_parent(self):
+    def test_end_action_prepare_uses_a_seed_independent_air_height_without_mutating_parent(self):
         parent_environment = {
             "JAVA_TOOL_OPTIONS": "-Dexample=retained",
             "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION": "minecraft:the_end",
@@ -2369,7 +2369,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             prepared_environment["RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION"],
         )
         self.assertEqual(
-            "100,50,0",
+            "100,200,0",
             prepared_environment[smoke.M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT],
         )
 

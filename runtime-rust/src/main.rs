@@ -584,13 +584,13 @@ fn validate_m3_test_probe_environment(
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
             if mode == M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
-                && value == "100,50,0"
+                && value == "100,200,0"
             {
                 player_action_prepare_position_configured = true;
                 continue;
             }
             return Err(format!(
-                "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} is restricted to the fixed vanilla End action fixture position 100,50,0"
+                "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} is restricted to the fixed vanilla End action fixture position 100,200,0"
             ));
         }
         #[cfg(feature = "jvm-callback")]
@@ -4096,7 +4096,7 @@ mod tests {
                 ACTION_DIMENSION.to_string(),
                 "minecraft:the_end".to_string(),
             ),
-            (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+            (ACTION_PREPARE_POSITION.to_string(), "100,200,0".to_string()),
         ];
         assert!(validate_m3_test_probe_environment(action, end_prepare_position.clone()).is_ok());
         assert!(
@@ -4110,7 +4110,7 @@ mod tests {
                     ACTION_DIMENSION.to_string(),
                     "minecraft:the_nether".to_string()
                 ),
-                (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+                (ACTION_PREPARE_POSITION.to_string(), "100,200,0".to_string()),
             ]
         )
         .is_err());
@@ -4122,7 +4122,7 @@ mod tests {
                     ACTION_DIMENSION.to_string(),
                     "minecraft:the_end".to_string()
                 ),
-                (ACTION_PREPARE_POSITION.to_string(), "100,50,1".to_string()),
+                (ACTION_PREPARE_POSITION.to_string(), "100,200,1".to_string()),
             ]
         )
         .is_err());
@@ -4135,7 +4135,7 @@ mod tests {
                     ACTION_DIMENSION.to_string(),
                     "minecraft:the_end".to_string(),
                 ),
-                (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
+                (ACTION_PREPARE_POSITION.to_string(), "100,200,0".to_string()),
             ]
         )
         .is_err());
