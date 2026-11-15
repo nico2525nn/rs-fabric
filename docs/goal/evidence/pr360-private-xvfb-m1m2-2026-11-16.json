@@ -15,7 +15,9 @@
       "head": "1ac6cb47b3e614be4baf84a29c48358c2b3b7f06",
       "tree": "698d3bde69b8e36b385247cf60ff1a47c2fe1f3e",
       "role": "Exact PR head reviewed before the ledger-identity correction commit; the clean M2 matrix ran against implementation ancestor 3a5c06363486400cc3122e5ef1ff39f91d12ae61."
-    }
+    },
+    "latestReviewedHead": "8af774a5638079e80683d650ee5ce8ad941bdd8d",
+    "latestReviewedTree": "df56c21ddebce1da108f1e1f482bb3086adeceb1"
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -159,18 +161,19 @@
       "Audio silence was not measured from a running client."
     ],
     "lastIndependentReview": {
-      "reviewedHead": "1ac6cb47b3e614be4baf84a29c48358c2b3b7f06",
-      "reviewedTree": "698d3bde69b8e36b385247cf60ff1a47c2fe1f3e",
+      "reviewedHead": "8af774a5638079e80683d650ee5ce8ad941bdd8d",
+      "reviewedTree": "df56c21ddebce1da108f1e1f482bb3086adeceb1",
       "scoreOutOf10": 4,
       "recommendation": "KEEP_DRAFT_DO_NOT_MERGE",
       "provenanceFinding": "RESOLVED_BY_EXACT_CLEAN_SOURCE_RERUN",
-      "ledgerHeadLabelFinding": "CORRECTED_IN_FOLLOWUP",
+      "ledgerHeadLabelFinding": "RESOLVED_BY_FOLLOWUP_CORRECTION",
       "remainingFindings": [
         "focus acceptance",
         "M2 client compatibility",
         "audio measurement"
       ],
-      "nextExactHeadReviewPending": true
+      "nextExactHeadReviewPending": true,
+      "reviewScope": "The next commit records this review outcome only; no product implementation changed."
     }
   },
   "overallGoal": {
