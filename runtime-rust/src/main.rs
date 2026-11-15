@@ -3713,10 +3713,10 @@ mod tests {
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_startup_authority_rejection_is_expected,
         m3_tick_gate_failure_is_expected, m3_tick_gate_requires_world_commit_receipt,
-        max_active_sessions_for_m3_player_session, required_sessions_for_m3_player_session,
-        parse_m3_java_world_authority, parse_m3_rust_world_time,
-        parse_m3_rust_world_time_state_divergence, reject_ambient_jvm_option_variables,
-        require_m3_action_smoke_fixture, M3FailureRecoveryAction, Phase4SmokeMode,
+        max_active_sessions_for_m3_player_session, parse_m3_java_world_authority,
+        parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
+        reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
+        required_sessions_for_m3_player_session, M3FailureRecoveryAction, Phase4SmokeMode,
         M3_ACTION_SMOKE_FIXTURE_MARKER, M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
 
