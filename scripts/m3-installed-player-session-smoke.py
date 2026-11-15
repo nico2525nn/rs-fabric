@@ -12490,8 +12490,8 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         next(row for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ")
              if cleared_start_pattern.fullmatch(row)),
         java_abort_consumed.group(0),
-        consumed.group(0),
         abort_release_row,
+        consumed.group(0),
     )
     offsets = tuple(runtime_output.index(row) for row in ordered_rows)
     if any(left >= right for left, right in zip(offsets, offsets[1:])):
