@@ -4587,7 +4587,7 @@ def verify_player_action_identity(
     committed = re.search(
         r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
         r"idempotency_key=([^ ]+) generation=\d+ uuid=([^ ]+) "
-        r"dimension=minecraft:overworld position=(?:BlockPos|class_2338)"
+        rf"dimension=minecraft:overworld position={M3_BLOCK_POSITION_MARKER_PATTERN}"
         r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         r"expected=minecraft:glass result=minecraft:air state_id=0 "
         r"vanilla_handler=true server_thread=true durable=false",
@@ -7831,7 +7831,7 @@ def verify_offline_durable_inventory_callback(
         rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
         + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
         + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
         + r"expected=minecraft:glass result=minecraft:air state_id=0 "
         + r"vanilla_handler=true server_thread=true durable=false",
         one("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java block action commit"),

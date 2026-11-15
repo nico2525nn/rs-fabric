@@ -5777,6 +5777,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         runtime_output = runtime_output.replace("generation=1", "generation=2")
         runtime_output = runtime_output.replace(PLAYER_UUID, action_uuid)
+        runtime_output = runtime_output.replace("position=class_2338{", "position=class_2339{", 1)
         runtime_output = runtime_output.replace(
             f"{smoke.WORLD_READY} world_id={WORLD_ID} level=",
             owner_session + f"\n{smoke.WORLD_READY} world_id={WORLD_ID} level=",
