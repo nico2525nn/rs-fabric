@@ -52,6 +52,40 @@ final class M3PlayerSessionBridgeTest {
     }
 
     @Test
+    void completedActionPacketsResetOnlyAtTheNextSerializedSessionGeneration() {
+        assertTrue(M3PlayerSessionBridge.shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                true, 1, 2, 1, 1, true, false));
+        assertFalse(M3PlayerSessionBridge.shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                true, 1, 2, 0, 0, false, false), "a consumed ABORT already cleared the active counters");
+        assertFalse(M3PlayerSessionBridge.shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                true, 1, 2, 1, 0, false, true), "an incomplete predecessor must not be discarded");
+        assertFalse(M3PlayerSessionBridge.shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                true, 1, 3, 1, 1, true, false), "session generations must remain consecutive");
+        assertFalse(M3PlayerSessionBridge.shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                false, 1, 2, 1, 1, true, false), "ordinary single-session actions must keep their counters");
+    }
+
+    @Test
+    void promotedAirTargetCanOnlyBeHeldForItsExactGlassBreakAbort() {
+        assertTrue(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, true, 0, true, true, true));
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                false, true, true, 0, true, true, true), "non-transaction packets do not carry a Rust permit");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, false, true, 0, true, true, true), "only START can be held for a later ABORT");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, false, 519, true, true, true), "non-Air baselines use their normal admission path");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, true, 1, true, true, true), "Air must retain its exact state ID");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, true, 0, false, true, true), "unknown or non-Glass actions are not admitted");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, true, 0, true, false, true), "ineligible players cannot own an action");
+        assertFalse(M3PlayerSessionBridge.isSafeAirTargetStartForAbortOnly(
+                true, true, true, 0, true, true, false), "the live Rust world owner must be present");
+    }
+
+    @Test
     void callbackInterestTracksOnlyPhasesThatCanRunDuringASuccessfulBreak() {
         assertEquals("BEFORE", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.BEFORE));
         assertEquals("AFTER", M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.AFTER));

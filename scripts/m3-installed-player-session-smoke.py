@@ -3738,6 +3738,7 @@ def source_revision_for_profile(repository, args):
         "player_duplicate_start_fail_closed_and_reload",
         "player_concurrent_action_start_timeout_and_reload",
         "player_concurrent_action_start_promotion_and_reload",
+        "player_concurrent_action_durable_receipt_promotion_and_reload",
         "player_durable_stone_placement_and_reload",
         "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
         "player_durable_inventory_callback_live_tick_save_delay_and_reload",
@@ -11643,18 +11644,22 @@ def run_concurrent_action_start_pair(
 
 def run_concurrent_action_start_promotion_pair(
     *, base_command, runtime_process, runtime_log, environment, evidence, combined_log,
-    expected_inventory_packet_id, expected_inventory_item_id,
+    expected_inventory_packet_id, expected_inventory_item_id, owner_completion="abort",
 ):
-    """Require Java to consume A's ABORT before B's queued START can own the durable Glass break."""
+    """Prove queued START promotion after Java ABORT or an exact durable receipt."""
+    if owner_completion not in ("abort", "durable-receipt"):
+        raise ValueError(f"unsupported queued START promotion owner completion: {owner_completion!r}")
     usernames = ("M3OverlapA", "M3OverlapB")
     start_ready = {name: evidence / f"{name.lower()}-start.ready" for name in usernames}
     start_release = {name: evidence / f"{name.lower()}-start.release" for name in usernames}
     reports = {name: evidence / f"{name.lower()}-client.json" for name in usernames}
     logs = {name: evidence / f"{name.lower()}-client.log" for name in usernames}
-    stop_ready = evidence / "m3overlapb-stop.ready"
-    stop_release = evidence / "m3overlapb-stop.release"
-    abort_release = evidence / "m3overlapa-abort.release"
-    abort_consumed = evidence / "m3overlapa-abort.consumed"
+    stop_ready = {name: evidence / f"{name.lower()}-stop.ready" for name in usernames}
+    stop_release = {name: evidence / f"{name.lower()}-stop.release" for name in usernames}
+    abort_release = {name: evidence / f"{name.lower()}-abort.release" for name in usernames}
+    abort_consumed = {name: evidence / f"{name.lower()}-abort.consumed" for name in usernames}
+    commit_username = "M3OverlapB" if owner_completion == "abort" else "M3OverlapA"
+    abort_username = "M3OverlapA" if owner_completion == "abort" else "M3OverlapB"
     processes = {}
     handles = {}
 
@@ -11686,10 +11691,10 @@ def run_concurrent_action_start_promotion_pair(
             "--m3-break-release-file", str(start_release[username]),
             "--report", str(reports[username]),
         ))
-        if username == "M3OverlapA":
+        if username == abort_username:
             command.extend((
-                "--m3-break-abort-release-file", str(abort_release),
-                "--m3-break-abort-consumed-file", str(abort_consumed),
+                "--m3-break-abort-release-file", str(abort_release[username]),
+                "--m3-break-abort-consumed-file", str(abort_consumed[username]),
             ))
         else:
             command.extend((
@@ -11697,8 +11702,8 @@ def run_concurrent_action_start_promotion_pair(
                 "--expect-inventory-item-id", str(expected_inventory_item_id),
                 "--expect-inventory-item-count", "1",
                 "--expect-inventory-after-m3-break",
-                "--m3-break-stop-ready-file", str(stop_ready),
-                "--m3-break-stop-release-file", str(stop_release),
+                "--m3-break-stop-ready-file", str(stop_ready[username]),
+                "--m3-break-stop-release-file", str(stop_release[username]),
             ))
         return command
 
@@ -11713,7 +11718,7 @@ def run_concurrent_action_start_promotion_pair(
             start_new_session=True,
         )
 
-    def wait_runtime(predicate, description, timeout=120):
+    def wait_runtime(predicate, description, timeout=120, *, allow_exited=()):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             output = read_recent(runtime_log)
@@ -11726,7 +11731,7 @@ def run_concurrent_action_start_promotion_pair(
             exited = {
                 username: process.returncode
                 for username, process in processes.items()
-                if process.poll() is not None
+                if process.poll() is not None and username not in allow_exited
             }
             if exited:
                 raise RuntimeError(f"Protocol 763 client exited before {description}: {exited}")
@@ -11856,11 +11861,36 @@ def run_concurrent_action_start_promotion_pair(
         if int(deferred.group(1)) <= 0:
             raise RuntimeError("B's deferred START did not retain a non-empty bounded protocol frame")
         wait_for_control_file(
-            stop_ready, "ready\n", 120,
-            client_process=processes["M3OverlapB"], runtime_log=runtime_log,
+            stop_ready[commit_username], "ready\n", 120,
+            client_process=processes[commit_username], runtime_log=runtime_log,
         )
+        if owner_completion == "durable-receipt":
+            return run_concurrent_action_start_durable_receipt_promotion_after_queue(
+                runtime_process=runtime_process,
+                runtime_log=runtime_log,
+                evidence=evidence,
+                combined_log=combined_log,
+                usernames=usernames,
+                processes=processes,
+                handles=handles,
+                reports=reports,
+                logs=logs,
+                start_ready=start_ready,
+                start_release=start_release,
+                stop_ready=stop_ready,
+                stop_release=stop_release,
+                abort_release=abort_release,
+                abort_consumed=abort_consumed,
+                identities=identities,
+                owner_intent=owner_intent,
+                deferred=deferred,
+                expected_initial_state_id=concurrent_action_start_baseline["stateId"],
+                expected_inventory_packet_id=expected_inventory_packet_id,
+                expected_inventory_item_id=expected_inventory_item_id,
+                wait_runtime=wait_runtime,
+            )
 
-        write_control_file(abort_release, "release\n")
+        write_control_file(abort_release["M3OverlapA"], "release\n")
         consumed_pattern = re.compile(
             r"RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=1 operation_sequence=(\d+) "
             r"idempotency_key=([0-9a-fA-F-]{36})"
@@ -11995,7 +12025,7 @@ def run_concurrent_action_start_promotion_pair(
         if any(left >= right for left, right in zip(marker_offsets, marker_offsets[1:])):
             raise RuntimeError("Rust did not consume A's ABORT, release the owner, then promote and dispatch B in order")
 
-        write_control_file(stop_release, "release\n")
+        write_control_file(stop_release["M3OverlapB"], "release\n")
         status_b = processes["M3OverlapB"].wait(timeout=180)
         handles["M3OverlapB"].close()
         output_b = logs["M3OverlapB"].read_text(encoding="utf-8", errors="replace")
@@ -12040,7 +12070,7 @@ def run_concurrent_action_start_promotion_pair(
         )
         if runtime_process.poll() is not None:
             raise RuntimeError("M3 runtime stopped before A received its ABORT-consumed control signal")
-        write_control_file(abort_consumed, "consumed\n")
+        write_control_file(abort_consumed["M3OverlapA"], "consumed\n")
         status_a = processes["M3OverlapA"].wait(timeout=120)
         handles["M3OverlapA"].close()
         output_a = logs["M3OverlapA"].read_text(encoding="utf-8", errors="replace")
@@ -12106,10 +12136,10 @@ def run_concurrent_action_start_promotion_pair(
             "aStartRelease": start_release["M3OverlapA"],
             "bStartReady": start_ready["M3OverlapB"],
             "bStartRelease": start_release["M3OverlapB"],
-            "bStopReady": stop_ready,
-            "bStopRelease": stop_release,
-            "aAbortRelease": abort_release,
-            "aAbortConsumed": abort_consumed,
+            "bStopReady": stop_ready["M3OverlapB"],
+            "bStopRelease": stop_release["M3OverlapB"],
+            "aAbortRelease": abort_release["M3OverlapA"],
+            "aAbortConsumed": abort_consumed["M3OverlapA"],
         }
         return {
             "mode": "owner-abort-consumed-queued-start-promoted-durable-break",
@@ -12154,6 +12184,452 @@ def run_concurrent_action_start_promotion_pair(
         for process in processes.values():
             if process_group_is_alive(process.pid):
                 terminate_profile_runtime_group(process)
+
+
+def run_concurrent_action_start_durable_receipt_promotion_after_queue(
+    *, runtime_process, runtime_log, evidence, combined_log, usernames, processes,
+    handles, reports, logs, start_ready, start_release, stop_ready, stop_release,
+    abort_release, abort_consumed, identities, owner_intent, deferred,
+    expected_initial_state_id, expected_inventory_packet_id, expected_inventory_item_id,
+    wait_runtime,
+):
+    """Require a committed owner's exact durable receipt to release and promote the queued peer START."""
+    owner = "M3OverlapA"
+    promoted = "M3OverlapB"
+    uuid_pattern = r"[0-9a-fA-F-]{36}"
+    target = tuple(map(int, owner_intent.groups()[5:8]))
+    if set(usernames) != {owner, promoted}:
+        raise RuntimeError("durable-receipt promotion requires the fixed generation-1 A and generation-2 B sessions")
+
+    durable_receipt_pattern = re.compile(
+        rf"{re.escape(WORLD_DURABLE_RECEIPT)}world_id=({uuid_pattern}) sequence=(\d+) revision=(\d+) "
+        + rf"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        + r"after=minecraft:air after_state_id=0 global_flush=false "
+        + r"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "
+        + r"participant_readback=true participant_wal_cleared=true participant_file_force=true "
+        + r"participant_directory_force=true region_file_force=true region_directory_force=true "
+        + r"receipt_participant_file_force=true receipt_participant_directory_force=true "
+        + r"receipt_region_file_force=true receipt_region_directory_force=true "
+        + r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true"
+    )
+    owner_receipt_accepted_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED generation=1 "
+        rf"operation_sequence=1 idempotency_key=({uuid_pattern}) world_sequence=(\d+) "
+        r"durable_revision=(\d+) durable_receipt=true packet_gate_released=true"
+    )
+    owner_gate_release_pattern = re.compile(
+        rf"{re.escape(PLAYER_ACTION_DURABILITY_GATE_RELEASED)}tick_sequence=(\d+) "
+        r"operation_sequence=1 generation=1 position=(-?\d+),(-?\d+),(-?\d+) durable_receipt=true"
+    )
+    owner_release_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=durable-world-receipt"
+    )
+    promoted_intent_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+        rf"operation_sequence=2 idempotency_key=({uuid_pattern}) generation=2 "
+        rf"uuid=({uuid_pattern}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=2"
+    )
+    promoted_authorized_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
+        rf"operation_sequence=2 idempotency_key=({uuid_pattern}) generation=2 "
+        rf"uuid=({uuid_pattern}) phase=start packet_sequence=2 "
+        rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"expected=minecraft:glass vanilla_handler=true"
+    )
+    promoted_air_action_pattern = re.compile(
+        rf"RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=2 uuid=({uuid_pattern}) "
+        r"action=START_DESTROY_BLOCK sequence=2 "
+        rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"block=minecraft:air state_id=0 exact_handler=true players=2"
+    )
+    promoted_stale_start_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation=2 "
+        rf"uuid=({uuid_pattern}) operation_sequence=2 "
+        r"position=(-?\d+),(-?\d+),(-?\d+) observed=minecraft:air state_id=0 commit_allowed=false"
+    )
+
+    def receipt_promoted_start_observed(output):
+        receipts = [
+            durable_receipt_pattern.fullmatch(row)
+            for row in _marker_lines(output, WORLD_DURABLE_RECEIPT)
+        ]
+        accepted = [
+            owner_receipt_accepted_pattern.fullmatch(row)
+            for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED ")
+        ]
+        gates = [
+            owner_gate_release_pattern.fullmatch(row)
+            for row in _marker_lines(output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        ]
+        promoted_intents = [
+            promoted_intent_pattern.fullmatch(row)
+            for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        ]
+        promoted_authorizations = [
+            promoted_authorized_pattern.fullmatch(row)
+            for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        ]
+        promoted_air_actions = [
+            promoted_air_action_pattern.fullmatch(row)
+            for row in _marker_lines(output, "RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+        ]
+        stale_starts = [
+            promoted_stale_start_pattern.fullmatch(row)
+            for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY ")
+        ]
+        return (
+            len(receipts) == len(accepted) == len(gates) == 1
+            and len(_marker_lines(output, WORLD_DURABLE_RECEIPT)) == 1
+            and any(owner_release_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
+            ))
+            and any(row is not None for row in promoted_intents)
+            and any(row is not None for row in promoted_authorizations)
+            and any(row is not None for row in promoted_air_actions)
+            and any(row is not None for row in stale_starts)
+        )
+
+    promoted_output = wait_runtime(
+        receipt_promoted_start_observed,
+        "A's durable world receipt releasing the owner before B's queued START is promoted and observed against Air",
+        timeout=240,
+        allow_exited=(owner,),
+    )
+    durable_receipt = next(
+        durable_receipt_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, WORLD_DURABLE_RECEIPT)
+        if durable_receipt_pattern.fullmatch(row) is not None
+    )
+    owner_receipt_accepted = next(
+        owner_receipt_accepted_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED ")
+        if owner_receipt_accepted_pattern.fullmatch(row) is not None
+    )
+    owner_gate_release = next(
+        owner_gate_release_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+        if owner_gate_release_pattern.fullmatch(row) is not None
+    )
+    owner_release_row = next(
+        row for row in _marker_lines(promoted_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ")
+        if owner_release_pattern.fullmatch(row)
+    )
+    promoted_intent = next(
+        promoted_intent_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        if promoted_intent_pattern.fullmatch(row) is not None
+    )
+    promoted_authorized = next(
+        promoted_authorized_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        if promoted_authorized_pattern.fullmatch(row) is not None
+    )
+    promoted_air_action = next(
+        promoted_air_action_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, "RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+        if promoted_air_action_pattern.fullmatch(row) is not None
+    )
+    promoted_stale_start = next(
+        promoted_stale_start_pattern.fullmatch(row)
+        for row in _marker_lines(promoted_output, "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY ")
+        if promoted_stale_start_pattern.fullmatch(row) is not None
+    )
+    owner_world_sequence = int(owner_receipt_accepted.group(2))
+    owner_durable_revision = int(owner_receipt_accepted.group(3))
+    if (
+        owner_receipt_accepted.group(1).lower() != owner_intent.group(4).lower()
+        or durable_receipt.group(1).lower() != owner_intent.group(1).lower()
+        or owner_world_sequence != int(durable_receipt.group(2))
+        or owner_durable_revision != int(durable_receipt.group(3))
+        or tuple(map(int, durable_receipt.groups()[3:6])) != target
+        or tuple(map(int, owner_gate_release.groups()[1:4])) != target
+        or owner_receipt_accepted.group(1).lower() != promoted_intent.group(3).lower()
+        or owner_intent.group(1) != promoted_intent.group(1)
+        or owner_intent.group(2) != promoted_intent.group(2)
+        or owner_intent.group(3) != "1"
+        or owner_intent.group(4).lower() != identities[owner]["uuid"]
+        or promoted_intent.group(4).lower() != identities[promoted]["uuid"]
+        or int(promoted_intent.group(5)) != target[0]
+        or int(promoted_intent.group(6)) != target[1]
+        or int(promoted_intent.group(7)) != target[2]
+        or promoted_authorized.group(1) != promoted_intent.group(1)
+        or promoted_authorized.group(2) != promoted_intent.group(2)
+        or promoted_authorized.group(3).lower() != promoted_intent.group(3).lower()
+        or promoted_authorized.group(4).lower() != identities[promoted]["uuid"]
+        or tuple(map(int, promoted_authorized.groups()[5:8])) != target
+        or promoted_air_action.group(1).lower() != identities[promoted]["uuid"]
+        or tuple(map(int, promoted_air_action.groups()[1:4])) != target
+        or promoted_stale_start.group(1).lower() != identities[promoted]["uuid"]
+        or tuple(map(int, promoted_stale_start.groups()[1:4])) != target
+    ):
+        raise RuntimeError(
+            "B's promoted START did not follow A's exact durable receipt on the shared world cell and player identities"
+        )
+
+    abort_authorized_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=([^ ]+) epoch=([^ ]+) "
+        rf"operation_sequence=2 idempotency_key=({uuid_pattern}) generation=2 "
+        rf"uuid=({uuid_pattern}) phase=abort packet_sequence=3 "
+        rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"expected=minecraft:glass vanilla_handler=true"
+    )
+    cleared_start_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED generation=2 "
+        r"operation_sequence=2 start_packets=1 stop_packets=0"
+    )
+    java_abort_consumed_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=2 "
+        rf"uuid=({uuid_pattern}) operation_sequence=2 idempotency_key=({uuid_pattern}) "
+        rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}}"
+    )
+    consumed_pattern = re.compile(
+        rf"RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA generation=2 operation_sequence=2 "
+        rf"idempotency_key=({uuid_pattern})"
+    )
+    abort_owner_release_pattern = re.compile(
+        r"RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=2 reason=java-abort-consumed"
+    )
+
+    write_control_file(abort_release[promoted], "release\n")
+
+    def promoted_abort_observed(output):
+        return (
+            any(consumed_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA "
+            ))
+            and any(abort_authorized_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED "
+            ))
+            and any(java_abort_consumed_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED "
+            ))
+            and any(cleared_start_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED "
+            ))
+            and any(abort_owner_release_pattern.fullmatch(row) for row in _marker_lines(
+                output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
+            ))
+        )
+
+    runtime_output = wait_runtime(
+        promoted_abort_observed,
+        "B's exact ABORT being consumed after its durable-receipt-promoted START",
+        timeout=120,
+        allow_exited=(owner,),
+    )
+    consumed = next(
+        consumed_pattern.fullmatch(row)
+        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ")
+        if consumed_pattern.fullmatch(row) is not None
+    )
+    abort_authorized = next(
+        abort_authorized_pattern.fullmatch(row)
+        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ")
+        if abort_authorized_pattern.fullmatch(row) is not None
+    )
+    java_abort_consumed = next(
+        java_abort_consumed_pattern.fullmatch(row)
+        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ")
+        if java_abort_consumed_pattern.fullmatch(row) is not None
+    )
+    cleared_start = next(
+        cleared_start_pattern.fullmatch(row)
+        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ")
+        if cleared_start_pattern.fullmatch(row) is not None
+    )
+    abort_release_row = next(
+        row for row in _marker_lines(runtime_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ")
+        if abort_owner_release_pattern.fullmatch(row)
+    )
+    if (
+        len(_marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)) != 1
+        or consumed.group(1).lower() != promoted_intent.group(3).lower()
+        or abort_authorized.group(1) != promoted_intent.group(1)
+        or abort_authorized.group(2) != promoted_intent.group(2)
+        or abort_authorized.group(3).lower() != promoted_intent.group(3).lower()
+        or abort_authorized.group(4).lower() != identities[promoted]["uuid"]
+        or tuple(map(int, abort_authorized.groups()[4:7])) != target
+        or java_abort_consumed.group(1).lower() != identities[promoted]["uuid"]
+        or java_abort_consumed.group(2).lower() != promoted_intent.group(3).lower()
+        or tuple(map(int, java_abort_consumed.groups()[3:6])) != target
+        or not any(owner_release_pattern.fullmatch(row) for row in _marker_lines(
+            runtime_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
+        ))
+    ):
+        raise RuntimeError("B's exact ABORT did not clear and release only its receipt-promoted Air-target START")
+
+    ordered_rows = (
+        next(row for row in _marker_lines(runtime_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ")
+             if row.startswith("RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 ")),
+        next(row for row in _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+             if durable_receipt_pattern.fullmatch(row)),
+        owner_release_row,
+        promoted_intent.group(0),
+        promoted_authorized.group(0),
+        promoted_stale_start.group(0),
+        promoted_air_action.group(0),
+        abort_authorized.group(0),
+        next(row for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ")
+             if cleared_start_pattern.fullmatch(row)),
+        java_abort_consumed.group(0),
+        consumed.group(0),
+        abort_release_row,
+    )
+    offsets = tuple(runtime_output.index(row) for row in ordered_rows)
+    if any(left >= right for left, right in zip(offsets, offsets[1:])):
+        raise RuntimeError("queued START promotion and ABORT release did not follow durable-receipt order")
+
+    if runtime_process.poll() is not None:
+        raise RuntimeError("M3 runtime stopped before B received its Java-consumed ABORT control signal")
+    write_control_file(abort_consumed[promoted], "consumed\n")
+    client_statuses = {owner: processes[owner].wait(timeout=180), promoted: processes[promoted].wait(timeout=120)}
+    for username in usernames:
+        if not handles[username].closed:
+            handles[username].close()
+    client_outputs = {
+        username: logs[username].read_text(encoding="utf-8", errors="replace")
+        for username in usernames
+    }
+    if (
+        client_statuses[owner] != 0
+        or client_statuses[promoted] != 0
+        or client_outputs[owner].count("M3_PLAYER_BLOCK_BREAK_OK ") != 1
+        or client_outputs[promoted].count("M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED ") != 1
+    ):
+        raise RuntimeError(
+            "durable owner A and promoted safe-ABORT client did not both complete: "
+            f"A={client_outputs[owner][-5000:]} B={client_outputs[promoted][-5000:]}"
+        )
+    client_reports = {
+        username: json.loads(reports[username].read_text(encoding="utf-8"))
+        for username in usernames
+    }
+    for username, report in client_reports.items():
+        login = report.get("login")
+        if (
+            report.get("status", {}).get("version", {}).get("protocol") != 763
+            or not isinstance(login, dict)
+            or login.get("loginSuccessPackets") != 1
+            or login.get("gameJoinPackets") != 1
+            or login.get("chunkDataPackets", 0) < 1
+        ):
+            raise RuntimeError(f"{username} durable-receipt promotion report lacks real Protocol 763 login: {report}")
+    action_a = client_reports[owner].get("login", {}).get("playerAction")
+    action_b = client_reports[promoted].get("login", {}).get("playerAction")
+    if (
+        not isinstance(action_a, dict)
+        or action_a.get("position") != list(target)
+        or action_a.get("startSequence") != 2
+        or action_a.get("stopSequence") != 3
+        or action_a.get("finalStateId") != 0
+        or action_a.get("expectedInitialStateId") != expected_initial_state_id
+        or expected_initial_state_id != 519
+        or action_a.get("acknowledgedSequences") != [2, 3]
+        or not isinstance(action_a.get("inventoryUpdates"), list)
+        or len(action_a["inventoryUpdates"]) != 1
+        or action_a["inventoryUpdates"][0].get("packetId") != expected_inventory_packet_id
+        or action_a["inventoryUpdates"][0].get("itemId") != expected_inventory_item_id
+        or action_a["inventoryUpdates"][0].get("itemCount") != 1
+        or action_a["inventoryUpdates"][0].get("screenSlot") != 36
+        or not isinstance(action_b, dict)
+        or action_b.get("position") != list(target)
+        or action_b.get("expectedInitialStateId") != expected_initial_state_id
+        or action_b.get("startSequence") != 2
+        or action_b.get("abortSequence") != 3
+        or action_b.get("startSent") is not True
+        or action_b.get("stopSent") is not False
+        or action_b.get("abortSent") is not True
+        or action_b.get("abortConsumed") is not True
+        or action_b.get("acknowledgedSequences") != [2, 3]
+    ):
+        raise RuntimeError("A's exact Diamond commit or B's exact post-receipt ABORT report is malformed")
+
+    action_intent_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) generation=(\d+) "
+        rf"uuid=({uuid_pattern}) phase=(start|abort|stop) position=(-?\d+),(-?\d+),(-?\d+) "
+        r"packet_sequence=(\d+)"
+    )
+    action_intents = [
+        action_intent_pattern.fullmatch(row)
+        for row in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+    ]
+    observed_action_chain = [
+        (int(row.group(5)), row.group(7), int(row.group(3)), int(row.group(11)))
+        for row in action_intents
+        if row is not None
+    ]
+    if observed_action_chain != [
+        (1, "start", 1, 2),
+        (1, "stop", 1, 3),
+        (2, "start", 2, 2),
+        (2, "abort", 2, 3),
+    ]:
+        raise RuntimeError(f"runtime action ownership did not follow exact receipt/promotion/ABORT order: {observed_action_chain}")
+
+    combined_log.write_text(
+        "\n".join(f"===== {username} =====\n{client_outputs[username]}" for username in usernames),
+        encoding="utf-8",
+    )
+    barrier_paths = {
+        "aStartReady": start_ready[owner],
+        "aStartRelease": start_release[owner],
+        "aStopReady": stop_ready[owner],
+        "aStopRelease": stop_release[owner],
+        "bStartReady": start_ready[promoted],
+        "bStartRelease": start_release[promoted],
+        "bAbortRelease": abort_release[promoted],
+        "bAbortConsumed": abort_consumed[promoted],
+    }
+    return {
+        "mode": "owner-durable-receipt-queued-start-promoted-safe-abort",
+        "players": {
+            username: {
+                "identity": identities[username],
+                "action": action_a if username == owner else action_b,
+                "log": {
+                    "path": logs[username].name,
+                    "bytes": logs[username].stat().st_size,
+                    "sha256": sha256(logs[username]),
+                },
+                "report": {
+                    "path": reports[username].name,
+                    "bytes": reports[username].stat().st_size,
+                    "sha256": sha256(reports[username]),
+                },
+            }
+            for username in usernames
+        },
+        "sessionIdentities": [identities[name] for name in usernames],
+        "sharedTarget": list(target),
+        "initialStateId": expected_initial_state_id,
+        "queuedStartFrameBytes": int(deferred.group(1)),
+        "durableOwnerActionGeneration": 1,
+        "promotedActionGeneration": 2,
+        "successfulActionGeneration": 1,
+        "acceptedDurableWorldReceipt": True,
+        "safePostReceiptAbort": True,
+        "barriers": {
+            key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
+            for key, path in barrier_paths.items()
+        },
+        "runtimeEvidence": {
+            "ownerDurableWorldReceiptAccepted": owner_receipt_accepted.group(0),
+            "ownerDurabilityGateRelease": next(
+                row for row in _marker_lines(runtime_output, PLAYER_ACTION_DURABILITY_GATE_RELEASED)
+                if owner_gate_release_pattern.fullmatch(row)
+            ),
+            "durableOwnerRelease": owner_release_row,
+            "promotedStartIntent": promoted_intent.group(0),
+            "promotedStartJavaAuthorized": promoted_authorized.group(0),
+            "promotedStaleStartRestrictedToAbort": promoted_stale_start.group(0),
+            "promotedStartObservedAir": promoted_air_action.group(0),
+            "promotedAbortConsumedByJava": consumed.group(0),
+            "promotedAbortOwnerRelease": abort_release_row,
+            "durableWorldReceipt": durable_receipt.group(0),
+        },
+        "clientExitCodes": client_statuses,
+    }
 
 
 def run_off_thread_inventory_fault_profile(
@@ -14375,6 +14851,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-action-durable-receipt-promotion-and-reload",
+        action="store_true",
+        help=(
+            "synchronize two distinct headless Protocol 763 players on one Glass cell, queue B's START behind A, "
+            "commit A through the exact durable world and playerdata receipts, promote B only after A's receipt, "
+            "consume B's safe ABORT against the now-Air cell, then verify same-world recovery"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -14498,6 +14983,7 @@ def main():
             args.player_duplicate_start_fail_closed_and_reload,
             args.player_concurrent_action_start_timeout_and_reload,
             args.player_concurrent_action_start_promotion_and_reload,
+            args.player_concurrent_action_durable_receipt_promotion_and_reload,
             args.player_durable_stone_placement_and_reload,
             args.player_durable_stone_placement_after_playerdata_force_crash_and_reload,
             args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload,
@@ -14563,6 +15049,7 @@ def main():
         or args.player_duplicate_start_fail_closed_and_reload
         or args.player_concurrent_action_start_timeout_and_reload
         or args.player_concurrent_action_start_promotion_and_reload
+        or args.player_concurrent_action_durable_receipt_promotion_and_reload
         or args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
         or args.player_durable_inventory_callback_after_playerdata_force_crash_and_reload
@@ -14591,6 +15078,7 @@ def main():
         or args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
         or live_tick_save_delay_profile
         or args.player_concurrent_action_start_promotion_and_reload
+        or args.player_concurrent_action_durable_receipt_promotion_and_reload
     )
     player_break_callback_fallback_profile = (
         args.player_durable_sequential_player_break_callback_fallback_and_reload
@@ -14626,8 +15114,13 @@ def main():
     concurrent_action_start_promotion_profile = (
         args.player_concurrent_action_start_promotion_and_reload
     )
+    concurrent_action_durable_receipt_promotion_profile = (
+        args.player_concurrent_action_durable_receipt_promotion_and_reload
+    )
     concurrent_action_start_overlap_profile = (
-        concurrent_action_start_timeout_profile or concurrent_action_start_promotion_profile
+        concurrent_action_start_timeout_profile
+        or concurrent_action_start_promotion_profile
+        or concurrent_action_durable_receipt_promotion_profile
     )
     fail_closed_action_profile = (
         duplicate_start_failure_profile
@@ -15781,7 +16274,7 @@ def main():
                     client_command.extend(("--report", str(action_client_report)))
         else:
             client_command.extend(("--hold-open-seconds", "2"))
-        if concurrent_action_start_promotion_profile:
+        if concurrent_action_start_promotion_profile or concurrent_action_durable_receipt_promotion_profile:
             concurrent_action_pair_evidence = run_concurrent_action_start_promotion_pair(
                 base_command=client_command,
                 runtime_process=process,
@@ -15791,6 +16284,11 @@ def main():
                 combined_log=client_log,
                 expected_inventory_packet_id=inventory_packet_ids[0],
                 expected_inventory_item_id=inventory_packet_ids[1],
+                owner_completion=(
+                    "durable-receipt"
+                    if concurrent_action_durable_receipt_promotion_profile
+                    else "abort"
+                ),
             )
         elif concurrent_action_start_timeout_profile:
             concurrent_action_pair_evidence = run_concurrent_action_start_pair(
@@ -16184,7 +16682,9 @@ def main():
             or offline_durable_java_fallback_after_write_crash_profile
             or fail_closed_action_profile
             else 2
-            if reconnect_profile or concurrent_action_start_promotion_profile
+            if reconnect_profile
+            or concurrent_action_start_promotion_profile
+            or concurrent_action_durable_receipt_promotion_profile
             else 1
         )
         if len(completed_sessions) != expected_completed_sessions or any(
@@ -16347,12 +16847,21 @@ def main():
                     fallback_sequence=offline_durable_java_fallback_profile,
                     expected_session_identities=(
                         concurrent_action_pair_evidence["sessionIdentities"]
-                        if concurrent_action_start_promotion_profile
+                        if (
+                            concurrent_action_start_promotion_profile
+                            or concurrent_action_durable_receipt_promotion_profile
+                        )
                         else None
                     ),
                     expected_action_generation=(
-                        concurrent_action_pair_evidence["players"]["M3OverlapB"]["identity"]["generation"]
-                        if concurrent_action_start_promotion_profile
+                        concurrent_action_pair_evidence.get(
+                            "successfulActionGeneration",
+                            concurrent_action_pair_evidence["players"]["M3OverlapB"]["identity"]["generation"],
+                        )
+                        if (
+                            concurrent_action_start_promotion_profile
+                            or concurrent_action_durable_receipt_promotion_profile
+                        )
                         else None
                     ),
                 )
@@ -16413,19 +16922,32 @@ def main():
                         "concurrent START failure did not preserve the exact seeded owner's world, Glass cell, and identity"
                     )
                 action_evidence["savedGlassBaseline"] = concurrent_action_start_baseline
-            if concurrent_action_start_promotion_profile:
+            if concurrent_action_start_promotion_profile or concurrent_action_durable_receipt_promotion_profile:
                 if concurrent_action_start_baseline is None or concurrent_action_pair_evidence is None:
                     raise RuntimeError("promoted concurrent START run lacks its durable Glass baseline or pair evidence")
                 owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapA"]["identity"]
-                action_owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapB"]["identity"]
+                action_owner_identity = concurrent_action_pair_evidence["players"][action_evidence["username"]]["identity"]
+                expected_action_username = (
+                    "M3OverlapA"
+                    if concurrent_action_durable_receipt_promotion_profile
+                    else "M3OverlapB"
+                )
+                expected_action_generation = concurrent_action_pair_evidence.get(
+                    "successfulActionGeneration", action_owner_identity["generation"]
+                )
+                action_identity_relation_mismatch = (
+                    owner_identity["uuid"] != action_owner_identity["uuid"]
+                    if concurrent_action_durable_receipt_promotion_profile
+                    else owner_identity["uuid"] == action_owner_identity["uuid"]
+                )
                 if (
                     concurrent_action_start_baseline["worldId"] != action_evidence["worldId"]
                     or concurrent_action_start_baseline["worldName"] != action_evidence["worldName"]
                     or concurrent_action_start_baseline["playerUuid"].lower() != owner_identity["uuid"]
-                    or owner_identity["uuid"] == action_owner_identity["uuid"]
+                    or action_identity_relation_mismatch
                     or action_evidence["playerUuid"].lower() != action_owner_identity["uuid"]
-                    or action_evidence["username"] != "M3OverlapB"
-                    or action_evidence["actionGeneration"] != 2
+                    or action_evidence["username"] != expected_action_username
+                    or action_evidence["actionGeneration"] != expected_action_generation
                     or concurrent_action_start_baseline["position"] != action_evidence["position"]
                     or concurrent_action_pair_evidence["sharedTarget"] != action_evidence["position"]
                     or concurrent_action_start_baseline["stateId"] != action_evidence["initialGlassStateId"]
@@ -16433,7 +16955,7 @@ def main():
                     or action_evidence["acceptedReceiptCount"] != 1
                 ):
                     raise RuntimeError(
-                        "promoted durable action did not move from distinct owner A to B on the exact saved Glass cell"
+                        "promoted durable action does not match its exact owner, world, player, and saved Glass cell"
                     )
                 action_evidence["savedGlassBaseline"] = concurrent_action_start_baseline
                 action_evidence["concurrentActionStartPromotion"] = concurrent_action_pair_evidence
@@ -16465,6 +16987,7 @@ def main():
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
                 or concurrent_action_start_promotion_profile
+                or concurrent_action_durable_receipt_promotion_profile
                 or offline_durable_sequential_break_profile
                 or offline_durable_java_fallback_profile
                 or fail_closed_action_profile
@@ -16679,6 +17202,7 @@ def main():
                 or offline_durable_receipt_failure_profile
                 or offline_playerdata_close_deferral_profile
                 or concurrent_action_start_promotion_profile
+                or concurrent_action_durable_receipt_promotion_profile
                 or offline_durable_sequential_break_profile
                 or offline_durable_java_fallback_profile
                 or fail_closed_action_profile
@@ -17248,6 +17772,24 @@ def main():
                 ),
                 *(
                     [
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ",
+                        "RS_FABRIC_M3_JAVA_PLAYER_ACTION ",
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
+                        "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ",
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED ",
+                        SESSION_COMPLETE,
+                        PROFILE_COMPLETE,
+                    ]
+                    if concurrent_action_durable_receipt_promotion_profile
+                    else []
+                ),
+                *(
+                    [
                         PLAYER_ACTION_DURABLE_INTENT,
                         PLAYER_ACTION_WORLD_SNAPSHOT,
                         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
@@ -17434,6 +17976,7 @@ def main():
                         or player_break_callback_fallback_any_profile
                         or duplicate_start_failure_profile
                         or concurrent_action_start_promotion_profile
+                        or concurrent_action_durable_receipt_promotion_profile
                         or late_callback_write_fence_profile
                     )
                     and reload_client_report is not None
@@ -17446,6 +17989,17 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
+                "Two distinct headless Protocol 763 players authenticated and sent START for the same forced Glass cell. "
+                "Rust admitted A and held B's START behind the single world-action owner. A completed the Vanilla break, "
+                "the independent Fabric inventory callback, exact playerdata force/readback, and exact durable world receipt. "
+                "Only after that receipt released A's owner did Rust promote B's queued START; Java observed that target as Air, "
+                "then consumed B's matching ABORT without a second world commit. A fresh runtime recovered the same world and "
+                "A's identity, with Air and the exact Diamond inventory read back from server storage and Protocol 763 data. "
+                "This proves this successful durable-receipt owner release, queued START promotion, safe stale-target ABORT, and "
+                "recovery path only. It does not establish general Fabric/Mixin/Create compatibility or M3 completion. "
+                "Prism and the Minecraft GUI were not launched."
+                if concurrent_action_durable_receipt_promotion_profile
+                else
                 "Two headless Protocol 763 clients authenticated as distinct offline players and sent START for the same saved Glass cell. Rust admitted A and queued B behind the single world-action owner. A then sent a matching ABORT; Java cleared A's observed START, Rust released the owner only after Java consumed that exact ABORT, and Rust promoted B's queued START. B broke the cell through the installed Fabric server, received the exact Diamond inventory callback, and completed the durable world and playerdata receipts before packets were released. A fresh runtime reloaded the same world and B's identity; the server and Protocol 763 chunk data read back Air and the saved Diamond. This proves this two-session ABORT handoff, promotion, durable callback, and reload path only. It does not establish general Fabric/Mixin/Create compatibility or M3 completion. Prism and the Minecraft GUI were not launched."
                 if concurrent_action_start_promotion_profile
                 else "Two distinct headless Protocol 763 clients synchronized unmatched STARTs on the same saved Glass cell after both sessions were authenticated and bound as live Java players. Rust admitted one START and queued the other generation behind its single world-action owner. Because neither client sent STOP, the admitted action reached its bounded deadline; Rust then closed both sessions without issuing a world receipt or mutation. A fresh same-world runtime and the owner's headless client read back the original Glass state and the same offline UUID. This proves bounded queueing and fail-closed recovery for unmatched overlapping STARTs, not successful concurrent world actions, broad Mod/Create compatibility, or M3 Exit."
@@ -17504,7 +18058,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_CONCURRENT_ACTION_START_PROMOTION_DURABLE_CALLBACK_AND_RELOAD_OK"
+            "M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK"
+            if concurrent_action_durable_receipt_promotion_profile
+            else "M3_INSTALLED_CONCURRENT_ACTION_START_PROMOTION_DURABLE_CALLBACK_AND_RELOAD_OK"
             if concurrent_action_start_promotion_profile
             else "M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK"
             if concurrent_action_start_timeout_profile

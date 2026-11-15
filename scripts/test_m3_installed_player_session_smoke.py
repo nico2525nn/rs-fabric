@@ -3285,6 +3285,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "player_durable_java_fallback_after_write_crash_and_reload",
             "player_duplicate_start_fail_closed_and_reload",
             "player_concurrent_action_start_timeout_and_reload",
+            "player_concurrent_action_durable_receipt_promotion_and_reload",
             "player_durable_stone_placement_and_reload",
             "player_durable_stone_placement_after_playerdata_force_crash_and_reload",
             "player_durable_inventory_callback_live_tick_save_delay_and_reload",
