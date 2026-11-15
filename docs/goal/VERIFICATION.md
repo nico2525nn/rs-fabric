@@ -1,3 +1,32 @@
+<a id="m3-dimensioned-durable-sequential-actions-2026-11-16"></a>
+## M3 dimensioned durable sequential actions and same-world recovery — 2026-11-16
+
+### Source and architecture
+
+The implementation is on dedicated worktree `/home/nico/dev/rs-fabric-m3-single-authority-bridge`, branch `goal/m3-single-authority-bridge`, based on `origin/main` commit `82dad8baeffaa909e4d2bf5bcf078c85240523a1`. The tested clean integration source was `b91fbb990090512f0b0bf907291cdf88a8baaf3b`, tree `d07b31f98c7acf4c573410bcddff9005901ad8b5`. `PLAN.md` remains authoritative and unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); the M0–M12 copy and root-owned `PLAN2.md` have matching SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. There is no architecture deviation. Java remains the physical Minecraft world writer.
+
+### Local build and tests
+
+The frontend `test remapJar` build passed with 53 Gradle tasks (28 executed, 25 up-to-date), Java 25 running Gradle and the Java 17 project toolchain. Rust M3 world-mutation tests passed 20/20; the exact frontend-artifact `fabric_install` prebind suite passed 15/15, including stale-artifact rejection; `cargo fmt --all -- --check` passed. At the exact integration commit, Phase 1 Python passed **105/105**, Phase 4 Python **208/208**, the M3 installed-session suite **145/145**, Python syntax parsing, and `git diff --check`. Per-suite transcripts and hashes, implementation artifact identities, and the live run result are in the [source-bound evidence manifest](evidence/m3-dimensioned-durable-sequential-actions-2026-11-16.json).
+
+### Headless installed Minecraft run
+
+The local command was:
+
+```text
+env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE PYTHONDONTWRITEBYTECODE=1 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build --player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_nether
+```
+
+Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 returned `M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK` with exit code 0. One offline player broke adjacent Nether Glass cells at `(62,129,54)` and `(62,129,55)` on one connection. Each action produced its own durable revision and exact participant/region force plus readback before the associated action packets were released. The action server recorded 555 Rust grants and 555 Java acknowledgements; normal shutdown saved Overworld, Nether, and End. A fresh runtime reopened the same world UUID and player UUID, restored checkpoint revision 2 with both cells, read Air at both exact positions without writing, and the headless Protocol 763 client decoded state ID 0 for each from Nether Chunk Data.
+
+During diagnosis, a run before the explicit dirty mark left revision 2 without a region serialization; the exact target chunk is now marked dirty before its normal save is requested. The first post-fix reload run exposed an omitted Nether dimension on the reload client, and the next exposed an overly narrow CLI argument check. Both root causes were fixed and covered; the final exact-source run above completed server-side and client-side readback. These failed attempts remain in internal evidence storage and are not counted as passes.
+
+No GitHub Actions job, Prism process, Minecraft GUI, or audio process was launched. The user reports Prism steals foreground focus, so this evidence makes no focus-safe GUI claim. All large outputs and temporary files remained on internal `/home/nico/dev` storage; no external disk or `/tmp` was used.
+
+### Review and limits
+
+The local branch is awaiting independent exact-head strict review; no PR has been pushed and no merge has occurred yet. This closes only the verified vanilla Nether two-action durability and same-world restart slice. It does not prove physical power-loss recovery, M3 Exit, broad Fabric/Mixin/Create compatibility, performance improvement, long-duration stability, public release readiness, or M4–M12 acceptance. Keep the M0–M12 Goal active.
+
 <a id="m3-concurrent-action-start-timeout-review-fix-2026-11-15"></a>
 ## M3 deferred START identity and retained baseline — exact review-fix verification — 2026-11-15
 

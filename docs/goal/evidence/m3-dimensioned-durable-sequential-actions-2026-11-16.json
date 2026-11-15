@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-16",
+  "source": {
+    "branch": "goal/m3-single-authority-bridge",
+    "commit": "b91fbb990090512f0b0bf907291cdf88a8baaf3b",
+    "tree": "d07b31f98c7acf4c573410bcddff9005901ad8b5",
+    "baseCommit": "82dad8baeffaa909e4d2bf5bcf078c85240523a1",
+    "workingTreeCleanAtIntegrationStart": true,
+    "privatePullRequest": "pending independent review"
+  },
+  "architecture": {
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "noArchitectureDeviation": true,
+    "physicalWorldWriter": "Java"
+  },
+  "scenario": {
+    "scope": "one offline headless Protocol 763 player breaks two adjacent Vanilla Glass cells in the Nether; each action receives a separate durable receipt before its packet gate releases; a same-world restart restores both Air cells and verifies them through Java and received Chunk Data",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "dimension": "minecraft:the_nether",
+    "serverOnlineMode": false,
+    "bind": "loopback only",
+    "worldId": "ac05113d-bb9f-4110-b011-17639be5f1ca",
+    "worldName": "rs-fabric-m3-be313f9340a14188b14e604202a1c4b6",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "positions": [
+      [62, 129, 54],
+      [62, 129, 55]
+    ],
+    "sameConnection": true,
+    "runtimeExitCode": 0,
+    "reloadExitCode": 0,
+    "rustGrants": 555,
+    "javaAcknowledgements": 555,
+    "durableActions": [
+      {
+        "sequence": 363,
+        "operationSequence": 1,
+        "revision": 1,
+        "position": [62, 129, 54],
+        "beforeStateId": 519,
+        "afterStateId": 0,
+        "durableReceipt": true,
+        "packetGateReleasedAfterReceipt": true,
+        "receiptDigest": "bb06401183b8f209ff858b7f8b9767aee559e88a808d1aaeb814c2d235d140e5"
+      },
+      {
+        "sequence": 399,
+        "operationSequence": 2,
+        "revision": 2,
+        "position": [62, 129, 55],
+        "beforeStateId": 519,
+        "afterStateId": 0,
+        "durableReceipt": true,
+        "packetGateReleasedAfterReceipt": true,
+        "receiptDigest": "deaf4940d116fbc5df5d760a8c009b5e20345db071afc01b50a83aa4f98215e0"
+      }
+    ],
+    "recovery": {
+      "sameWorld": true,
+      "samePlayerUuid": true,
+      "checkpointRevision": 2,
+      "checkpointCellCount": 2,
+      "serverReadBothSavedAirWithoutWrite": true,
+      "protocol763ChunkDataReadback": [
+        {
+          "position": [62, 129, 54],
+          "chunk": [3, 3],
+          "stateId": 0,
+          "allObservationsMatched": true
+        },
+        {
+          "position": [62, 129, 55],
+          "chunk": [3, 3],
+          "stateId": 0,
+          "allObservationsMatched": true
+        }
+      ]
+    }
+  },
+  "localVerification": {
+    "phase1Python": {
+      "passed": 105,
+      "command": "python3 -B scripts/test_phase1_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/b91fbb990090512f/phase1-python.log",
+      "sha256": "df0763dc29645064029f38172c2f3a750e7210383b5cc0d20b250387bf054270"
+    },
+    "phase4Python": {
+      "passed": 208,
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/b91fbb990090512f/phase4-python.log",
+      "sha256": "e4ef9e222dcac5707869054ab9a6d0a6e8e4b2c46484af3512875968e4e3da1f"
+    },
+    "m3InstalledSessionPython": {
+      "passed": 145,
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/b91fbb990090512f/m3-session-python.log",
+      "sha256": "de1e79f55cb1f80ca1a142a3ad043d896b803cc37c50c757964c288ac71997e9"
+    },
+    "rust": {
+      "m3WorldMutationTestsPassed": 20,
+      "fabricInstallPrebindTestsPassed": 15,
+      "format": "cargo fmt --all -- --check passed",
+      "workingTreeDiffCheckPassed": true
+    },
+    "gradle": {
+      "command": "./gradlew test remapJar",
+      "result": "BUILD SUCCESSFUL; 53 tasks, 28 executed, 25 up-to-date",
+      "javaToolchain": 17,
+      "gradleRuntime": 25
+    }
+  },
+  "integration": {
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE PYTHONDONTWRITEBYTECODE=1 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build --player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_nether",
+    "result": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
+    "hostedActionsDispatched": false,
+    "prismOrMinecraftGuiLaunched": false,
+    "displayAudioEnvironmentStripped": true,
+    "resultJson": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/evidence/be313f9340a14188b14e604202a1c4b6/result.json",
+      "sha256": "d7618690129543c652837b51cb97e53ee35ab313b84f2a286b039e5376a2a792"
+    },
+    "logs": [
+      {
+        "name": "action-runtime.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/evidence/be313f9340a14188b14e604202a1c4b6/action-runtime.log",
+        "sha256": "ff32f3b7013ddd54594cda109d05730ce5bbb3c9a48c553301c3b71bc081c869"
+      },
+      {
+        "name": "action-client.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/evidence/be313f9340a14188b14e604202a1c4b6/action-client.log",
+        "sha256": "c26ca4d0238abfa4aa12359fcaed63ecb245298a27caad6f593603771dd3f343"
+      },
+      {
+        "name": "reload-runtime.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/evidence/be313f9340a14188b14e604202a1c4b6/reload-runtime.log",
+        "sha256": "6cfb21234cc7fc75454691790b1c34de87b679cfd7242bd7460d8e051e95e9ca"
+      },
+      {
+        "name": "reload-client.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/evidence/be313f9340a14188b14e604202a1c4b6/reload-client.log",
+        "sha256": "956fec9292cc97a546ba1efceb5db9d34fd00d806d2a2feae89776aa5c9d2a2c"
+      },
+      {
+        "name": "observer-report.json",
+        "sha256": "66b7d90e21076220fca4041cb8eab8be233a169da2a601dcd20fdaae05516afb"
+      },
+      {
+        "name": "reload-observer-report.json",
+        "sha256": "3316cd816001c1aaec9299bd33d266bb97700acbbe5f68ba162f277b8d9504e1"
+      },
+      {
+        "name": "reload-client-report.json",
+        "sha256": "1f032cce26cac6eac291c1441775efdd121ffbc7f9e8d8f5e4adbfa940b0f6a3"
+      }
+    ],
+    "artifacts": {
+      "rustRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 290427560,
+        "sha256": "ae46af231cdf9814124e9ef76eba0d0df0789bc5f3afd25b62b9af581ef9b163"
+      },
+      "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-single-authority-bridge/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "bytes": 514704,
+        "sha256": "4717381568ac72283533f43862526cd2ec1401b3c363ea937a380131cd7870ec"
+      },
+      "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-single-authority-bridge/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "bytes": 114572,
+        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+      },
+      "observerAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-single-authority-bridge/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "bytes": 314087,
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+      },
+      "worldAuthorityNativeAgent": {
+        "path": "/home/nico/dev/rs-fabric-m3-single-authority-bridge/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      }
+    }
+  },
+  "focusAcceptance": "Not demonstrated: Prism is not launched because the user reports it steals foreground focus.",
+  "limitations": [
+    "Java remains the physical Minecraft world writer.",
+    "This proves one offline vanilla Nether sequential-break and same-world recovery path only.",
+    "This does not prove arbitrary Fabric, Mixin, or Create compatibility.",
+    "This does not prove physical power-loss recovery, long-duration soak, or M3 Exit.",
+    "Performance and public release acceptance remain open.",
+    "M4–M12 acceptance remains open."
+  ]
+}
