@@ -17225,6 +17225,10 @@ def main():
                 "--allow-uncompressed",
                 "--fabric-server-budget",
             ]
+            reload_client_command.extend((
+                "--m3-player-action-dimension",
+                player_action_dimension,
+            ))
             if (
                 not offline_durable_receipt_failure_profile
                 and not offline_durable_java_fallback_profile
